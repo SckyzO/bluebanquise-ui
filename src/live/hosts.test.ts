@@ -20,6 +20,7 @@ import {
   supervisionList,
   type Answer,
 } from './fixtures/site';
+import { API } from './fixtures/store';
 import { HUNG_WAIT_MS, READ_TIMEOUT_MS } from './http';
 import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
 
@@ -56,7 +57,8 @@ const timesOf = ({ requests }: Site, path: string, from = START) =>
     .map(({ at }) => (at - from) / SECOND);
 const every = (seconds: number, last: number) =>
   Array.from({ length: Math.floor(last / seconds) + 1 }, (_, i) => i * seconds);
-const isOfHost = (path: string) => /\/hosts\/./.test(path);
+// Not BBUI's own, for what its store keeps (indexStore.test.tsx).
+const isOfHost = (path: string) => /\/hosts\/./.test(path) && !path.startsWith(API);
 /** The routes of a host asked so far, in order. */
 const askedOfHosts = ({ asked }: Site) => asked.filter(isOfHost);
 /** What the source says of a host its list has. */
@@ -161,8 +163,7 @@ describe('a host that a page shows', () => {
       events: read,
       config: read,
       inventory: read,
-      // A live site has no store yet.
-      store: { asOf: null, failure: null },
+      store: { asOf: START + SECOND, failure: null },
     });
   });
 

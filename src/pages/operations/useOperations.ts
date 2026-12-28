@@ -21,7 +21,7 @@ import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
 import type { Missing } from './missing';
 import { hasBack } from './params';
-import { stagesOf, type Stages, type StagesInput } from './stages';
+import { isNotRead, stagesOf, type Stages, type StagesInput } from './stages';
 import type { Item, Stage } from './types';
 
 const selectSnapshot = (s: Snapshot) => s;
@@ -178,11 +178,18 @@ function waitingOf(
   return { detected: byStage, taken: byStage, maintenance: hosts ?? supervision };
 }
 
-/** The hosts in maintenance, when there are more than a live site reads. */
+/**
+ * The hosts in maintenance, when there are more than a live site reads: one past them lacks its
+ * detail or its record. The page of a host may have read one and not the other.
+ */
 function tooManyOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>): number | null {
   const names = snapshot.hosts.filter(inMaintenance).map((h) => h.name);
   const past = names.sort().slice(MAINTENANCE_MAX);
-  return past.some((name) => details.get(name)?.supervision === null) ? names.length : null;
+  const isLacking = (name: string) => {
+    const detail = details.get(name);
+    return detail !== undefined && isNotRead(detail);
+  };
+  return past.some(isLacking) ? names.length : null;
 }
 
 /**

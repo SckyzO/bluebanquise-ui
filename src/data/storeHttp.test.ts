@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StoreError, Unconfirmed } from '../store/errors';
 import type { JournalQuery } from './model';
-import { createStoreHttp, type Send, type StoreHttp } from './storeHttp';
+import { BadAnswer, createStoreHttp, type Send, type StoreHttp } from './storeHttp';
 import type { BbuiBoard } from './wire';
 
 type Answer = { status: number; etag?: string; body?: unknown; text?: string };
@@ -171,7 +171,10 @@ describe.each(READS)('%s, a read that fails', (_, read) => {
     ['no sentence', { status: 403, body: null }, 'BBUI answered 403'],
     ['a success that is not JSON', { status: 200, text: '<html>' }, 'BBUI answered 200'],
   ])('%s is a plain error', async (_name, answer, message) => {
-    expect(await failure(answer)).toMatchObject({ name: 'Error', message });
+    const error = await failure(answer);
+    expect(error).toBeInstanceOf(BadAnswer);
+    const sentence = message.startsWith('BBUI answered') ? null : message;
+    expect(error).toMatchObject({ name: 'Error', message, status: answer.status, sentence });
   });
 
   it('gives the cause when the request or its answer is cut', async () => {

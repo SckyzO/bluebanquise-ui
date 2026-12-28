@@ -4,6 +4,7 @@
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { RefreshError } from '../../components/RefreshError';
 import type { StoreQueue } from '../../components/useStoreWrite';
 import { eventLabel } from '../../data/journalKinds';
 import type { JournalEntry, Snapshot } from '../../data/model';
@@ -77,6 +78,8 @@ export function Thread({
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Thread</h3>
+      {/* With no entry, the thread says it in their place. */}
+      {thread !== null && thread.entries.length > 0 && <RefreshError error={thread.error} />}
       <CommentThread
         label="Thread"
         emptyTitle={

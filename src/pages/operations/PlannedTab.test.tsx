@@ -8,6 +8,7 @@ import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createPlan } from '../../sim/planner';
@@ -309,6 +310,21 @@ describe('PlannedTab', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Close drawer' }));
     expect(where()).toBe('?tab=planned');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it("keeps the rows of a plan's journal when a refresh fails, and says why", async () => {
+    const id = seeded('rack r02 firmware');
+    const { source, queryJournal } = renderTab(`/operations?tab=planned&plan=${id}`);
+    const drawer = panel('rack r02 firmware');
+    const journal = within(drawer).getByRole('table', { name: 'Journal' });
+    await within(journal).findByText(/Planned: rack r02 firmware/);
+    queryJournal.mockRejectedValue(new ReadError('down', 'BBUI does not answer.'));
+    act(() => void source.store.addNote(['c001'], 'moves the revision', 'jdoe'));
+    expect(
+      await within(drawer).findByText('Could not refresh: BBUI does not answer.')
+    ).toBeInTheDocument();
+    expect(journal).toHaveTextContent('Planned: rack r02 firmware');
+    expect(journal).not.toHaveTextContent('does not answer');
   });
 
   it('below md, a list of the next 7 days', () => {

@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
@@ -7,6 +8,7 @@ import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import type { Director } from '../../sim/director';
 import { createWorld } from '../../sim/world';
 import { backRowsOf, hostsInItems } from '../operations/backToday';
 import { makeReturn } from '../operations/fixtures/back';
@@ -21,6 +23,7 @@ import {
   seededOps,
 } from '../operations/fixtures/ops';
 import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
+import { maintenanceNode } from '../operations/fixtures/stages';
 import { HandoverBand } from '../operations/HandoverBand';
 import { handoverOf } from '../operations/handover';
 import { itemsOf } from '../operations/issues';
@@ -48,6 +51,16 @@ const seededSource = (role: Role = 'operator') => {
 
 function renderTiles(role: Role = 'operator', source: DataSource = seededSource(role)) {
   return render(<OperationsTiles />, { wrapper: nowWrapper(source, role) });
+}
+
+/** The same on the demo, which has a Director. */
+function renderDemo(source: DataSource = seededSource()) {
+  return render(
+    <DirectorProvider director={{} as Director}>
+      <OperationsTiles />
+    </DirectorProvider>,
+    { wrapper: nowWrapper(source) }
+  );
 }
 
 const LABELS = [
@@ -118,7 +131,7 @@ describe('OperationsTiles', () => {
     // Planned's badge counts the same plans.
     expect(upcomingPlans(board.plans, NOW)).toHaveLength(3);
 
-    renderTiles();
+    renderDemo();
     // 8 issues, the Now badge's; svc4's NodeClockSkew is the oldest nobody is on.
     expectTile('Issues, nobody on it', '5', 'of 8 issues, oldest 3 h (svc4)');
     // g013 has been in maintenance since 04:00, c[211-212] since 07:00.
@@ -143,13 +156,44 @@ describe('OperationsTiles', () => {
   it('on a source with a store alone, has the two tiles it can count, under the news', () => {
     renderTiles('operator', { ...seededSource(), can: CAN_STORE });
     expectTile('Issues, nobody on it', '5', 'of 8 issues, oldest 3 h (svc4)');
-    expectTile('In maintenance', '2', '3 nodes, oldest since 04:00 UTC (g013)');
+    expectTile('In maintenance', '3 nodes', 'oldest since 04:00 UTC (g013)');
     for (const label of ['Back in production today', 'Planned, next 7 days']) {
       expect(screen.queryByText(label)).toBeNull();
     }
     const line = screen.getByRole('region', { name: 'Since your visit' });
     expect(line).toHaveTextContent(/7 new issues, 1 note/);
     expect(line).not.toHaveTextContent(/returned/);
+  });
+
+  describe('In maintenance on a live site', () => {
+    const by: Record<string, string> = { c220: 'jdoe', c221: 'alice' };
+    const nodes = Object.entries(by).map(([name, who]) =>
+      maintenanceNode(name, { since: NOW - HOUR, by: who, reason: 'BIOS' })
+    );
+    const snapshot = makeSnapshot({ hosts: nodes.map((n) => n.host) });
+    const read = (name: string) => nodes.find((n) => n.host.name === name)!.detail;
+    const cases = {
+      'no store': CAN_NOTHING,
+      'the store': CAN_STORE,
+      'the store and the actions': { ...CAN_STORE, actions: true },
+      everything: CAN_ALL,
+    };
+
+    it.each(Object.entries(cases))('counts nodes, whatever hosts were read, with %s', (_, can) => {
+      // Before Now has read them, nothing tells one maintenance from the other.
+      const unread = renderTiles('operator', { ...fakeSource(snapshot).source, can });
+      expect(tile('In maintenance')).toHaveTextContent(/^In maintenance2 nodes$/);
+      unread.unmount();
+      renderTiles('operator', { ...fakeSource(snapshot, read).source, can });
+      expect(tile('In maintenance')).toHaveTextContent(
+        /^In maintenance2 nodesoldest since 08:00 UTC \(c220\)$/
+      );
+    });
+
+    it('is a count of maintenances on the demo, whose hosts are all read', () => {
+      renderDemo(fakeSource(snapshot, read).source);
+      expectTile('In maintenance', '2', '2 nodes, oldest since 08:00 UTC (c220)');
+    });
   });
 
   it('says that the store has not answered in place of how many nobody is on, with no line', () => {
@@ -159,7 +203,7 @@ describe('OperationsTiles', () => {
     expect(tile('Issues, nobody on it')).toHaveTextContent(/8 issues, oldest /);
     expect(tile('Issues, nobody on it')).not.toHaveTextContent(/of 8/);
     // The packs alone say who is in maintenance.
-    expectTile('In maintenance', '2', '3 nodes, oldest since 04:00 UTC (g013)');
+    expectTile('In maintenance', '3 nodes', 'oldest since 04:00 UTC (g013)');
     expect(screen.queryByRole('region')).toBeNull();
   });
 
@@ -289,7 +333,7 @@ describe('OperationsTiles', () => {
     expectTile('Planned, next 7 days', '2', 'running: rack r02 firmware (2 nodes)');
     unmount();
 
-    renderTiles('operator', fakeSource(makeSnapshot()).source);
+    renderDemo(fakeSource(makeSnapshot()).source);
     expectTile('Planned, next 7 days', '0', 'nothing planned');
     expectTile('In maintenance', '0', '0 nodes');
   });
@@ -309,7 +353,7 @@ describe('OperationsTiles', () => {
     const snapshot = makeSnapshot();
     const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
     const sources = { ...snapshot.sources, slurm };
-    renderTiles('operator', fakeSource({ ...snapshot, sources }).source);
+    renderDemo(fakeSource({ ...snapshot, sources }).source);
     expectTile('Issues, nobody on it', 'Stale', 'Slurm data is stale');
     // Supervision alone says who is in maintenance.
     expectTile('In maintenance', '0', '0 nodes');

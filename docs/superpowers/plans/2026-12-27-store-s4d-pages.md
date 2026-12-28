@@ -370,7 +370,7 @@ export function createLiveStore(deps: {
 
 - [ ] **Step 1: Write the failing tests** with a `send` that answers when the test says so:
   - the board is asked with `today` at midnight in the zone given, and with the tag of the last; a 304 keeps the same `Board` object; a new zone, and a new day, send no tag;
-  - a write resolves after the board that follows it, then `dependents`, then `publish`, in that order, and not before; when the board fails, it resolves all the same; when the write is refused, no board is read and the `StoreError` passes; when it is `Unconfirmed`, the same three happen, then it rejects;
+  - a write resolves after the board that follows it, then `dependents`, then `publish`, in that order, and not before; when the board fails, it resolves all the same; when the write is refused, no board is read and the `StoreError` passes, but for a `conflict`, which says that the screen is late; when it is a `conflict` or `Unconfirmed`, the same three happen, then it rejects;
   - the board answers and `dependents` never does: the write resolves 5 s after its answer, not 5 s after the board, and `publish` has run;
   - a journal that never answers holds the queue: a write goes, and its board is read and published;
   - a write in a hidden tab, where the poller is stopped, still resolves;

@@ -17,7 +17,9 @@ import { Lock } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
+import { usePartState } from '../../app/site';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
+import { RefreshError } from '../../components/RefreshError';
 import { badgeOf, eventLabel, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { NodesetError, expand, fold } from '../../data/nodeset';
@@ -148,6 +150,7 @@ function JournalBody() {
   const clear = () => change(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
   const filtered = JSON.stringify(filters) !== JSON.stringify(journalParams(new URLSearchParams()));
   const noteId = useId();
+  const hasLogs = usePartState('loki') === 'read';
   const authors = withCurrent(answer?.authors ?? [], filters.by);
 
   return (
@@ -161,8 +164,8 @@ function JournalBody() {
           onChange={(v) => change({ jq: v })}
         />
         <p id={noteId} className="text-xs text-(--color-text-secondary)">
-          What was done through BBUI. Commands run from a shell are in the packs&apos; AUDIT lines,
-          on Logs.
+          What was done through BBUI.
+          {hasLogs && " Commands run from a shell are in the packs' AUDIT lines, on Logs."}
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-3">
@@ -288,10 +291,13 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
 
 /**
  * The Journal's table, in the Times zone: the tab's, and with `compact` a plan's entries in the
- * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's.
+ * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's. An
+ * `error` beside rows is a refresh that failed: it is said above them, where the table would put it
+ * in their place.
  */
 export function JournalTable({
   compact = false,
+  error = null,
   ...props
 }: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & { compact?: boolean }) {
   const timeZone = useTimeZone();
@@ -299,13 +305,18 @@ export function JournalTable({
     () => (compact ? COMPACT_COLUMNS : journalColumns(timeZone)),
     [compact, timeZone]
   );
+  const hasRows = props.rows.length > 0;
   return (
-    <DataTable
-      mobileLayout={compact ? 'cards' : undefined}
-      {...props}
-      columns={columns}
-      rowKey={(e) => e.id}
-    />
+    <>
+      <RefreshError error={hasRows ? error : null} />
+      <DataTable
+        mobileLayout={compact ? 'cards' : undefined}
+        {...props}
+        error={hasRows ? null : error}
+        columns={columns}
+        rowKey={(e) => e.id}
+      />
+    </>
   );
 }
 

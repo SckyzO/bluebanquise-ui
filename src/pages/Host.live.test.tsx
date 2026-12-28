@@ -29,6 +29,7 @@ import {
   supervisionList,
   type Answer,
 } from '../live/fixtures/site';
+import { recordOf } from '../live/fixtures/store';
 import { forbidden, openLive, OUTAGE_TIMEOUT, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
 
 // jsdom has no scrollIntoView, which Cosmos calls.
@@ -113,12 +114,12 @@ describe.each([
       expect.stringMatching(/^Probes1\/\d+: 1 of \d+ failed$/),
       'Metrics',
       'Jobs',
-      'Events2: 2 in 24 h',
+      'Journal2: 2 in 24 h',
       'Logs',
       'Console',
       'Inventory',
     ]);
-    for (const name of ['Probes', 'Metrics', 'Jobs', 'Logs', 'Events', 'Identity']) {
+    for (const name of ['Probes', 'Metrics', 'Jobs', 'Logs', 'Journal', 'Identity']) {
       expect(card(name), name).toBeVisible();
     }
   });
@@ -133,30 +134,32 @@ describe.each([
     expect(main()).toHaveTextContent('; draining, by supervision');
   });
 
-  it('lists the way back, five steps with no button', async () => {
+  it('lists the way back, six steps with a record to write', async () => {
     const { router } = await open('c017');
     const back = card('Back to production')!;
-    expect(back).toHaveTextContent('2 of 5 done');
+    expect(back).toHaveTextContent('2 of 6 done');
     expect(back).toHaveTextContent('Not in maintenance');
     expect(
       within(within(back).getByRole('list', { name: 'Steps' }))
         .getAllByRole('listitem')
         .map((li) => li.querySelector('.sr-only')!.textContent)
-    ).toEqual(['Step 2, failed: ', 'Step 3, blocked: ', 'Step 5, blocked: ']);
+    ).toEqual(['Step 2, next: ', 'Step 3, failed: ', 'Step 4, blocked: ', 'Step 6, blocked: ']);
     expect(within(back).queryAllByRole('button')).toEqual([]);
     await act(() => router.navigate('/hosts/c017/logs'));
     const next = document.querySelector<HTMLElement>('[data-next-line]')!;
     expect(next).toHaveTextContent('Step 2: ');
-    expect(next).toHaveTextContent('2 of 5 done');
+    expect(next).toHaveTextContent('2 of 6 done');
     expect(within(next).queryAllByRole('button')).toEqual([]);
   });
 
-  it('has no control, no store, and nothing of the demo', async () => {
+  it('has what the store takes, no other control, and nothing of the demo', async () => {
     await open('c018');
-    for (const name of [/Probe now/, /^Power$/, /^Actions/, /I'm on it/, 'Add']) {
+    expect(screen.getByRole('button', { name: /I'm on it/ })).toBeEnabled();
+    expect(within(card('Journal')!).getByRole('button', { name: 'Add' })).toBeVisible();
+    for (const name of [/Probe now/, /^Power$/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    expect(screen.queryByText('Demo')).toBeNull();
+    expect(document.body).not.toHaveTextContent(/Demo(?!Host)|in phase 2/);
     expect(screen.queryByText('Open in')).toBeNull();
   });
 
@@ -214,7 +217,7 @@ describe.each([
       const NOT_WATCHED = 'Supervision does not watch this host';
       expect(said()).toBe('State unknown');
       expect(tile('Supervision')).toHaveTextContent(`Unknown${NOT_WATCHED}`);
-      for (const name of ['Probes', 'Events']) expect(card(name)).toHaveTextContent(NOT_WATCHED);
+      for (const name of ['Probes', 'Journal']) expect(card(name)).toHaveTextContent(NOT_WATCHED);
       await act(() => router.navigate('/hosts/mg1/probes'));
       expect(card('Probes')).toHaveTextContent(NOT_WATCHED);
       await act(() => router.navigate('/hosts/mg1/inventory'));
@@ -224,7 +227,7 @@ describe.each([
 
     it.each([
       ['details', 'detail', 'Probes'],
-      ['events', 'events', 'Events'],
+      ['events', 'events', 'Journal'],
     ] as const)(
       'are of a host it watches when the summary lists it and its %s are a 404',
       async (_, route, name) => {
@@ -297,7 +300,7 @@ describe.each([
       const why = 'Your account cannot read Supervision.';
       const { answers } = await open('c018', { [SUMMARIES.supervision]: forbidden });
       await pass(10 * SECOND);
-      expect(card('Events')).toHaveTextContent(why);
+      expect(card('Journal')).toHaveTextContent(why);
       answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
       for (let i = 0; i < 8; i++) await pass(10 * SECOND);
       expect(main()).not.toHaveTextContent(why);
@@ -452,7 +455,9 @@ describe.each([
       expect(card('Probes')).toBeNull();
       expect(linkNames()[1]).toBe('Metrics');
       // Its events are the only ones BBUI reads: the audit of the packs is in Loki.
-      expect(card('Events')).toHaveTextContent('Not connected yetThis card needs Loki.');
+      expect(card('Journal')).toHaveTextContent(
+        'No note or logbook entry in 24 h. The events of the packs are not connected yet.'
+      );
       fireEvent.click(within(card('Identity')!).getByRole('button', { name: /Toggle/ }));
       expect(card('Identity')).not.toHaveTextContent(/drift/i);
       await act(() => router.navigate('/hosts/c018/inventory'));
@@ -480,65 +485,87 @@ describe.each([
     it('still draws the page with none of them', async () => {
       await open('c018', without('supervision', 'operation', 'slurm'));
       expect(said()).toBe('State unknown');
-      expect(linkNames()).toEqual(['Overview', 'Metrics', 'Events', 'Logs', 'Inventory']);
+      expect(linkNames()).toEqual(['Overview', 'Metrics', 'Journal', 'Logs', 'Inventory']);
       const { router } = await open('c018/journal', without('supervision', 'operation', 'slurm'));
       expect(router.state.location.pathname).toBe('/hosts/c018/journal');
     });
   });
 
-  describe('its events', () => {
-    it('are those of the packs, with nothing to filter nor to add', async () => {
-      await open('c017/journal');
-      const events = card('Events')!;
-      expect(within(events).getAllByRole('listitem')).toHaveLength(2);
-      expect(within(events).getByText('Error: Failed: ssh_check_dmesg_errors')).toBeVisible();
-      expect(within(events).queryByRole('radiogroup')).toBeNull();
-      expect(within(events).queryByRole('textbox')).toBeNull();
-      expect(screen.getByRole('banner')).toHaveTextContent('c017 · Events');
-      expect(main()).not.toHaveTextContent(/Journal|logbook/i);
+  describe('its journal', () => {
+    it('has the events of the packs, and takes a note and a repair', async () => {
+      const { source } = await open('c017/journal');
+      const journal = card('Journal')!;
+      const lines = () => within(journal).getAllByRole('listitem');
+      expect(lines()).toHaveLength(2);
+      expect(within(journal).getByText('Error: Failed: ssh_check_dmesg_errors')).toBeVisible();
+      expect(screen.getByRole('banner')).toHaveTextContent('c017 · Journal');
+      fireEvent.change(within(journal).getByRole('textbox'), {
+        target: { value: 'DIMM B2 to swap' },
+      });
+      fireEvent.click(within(journal).getByRole('button', { name: 'Add' }));
+      await pass(SECOND);
+      expect(lines()).toHaveLength(3);
+      expect(within(journal).getByText(/DIMM B2 to swap/)).toBeVisible();
+      const repair = { text: 'DIMM B2 swapped', part: 'DIMM', serial: null, ticket: 'T-42' };
+      await act(() => source.store.addLogbookEntry('c017', repair, 'jdoe'));
+      expect(journal).toHaveTextContent('DIMM B2 swapped');
+      expect(journal).toHaveTextContent('T-42');
+      expect(document.body).not.toHaveTextContent(/Demo(?!Host)|in phase 2/);
     });
 
-    it('are not "none" before Supervision answers', async () => {
+    it('does not say that it is empty before the store answers', async () => {
+      const { answers } = await open('c018/journal', {
+        [recordOf('c018')]: hang,
+        [routesOf('c018').events]: () => json({ events: [] }),
+      });
+      expect(main()).not.toHaveTextContent(/No note/);
+      expect(card('Journal')).toHaveTextContent("No answer yet from BBUI's store.");
+      delete answers[recordOf('c018')];
+      await pass(MINUTE);
+      expect(card('Journal')).toHaveTextContent('No note, logbook entry or Supervision event yet.');
+    });
+
+    it('does not say "none" before Supervision answers', async () => {
       const { answers, router } = await open('c018/journal', {
         [routesOf('c018').events]: hang,
       });
-      expect(card('Events')).toHaveTextContent('No data yet from Supervision');
-      expect(main()).not.toHaveTextContent('No event yet.');
+      expect(card('Journal')).toHaveTextContent('No data yet from Supervision');
+      expect(main()).not.toHaveTextContent(/No note|No event/);
       answers[routesOf('c018').events] = () => json({ events: [] });
       await pass(5 * MINUTE);
-      expect(card('Events')).toHaveTextContent('Supervision has no event of it.');
+      expect(card('Journal')).toHaveTextContent('No note, logbook entry or Supervision event yet.');
       await act(() => router.navigate('/hosts/c018'));
-      expect(card('Events')).toHaveTextContent('Supervision has no event of it in 24 h');
+      expect(card('Journal')).toHaveTextContent(
+        'No note, logbook entry or Supervision event in 24 h'
+      );
       expect(main()).not.toHaveTextContent('Nothing happened');
     });
 
-    it('need Loki on a site without Supervision', async () => {
+    it('says that no event is read on a site without Supervision', async () => {
       await open('c018/journal', without('supervision'));
-      expect(card('Events')).toHaveTextContent('Not connected yetThis card needs Loki.');
-      expect(main()).not.toHaveTextContent('No event yet.');
+      expect(card('Journal')).toHaveTextContent(
+        'No note or logbook entry yet. The events of the packs are not connected yet.'
+      );
       // The jobs of the packs are read.
       expect(card('Actions')).toBeVisible();
     });
 
-    it('say that Loki is not configured on a site with neither it nor Supervision', async () => {
+    it('speaks of no event on a site with neither Loki nor Supervision', async () => {
       const { router } = await open('c018/journal', without('supervision'), LIVE_DEFAULTS, []);
-      const SAID = 'Not configuredThis card needs Loki, which is not configured on this site.';
-      expect(card('Events')).toHaveTextContent(SAID);
-      expect(main()).not.toHaveTextContent(/No event|no event/);
+      expect(card('Journal')).toHaveTextContent(/No note or logbook entry yet\.$/);
       await act(() => router.navigate('/hosts/c018'));
-      expect(card('Events')).toHaveTextContent(SAID);
-      expect(main()).not.toHaveTextContent(/Nothing happened|no event/);
+      expect(card('Journal')).toHaveTextContent(/No note or logbook entry in 24 h$/);
     });
 
-    it('stay when a later read fails, and say so', async () => {
+    it('keeps the events when a later read fails, and says so', async () => {
       const { answers } = await open('c017/journal');
       answers[routesOf('c017').events] = down;
       await pass(5 * MINUTE);
-      expect(card('Events')).toHaveTextContent('Could not refresh: The tool does not answer');
-      expect(within(card('Events')!).getAllByRole('listitem')).toHaveLength(2);
+      expect(card('Journal')).toHaveTextContent('Could not refresh: The tool does not answer');
+      expect(within(card('Journal')!).getAllByRole('listitem')).toHaveLength(2);
     });
 
-    it('go with the jobs of the packs, as far as their lists go', async () => {
+    it('goes with the jobs of the packs, as far as their lists go', async () => {
       await open('g042/journal', { [OPERATION_JOBS]: () => json({ jobs: [] }) });
       expect(card('Actions')).toHaveTextContent('None among the last 50 jobs of each pack');
     });
@@ -546,7 +573,7 @@ describe.each([
     it.each([
       ['operation', 'Operation'],
       ['slurm', 'Slurm'],
-    ] as const)('name %s alone on a site whose other pack lists no job', async (pack, name) => {
+    ] as const)('names %s alone on a site whose other pack lists no job', async (pack, name) => {
       const other = pack === 'operation' ? 'slurm' : 'operation';
       await open('g042/journal', {
         ...without(other),
@@ -899,7 +926,7 @@ describe('the way back of a host whose error the list of Supervision does not gi
         await openLive('/hosts/c017', { [SUPERVISION_HOSTS]: answer });
         await pass(3 * MINUTE);
         expect(card('Back to production')).not.toHaveTextContent('No latched error');
-        expect(stepsSaid()).toContain('Step 3, blocked: ');
+        expect(stepsSaid()).toContain('Step 4, blocked: ');
       },
       OUTAGE_TIMEOUT
     );
@@ -912,7 +939,12 @@ describe('the way back of a host whose error the list of Supervision does not gi
           [SUPERVISION_HOSTS]: answer,
         });
         await pass(3 * MINUTE);
-        expect(stepsSaid()).toEqual(['Step 3, next: ', 'Step 4, blocked: ', 'Step 5, blocked: ']);
+        expect(stepsSaid()).toEqual([
+          'Step 2, next: ',
+          'Step 4, to do: ',
+          'Step 5, blocked: ',
+          'Step 6, blocked: ',
+        ]);
       },
       OUTAGE_TIMEOUT
     );

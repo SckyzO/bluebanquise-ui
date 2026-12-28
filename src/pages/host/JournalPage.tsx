@@ -2,6 +2,7 @@ import { EmptyState, SegmentedControl } from '@sckyzo/cosmos-react';
 import { History } from 'lucide-react';
 import { useState } from 'react';
 import { Needs } from '../../app/notConnected';
+import { usePartState } from '../../app/site';
 import { DemoBadge } from '../../components/DemoBadge';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
@@ -11,6 +12,8 @@ import {
   filterLines,
   journalOf,
   needsAudit,
+  noLineText,
+  onlySupervisionEvents,
   type JournalFilter,
 } from '../../data/hostJournal';
 import type { ActionJob, Snapshot } from '../../data/model';
@@ -34,8 +37,7 @@ const FILTERS: { value: JournalFilter; label: string }[] = [
   { value: 'events', label: 'Events' },
 ];
 
-const EMPTY: Record<JournalFilter, string> = {
-  all: 'Nothing in this journal yet.',
+const EMPTY: Record<Exclude<JournalFilter, 'all'>, string> = {
   notes: 'No note yet.',
   logbook: 'No logbook entry yet.',
   events: 'No event yet.',
@@ -77,7 +79,8 @@ function Actions({ input, actions }: { input: HostInput; actions: ActionJob[] })
 /**
  * The host's Journal: the add field, every line under a filter, then the actions the packs ran.
  * Without a store, the events of the packs alone, with nothing to filter. While the store has not
- * answered, every filter but Events says so.
+ * answered, every filter but Events says so. With no line, All and Events speak of what BBUI reads:
+ * the events of the packs, but for Supervision's, are in their audit.
  */
 export function JournalPage({
   input,
@@ -100,6 +103,24 @@ export function JournalPage({
   const kept = shown !== 'events';
   const unread = kept ? waitingForRecord(input.detail) : null;
   const unreadText = unread && noDataText(unread);
+  const audit = usePartState('loki');
+  const watched = isInstalled(input.sources.supervision);
+  // Without a store, or without the audit of the packs, the events are Supervision's alone.
+  const ofSupervision = store === null || onlySupervisionEvents(input, audit);
+  const noLine =
+    shown === 'all'
+      ? noLineText(input, audit, 'page')
+      : shown === 'events' && ofSupervision
+        ? 'Supervision has no event of it.'
+        : EMPTY[shown];
+  const empty = (
+    <EmptyState
+      compact
+      icon={History}
+      title={unreadText ?? silence ?? noLine}
+      description={unreadText === null ? undefined : (silence ?? undefined)}
+    />
+  );
   const events = (
     <Panel
       title={title}
@@ -127,16 +148,13 @@ export function JournalPage({
           <p className="text-sm text-(--color-text-secondary)">{unreadText}</p>
         )}
         {lines.length === 0 ? (
-          <EmptyState
-            compact
-            icon={History}
-            title={
-              unreadText ??
-              silence ??
-              (store === null ? 'Supervision has no event of it.' : EMPTY[shown])
-            }
-            description={unreadText === null ? undefined : (silence ?? undefined)}
-          />
+          shown === 'events' && !watched ? (
+            <Needs part="loki" inCard>
+              {empty}
+            </Needs>
+          ) : (
+            empty
+          )
         ) : (
           <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
         )}

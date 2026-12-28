@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
+import { createStoreHttp, type Send } from '../data/storeHttp';
 import { browserClock } from './clock';
 import {
   createHttp,
@@ -14,6 +15,7 @@ import {
 const ALERTS = '/webui/bbui/relay/prometheus/api/v1/alerts';
 const HOSTS = '/webui/cluster/api/hosts';
 const DATE = 'Wed, 23 Dec 2026 10:00:00 GMT';
+const SEND_LIMIT_MS = 10_000;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { Date: DATE } });
@@ -71,7 +73,9 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
   const read = (url: string, signal = new AbortController().signal) =>
     http.json('Prometheus', url, isList, signal);
   const unblock = () => void (blocked = false);
-  return { read, fetch, signals, heard, refuse, check, block, unblock };
+  const send = (path: string, init: Partial<Parameters<Send>[1]> = {}) =>
+    http.send(path, { method: 'GET', headers: {}, ...init }, SEND_LIMIT_MS);
+  return { http, read, send, fetch, signals, heard, refuse, check, block, unblock };
 }
 
 /** What a read rejects with, or what it gives. */
@@ -411,5 +415,122 @@ describe('too many failed logins', () => {
     const { read, block } = setup(() => limited(headers));
     expect(await outcome(read(url))).toMatchObject({ kind: 'down', message: SENTENCE });
     expect(block).not.toHaveBeenCalled();
+  });
+});
+
+describe('a request to the API of BBUI', () => {
+  const answerOf = async (answer: Awaited<ReturnType<Send>>) => ({
+    status: answer.status,
+    etag: answer.etag,
+    text: await answer.text(),
+  });
+
+  it('goes as it is given, under the API, and gives the status, the tag and the body', async () => {
+    const { send, fetch, heard, check } = setup(
+      () => new Response('{"id":"e1"}', { status: 201, headers: { Date: DATE, ETag: '"7"' } })
+    );
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
+    expect(await answerOf(await send('notes', init))).toEqual({
+      status: 201,
+      etag: '"7"',
+      text: '{"id":"e1"}',
+    });
+    const [url, sent] = fetch.mock.calls[0]!;
+    expect(url).toBe('/webui/bbui/api/v1/notes');
+    expect(sent).toMatchObject(init);
+    expect(heard.mock.calls).toEqual([[DATE]]);
+    // BBUI's own: nothing is asked of /me first.
+    expect(check).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([304, 204, 409, 500])('is answered a %i, which is no failure', async (status) => {
+    const { send } = setup(() => new Response(null, { status }));
+    expect(await answerOf(await send('board'))).toEqual({ status, etag: null, text: '' });
+  });
+
+  it('that gets a 401 says that the login is over, and the next one is not sent', async () => {
+    const { send, fetch, refuse } = setup(
+      (signal) => new Response(endless(signal).body, { status: 401 })
+    );
+    await expect(send('board')).rejects.toBeInstanceOf(LoginRefused);
+    expect(refuse).toHaveBeenCalledTimes(1);
+    await expect(send('board')).rejects.toBeInstanceOf(LoginRefused);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, Answer]>([
+    ['its headers', hang],
+    ['its body', endless],
+  ])('gives up at its limit while it waits for %s', async (_, answer) => {
+    const { send, signals } = setup(answer);
+    const settled = vi.fn();
+    const given = outcome(send('board'));
+    void given.then(settled);
+    await pass(SEND_LIMIT_MS - 1);
+    expect(settled).not.toHaveBeenCalled();
+    await pass(1);
+    expect(await given).toEqual(new Error('BBUI took more than 10 seconds.'));
+    expect(signals[0]!.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('that finds no network rejects with a plain error', async () => {
+    const { send } = setup(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect(await outcome(send('board'))).toEqual(new Error('BBUI does not answer.'));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('that its caller stops ends with the reason of the caller, or never goes out', async () => {
+    const { send, fetch } = setup(hang);
+    const caller = new AbortController();
+    const given = outcome(send('board', { signal: caller.signal }));
+    const left = new Error('left');
+    caller.abort(left);
+    expect(await given).toBe(left);
+    expect(await outcome(send('board', { signal: caller.signal }))).toBe(left);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe('when too many logins have failed', () => {
+    const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 240 seconds';
+    const limited = () =>
+      new Response(JSON.stringify({ error: SENTENCE }), {
+        status: 429,
+        headers: { 'Retry-After': '240' },
+      });
+
+    it('tells the session of the 429 of BBUI, and gives it as it is', async () => {
+      const { send, block } = setup(limited);
+      const answer = await answerOf(await send('board'));
+      expect(answer).toMatchObject({ status: 429, text: JSON.stringify({ error: SENTENCE }) });
+      expect(block.mock.calls).toEqual([[SENTENCE, 240]]);
+    });
+
+    it('is answered a 429 with nothing sent, which says that a write was not saved', async () => {
+      const { http, send, fetch, block } = setup(limited);
+      await send('board');
+      expect(await answerOf(await send('board'))).toEqual({
+        status: 429,
+        etag: null,
+        text: '{"error":"Too many failed logins."}',
+      });
+      const store = createStoreHttp((path, init) => http.send(path, init, SEND_LIMIT_MS));
+      // Not `Unconfirmed`: it never left.
+      await expect(store.addNote(['c001'], 'x')).rejects.toMatchObject({
+        name: 'Error',
+        message: 'Too many failed logins.',
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(block).toHaveBeenCalledTimes(1);
+    });
+
+    it('is refused for good rather than blocked, once the login is refused', async () => {
+      const { send, refuse } = setup(limited);
+      await send('board');
+      refuse();
+      await expect(send('board')).rejects.toBeInstanceOf(LoginRefused);
+    });
   });
 });

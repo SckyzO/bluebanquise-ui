@@ -48,7 +48,7 @@ describe('useThread', () => {
       wrapper: withSource(source),
     });
     await waitFor(() => expect(result.current).not.toBeNull());
-    expect(queryThread).toHaveBeenCalledExactlyOnceWith(['c017'], 0);
+    expect(queryThread).toHaveBeenCalledExactlyOnceWith(['c017'], 0, expect.any(AbortSignal));
     const before = result.current!.entries.length;
     act(() => {
       source.store.addNote(['c017'], 'a note that moves the revision', 'jdoe');
@@ -97,7 +97,11 @@ describe('useThread', () => {
     ]);
     const { result } = renderHook(() => useThread(since), { wrapper: withSource(source) });
     await waitFor(() => expect(result.current).not.toBeNull());
-    expect(queryThread).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 10);
+    expect(queryThread).toHaveBeenCalledExactlyOnceWith(
+      ['c001', 'c002'],
+      10,
+      expect.any(AbortSignal)
+    );
     expect(result.current).toEqual({
       entries: [entries[0], entries[2], entries[4]],
       more: true,

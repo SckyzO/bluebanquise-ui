@@ -1,3 +1,4 @@
+import type { PartState } from '../app/site';
 import { kindLabel } from './eventKinds';
 import type { ClusterEvent, Host, SourceId } from './model';
 import { fold } from './nodeset';
@@ -109,6 +110,44 @@ export function eventsSilence({
  */
 export const needsAudit = ({ detail, sources }: Pick<HostInput, 'detail' | 'sources'>): boolean =>
   detail.store === null && !isInstalled(sources.supervision);
+
+/** By where the journal shows: the last 24 h on the card, all of it on its page. */
+const NO_LINE = {
+  card: {
+    read: 'Nothing happened in 24 h',
+    supervision: 'No note, logbook entry or Supervision event in 24 h',
+    missing: 'No note or logbook entry in 24 h. The events of the packs are not connected yet.',
+    unset: 'No note or logbook entry in 24 h',
+  },
+  page: {
+    read: 'Nothing in this journal yet.',
+    supervision: 'No note, logbook entry or Supervision event yet.',
+    missing: 'No note or logbook entry yet. The events of the packs are not connected yet.',
+    unset: 'No note or logbook entry yet.',
+  },
+};
+
+/**
+ * Whether the only events read of the packs are Supervision's: they come host by host, the rest is
+ * in the audit.
+ */
+export const onlySupervisionEvents = (
+  { sources }: Pick<HostInput, 'sources'>,
+  audit: PartState
+): boolean => audit !== 'read' && isInstalled(sources.supervision);
+
+/**
+ * What a journal with a store says with no line to show. While BBUI does not read the audit of the
+ * packs, which Loki has, it names what it does read: an action of Slurm or Operation may have
+ * happened. Supervision's events come without the audit.
+ */
+export function noLineText(
+  input: Pick<HostInput, 'sources'>,
+  audit: PartState,
+  where: keyof typeof NO_LINE
+): string {
+  return NO_LINE[where][onlySupervisionEvents(input, audit) ? 'supervision' : audit];
+}
 
 /** The lines of the last 24 h, all of them: the count of the links row. */
 export function lastDay(lines: JournalLine[], now: number): JournalLine[] {

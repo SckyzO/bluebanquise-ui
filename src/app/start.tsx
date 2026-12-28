@@ -76,10 +76,12 @@ export async function start(
     (async () => {
       if (leaving) return;
       leaving = true;
-      const confirmed = await forget();
+      const { confirmed, saved } = await forget();
       // At once: the app would say that its login is refused.
       flushSync(() =>
-        root.render(<LoggedOut confirmed={confirmed} onLeave={() => window.location.reload()} />)
+        root.render(
+          <LoggedOut confirmed={confirmed} saved={saved} onLeave={() => window.location.reload()} />
+        )
       );
       // Its timers and those of the source stop.
       session?.refuse();

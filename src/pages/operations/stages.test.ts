@@ -433,6 +433,83 @@ describe('ready to finish', () => {
     expect(rowOn(unread.slice(0, 1))).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
   });
 
+  it('counts a node whose record was read with no entry as not ready, which is known', () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+    const probed = since + 2 * MINUTE;
+    const written = maintenanceNode('c220', maintenance, { record: since + MINUTE, probed });
+    const [none, neither] = ['c221', 'c222'].map((n) =>
+      maintenanceNode(n, maintenance, { probed })
+    );
+    const rowOn = (...of: (typeof written)[]) =>
+      stagesOf(
+        stagesInput({
+          items: [
+            makeItem({ hosts: of.map((n) => n.host.name), kind: 'maintenance', maintenance }),
+          ],
+          snapshot: makeSnapshot({ hosts: of.map((n) => n.host) }),
+          details: new Map<string, HostDetail>(of.map((n) => [n.host.name, n.detail])),
+          can: CAN_STORE,
+        })
+      ).rows[0]!;
+    expect(rowOn(written, none!).lastUpdate).toEqual({ kind: 'ready', ready: 1, total: 2 });
+    expect(rowOn(none!, neither!).lastUpdate).toEqual({ kind: 'ready', ready: 0, total: 2 });
+  });
+
+  it('is not in the counter while the record of one node is not read, whatever its row says', () => {
+    const since = NOW - 2 * HOUR;
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const by = (user: string) => ({ since, by: user, reason: 'BIOS' });
+    const ready = maintenanceNode('c220', by('jdoe'), done);
+    const { host: drained, detail } = maintenanceNode('c221', by('alice'), done);
+    // Still taking jobs: its row says Drain, and nothing of the record.
+    const host = { ...drained, slurm: 'idle' as const, slurmReason: '', slurmReasonAt: null };
+    const unread = {
+      store: { claim: null, notes: [], logbook: [] },
+      reads: { ...detail.reads, store: { asOf: null, failure: null } },
+    };
+    const stagesWith = (over: Partial<HostDetail>) =>
+      stagesOf(
+        stagesInput({
+          items: [
+            makeItem({ hosts: ['c220'], kind: 'maintenance', maintenance: by('jdoe') }),
+            makeItem({ hosts: ['c221'], kind: 'maintenance', maintenance: by('alice') }),
+          ],
+          snapshot: makeSnapshot({ hosts: [ready.host, host] }),
+          details: new Map<string, HostDetail>([
+            ['c220', ready.detail],
+            ['c221', { ...detail, host, ...over }],
+          ]),
+          can: CAN_STORE,
+        })
+      );
+    const { counters, rows } = stagesWith(unread);
+    expect(counters.maintenance.line).toBe('2 nodes');
+    expect(rowOf(rows, 'c220').lastUpdate).toMatchObject({ text: 'End maintenance' });
+    expect(rowOf(rows, 'c221').lastUpdate).toMatchObject({ step: 1, text: 'Drain' });
+    expect(stagesWith({}).counters.maintenance.line).toBe('2 nodes, 2 ready to finish');
+  });
+
+  it('is not known of nodes past the hundred that a live site reads, with no detail and no record', () => {
+    // The board has answered, and says nothing of either.
+    const past = ['c220', 'c221'].map((name) => {
+      const { host, detail } = maintenanceNode(name, { since: NOW, by: '', reason: '' });
+      const store = { asOf: null, failure: null };
+      return { host, detail: { ...detail, supervision: null, reads: { ...detail.reads, store } } };
+    });
+    const rowOf = (hosts: string[]) =>
+      stagesOf(
+        stagesInput({
+          items: [makeItem({ hosts, kind: 'maintenance', startIsFallback: true })],
+          snapshot: makeSnapshot({ hosts: past.map((n) => n.host) }),
+          details: new Map<string, HostDetail>(past.map((n) => [n.host.name, n.detail])),
+          can: CAN_STORE,
+        })
+      ).rows[0]!;
+    expect(rowOf(['c220'])).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+    expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+  });
+
   it('is not known of nodes that Supervision gave no detail of', () => {
     const unread = ['c220', 'c221'].map((name) =>
       maintenanceNode(name, { since: NOW - HOUR, by: 'mlefevre', reason: 'disk swap' })
@@ -449,6 +526,42 @@ describe('ready to finish', () => {
       ).rows[0]!;
     expect(rowOf(['c220'])).toMatchObject({ ready: 0, lastUpdate: null });
     expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: null });
+  });
+
+  // The store has answered, its record written, and Supervision's detail of one node is not read.
+  const stagesWithout = (unread: string, hosts: string[]) => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const nodes = hosts.map((name) => maintenanceNode(name, maintenance, done));
+    return stagesOf(
+      stagesInput({
+        items: [makeItem({ hosts, kind: 'maintenance', maintenance })],
+        snapshot: makeSnapshot({ hosts: nodes.map((n) => n.host) }),
+        details: new Map<string, HostDetail>(
+          nodes.map(({ host, detail }) => [
+            host.name,
+            host.name === unread ? { ...detail, supervision: null } : detail,
+          ])
+        ),
+        can: CAN_STORE,
+      })
+    );
+  };
+
+  it('does not know the steps of a node that Supervision gave no detail of, with a store', () => {
+    const [row] = stagesWithout('c220', ['c220']).rows;
+    expect(row).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+  });
+
+  it('gives no number of ready nodes of a row with one such node', () => {
+    const [row] = stagesWithout('c221', ['c220', 'c221']).rows;
+    expect(row!.lastUpdate).toEqual({ kind: 'unknown' });
+  });
+
+  it('is not in the counter while the steps of one node are not known', () => {
+    const { counters } = stagesWithout('c221', ['c220', 'c221']);
+    expect(counters.maintenance.line).toBe('2 nodes');
   });
 
   it("reads the host's own events: a note counts from the error that began it all", () => {

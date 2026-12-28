@@ -3,6 +3,7 @@ import type { Config } from '../config';
 import { createLiveSource } from '../live';
 import { browserClock, createServerClock } from '../live/clock';
 import { createHttp } from '../live/http';
+import { createWrites, type HttpWithWrites } from '../live/writes';
 import { hiddenTab } from './hidden';
 import { createLastingFetch } from './lastingFetch';
 import { sendLogOut } from './logOut';
@@ -27,18 +28,29 @@ export async function startLive(
   const { fetch, end } = createLastingFetch(globalThis.fetch);
   const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);
-  // The reads end first: one sent after the browser has forgotten the login would open its login
-  // window, and the late answer to an earlier one could have it keep the login.
-  const logOut = () => {
+  const httpThrough = (sender: typeof globalThis.fetch) =>
+    createHttp({ fetch: sender, clock: browserClock, basePath, heard: time.heard, login: session });
+  // Not the lasting one, which would cut them with the reads.
+  const { send } = httpThrough(globalThis.fetch);
+  const writes = createWrites({ send, clock: browserClock });
+  const http: HttpWithWrites = { ...httpThrough(fetch), writes };
+  // The reads and the writes end first: one sent after the browser has forgotten the login would
+  // open its login window, and the late answer to an earlier one could have it keep the login.
+  const logOut = async () => {
     end();
-    return sendLogOut(basePath);
+    const ending = writes.end();
+    // With nothing to wait for, the request leaves in the turn of the click.
+    if (ending) await ending;
+    const confirmed = await sendLogOut(basePath);
+    // Asked last: the app stays until then, and the reader may have tried one more.
+    return { confirmed, saved: writes.allSaved() };
   };
   return {
     source: createLiveSource({
       basePath,
       config: await config(),
       session,
-      http: createHttp({ fetch, clock: browserClock, basePath, heard: time.heard, login: session }),
+      http,
       clock: browserClock,
       now: time.now,
       hidden: hiddenTab,

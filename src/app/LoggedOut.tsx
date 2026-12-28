@@ -15,8 +15,21 @@ const UNCONFIRMED = {
   button: 'Back to BBUI',
 };
 
-/** What takes the place of the app after a Log out: nothing of the cluster stays on the screen. */
-export function LoggedOut({ confirmed, onLeave }: { confirmed: boolean; onLeave: () => void }) {
+const NOT_SAVED = 'Your last change may not have been saved. Check it after you log in again.';
+
+/**
+ * What takes the place of the app after a Log out: nothing of the cluster stays on the screen.
+ * `saved` is false when a write of the reader was under way and did not end as saved.
+ */
+export function LoggedOut({
+  confirmed,
+  saved,
+  onLeave,
+}: {
+  confirmed: boolean;
+  saved: boolean;
+  onLeave: () => void;
+}) {
   const { tab, title, hint, button } = confirmed ? CONFIRMED : UNCONFIRMED;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -34,6 +47,9 @@ export function LoggedOut({ confirmed, onLeave }: { confirmed: boolean; onLeave:
         {title}
       </h1>
       <p className="mt-2 max-w-104 text-sm text-(--color-text-secondary)">{hint}</p>
+      {!saved && (
+        <p className="mt-2 max-w-104 text-sm text-(--color-text-secondary)">{NOT_SAVED}</p>
+      )}
       <Button className="mt-5" onClick={onLeave}>
         {button}
       </Button>
