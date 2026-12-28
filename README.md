@@ -502,7 +502,7 @@ Give BBUI a Slurm account of its own with no privilege, never `slurm`. The token
 
 If slurmrestd runs on another machine, reach it over https: over `http://`, the token crosses the network in clear.
 
-The token file is a regular file that holds the token alone. `scontrol token` prints `SLURM_JWT=` before it: leave that out. A token lives 30 minutes by default, so the site has to renew it; BBUI reads the file again when it changes, without a restart.
+The token file is a regular file that holds the token alone. `scontrol token` prints `SLURM_JWT=` before it: leave that out. A token lives 30 minutes by default, so the site has to renew it; BBUI reads the file again when it changes, without a restart. When slurmrestd refuses the token with a 401 or a 403, as it may once the token has expired, the banner says that slurmrestd has not answered; the server's log gives the reason, `slurmrestd refused BBUI's request (401)`.
 
 One answer of slurmrestd serves every reader for 15 seconds, and so does one that BBUI cannot read. The browser gets the running and pending jobs alone, with 11 fields of each: its number, its name, its user, its account, its partition, its nodes, its CPUs, its state, the reason Slurm gives, and when it was submitted and started. The rest stays on the server, the working directory and the command line among them. So does what slurmrestd writes in an error: the reader gets BBUI's own message in its place.
 
