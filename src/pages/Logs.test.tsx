@@ -605,6 +605,7 @@ describe('the logs page', () => {
       const queryLogs = vi.fn(c.source.queryLogs);
       const source = { ...c.source, getSnapshot: () => snapshot, queryLogs };
       await renderLogs(source, 'local', url);
+      expect(screen.getByText('Too many hosts')).toBeInTheDocument();
       expect(
         screen.getByText(
           `This filter names 5000 hosts, more than BBUI asks Loki for at once. ${advice}`
@@ -617,6 +618,18 @@ describe('the logs page', () => {
     });
   });
 
+  it('asks nothing for more prefixes than it can, and says so', async () => {
+    const c = controlled([line(1)]);
+    const queryLogs = vi.fn(c.source.queryLogs);
+    // Of one length: none covers another.
+    const prefixes = Array.from({ length: 5000 }, (_, i) => `c${i + 1000}`).join(',');
+    await renderLogs({ ...c.source, queryLogs }, 'local', `/?host=${prefixes}`);
+    expect(screen.getByText('Too many prefixes')).toBeInTheDocument();
+    expect(screen.queryByText('Too many hosts')).toBeNull();
+    expect(screen.getByText(/^This filter has 5000 prefixes, more than/)).toBeInTheDocument();
+    expect(queryLogs).not.toHaveBeenCalled();
+  });
+
   const NO_HOST = 'No host matches these filters, so Loki is not asked.';
 
   it.each(['/?group=fn_none', '/?group=fn_compute&host=zz'])(
@@ -626,6 +639,7 @@ describe('the logs page', () => {
       const queryLogs = vi.fn(c.source.queryLogs);
       await renderLogs({ ...c.source, queryLogs }, 'local', url);
       expect(screen.getByText(NO_HOST)).toBeInTheDocument();
+      expect(screen.queryByText('No line matches these filters')).toBeNull();
       expect(screen.queryByText(/LogQL query:/)).toBeNull();
       expect(document.body).not.toHaveTextContent('host=~');
       expect(status()).not.toHaveTextContent('Following');

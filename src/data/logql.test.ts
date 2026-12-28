@@ -75,9 +75,10 @@ describe('logQueries', () => {
   it('asks nothing for more prefixes than it can, and says what to do', () => {
     const { run, error } = ask({ host: names(5000).join(',') });
     expect(run).toEqual([]);
-    expect(error).toBe(
-      'This filter has 5000 prefixes, more than BBUI asks Loki for at once. Use fewer, or shorter ones, such as c0.'
-    );
+    expect(error).toEqual({
+      title: 'Too many prefixes',
+      text: 'This filter has 5000 prefixes, more than BBUI asks Loki for at once. Use fewer, or shorter ones, such as c0.',
+    });
   });
 
   it('runs a node set whole, and shows four of its names', () => {
@@ -114,9 +115,10 @@ describe('logQueries', () => {
     expect(ask({ host: 'c[0001-2800]' }).run).toHaveLength(PARTS_MAX);
     const { run, error } = ask({ host: 'c[0001-5000]' });
     expect(run).toEqual([]);
-    expect(error).toBe(
-      'This filter names 5000 hosts, more than BBUI asks Loki for at once. Use a prefix, such as c0.'
-    );
+    expect(error).toEqual({
+      title: 'Too many hosts',
+      text: 'This filter names 5000 hosts, more than BBUI asks Loki for at once. Use a prefix, such as c0.',
+    });
   });
 
   describe('of a group', () => {
@@ -152,9 +154,10 @@ describe('logQueries', () => {
     it('says which setting is missing when it has too many hosts', () => {
       const { run, error } = ask({ group: 'fn_compute' }, LOGS, () => names(5000));
       expect(run).toEqual([]);
-      expect(error).toBe(
-        'This filter names 5000 hosts, more than BBUI asks Loki for at once. Set logs.labels.group, or filter on a prefix.'
-      );
+      expect(error).toEqual({
+        title: 'Too many hosts',
+        text: 'This filter names 5000 hosts, more than BBUI asks Loki for at once. Set logs.labels.group, or filter on a prefix.',
+      });
     });
   });
 

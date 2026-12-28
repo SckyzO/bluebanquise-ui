@@ -202,7 +202,7 @@ export function createLoki({
     query: (q, left) =>
       asOperator(left, async (signal) => {
         const { run, error } = logQueries(q, logs, hostsOf);
-        if (error !== null) throw new Error(error);
+        if (error !== null) throw new Error(error.text);
         const params = {
           // Up to now by Loki's own clock: the browser's may be wrong.
           since: duration(q.windowMs),

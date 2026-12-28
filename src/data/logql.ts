@@ -76,7 +76,7 @@ export function logQueries(
   q: LogFilter,
   { selector, labels }: LogsConfig,
   hostsOf: HostsOf
-): { run: string[]; shown: string | null; error: string | null } {
+): { run: string[]; shown: string | null; error: { title: string; text: string } | null } {
   const write = (hosts: AlertMatcher | null) => {
     const matchers = [...selector];
     if (q.group !== '' && labels.group !== null) matchers.push(matcher(labels.group, '=', q.group));
@@ -112,17 +112,22 @@ export function logQueries(
   const shown = oneOf(patterns.slice(0, SHOWN_NAMES), patterns.length > SHOWN_NAMES ? '|…' : '');
   const run = cut(patterns, oneOf);
   if (run.length <= PARTS_MAX) return { run, shown, error: null };
-  const [what, advice] =
+  const [title, what, advice] =
     names === null
-      ? [`has ${patterns.length} prefixes`, 'Use fewer, or shorter ones, such as c0.']
+      ? [
+          'Too many prefixes',
+          `has ${patterns.length} prefixes`,
+          'Use fewer, or shorter ones, such as c0.',
+        ]
       : [
+          'Too many hosts',
           `names ${patterns.length} hosts`,
           inGroup === null
             ? 'Use a prefix, such as c0.'
             : 'Set logs.labels.group, or filter on a prefix.',
         ];
-  const error = `This filter ${what}, more than BBUI asks Loki for at once. ${advice}`;
-  return { run: [], shown, error };
+  const text = `This filter ${what}, more than BBUI asks Loki for at once. ${advice}`;
+  return { run: [], shown, error: { title, text } };
 }
 
 /** Every line of one host, as `exploreUrl` takes it. */

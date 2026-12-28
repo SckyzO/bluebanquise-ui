@@ -103,7 +103,7 @@ export function Logs() {
   const settled = useSettled(typed, TYPING_DELAY_MS);
   const asked = { ...query, ...settled };
   const hostsOf = (group: string) => hosts.filter((h) => h.group === group).map((h) => h.name);
-  const { run: parts, error: tooMany } = logQueries(asked, logs, hostsOf);
+  const { run: parts, shown: askedLogql, error: tooMany } = logQueries(asked, logs, hostsOf);
   // On a site with no label for the group, the names of its hosts stand for it.
   const waiting =
     filters.group !== '' && logs.labels.group === null ? waitingForHosts(reads) : null;
@@ -173,24 +173,24 @@ export function Logs() {
             units={units}
             hostError={hostFilter(filters.host)?.error ?? null}
           />
-          {logql !== null ? (
+          {logql !== null && (
             <p className="text-sm text-(--color-text-secondary)">
               <span className="sr-only">LogQL query: </span>
               <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for
               the {rangeLabel}
             </p>
-          ) : (
-            waiting === null && (
-              <p className="text-sm text-(--color-text-secondary)">
-                No host matches these filters, so Loki is not asked.
-              </p>
-            )
           )}
           <RefreshError error={stale} />
           {waiting !== null ? (
             <NoDataYet waiting={waiting} />
           ) : tooMany !== null ? (
-            <EmptyState compact icon={Server} title="Too many hosts" description={tooMany} />
+            <EmptyState compact icon={Server} title={tooMany.title} description={tooMany.text} />
+          ) : askedLogql === null ? (
+            <EmptyState
+              compact
+              icon={Server}
+              title="No host matches these filters, so Loki is not asked."
+            />
           ) : error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
           ) : !loading && viewerLines.length === 0 ? (
