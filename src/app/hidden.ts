@@ -5,6 +5,9 @@ export type Hidden = {
   subscribe(listener: () => void): () => void;
 };
 
+/** A page that ran nothing for longer: the machine slept, or the browser held the page still. */
+export const ASLEEP_MS = 30_000;
+
 /** The browser tab this page is in. */
 export const hiddenTab: Hidden = {
   now: () => document.visibilityState === 'hidden',

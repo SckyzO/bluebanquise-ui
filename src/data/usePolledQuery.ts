@@ -1,17 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRun } from '../app/directorContext';
-import { hiddenTab } from '../app/hidden';
+import { ASLEEP_MS, hiddenTab } from '../app/hidden';
 import { LoginRefused } from '../app/session';
 import { stepFor } from './range';
 import { useSource } from './source';
 
-/** How long after a failure a question is asked again, when its turn comes later. */
-const RETRY_MS = 30_000;
 /**
- * The longest wait that a failure shortens. Past it the range is a long one: its query is heavy, and
- * can fail because it is. Asked every 30 s, it would load a Prometheus that is already late.
+ * How long after a failure a question is asked again, when its turn comes later. The wait doubles
+ * at each failure in a row, up to the usual pace: the query of a long range is heavy, and asked
+ * every 30 s it would load a Prometheus that is already late.
  */
-const RETRIED_MS = 60_000;
+const RETRY_MS = 30_000;
 
 /**
  * What the hook returns. Times are in ms. An `error` beside a `value` is a refresh that failed: the
@@ -40,11 +39,11 @@ type Answer<T> = AtRun & {
 
 /**
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
- * `refreshMs`, 30 s after a failure when `refreshMs` is longer but not over a minute, and when the
- * Director starts a new run. While a question waits for its answer it is not asked
+ * `refreshMs`, sooner after a failure (`RETRY_MS`), and when the Director starts a new run. While a question waits for its answer it is not asked
  * again; another question does not wait for it, and gives it up through the `signal` of `ask`, as
  * does a component that goes away. A hidden tab asks nothing: it gives up the question in flight,
- * and asks at once when it shows again.
+ * and asks at once when it shows again. So it does when the machine wakes with the tab shown, at the
+ * first snapshot after the sleep.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the current question is answered:
  * a failure after that keeps the last value, with its window. `start` and `end` are where the
@@ -89,6 +88,8 @@ export function usePolledQuery<T>(
     let timer: ReturnType<typeof setInterval> | undefined;
     /** The question after a failure: the next one drops it when it comes first. */
     let retry: ReturnType<typeof setTimeout> | undefined;
+    /** How many questions in a row have failed. */
+    let failures = 0;
     const stepMs = stepFor(rangeMs);
     const show = (next: Answer<T>) => {
       shown.current = next;
@@ -114,12 +115,14 @@ export function usePolledQuery<T>(
         (value) => {
           if (mine.signal.aborted) return;
           asking = null;
+          failures = 0;
           show({ key: question, run, value, error: null, start, end, since: since(value) });
         },
         (e: unknown) => {
           if (mine.signal.aborted) return;
           asking = null;
-          if (!paused && refreshMs <= RETRIED_MS) retry = setTimeout(poll, RETRY_MS);
+          if (!paused) retry = setTimeout(poll, Math.min(RETRY_MS * 2 ** failures, refreshMs));
+          failures += 1;
           const error =
             e instanceof LoginRefused ? null : e instanceof Error ? e.message : String(e);
           const last = shown.current;
@@ -133,7 +136,9 @@ export function usePolledQuery<T>(
     };
     const stop = () => {
       clearInterval(timer);
+      timer = undefined;
       clearTimeout(retry);
+      failures = 0;
       asking?.abort();
       asking = null;
     };
@@ -141,17 +146,30 @@ export function usePolledQuery<T>(
       poll();
       return stop;
     }
+    /** When the page last ran, on the browser's clock. */
+    let ranAt = 0;
     const start = () => {
+      ranAt = Date.now();
       if (hiddenTab.now()) return;
       poll();
       timer = setInterval(poll, refreshMs);
     };
     start();
-    const unwatch = hiddenTab.subscribe(() => {
+    const restart = () => {
       stop();
       start();
+    };
+    const unwatch = hiddenTab.subscribe(restart);
+    // A source publishes every few seconds, and first of all after a sleep: the question then goes
+    // up to the new time. Either way: the browser's clock can be set back.
+    const unsubscribe = source.subscribe(() => {
+      const slept = Math.abs(Date.now() - ranAt) > ASLEEP_MS;
+      ranAt = Date.now();
+      // Not in a hidden tab, nor in one that shows again: it starts by itself.
+      if (slept && timer !== undefined) restart();
     });
     return () => {
+      unsubscribe();
       unwatch();
       stop();
     };

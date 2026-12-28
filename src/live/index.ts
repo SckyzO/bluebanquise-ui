@@ -1,6 +1,6 @@
 // The DataSource of a live site. It reads the packs, Alertmanager, Prometheus, the list of hosts,
 // Loki, slurmrestd and BBUI's own store, the one it writes to.
-import type { Hidden } from '../app/hidden';
+import { ASLEEP_MS, type Hidden } from '../app/hidden';
 import type { OptionalTool } from '../app/mode';
 import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
@@ -103,8 +103,6 @@ const FEED_CAPS = { events: 400, notifications: 40 };
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
-/** A page that ran nothing for longer: the machine slept, or the browser held the page still. */
-const ASLEEP_MS = 30_000;
 /**
  * How many requests to Prometheus are out at once: the questions of the pages and every read of it
  * that is repeated. Over HTTP/1.1 a browser keeps six connections to a site. The packs and the
@@ -470,6 +468,9 @@ export function createLiveSource({
 
   let snapshot = build();
   let published = clock.now();
+  /** Whether the list of the cluster's GPUs has answered, and has none for this host. */
+  const hasNoGpu = (name: string) =>
+    snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
   function publish() {
     changed = false;
@@ -840,7 +841,7 @@ export function createLiveSource({
     queryLogs: loki.query,
     queryLogUnits: loki.units,
     tailLogs: (q, on) => follow(loki.tail(q, on)),
-    ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),
+    ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost, hasNoGpu }),
     rules: {
       subscribe(listener) {
         rulesListeners.add(listener);

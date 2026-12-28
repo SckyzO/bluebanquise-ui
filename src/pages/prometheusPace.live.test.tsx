@@ -48,11 +48,13 @@ async function minuteOf(path: string) {
 
 describe('in a minute, Prometheus is asked', () => {
   // Load, memory and temperature, each a curve and its value: 6 questions every 15 s. The power of
-  // the BMC, a curve and its value too: 2 every minute. The numbers of the GPUs: 10 every 15 s.
+  // the BMC, a curve and its value too: 2 every minute. Nothing about GPUs: the list of the cluster
+  // has none for this host.
   it('for the page of a host', OUTAGE, async () => {
-    expect(await minuteOf('/hosts/c017')).toEqual({ curves: 24, bmc: 2, numbers: 40 });
+    expect(await minuteOf('/hosts/c017')).toEqual({ curves: 24, bmc: 2, numbers: 0 });
   });
 
+  // The numbers of the GPUs, 10 every 15 s, twice: for the link and for the card.
   it('for the page of a host with GPUs, whose card reads the numbers too', OUTAGE, async () => {
     expect(await minuteOf('/hosts/g042')).toEqual({ curves: 24, bmc: 2, numbers: 80 });
   });
@@ -89,3 +91,17 @@ it(
     expect(shown()).toEqual(['20', '20']);
   }
 );
+
+it('shows new points at once when the machine wakes with the tab shown', OUTAGE, async () => {
+  let value = 10;
+  const { answers } = await openLive('/hosts/c017?range=7d', { [QUERY]: gpus });
+  answers[RANGE] = (...asked) => flat(value)(...asked);
+  await pass(60 * SECOND);
+  const tiles = screen.getByRole('region', { name: 'Metrics' });
+  expect(tiles).toHaveTextContent(/Power \(BMC\)10/);
+  value = 20;
+  vi.setSystemTime(Date.now() + 2 * 3600 * SECOND);
+  await pass(2 * SECOND);
+  expect(tiles).toHaveTextContent(/Load \(1 min\)20/);
+  expect(tiles).toHaveTextContent(/Power \(BMC\)20/);
+});
