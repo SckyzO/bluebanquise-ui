@@ -50,7 +50,7 @@ Three facts of the pack shape the design:
 
 ## The panel
 
-A drawer, "Add a probe", with the subtitle "BBUI prepares it and tries it. The inventory holds it." It is 80rem wide with two columns, one column under 1100 px, and the whole screen on a phone. It has four numbered steps, all in view. It closes on Close, Escape and the cross, and the focus goes back to the button. What was typed is lost with it (my call: it is a form of a minute, and nothing was sent).
+A drawer, "Add a probe", with the subtitle "BBUI prepares it and tries it. The inventory holds it." where the panel can try the probe, and "BBUI prepares it. The inventory holds it." where it cannot: the trial of a query comes with the third pull request, that of a probe of the pack with the one-off test ("Build order"). It is 80rem wide with two columns, one column under 1100 px, and the whole screen on a phone. It has four numbered steps, all in view. It closes on Close, Escape and the cross, and the focus goes back to the button. What was typed is lost with it (my call: it is a form of a minute, and nothing was sent).
 
 It opens from two places:
 
@@ -287,6 +287,7 @@ Each is said where it applies, and none changes the layout.
 
 | Picture | Here |
 |---|---|
+| "BBUI prepares it and tries it." in every picture | "BBUI prepares it.", where the panel has no trial of the probe |
 | `Copy` on the block, and `Copy the lines` | `Copy the lines` and `Copy the whole block`, in the footer (`foot-2560`, `foot-390-end`) |
 | "The hottest now is g002, at 57 °C" | "The highest now is g002, at 57" |
 | No example under Query | Two, in a line of links |
