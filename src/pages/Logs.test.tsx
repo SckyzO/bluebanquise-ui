@@ -218,6 +218,11 @@ describe('the filters in the URL', () => {
 });
 
 describe('the logs page', () => {
+  it('says under its title what it reads', async () => {
+    await renderLogs(controlled().source);
+    expect(screen.getByText('Loki, with the logs of every host')).toBeInTheDocument();
+  });
+
   it('shows the LogQL of the filters and of the window, read-only, and updates it with them', async () => {
     const { source } = controlled();
     await renderLogs(source);

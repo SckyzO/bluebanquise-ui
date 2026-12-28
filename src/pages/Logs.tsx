@@ -142,7 +142,7 @@ export function Logs() {
       <PageHeader
         as="h1"
         title="Logs"
-        description="Loki, with the systemd journal of every host"
+        description="Loki, with the logs of every host"
         actions={
           <>
             <TimeRangeControls paused={paused} onPaused={setPaused} />
