@@ -1,23 +1,40 @@
 import { Button, Input, Modal, Textarea } from '@sckyzo/cosmos-react';
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../app/focus';
 import { useRole } from '../app/role';
 import type { Snapshot } from '../data/model';
-import { fold } from '../data/nodeset';
+import { countedNames, fold } from '../data/nodeset';
 import { useSnapshot, useSource } from '../data/source';
 import { parseNodeset, validateNote } from '../data/validate';
 import { NOTE_ASK } from './actionAsks';
+import { nodesText } from './actions/actionText';
+import { ScrollRegion } from './ScrollRegion';
 import { useFormWrite } from './useStoreWrite';
 
 const selectHosts = (s: Snapshot) => s.hosts;
+
+/** A set that goes on to the next line after a comma, inside brackets too. */
+const breakable = (set: string): ReactNode =>
+  set.split(',').map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && (
+        <>
+          ,<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
 
 /**
  * The keys of a comment, as Cosmos's `CommentComposer` has them with `submitOnEnter`: Enter sends
@@ -40,7 +57,8 @@ function sendOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
  * until then the button is disabled and the fields are read only, as what is typed then would be
  * lost. A note the store refuses leaves it open, and the toast says why. A note may have several
  * lines, and Enter sends it.
- * Given `hosts`, the set is fixed: the menus' Add note… asks the note alone.
+ * Given `hosts`, the set is fixed: the menus' Add note… asks the note alone. The title names one
+ * node; it counts more, with the set under it, in a box that scrolls past a few lines.
  */
 export function NoteDialog({
   hosts: fixed,
@@ -76,7 +94,7 @@ export function NoteDialog({
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (set === null || noteError !== null) return;
-    const done = `Note added to ${fold(set)}`;
+    const done = `Note added to ${countedNames(set)}`;
     if (await storeWrite(done, () => store.addNote(set, text.trim(), user))) onClose();
   };
 
@@ -89,12 +107,19 @@ export function NoteDialog({
       returnFocus={returnFocus}
     >
       <Modal.Header
-        title={fixed === undefined ? 'Add a note' : NOTE_ASK.title(fold(fixed))}
+        title={fixed === undefined ? 'Add a note' : `Add a note to ${nodesText(fixed)}`}
         description={NOTE_ASK.text}
         onClose={onClose}
       />
       <form onSubmit={add} noValidate>
         <Modal.Body className="space-y-4">
+          {fixed !== undefined && fixed.length > 1 && (
+            <div className="flex max-h-22 flex-col text-sm">
+              <ScrollRegion label="Nodes">
+                <p className="font-mono wrap-anywhere">{breakable(fold(fixed))}</p>
+              </ScrollRegion>
+            </div>
+          )}
           {fixed === undefined && (
             <Input
               label="Nodes"

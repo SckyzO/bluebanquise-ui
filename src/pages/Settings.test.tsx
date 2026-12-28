@@ -529,7 +529,7 @@ describe('the Settings page', () => {
           preset: 'bluebanquise',
           states: {
             slurm: {
-              mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+              mix: { intent: 'success', fill: 'solid', shape: 'square' },
               idle: { intent: 'orange', fill: 'solid', shape: 'circle' },
             },
           },
@@ -560,7 +560,7 @@ describe('the Settings page', () => {
           preset: 'bluebanquise',
           states: {
             slurm: {
-              mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+              mix: { intent: 'success', fill: 'solid', shape: 'square' },
               idle: { intent: 'orange', fill: 'solid', shape: 'circle' },
             },
           },

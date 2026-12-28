@@ -74,8 +74,9 @@ const m = (intent: NodeGridIntent, fill: NodeGridFill, shape: NodeGridMark): Mar
   shape,
 });
 
-// Spec section 2, verbatim: per public layer and public state, the looks of the four presets in
-// PRESET_IDS order (BlueBanquise, Colorblind-safe, High contrast, Shapes only).
+// Spec section 2, but for idle, mix and alloc in BlueBanquise (#431): per public layer and public
+// state, the looks of the four presets in PRESET_IDS order (BlueBanquise, Colorblind-safe, High
+// contrast, Shapes only).
 const PACK_ROWS: Record<string, Row> = {
   ok: [
     m('success', 'solid', 'square'),
@@ -118,20 +119,21 @@ const PRESET_TABLE: Record<PublicLayer, Record<string, Row>> = {
     unknown: PACK_ROWS.unknown,
   },
   slurm: {
+    // In BlueBanquise a node that works is green, and one that is free blue.
     idle: [
-      m('success', 'hollow', 'square'),
+      m('info', 'hollow', 'square'),
       m('info', 'hollow', 'square'),
       m('neutral', 'hollow', 'square'),
       m('neutral', 'hollow', 'square'),
     ],
     mix: [
-      m('teal', 'half', 'square'),
+      m('success', 'half', 'square'),
       m('info', 'half', 'square'),
       m('neutral', 'half', 'square'),
       m('neutral', 'half', 'square'),
     ],
     alloc: [
-      m('violet', 'solid', 'square'),
+      m('success', 'solid', 'square'),
       m('info', 'solid', 'square'),
       m('neutral', 'solid', 'square'),
       m('neutral', 'solid', 'square'),

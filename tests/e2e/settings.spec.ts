@@ -365,8 +365,10 @@ test('a colorblind config.json paints Allocated in blue', async ({ page }) => {
   const allocFill = await alloc.evaluate((el) => getComputedStyle(el).backgroundColor);
   const idleBorder = await idle.evaluate((el) => getComputedStyle(el).borderTopColor);
   expect(allocFill).toBe(idleBorder);
-  // Not the default's violet.
-  expect(allocFill).not.toBe(await colorOf(page, 'var(--color-category-violet)'));
+  // Not the default's green, in light or in dark.
+  for (const green of ['var(--color-green-600)', 'var(--color-green-500)']) {
+    expect(allocFill).not.toBe(await colorOf(page, green));
+  }
 });
 
 // Settings, Node map.
@@ -404,11 +406,8 @@ test('an admin gives Mixed another look, saves, and the Slurm map shows it', asy
 
 test('two identical states: Save says why and leaves the style unsaved', async ({ page }) => {
   const section = await openStyleSection(page);
+  // Mixed and Allocated are both green: the fill alone tells them apart.
   await pickLook(section, 'Mixed', 'Fill', 'Solid');
-  await page
-    .getByRole('radiogroup', { name: 'Color' })
-    .getByRole('radio', { name: /^Violet/ })
-    .click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Save Changes' })).toHaveAccessibleDescription(
     'Two node map states look the same: change one of them to save.'
@@ -513,7 +512,7 @@ test("Download config.json holds the style's edits", async ({ page }) => {
   };
   expect(file.nodeMapStyle).toEqual({
     preset: 'bluebanquise',
-    states: { slurm: { mix: { intent: 'teal', fill: 'half', shape: 'circle' } } },
+    states: { slurm: { mix: { intent: 'success', fill: 'half', shape: 'circle' } } },
   });
 });
 

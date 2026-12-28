@@ -4,9 +4,11 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { heldAnswer } from '../test-answer';
+import { toastsOf } from '../test-toast';
 import { useRunAction } from './useRunAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -72,6 +74,63 @@ describe('useRunAction', () => {
     const { container } = render(<>{description}</>);
     expect(container).toHaveTextContent(/^Job 4f2a1c started$/);
     expect(container.querySelector('.font-mono')).toHaveTextContent('4f2a1c');
+  });
+
+  it('on several nodes, says the set over the job, cut when it is long', () => {
+    const { wrapper } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    // Every other node: a set that does not fold.
+    const scattered = Array.from(
+      { length: 147 },
+      (_, i) => `c${String(2 * i + 1).padStart(3, '0')}`
+    );
+    act(() => {
+      for (const hosts of [['c001', 'c002'], scattered]) {
+        result.current('Drain', { name: 'Drain', hosts, reason: 'x', send: () => '4f2a1c' });
+      }
+    });
+    expect(toastsOf(toast.success)).toEqual([
+      ['Drain', 'c[001-002] Job 4f2a1c started'],
+      ['Drain', 'c[001,003,005] and 144 more Job 4f2a1c started'],
+    ]);
+  });
+
+  it('cuts the set that a refusal names', () => {
+    const { wrapper } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    const busy = fold(Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`));
+    act(() => {
+      result.current('Resume c101', {
+        name: 'Resume',
+        hosts: ['c101'],
+        reason: '',
+        send: () => {
+          throw new Error(`Already in a running job, wait for its end: ${busy}`);
+        },
+      });
+    });
+    expect(toastsOf(toast.error)).toEqual([
+      [
+        'Resume c101: refused',
+        'Already in a running job, wait for its end: c[101,103,105] and 144 more',
+      ],
+    ]);
+  });
+
+  it('says the set of several nodes over a refusal too', () => {
+    const { wrapper } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    act(() => {
+      result.current('Drain 2 nodes', {
+        name: 'Drain',
+        hosts: ['c001', 'c002'],
+        reason: 'x',
+        send: () => {
+          throw new Error('Busy.');
+        },
+      });
+    });
+    expect(toastsOf(toast.error)).toEqual([['Drain 2 nodes: refused', 'c[001-002] Busy.']]);
   });
 
   it('a handler made before a downgrade sends nothing', () => {

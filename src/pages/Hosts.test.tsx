@@ -873,8 +873,8 @@ describe('Hosts Slurm badges', () => {
       cell.querySelector('.forced-color-adjust-none') as HTMLElement;
     const look = (state: string) => lookOf(DEFAULT_NODE_MAP_STYLE, 'slurm', state);
     for (const [word, state, color] of [
-      ['Mixed', 'mix', /teal/],
-      ['Allocated', 'alloc', /violet/],
+      ['Mixed', 'mix', /green/],
+      ['Allocated', 'alloc', /green/],
     ] as const) {
       const m = mark(cellOf(word));
       for (const c of nodeGridStateClass(look(state)).trim().split(/\s+/)) {

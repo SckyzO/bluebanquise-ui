@@ -10,6 +10,7 @@ import { Shell } from '../../app/Shell';
 import { DEFAULT_CONFIG } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { toastsOf } from '../../test-toast';
 import { BatchRunner } from './BatchRunner';
 import { BATCH_GAP_MS } from './guards';
 import { NOT_SENT_ROLE, useBatches, type SentAction } from './useBatches';
@@ -117,8 +118,8 @@ describe('useBatches', () => {
     expect(recordAction).toHaveBeenCalledTimes(1);
     // The first toast names the action, the others their batch.
     expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
-      'Power reset c[001-017]',
-      'Power reset c[009-016], batch 2 of 3',
+      'Power reset 17 nodes',
+      'Power reset 8 nodes, batch 2 of 3',
       'Power reset c017, batch 3 of 3',
     ]);
   });
@@ -137,9 +138,9 @@ describe('useBatches', () => {
         expect(batch).toMatchObject({ sentAt: null, job: null, refused: NOT_SENT_ROLE });
       }
       expect(NOT_SENT_ROLE).toBe('Not sent: your role changed.');
-      expect(toast.error).toHaveBeenCalledWith('Power off c[009-017]: not sent', {
-        description: 'Your role changed.',
-      });
+      expect(toastsOf(toast.error)).toEqual([
+        ['Power off 9 nodes: not sent', 'c[009-017] Your role changed.'],
+      ]);
     }
   );
 
@@ -192,10 +193,12 @@ describe('useBatches', () => {
       'jdoe'
     );
     // The dialog that sent it may be closed by now: a toast says which batch.
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      'Power on c[009-016], batch 2 of 3: refused',
-      { description: 'Already in a running job, wait for its end: c010' }
-    );
+    expect(toastsOf(toast.error)).toEqual([
+      [
+        'Power on 8 nodes, batch 2 of 3: refused',
+        'c[009-016] Already in a running job, wait for its end: c010',
+      ],
+    ]);
     play(BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(3);
     expect(now(sent.id).batches![2]!.job).not.toBeNull();
@@ -224,9 +227,12 @@ describe('useBatches', () => {
       throw new Error('Already in a running job, wait for its end: c001');
     });
     expect(trySend('powerReset', names(17), 'cooling check')).toBeNull();
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power reset c[001-017]: refused', {
-      description: 'Already in a running job, wait for its end: c001',
-    });
+    expect(toastsOf(toast.error)).toEqual([
+      [
+        'Power reset 17 nodes: refused',
+        'c[001-017] Already in a running job, wait for its end: c001',
+      ],
+    ]);
   });
 
   it('the batches left stop when the runner goes', () => {

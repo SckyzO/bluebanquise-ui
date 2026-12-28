@@ -283,7 +283,7 @@ describe('ClusterMap', () => {
       expect(cells()).toHaveLength(488);
       const mixed = screen.getAllByRole('button', { name: /, Mixed/ })[0];
       const mark = mixed.querySelector('span');
-      for (const c of nodeGridStateClass({ intent: 'teal', fill: 'half' }).trim().split(/\s+/)) {
+      for (const c of nodeGridStateClass({ intent: 'success', fill: 'half' }).trim().split(/\s+/)) {
         expect(mark?.classList.contains(c), c).toBe(true);
       }
     });

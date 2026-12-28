@@ -9,7 +9,7 @@ import { RefreshError } from '../../components/RefreshError';
 import { useRemoveText } from '../../components/useRemoveText';
 import type { StoreQueue } from '../../components/useStoreWrite';
 import type { Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { countedNames, fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { STORE_TEXT_MAX } from '../../data/validate';
 import { EntryWords } from './EntryWords';
@@ -58,7 +58,9 @@ export function Thread({
   // unless the user has gone to another control meanwhile.
   const add = async (note: string) => {
     const write = () => store.addNote(hosts, note, user);
-    return (await queue(`note ${set}: ${note}`, `Note added to ${set}`, write)) !== false;
+    return (
+      (await queue(`note ${set}: ${note}`, `Note added to ${countedNames(hosts)}`, write)) !== false
+    );
   };
 
   return (

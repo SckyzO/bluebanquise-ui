@@ -83,7 +83,6 @@ describe('actionAsks', () => {
   });
 
   it('the note ask writes to the store: one line of 1000 characters', () => {
-    expect(NOTE_ASK.title('c017')).toBe('Add a note to c017');
     expect(NOTE_ASK.text).toBe('A note for the team, kept by BBUI.');
     expect(NOTE_ASK.max).toBe(1000);
   });

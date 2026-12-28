@@ -166,13 +166,13 @@ describe('the drain and resume form', () => {
     fireEvent.click(drainButton());
     expect(drain).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'disk swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith(
-      'Drain c[001-002]',
+      'Drain 2 nodes',
       expect.objectContaining({ description: expect.anything() })
     );
     const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
       description: ReactNode;
     };
-    expect(render(<>{description}</>).container).toHaveTextContent(/^Job .+ started$/);
+    expect(render(<>{description}</>).container).toHaveTextContent(/^c\[001-002\] Job .+ started$/);
     expect(reason()).toHaveValue('');
     expect(nodes().value).toBe('c[001-002],c001');
   });
@@ -182,6 +182,10 @@ describe('the drain and resume form', () => {
     type(nodes(), 'c017');
     fireEvent.click(resumeButton());
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c017'], 'jdoe');
+    expect(toast.success).toHaveBeenLastCalledWith('Resume c017', expect.anything());
+    type(nodes(), 'c[020-021]');
+    fireEvent.click(resumeButton());
+    expect(toast.success).toHaveBeenLastCalledWith('Resume 2 nodes', expect.anything());
   });
 
   it('says why in a toast when the source refuses, and keeps the reason', () => {

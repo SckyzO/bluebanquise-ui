@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countedNames,
   expand,
   expandBounded,
   fold,
+  namesText,
   NodesetError,
   NODESET_TEXT_MAX,
   readNodeset,
+  shortSets,
 } from './nodeset';
 
 describe('expand', () => {
@@ -121,5 +124,46 @@ describe('readNodeset', () => {
     expect(readNodeset(`c[${'1,'.repeat(NODESET_TEXT_MAX / 2)}1]`)).toEqual({
       error: `A node set is at most ${NODESET_TEXT_MAX} characters`,
     });
+  });
+});
+
+describe('namesText', () => {
+  it('says a set that is short, and three names and a count for a long one', () => {
+    const odd = (n: number) => Array.from({ length: n }, (_, i) => `c${2 * i + 101}`);
+    expect(namesText(expand('c[001-488]'))).toBe('c[001-488]');
+    expect(namesText(odd(14))).toBe(fold(odd(14)));
+    expect(namesText(odd(147))).toBe('c[101,103,105] and 144 more');
+  });
+});
+
+describe('countedNames', () => {
+  it('names one node, and counts more, with a set that stays short', () => {
+    const odd = Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`);
+    expect(countedNames(['c017'])).toBe('c017');
+    expect(countedNames(['c001', 'c002'])).toBe('2 nodes (c[001-002])');
+    expect(countedNames(odd)).toBe('147 nodes (c[101,103,105] and 144 more)');
+  });
+});
+
+describe('shortSets', () => {
+  const odd = (n: number) => fold(Array.from({ length: n }, (_, i) => `c${2 * i + 101}`));
+
+  it('cuts the long sets of a text, and leaves the rest of it', () => {
+    expect(shortSets(`failed on ${odd(147)}`)).toBe('failed on c[101,103,105] and 144 more');
+    expect(shortSets(`Grouped (rack="r01"): ${odd(147)}, 10.0.0.1:9100`)).toBe(
+      'Grouped (rack="r01"): c[101,103,105] and 144 more, 10.0.0.1:9100'
+    );
+    expect(shortSets('failed on c[001-488]')).toBe('failed on c[001-488]');
+  });
+
+  it('cuts a set longer than a link can hold', () => {
+    expect(odd(700).length).toBeGreaterThan(NODESET_TEXT_MAX);
+    expect(shortSets(odd(700))).toBe('c[101,103,105] and 697 more');
+  });
+
+  it('leaves a long word that is no set', () => {
+    for (const word of [`https://${'a'.repeat(100)}`, `/var/lib[${'x'.repeat(100)}]`]) {
+      expect(shortSets(`see ${word}`)).toBe(`see ${word}`);
+    }
   });
 });
