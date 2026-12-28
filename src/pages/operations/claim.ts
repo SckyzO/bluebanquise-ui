@@ -6,7 +6,7 @@ import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import type { StoreQueue } from '../../components/useStoreWrite';
 import type { Board } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { countedNames, fold } from '../../data/nodeset';
 import { useSource } from '../../data/source';
 
 /** Someone else on some of the nodes. */
@@ -52,8 +52,8 @@ export function useClaim(
       const done = (result: string[]) => {
         taken = result;
         return result.length === 0
-          ? { warning: `Already taken: ${fold(hosts)}` }
-          : `You are on ${fold(result)}`;
+          ? { warning: `Already taken: ${countedNames(hosts)}` }
+          : `You are on ${countedNames(result)}`;
       };
       const key = claimKey(hosts, takeOver);
       return (await queue(key, done, () => store.claim(hosts, user, takeOver))) ? taken : null;

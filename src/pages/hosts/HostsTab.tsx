@@ -20,7 +20,7 @@ import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { Host, PackId, Snapshot } from '../../data/model';
 import { HOST_LIST, noDataText, waitingForHosts } from '../../data/noData';
-import { fold } from '../../data/nodeset';
+import { fold, namesText } from '../../data/nodeset';
 import {
   hasSupervision,
   leftOutText,
@@ -36,7 +36,7 @@ import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';
 import { HostSelection } from './HostSelection';
 import { NodesField } from './NodesField';
-import { linkText, namesText, shorten } from './nodesText';
+import { linkText, shorten } from './nodesText';
 import { shownBy } from './shownBy';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {

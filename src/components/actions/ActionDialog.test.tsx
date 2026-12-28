@@ -500,7 +500,7 @@ describe('ActionDialog', () => {
         />
       )
     );
-    expect(screen.getByRole('dialog', { name: 'Add a note to c[301-302]' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add a note to 2 nodes' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Nodes' })).not.toBeInTheDocument();
     rerender(
       wrap(

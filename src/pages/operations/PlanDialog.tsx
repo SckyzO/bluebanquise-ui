@@ -20,7 +20,7 @@ import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/t
 import { useFormWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { countedNames } from '../../data/nodeset';
 import { drainFrom, planConflict, type PlanInput, type PlanKind } from '../../data/plans';
 import { useSnapshot, useSource } from '../../data/source';
 import {
@@ -180,7 +180,7 @@ export function PlanDialog({
   const send = async (e: FormEvent) => {
     e.preventDefault();
     if (input === null) return;
-    const done = `Planned: ${fold(input.hosts)}`;
+    const done = `Planned: ${countedNames(input.hosts)}`;
     if (await storeWrite(done, () => store.plan(input, user))) onClose();
   };
 

@@ -36,7 +36,7 @@ import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
-import { expand, fold } from '../../data/nodeset';
+import { countedNames, expand, fold } from '../../data/nodeset';
 import { noDataText, SLURMRESTD, waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
@@ -580,9 +580,8 @@ export function IssuePanel({
   };
   const release = async (mine: string[]) => {
     const from = document.activeElement;
-    const set = fold(mine);
     const write = () => store.release(mine, user);
-    if (await queue(`release ${set}`, `You are no longer on ${set}`, write)) {
+    if (await queue(`release ${fold(mine)}`, `You are no longer on ${countedNames(mine)}`, write)) {
       setClaimed({ node, from });
     }
   };

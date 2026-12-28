@@ -352,7 +352,7 @@ test.describe('Planned', () => {
     await dialog.getByRole('button', { name: 'Plan maintenance' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(
-      page.locator('[data-sonner-toast]').filter({ hasText: 'Planned: c[065-068]' })
+      page.locator('[data-sonner-toast]').filter({ hasText: 'Planned: 4 nodes (c[065-068])' })
     ).toBeVisible();
 
     // On Saturday, beside rack r02 firmware.
