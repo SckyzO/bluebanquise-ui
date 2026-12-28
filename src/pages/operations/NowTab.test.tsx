@@ -621,9 +621,9 @@ describe('NowTab', () => {
       );
       renderNow('/operations', { role, source: { ...source, can } });
     };
-    /** What a row offers: its buttons and links by name, but its host. */
+    /** What the last cell of a row offers: its buttons and links by name. */
     const offered = (nodes: string) => {
-      const row = within(rowOf(nodes));
+      const row = within(rowOf(nodes).lastElementChild as HTMLElement);
       return [...row.queryAllByRole('button'), ...row.queryAllByRole('link')].map((el) =>
         el.getAttribute('aria-label')
       );

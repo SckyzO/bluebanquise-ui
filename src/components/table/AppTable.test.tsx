@@ -143,6 +143,23 @@ describe('a row on a phone', () => {
     expect(line.parentElement?.parentElement?.children).toHaveLength(1);
   });
 
+  it('has a first line that goes on, when no other page has its text', () => {
+    setWindowWidth(390);
+    const phone = (n: Node) => ({ first: <p>{n.name} on fire</p>, wraps: true, second: n.rack });
+    render(table({ phone }));
+    const first = within(cards()[1]).getByText('c002 on fire');
+    expect(first.parentElement).not.toHaveClass('*:first:truncate');
+    expect(within(cards()[1]).getByText('r2')).toHaveClass('truncate');
+  });
+
+  it('has a text of its own under them, which nothing cuts', () => {
+    setWindowWidth(390);
+    render(table({ phone: (n) => ({ ...PHONE(n), below: <p>Could not refresh {n.name}</p> }) }));
+    const below = within(cards()[1]).getByText('Could not refresh c002');
+    expect(below.closest('.truncate')).toBeNull();
+    expect(cards()[1]).toHaveTextContent(/41 min in r2\s*Could not refresh c002$/);
+  });
+
   it('has the whole text of each line as its title, and is still named once', () => {
     setWindowWidth(390);
     render(
