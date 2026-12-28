@@ -45,6 +45,7 @@ font = false
 custom_dir = "overrides"
 features = [
   "content.action.edit",
+  "content.code.copy",
   "navigation.tabs",
   "navigation.indexes",
 ]

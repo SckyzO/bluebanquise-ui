@@ -13,6 +13,7 @@ IMAGE ?= bluebanquise-ui:latest
 # lab/lab.sh tags the lab's site), so that it never tests, or replaces, another worktree's build or latest.
 E2E_IMAGE ?= bluebanquise-ui:e2e-$(shell printf '%s' '$(CURDIR)' | git hash-object --stdin | cut -c1-8)
 # make docs and make docs-serve build the site of wiki/ with this image, not with the dev image.
+# Look at overrides/ again when it changes: it replaces files of this image's theme.
 DOCS_IMAGE := zensical/zensical:0.1.8@sha256:9145cea561ea585f78ef82f6f183e52bab51a5f87517f37d1cea19fc116b1858
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
@@ -191,12 +192,13 @@ lab-packs-up: ## The real packs and three nodes on 127.0.0.1:18180, to call thei
 lab-packs-down: ## Stop the real packs of lab-packs-up
 	lab/packs/packs.sh down
 
+clean-lab-packs: ## Remove the images of the real packs and of their nodes (no error when they do not exist)
+	-lab/packs/packs.sh clean-image
+
 # The Zensical image has no /home/node: its HOME is /tmp. The build needs no network.
 docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link
 	$(DOCKER_RUN) -e HOME=/tmp --network none $(DOCS_IMAGE) build --clean --strict
+	@if grep -rq --include='*.html' 'data-md-component="source"' dist-wiki; then echo "docs: the theme's own repository link is in dist-wiki/, which asks api.github.com from each reader's browser: check overrides/partials/source.html" >&2; exit 1; fi
 
 docs-serve: ## Preview the site of wiki/ on http://127.0.0.1:8000, rebuilt on each change
 	$(DOCKER_RUN) -e HOME=/tmp -p 127.0.0.1:8000:8000 $(DOCS_IMAGE) serve --dev-addr 0.0.0.0:8000
-
-clean-lab-packs: ## Remove the images of the real packs and of their nodes (no error when they do not exist)
-	-lab/packs/packs.sh clean-image
