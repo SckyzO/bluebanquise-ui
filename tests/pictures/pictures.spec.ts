@@ -18,6 +18,10 @@ type View = {
 const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
 const at = (url: string) => (page: Page) => page.goto(url);
 const director = (page: Page) => page.getByRole('region', { name: 'Director' });
+const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
+/** Under each of the three charts of the Overview's tiles, once it has its line. */
+const tileCharts = (page: Page) =>
+  [0, 1, 2].map((chart) => page.getByText('30 min ago', { exact: true }).nth(chart));
 const inTable = (page: Page, name: string, text: string) =>
   page.getByRole('table', { name }).getByText(text, { exact: true }).first();
 
@@ -68,8 +72,7 @@ const VIEWS: Record<string, View> = {
       h1(page, 'Overview'),
       page.getByText('Hosts OK', { exact: true }),
       page.getByText('Firing alerts', { exact: true }).first(),
-      // Under each of the three charts, once it has its line.
-      ...[0, 1, 2].map((chart) => page.getByText('30 min ago', { exact: true }).nth(chart)),
+      ...tileCharts(page),
       page.getByText('Issues, nobody on it', { exact: true }),
     ],
   },
@@ -97,6 +100,21 @@ const VIEWS: Record<string, View> = {
         panel.getByRole('button', { name: 'Comment', exact: true }),
       ];
     },
+  },
+  'shots/map': {
+    open: async (page) => {
+      await page.goto('/');
+      // The tiles above have their height: the card stays where the scroll leaves it.
+      for (const chart of tileCharts(page)) await expect(chart).toBeVisible();
+      await clusterMap(page).evaluate((card) => card.scrollIntoView({ block: 'center' }));
+    },
+    shows: (page) => [
+      clusterMap(page),
+      clusterMap(page).getByRole('heading', { name: 'Cluster map' }),
+      clusterMap(page).getByRole('radiogroup', { name: 'Map layer' }),
+      clusterMap(page).getByRole('button', { name: /^c017,/ }),
+      clusterMap(page).getByRole('list', { name: 'Legend' }),
+    ],
   },
   'shots/hosts': {
     open: at('/hosts'),
