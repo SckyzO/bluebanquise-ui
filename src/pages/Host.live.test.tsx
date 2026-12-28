@@ -498,6 +498,13 @@ describe.each([
       expect(router.state.location.pathname).toBe('/hosts/c018');
     });
 
+    it('says nothing under its name of the jobs of slurmrestd without the Slurm pack', async () => {
+      const { asked } = await open('g042', without('slurm'));
+      expect(asked).toContain(BATCH_JOBS);
+      expect(card('Jobs')).toBeNull();
+      expect(verdict()).toEqual(['In production', 'In production']);
+    });
+
     it('asks Slurm alone without Supervision, and speaks of no probe', async () => {
       const idle = summaryNow('slurm', { c018: { state: 'ok', text: 'idle' } });
       const { asked, router } = await open('c018', {
