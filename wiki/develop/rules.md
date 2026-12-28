@@ -20,7 +20,7 @@ The loop does not probe it, and it gets no event and no action. "Probe now" stil
 
 ## Not checked is neither passed nor failed
 
-BBUI reads the probes that the last pass could not check in `not_checked`, in Supervision's list of hosts. Such a probe raises no error, drains nothing, and does not clear a latched error. A host is unknown when its last pass could check none of its probes.
+BBUI reads the probes that the last pass could not check in `not_checked`, in Supervision's list of hosts. For one host, it reads the exit code of each probe: 3, with `error` false. Such a probe raises no error, drains nothing, and does not clear a latched error. A host is unknown when its last pass could check none of its probes, unless it is in maintenance or an error is latched.
 
 BBUI adds a rule. A probe not checked holds back a host that is out of production only in one of these cases:
 
@@ -30,7 +30,7 @@ BBUI adds a rule. A probe not checked holds back a host that is out of productio
 
 The host also waits while BBUI has not read its events. When nobody knows when the host was taken out, the 7 days count from now.
 
-**Code:** `uncheckedErrors` in `src/data/production.ts`, which the host's page and the demo's planner share, and `src/sim/supervision.ts`.
+**Code:** `uncheckedErrors` in `src/data/production.ts`, which the host's page and the demo's planner share, `fromSupervisionHost` in `src/data/normalize/supervision.ts`, and `src/sim/supervision.ts`.
 **Tests:** `src/data/production.test.ts`, "with a probe that was not checked", and `src/sim/supervision.test.ts`.
 
 ## The later group wins

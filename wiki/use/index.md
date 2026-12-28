@@ -8,8 +8,13 @@ A live site cannot send actions to the cluster yet, so some buttons on these pic
 
 The whole cluster at a glance: how many hosts are OK, what is firing, and a map with one mark per host. The switch above the map shows it by Supervision, power, Slurm or alerts. Operators also see the latest activity.
 
-![The Overview: the counters at the top, then the cluster map beside the firing alerts](../images/readme/overview-light.png#only-light)
-![The Overview: the counters at the top, then the cluster map beside the firing alerts](../images/readme/overview-dark.png#only-dark)
+![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-light.png#only-light)
+![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-dark.png#only-dark)
+
+Lower on the page, the map:
+
+![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)
+![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)
 
 ## Operations
 
@@ -57,8 +62,8 @@ The logs of every host, filtered by host, group, unit, level or text. New lines 
 
 Your own preferences: theme, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
 
-![The Profile page, with its tabs](../images/shots/profile-light.png#only-light)
-![The Profile page, with its tabs](../images/shots/profile-dark.png#only-dark)
+![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)
+![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)
 
 ## Settings
 

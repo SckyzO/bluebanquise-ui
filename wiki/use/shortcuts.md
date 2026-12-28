@@ -15,7 +15,7 @@ Press `?` on any page for the shortcuts your role can use.
 | `g` then `s`                 | Slurm, for operators                                                                    |
 | `g` then `l`                 | Logs, for operators                                                                     |
 | `j` and `k`                  | Alerts: next and previous alert                                                         |
-| `Enter`                      | Open the selected row, in Alerts and in Now of Operations. In Now, `Tab` to a row first |
+| `Enter`                      | Open the selected row, in Alerts and in Now of Operations. In Now, a click opens it too |
 | `x`                          | Alerts: fold or unfold the group                                                        |
 | `s`                          | Alerts: silence the alert for 2 hours, at once, for operators, in the demo only         |
 | `Shift` + `S`                | Alerts: silence its host for 2 hours, at once, for operators, in the demo only          |

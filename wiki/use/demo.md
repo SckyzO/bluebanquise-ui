@@ -47,12 +47,12 @@ Look at Operations: the plan in Planned, the nodes in Now while the maintenance 
 
 ## The presenter's keys
 
-| Key                | What it does                            |
-| ------------------ | --------------------------------------- |
-| `Shift` + `D`      | Show or hide the Director               |
-| `→` or `Page Down` | Next step                               |
-| `←` or `Page Up`   | Previous step                           |
-| `Esc`              | Close the Director, after a click in it |
+| Key                | What it does                                            |
+| ------------------ | ------------------------------------------------------- |
+| `Shift` + `D`      | Show or hide the Director                               |
+| `→` or `Page Down` | Next step                                               |
+| `←` or `Page Up`   | Previous step                                           |
+| `Esc`              | Close the Director, after a click on one of its buttons |
 
 The arrows and the page keys need a scenario. They work with the Director hidden, so a remote clicker can drive the demo.
 
