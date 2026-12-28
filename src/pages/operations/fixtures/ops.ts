@@ -220,6 +220,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
       SourceTile
     >,
     reads: readsAt(now),
+    auditCut: false,
     alerts: [],
     ruleAlerts: [],
     unreached: [],

@@ -6,7 +6,7 @@ import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 
 const selectAudit = (s: Snapshot) => s.reads.audit;
-const selectCut = (s: Snapshot) => s.auditCut === true;
+const selectCut = (s: Snapshot) => s.auditCut;
 
 /** How the read of the packs' audit goes: what was done on a host through them is in it. */
 export function useAudit(): {

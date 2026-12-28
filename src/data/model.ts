@@ -670,8 +670,8 @@ export interface Snapshot {
    */
   sources: Record<SourceId, SourceTile>;
   reads: Record<ReadId, ReadState>;
-  /** Whether what `reads.audit` gave may lack the oldest actions of the last 24 h; absent for no. */
-  auditCut?: boolean;
+  /** Whether what `reads.audit` gave may lack the oldest actions of the last 24 h. */
+  auditCut: boolean;
   alerts: Alert[];
   /** What Prometheus says is pending or firing, whatever Alertmanager has of it. */
   ruleAlerts: RuleAlert[];
