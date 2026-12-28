@@ -73,6 +73,8 @@ interface Reads {
   /** By id: when each silence ends. */
   silenceEnds: Map<string, number>;
   details: ReadonlyMap<string, HostDetail>;
+  /** By `<host>|<cause>`: when the board first saw it. */
+  firstSeen: Board['firstSeen'];
 }
 
 const bySeverity = (a: Alert, b: Alert) =>
@@ -110,7 +112,8 @@ const errorsOf = (events: readonly ClusterEvent[]): SupervisionError[] =>
 function readsOf(
   snapshot: Snapshot,
   details: ReadonlyMap<string, HostDetail>,
-  isDown: (a: Alert) => boolean
+  isDown: (a: Alert) => boolean,
+  { firstSeen }: Pick<Board, 'firstSeen'> = snapshot.board
 ): Reads {
   const byHost = new Map<string, Alert[]>();
   for (const a of snapshot.alerts) {
@@ -146,6 +149,7 @@ function readsOf(
     readErrors: new Map([...errors, ...read]),
     silenceEnds: new Map(snapshot.silences.map((s) => [s.id, s.endsAt])),
     details,
+    firstSeen,
   };
 }
 
@@ -198,13 +202,21 @@ function checkTitle(id: string): string {
 
 /**
  * The first check that fails, in the pack's order; with none failing now, a latched error takes the
- * first check its newest Error event names, else `check:latched`. A check's time is that
+ * first check its newest Error event names, else the first one that failed for the board and was not
+ * checked since, so that the issue stays the same one, else `check:latched`. A check's time is that
  * of the newest Error event, when it names it: one that fails after the error latched has none.
  */
-function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
+function checkSignal(
+  h: Host,
+  errors: readonly SupervisionError[],
+  firstSeen: Board['firstSeen']
+): Raw | null {
   if (h.failed.length === 0 && !h.latched) return null;
   const newest = errors.at(0);
-  const id = h.failed.at(0) ?? newest?.checks.at(0);
+  const id =
+    h.failed.at(0) ??
+    newest?.checks.at(0) ??
+    h.notChecked.find((check) => firstSeen.has(`${h.name}|${CHECK}${check}`));
   const name = id === undefined ? 'Latched error' : checkLabel(id);
   const label = id === undefined ? name : checkTitle(id);
   return {
@@ -277,7 +289,7 @@ function signalsOf(h: Host, r: Reads): Found[] {
     signals.push(maintenanceSignal(r.details.get(h.name), r.now));
   }
   if (down !== undefined) signals.push(alertSignal(down, true, r.silenceEnds));
-  const check = supervision ? checkSignal(h, r.errors.get(h.name) ?? []) : null;
+  const check = supervision ? checkSignal(h, r.errors.get(h.name) ?? [], r.firstSeen) : null;
   if (check !== null) signals.push(check);
   for (const a of others) signals.push(alertSignal(a, false, r.silenceEnds));
   const slurm = isStale(input, 'slurm') ? null : slurmSignal(h);
@@ -440,7 +452,7 @@ export function itemsOf(
   config: OperationsConfig,
   hostDown: readonly AlertMatcher[]
 ): Item[] {
-  const r = readsOf(snapshot, details, (a) => matches(hostDown, a.labels));
+  const r = readsOf(snapshot, details, (a) => matches(hostDown, a.labels), board);
   const rackSize = new Map<string, number>();
   const byCause = new Map<string, Node[]>();
   snapshot.hosts.forEach((host, index) => {
@@ -541,7 +553,7 @@ function isCheckOver(h: Host, cause: string, errors: readonly SupervisionError[]
   if ((state !== 'ok' && state !== 'error') || h.neverProbed) return false;
   if (cause === LATCHED) return !h.latched;
   const id = cause.slice(CHECK.length);
-  if (h.failed.includes(id) || h.failed.includes(GATE)) return false;
+  if (h.failed.includes(id) || h.failed.includes(GATE) || h.notChecked.includes(id)) return false;
   // One that passes again may be what latched the error: that one waits for an acknowledge.
   return !h.latched || (errors.length > 0 && latchedOn(id, errors) === undefined);
 }

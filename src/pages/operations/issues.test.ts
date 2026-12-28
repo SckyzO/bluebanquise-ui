@@ -1332,6 +1332,52 @@ describe('what the routes of a host in maintenance add', () => {
   });
 });
 
+describe('a latched host whose check was not checked at the last pass', () => {
+  const [DMESG, BMC] = ['ssh_check_dmesg_errors', 'check_bmc'];
+  const latched = (over: Partial<Host>) =>
+    makeHost('c001', {
+      latched: true,
+      packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+      ...over,
+    });
+  // A live site gives no Supervision event of a host in error, so the board alone dates it.
+  const seen = NOW - 3 * HOUR;
+  const board = makeBoard({ firstSeen: { [`c001|check:${DMESG}`]: seen } });
+  const itemIn = (over: Partial<Host>, withBoard = board) => {
+    const snapshot = makeSnapshot({ hosts: [latched(over)], board: withBoard });
+    const [item, ...more] = itemsOf(snapshot, withBoard, new Map(), DEFAULT_OPERATIONS, HOST_DOWN);
+    expect(more).toEqual([]);
+    return {
+      cause: item!.signals.get('c001')!.cause,
+      start: item!.start,
+      keys: untimedKeys(snapshot),
+    };
+  };
+  const before = itemIn({ failed: [DMESG] });
+
+  it('stays the same issue, with the same start', () => {
+    expect(before).toEqual({
+      cause: `check:${DMESG}`,
+      start: seen,
+      keys: [`c001|check:${DMESG}`],
+    });
+    expect(itemIn({ notChecked: [BMC, DMESG] })).toEqual(before);
+  });
+
+  it('is a latched error once the check passes, or when nobody saw it fail', () => {
+    expect(itemIn({}).cause).toBe('check:latched');
+    expect(itemIn({ notChecked: [BMC] }).cause).toBe('check:latched');
+    expect(itemIn({ notChecked: [DMESG] }, makeBoard()).cause).toBe('check:latched');
+  });
+
+  it('is named by its last error where that is read', () => {
+    const events = [errorEvent('c001', NOW - HOUR, [BMC])];
+    const snapshot = makeSnapshot({ hosts: [latched({ notChecked: [DMESG] })], board, events });
+    const [item] = itemsOf(snapshot, board, new Map(), DEFAULT_OPERATIONS, HOST_DOWN);
+    expect(item!.signals.get('c001')!.cause).toBe(`check:${BMC}`);
+  });
+});
+
 describe('endedKeys', () => {
   const DMESG = 'check:ssh_check_dmesg_errors';
   const DRAIN = 'slurm:drain:IB link';
@@ -1377,6 +1423,16 @@ describe('endedKeys', () => {
     expect(isOver(DMESG, latched, by('ssh_check_dmesg_errors'))).toBe(false);
     // Another check latched it.
     expect(isOver(DMESG, latched, by('check_bmc'))).toBe(true);
+  });
+
+  it('a check that was not checked goes on: nothing says that it passes', () => {
+    const notChecked = ['ssh_check_dmesg_errors'];
+    expect(isOver(DMESG, { notChecked })).toBe(false);
+    expect(isOver(DMESG, { ...error, failed: ['check_bmc'], notChecked })).toBe(false);
+    // Another check latched the error.
+    const events = [errorEvent('c001', NOW - 2 * HOUR, ['check_bmc'])];
+    expect(isOver(DMESG, { ...error, latched: true, notChecked }, { events })).toBe(false);
+    expect(isOver('check:check_bmc', { notChecked })).toBe(true);
   });
 
   it('a check that passes beside one that fails goes on until the list tells what is latched', () => {
