@@ -1,1 +1,57 @@
 # How it is built
+
+The same pages show the demo and a live site. Only the source of the data changes:
+
+```text
+demo:       simulator  ─┐
+                        ├─> real API formats ─> normalize ─> model ─> pages
+live site:  packs, tools ┘
+```
+
+`src/data/wire.ts` describes the formats, `src/data/normalize/` reads them, `src/data/model.ts` is what the pages get, and `src/data/source.ts` is the interface that both sources implement. The simulator is in `src/sim/`, the live source in `src/live/`.
+
+These are the choices that shape the rest.
+
+## The real formats, from the first day
+
+The simulator does not hand its objects to the pages. It writes what the packs, Alertmanager, Prometheus, Loki and slurmrestd would answer, and the normalizers read that.
+
+The UI began as a demo that had to become real. This way, connecting a real site changed the transport and not the screens, and each demo exercises the code that reads a site. When a page needs a new field, add it to the format first, then to the normalizer and the model.
+
+## A simulator that repeats itself
+
+The same seed, started at the same time, gives the same cluster. The simulator takes the time from its own clock and its random draws from a seeded generator. Only `src/sim/index.ts` reads the real clock, to drive the rest.
+
+So a test can run minutes of cluster life at once, and a scenario plays the same way each time. `make lint` refuses `Date.now()`, `Math.random()`, a timer or a Node module in the simulator.
+
+A live site never loads the simulator, not even when its configuration is broken: nobody must take an invented cluster for their own. `make test-build` checks it.
+
+## The store's rules, written once
+
+The store is what BBUI keeps itself: the notes, the claims, the logbook and the journal. Its rules are in `src/store/`: who may write, what a claim takes, what a viewer sees. The simulator and the server both call them, because two copies would drift apart.
+
+That is also why the server is in TypeScript. The rules run in the browser and in Node, so they read no clock, load no Node module and import only from `src/data/`. One suite, `src/store/contract.ts`, tests the simulated store, then the server on SQLite and on PostgreSQL.
+
+## The browser asks the packs itself
+
+Apache serves BBUI under `/webui/bbui/`, beside the packs. The browser logs in once, with an account of the packs, and sends that login to BBUI and to each pack.
+
+BBUI has no accounts of its own, and it never asks a pack in the name of everyone: the pack applies the role of the person who asks. The price is the address: BBUI has to be on the same one as the packs.
+
+## A relay that only reads
+
+The browser reaches Alertmanager, Prometheus, Loki and slurmrestd through BBUI's server. The relay takes `GET` only, for the paths listed in `server/relay/paths.ts`, each with the role it needs. Anything else is a 404 or a 405, and never reaches the tool.
+
+A short list is easy to check, and the token of slurmrestd stays in the server. A new path comes in the pull request that uses it.
+
+## SQLite by default
+
+One container and one file are enough: there is no database to install, and SQLite comes with Node. A site that already runs PostgreSQL can [use it](../install/database.md).
+
+The queries in `server/db/repository.ts` run unchanged on both. What differs is in `sqlite.ts` and `postgres.ts` beside it. A change of schema is a new pair of files in `server/db/migrations/`, one for each engine. Never edit a merged one: a site may have run it.
+
+## Data that ages turns gray
+
+A pack says how often it refreshes. Once its data is older than three of these periods, it counts as unknown, and its hosts turn gray. The cluster page of the packs has the same rule, and BBUI's copy is in `src/data/rules.ts`.
+
+Old data must never look fine. For the same reason, a source that stops answering keeps its last data on the page with its age, and a banner names it: an Alertmanager that is down must not read as "no alerts". [What works on a live site](../install/live-site.md#how-often-bbui-reads) says what happens with each source.

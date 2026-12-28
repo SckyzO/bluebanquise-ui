@@ -1,1 +1,77 @@
 # The real packs
+
+[The lab](lab.md) plays the packs itself, and BBUI is written against it. `make lab-packs` checks that the lab answers as the real packs do:
+
+```bash
+make build-image   # once
+make lab-packs
+```
+
+It installs the real packs in containers, with three small nodes, and sends the same requests to them and to the lab. Each difference is either fixed in the lab or written down with its reason. A new one fails the run.
+
+The packs come from two repositories, each at a pinned commit, and BBUI has to work with both:
+
+- [`bluebanquise`](https://github.com/bluebanquise/bluebanquise), which the sites install;
+- [`user_interface`](https://github.com/bluebanquise/user_interface), where the packs are developed.
+
+`make lab-packs PACKS_FROM=user_interface` compares with one of them. Run the comparison when a change to `lab/site/` or `src/sim/` touches what a pack answers. The CI does not. It opens no port, removes its containers at the end, and can use up to 3.75 GiB of memory.
+
+Slurm, the BMCs and the commands of the nodes are stand-ins, in `lab/packs/`.
+
+## Reading the report
+
+There is one report for each pack, and its first line names the repository and the commit. The federator is called `cluster`, as in its address. A new difference looks like this:
+
+```text
+gpu-xid/host, gpu-lost/host
+  answer body.probes.probes.ssh_check_gpu_nvidia.exit_code
+    real: 2
+    lab:  1
+```
+
+- The first line gives the cases, each a situation and a request. They are in `lab/packs/cases/`.
+- The second says what was compared, then the field. It is an `answer`, the end of a `job`, the `events` of a host, the `series` of the exporter or the `audit` lines.
+
+The two sides have different hosts and different clocks. A value is compared only when the request or the state of the host sets it, and otherwise its type. The text of the consoles is not compared.
+
+The last line counts the differences and the problems. A problem is a case that did not run as it says, or a side that stopped. An exception that matches nothing any more fails the run too: remove it.
+
+The run ends with the calls that the stand-ins refused, if there are any. They fail nothing, but the packs may ask for something new.
+
+Everything each side answered is in `dist-lab/packs/<repository>/`.
+
+## Settling a difference
+
+- **BBUI reads the field, or will:** fix the lab, with a unit test.
+- **BBUI does not, or the lab differs on purpose:** add an exception to the list of the pack in `lab/packs/exceptions.ts`, with its reason. What only `user_interface` answers goes in `USER_INTERFACE`, in the same file.
+- **The case is `page/rule`:** the rule that colors a host has changed in the federator's page. Change BBUI's copy in `src/data/rules.ts`, then `BBUI_ANSWERS` in `lab/packs/rule.ts`.
+
+An exception covers one difference, with the value of each side. In its cases and its path, `*` stands for one segment.
+
+`make check` compares a recorded run, without a container. After a change to the cases or the exceptions, record it again from a run of `make lab-packs`:
+
+```bash
+from=dist-lab/packs/bluebanquise to=lab/packs/recorded
+cp $from/*.json $to/
+grep '^AUDIT ' $from/packs.log > $to/packs.log
+grep '^AUDIT ' $from/site.log > $to/site.log
+make format
+```
+
+## Moving a pinned commit
+
+1. Change `PACKS_COMMIT`, for `bluebanquise`, or `USER_INTERFACE_COMMIT` in `lab/packs/packs.sh`. They are nowhere else.
+2. Run `make lab-packs`.
+3. Settle what the new version changes. When `bluebanquise` takes in what `user_interface` had first, move the exceptions from `USER_INTERFACE` to the list of the pack.
+
+## Calling the packs by hand
+
+`make lab-packs-up` starts the real packs on http://127.0.0.1:18180/webui/cluster/, with [the accounts of the lab](lab.md#accounts). It prints the other addresses, and the commands that break a node, stop its BMC or start a job. `make lab-packs-down` stops them.
+
+To try a change to a pack or to a probe, build from your own clone of either repository:
+
+```bash
+make lab-packs-up PACKS_DIR=../bluebanquise
+```
+
+An edited probe script is used at the next pass, without a new build. `make lab-packs PACKS_DIR=../bluebanquise` compares the lab with that clone.
