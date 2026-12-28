@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { ReadFailure } from '../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -129,14 +129,8 @@ describe('HandoverBand', () => {
     expect(markRead).toHaveBeenCalledTimes(2);
   });
 
-  it('has no Mark as read on a source without a store, which keeps no visit', () => {
-    renderBand(base, true, CAN_NOTHING);
-    expect(screen.getByRole('link', { name: '3 notes' })).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('on a source with a store alone, counts the issues and the notes, and marks as read', () => {
-    const { markRead } = renderBand(base, true, CAN_STORE);
+  it('on a source with no action, counts the issues and the notes, and marks as read', () => {
+    const { markRead } = renderBand(base, true, CAN_NOTHING);
     const band = screen.getByRole('region', { name: 'Since your visit' });
     expect(band).toHaveTextContent('4 new issues, 3 notes');
     expect(band).not.toHaveTextContent(/returned|maintenance/);
@@ -147,30 +141,33 @@ describe('HandoverBand', () => {
   it.each([
     [true, 'No new issue or note since your visit'],
     [false, 'No new issue or note in the last 24 hours'],
-  ])('with a store alone and no news, does not say "Nothing new" (a visit: %s)', (visit, said) => {
-    renderBand({ ...base, fromVisit: visit, newIssues: 0, notes: 0 }, true, CAN_STORE);
+  ])('with no action and no news, does not say "Nothing new" (a visit: %s)', (visit, said) => {
+    renderBand({ ...base, fromVisit: visit, newIssues: 0, notes: 0 }, true, CAN_NOTHING);
     expect(screen.getByText(said)).toBeInTheDocument();
     expect(screen.queryByText(/Nothing new|returned|maintenance/)).toBeNull();
   });
 
   it('is not there before the board has said when the last visit was', () => {
-    renderBand(base, true, CAN_STORE, { answered: false });
+    renderBand(base, true, CAN_NOTHING, { answered: false });
     expect(screen.queryByRole('region')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as read' })).toBeNull();
   });
 
-  it.each([CAN_ALL, CAN_STORE])('names a source that is stale instead of saying no news', (can) => {
-    const missing = { read: { asOf: null, failure: null }, source: 'Slurm', since: null };
-    const none = { ...base, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
-    renderBand(none, true, can, { missing });
-    const band = screen.getByRole('region', { name: 'Since your visit' });
-    expect(band).toHaveTextContent('No data yet from Slurm');
-    expect(band).not.toHaveTextContent(/Nothing new|No new issue/);
-    cleanup();
-    renderBand({ ...none, newIssues: 4 }, true, can, { missing });
-    expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
-    expect(screen.queryByText('No data yet from Slurm')).toBeNull();
-  });
+  it.each([CAN_ALL, CAN_NOTHING])(
+    'names a source that is stale instead of saying no news',
+    (can) => {
+      const missing = { read: { asOf: null, failure: null }, source: 'Slurm', since: null };
+      const none = { ...base, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
+      renderBand(none, true, can, { missing });
+      const band = screen.getByRole('region', { name: 'Since your visit' });
+      expect(band).toHaveTextContent('No data yet from Slurm');
+      expect(band).not.toHaveTextContent(/Nothing new|No new issue/);
+      cleanup();
+      renderBand({ ...none, newIssues: 4 }, true, can, { missing });
+      expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
+      expect(screen.queryByText('No data yet from Slurm')).toBeNull();
+    }
+  );
 
   describe('over a store that answered, then failed', () => {
     const none = { ...base, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
@@ -183,7 +180,7 @@ describe('HandoverBand', () => {
       ...over,
     });
 
-    it.each([CAN_ALL, CAN_STORE])('does not say that nothing is new once it is silent', (can) => {
+    it.each([CAN_ALL, CAN_NOTHING])('does not say that nothing is new once it is silent', (can) => {
       renderBand(none, true, can, { failure: down() });
       const band = screen.getByRole('region', { name: 'Since your visit' });
       expect(band).toHaveTextContent(/^BBUI's store has no fresh data since /);
@@ -195,17 +192,17 @@ describe('HandoverBand', () => {
     });
 
     it('does not say that nothing is new once it refuses the read, from the first time', () => {
-      renderBand(none, true, CAN_STORE, { failure: down({ kind: 'refused', count: 1 }) });
+      renderBand(none, true, CAN_NOTHING, { failure: down({ kind: 'refused', count: 1 }) });
       const band = screen.getByRole('region', { name: 'Since your visit' });
       expect(band).toHaveTextContent(/^BBUI's store has no fresh data since /);
     });
 
     it('names what the issues miss first, and does not count one failure', () => {
       const missing = { read: { asOf: null, failure: null }, source: 'Slurm', since: null };
-      renderBand(none, true, CAN_STORE, { failure: down(), missing });
+      renderBand(none, true, CAN_NOTHING, { failure: down(), missing });
       expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
       cleanup();
-      renderBand(none, true, CAN_STORE, { failure: down({ count: 1 }) });
+      renderBand(none, true, CAN_NOTHING, { failure: down({ count: 1 }) });
       expect(screen.getByText('No new issue or note since your visit')).toBeInTheDocument();
     });
   });

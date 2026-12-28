@@ -1,7 +1,6 @@
 // What a screen says of a source that has given it nothing.
 import type { FailureKind, HostDetail, ReadState, Snapshot } from './model';
 import { holds } from './normalize/parts';
-import type { Can } from './source';
 
 /** What a source that refuses a read, or the question in it, says; null for any other failure. */
 export function refusalText(
@@ -38,16 +37,13 @@ export function reasonOf(summary: ReadState, list: ReadState): ReadState {
 export const STORE_NAME = "BBUI's store";
 
 /**
- * The store, while its board has never answered: nobody can say yet who is on what. Null on a source
- * that has no store, whose board nothing asks for. Once it has answered, the board it gave stays.
+ * The store, while its board has never answered: nobody can say yet who is on what. Once it has
+ * answered, the board it gave stays.
  * The banner then names a store that goes silent (`outagesOf`), and the band of the news, when it
  * has none, one that refuses the read too (`HandoverLine`).
  */
-export function waitingForStore(
-  { store }: Pick<Can, 'store'>,
-  { board }: Pick<Snapshot['reads'], 'board'>
-): Unanswered | null {
-  return store && board.asOf === null ? { read: board, source: STORE_NAME } : null;
+export function waitingForStore({ board }: Pick<Snapshot['reads'], 'board'>): Unanswered | null {
+  return board.asOf === null ? { read: board, source: STORE_NAME } : null;
 }
 
 /** The same of what the store keeps of one host: its notes and its logbook. */

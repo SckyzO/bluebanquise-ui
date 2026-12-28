@@ -11,7 +11,7 @@ import { knownFacts } from '../data/inventoryFacts';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
-import { useSnapshot, useSource } from '../data/source';
+import { useSnapshot } from '../data/source';
 import { HANDS_ON } from './hosts/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
@@ -49,7 +49,6 @@ const selectSources = (s: Snapshot) => s.sources;
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
   const { canRead } = useRole();
-  const { can } = useSource();
   const tabName = useId();
   const [params, setParams] = useSearchParams();
   const { groups, error, retry } = useProbeGroups(canRead);
@@ -105,10 +104,9 @@ export function Hosts() {
   // The names of the selected hosts, kept here for the same reason, and not in the URL. A host that
   // leaves the inventory leaves them, not one that a list not read cannot name; a reader who can no
   // longer act has none, and finds none on becoming an operator again.
-  const selectable = canRead && (can.actions || can.silences || can.store);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  if (!selectable && selected.size > 0) setSelected(new Set());
-  if (selectable && listRead && [...selected].some((name) => !known.has(name))) {
+  if (!canRead && selected.size > 0) setSelected(new Set());
+  if (canRead && listRead && [...selected].some((name) => !known.has(name))) {
     setSelected(new Set([...selected].filter((name) => known.has(name))));
   }
 
@@ -198,7 +196,7 @@ export function Hosts() {
       onShowAllChange={setShowAll}
       columnFilters={columnFilters}
       onColumnFiltersChange={setColumnFilters}
-      selectable={selectable}
+      selectable={canRead}
       selected={selected}
       onSelectedChange={setSelected}
       error={group === null ? null : problem}

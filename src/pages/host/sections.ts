@@ -125,9 +125,7 @@ export function redirectOf(
 }
 
 /** The Topbar title: the host, then the section's label on a sub-page. */
-export function sectionTitle(name: string, rest: string | undefined, store: boolean): string {
+export function sectionTitle(name: string, rest: string | undefined): string {
   const section = sectionOf(rest);
-  return section === null || section === 'overview'
-    ? name
-    : `${name} · ${sectionLabel(section, store)}`;
+  return section === null || section === 'overview' ? name : `${name} · ${SECTION_LABELS[section]}`;
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import { readsAt } from '../../data/fixtures/snapshot';
 import { parseMatchers, type AlertMatcher } from '../../data/matchers';
 import type {
@@ -15,7 +14,6 @@ import type {
 } from '../../data/model';
 import { expand } from '../../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
-import type { Can } from '../../data/source';
 import { type Fact, factsOf, whoIsOn } from './facts';
 import { itemOfHost, itemsOf } from './issues';
 import {
@@ -46,8 +44,6 @@ interface Case {
   jobs?: SlurmJob[];
   claims?: Claim[];
   reads?: Snapshot['reads'];
-  /** What the source can do; everything when it is not set. */
-  can?: Can;
   /** The alert that says a host is down; the default one when it is not set. */
   hostDown?: AlertMatcher[];
   /** The nodes in maintenance, with their detail. */
@@ -84,7 +80,7 @@ function factsOn(node: string, c: Case, canRead = true): Fact[] {
     DEFAULT_OPERATIONS,
     c.hostDown ?? DEFAULT_CONFIG.alerts.hostDown
   );
-  return factsOf(itemOfHost(items, node)!, snapshot, items, board, canRead, ZONE, c.can);
+  return factsOf(itemOfHost(items, node)!, snapshot, items, board, canRead, ZONE);
 }
 
 const texts = (facts: Fact[]) => facts.map((f) => [f.kind, f.text]);
@@ -400,26 +396,6 @@ describe('factsOf', () => {
     ]);
   });
 
-  it('without a store, says nothing of who is on a node, and keeps who started a maintenance', () => {
-    const dimm = { by: 'jdoe', reason: 'DIMM B2 swap' };
-    const c: Case = {
-      hosts: makeHosts('c[001-004]'),
-      alerts: [
-        makeAlert({ name: 'DiskFull', host: 'c001', since: NOW - 2 * HOUR }),
-        makeAlert({ name: 'DiskFull', host: 'c002', since: NOW - HOUR }),
-      ],
-      maintenance: {
-        c003: { ...dimm, since: NOW - 3 * HOUR },
-        c004: { ...dimm, since: NOW - HOUR },
-      },
-      can: CAN_NOTHING,
-    };
-    expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual(['DiskFull also on c002, for 1 h']);
-    expect(ofKind(factsOn('c003', c), 'elsewhere')).toEqual([
-      'DIMM B2 swap also on c004, for 1 h, started by jdoe',
-    ]);
-  });
-
   it('does not say that nobody is on a node before the store has answered', () => {
     const c: Case = {
       hosts: bend(makeHosts('c[016-017]'), 'c[016-017]', KERNEL),
@@ -428,7 +404,6 @@ describe('factsOf', () => {
         errorEvent('c017', NOW - HOUR, ['ssh_check_dmesg_errors']),
       ],
       reads: { ...readsAt(NOW), board: { asOf: null, failure: null } },
-      can: CAN_STORE,
     };
     expect(ofKind(factsOn('c016', c), 'elsewhere')).toEqual([
       'Kernel errors (dmesg) also on c017, for 1 h',
@@ -470,7 +445,7 @@ describe('factsOf', () => {
   it('never says that nobody is on a maintenance whose hosts are not read, as its Who column', () => {
     const maintenance = { since: NOW, by: '', reason: '' };
     const item = makeItem({ hosts: ['c211', 'c212'], kind: 'maintenance', maintenance });
-    const on = (claims: Claim[]) => whoIsOn(item, makeBoard({ claims }), CAN_STORE, readsAt(NOW));
+    const on = (claims: Claim[]) => whoIsOn(item, makeBoard({ claims }), readsAt(NOW));
     expect(on([])).toBeNull();
     expect(on([makeClaim('c-1', ['c211'], 'alice')])).toBe('alice is on it');
   });

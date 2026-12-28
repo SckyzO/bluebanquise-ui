@@ -127,31 +127,16 @@ function MaintenanceTile({ ops }: { ops: NowData }) {
   );
 }
 
-/** With no store, nobody is on an issue and nothing is news: what is open, and in maintenance. */
-function OpenTiles() {
-  const ops = useOperations('today', 'cause', { watch: false });
-  const { count, line } = ops.stages.counters.detected;
-  return (
-    <KpiGrid>
-      <StageTile
-        stage="detected"
-        label="Issues"
-        icon={Bell}
-        count={count}
-        missing={ops.waiting.detected}
-        intent={count > 0 ? 'warning' : 'neutral'}
-        sub={count === 0 ? 'no issue' : line}
-      />
-      <MaintenanceTile ops={ops} />
-    </KpiGrid>
-  );
-}
-
 /**
- * What the store adds: the band's news in one line and who is on the issues, then the returns and
- * the plans, each where the source has them.
+ * What Operations adds to the Overview, under the KPI row (spec §10): the band's news in one line,
+ * then tiles, each a link to Operations on what it counts: who is on the issues and what is in
+ * maintenance, and one more each for the returns and the plans where the source has them. The values
+ * are Now's stage counters in the default view (Back today from midnight in the Times zone), so a
+ * click lands on as many rows as the tile says, and Planned counts the plans its tab's badge counts.
+ * On a live site, In maintenance counts nodes. They read no host in maintenance: two counters are
+ * not worth two requests for each.
  */
-function TeamTiles() {
+export function OperationsTiles() {
   const { canRead } = useRole();
   const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
@@ -169,7 +154,7 @@ function TeamTiles() {
   const detected = rows.filter((r) => r.stage === 'detected');
   // Before the store has said who is on what, every issue is among them, and none is known to be
   // nobody's.
-  const awaited = waitingForStore(can, snapshot.reads) !== null;
+  const awaited = waitingForStore(snapshot.reads) !== null;
   const open = `${issues} ${issues === 1 ? 'issue' : 'issues'}${oldestAge(detected, now)}`;
   const plans = upcomingPlans(ops.board.plans, now);
   const planned = nextPlan(plans, canRead, now, timeZone);
@@ -226,17 +211,4 @@ function TeamTiles() {
       </KpiGrid>
     </div>
   );
-}
-
-/**
- * What Operations adds to the Overview, under the KPI row (spec §10): tiles, each a link to
- * Operations on what it counts, two of them, under the band's news with a store, and one more each
- * for the returns and the plans where the source has them. The values are Now's stage counters in the
- * default view (Back today from midnight in the Times zone), so a click lands on as many rows as the
- * tile says, and Planned counts the plans its tab's badge counts. On a live site, In maintenance
- * counts nodes. They read no host in maintenance: two counters are not worth two requests for each.
- */
-export function OperationsTiles() {
-  const { can } = useSource();
-  return can.store ? <TeamTiles /> : <OpenTiles />;
 }

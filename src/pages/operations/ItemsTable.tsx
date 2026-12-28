@@ -5,7 +5,6 @@
 import { Avatar, AvatarGroup, Badge, Button, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
@@ -18,7 +17,7 @@ import { useConfig, type OperationsConfig } from '../../config';
 import { formatDuration } from '../../data/age';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { useSnapshot, useSource } from '../../data/source';
+import { useSnapshot } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, noUpdateText } from './age';
 import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';
@@ -234,10 +233,8 @@ function Age({
 }
 
 /** Who a row names, in words; null when nobody says. */
-function whoText(row: Row, store: boolean, reader: string): string | null {
+function whoText(row: Row): string | null {
   const { holders, total, startedBy, unknown } = row.who;
-  // Without a store nobody is on a row: who started a maintenance, by their name alone.
-  if (!store) return startedBy === reader ? 'you' : startedBy;
   if (holders.length > 0) {
     const held = holders.reduce((n, h) => n + h.count, 0);
     const names = holderNames(holders);
@@ -248,12 +245,9 @@ function whoText(row: Row, store: boolean, reader: string): string | null {
   return unknown || row.stage === 'maintenance' ? null : 'nobody';
 }
 
-function Who({ row, store }: { row: Row; store: boolean }) {
-  const { user } = useRole();
-  const text = whoText(row, store, user);
-  if (text === null) {
-    return <Nothing word={store || row.stage === 'maintenance' ? 'unknown' : 'none'} />;
-  }
+function Who({ row }: { row: Row }) {
+  const text = whoText(row);
+  if (text === null) return <Nothing word="unknown" />;
   const { holders, startedBy } = row.who;
   const people = holders.length > 0 ? holders.map((h) => h.user) : startedBy ? [startedBy] : [];
   if (people.length === 0) return <span className="text-(--color-text-muted)">{text}</span>;
@@ -280,7 +274,7 @@ function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: number):
   return `${ago}: ${what} by ${update.by}`;
 }
 
-function LastUpdateCell({ row, now, store }: { row: Row; now: number; store: boolean }) {
+function LastUpdateCell({ row, now }: { row: Row; now: number }) {
   if (row.noUpdateFor !== null) {
     return <Cut text={noUpdateText(row.noUpdateFor)} className={NO_UPDATE_TONE} />;
   }
@@ -289,12 +283,7 @@ function LastUpdateCell({ row, now, store }: { row: Row; now: number; store: boo
   if (update === null) return <Nothing word="none" />;
   switch (update.kind) {
     case 'entry':
-      // Without a store, a drain alone, whose reason the row says already: who asked for it.
-      return store ? (
-        <Cut text={entryText(update, now)} />
-      ) : (
-        <Cut text={entryText({ ...update, text: null }, now)} className={MUTED} />
-      );
+      return <Cut text={entryText(update, now)} />;
     case 'step': {
       const step = `step ${update.step} of ${update.total}`;
       return <Cut text={update.text === null ? step : `${step}: ${update.text}`} />;
@@ -342,13 +331,7 @@ function Action({
   const name = `${label} ${fold(row.hosts)}`;
   if (!canWrite) {
     return (
-      <OperatorButton
-        needs="store"
-        size="xs"
-        variant="secondary"
-        className="-my-1"
-        aria-label={name}
-      >
+      <OperatorButton size="xs" variant="secondary" className="-my-1" aria-label={name}>
         {label}
       </OperatorButton>
     );
@@ -392,8 +375,7 @@ function Action({
  * The rows, 25 a page, each column sortable; with no sort, the default order of `stagesOf`. Take
  * it hands over the nodes nobody holds, Take over… the row, for its dialog; Finish opens the host
  * page. A click, or Enter, on a row hands it to `onOpen`, for its panel; a click on its action does
- * not. `canRead` false shows no free text, `canWrite` false disables the actions; a source without a
- * store has no Action column, and names in Who whoever started a maintenance alone. With no row, the
+ * not. `canRead` false shows no free text, `canWrite` false disables the actions. With no row, the
  * empty state says why: the filters are the caller's, so `DataTable` cannot tell nothing to show
  * from everything filtered out.
  */
@@ -424,8 +406,6 @@ export function ItemsTable({
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { operations: config } = useConfig();
-  const { can } = useSource();
-  const { user } = useRole();
   const { wide } = useWindow();
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
@@ -472,7 +452,7 @@ export function ItemsTable({
         key: 'who',
         label: 'Who',
         width: '8rem',
-        render: (row) => <Who row={row} store={can.store} />,
+        render: (row) => <Who row={row} />,
         sortable: true,
         sortValue: whoName,
       },
@@ -480,19 +460,19 @@ export function ItemsTable({
         key: 'update',
         label: 'Last update',
         minWidth: SHARED_MIN,
-        render: (row) => <LastUpdateCell row={row} now={now} store={can.store} />,
+        render: (row) => <LastUpdateCell row={row} now={now} />,
         sortable: true,
         sortValue: updateAt,
       },
     ],
-    [details, canRead, now, timeZone, config, can.store, wide]
+    [details, canRead, now, timeZone, config, wide]
   );
   const phone = useCallback(
     (row: Row) => {
       const ms = ageOf(row, now);
       const [stage, nodes] = [STAGE_LABELS[row.stage], fold(row.hosts)];
       const count = countOf(row);
-      const who = whoText(row, can.store, user);
+      const who = whoText(row);
       const age = ms === null ? 'age unknown' : formatDuration(ms);
       const late = ms !== null && (row.stage === 'detected' || row.stage === 'taken');
       const end = who === null ? '' : ` · ${who}`;
@@ -520,7 +500,7 @@ export function ItemsTable({
         below: <RefreshError error={oldDetails(row.hosts, details)} />,
       };
     },
-    [details, canRead, now, config, can.store, user]
+    [details, canRead, now, config]
   );
   return (
     <AppTable
@@ -534,13 +514,9 @@ export function ItemsTable({
       onRowClick={onOpen}
       // My rows have an edge; their Stage cell says it in words.
       rowIntent={(row) => (row.who.mine ? 'brand' : undefined)}
-      renderRowAction={
-        can.store
-          ? (row) => (
-              <Action row={row} canWrite={canWrite} onTake={onTake} onTakeOver={onTakeOver} />
-            )
-          : undefined
-      }
+      renderRowAction={(row) => (
+        <Action row={row} canWrite={canWrite} onTake={onTake} onTakeOver={onTakeOver} />
+      )}
       pageSize={PAGE_SIZE}
       emptyTitle={emptyTitle}
       emptyDescription={emptyDescription}

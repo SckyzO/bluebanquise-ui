@@ -49,7 +49,7 @@ export type ReadFailure = {
 
 /**
  * The reads whose silence a screen or the feed has to tell from an empty answer. `board` is the
- * team's board in BBUI's store: never asked on a source that has no store.
+ * team's board in BBUI's store.
  */
 export type ReadId =
   | 'inventory'

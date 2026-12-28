@@ -521,7 +521,7 @@ describe('the command palette', () => {
     expect(screen.queryByRole('option', { name: /c001/ })).toBeNull();
   });
 
-  it('lists the hosts and the node sets for an operator, and no action, on a source that only reads', () => {
+  it('lists the hosts and the node sets for an operator, and no action, on a source with no action', () => {
     open('operator', [], true, false, { ...createSimulatorSource(), can: CAN_NOTHING });
     type('c[001-004]');
     expect(item(/^Show these hosts/)).toBeInTheDocument();

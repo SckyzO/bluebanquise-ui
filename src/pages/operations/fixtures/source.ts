@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../../app/preferences';
 import { PreferencesContext } from '../../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../../app/role';
-import { CAN_ALL, CAN_STORE } from '../../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../../data/fixtures/can';
 import type { ReadState, Snapshot } from '../../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../../data/source';
 import { DEFAULT_APPEARANCE } from '../../../app/appearance';
@@ -52,13 +52,13 @@ export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = 
 export const BOARD_UNREAD: ReadState = { asOf: null, failure: null };
 
 /**
- * `real` as a source with a store alone, held at its snapshot, whose board's read went as `board`
+ * `real` as a source with no action, held at its snapshot, whose board's read went as `board`
  * says: with no answer ever, the board is empty.
  */
 export function storeSource(
   real: DataSource,
   board: ReadState = BOARD_UNREAD,
-  can: Can = CAN_STORE
+  can: Can = CAN_NOTHING
 ): DataSource {
   const first = real.getSnapshot();
   const snapshot: Snapshot = {

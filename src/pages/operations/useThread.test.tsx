@@ -74,7 +74,7 @@ describe('useThread', () => {
     expect(queryThread).not.toHaveBeenCalled();
   });
 
-  it('asks for an operator on a source that only reads', async () => {
+  it('asks for an operator on a source with no action', async () => {
     const { result } = renderHook(() => useThread(C017), {
       wrapper: withSource({ ...createSimulatorSource(), can: CAN_NOTHING }),
     });

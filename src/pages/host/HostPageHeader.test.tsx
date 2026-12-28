@@ -473,10 +473,10 @@ describe('HostPageHeader', () => {
     expect(menu.getAllByRole('separator')).toHaveLength(3);
   });
 
-  it('on a source that only reads, the header has no claim, no Probe now and no menu', () => {
+  it('on a source with no action, the header has the claim, and neither Probe now nor Power', () => {
     mount('c017', { source: { ...createSimulatorSource(), can: CAN_NOTHING } });
-    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
-    for (const name of ["I'm on it", 'Take over', 'Probe now', 'Power', /^Actions/]) {
+    expect(screen.getByRole('button', { name: 'Take over' })).toBeInTheDocument();
+    for (const name of ['Probe now', 'Power']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
   });

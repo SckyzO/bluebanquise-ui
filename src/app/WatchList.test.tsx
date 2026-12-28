@@ -84,7 +84,7 @@ describe('WatchList', () => {
     expect(screen.getByText('Host page')).toBeInTheDocument();
   });
 
-  it('links each host to its page for an operator on a source that only reads', () => {
+  it('links each host to its page for an operator on a source with no action', () => {
     renderList('operator', { can: CAN_NOTHING });
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     fireEvent.click(screen.getAllByRole('link', { name: /Error/ })[0]!);

@@ -35,7 +35,7 @@ const jobStarted = (id: string) => (
  * its answer comes, even if the component has gone by then. null when nothing went.
  */
 export function useRunAction(
-  needs: Exclude<Need, 'store'> = 'actions'
+  needs: Need = 'actions'
 ): (
   title: string,
   request: ActionRequest,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { makeReturn } from './fixtures/back';
 import {
   HOUR,
@@ -211,7 +211,7 @@ describe('handoverText', () => {
   });
 
   it('without the actions, says neither the returns nor the maintenances, even in "nothing new"', () => {
-    const textOf = (h: Handover) => handoverText(h, true, NOW, 'UTC', CAN_STORE, null);
+    const textOf = (h: Handover) => handoverText(h, true, NOW, 'UTC', CAN_NOTHING, null);
     expect(textOf(news).counts.map((c) => [c.key, c.count])).toEqual([
       ['issues', 4],
       ['notes', 3],
@@ -226,17 +226,20 @@ describe('handoverText', () => {
     );
   });
 
-  it.each([CAN_ALL, CAN_STORE])('says no news of nothing while a source of it is stale', (can) => {
-    const quiet = { ...news, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
-    const slurm = { asOf: NOW - HOUR, failure: null };
-    const missing = { read: slurm, source: 'Slurm', since: NOW - HOUR };
-    const textOf = (h: Handover, one: Missing) => handoverText(h, true, NOW, 'UTC', can, one);
-    expect(textOf(quiet, missing)).toMatchObject({
-      counts: [],
-      nothing: 'Slurm has no fresh data since 08:00 UTC',
-    });
-    expect(textOf(quiet, { ...missing, since: null }).nothing).toBe('No data yet from Slurm');
-    // What came is news all the same.
-    expect(textOf({ ...quiet, notes: 3 }, missing).counts).toMatchObject([{ key: 'notes' }]);
-  });
+  it.each([CAN_ALL, CAN_NOTHING])(
+    'says no news of nothing while a source of it is stale',
+    (can) => {
+      const quiet = { ...news, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
+      const slurm = { asOf: NOW - HOUR, failure: null };
+      const missing = { read: slurm, source: 'Slurm', since: NOW - HOUR };
+      const textOf = (h: Handover, one: Missing) => handoverText(h, true, NOW, 'UTC', can, one);
+      expect(textOf(quiet, missing)).toMatchObject({
+        counts: [],
+        nothing: 'Slurm has no fresh data since 08:00 UTC',
+      });
+      expect(textOf(quiet, { ...missing, since: null }).nothing).toBe('No data yet from Slurm');
+      // What came is news all the same.
+      expect(textOf({ ...quiet, notes: 3 }, missing).counts).toMatchObject([{ key: 'notes' }]);
+    }
+  );
 });

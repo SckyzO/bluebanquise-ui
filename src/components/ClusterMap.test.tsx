@@ -102,7 +102,7 @@ describe('ClusterMap', () => {
     expect(screen.getByText('Host page')).toBeInTheDocument();
   });
 
-  it('opens host pages for an operator on a source that only reads', () => {
+  it('opens host pages for an operator on a source with no action', () => {
     renderMap('operator', <ClusterMap layer="fed" />, {
       ...createSimulatorSource(),
       can: CAN_NOTHING,

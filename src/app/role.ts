@@ -17,9 +17,9 @@ export type RoleValue = {
   canAct: boolean;
   /** The operator level, on a source that silences in Alertmanager. */
   canSilence: boolean;
-  /** The operator level, on a source that has BBUI's store. */
+  /** The operator level: the writes to BBUI's store. */
   canWrite: boolean;
-  /** The admin level, on a source that has BBUI's store. */
+  /** The admin level. */
   canRemoveText: boolean;
 };
 
@@ -34,15 +34,16 @@ export function roleValue(who: Me, can: Can, setRole: RoleValue['setRole']): Rol
     canRead,
     canAct: canRead && can.actions,
     canSilence: canRead && can.silences,
-    canWrite: canRead && can.store,
-    canRemoveText: role === 'admin' && can.store,
+    canWrite: canRead,
+    canRemoveText: role === 'admin',
   };
 }
 
-const FIELDS = { actions: 'canAct', silences: 'canSilence', store: 'canWrite' } as const;
+const FIELDS = { actions: 'canAct', silences: 'canSilence' } as const;
 
-/** Whether the role and the source allow what `needs` names. */
-export const allows = (role: RoleValue, needs: Need): boolean => role[FIELDS[needs]];
+/** Whether the role and the source allow what `needs` names; null is a write to BBUI's store. */
+export const allows = (role: RoleValue, needs: Need | null): boolean =>
+  needs === null ? role.canWrite : role[FIELDS[needs]];
 
 export const RoleContext = createContext<RoleValue | null>(null);
 

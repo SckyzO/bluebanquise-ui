@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Snapshot } from '../../data/model';
 import { expand } from '../../data/nodeset';
 import type { Can } from '../../data/source';
@@ -263,9 +263,9 @@ describe('ItemsTable', () => {
     const input = {
       items: [unread(['c100', 'c101']), unread(['c102', 'c103']), makeItem({ hosts: ['c002'] })],
       board: makeBoard({ claims: [makeClaim('c-1', ['c102'], 'alice')] }),
-      can: CAN_STORE,
+      can: CAN_NOTHING,
     };
-    const { cellOf } = renderTable(rowsOf(input), { can: CAN_STORE });
+    const { cellOf } = renderTable(rowsOf(input), { can: CAN_NOTHING });
     const cell = cellOf('c[100-101]', 'Who');
     expect(cell).toHaveTextContent(/^—unknown$/);
     expect(within(cell).getByText('unknown')).toHaveClass('sr-only');
@@ -274,7 +274,7 @@ describe('ItemsTable', () => {
     expect(cellOf('c002', 'Who')).toHaveTextContent(/^nobody$/);
     cleanup();
     // The part of it that nobody claims, by person.
-    const parts = renderTable(rowsOf({ ...input, groupby: 'person' }), { can: CAN_STORE });
+    const parts = renderTable(rowsOf({ ...input, groupby: 'person' }), { can: CAN_NOTHING });
     expect(parts.cellOf('c103', 'Who')).toHaveTextContent(/^—unknown$/);
   });
 

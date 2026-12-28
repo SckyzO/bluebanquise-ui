@@ -42,7 +42,7 @@ export function HandoverLine({
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
-  if (waitingForStore(can, reads) !== null) return null;
+  if (waitingForStore(reads) !== null) return null;
   const { board } = reads;
   const oldBoard: Missing | null = holds(board.failure)
     ? { read: board, source: STORE_NAME, since: board.asOf }
@@ -92,7 +92,7 @@ export function HandoverLine({
  * The band "Since your visit", under the header on every tab (spec §2), with "See what changed"
  * and "Mark as read". "Mark as read" is a personal marker, not an action on the cluster, so a
  * viewer may use it and it does not go through `useStoreWrite`: it sends one mark at a time, and a
- * toast says why one failed. The store keeps the visit: without one, no button.
+ * toast says why one failed. The store keeps the visit.
  */
 export function HandoverBand({
   handover,
@@ -103,7 +103,7 @@ export function HandoverBand({
   canRead: boolean;
   missing: Missing | null;
 }) {
-  const { store, can } = useSource();
+  const { store } = useSource();
   const { user } = useRole();
   const underWay = useRef(false);
   const markRead = async () => {
@@ -123,11 +123,9 @@ export function HandoverBand({
       <Link href="/operations?since=visit">
         See what changed <span aria-hidden="true">→</span>
       </Link>
-      {can.store && (
-        <Button size="sm" variant="secondary" onClick={markRead}>
-          Mark as read
-        </Button>
-      )}
+      <Button size="sm" variant="secondary" onClick={markRead}>
+        Mark as read
+      </Button>
     </HandoverLine>
   );
 }

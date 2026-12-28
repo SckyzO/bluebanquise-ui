@@ -13,8 +13,8 @@ const selectReads = (s: Snapshot) => s.reads;
 
 /**
  * "I'm on it", under the header's meta: who handles the host. It shows only while `active`: the
- * host has something to handle, or the store holds a claim on it; never without a store, nor before
- * the store has said who is on what: "I'm on it" would say that nobody is. With no
+ * host has something to handle, or the store holds a claim on it; never before the store has said
+ * who is on what: "I'm on it" would say that nobody is. With no
  * claim, the button takes it; on the user's own claim, "I'm done" releases it; on someone else's,
  * "Take over" asks the page's confirmation first (`onTakeOver`). It is one button whatever the
  * claim, its tooltip included, so the focus stays on it when the claim changes under it. For the same
@@ -31,13 +31,13 @@ export function ClaimLine({
   active: boolean;
   onTakeOver(): void;
 }) {
-  const { store, can } = useSource();
+  const { store } = useSource();
   const storeWrite = useStoreWrite();
   const { user } = useRole();
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
-  if (!active || !can.store || waitingForStore(can, reads) !== null) return null;
+  if (!active || waitingForStore(reads) !== null) return null;
 
   const mine = claim?.by === user;
   const button =

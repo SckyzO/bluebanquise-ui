@@ -274,10 +274,14 @@ export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] 
         : null;
     return { host, input, power, silenced: silenced.has(host.name) };
   });
-  const items = RULES.filter((rule) => ctx.can[needOf(rule.key)]).flatMap(
+  const serves = (key: NodeActionKey) => {
+    const need = needOf(key);
+    return need === null || ctx.can[need];
+  };
+  const items = RULES.filter((rule) => serves(rule.key)).flatMap(
     (rule) => itemOf(rule, nodes, ctx) ?? []
   );
-  if (nodes.length === 1 && ctx.role === 'admin' && ctx.can[needOf('editInventory')]) {
+  if (nodes.length === 1 && ctx.role === 'admin' && serves('editInventory')) {
     items.push({
       key: 'editInventory',
       group: 'inventory',
@@ -290,11 +294,6 @@ export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] 
     });
   }
   return items;
-}
-
-/** Whether the source serves an item of one of these groups: without one, a menu has no trigger. */
-export function servesGroups(groups: readonly MenuGroup[], can: Can): boolean {
-  return RULES.some((rule) => groups.includes(rule.group) && can[needOf(rule.key)]);
 }
 
 /** N, the count on the Actions button: the dotted items. */

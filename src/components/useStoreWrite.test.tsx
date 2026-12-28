@@ -3,8 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
-import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
-import type { Can } from '../data/source';
+import { CAN_ALL } from '../data/fixtures/can';
 import { Unconfirmed } from '../store/errors';
 import { heldAnswer } from '../test-answer';
 import { useFormWrite, useStoreQueue, useStoreWrite } from './useStoreWrite';
@@ -18,9 +17,11 @@ afterEach(() => vi.clearAllMocks());
 
 // The role the test gives, changed by rendering again with another one.
 const asRole =
-  (role: Role, can: Can = CAN_ALL) =>
+  (role: Role) =>
   ({ children }: { children: ReactNode }) => (
-    <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>{children}</RoleContext>
+    <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
+      {children}
+    </RoleContext>
   );
 
 /** A write under way: it ends when the test says how. */
@@ -226,17 +227,6 @@ describe('useStoreWrite', () => {
     });
     expect(await result.current(NOTE, () => Promise.resolve('n-1'))).toBe(true);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith(NOTE);
-  });
-
-  it('writes where the source has a store, whatever else it cannot do, and nowhere else', async () => {
-    const wrote = async (can: Can) => {
-      const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator', can) });
-      const write = vi.fn(() => Promise.resolve('n-1'));
-      await result.current(NOTE, write);
-      return write.mock.calls.length;
-    };
-    expect(await wrote({ ...CAN_NOTHING, store: true })).toBe(1);
-    expect(await wrote({ ...CAN_ALL, store: false })).toBe(0);
   });
 });
 
