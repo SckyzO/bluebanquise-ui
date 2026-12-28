@@ -3,15 +3,18 @@ import type { FilterPage } from '../app/savedFilters';
 import { alertFilterFromParams, alertFilterToParams } from './alerts/filterParams';
 import { ruleChipOf } from './alerts/ruleRows';
 import { statesParam } from '../app/watchList';
-import { fold } from '../data/nodeset';
-import { inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
+import { fold, NODESET_TEXT_MAX } from '../data/nodeset';
+import { parseNodesParam, parseStates } from './hosts/hostRows';
 import { logFiltersFromParams, logFiltersToParams } from './logs/filterParams';
 
-// The node set of a Hosts link as the page applies it, folded; none when the page would ignore it
-// (it does not parse, is too long or names a host the inventory lacks).
-function foldedNodes(param: string | null, known: ReadonlySet<string>): string | null {
-  const names = inInventory(parseNodesParam(param), known);
-  return names === null ? null : fold(names);
+// The node set of a Hosts link, folded; none when the page would ignore it (it does not parse or is
+// too long). It keeps the hosts that are not in the inventory: without them, a set that has no other
+// would be no filter. One that folds into a text too long to open again stays as it is written.
+function foldedNodes(param: string | null): string | null {
+  const names = parseNodesParam(param);
+  if (names === null) return null;
+  const folded = fold(names);
+  return folded.length <= NODESET_TEXT_MAX ? folded : param;
 }
 
 /**
@@ -19,15 +22,9 @@ function foldedNodes(param: string | null, known: ReadonlySet<string>): string |
  * parameters only, in their canonical form. An open `?alert=` or a parameter that is not a filter
  * never gets in. A Logs filter keeps `range`, the range in effect (the URL's, the session's or the
  * Charts default), since the URL may carry none. A filter of the alert rules keeps their tab, which
- * tells it from one of the alerts. `known` is the inventory's host names: a Hosts node set that names
- * another host is no filter.
+ * tells it from one of the alerts.
  */
-export function pageSearch(
-  page: FilterPage,
-  current: URLSearchParams,
-  range: string,
-  known: ReadonlySet<string>
-): string {
+export function pageSearch(page: FilterPage, current: URLSearchParams, range: string): string {
   if (page === 'alerts' && onRulesTab(current)) {
     const chip = ruleChipOf(current.get('rule'));
     const rule = chip === 'all' ? '' : chip;
@@ -43,7 +40,7 @@ export function pageSearch(
   if (states !== '') p.set('state', states);
   const group = current.get('group') ?? '';
   if (group !== '') p.set('group', group);
-  const nodes = foldedNodes(current.get('nodes'), known);
+  const nodes = foldedNodes(current.get('nodes'));
   if (nodes !== null) p.set('nodes', nodes);
   const q = current.get('q') ?? '';
   if (q !== '') p.set('q', q);

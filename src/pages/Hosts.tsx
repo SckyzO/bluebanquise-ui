@@ -73,7 +73,11 @@ export function Hosts() {
   const nodeParam = params.get('nodes');
   const names = useMemo(() => parseNodesParam(nodeParam), [nodeParam]);
   const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
-  const nodes = useMemo(() => inInventory(names, known), [names, known]);
+  // Before the host list is read, no host of the set is known to be gone.
+  const nodes = useMemo(
+    () => (listRead ? inInventory(names, known) : null),
+    [listRead, names, known]
+  );
   // Null until the groups say who is in the group; a group they do not know has no host.
   const shown = useMemo(() => {
     if (group === null) return hostsInStates(hosts, states, nodes);
@@ -184,6 +188,7 @@ export function Hosts() {
       states={states}
       group={group}
       nodes={nodes}
+      asked={names}
       narrowing={narrowing}
       reads={reads}
       waiting={waiting}
