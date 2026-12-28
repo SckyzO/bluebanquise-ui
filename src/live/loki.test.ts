@@ -474,8 +474,8 @@ describe('tail', () => {
     await pass(5 * SECOND);
     loki = answer;
     await pass(35 * SECOND);
-    // The answers at 5 s, 45 s and 50 s, the failures at 10 s and 15 s.
-    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '15s', '20s', '50s', '55s']);
+    // The answers at 5 s, 45 s and 50 s, the failures at 10 s and 15 s: never before the call.
+    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '15s', '20s', '50s', '60s']);
   });
 
   it.each([MINUTE, 5 * MINUTE])(
@@ -506,6 +506,45 @@ describe('tail', () => {
       expect(asked.at(-1)!.query.since).toBe('15s');
     }
   );
+
+  it('is answered again by a Loki that fails on long windows, after a night hidden', async () => {
+    const { write, answer } = store();
+    let first = true;
+    const { follow, hide, asked, texts, errors } = followed(async (question) => {
+      if (parseInt(question.query.since!) > 3600) {
+        if (!first) return down();
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 20 * SECOND));
+      }
+      return answer(question);
+    });
+    follow();
+    await pass(5 * SECOND);
+    hide(true);
+    await pass(8 * 60 * MINUTE);
+    hide(false);
+    await pass(MINUTE);
+    write('after');
+    await pass(60 * MINUTE);
+    expect(texts()).toEqual(['after']);
+    expect(errors).toEqual([]);
+    expect(asked.at(-1)!.query.since).toBe('15s');
+  });
+
+  it('takes a question that a hidden tab drops for no failure', async () => {
+    const { answer } = store();
+    let loki: (asked: Asked) => unknown = answer;
+    const { follow, hide, asked } = followed((q) => loki(q));
+    follow();
+    await pass(60 * MINUTE);
+    loki = hang;
+    await pass(5 * SECOND);
+    hide(true);
+    loki = answer;
+    hide(false);
+    await pass(10 * SECOND);
+    expect(asked.slice(-3).map(({ query }) => query.since)).toEqual(['15s', '15s', '15s']);
+  });
 
   it('gives once the lines that two questions missed on their long way to Loki', async () => {
     const { write, answer } = store();
@@ -895,7 +934,7 @@ describe('audit', () => {
     };
   }
 
-  it('asks for the lines of a day, then from 5 min 30 before the last question', async () => {
+  it('asks for the lines of a day, then from 15 min before the last answered one', async () => {
     const { read, write, asked } = audited();
     write('old', START - DAY - MINUTE);
     write('a', START - HOUR);
@@ -906,7 +945,7 @@ describe('audit', () => {
     const query = '{job="syslog", app=~"bluebanquise-.*-api"} |= "AUDIT"';
     expect(asked).toEqual([
       { path: LINES, query: { query, since: FIRST, limit: '1000' } },
-      { path: LINES, query: { query, since: '360s', limit: '1000' } },
+      { path: LINES, query: { query, since: '930s', limit: '1000' } },
     ]);
   });
 
@@ -937,7 +976,17 @@ describe('audit', () => {
     expect((await read()).texts).toEqual(['b']);
     await pass(HOUR);
     expect((await read()).texts).toEqual([]);
-    expect(sinces()).toEqual([FIRST, '5730s', FIRST]);
+    expect(sinces()).toEqual([FIRST, '6300s', FIRST]);
+  });
+
+  it('asks for a day at most', async () => {
+    const { read, write, sinces } = audited();
+    write('a');
+    await read();
+    await pass(DAY - MINUTE);
+    write('b');
+    expect((await read()).texts).toEqual(['a', 'b']);
+    expect(sinces()).toEqual([FIRST, FIRST]);
   });
 
   it('reaches back over a question that failed', async () => {
@@ -950,7 +999,7 @@ describe('audit', () => {
     fail(false);
     await pass(30 * SECOND);
     expect((await read()).texts).toEqual(['a']);
-    expect(sinces()).toEqual([FIRST, '360s', '390s']);
+    expect(sinces()).toEqual([FIRST, '930s', '960s']);
   });
 
   it.each([MINUTE, 5 * MINUTE])(
@@ -978,7 +1027,7 @@ describe('audit', () => {
       write('drain', written);
       expect(await every30s(30 * SECOND)).toEqual(['before', 'drain']);
       expect(await every30s(HOUR - 10 * MINUTE)).toEqual(['before', 'drain']);
-      expect(sinces().at(-1)).toBe('360s');
+      expect(sinces().at(-1)).toBe('930s');
     }
   );
 

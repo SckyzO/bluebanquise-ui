@@ -15,7 +15,7 @@ import type { Clock } from './clock';
 import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
-import { createOverlap, duration, RESEND_MS, type Overlap } from './overlap';
+import { createOverlap, duration, RESENT_MS } from './overlap';
 import { createPoller, RETRY_MS } from './poller';
 
 const NAME = 'Loki';
@@ -32,9 +32,10 @@ type Streams = LokiQueryResponse['data']['result'];
 /** The packs' actions of the last 24 h, as read for one login. */
 type Day = {
   role: AbortSignal;
-  overlap: Overlap;
   /** When the last question left, on the browser's clock. */
   askedAt: number;
+  /** The same of the last one that was answered: the next goes on from there. Null before it. */
+  answeredAt: number | null;
   /** The newest `LOG_QUERY_LIMIT`, newest first, each in a stream of its own. */
   lines: { id: string; ts: number; ns: bigint; stream: Streams[number] }[];
   /** The time of the oldest line kept when others were left out: Loki may have some, older. */
@@ -142,9 +143,7 @@ export function createLoki({
     if (day === null || !goesOn) {
       // Nothing may read again after it, and the lines are an operator's.
       if (day?.role !== role) role.addEventListener('abort', () => (day = null), { once: true });
-      // Loki may be down and back between two questions, and nothing would say so.
-      const overlap = createOverlap(clock, { reachMs: DAY_MS, lateMs: RESEND_MS });
-      day = { role, overlap, askedAt: 0, lines: [], holeAt: -Infinity };
+      day = { role, askedAt: 0, answeredAt: null, lines: [], holeAt: -Infinity };
     }
     day.askedAt = clock.now();
     return day;
@@ -154,18 +153,20 @@ export function createLoki({
     audit: (left) =>
       asOperator(left, async (signal) => {
         // The day is chosen when the turn comes, which can be long after.
-        const { from, round, result } = await gate(
+        const { from, askedAt, result } = await gate(
           signal,
           async () => {
             const from = dayNow();
-            const round = from.overlap.round();
+            const { askedAt, answeredAt } = from;
+            // Loki may be down and back between two questions, and nothing would say so.
+            const reachMs = answeredAt === null ? DAY_MS : askedAt - answeredAt + RESENT_MS;
             const params = {
               query: auditQuery(logs),
-              since: round.since(),
+              since: duration(Math.min(reachMs, DAY_MS)),
               limit: String(LOG_QUERY_LIMIT),
             };
             const { data } = await ask('query_range', params, isStreams, signal);
-            return { from, round, result: data.result };
+            return { from, askedAt, result: data.result };
           },
           { first: true }
         );
@@ -176,7 +177,7 @@ export function createLoki({
             return { id, ts, ns: BigInt(value[0]), stream: one };
           })
         );
-        round.end([lines]);
+        from.answeredAt = askedAt;
         const known = new Set(from.lines.map(({ id }) => id));
         const all = [...from.lines, ...lines.filter(({ id }) => !known.has(id))].sort((a, b) =>
           a.ns === b.ns ? 0 : a.ns < b.ns ? 1 : -1
@@ -254,7 +255,11 @@ export function createLoki({
           const round = overlap.round();
           const paramsNow = () => ({ since: round.since(), limit: String(LOG_QUERY_LIMIT) });
           const parts: Streams[] = [];
-          for (const query of run) parts.push(await askLines(query, paramsNow, signal));
+          for (const query of run) {
+            const part = await askLines(query, paramsNow, signal);
+            round.answered(linesOf(part));
+            parts.push(part);
+          }
           return { round, parts };
         },
         periodMs: TAIL_PERIOD_MS,
@@ -265,11 +270,12 @@ export function createLoki({
         changed() {
           const { data, failure } = poller.part();
           if (holds(failure)) say(failure.message);
+          if (failure !== null) overlap.failed();
           if (failure !== null || data === null) return;
           say(null);
           // Nothing was asked: the next round goes back over this one.
           if (data.parts.length === 0) return;
-          const { added, more } = data.round.end(data.parts.map(linesOf));
+          const { added, more } = data.round.end();
           const lines = linesOf(data.parts.flat()).filter(({ id }) => added.has(id));
           // Who listens may have left within that call.
           if (lines.length > 0 && !ended) onLines(lines, more);
