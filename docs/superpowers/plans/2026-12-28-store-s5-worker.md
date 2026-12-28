@@ -465,13 +465,15 @@ export type Nodes = {
   nodeOf(host: string): PlanNode; isSlurm(host: string): boolean;
   busy: ReadonlySet<string>; silent: ReadonlyMap<string, string>;
 };
-/** `silent` when Slurm does not answer, or Supervision for no host. */
-export function readNodes(packs: PackClient, plan: PlanRow): Promise<Nodes | { silent: string }>;
+/** `silent` when Slurm does not answer, or Supervision for no host. `seen` says which packs the site has. */
+export function readNodes(packs: PackClient, plan: PlanRow, seen: Seen): Promise<Nodes | { silent: string }>;
 // plans.ts
 export function createPlanStep(deps: { lease: Lease; repository: Repository; packs: PackClient; now(): number; audit(line: string): void }): WorkerStep;
 ```
 
 `readNodes` asks `slurm/api/hosts`, `slurm/api/jobs` and, for each host, `supervision/api/hosts/<host>`, 8 at a time. It is `silent` while Slurm's `as_of` is not later than `plan.slurmUntil`. `PlanNode.passes` is the shared `passes` (Task 8), on `fromSupervisionHost`; for a host with a probe not checked, it also asks `supervision/api/hosts/<host>/events`. With no answer there, the host is in `silent`: it never passes on events that were not read. With a 404 of the pack, it does not pass.
+
+**A pack that is not installed is not a silent one.** Apache answers its paths with a 404, for ever. `readNodes` asks nothing of a pack that `seen.snapshot` gives as not installed (Task 5, two rounds): without Slurm, no host is a Slurm node; without Supervision, none is in maintenance. No step opens before the first round, nor while a pack's first 404 waits for the second.
 
 Every step goes through the same four moves, one plan at a time. The nodes are read first: while the packs are silent, no step opens.
 
@@ -495,6 +497,7 @@ Every step goes through the same four moves, one plan at a time. The nodes are r
   - the start puts every node in maintenance, signed; a Drain only plan starts with no maintenance and no entry;
   - a node drained by jdoe or already in maintenance is left, and the entry says so; a busy node fails with "already in a running job"; a 409 of Supervision fails that node alone; each goes no further;
   - a plan with no Slurm node drains nothing and still starts;
+  - "a site without Slurm": a maintenance starts at its time and is not `waiting`; "a site without Supervision": a Drain only plan drains and starts. After a restart of BBUI, neither opens a step before the second round;
   - "a job that starts meanwhile": a job on one node of 200 begins after the read of the jobs. The drain is sent again without it, 199 nodes are drained, one has failed;
   - a start that 197 nodes took and 3 did not answer: at 15 minutes the plan is `running`, the 3 have failed. The same for a drain in two jobs whose second got no answer;
   - a start whose only answers were lost is not `waiting` before Supervision has been read, and is `running` when it says the nodes are in maintenance;
@@ -520,6 +523,7 @@ The order: `probe` on the nodes in the plan's maintenance, `stop` (End maintenan
 
 - [ ] **Step 1: Write the failing tests:**
   - each row of the table in the spec's section 7, the final state and the entries compared with the simulator's;
+  - on a site without Slurm, a maintenance comes back with End maintenance alone; on a site without Supervision, a Drain only plan with Resume alone;
   - "a cancel during the drain": the job goes on, then every node it drained is resumed; a second job not sent yet never is;
   - "a cancel during the start", after 16 nodes of 40: the calls stop, 16 nodes are in `maintained`, the plan is never `running`, and the 40 come back. The simulator's start is instant, so the contract cannot see this;
   - a cancelled plan is not `held`, but the nodes that did not come back are in its `held`;
@@ -545,6 +549,8 @@ A step found open at a tick, with no call of this process under way, was cut. It
 | `resume` | Follow the job | The same, for a `resume` by `bbui` that `started` at `step_at` or later, less 60 s: a resume has no reason, and the job's times are in whole seconds. Else judge the node |
 | `start`, `stop` | None have one | `GET` the host: already as the step wants it is done, any other is sent |
 | `probe` | Still running: follow it, its 15 minutes counted from now. Ended, or a 404: probe again, since that pass is from before the cut | Probe again: a second pass harms nothing |
+
+The `reason` of a job is the text as it was sent: compare it with `signed(plan)`, not with the reason read on the node, to which the pack adds `[bbui] `.
 
 A job that is a 404 (they are kept 7 days) ended with no result: the node is judged on its state.
 
