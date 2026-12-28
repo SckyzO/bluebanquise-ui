@@ -57,10 +57,9 @@ test.describe('the Now tab', () => {
       .evaluateAll((trs) =>
         trs
           .map((tr) => {
-            const [stage, nodes] = [...tr.querySelectorAll('td')].map(
-              (td) => td.innerText.split('\n')[0]
-            );
-            return `${stage} ${nodes}`;
+            const [stage, nodes] = [...tr.querySelectorAll('td')].map((td) => td.innerText);
+            // Under a stage, the hidden "yours". A set and its count are two boxes of one line.
+            return `${stage!.split('\n')[0]} ${nodes!.replace('\n', ' ')}`;
           })
           .filter((row) => !row.startsWith('Back '))
       );
@@ -99,6 +98,12 @@ test.describe('the Now tab', () => {
         'Maintenance g013',
         'Maintenance c[211-212] (2)',
       ]);
+    // On one line of the screen too.
+    const tops = await cellOf(page, 'c[211-212]', 'Nodes')
+      .locator('a, a + span')
+      .evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().top));
+    expect(tops).toHaveLength(2);
+    expect(tops[0]).toBe(tops[1]);
     for (const [nodes, title] of [
       ['c330', 'BMC answers (bmc)'],
       ['io07', 'Disk health (SMART) (disk_smart)'],

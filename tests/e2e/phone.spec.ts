@@ -228,10 +228,12 @@ test('a long expression of the Rules tab wraps in its card at 390 px', async ({ 
   await expect(rule).toHaveCount(1);
   const { width, cut, lines } = await rule.getByText(/^changes\(/).evaluate((text) => {
     const card = text.closest('li')!;
+    const words = document.createRange();
+    words.selectNodeContents(text);
     return {
       width: card.clientWidth,
       cut: card.scrollWidth > card.clientWidth,
-      lines: text.getClientRects().length,
+      lines: words.getClientRects().length,
     };
   });
   expect(width).toBeLessThan(WIDTH);
