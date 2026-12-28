@@ -1,5 +1,5 @@
 // How often the pages of a live site ask Prometheus: no more often than a site collects.
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import gpuInventory from '../live/fixtures/gpu-inventory.json';
 import gpuNow from '../live/fixtures/gpu-now.json';
@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   Element.prototype.scrollIntoView = realScrollIntoView;
+  vi.restoreAllMocks();
   vi.useRealTimers();
   localStorage.clear();
 });
@@ -105,3 +106,38 @@ it('shows new points at once when the machine wakes with the tab shown', OUTAGE,
   expect(tiles).toHaveTextContent(/Load \(1 min\)20/);
   expect(tiles).toHaveTextContent(/Power \(BMC\)20/);
 });
+
+it.each(['/hosts/c017?range=7d', '/?range=7d'])(
+  'asks the charts of %s up to the new time when a tab shows after a sleep',
+  OUTAGE,
+  async (path) => {
+    let state: DocumentVisibilityState = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+    const { urls, hide } = await openLive(path, { [QUERY]: gpus });
+    // The charts hear of the tab before the source: they watched it first.
+    const show = (next: DocumentVisibilityState) =>
+      act(async () => {
+        state = next;
+        document.dispatchEvent(new Event('visibilitychange'));
+        hide(next === 'hidden');
+      });
+    await pass(60 * SECOND);
+    await show('hidden');
+    await pass(5 * SECOND);
+    vi.setSystemTime(Date.now() + 2 * 3600 * SECOND);
+    const before = urls().length;
+    await show('visible');
+    await pass(2 * SECOND);
+    /** The end of the last question of each curve and value, in its steps before now. */
+    const late = new Map<string, number>();
+    for (const url of urls().slice(before)) {
+      if (!url.startsWith(`${RANGE}?`)) continue;
+      const q = new URL(url, 'http://bbui').searchParams;
+      const step = Number(q.get('step'));
+      const steps = (Date.now() / 1000 - Number(q.get('end'))) / step;
+      late.set(`${q.get('query')} every ${step} s`, steps);
+    }
+    expect(late.size).toBeGreaterThanOrEqual(5);
+    for (const [curve, steps] of late) expect(steps, curve).toBeLessThan(2);
+  }
+);

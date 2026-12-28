@@ -43,7 +43,7 @@ type Answer<T> = AtRun & {
  * question waits for its answer it is not asked again; another question does not wait for it, and
  * gives it up through the `signal` of `ask`, as does a component that goes away. A hidden tab asks
  * nothing: it gives up the question in flight, and asks at once when it shows again. So it does when
- * the machine wakes with the tab shown, at the first snapshot after the sleep.
+ * the machine wakes, at the first snapshot after the sleep.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the current question is answered:
  * a failure after that keeps the last value, with its window. `start` and `end` are where the
@@ -146,10 +146,10 @@ export function usePolledQuery<T>(
       poll();
       return stop;
     }
-    /** When the page last ran, on the browser's clock. */
-    let ranAt = 0;
+    /** The time of the last snapshot seen. */
+    let seen = 0;
     const start = () => {
-      ranAt = Date.now();
+      seen = source.getSnapshot().now;
       if (hiddenTab.now()) return;
       poll();
       timer = setInterval(poll, refreshMs);
@@ -161,11 +161,14 @@ export function usePolledQuery<T>(
     };
     const unwatch = hiddenTab.subscribe(restart);
     // A source publishes every few seconds, and first of all after a sleep: the question then goes
-    // up to the new time. Either way: the browser's clock can be set back.
+    // up to the new time. A tab that shows again can be heard of here before the source has
+    // published: the question that left up to the old time is given up. Either way: a clock can be
+    // set back.
     const unsubscribe = source.subscribe(() => {
-      const slept = Math.abs(Date.now() - ranAt) > ASLEEP_MS;
-      ranAt = Date.now();
-      // Not in a hidden tab, nor in one that shows again: it starts by itself.
+      const { now } = source.getSnapshot();
+      const slept = Math.abs(now - seen) > ASLEEP_MS;
+      seen = now;
+      // Not in a hidden tab, nor in one that is about to start by itself.
       if (slept && timer !== undefined) restart();
     });
     return () => {

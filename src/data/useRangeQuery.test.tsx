@@ -664,9 +664,10 @@ describe('useRangeQuery, when the machine slept with the tab shown', () => {
   });
 
   it('asks nothing more for the snapshots of a page that runs', async () => {
-    const { source, queryRange, publish } = fakeSource(ok);
+    const { source, queryRange, advance, publish } = fakeSource(ok);
     render(source, { rangeMs: WEEK, paused: false });
     for (let n = 0; n < 20; n++) {
+      advance(30_000);
       await pass(30_000);
       await publish();
     }
@@ -751,22 +752,38 @@ describe('useRangeQuery in a hidden tab', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('asks once when it shows after a sleep, whoever hears of it first', async () => {
-    const { source, queryRange, publish } = fakeSource(ok);
+  it('asks once when it shows after a sleep, when the source hears of it first', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
     render(source, LIVE);
     await pass(0);
     await show('hidden');
     queryRange.mockClear();
-    vi.setSystemTime(Date.now() + HOUR);
+    advance(HOUR);
     await publish();
     expect(queryRange).not.toHaveBeenCalled();
-    vi.setSystemTime(Date.now() + HOUR);
-    // The source publishes on the same event, before the chart hears of it.
+    advance(HOUR);
     state = 'visible';
     await publish();
     await show('visible');
     await publish();
-    expect(queryRange).toHaveBeenCalledTimes(1);
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_000_000 + 2 * HOUR]);
+  });
+
+  it('asks up to the new time when it hears of it before the source', async () => {
+    let answers = 0;
+    const { source, queryRange, advance, publish } = fakeSource((q) =>
+      // The one of the old time stays out: the chart must not wait for it.
+      ++answers === 2 ? new Promise(() => {}) : ok(q)
+    );
+    const { result } = render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    await show('visible');
+    advance(2 * HOUR);
+    await publish();
+    expect(queryRange).toHaveBeenCalledTimes(3);
+    expect(queryRange.mock.calls[1]![0].signal!.aborted).toBe(true);
+    expect(result.current.end).toBe(10_000_000 + 2 * HOUR);
   });
 
   it('that opens hidden asks when it shows, and nothing once it is left', async () => {
