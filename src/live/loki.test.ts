@@ -420,6 +420,25 @@ describe('tail', () => {
     );
   });
 
+  it('reaches back to the call once there is something to ask', async () => {
+    const { write, answer } = store();
+    const hosts = ['c001'];
+    const { follow, asked, texts } = followed(
+      answer,
+      { ...ALL, group: 'fn_gpu', host: 'g0' },
+      hosts
+    );
+    follow();
+    await pass(6 * SECOND);
+    write('early', Date.now(), 'g001');
+    await pass(24 * SECOND);
+    expect(asked).toEqual([]);
+    hosts.push('g001');
+    await pass(5 * SECOND);
+    expect(asked[0]!.query.since).toBe('45s');
+    expect(texts()).toEqual(['early']);
+  });
+
   it('asks for no longer a time when no line comes for an hour, before a first one or after', async () => {
     const { write, answer } = store();
     const { follow, asked, texts } = followed(answer);

@@ -41,13 +41,16 @@ export function createOverlap(clock: Pick<Clock, 'now'>, reachMs = OVERLAP_MS): 
       let isCut = false;
       return {
         since() {
-          const wanted = Math.max(0, clock.now() - last.at) + last.reachMs;
-          isCut ||= wanted > REACH_MAX_MS;
+          const elapsedMs = clock.now() - last.at;
+          const wanted = Math.max(0, elapsedMs) + last.reachMs;
+          // A clock set back since then leaves a time that nobody can tell unread.
+          isCut ||= elapsedMs < 0 || wanted > REACH_MAX_MS;
           return duration(Math.min(wanted, REACH_MAX_MS));
         },
         end(answers) {
           const isOld = ({ id, ts }: Dated) => given.has(id) || ts < floor;
-          // A full answer that reaches a line given before has all those that came since.
+          // A full answer that reaches a line given before has all those written since that one. One
+          // written before it that reached Loki late can be missing.
           const more =
             isCut || answers.some((lines) => lines.length >= LOG_QUERY_LIMIT && !lines.some(isOld));
           const fresh = answers.flatMap((lines) => lines.filter((line) => !isOld(line)));

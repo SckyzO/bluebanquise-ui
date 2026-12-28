@@ -176,9 +176,11 @@ export function createLoki({
           const { data, failure } = poller.part();
           if (holds(failure)) say(failure.message);
           if (failure !== null || data === null) return;
+          say(null);
+          // Nothing was asked: the next round goes back over this one.
+          if (data.parts.length === 0) return;
           const { added, more } = data.round.end(data.parts.map(linesOf));
           const lines = linesOf(data.parts.flat()).filter(({ id }) => added.has(id));
-          say(null);
           // Who listens may have left within that call.
           if (lines.length > 0 && !ended) onLines(lines, more);
         },

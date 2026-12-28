@@ -53,6 +53,18 @@ describe('how far back a question goes', () => {
     expect(overlap.round().since()).toBe('10s');
   });
 
+  it('says that there may be more when the clock was set back since the last answer', () => {
+    const { overlap, pass, round } = setup();
+    round([]);
+    pass(-SECOND);
+    const back = overlap.round();
+    back.since();
+    expect(back.end([[]]).more).toBe(true);
+    const next = overlap.round();
+    next.since();
+    expect(next.end([[]]).more).toBe(false);
+  });
+
   it('is 30 days at most, and then says that there are more', () => {
     const { overlap, pass } = setup();
     pass(30 * DAY - 10 * SECOND);
