@@ -73,6 +73,7 @@ describe('createRepository when the database stops answering', () => {
         if (site.error) throw site.error;
         return work({ query });
       },
+      forgetOverwritten: async () => {},
       close: async () => {},
     };
     return { site, logs, repository: createRepository(db, (line) => logs.push(line)) };

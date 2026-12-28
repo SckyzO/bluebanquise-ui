@@ -18,6 +18,8 @@ const LOCK_WAIT_MS = 5000;
 const WAL_RETRY_MS = 50;
 /** Once BBUI serves, a wait for a lock blocks every request. */
 const BUSY_TIMEOUT_MS = 1000;
+/** Between two tries at taking the overwritten bytes out of the files. */
+export const FORGET_RETRY_MS = 60_000;
 const COPIES_KEPT = 3;
 /** The whole database in one step: in several, each write by another connection starts it again. */
 const ALL_PAGES = 2 ** 31 - 1;
@@ -249,9 +251,58 @@ function createQueue() {
   };
 }
 
+/** Moves the WAL into the database and empties it. Gives why it could not, null once it has. */
+function emptyWal(db: DatabaseSync): string | null {
+  try {
+    const [row] = select(db, 'PRAGMA wal_checkpoint(TRUNCATE)');
+    return row?.busy === 0 ? null : 'another program reads the database';
+  } catch (error) {
+    return reason(error);
+  }
+}
+
+/** Writes the whole database again, from the rows there are. Gives why it could not, or null. */
+function rewrite(db: DatabaseSync): string | null {
+  try {
+    db.exec('VACUUM');
+    return null;
+  } catch (error) {
+    return reason(error);
+  }
+}
+
+/**
+ * Takes the bytes of what was overwritten out of the database and its WAL. Gives why it could not,
+ * null once it has. `secure_delete` would not do: it leaves some in the free space of a page. The
+ * order matters: a VACUUM on a WAL that a reader holds would add a copy of the database to it at
+ * each try, and one that fills the disk would keep it full without the checkpoint that follows.
+ */
+function dropOverwritten(db: DatabaseSync): string | null {
+  // The server answers nobody meanwhile, so nothing here waits for a lock. In a file, the working
+  // copy of VACUUM would put the texts in `/tmp`, which may not be writable either.
+  db.exec('PRAGMA busy_timeout = 0');
+  db.exec('PRAGMA temp_store = MEMORY');
+  try {
+    const held = emptyWal(db);
+    if (held !== null) return held;
+    const failed = rewrite(db);
+    const heldAgain = emptyWal(db);
+    return failed ?? heldAgain;
+  } finally {
+    db.exec('PRAGMA temp_store = DEFAULT');
+    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  }
+}
+
 /** The database once it is open, its statements and its writes in one queue. */
-function serve(db: DatabaseSync): Pick<Database, 'query' | 'write' | 'close'> {
+function serve(
+  db: DatabaseSync,
+  path: string,
+  log: (line: string) => void
+): Pick<Database, 'query' | 'write' | 'forgetOverwritten' | 'close'> {
   const inTurn = createQueue();
+  /** Set while overwritten bytes are held back in the files: the next try. */
+  let retry: NodeJS.Timeout | null = null;
   const run = <T>(statement: () => T): T => {
     try {
       return statement();
@@ -275,10 +326,36 @@ function serve(db: DatabaseSync): Pick<Database, 'query' | 'write' | 'close'> {
       throw error;
     }
   }
+  function stopRetrying(): void {
+    if (retry) clearTimeout(retry);
+    retry = null;
+  }
+  function forget(): void {
+    // The start that follows does it.
+    if (!db.isOpen) return;
+    const wasHeldBack = retry !== null;
+    stopRetrying();
+    const cause = dropOverwritten(db);
+    const files = [basename(path), `${basename(path)}-wal`] as const;
+    if (cause === null) {
+      if (wasHeldBack) log(`the removed texts have left ${files.join(' and ')}`);
+      return;
+    }
+    retry = setTimeout(() => void inTurn(forget), FORGET_RETRY_MS).unref();
+    if (wasHeldBack) return;
+    log(
+      `a removed text may still be in ${files.join(' or ')}: ${cause}. BBUI tries again every minute`
+    );
+  }
   return {
     query: (sql, params) => inTurn(() => run(() => select(db, sql, params))),
     write: (work) => inTurn(() => transact(work)),
-    close: () => inTurn(() => db.close()),
+    forgetOverwritten: () => inTurn(forget),
+    close: () =>
+      inTurn(() => {
+        stopRetrying();
+        db.close();
+      }),
   };
 }
 
@@ -291,7 +368,9 @@ function refuseOrphans(db: DatabaseSync, path: string): void {
   );
 }
 
-async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Promise<Database> {
+type SqliteOptions = OpenOptions & { log(line: string): void };
+
+async function prepare(db: DatabaseSync, path: string, options: SqliteOptions): Promise<Database> {
   await switchToWal(db, options.lockWaitMs ?? LOCK_WAIT_MS);
   // To rebuild a table, a migration drops the old one: with the keys on, that deletes the rows that
   // refer to it, or fails. SQLite ignores this inside a transaction.
@@ -308,11 +387,11 @@ async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Pr
   db.exec('COMMIT');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  return { engine: 'sqlite', opened, ...serve(db) };
+  return { engine: 'sqlite', opened, ...serve(db, path, options.log) };
 }
 
 /** Opens the database, creates it when there is none, and migrates it after a copy. */
-export async function openSqlite(path: string, options: OpenOptions): Promise<Database> {
+export async function openSqlite(path: string, options: SqliteOptions): Promise<Database> {
   let db: DatabaseSync | null = null;
   try {
     // Nobody is served yet: waiting for the lock may block the process.

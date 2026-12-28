@@ -33,9 +33,14 @@ export async function refusal(opening: Promise<unknown>): Promise<string> {
 
 /** Opens databases with `openAt`, given no path or URL for the test's own one. */
 export function createOpener(
-  openAt: (at: string | undefined, options: OpenOptions) => Promise<Database>
+  openAt: (
+    at: string | undefined,
+    options: OpenOptions & { log(line: string): void }
+  ) => Promise<Database>
 ) {
   const databases: Database[] = [];
+  /** What the databases of the test have logged. */
+  const logs: string[] = [];
 
   /** The test, or the end of it, closes this database. */
   function keep(db: Database): Database {
@@ -60,7 +65,8 @@ export function createOpener(
       clock = now,
     } = {}
   ): Promise<Database> {
-    return keep(await openAt(at, { migrations, appVersion, now: clock, lockWaitMs }));
+    const log = (line: string) => void logs.push(line);
+    return keep(await openAt(at, { migrations, appVersion, now: clock, lockWaitMs, log }));
   }
 
   /** One start of BBUI, from its open to its stop. */
@@ -73,9 +79,10 @@ export function createOpener(
   /** For the end of each test. */
   async function closeAll(): Promise<void> {
     for (const db of databases.splice(0)) await db.close();
+    logs.length = 0;
   }
 
-  return { keep, open, start, closeAll };
+  return { keep, open, start, closeAll, logs };
 }
 
 /** Two counters at 0, for the tests of `write`. */

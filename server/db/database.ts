@@ -38,6 +38,11 @@ export interface Database extends Statements {
    * when it rejects or when a statement failed, caught or not. `work` awaits nothing but `tx`.
    */
   write<T>(work: (tx: Statements) => Promise<T>): Promise<T>;
+  /**
+   * Takes what the committed writes have overwritten out of the database's own files. Resolves in
+   * any case: what is held back is tried again until it passes. PostgreSQL does nothing.
+   */
+  forgetOverwritten(): Promise<void>;
   close(): Promise<void>;
 }
 
