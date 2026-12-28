@@ -216,6 +216,14 @@ describe('impactOf', () => {
     expect(impactOf('powerReset', names, s)).toEqual([info(text)]);
   });
 
+  it("does not take a node for a draining one on Slurm's old data", () => {
+    const packs = { supervision: 'ok', operation: 'ok', slurm: 'unknown' } as const;
+    const s = { ...snapshot, hosts: [node('c401', { slurm: 'drain', draining: true, packs })] };
+    for (const key of ['powerOff', 'powerReset'] as const) {
+      expect(impactOf(key, ['c401'], s)).toEqual([info('No job runs on this node.')]);
+    }
+  });
+
   it('says it is the one job, for one job of one user', () => {
     expect(
       impactOf('drain', ['c004', 'c900'], {

@@ -86,6 +86,13 @@ export function slurmOut(host: Host): boolean {
 }
 
 /**
+ * Whether fresh Slurm data says that jobs still run on the host, which it drains. The list of the
+ * jobs may have none on it, but no line may then say that none runs.
+ */
+export const saysDraining = (input: ProductionInput): boolean =>
+  input.detail.host.draining && !isStale(input, 'slurm');
+
+/**
  * Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author, unless it
  * is Supervision's.
  */

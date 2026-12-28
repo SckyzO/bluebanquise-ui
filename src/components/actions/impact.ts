@@ -8,6 +8,7 @@ import type { Silence, SlurmJob, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { isInstalled } from '../../data/packs';
 import { joinNames } from '../../data/joinNames';
+import { saysDraining } from '../../data/production';
 import { hostsOf, silencesOn } from '../../data/silences';
 import type { NodeActionKey } from '../actionAsks';
 import { shortId } from './actionText';
@@ -280,8 +281,8 @@ export function impactOf(
       const running = runningJobs(hosts, s);
       if (running === null) return [line(jobsNotKnown(hosts))];
       const jobs = jobsText(hosts, running);
-      // Slurm says that jobs still run on a draining node, whatever the list has.
-      const none = nodes.some((h) => h.draining) ? 'No job listed' : 'No job runs';
+      const draining = nodes.some((host) => saysDraining({ ...s, detail: { host } }));
+      const none = draining ? 'No job listed' : 'No job runs';
       return [
         line(
           jobs === null
