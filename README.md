@@ -584,13 +584,16 @@ With SQLite, each removal writes the whole database again, since a plain update 
 
 Once a text has been removed, each start writes the database again too, in case the last stop came too soon, and says so in the log first. If BBUI stops right after that line, give its container more memory.
 
-With PostgreSQL, the old row stays in the files of the table, where no query sees it. When BBUI writes little, as at night, run this as the owner of the database, since it locks the table:
+With PostgreSQL, the old text stays in the files of the table, where no query shows it. PostgreSQL may also keep it as a sample value in its statistics, where a query on `pg_stats` does show it. The two commands below lock the tables: run them when BBUI writes little, as at night, in this order and as the owner of the database:
 
 ```sql
-VACUUM (FULL, VERBOSE) entries;
+VACUUM (FULL, ANALYZE, VERBOSE) entries;
+VACUUM (FULL, VERBOSE) pg_statistic;
 ```
 
-If it says that dead row versions cannot be removed yet, an older transaction, a replica or a replication slot still needs the old row, and the text is still in the table: end that transaction, then run it again.
+The second one clears the old statistics from the files. A warning that says it skips a table means that this account does not own the database: nothing was cleared there.
+
+If either says that dead row versions cannot be removed yet, with another number than 0, an older transaction, a replica or a replication slot still needs the old rows, and the text may still be there: end it, then run both commands again.
 
 The text is still in PostgreSQL's WAL, its archives and its replicas for as long as you keep them, and in its log if it logs the statements with their parameters. A `pg_dump` made after the removal does not have it.
 
@@ -840,7 +843,7 @@ One more tool, `flock` (util-linux, which Linux has): the heavy runs of one mach
 
 Playwright starts one browser per two cores, 8 at most (`tests/workers.ts`): on a 32-core machine its default, 16, takes most of 16 GB of memory. A `make test-e2e`, `make test-e2e-image`, `make test-pg` or `make test-screens` that is stopped (Ctrl-C, `kill`) removes its containers before it gives the lock back. One killed with `kill -9` cannot: the next run that takes the lock removes what it left, and says so.
 
-`make install` installs exactly what `pnpm-lock.yaml` records (`pnpm install --frozen-lockfile`): it never rewrites the lockfile. After a merge that changes the lockfile, `make check` runs it first, since `node_modules` no longer matches. To change a dependency, `./devctl run pnpm up <package>@<version>` (or `pnpm add`) updates `package.json` and `pnpm-lock.yaml` together: commit both.
+`make install` installs exactly what `pnpm-lock.yaml` records (`pnpm install --frozen-lockfile`): it never rewrites the lockfile. After a merge that changes the lockfile, `make check` runs it first, since `node_modules` no longer matches. To change a dependency, `./devctl run pnpm up <package>@<version>` (or `pnpm add`) updates `package.json` and `pnpm-lock.yaml` together: commit both. pnpm takes no version published less than a day ago, Cosmos excepted, since most hijacked releases are found within hours: `pnpm-workspace.yaml` holds this wait and says how to lift it for an urgent security fix.
 
 Each worktree's `make test-e2e-image` builds and tests an image of its own, `bluebanquise-ui:e2e-<8 hex of the worktree path>` (the tag scheme of the lab's site), so one worktree's run never tests another's build and never touches `bluebanquise-ui:latest`, the tag of `make run` and of a release. `make clean-e2e-image` removes this worktree's image; this removes every worktree's:
 
