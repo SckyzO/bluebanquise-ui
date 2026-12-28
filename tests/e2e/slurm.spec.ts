@@ -135,5 +135,5 @@ test('the nodes of a job open the list of them', async ({ page }) => {
   const set = await nodes.innerText();
   await nodes.click();
   await expect(page).toHaveURL(/\/hosts\?nodes=/);
-  await expect(page.getByText(`Nodes ${set}`)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Nodes' })).toHaveValue(set);
 });

@@ -14,6 +14,24 @@ const row = (page: Page, host: string) =>
     .locator('tbody tr')
     .filter({ has: page.getByRole('link', { name: host, exact: true }) });
 
+/** Ticks the boxes of `hosts`, or unticks them: by their label, as the drawn box lies over the input. */
+async function tick(page: Page, ...hosts: string[]) {
+  for (const host of hosts) {
+    await list(page)
+      .getByRole('checkbox', { name: `Select row ${host}`, exact: true })
+      .locator('xpath=..')
+      .click();
+  }
+}
+/** The bar that takes the place of the toolbar once a host is selected. */
+const bar = (page: Page) => list(page).locator('[data-selection-bar]');
+
+async function filterNodes(page: Page, set: string) {
+  const field = page.getByRole('textbox', { name: 'Nodes' });
+  await field.fill(set);
+  await field.press('Enter');
+}
+
 async function open(page: Page, url = '/hosts') {
   await page.goto(url);
   await expect(list(page).locator('tbody tr').first().getByRole('link').first()).toBeVisible();
@@ -67,6 +85,20 @@ for (const viewport of [
       await expectPageStill(page);
       await expectGap(page);
     });
+
+    test('the bar of the selected hosts stays in view, on one line', async ({ page }) => {
+      await open(page);
+      await tick(page, 'c017', 'c098', 'c145', 'c330');
+      await scrollTo(rowsBox(page), 900);
+      expect((await scrollOf(rowsBox(page))).at).toBe(900);
+      const set = bar(page).getByTitle('c[017,098,145,330]');
+      const probe = bar(page).getByRole('button', { name: 'Probe now' });
+      for (const part of [bar(page), set, probe]) await expect(part).toBeInViewport({ ratio: 1 });
+      const [whole, text, button] = await boxes(page, bar(page), set, probe);
+      expect(whole.height).toBeLessThan(60);
+      expect(button.x - (text.x + text.width)).toBeCloseTo(24, 0);
+      await expectPageStill(page);
+    });
   });
 }
 
@@ -80,6 +112,31 @@ test.describe('at 1280x720, too low for the least frame', () => {
     expect((await scrollOf(rowsBox(page))).most).toBeGreaterThan(0);
     await scrollTo(main, 10_000);
     await expectGap(page);
+  });
+
+  test('the bar of every host keeps one line, and the set gives way to the hidden count', async ({
+    page,
+  }) => {
+    await open(page);
+    await list(page).getByRole('checkbox', { name: 'Select all rows' }).locator('xpath=..').click();
+    await filterNodes(page, 'c[001-004]');
+    const away = bar(page).getByText('484 not in this list');
+    await expect(bar(page).getByText('488 selected')).toBeVisible();
+    await expect(away).toBeVisible();
+    const probe = bar(page).getByRole('button', { name: 'Probe now' });
+    const [whole, set, count, button, search] = await boxes(
+      page,
+      bar(page),
+      bar(page).locator('span[title]'),
+      away,
+      probe,
+      bar(page).getByRole('searchbox')
+    );
+    expect(whole.height).toBeLessThan(60);
+    expect(set.width).toBeGreaterThanOrEqual(64);
+    expect(count.x - (set.x + set.width)).toBeCloseTo(12, 0);
+    expect(button.x - (count.x + count.width)).toBeCloseTo(8, 0);
+    expect(search.x + search.width).toBeLessThanOrEqual(whole.x + whole.width);
   });
 
   test('a reason that is cut has its title under the pointer, and opens the host', async ({
@@ -189,6 +246,103 @@ test.describe('at 1440x900', () => {
     await expectBackToTop(page, () => page.getByRole('button', { name: /^OK \(/ }).click());
   });
 
+  // The click leaves the field, which applies the set: the box then takes the hosts of that set.
+  test('a set typed just before the box of the header is what the box selects', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole('textbox', { name: 'Nodes' }).fill('c[001-004]');
+    await list(page).getByRole('checkbox', { name: 'Select all rows' }).locator('xpath=..').click();
+    await expect(bar(page).getByText('4 selected')).toBeVisible();
+    await expect(bar(page).getByTitle('c[001-004]')).toBeVisible();
+    await expect(list(page).locator('tbody tr')).toHaveCount(4);
+  });
+
+  // The simulator refuses no drain. c330's BMC does not answer, so it refuses the next boot device.
+  test('hosts of two pages are drained, set to boot, retried, then put in maintenance', async ({
+    page,
+  }) => {
+    await open(page);
+    await tick(page, 'c330');
+    await next(page).click();
+    await tick(page, 'c050', 'c051');
+    await filterNodes(page, 'c[050-051]');
+    await expect(list(page).locator('tbody tr')).toHaveCount(2);
+    const expectAllSelected = async () => {
+      await expect(bar(page).getByText('3 selected')).toBeVisible();
+      await expect(bar(page).getByTitle('c[050-051,330]')).toBeVisible();
+      await expect(bar(page).getByText('1 not in this list')).toBeVisible();
+    };
+    await expectAllSelected();
+
+    const outcomes = (dialog: Locator) =>
+      dialog.getByRole('list', { name: 'Nodes' }).getByRole('listitem');
+    /** Picks `item` in `menu`, and sends its dialog, `title`, with `reason`. */
+    async function send(menu: RegExp, item: RegExp, title: string, reason: string) {
+      await bar(page).getByRole('button', { name: menu }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+      const dialog = page.getByRole('dialog', { name: title });
+      await dialog.getByRole('textbox', { name: /^Reason/ }).fill(reason);
+      await dialog.getByRole('button', { name: title }).click();
+      return dialog;
+    }
+    async function close(dialog: Locator) {
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expectAllSelected();
+    }
+
+    const drain = await send(/^Actions/, /^Drain…/, 'Drain 3 nodes', 'pump swap, drain');
+    await expect(drain.getByRole('heading', { name: 'Drain 3 nodes: 3 of 3 done' })).toBeVisible();
+    await close(drain);
+
+    const boot = await send(
+      /^Power/,
+      /^Network \(PXE\)/,
+      'Next boot: network (PXE) on 3 nodes',
+      'pump swap, reinstall'
+    );
+    await expect(boot.getByRole('heading', { name: /: 2 of 3 done$/ })).toBeVisible();
+    const refused = outcomes(boot).filter({ hasText: 'Failed' });
+    await expect(refused).toHaveCount(1);
+    await expect(refused).toContainText('c330');
+    // The retry is an action of its own, on the one node, and the dialog takes its name.
+    await refused.getByRole('button', { name: 'Retry c330' }).click();
+    const again = page.getByRole('dialog', { name: 'Next boot: network (PXE) on c330' });
+    await expect(again.getByRole('heading', { name: / on c330: 0 of 1 done$/ })).toBeVisible();
+    await expect(outcomes(again)).toHaveCount(1);
+    await expect(again.getByRole('button', { name: 'Retry c330' })).toBeVisible();
+    await close(again);
+
+    const maintenance = await send(
+      /^Actions/,
+      /^Start maintenance…/,
+      'Start maintenance on 3 nodes',
+      'pump swap, maintenance'
+    );
+    await expect(maintenance.getByRole('heading', { name: /: 3 of 3 done$/ })).toBeVisible();
+    await close(maintenance);
+
+    // Not a load, which would start another cluster.
+    await page.getByRole('navigation').getByRole('link', { name: 'Operations' }).click();
+    await page.getByRole('tab', { name: 'Journal' }).click();
+    const entries = page
+      .getByRole('table', { name: 'Journal' })
+      .getByRole('row')
+      .filter({ hasText: 'pump swap' });
+    // One entry an action, newest first.
+    await expect(entries).toHaveCount(4);
+    for (const [i, [set, reason]] of [
+      ['c[050-051,330]', 'pump swap, maintenance'],
+      ['c330', 'pump swap, reinstall'],
+      ['c[050-051,330]', 'pump swap, reinstall'],
+      ['c[050-051,330]', 'pump swap, drain'],
+    ].entries()) {
+      await expect(entries.nth(i).getByText(set!, { exact: true })).toBeVisible();
+      await expect(entries.nth(i)).toContainText(reason!);
+    }
+  });
+
   test('the row with the focus is never under the column names', async ({ page }) => {
     await open(page);
     const names = list(page).locator('thead');
@@ -203,12 +357,12 @@ test.describe('at 1440x900', () => {
     };
     await list(page).locator('tbody tr').first().getByRole('link').first().focus();
     const down: string[] = [];
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 50; i++) {
       const { host, under } = await press('Tab');
       expect(under, host).toBeLessThanOrEqual(1);
       down.push(host);
     }
-    // One stop a row.
+    // Two stops a row: its box and its link.
     expect(new Set(down).size).toBe(25);
     for (const above of down.slice(0, -1).reverse()) {
       const { host, under } = await press('Shift+Tab');
@@ -228,6 +382,22 @@ test.describe('at 1440x900', () => {
     await page.keyboard.press('PageDown');
     await expect.poll(async () => (await scrollOf(box)).at).toBeGreaterThan(200);
     await expectPageStill(page);
+  });
+
+  test('the longest reason of a refused set shows whole under the field', async ({ page }) => {
+    const odd = Array.from({ length: 20 }, (_, i) => String(i * 2 + 1).padStart(3, '0'));
+    const field = page.getByRole('textbox', { name: 'Nodes' });
+    await open(page, `/hosts?nodes=c[${odd.slice(0, 14).join(',')}]`);
+    for (const refused of [
+      `c[${'W'.repeat(80)}]`,
+      `c[${odd.slice(0, 13).map((n) => `9${n.slice(1)}`)}]`,
+    ]) {
+      await field.fill(refused);
+      await field.press('Enter');
+      const reason = page.locator("[id$='-msg']");
+      await expect(reason).toContainText(/The list still shows c\[001,.*\]\.$/);
+      expect(await reason.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    }
   });
 
   test('a few hosts have a frame no higher than their rows', async ({ page }) => {

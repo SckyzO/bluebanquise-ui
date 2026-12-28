@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { expand, expandBounded, fold, NodesetError, NODESET_TEXT_MAX } from './nodeset';
+import {
+  expand,
+  expandBounded,
+  fold,
+  NodesetError,
+  NODESET_TEXT_MAX,
+  readNodeset,
+} from './nodeset';
 
 describe('expand', () => {
   it('expands ranges and single numbers, keeping the zero padding', () => {
@@ -97,5 +104,22 @@ describe('the size of what expand builds', () => {
     expect(chain.length).toBeGreaterThan(NODESET_TEXT_MAX);
     expect(() => expandBounded(chain)).toThrow(NodesetError);
     expect(expandBounded('c[001-003]')).toEqual(['c001', 'c002', 'c003']);
+  });
+});
+
+describe('readNodeset', () => {
+  it('gives the hosts of a set, and none for a text with nothing in it', () => {
+    expect(readNodeset('c[001-003]')).toEqual({ hosts: ['c001', 'c002', 'c003'] });
+    expect(readNodeset(' ')).toEqual({ hosts: [] });
+  });
+
+  it('says why a text is no set', () => {
+    expect(readNodeset('c[001-')).toEqual({ error: '"[" not closed in "c[001-"' });
+  });
+
+  it('says that a set is too long for a link', () => {
+    expect(readNodeset(`c[${'1,'.repeat(NODESET_TEXT_MAX / 2)}1]`)).toEqual({
+      error: `A node set is at most ${NODESET_TEXT_MAX} characters`,
+    });
   });
 });
