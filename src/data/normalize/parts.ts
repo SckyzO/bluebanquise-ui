@@ -1,7 +1,7 @@
 // One part per read of a source: its last answer, the time of that answer, and the failure since.
 // The reads of a site answer, fail and come late each on their own.
 import type { FailureKind, InventoryHost, PackId, ReadFailure, ReadState } from '../model';
-import type { PackJob, SummaryV1, WireBundle } from '../wire';
+import type { LokiQueryResponse, PackJob, SummaryV1, WireBundle } from '../wire';
 
 /**
  * `data` is the last answer and `at` its time in ms, both null until the first one. `failure` is
@@ -34,11 +34,15 @@ export function firstFailure(reads: Part<unknown>[]): ReadFailure | null {
   return failures.sort((a, b) => a.since - b.since)[0] ?? null;
 }
 
+/** What the packs wrote of their actions in the last 24 h. `more`: Loki has others, left out. */
+export type AuditAnswer = { lines: LokiQueryResponse; more: boolean };
+
 /** What `fromWire` reads. The summaries and the jobs are one read per pack. */
 export type WireParts = Omit<
   { [K in keyof WireBundle]: Part<WireBundle[K]> },
-  'summaries' | 'packJobs'
+  'summaries' | 'packJobs' | 'audit'
 > & {
+  audit: Part<AuditAnswer>;
   summaries: Record<PackId, Part<SummaryV1>>;
   /** Supervision keeps no such list on a real site: its part never answers there. */
   packJobs: Record<PackId, Part<PackJob[]>>;
@@ -89,7 +93,7 @@ export function partsOf(
     alerts: part(wire.alerts),
     silences: part(wire.silences),
     pending: part(wire.pending),
-    audit: part(wire.audit),
+    audit: part({ lines: wire.audit, more: false }),
     supervisionEvents: part(wire.supervisionEvents),
     packJobs: {
       supervision: part(wire.packJobs.supervision),

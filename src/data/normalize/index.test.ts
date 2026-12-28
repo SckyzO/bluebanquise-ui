@@ -446,17 +446,17 @@ describe('fromWire', () => {
     describe("the count of Loki's tile", () => {
       const DAY = 24 * 3_600_000;
       /** The audit with one line at each of these ages, in ms. */
-      const textOf = (ages: number[], line = AUDIT) => {
+      const textOf = (ages: number[], line = AUDIT, more = false) => {
         const values = ages.map((age, i): [string, string] => [
           `${BigInt(NOW - age) * 1_000_000n + BigInt(i)}`,
           line,
         ]);
         const result = [{ stream: { app: 'bluebanquise-operation-api' }, values }];
-        const answer: LokiQueryResponse = {
+        const lines: LokiQueryResponse = {
           status: 'success',
           data: { resultType: 'streams', result },
         };
-        return snap({ audit: { data: answer, at: NOW, failure: null } }).sources.loki.text;
+        return snap({ audit: { data: { lines, more }, at: NOW, failure: null } }).sources.loki.text;
       };
       const many = (n: number) => Array.from({ length: n }, () => 1000);
 
@@ -464,11 +464,13 @@ describe('fromWire', () => {
         [[], 'No pack event in 24 h'],
         [[0], '1 pack event in 24 h'],
         [many(12), '12 pack events in 24 h'],
-        [many(999), '999 pack events in 24 h'],
-        // What one question to Loki gives at most: there may be others.
-        [many(1000), 'More than 1000 pack events in 24 h'],
+        [many(1200), '1200 pack events in 24 h'],
       ])('says how many the packs wrote', (ages, text) => {
         expect(textOf(ages)).toBe(text);
+      });
+
+      it('says that Loki has others', () => {
+        expect(textOf(many(1200), AUDIT, true)).toBe('More than 1000 pack events in 24 h');
       });
 
       it('leaves out the events older than a day, and the lines that are no event', () => {

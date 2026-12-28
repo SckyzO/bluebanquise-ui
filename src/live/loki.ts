@@ -2,11 +2,11 @@
 import type { Hidden } from '../app/hidden';
 import { LoginRefused } from '../app/session';
 import type { LogsConfig } from '../config';
-import { logQueries, selectorText, type HostsOf } from '../data/logql';
+import { auditQuery, logQueries, selectorText, type HostsOf } from '../data/logql';
 import { LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { LogLine } from '../data/model';
 import { fromLoki } from '../data/normalize/loki';
-import { holds } from '../data/normalize/parts';
+import { holds, type AuditAnswer } from '../data/normalize/parts';
 import { notForViewers } from '../data/readError';
 import type { DataSource } from '../data/source';
 import type { LokiLabelValues, LokiQueryResponse } from '../data/wire';
@@ -15,7 +15,7 @@ import type { Clock } from './clock';
 import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
-import { createOverlap, duration } from './overlap';
+import { createOverlap, duration, type Overlap } from './overlap';
 import { createPoller, RETRY_MS } from './poller';
 
 const NAME = 'Loki';
@@ -23,8 +23,21 @@ const UNITS_WINDOW_MS = 7 * 24 * 3_600_000;
 /** The programs of a site hardly change. */
 const UNITS_KEPT_MS = 600_000;
 const TAIL_PERIOD_MS = 5_000;
+const DAY_MS = 24 * 3_600_000;
 
 type Streams = LokiQueryResponse['data']['result'];
+
+/** The packs' actions of the last 24 h, as read for one login. */
+type Day = {
+  role: AbortSignal;
+  overlap: Overlap;
+  /** When the last question left, on the browser's clock. */
+  askedAt: number;
+  /** Each in a stream of its own. */
+  lines: { id: string; ts: number; stream: Streams[number] }[];
+  /** The time of the oldest line after a hole: Loki has others, older. */
+  holeAt: number;
+};
 
 export function createLoki({
   http,
@@ -54,6 +67,8 @@ export function createLoki({
   units(signal: AbortSignal): Promise<string[]>;
   /** For a viewer, and for good once the login is no longer an operator's: nothing. */
   tail: DataSource['tailLogs'];
+  /** What the packs wrote of their actions in the last 24 h: the lines kept, with the new ones. */
+  audit(signal: AbortSignal): Promise<AuditAnswer>;
 } {
   const api = `${basePath}relay/loki/loki/api/v1/`;
   const isStreams = readable(resultOf('streams'), (r: LokiQueryResponse) =>
@@ -61,6 +76,7 @@ export function createLoki({
   );
   /** The last names of the units, and when they came. */
   let kept: { names: string[]; at: number } | null = null;
+  let day: Day | null = null;
   // Either way: the browser's clock can be set back.
   const freshUnits = () =>
     kept !== null && Math.abs(clock.now() - kept.at) < UNITS_KEPT_MS ? kept.names : null;
@@ -106,7 +122,67 @@ export function createLoki({
   const linesOf = (result: Streams) =>
     fromLoki({ status: 'success', data: { resultType: 'streams', result } }, logs.labels);
 
+  const isOfToday = ({ ts }: { ts: number }) => ts >= now() - DAY_MS;
+
+  /**
+   * The day to go on from, for a question that leaves now. A new one, which asks for the 24 h again,
+   * where the kept lines cannot be joined to what comes: with none of today, for another login, or
+   * once the clock was set back.
+   */
+  function dayNow(): Day {
+    const role = operator();
+    const goesOn =
+      day !== null && day.role === role && day.askedAt <= clock.now() && day.lines.some(isOfToday);
+    if (day === null || !goesOn) {
+      const overlap = createOverlap(clock, DAY_MS);
+      day = { role, overlap, askedAt: 0, lines: [], holeAt: -Infinity };
+    }
+    day.askedAt = clock.now();
+    return day;
+  }
+
   return {
+    audit: (left) =>
+      asOperator(left, async (signal) => {
+        // The day is chosen when the turn comes, which can be long after.
+        const { from, round, result } = await gate(
+          signal,
+          async () => {
+            const from = dayNow();
+            const round = from.overlap.round();
+            const params = {
+              query: auditQuery(logs),
+              since: round.since(),
+              limit: String(LOG_QUERY_LIMIT),
+            };
+            const { data } = await ask('query_range', params, isStreams, signal);
+            return { from, round, result: data.result };
+          },
+          { first: true }
+        );
+        const lines = result.flatMap(({ stream, values }) =>
+          values.map((value) => {
+            const one = { stream, values: [value] };
+            const [{ id, ts }] = linesOf([one]) as [LogLine];
+            return { id, ts, stream: one };
+          })
+        );
+        const { added, more } = round.end([lines]);
+        // The older lines would leave a hole between them and these.
+        if (more) from.holeAt = Math.min(...lines.map(({ ts }) => ts));
+        from.lines = [
+          ...lines.filter(({ id }) => added.has(id)),
+          ...(more ? [] : from.lines),
+        ].filter(isOfToday);
+        return {
+          lines: {
+            status: 'success',
+            data: { resultType: 'streams', result: from.lines.map(({ stream }) => stream) },
+          },
+          more: isOfToday({ ts: from.holeAt }),
+        };
+      }),
+
     query: (q, left) =>
       asOperator(left, async (signal) => {
         const { run, error } = logQueries(q, logs, hostsOf);

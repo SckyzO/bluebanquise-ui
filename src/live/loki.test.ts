@@ -90,6 +90,35 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [])
     },
   };
 }
+const DOWN = 'Loki does not answer.';
+const down = () => Promise.reject<unknown>(new ReadError('down', DOWN));
+
+/**
+ * A Loki that holds lines, each with its time in ms, and answers as the real one: from
+ * `since` before now, up to now, the newest `limit` lines. `write` adds one, `at` its own time.
+ */
+function store() {
+  const kept: { host: string; at: number; text: string }[] = [];
+  return {
+    write: (text: string, at = Date.now(), host = 'c001') => void kept.push({ host, at, text }),
+    answer({ query }: Asked): LokiQueryResponse {
+      const from = Date.now() - parseInt(query.since!) * SECOND;
+      const found = kept
+        .filter(({ host, at }) => {
+          const names = /host=~"([^"]*)"/.exec(query.query!)?.[1];
+          return (!names || names.split('|').includes(host)) && at >= from && at <= Date.now();
+        })
+        .sort((x, y) => y.at - x.at)
+        .slice(0, Number(query.limit));
+      const result = found.map(({ host, at, text }) => ({
+        stream: { job: 'syslog', host },
+        values: [[`${at}000000`, text]] as [string, string][],
+      }));
+      return { status: 'success', data: { resultType: 'streams', result } };
+    },
+  };
+}
+
 const hang = () => new Promise<never>(() => {});
 
 beforeEach(() => {
@@ -342,35 +371,6 @@ describe('a login that is not an operator', () => {
 });
 
 describe('tail', () => {
-  const DOWN = 'Loki does not answer.';
-  const down = () => Promise.reject<unknown>(new ReadError('down', DOWN));
-
-  /**
-   * A Loki that holds lines, each with its time in ms, and answers as the real one: from
-   * `since` before now, up to now, the newest `limit` lines. `write` adds one, `at` its own time.
-   */
-  function store() {
-    const kept: { host: string; at: number; text: string }[] = [];
-    return {
-      write: (text: string, at = Date.now(), host = 'c001') => void kept.push({ host, at, text }),
-      answer({ query }: Asked): LokiQueryResponse {
-        const from = Date.now() - parseInt(query.since!) * SECOND;
-        const found = kept
-          .filter(({ host, at }) => {
-            const names = /host=~"([^"]*)"/.exec(query.query!)?.[1];
-            return (!names || names.split('|').includes(host)) && at >= from && at <= Date.now();
-          })
-          .sort((x, y) => y.at - x.at)
-          .slice(0, Number(query.limit));
-        const result = found.map(({ host, at, text }) => ({
-          stream: { job: 'syslog', host },
-          values: [[`${at}000000`, text]] as [string, string][],
-        }));
-        return { status: 'success', data: { resultType: 'streams', result } };
-      },
-    };
-  }
-
   /** Follows `q` on this Loki; what the page was told, and when each question left. */
   function followed(answer: (asked: Asked) => unknown, q: LogQuery = ALL, hosts: string[] = []) {
     const at: number[] = [];
@@ -804,5 +804,168 @@ describe('tail', () => {
         expect([deliveries, errors]).toEqual([[], []]);
       }
     );
+  });
+});
+
+describe('audit', () => {
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+  const FIRST = '86400s';
+
+  /** Reads the packs' actions on a Loki that holds lines; `sinces` is how far back each went. */
+  function audited() {
+    const loki = store();
+    let answer: (asked: Asked) => unknown = loki.answer;
+    const site = setup((q) => answer(q));
+    const read = async () => {
+      const { lines, more } = await site.loki.audit(NEVER);
+      const texts = lines.data.result.flatMap(({ values }) => values.map(([, text]) => text));
+      return { texts: texts.sort(), more };
+    };
+    const writeMany = (n: number, from: number, prefix: string) => {
+      for (let i = 0; i < n; i++) loki.write(`${prefix}${i}`, from + i);
+    };
+    return {
+      ...site,
+      write: loki.write,
+      writeMany,
+      read,
+      sinces: () => site.asked.map(({ query }) => query.since),
+      fail: (failing: boolean) => (answer = failing ? down : loki.answer),
+    };
+  }
+
+  it('asks for the lines of a day, then from 10 s before the last question', async () => {
+    const { read, write, asked } = audited();
+    write('old', START - DAY - MINUTE);
+    write('a', START - HOUR);
+    expect(await read()).toEqual({ texts: ['a'], more: false });
+    await pass(30 * SECOND);
+    write('b');
+    expect(await read()).toEqual({ texts: ['a', 'b'], more: false });
+    const query = '{job="syslog", app=~"bluebanquise-.*-api"} |= "AUDIT"';
+    expect(asked).toEqual([
+      { path: LINES, query: { query, since: FIRST, limit: '1000' } },
+      { path: LINES, query: { query, since: '40s', limit: '1000' } },
+    ]);
+  });
+
+  it('gives a line that comes back once', async () => {
+    const { read, write } = audited();
+    write('a', START - 5 * SECOND);
+    await read();
+    await pass(SECOND);
+    expect((await read()).texts).toEqual(['a']);
+  });
+
+  it('asks for the day again while it has no line', async () => {
+    const { read, write, sinces } = audited();
+    expect(await read()).toEqual({ texts: [], more: false });
+    // It reached Loki a minute late.
+    write('late', START - MINUTE);
+    await pass(30 * SECOND);
+    expect((await read()).texts).toEqual(['late']);
+    expect(sinces()).toEqual([FIRST, FIRST]);
+  });
+
+  it('drops the lines older than a day, and asks for the day again once none is left', async () => {
+    const { read, write, sinces } = audited();
+    write('a', START - 23 * HOUR);
+    write('b', START - 22 * HOUR);
+    await read();
+    await pass(90 * MINUTE);
+    expect((await read()).texts).toEqual(['b']);
+    await pass(HOUR);
+    expect((await read()).texts).toEqual([]);
+    expect(sinces()).toEqual([FIRST, '5410s', FIRST]);
+  });
+
+  it('reaches back over a question that failed', async () => {
+    const { read, write, fail, sinces } = audited();
+    write('a');
+    await read();
+    fail(true);
+    await pass(30 * SECOND);
+    await expect(read()).rejects.toThrow(DOWN);
+    fail(false);
+    await pass(30 * SECOND);
+    expect((await read()).texts).toEqual(['a']);
+    expect(sinces()).toEqual([FIRST, '40s', '70s']);
+  });
+
+  it('leaves no hole behind a full answer, and says so until it has a whole day', async () => {
+    const { read, write, writeMany } = audited();
+    write('before', START - MINUTE);
+    expect((await read()).more).toBe(false);
+    // A tab hidden for five hours, with more lines than an answer holds.
+    writeMany(LOG_QUERY_LIMIT + 1, START + 2 * HOUR, 'x');
+    await pass(5 * HOUR);
+    const { texts, more } = await read();
+    expect(texts).toHaveLength(LOG_QUERY_LIMIT);
+    expect(texts).not.toContain('before');
+    expect(texts).not.toContain('x0');
+    expect(more).toBe(true);
+    await pass(30 * SECOND);
+    write('after');
+    const next = await read();
+    expect(next.texts).toHaveLength(LOG_QUERY_LIMIT + 1);
+    expect(next.more).toBe(true);
+    // The oldest line kept was written 2 h after the start.
+    await pass(21 * HOUR - MINUTE);
+    write('later');
+    expect((await read()).more).toBe(true);
+    await pass(MINUTE);
+    expect(await read()).toEqual({ texts: ['after', 'later'], more: false });
+  });
+
+  it('joins a full answer to the lines it reaches', async () => {
+    const { read, write, writeMany } = audited();
+    write('old', START - HOUR);
+    write('a', START - SECOND);
+    await read();
+    writeMany(LOG_QUERY_LIMIT - 1, START + SECOND, 'x');
+    await pass(30 * SECOND);
+    const { texts, more } = await read();
+    expect(texts).toHaveLength(LOG_QUERY_LIMIT + 1);
+    expect(more).toBe(false);
+  });
+
+  it('says that a full first answer left some out', async () => {
+    const { read, writeMany } = audited();
+    writeMany(LOG_QUERY_LIMIT + 1, START - HOUR, 'x');
+    const { texts, more } = await read();
+    expect(texts).toHaveLength(LOG_QUERY_LIMIT);
+    expect(more).toBe(true);
+  });
+
+  it('asks for the day again when the clock was set back', async () => {
+    const { read, write, sinces } = audited();
+    write('a', START - HOUR);
+    await pass(MINUTE);
+    write('b', START - MINUTE);
+    await read();
+    vi.setSystemTime(START);
+    expect(await read()).toEqual({ texts: ['a', 'b'], more: false });
+    expect(sinces()).toEqual([FIRST, FIRST]);
+  });
+
+  it('leaves before the questions of the pages that wait', async () => {
+    const { loki, asked } = setup(() => streams('c001'));
+    const all = [loki.query(ALL, NEVER), loki.query(ALL, NEVER), loki.audit(NEVER)];
+    await Promise.all(all);
+    expect(asked.map(({ query }) => query.query!.includes('AUDIT'))).toEqual([false, true, false]);
+  });
+
+  it('is refused to a viewer, and starts anew for the next operator', async () => {
+    const { read, write, lose, regain, asked, sinces } = audited();
+    write('a');
+    await read();
+    lose();
+    await expect(read()).rejects.toThrow('Your account cannot read Loki.');
+    expect(asked).toHaveLength(1);
+    regain();
+    await pass(SECOND);
+    expect((await read()).texts).toEqual(['a']);
+    expect(sinces()).toEqual([FIRST, FIRST]);
   });
 });

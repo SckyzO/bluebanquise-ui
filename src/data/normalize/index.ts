@@ -5,7 +5,7 @@ import { LOG_QUERY_LIMIT } from '../logQuery';
 import type { ClusterEvent, Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError } from '../rules';
-import type { LokiQueryResponse, SummaryV1, SupervisionHosts } from '../wire';
+import type { SummaryV1, SupervisionHosts } from '../wire';
 import {
   fromAmAlerts,
   fromPromAlerts,
@@ -87,13 +87,9 @@ const NONE_LOST: Snapshot['unreached'] = [];
 
 const DAY_MS = 24 * 3_600_000;
 
-/**
- * What the packs wrote in the last 24 h. An answer as long as a question may ask for has perhaps
- * left some out.
- */
-function countOf(answer: LokiQueryResponse, audit: ClusterEvent[], now: number): string {
-  const lines = answer.data.result.reduce((sum, { values }) => sum + values.length, 0);
-  if (lines >= LOG_QUERY_LIMIT) return `More than ${LOG_QUERY_LIMIT} pack events in 24 h`;
+/** What the packs wrote in the last 24 h. Some are left out when one answer could not hold them. */
+function countOf(more: boolean, audit: ClusterEvent[], now: number): string {
+  if (more) return `More than ${LOG_QUERY_LIMIT} pack events in 24 h`;
   const events = audit.filter((e) => e.ts >= now - DAY_MS).length;
   return `${events === 0 ? 'No' : events} pack event${events > 1 ? 's' : ''} in 24 h`;
 }
@@ -225,7 +221,7 @@ export function fromWire(
   const known = inventory === null ? null : new Set(inventory.map((h) => h.name));
   const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
   const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
-  const audit = read(parts.audit, fromAudit, []);
+  const audit = read(parts.audit, ({ lines }) => fromAudit(lines), []);
   // A tool that never answered has no count: zero would read as an answer.
   const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);
   const firing = am.filter((a) => a.state === 'firing').length;
@@ -249,7 +245,7 @@ export function fromWire(
       ),
       loki: toolTile(
         [parts.audit],
-        read(parts.audit, (a) => countOf(a, audit, now), ''),
+        read(parts.audit, ({ more }) => countOf(more, audit, now), ''),
         refresh.loki
       ),
     },
