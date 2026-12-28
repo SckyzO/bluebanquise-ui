@@ -81,8 +81,8 @@ I settled those of the spec's first table, the first two here among them. The ot
 - Produces:
 
 ```ts
-/** A probe as the inventory writes it. `folded` puts the value on a line of its own, for a query. */
-export type ProbeEntry = { key: string; args: string; folded: boolean };
+/** A probe as the inventory writes it. M3 adds `folded`, which puts the value on a line of its own, for a query. */
+export type ProbeEntry = { key: string; args: string };
 export type InventoryPiece = {
   file: string;
   code: string;
@@ -99,8 +99,6 @@ export function wholeBlock(pieces: readonly { entry: ProbeEntry; group: string }
 /** The group made for some hosts, in `cluster/groups/<name>`. */
 export function groupPiece(name: string, hosts: string[]): InventoryPiece;
 export function ansibleRanges(hosts: string[]): string[];
-/** The text as one argument of a probe. */
-export function quoteArg(text: string): string;
 /** Why an argument of a probe that runs on the host is refused, or null: the spec's plain words. */
 export function hostArgsError(args: string): string | null;
 /** Why Ansible would not take this text as it is, or null. */
@@ -113,13 +111,13 @@ export function templateError(text: string): string | null;
   - `wholeBlock` of two groups parses to one variable with both groups, and has no comment line.
   - No arguments gives `ssh_check_ib_errors:` and reads back as `null`.
   - The arguments `85`, `true`, `a: b`, `#x`, `it's`, `"q"`, `a\b` read back as the same strings.
-  - A folded query with single quotes, double quotes, `#`, `\d` and 300 characters reads back as `<quoteArg(query)> above 95` on one line, and split into arguments as the pack does it is `[query, 'above', '95']`.
+  - (M3) A folded query with single quotes, double quotes, `#`, `\d` and 300 characters reads back as `<quoteArg(query)> above 95` on one line, and split into arguments as the pack does it is `[query, 'above', '95']`.
   - `ansibleRanges(['io07', 'io08', 'io10', 'login1'])` is `['io[07:08]', 'io10', 'login1']`; `n9, n10` is `['n[9:10]']`; `n09, n10` is `['n[09:10]']`; `n1, n01` are two lines; `r1n1, r1n2, r2n1` is `['r1n[1:2]', 'r2n1']`; `c001.cluster, c002.cluster` is `['c[001:002].cluster']`.
   - `hostArgsError` takes `/scratch 10.20.5.1@o2ib:/scratch`, `err+`, `sshd,cron` and `/ 90`, and refuses a quote, a bracket, `*` and a line break.
   - Every note and "take it back" text of the spec, by row.
   - `templateError` on `{{ x }}`, `{% if %}`, `{# x #}` is the spec's text, and null on `{host="c001"}`.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/probeLines.test.ts`. Expected: FAIL, no module.
-- [ ] **Step 3: Implement.** `JSON.stringify` writes a valid YAML double-quoted value. A folded value is `>-`, then one line two spaces deeper. The pack splits arguments with Python's `shlex.split`: `quoteArg` puts single quotes around the text and writes a `'` as `'"'"'`, and the test carries a splitter of a few lines. `ansibleRanges` groups on the last run of digits of a name, in the order given; a range needs the same prefix, suffix, and either the same width or no leading zero.
+- [ ] **Step 3: Implement.** `JSON.stringify` writes a valid YAML double-quoted value. (M3) A folded value is `>-`, then one line two spaces deeper. The pack splits arguments with Python's `shlex.split`: `quoteArg` puts single quotes around the text and writes a `'` as `'"'"'`, and the test carries a splitter of a few lines. `ansibleRanges` groups on the last run of digits of a name, in the order given; a range needs the same prefix, suffix, and either the same width or no leading zero.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(probes): write the inventory lines of a probe`.
 
@@ -290,8 +288,10 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
 | `src/data/{source,wire,model}.ts`, `src/data/normalize/supervision.ts` | `queryTrial`, `queryTrialPast`, `queryProbeScripts` |
 | `src/live/{queries,reads,index,checks}.ts`, `src/sim/index.ts`, `src/sim/serialize/supervision.ts` | the two sources |
 | `src/data/{source,useRangeQuery,useGpuQuery}.test.tsx` | their full doubles of `DataSource`; the same in M4 |
-| `src/components/probes/{QueryFields,QueryTrial,TypedCount}.tsx`, `useTrial.ts` (new) | step 1 and 3 |
+| `src/components/probes/{QueryFields,QueryTrial}.tsx`, `useTrial.ts` (new) | step 1 and 3 |
 | `lab/tests/trial.promtool.yml` (new), `lab/lab.sh` | the queries under promtool |
+
+**Moved here from M1**, which had no use for them: `folded` in `ProbeEntry` and `quoteArg`, both in `src/data/probeLines.ts`, with their tests of task 1 (the folded query that reads back on one line, and its split into arguments). `TypedCount.tsx` exists since M1, in `src/components/`.
 
 ### Task 8: the queries and the verdict
 

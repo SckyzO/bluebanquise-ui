@@ -2,7 +2,8 @@
 import type { InventoryHost } from '../model';
 import type { FederatorHosts, FederatorInterface } from '../wire';
 
-const RACK = 'rack_';
+/** What starts the group of a rack: `Host.rack` is the rest of its name. */
+export const RACK_PREFIX = 'rack_';
 
 /**
  * The hosts of `GET /webui/cluster/api/hosts`. The rack, the hardware and the OS come from the
@@ -17,7 +18,7 @@ export function fromFederator(answer: FederatorHosts): InventoryHost[] {
       group,
       hw: first('hw_'),
       os: first('os_'),
-      rack: first(RACK)?.slice(RACK.length) ?? null,
+      rack: first(RACK_PREFIX)?.slice(RACK_PREFIX.length) ?? null,
       ip: null,
       ibIp: null,
       bmcIp: null,
