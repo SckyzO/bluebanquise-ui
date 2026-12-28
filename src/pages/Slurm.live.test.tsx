@@ -135,7 +135,7 @@ describe.each([
     expect(tileCells()).toHaveLength(5);
   });
 
-  it('counts no job until slurmrestd has answered, and says why', async () => {
+  it('counts no job until slurmrestd has answered, and says why', OUTAGE, async () => {
     const { answers } = await open({ [BATCH_JOBS]: down });
     const expectNoJobs = (why: string) => {
       expect(tile('Jobs')).toHaveTextContent(`JobsNo data yet${why}`);
@@ -171,14 +171,18 @@ describe.each([
     expect(tile('Jobs')).toHaveTextContent('Jobs1 running2 pending');
   });
 
-  it('keeps the jobs of a slurmrestd that goes silent, which the banner names', async () => {
-    const { answers } = await open();
-    answers[BATCH_JOBS] = down;
-    await pass(2 * MINUTE);
-    expect(screen.getByRole('alert')).toHaveTextContent('slurmrestd has not answered');
-    expect(main()).not.toHaveTextContent('Could not refresh');
-    expect(panel('Jobs')).toHaveTextContent('train_llm');
-  });
+  it(
+    'keeps the jobs of a slurmrestd that goes silent, which the banner names',
+    OUTAGE,
+    async () => {
+      const { answers } = await open();
+      answers[BATCH_JOBS] = down;
+      await pass(2 * MINUTE);
+      expect(screen.getByRole('alert')).toHaveTextContent('slurmrestd has not answered');
+      expect(main()).not.toHaveTextContent('Could not refresh');
+      expect(panel('Jobs')).toHaveTextContent('train_llm');
+    }
+  );
 
   it(
     'does not call its data stale on the return to a hidden tab, until Slurm is asked',

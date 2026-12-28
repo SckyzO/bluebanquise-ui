@@ -175,15 +175,19 @@ describe('the overview of a live site', () => {
   describe('the jobs under the allocated CPUs', () => {
     const cpu = () => tile('CPU allocated');
 
-    it('say that slurmrestd has not answered, then why, then how many there are', async () => {
-      const { answers } = await openLive('/', { [BATCH_JOBS]: down });
-      expect(cpu()).toHaveTextContent('50.0 %No answer yet from slurmrestd.');
-      await pass(30 * SECOND);
-      expect(cpu()).toHaveTextContent('50.0 %The tool does not answer');
-      answers[BATCH_JOBS] = () => json({ jobs: [] });
-      await pass(30 * SECOND);
-      expect(cpu()).toHaveTextContent('50.0 %0 running, 0 pending jobs');
-    });
+    it(
+      'say that slurmrestd has not answered, then why, then how many there are',
+      OUTAGE,
+      async () => {
+        const { answers } = await openLive('/', { [BATCH_JOBS]: down });
+        expect(cpu()).toHaveTextContent('50.0 %No answer yet from slurmrestd.');
+        await pass(30 * SECOND);
+        expect(cpu()).toHaveTextContent('50.0 %The tool does not answer');
+        answers[BATCH_JOBS] = () => json({ jobs: [] });
+        await pass(30 * SECOND);
+        expect(cpu()).toHaveTextContent('50.0 %0 running, 0 pending jobs');
+      }
+    );
 
     it('stay when a later read is refused, and say so', async () => {
       const { answers } = await openLive('/');

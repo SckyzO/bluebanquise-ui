@@ -977,7 +977,7 @@ describe.each([
     it.each([
       ['refuses them', forbidden, 'Your account cannot read slurmrestd.'],
       ['is no longer there', absent, 'slurmrestd answered HTTP 404.'],
-    ])('says that its jobs are old once slurmrestd %s', async (_, answer, why) => {
+    ])('says that its jobs are old once slurmrestd %s', OUTAGE, async (_, answer, why) => {
       const { answers } = await open('/operations?issue=c017');
       expect(panel()).not.toHaveTextContent('Could not refresh');
       answers[BATCH_JOBS] = answer;
@@ -986,14 +986,14 @@ describe.each([
       expect(within(panel()).getByText(`Could not refresh: ${why}`)).toBeVisible();
     });
 
-    it('says nothing of a refused slurmrestd whose jobs it does not show', async () => {
+    it('says nothing of a refused slurmrestd whose jobs it does not show', OUTAGE, async () => {
       const { answers } = await open('/operations?issue=c330', { [SUMMARIES.slurm]: absent });
       answers[BATCH_JOBS] = forbidden;
       await pass(62 * SECOND);
       expect(panel()).not.toHaveTextContent('slurmrestd');
     });
 
-    it('counts no job before slurmrestd has answered', async () => {
+    it('counts no job before slurmrestd has answered', OUTAGE, async () => {
       const { answers } = await open('/operations?issue=c017', { [BATCH_JOBS]: hang });
       expect(columns()).not.toContain('Jobs');
       expect(panel()).not.toHaveTextContent(/running job/);
