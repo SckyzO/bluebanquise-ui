@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from 'react';
 import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
+import { AddProbeButton } from '../components/probes/AddProbeButton';
 import { useProbeGroups } from '../components/probes/useProbeGroups';
 import { SavedFilters } from '../components/SavedFilters';
 import { useWindow } from '../components/table/widths';
@@ -42,7 +43,8 @@ const selectSources = (s: Snapshot) => s.sources;
  * list, which says no more than the map, but may not read the groups: no tabs, and `tab` and
  * `group` do nothing. A site with no probe groups has no tabs either. Nothing is counted before the
  * host list answers, and no host that needs a look while the packs are waited for. Whoever can act
- * selects hosts, for one action on them all.
+ * selects hosts, for one action on them all. "Add a probe" is beside the title over the groups, or
+ * over the hosts where the site does not give its groups.
  */
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
@@ -133,6 +135,13 @@ export function Hosts() {
   }
   if (sortGone || filterGone) setPage(1);
 
+  // Where the groups are, or on the hosts of a site that does not give them. Only the first answer
+  // says which: shown before it, the button would leave one for the other. Asked again, the groups
+  // leave it where it is, with its panel.
+  const [placed, setPlaced] = useState(false);
+  if (!placed && (groups !== null || error !== null)) setPlaced(true);
+  const addsProbes = placed && supervision && (tab === 'groups' || absent);
+
   // Hosts, the first tab, has no parameter. A tab change replaces the entry, as on Operations.
   const setTab = (next: string) =>
     setParams(
@@ -211,7 +220,12 @@ export function Hosts() {
         as="h1"
         title="Hosts"
         description={description}
-        actions={<SavedFilters page="hosts" />}
+        actions={
+          <>
+            <SavedFilters page="hosts" />
+            {addsProbes && <AddProbeButton variant="primary" />}
+          </>
+        }
       />
       {/* The list stays at one place in the tree, tabs or none: they go once the site turns out to
           have no probe groups, and must leave the table as the reader has it. */}

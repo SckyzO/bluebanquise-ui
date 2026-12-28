@@ -1,5 +1,5 @@
 // Test helper: a page of the app on a live site, from the answers of its tools to the screen.
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { afterEach, TestRunner, vi } from 'vitest';
 import { App } from '../../app/App';
@@ -173,4 +173,11 @@ export async function openLive(
   );
   await pass(SECOND);
   return { ...site, router };
+}
+
+/** Opens "Add a probe" from the page's button. Its code comes on demand, which no fake timer brings. */
+export async function openProbePanel() {
+  fireEvent.click(screen.getByRole('button', { name: 'Add a probe' }));
+  await act(() => vi.dynamicImportSettled());
+  return within(screen.getByRole('dialog', { name: 'Add a probe' }));
 }

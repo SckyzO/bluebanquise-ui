@@ -1,21 +1,30 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
-import { RoleContext, roleValue } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { HostDetail, ReadState } from '../../data/model';
+import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { Probes } from './Probes';
 
 const source = createSimulatorSource();
 const { now } = source.getSnapshot();
-const supervisionOf = (name: string) => wholeDetail(source.hostDetail(name)).supervision;
+const detailOf = (name: string) => wholeDetail(source.hostDetail(name));
+const supervisionOf = (name: string) => detailOf(name).supervision;
 
 const page = (
-  host: string,
-  supervision: NonNullable<HostDetail['supervision']>,
-  read: ReadState = { asOf: 1, failure: null }
-) => <Probes host={host} supervision={supervision} read={read} now={now} />;
+  name: string,
+  supervision: HostDetail['supervision'],
+  read: ReadState = { asOf: 1, failure: null },
+  role: Role = 'operator'
+) => (
+  <DataSourceProvider source={source}>
+    <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_NOTHING, null)}>
+      <Probes host={detailOf(name).host} supervision={supervision} read={read} now={now} />
+    </RoleContext>
+  </DataSourceProvider>
+);
 
 /** The Probes panel of a host of the seeded simulator; c017 fails its Kernel errors check. */
 function renderProbes(name: string) {
@@ -65,11 +74,7 @@ describe('Probes', () => {
 
   it('says "Never probed", and not an empty list, for a host with no pass and no configuration', () => {
     const never = { config: null, lastProbe: null, latched: false, probes: [], maintenance: null };
-    render(
-      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_NOTHING, null)}>
-        {page('c017', never)}
-      </RoleContext>
-    );
+    render(page('c017', never));
     const probes = screen.getByRole('region', { name: 'Probes' });
     expect(probes).toHaveTextContent('The loop has not reached this host yet.');
     expect(probes).not.toHaveTextContent('Probe now');
@@ -273,5 +278,20 @@ describe('Probes', () => {
     expect(screen.getByRole('region', { name: 'Probes' })).toHaveTextContent(
       /, 1 check from 4 groups/
     );
+  });
+
+  it('opens the panel that adds one on this host, beside what its probes say', async () => {
+    const probes = renderProbes('c017');
+    expect(within(probes).getByText('1 failed')).toBeInTheDocument();
+    fireEvent.click(within(probes).getByRole('button', { name: 'Add a probe' }));
+    const panel = within(await screen.findByRole('dialog', { name: 'Add a probe' }));
+    expect(panel.getByRole('radio', { name: 'Some hosts' })).toBeChecked();
+    expect(panel.getByRole('textbox', { name: 'Hosts' })).toHaveValue('c017');
+  });
+
+  it('adds none for a viewer', () => {
+    render(page('c017', supervisionOf('c017'), undefined, 'viewer'));
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a probe' })).toBeNull();
   });
 });

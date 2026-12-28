@@ -20,7 +20,6 @@ import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';
 import { JournalPage } from './JournalPage';
 import { Metrics } from './Metrics';
-import { NoHostData } from './NoHostData';
 import { OverviewTab } from './OverviewTab';
 import { Probes } from './Probes';
 import type { HostInput } from './production';
@@ -103,13 +102,9 @@ export function SectionPage() {
         />
       );
     case 'probes':
-      return detail.supervision === null ? (
-        <Panel title="Probes">
-          <NoHostData host={detail.host} read={detail.reads.supervision} />
-        </Panel>
-      ) : (
+      return (
         <Probes
-          host={name}
+          host={detail.host}
           supervision={detail.supervision}
           read={detail.reads.supervision}
           now={now}

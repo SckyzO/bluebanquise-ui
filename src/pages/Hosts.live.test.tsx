@@ -12,7 +12,15 @@ import {
   SUMMARIES,
   summaryNow,
 } from '../live/fixtures/site';
-import { forbidden, maintenances, openLive, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
+import {
+  forbidden,
+  maintenances,
+  openLive,
+  openProbePanel,
+  PACKS_DOWN,
+  pass,
+  SECOND,
+} from './fixtures/livePage';
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -340,5 +348,39 @@ describe('the probe groups of a live site', () => {
   it('that the account cannot read are said to be, under the group of a link', async () => {
     await openLive('/hosts?group=fn_gpu', { [PROBE_GROUPS]: forbidden });
     expect(screen.getAllByText(GROUPS_REFUSED)).toHaveLength(1);
+  });
+});
+
+describe('Add a probe on a live site', () => {
+  const button = () => screen.queryByRole('button', { name: 'Add a probe' });
+
+  it('is on the hosts of a site as it is today, for an operator', async () => {
+    await openLive('/hosts', TODAY);
+    expect(button()).toBeInTheDocument();
+  });
+
+  it('is nowhere for a viewer', async () => {
+    await openLive('/hosts', TODAY, 'viewer');
+    expect(button()).toBeNull();
+  });
+
+  it('is nowhere on a site without Supervision, which would run no probe', async () => {
+    await openLive('/hosts', { [SUMMARIES.supervision]: absent, [PROBE_GROUPS]: absent });
+    expect(bodyRows()).toHaveLength(6);
+    expect(button()).toBeNull();
+  });
+
+  it('keeps its panel, with what was typed, whatever is read again behind it', async () => {
+    const { answers } = await openLive('/hosts', TODAY);
+    const panel = await openProbePanel();
+    fireEvent.change(panel.getByRole('textbox', { name: 'Arguments' }), {
+      target: { value: '/ 95' },
+    });
+    answers[HOSTS] = () => json({ hosts: hosts.hosts.slice(1) });
+    await pass(11 * MINUTE);
+    expect(bodyRows()).toHaveLength(5);
+    Object.assign(answers, PACKS_DOWN, { [HOSTS]: down });
+    await pass(11 * MINUTE);
+    expect(panel.getByRole('textbox', { name: 'Arguments' })).toHaveValue('/ 95');
   });
 });

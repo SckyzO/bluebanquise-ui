@@ -1,13 +1,15 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import type { Host, ProbeGroup, Snapshot } from '../data/model';
+import { ReadError } from '../data/readError';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import { heldAnswer } from '../test-answer';
 import { setWindowWidth } from '../test-window';
 import { LinkProvider, nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
@@ -428,6 +430,104 @@ describe('the tabs and the group filter', () => {
     expect(bodyRows()).toHaveLength(50);
     expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
     expect(held.queryProbeGroups).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Add a probe', () => {
+  const button = () => screen.queryByRole('button', { name: 'Add a probe' });
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+
+  /** The simulator, whose groups the test gives or refuses, one question after the other. */
+  function heldGroups() {
+    const real = createSimulatorSource();
+    const asked: ReturnType<typeof heldAnswer<ProbeGroup[]>>[] = [];
+    const queryProbeGroups = () => {
+      asked.push(heldAnswer());
+      return asked.at(-1)!.answer;
+    };
+    return {
+      source: { ...real, queryProbeGroups } as DataSource,
+      answer: async () => {
+        const groups = await real.queryProbeGroups();
+        await act(async () => asked.at(-1)!.resolve(groups));
+      },
+      refuse: (why: Error) => act(async () => asked.at(-1)!.reject(why)),
+    };
+  }
+
+  const page = (source: DataSource, role: Role, path: string) => (
+    <DataSourceProvider source={source}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
+        <MemoryRouter initialEntries={[path]}>
+          <Hosts />
+        </MemoryRouter>
+      </RoleContext>
+    </DataSourceProvider>
+  );
+
+  it('is on the Groups tab, not on the Hosts one', async () => {
+    const held = heldGroups();
+    render(page(held.source, 'operator', '/hosts'));
+    await held.answer();
+    expect(button()).toBeNull();
+    fireEvent.click(tab(/^Groups/));
+    expect(button()).toBeInTheDocument();
+    fireEvent.click(tab(/^Hosts/));
+    expect(button()).toBeNull();
+  });
+
+  it('is on the hosts of a site that does not give its groups, whatever BBUI may do there', async () => {
+    const held = heldGroups();
+    render(page({ ...held.source, can: CAN_NOTHING }, 'operator', '/hosts'));
+    await held.refuse(new ReadError('absent', 'Not there.'));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(button()).toBeInTheDocument();
+  });
+
+  it.each(['/hosts', '/hosts?tab=groups'])('is nowhere on %s before the groups answer', (path) => {
+    render(page(heldGroups().source, 'operator', path));
+    expect(button()).toBeNull();
+  });
+
+  it('is on the Groups tab when they could not be read, and while they are asked again', async () => {
+    const held = heldGroups();
+    render(page(held.source, 'operator', '/hosts?tab=groups'));
+    await held.refuse(new ReadError('down', 'The groups are away.'));
+    expect(button()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText('The groups are away.')).toBeNull();
+    expect(button()).toBeInTheDocument();
+  });
+
+  it.each(['/hosts', '/hosts?tab=groups'])('is nowhere on %s for a viewer', async (path) => {
+    await act(async () => void render(page(createSimulatorSource(), 'viewer', path)));
+    expect(button()).toBeNull();
+  });
+
+  it('opens the panel on Groups, and gives its place back to the focus', async () => {
+    const held = heldGroups();
+    render(page(held.source, 'operator', '/hosts?tab=groups'));
+    await held.answer();
+    fireEvent.click(button()!);
+    const panel = await screen.findByRole('dialog', { name: 'Add a probe' });
+    expect(within(panel).getByRole('radio', { name: 'Groups' })).toBeChecked();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(button()).toHaveFocus();
+  });
+
+  it('closes the panel of a reader who becomes a viewer, for good', async () => {
+    const held = heldGroups();
+    const path = '/hosts?tab=groups';
+    const { rerender } = render(page(held.source, 'operator', path));
+    await held.answer();
+    fireEvent.click(button()!);
+    await screen.findByRole('dialog');
+    rerender(page(held.source, 'viewer', path));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    rerender(page(held.source, 'operator', path));
+    expect(button()).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
