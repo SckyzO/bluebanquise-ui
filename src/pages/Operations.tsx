@@ -83,7 +83,6 @@ export function Operations() {
           <>
             {can.plans && (
               <OperatorButton
-                needs="store"
                 ref={planButton}
                 variant="secondary"
                 icon={Wrench}
@@ -92,12 +91,7 @@ export function Operations() {
                 Plan a maintenance
               </OperatorButton>
             )}
-            <OperatorButton
-              needs="store"
-              variant="primary"
-              icon={MessageSquare}
-              onClick={() => setNoting(true)}
-            >
+            <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
               Add a note
             </OperatorButton>
           </>

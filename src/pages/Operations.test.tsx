@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
-import { CAN_ALL, CAN_STORE } from '../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -223,7 +223,7 @@ describe('Operations, Now and the band', () => {
   it.each<Role>(['viewer', 'operator'])(
     'has Now and the Journal, and no plan, for a role of %s on a source with no action and no plan',
     (role) => {
-      renderAt('/operations?tab=planned', role, CAN_STORE);
+      renderAt('/operations?tab=planned', role, CAN_NOTHING);
       const tabs = screen.getAllByRole('tab');
       expect(tabs.map((tab) => tab.textContent)).toEqual([
         expect.stringMatching(/^Now/),

@@ -8,7 +8,7 @@ import { setWindowWidth } from '../../test-window';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
-import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { silence } from '../../sim/alerts';
@@ -1060,13 +1060,13 @@ describe('IssuePanel', () => {
     expect(resume).toHaveAccessibleDescription('Operator role needed.');
   });
 
-  it('on a source that can only silence, the panel keeps the Actions menu alone', () => {
+  it('on a source with the silences and no action, the panel has the claim, the Actions menu and no other', () => {
     renderAt('/operations?issue=c098', {
       world: createWorld(NOW),
       wrap: (real) => ({ ...real, can: { ...CAN_NOTHING, silences: true } }),
     });
     const dialog = panel('Slurm: drained, IB link flapping, investigating');
-    for (const name of [/^Take/, "I'm done", 'Probe now', 'Power']) {
+    for (const name of ['Probe now', 'Power']) {
       expect(within(dialog).queryByRole('button', { name })).toBeNull();
     }
     const names = openActions(dialog)
@@ -1075,11 +1075,12 @@ describe('IssuePanel', () => {
     expect(names).toEqual([
       expect.stringMatching(/^Silence…/),
       expect.stringMatching(/^Expire silence…/),
+      expect.stringMatching(/^Add note…/),
     ]);
   });
 
   it('on a source with no action, the panel takes the issue and writes notes, and sends no action', async () => {
-    renderAt('/operations?issue=c301', { wrap: (real) => ({ ...real, can: CAN_STORE }) });
+    renderAt('/operations?issue=c301', { wrap: (real) => ({ ...real, can: CAN_NOTHING }) });
     const dialog = panel();
     expect(within(dialog).getByRole('button', { name: 'Take it' })).toBeEnabled();
     expect(await within(dialog).findByRole('heading', { name: 'Thread' })).toBeInTheDocument();

@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { ConfigContext, validateConfig } from '../../config';
 import type { Host, HostDetail, ReadState, Snapshot } from '../../data/model';
 import { MAINTENANCE_MAX } from '../../data/production';
@@ -219,14 +219,6 @@ describe('useReportFirstSeen', () => {
       [{ key, at: NOW + 1000 }],
       false
     );
-  });
-
-  it('sends nothing for an operator on a source without a store', () => {
-    const { source, reportFirstSeen } = fakeSource(makeSnapshot({ hosts: [failing('c001')] }));
-    renderHook(() => useReportFirstSeen(), {
-      wrapper: nowWrapper({ ...source, can: CAN_NOTHING }),
-    });
-    expect(reportFirstSeen).not.toHaveBeenCalled();
   });
 });
 
@@ -489,13 +481,13 @@ describe('useOperations', () => {
     const store = { read: BOARD_UNREAD, source: "BBUI's store", since: null };
 
     it('has the store for who is on the issues, until its board has answered', () => {
-      expect(waitingOn(CAN_STORE, BOARD_UNREAD)).toEqual({
+      expect(waitingOn(CAN_NOTHING, BOARD_UNREAD)).toEqual({
         detected: store,
         taken: store,
         maintenance: null,
       });
       const none = { detected: null, taken: null, maintenance: null };
-      expect(waitingOn(CAN_STORE, { asOf: NOW, failure: null })).toEqual(none);
+      expect(waitingOn(CAN_NOTHING, { asOf: NOW, failure: null })).toEqual(none);
       // Then its failures are the banner's.
       const failure = {
         kind: 'down',
@@ -504,8 +496,8 @@ describe('useOperations', () => {
         count: 3,
         refusedLogin: false,
       } as const;
-      expect(waitingOn(CAN_STORE, { asOf: NOW - HOUR, failure })).toEqual(none);
-      expect(waitingOn(CAN_STORE, { asOf: null, failure })).toMatchObject({
+      expect(waitingOn(CAN_NOTHING, { asOf: NOW - HOUR, failure })).toEqual(none);
+      expect(waitingOn(CAN_NOTHING, { asOf: null, failure })).toMatchObject({
         detected: { read: { failure }, source: "BBUI's store" },
       });
     });
@@ -513,7 +505,7 @@ describe('useOperations', () => {
     it('has it after what the packs and the alerts miss', () => {
       const { sources } = makeSnapshot();
       const slurm = { ...sources.slurm, asOf: NOW - HOUR };
-      const said = waitingOn(CAN_STORE, BOARD_UNREAD, { sources: { ...sources, slurm } });
+      const said = waitingOn(CAN_NOTHING, BOARD_UNREAD, { sources: { ...sources, slurm } });
       expect(said).toMatchObject({
         detected: { source: 'Slurm', since: NOW - HOUR },
         taken: { source: 'Slurm', since: NOW - HOUR },
@@ -539,7 +531,7 @@ describe('useOperations', () => {
         return name === last ? bend(detail) : detail;
       });
       return renderHook(() => useOperations('today', 'cause'), {
-        wrapper: nowWrapper({ ...source, can: CAN_STORE }, role),
+        wrapper: nowWrapper({ ...source, can: CAN_NOTHING }, role),
       }).result.current;
     };
     const noRecord = (d: HostDetail): HostDetail => ({

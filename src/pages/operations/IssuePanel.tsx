@@ -632,7 +632,6 @@ export function IssuePanel({
                         {mine.length > 0 && (
                           <OperatorButton
                             ref={claimButton}
-                            needs="store"
                             variant="secondary"
                             onClick={() => release(mine)}
                           >
@@ -640,18 +639,13 @@ export function IssuePanel({
                           </OperatorButton>
                         )}
                         {free.length > 0 && (
-                          <OperatorButton
-                            ref={claimButton}
-                            needs="store"
-                            onClick={() => take(free, false)}
-                          >
+                          <OperatorButton ref={claimButton} onClick={() => take(free, false)}>
                             Take it
                           </OperatorButton>
                         )}
                         {free.length === 0 && mine.length === 0 && (
                           <OperatorButton
                             ref={claimButton}
-                            needs="store"
                             onClick={() => setAskedOver({ from: document.activeElement })}
                           >
                             Take over…

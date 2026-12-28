@@ -208,12 +208,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
         </Drawer.Body>
         {offer !== null && (
           <Drawer.Footer>
-            <OperatorButton
-              needs="store"
-              ref={opener}
-              variant="secondary"
-              onClick={() => setQuestion({ offer })}
-            >
+            <OperatorButton ref={opener} variant="secondary" onClick={() => setQuestion({ offer })}>
               {OFFERS[offer].label}
             </OperatorButton>
           </Drawer.Footer>

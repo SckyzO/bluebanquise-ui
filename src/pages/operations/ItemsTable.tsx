@@ -331,13 +331,7 @@ function Action({
   const name = `${label} ${fold(row.hosts)}`;
   if (!canWrite) {
     return (
-      <OperatorButton
-        needs="store"
-        size="xs"
-        variant="secondary"
-        className="-my-1"
-        aria-label={name}
-      >
+      <OperatorButton size="xs" variant="secondary" className="-my-1" aria-label={name}>
         {label}
       </OperatorButton>
     );

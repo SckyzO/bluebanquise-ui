@@ -5,7 +5,7 @@ import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
-import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { ReadState } from '../../data/model';
 import type { Can, DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -443,7 +443,7 @@ describe('NowTab', () => {
   it.each(['', '?stage=back'])(
     'on a source with no action, "%s" shows three stages and no return',
     (query) => {
-      renderNow(`/operations${query}`, { source: { ...seededSource(), can: CAN_STORE } });
+      renderNow(`/operations${query}`, { source: { ...seededSource(), can: CAN_NOTHING } });
       const stages = within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
       expect(stages.map((stage) => stage.textContent)).toEqual([
         expect.stringMatching(/^Detected5/),
@@ -508,7 +508,7 @@ describe('NowTab', () => {
       expect(document.body).not.toHaveTextContent(/since your visit|in the last 24 hours/i);
       expect(within(table()).queryByText('New')).toBeNull();
       cleanup();
-      renderNow('/operations?since=visit', { source: { ...seededSource(), can: CAN_STORE } });
+      renderNow('/operations?since=visit', { source: { ...seededSource(), can: CAN_NOTHING } });
       expect(screen.getByText('Since your visit, 10 Dec 17:00 UTC')).toBeInTheDocument();
     });
 
@@ -630,7 +630,7 @@ describe('NowTab', () => {
     it.each<Role>(['operator', 'viewer'])(
       'offers no Finish to a role of %s on a source with no action, and still says they are ready',
       (role) => {
-        renderWith(CAN_STORE, role);
+        renderWith(CAN_NOTHING, role);
         // Taking over is the store's: it stays on the node someone else holds.
         expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Take over… c302'], []]);
         // The row with nothing to offer ends as any other with no action.

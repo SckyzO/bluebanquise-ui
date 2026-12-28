@@ -4,7 +4,7 @@ import { DirectorProvider } from '../../app/directorContext';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
-import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -154,7 +154,7 @@ describe('OperationsTiles', () => {
   });
 
   it('on a source with no action and no plan, has the two tiles it can count, under the news', () => {
-    renderTiles('operator', { ...seededSource(), can: CAN_STORE });
+    renderTiles('operator', { ...seededSource(), can: CAN_NOTHING });
     expectTile('Issues, nobody on it', '5', 'of 8 issues, oldest 3 h (svc4)');
     expectTile('In maintenance', '3 nodes', 'oldest since 04:00 UTC (g013)');
     for (const label of ['Back in production today', 'Planned, next 7 days']) {
@@ -173,8 +173,8 @@ describe('OperationsTiles', () => {
     const snapshot = makeSnapshot({ hosts: nodes.map((n) => n.host) });
     const read = (name: string) => nodes.find((n) => n.host.name === name)!.detail;
     const cases = {
-      'no action': CAN_STORE,
-      'the actions': { ...CAN_STORE, actions: true },
+      'no action': CAN_NOTHING,
+      'the actions': { ...CAN_NOTHING, actions: true },
       everything: CAN_ALL,
     };
 
@@ -237,7 +237,7 @@ describe('OperationsTiles', () => {
   });
 
   it('on a source with the actions but no plans, has the returns and no Planned tile', () => {
-    renderTiles('operator', { ...seededSource(), can: { ...CAN_STORE, actions: true } });
+    renderTiles('operator', { ...seededSource(), can: { ...CAN_NOTHING, actions: true } });
     expectTile('Back in production today', '2', 'median time out 13 h 28');
     expect(screen.queryByText('Planned, next 7 days')).toBeNull();
   });
@@ -249,7 +249,7 @@ describe('OperationsTiles', () => {
       sinceLastVisit: { notes: 0, maintenances: 2 },
     });
     const { source } = fakeSource(makeSnapshot({ board }));
-    renderTiles('operator', { ...source, can: CAN_STORE });
+    renderTiles('operator', { ...source, can: CAN_NOTHING });
     expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
       /^No new issue or note since your visit/
     );

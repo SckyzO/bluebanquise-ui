@@ -8,10 +8,13 @@ type AnyKey = NodeActionKey | 'probe';
 /** The power changes: they go in batches, and on more than one node they are the admin's. */
 export type PowerChangeKey = 'powerOn' | 'powerOff' | 'powerReset';
 
-/** What a source must do to serve `key`: Alertmanager's silences, BBUI's store, or the packs. */
-export function needOf(key: AnyKey): Need {
+/**
+ * What a source must do to serve `key`: Alertmanager's silences, or the actions on the packs. Null
+ * for a note, which BBUI's store takes on every source.
+ */
+export function needOf(key: AnyKey): Need | null {
   if (key === 'silence' || key === 'expireSilence') return 'silences';
-  return key === 'note' ? 'store' : 'actions';
+  return key === 'note' ? null : 'actions';
 }
 
 /** Above this many nodes, the dialog asks the count typed before it sends. */

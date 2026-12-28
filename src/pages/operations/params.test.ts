@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import {
   hasBack,
   journalParams,
@@ -147,23 +147,23 @@ describe('operations params', () => {
   });
 
   it('without plans, a link to Planned opens Now, and the Journal stays', () => {
-    expect(tabOf('planned', CAN_STORE)).toBe('now');
-    expect(tabOf('journal', CAN_STORE)).toBe('journal');
-    expect(tabOf('planned', { ...CAN_STORE, plans: true })).toBe('planned');
+    expect(tabOf('planned', CAN_NOTHING)).toBe('now');
+    expect(tabOf('journal', CAN_NOTHING)).toBe('journal');
+    expect(tabOf('planned', { ...CAN_NOTHING, plans: true })).toBe('planned');
   });
 
   it('Back needs the actions, whose returns it shows', () => {
     expect(hasBack(CAN_ALL)).toBe(true);
-    expect(hasBack(CAN_STORE)).toBe(false);
-    expect(hasBack({ ...CAN_STORE, actions: true })).toBe(true);
+    expect(hasBack(CAN_NOTHING)).toBe(false);
+    expect(hasBack({ ...CAN_NOTHING, actions: true })).toBe(true);
   });
 
   it('the stages are what the source can say, and ?stage picks one of them alone', () => {
     expect(nowStages(CAN_ALL)).toEqual(['detected', 'taken', 'maintenance', 'back']);
-    expect(nowStages(CAN_STORE)).toEqual(['detected', 'taken', 'maintenance']);
-    expect(nowParams(q('stage=back'), CAN_STORE).stage).toBeNull();
+    expect(nowStages(CAN_NOTHING)).toEqual(['detected', 'taken', 'maintenance']);
+    expect(nowParams(q('stage=back'), CAN_NOTHING).stage).toBeNull();
     // What the store gives stays.
-    expect(nowParams(q('stage=taken&who=mine&groupby=person&since=visit'), CAN_STORE)).toEqual({
+    expect(nowParams(q('stage=taken&who=mine&groupby=person&since=visit'), CAN_NOTHING)).toEqual({
       stage: 'taken',
       who: 'mine',
       groupby: 'person',
