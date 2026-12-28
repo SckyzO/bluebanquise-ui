@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import type { ReadFailure } from '../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -129,13 +129,7 @@ describe('HandoverBand', () => {
     expect(markRead).toHaveBeenCalledTimes(2);
   });
 
-  it('has no Mark as read on a source without a store, which keeps no visit', () => {
-    renderBand(base, true, CAN_NOTHING);
-    expect(screen.getByRole('link', { name: '3 notes' })).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('on a source with a store alone, counts the issues and the notes, and marks as read', () => {
+  it('on a source with no action, counts the issues and the notes, and marks as read', () => {
     const { markRead } = renderBand(base, true, CAN_STORE);
     const band = screen.getByRole('region', { name: 'Since your visit' });
     expect(band).toHaveTextContent('4 new issues, 3 notes');
@@ -147,7 +141,7 @@ describe('HandoverBand', () => {
   it.each([
     [true, 'No new issue or note since your visit'],
     [false, 'No new issue or note in the last 24 hours'],
-  ])('with a store alone and no news, does not say "Nothing new" (a visit: %s)', (visit, said) => {
+  ])('with no action and no news, does not say "Nothing new" (a visit: %s)', (visit, said) => {
     renderBand({ ...base, fromVisit: visit, newIssues: 0, notes: 0 }, true, CAN_STORE);
     expect(screen.getByText(said)).toBeInTheDocument();
     expect(screen.queryByText(/Nothing new|returned|maintenance/)).toBeNull();

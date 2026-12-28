@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_STORE } from '../../data/fixtures/can';
 import type { ClusterEvent, HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
@@ -222,17 +222,6 @@ describe('before the board of the store has answered', () => {
     const [row] = stagesOf(inputWith({ items: [makeItem()], snapshot })).rows;
     // The store may have a newer one: nothing says that there is none.
     expect(row.lastUpdate).toEqual({ kind: 'unknown' });
-  });
-
-  it('changes nothing on a source without a store, whose board is never asked for', () => {
-    const details = new Map<string, HostDetail>([['c220', { ...known.detail, store: null }]]);
-    const without = stagesOf(inputWith({ can: CAN_NOTHING, details }));
-    const answered = stagesOf(inputWith({ can: CAN_NOTHING, details, snapshot: base }));
-    expect(without).toEqual(answered);
-    expect(rowOf(without.rows, 'c001')).toMatchObject({
-      who: { unknown: false },
-      lastUpdate: null,
-    });
   });
 });
 

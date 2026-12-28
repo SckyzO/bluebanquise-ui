@@ -9,7 +9,6 @@ import type { Board, Host, Silence, Snapshot } from '../../data/model';
 import { waitingForStore } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import { hostsOf, silencesOn } from '../../data/silences';
-import type { Can } from '../../data/source';
 import { HOUR } from '../../data/validate';
 import { holderNames } from './rows';
 import { whoOf } from './stages';
@@ -106,24 +105,19 @@ function alsoOf(item: Item): Fact[] {
 /**
  * Who is on an item, by the rule of its Who column (`whoOf`): "mlefevre is on it", "alice and you
  * are on it", "alice, bob and 2 more are on it". Held by nobody: "started by jdoe" for a
- * maintenance, null while its detail is not read; for an issue "nobody on it", or null without a
- * store, which alone says who is, and before it has answered.
+ * maintenance, null while its detail is not read; for an issue "nobody on it", or null before
+ * the store, which alone says who is, has answered.
  */
-export function whoIsOn(
-  item: Item,
-  board: Board,
-  can: Pick<Can, 'store'>,
-  reads: Snapshot['reads']
-): string | null {
+export function whoIsOn(item: Item, board: Board, reads: Snapshot['reads']): string | null {
   const { holders, startedBy, unknown } = whoOf(
     item,
     item.hosts,
     board,
-    waitingForStore(can, reads) !== null
+    waitingForStore(reads) !== null
   );
   if (holders.length === 0) {
     if (startedBy !== null) return `started by ${startedBy}`;
-    return can.store && !unknown && item.kind === 'issue' ? 'nobody on it' : null;
+    return !unknown && item.kind === 'issue' ? 'nobody on it' : null;
   }
   const one = holders.length === 1 && !holders[0].mine;
   return `${holderNames(holders)} ${one ? 'is' : 'are'} on it`;
@@ -138,8 +132,7 @@ function elsewhereOf(
   items: readonly Item[],
   { now, reads }: Snapshot,
   board: Board,
-  canRead: boolean,
-  can: Pick<Can, 'store'>
+  canRead: boolean
 ): Fact[] {
   const mine = new Set(item.hosts);
   const isDown = (i: Item) => [...i.signals.values()].some((s) => s.hostDown);
@@ -159,7 +152,7 @@ function elsewhereOf(
     const label = canRead ? signal.label : signal.publicLabel;
     // No time of its own yet: no age to say, as on its row.
     const age = other.startIsFallback ? '' : `, for ${formatDuration(now - other.start)}`;
-    const on = whoIsOn(other, board, can, reads);
+    const on = whoIsOn(other, board, reads);
     const who = on === null ? '' : `, ${on}`;
     return { kind: 'elsewhere', text: `${label} also on ${fold(other.hosts)}${age}${who}` };
   });
@@ -192,7 +185,7 @@ function silencesOf(
  * What the nodes of `item` have in common, in spec §6's order: where, when, Slurm, their other
  * signals, the same cause elsewhere, the silences on them. A kind gives no fact, or several.
  * `items` are every item of the snapshot; `canRead` is false for a viewer, who reads no free text;
- * `timeZone` is the Times zone the silences' ends are read in; `can`, whether there is a store.
+ * `timeZone` is the Times zone the silences' ends are read in.
  */
 export function factsOf(
   item: Item,
@@ -200,8 +193,7 @@ export function factsOf(
   items: readonly Item[],
   board: Board,
   canRead: boolean,
-  timeZone: string | undefined,
-  can: Pick<Can, 'store'> = { store: true }
+  timeZone: string | undefined
 ): Fact[] {
   const held = new Set(item.hosts);
   // In inventory order.
@@ -211,7 +203,7 @@ export function factsOf(
     ...whenOf(item),
     ...slurmOf(nodes, item.hosts, snapshot),
     ...alsoOf(item),
-    ...elsewhereOf(item, items, snapshot, board, canRead, can),
+    ...elsewhereOf(item, items, snapshot, board, canRead),
     ...silencesOf(item, snapshot, canRead, timeZone),
   ];
 }

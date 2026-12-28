@@ -5,7 +5,7 @@ import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import type { ReadState } from '../../data/model';
 import type { Can, DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -23,7 +23,7 @@ import {
   HOUR,
   makeSnapshot,
 } from './fixtures/ops';
-import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from './fixtures/source';
+import { fakeSource, nowWrapper, storeSource } from './fixtures/source';
 import { maintenanceNode, makeClaim } from './fixtures/stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -440,15 +440,8 @@ describe('NowTab', () => {
     expect(shown()).toEqual([]);
   });
 
-  it('on a source without a store, an operator reads the reasons and has no Action column', () => {
-    renderNow('/operations', { source: { ...seededSource(), can: CAN_NOTHING } });
-    expect(rowOf('c098')).toHaveTextContent(/IB link flapping/);
-    expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
-    expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
-  });
-
   it.each(['', '?stage=back'])(
-    'on a source with a store alone, "%s" shows three stages and no return',
+    'on a source with no action, "%s" shows three stages and no return',
     (query) => {
       renderNow(`/operations${query}`, { source: { ...seededSource(), can: CAN_STORE } });
       const stages = within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
@@ -465,7 +458,7 @@ describe('NowTab', () => {
     }
   );
 
-  describe('on a source with a store', () => {
+  describe('what the store says', () => {
     const whoCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[4]!;
     const updateCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[5]!;
     const noTake = () =>
@@ -563,19 +556,6 @@ describe('NowTab', () => {
       expect(who('Unclaimed', 5)).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Since your visit' })).toBeInTheDocument();
     });
-
-    it('says nothing of the board of a source that has none', () => {
-      renderNow('/operations', { source: storeSource(seededSource(), BOARD_UNREAD, CAN_NOTHING) });
-      const never = document.body.textContent;
-      cleanup();
-      expect(never).not.toMatch(/BBUI's store|No data yet/);
-      // The same page as with a board that answered with nothing.
-      const source = seededSource();
-      const snapshot = { ...source.getSnapshot(), board: makeBoard() };
-      const empty = { ...source, can: CAN_NOTHING, getSnapshot: () => snapshot };
-      renderNow('/operations', { source: empty });
-      expect(document.body.textContent).toBe(never);
-    });
   });
 
   it('says of a maintenance that its record is old once the store no longer answers', () => {
@@ -648,7 +628,7 @@ describe('NowTab', () => {
     });
 
     it.each<Role>(['operator', 'viewer'])(
-      'offers no Finish to a role of %s on a source with a store alone, and still says they are ready',
+      'offers no Finish to a role of %s on a source with no action, and still says they are ready',
       (role) => {
         renderWith(CAN_STORE, role);
         // Taking over is the store's: it stays on the node someone else holds.
@@ -659,12 +639,6 @@ describe('NowTab', () => {
         expect(readyLine()).toHaveTextContent('3 nodes, 2 ready to finish');
       }
     );
-
-    it('has no Action column on a source that only reads', () => {
-      renderWith(CAN_NOTHING);
-      expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], [], []]);
-      expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
-    });
   });
 
   it('a stale Slurm shows its notice, and no drain row', () => {

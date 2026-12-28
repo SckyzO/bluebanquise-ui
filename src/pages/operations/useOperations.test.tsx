@@ -520,14 +520,6 @@ describe('useOperations', () => {
         maintenance: null,
       });
     });
-
-    it('never has it on a source without one', () => {
-      expect(waitingOn(CAN_NOTHING, BOARD_UNREAD)).toEqual({
-        detected: null,
-        taken: null,
-        maintenance: null,
-      });
-    });
   });
 
   describe('tooMany', () => {

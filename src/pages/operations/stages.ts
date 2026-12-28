@@ -147,11 +147,8 @@ export interface StagesInput {
   window: { kind: 'today' | 'visit'; from: number };
   /** An operator or an admin: a viewer reads no free text. */
   canRead: boolean;
-  /**
-   * Whether the source sends actions to the packs, which finishing a maintenance takes, and whether
-   * it has a store, which says who is on what.
-   */
-  can: Pick<Can, 'actions' | 'store'>;
+  /** Whether the source sends actions to the packs, which finishing a maintenance takes. */
+  can: Pick<Can, 'actions'>;
   /**
    * Group by. Person and Rack split a row whose nodes two people, or two racks, hold: one row per
    * person or rack, the nodes nobody holds last. `DataTable` has no grouped rows, and a row stays
@@ -359,8 +356,8 @@ function entryUpdate(
   return newest;
 }
 
-/** The board has never answered. Not on a source without a store, which never asks for it. */
-const isAwaited = ({ can, snapshot }: StagesInput) => waitingForStore(can, snapshot.reads) !== null;
+/** The board has never answered. */
+const isAwaited = ({ snapshot }: StagesInput) => waitingForStore(snapshot.reads) !== null;
 
 /** Supervision's detail of a node, or the store's record of it, is not read. */
 export const isNotRead = (detail: HostDetail) =>

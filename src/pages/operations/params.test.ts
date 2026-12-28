@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import {
   hasBack,
   journalParams,
@@ -146,50 +146,23 @@ describe('operations params', () => {
     expect(withTab(q('issue=c330'), 'planned').toString()).toBe('tab=planned');
   });
 
-  it('without a store, a link to what needs one opens Now as if it had no parameter', () => {
-    const none = CAN_NOTHING;
-    for (const tab of ['now', 'journal', 'planned', null]) expect(tabOf(tab, none)).toBe('now');
-    const plain = nowParams(q(''), none);
-    for (const link of [
-      'stage=taken',
-      'stage=back',
-      'who=mine',
-      'who=unclaimed',
-      'groupby=person',
-      'since=visit',
-    ]) {
-      expect(nowParams(q(link), none), link).toEqual(plain);
-    }
-    expect(nowParams(q('stage=maintenance&groupby=rack&q=c01&issue=c017'), none)).toEqual({
-      stage: 'maintenance',
-      who: 'all',
-      groupby: 'rack',
-      q: 'c01',
-      sinceVisit: false,
-      issue: 'c017',
-    });
-    expect(nowParams(q('stage=detected'), none).stage).toBe('detected');
-  });
-
   it('without plans, a link to Planned opens Now, and the Journal stays', () => {
     expect(tabOf('planned', CAN_STORE)).toBe('now');
     expect(tabOf('journal', CAN_STORE)).toBe('journal');
     expect(tabOf('planned', { ...CAN_STORE, plans: true })).toBe('planned');
   });
 
-  it('Back needs a store and the actions, whose returns it shows', () => {
+  it('Back needs the actions, whose returns it shows', () => {
     expect(hasBack(CAN_ALL)).toBe(true);
     expect(hasBack(CAN_STORE)).toBe(false);
-    expect(hasBack({ ...CAN_NOTHING, actions: true })).toBe(false);
     expect(hasBack({ ...CAN_STORE, actions: true })).toBe(true);
   });
 
   it('the stages are what the source can say, and ?stage picks one of them alone', () => {
     expect(nowStages(CAN_ALL)).toEqual(['detected', 'taken', 'maintenance', 'back']);
     expect(nowStages(CAN_STORE)).toEqual(['detected', 'taken', 'maintenance']);
-    expect(nowStages(CAN_NOTHING)).toEqual(['detected', 'maintenance']);
     expect(nowParams(q('stage=back'), CAN_STORE).stage).toBeNull();
-    // What the store alone gives stays.
+    // What the store gives stays.
     expect(nowParams(q('stage=taken&who=mine&groupby=person&since=visit'), CAN_STORE)).toEqual({
       stage: 'taken',
       who: 'mine',

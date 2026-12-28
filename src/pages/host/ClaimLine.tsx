@@ -37,7 +37,7 @@ export function ClaimLine({
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
-  if (!active || !can.store || waitingForStore(can, reads) !== null) return null;
+  if (!active || !can.store || waitingForStore(reads) !== null) return null;
 
   const mine = claim?.by === user;
   const button =

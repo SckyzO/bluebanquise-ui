@@ -29,8 +29,7 @@ function selectReport(s: Snapshot): string | null {
 /**
  * Sends the whole key set when it changes, on every revision of the board and at least every ten
  * minutes, so a key shown for long is never a day past its last report; and when the identity
- * changes. Only a role that can write sends (D7), on a source with a store: the keys carry Slurm
- * reasons, and phase 2's store answers a viewer 403, as the simulated one drops a viewer's report.
+ * changes. Only a role that can write sends (D7): the keys carry Slurm reasons, and phase 2's store answers a viewer 403, as the simulated one drops a viewer's report.
  * The switch back to an operator sends at once. A set with no key goes too: the store then drops the
  * keys that nobody has sent for a day, which would else date the same failure, until its own report.
  * The keys whose failure is over go with it, for the store to forget them at once (`endedKeys`).

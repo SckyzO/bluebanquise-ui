@@ -1060,23 +1060,6 @@ describe('IssuePanel', () => {
     expect(resume).toHaveAccessibleDescription('Operator role needed.');
   });
 
-  it('on a source that only reads, an operator reads the whole issue and has nothing to press', () => {
-    renderAt('/operations?issue=c098', {
-      world: createWorld(NOW),
-      wrap: (real) => ({ ...real, can: CAN_NOTHING }),
-    });
-    const dialog = panel('Slurm: drained, IB link flapping, investigating');
-    expect(within(nodesTable(dialog)).getByRole('link', { name: 'c098' })).toBeInTheDocument();
-    // No thread, no composer, no box to check, no claim, no menu: Close alone is left.
-    expect(within(dialog).queryByRole('heading', { name: 'Thread' })).toBeNull();
-    expect(within(dialog).queryByRole('textbox')).toBeNull();
-    expect(within(dialog).queryByRole('checkbox')).toBeNull();
-    expect(within(dialog).getAllByRole('button')).toEqual([
-      within(dialog).getByRole('button', { name: 'Close drawer' }),
-    ]);
-    expect(dialog).not.toHaveTextContent(/On the checked node/);
-  });
-
   it('on a source that can only silence, the panel keeps the Actions menu alone', () => {
     renderAt('/operations?issue=c098', {
       world: createWorld(NOW),
@@ -1095,7 +1078,7 @@ describe('IssuePanel', () => {
     ]);
   });
 
-  it('on a source with a store alone, the panel takes the issue and writes notes, and sends no action', async () => {
+  it('on a source with no action, the panel takes the issue and writes notes, and sends no action', async () => {
     renderAt('/operations?issue=c301', { wrap: (real) => ({ ...real, can: CAN_STORE }) });
     const dialog = panel();
     expect(within(dialog).getByRole('button', { name: 'Take it' })).toBeEnabled();

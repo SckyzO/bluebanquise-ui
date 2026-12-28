@@ -3,8 +3,7 @@
 // and its claim, the host page's controls on the checked nodes, the nodes, what they have in
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
 // beside it. A viewer reads states and names only (spec §12): the public titles, the nodes as text,
-// no thread, and every action disabled. An action the source cannot do is absent, and so are the
-// thread and who is on the nodes without a store.
+// no thread, and every action disabled. An action the source cannot do is absent.
 import { Button, Drawer, EmptyState, Link, type ColumnDef } from '@sckyzo/cosmos-react';
 import {
   useCallback,
@@ -41,7 +40,7 @@ import { expand, fold } from '../../data/nodeset';
 import { noDataText, waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
-import { useSnapshot, useSource, type Can } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
 import { alertOf, itemOfHost } from './issues';
@@ -74,23 +73,22 @@ const PANEL_WIDTH = 'w-[45rem]';
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
  * holds; with someone on it, "mlefevre is on 3 of 4 nodes since 09:10", from the first claim. A
- * start that is the snapshot's time is no age to say. Without a store, before it has answered, or
- * on a maintenance whose detail is not read, the line does not say that nobody is.
+ * start that is the snapshot's time is no age to say. Before the store has answered, or on a
+ * maintenance whose detail is not read, the line does not say that nobody is.
  */
 function itemLine(
   item: Item,
   board: Board,
   { now, reads }: Snapshot,
-  timeZone: string | undefined,
-  can: Can
+  timeZone: string | undefined
 ): string {
-  const { holders } = whoOf(item, item.hosts, board, waitingForStore(can, reads) !== null);
+  const { holders } = whoOf(item, item.hosts, board, waitingForStore(reads) !== null);
   const total = item.hosts.length;
   if (holders.length === 0) {
     const since = item.startIsFallback
       ? []
       : [`since ${formatWhen(item.start, now, timeZone)} (${formatDuration(now - item.start)})`];
-    const who = whoIsOn(item, board, can, reads);
+    const who = whoIsOn(item, board, reads);
     return [nodeCount(total), ...since, ...(who === null ? [] : [who])].join(', ');
   }
   const held = holders.flatMap((h) => h.hosts);
@@ -177,9 +175,8 @@ function causeOf(
 
 /**
  * The nodes, each with its cause, its Slurm state, its running jobs, its power and who holds it,
- * every node checked but `unchecked` where they are `selectable`. A Back row's nodes have no cause.
- * No column for a pack the site does not have, for the jobs before Slurm has given them, nor for
- * who without a store.
+ * every node checked but `unchecked`. A Back row's nodes have no cause.
+ * No column for a pack the site does not have, nor for the jobs before Slurm has given them.
  */
 function IssueNodes({
   item,
@@ -187,7 +184,6 @@ function IssueNodes({
   board,
   details,
   unchecked,
-  selectable,
   onUncheck,
 }: {
   item: Item | null;
@@ -195,14 +191,12 @@ function IssueNodes({
   board: Board;
   details: NowData['details'];
   unchecked: ReadonlySet<string>;
-  selectable: boolean;
   onUncheck(hosts: ReadonlySet<string>): void;
 }) {
   const { canRead } = useRole();
-  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const { now } = snapshot;
-  const awaited = waitingForStore(can, snapshot.reads) !== null;
+  const awaited = waitingForStore(snapshot.reads) !== null;
   // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every
   // running job.
   const steps = useMemo(
@@ -276,22 +270,18 @@ function IssueNodes({
             },
           ]
         : []),
-      ...(can.store
-        ? [
-            {
-              key: 'who',
-              label: 'Who',
-              width: '7.5rem',
-              render: (h: Host) => {
-                const by = board.claimByHost.get(h.name)?.by;
-                if (by !== undefined) return <Person user={by} />;
-                return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>nobody</span>;
-              },
-            },
-          ]
-        : []),
+      {
+        key: 'who',
+        label: 'Who',
+        width: '7.5rem',
+        render: (h) => {
+          const by = board.claimByHost.get(h.name)?.by;
+          if (by !== undefined) return <Person user={by} />;
+          return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>nobody</span>;
+        },
+      },
     ],
-    [hosts, canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
+    [hosts, canRead, awaited, item, steps, now, jobs, snapshot, board]
   );
   // The card of a node opens nothing: its name stays a link.
   const phone = useCallback(
@@ -302,7 +292,7 @@ function IssueNodes({
       const second = [
         cause?.text ?? null,
         count === null ? null : `${count} job${count === 1 ? '' : 's'}`,
-        can.store ? (by === board.me.user ? 'you' : by) : null,
+        by === board.me.user ? 'you' : by,
       ].filter((fact) => fact !== null);
       return {
         first: (
@@ -314,7 +304,7 @@ function IssueNodes({
         second: second.length > 0 ? second.join(' · ') : null,
       };
     },
-    [canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
+    [canRead, awaited, item, steps, now, jobs, snapshot, board]
   );
   // In inventory order, as the item lists them.
   const held = new Set(hosts);
@@ -331,7 +321,7 @@ function IssueNodes({
         columns={columns}
         phone={phone}
         rowKey={(h) => h.name}
-        selectable={selectable}
+        selectable
         selection={selection}
         onSelectionChange={(kept) => onUncheck(new Set(hosts.filter((name) => !kept.has(name))))}
         // An item is a rack or a storm group at most: every node is on one page.
@@ -362,7 +352,7 @@ function IssueFacts({
   const timeZone = useTimeZone();
   // Per snapshot, not per render: the Slurm fact expands every running job.
   const { facts, expire } = useMemo(() => {
-    const facts = factsOf(item, snapshot, items, board, canRead, timeZone, can);
+    const facts = factsOf(item, snapshot, items, board, canRead, timeZone);
     if (!canSilence || !facts.some((f) => f.kind === 'silence')) return { facts, expire: null };
     const held = new Set(item.hosts);
     const nodes = snapshot.hosts.filter((h) => held.has(h.name));
@@ -412,16 +402,14 @@ export function IssuePanel({
   const { user, canRead, canWrite } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const timeZone = useTimeZone();
-  const { store, can } = useSource();
-  // With nothing to do on the nodes, the panel has no control and no box to check.
-  const controls = can.actions || can.silences || can.store;
+  const { store } = useSource();
   // What the user writes from the panel, whatever item it shows.
   const queue = useStoreQueue();
   const claim = useClaim(queue);
   const { board } = ops;
   const { now } = snapshot;
   // Before the store has said who is on the nodes, there is nothing to take from anyone.
-  const awaited = waitingForStore(can, snapshot.reads) !== null;
+  const awaited = waitingForStore(snapshot.reads) !== null;
 
   // The whole item, whatever part of it the row was; else the return of the window (D11). Its
   // nodes as a set too, once per snapshot: the checks below run over every host of the cluster.
@@ -633,54 +621,50 @@ export function IssuePanel({
                     {item !== null && <ChipBadge chip={item.chip} />}
                     <span>
                       {item !== null
-                        ? itemLine(item, board, snapshot, timeZone, can)
+                        ? itemLine(item, board, snapshot, timeZone)
                         : backLine(back!, now, timeZone)}
                     </span>
                   </p>
                   <RefreshError error={oldDetails(hosts, ops.details)} />
-                  {controls && (
-                    <>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {item !== null && !awaited && (
-                          <span ref={claimBox} className="contents">
-                            {mine.length > 0 && (
-                              <OperatorButton
-                                ref={claimButton}
-                                needs="store"
-                                variant="secondary"
-                                onClick={() => release(mine)}
-                              >
-                                I'm done
-                              </OperatorButton>
-                            )}
-                            {free.length > 0 && (
-                              <OperatorButton
-                                ref={claimButton}
-                                needs="store"
-                                onClick={() => take(free, false)}
-                              >
-                                Take it
-                              </OperatorButton>
-                            )}
-                            {free.length === 0 && mine.length === 0 && (
-                              <OperatorButton
-                                ref={claimButton}
-                                needs="store"
-                                onClick={() => setAskedOver({ from: document.activeElement })}
-                              >
-                                Take over…
-                              </OperatorButton>
-                            )}
-                          </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item !== null && !awaited && (
+                      <span ref={claimBox} className="contents">
+                        {mine.length > 0 && (
+                          <OperatorButton
+                            ref={claimButton}
+                            needs="store"
+                            variant="secondary"
+                            onClick={() => release(mine)}
+                          >
+                            I'm done
+                          </OperatorButton>
                         )}
-                        {/* The claim button is the panel's one primary action (A2). */}
-                        <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
-                      </div>
-                      <p className="text-sm text-(--color-text-secondary)">
-                        {checkedLine(checked.map((h) => h.name))}
-                      </p>
-                    </>
-                  )}
+                        {free.length > 0 && (
+                          <OperatorButton
+                            ref={claimButton}
+                            needs="store"
+                            onClick={() => take(free, false)}
+                          >
+                            Take it
+                          </OperatorButton>
+                        )}
+                        {free.length === 0 && mine.length === 0 && (
+                          <OperatorButton
+                            ref={claimButton}
+                            needs="store"
+                            onClick={() => setAskedOver({ from: document.activeElement })}
+                          >
+                            Take over…
+                          </OperatorButton>
+                        )}
+                      </span>
+                    )}
+                    {/* The claim button is the panel's one primary action (A2). */}
+                    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
+                  </div>
+                  <p className="text-sm text-(--color-text-secondary)">
+                    {checkedLine(checked.map((h) => h.name))}
+                  </p>
                 </div>
                 <IssueNodes
                   item={item}
@@ -688,7 +672,6 @@ export function IssuePanel({
                   board={board}
                   details={ops.details}
                   unchecked={off}
-                  selectable={controls}
                   onUncheck={(left) => setUnchecked({ node, hosts: left })}
                 />
                 {item !== null && (
@@ -697,7 +680,7 @@ export function IssuePanel({
                 {/* Keyed by the node: a comment being typed stays with the item it was typed on, and
                     the panel moved to another row starts an empty one. Not by the nodes, or a node
                     joining the item would wipe it. */}
-                {canRead && can.store && (
+                {canRead && (
                   <Thread
                     key={node}
                     queue={queue}

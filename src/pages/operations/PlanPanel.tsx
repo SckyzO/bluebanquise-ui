@@ -95,7 +95,7 @@ export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
 
 function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   const { user, canRead, canWrite } = useRole();
-  const { store, can } = useSource();
+  const { store } = useSource();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
@@ -206,7 +206,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
             {canRead && <PlanJournal id={plan.id} />}
           </div>
         </Drawer.Body>
-        {offer !== null && can.store && (
+        {offer !== null && (
           <Drawer.Footer>
             <OperatorButton
               needs="store"

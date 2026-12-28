@@ -4,7 +4,7 @@ import { DirectorProvider } from '../../app/directorContext';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -22,7 +22,7 @@ import {
   makeSnapshot,
   seededOps,
 } from '../operations/fixtures/ops';
-import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
+import { fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
 import { maintenanceNode } from '../operations/fixtures/stages';
 import { HandoverBand } from '../operations/HandoverBand';
 import { handoverOf } from '../operations/handover';
@@ -153,7 +153,7 @@ describe('OperationsTiles', () => {
     ]);
   });
 
-  it('on a source with a store alone, has the two tiles it can count, under the news', () => {
+  it('on a source with no action and no plan, has the two tiles it can count, under the news', () => {
     renderTiles('operator', { ...seededSource(), can: CAN_STORE });
     expectTile('Issues, nobody on it', '5', 'of 8 issues, oldest 3 h (svc4)');
     expectTile('In maintenance', '3 nodes', 'oldest since 04:00 UTC (g013)');
@@ -173,9 +173,8 @@ describe('OperationsTiles', () => {
     const snapshot = makeSnapshot({ hosts: nodes.map((n) => n.host) });
     const read = (name: string) => nodes.find((n) => n.host.name === name)!.detail;
     const cases = {
-      'no store': CAN_NOTHING,
-      'the store': CAN_STORE,
-      'the store and the actions': { ...CAN_STORE, actions: true },
+      'no action': CAN_STORE,
+      'the actions': { ...CAN_STORE, actions: true },
       everything: CAN_ALL,
     };
 
@@ -227,13 +226,6 @@ describe('OperationsTiles', () => {
     );
   });
 
-  it('waits for no store on a source that has none', () => {
-    const source = storeSource(seededSource(), BOARD_UNREAD, CAN_NOTHING);
-    const { container } = renderTiles('operator', source);
-    expect(within(screen.getByText('Issues').closest('a')!).getByText('8')).toBeInTheDocument();
-    expect(container).not.toHaveTextContent(/store|No data yet/);
-  });
-
   it('the line names a source that is stale instead of saying no news', () => {
     const snapshot = makeSnapshot();
     const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
@@ -244,13 +236,13 @@ describe('OperationsTiles', () => {
     );
   });
 
-  it('on a source with a store and the actions but no plans, has the returns and no Planned tile', () => {
+  it('on a source with the actions but no plans, has the returns and no Planned tile', () => {
     renderTiles('operator', { ...seededSource(), can: { ...CAN_STORE, actions: true } });
     expectTile('Back in production today', '2', 'median time out 13 h 28');
     expect(screen.queryByText('Planned, next 7 days')).toBeNull();
   });
 
-  it('on a source with a store alone and no news, the line does not say "Nothing new"', () => {
+  it('on a source with no action and no news, the line does not say "Nothing new"', () => {
     // The board's maintenances come from actions such a source cannot send: not a fallback either.
     const board = makeBoard({
       me: { user: 'jdoe', lastVisit: NOW - 16 * HOUR },
