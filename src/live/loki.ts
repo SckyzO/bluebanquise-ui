@@ -7,7 +7,7 @@ import { LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { LogLine } from '../data/model';
 import { fromLoki } from '../data/normalize/loki';
 import { holds, type AuditAnswer } from '../data/normalize/parts';
-import { notForViewers } from '../data/readError';
+import { notForViewers, ReadError } from '../data/readError';
 import type { DataSource } from '../data/source';
 import type { LokiLabelValues, LokiQueryResponse } from '../data/wire';
 import { isLabelValues, readable, resultOf } from './checks';
@@ -24,6 +24,8 @@ const UNITS_WINDOW_MS = 7 * 24 * 3_600_000;
 const UNITS_KEPT_MS = 600_000;
 const TAIL_PERIOD_MS = 5_000;
 const DAY_MS = 24 * 3_600_000;
+/** How often the packs' actions are read. */
+export const AUDIT_PERIOD_MS = 30_000;
 
 type Streams = LokiQueryResponse['data']['result'];
 
@@ -48,6 +50,7 @@ export function createLoki({
   logs,
   hostsOf,
   hidden,
+  configured,
   operator,
 }: {
   http: HttpReader;
@@ -60,12 +63,14 @@ export function createLoki({
   logs: LogsConfig;
   hostsOf: HostsOf;
   hidden: Hidden;
+  /** Whether the site has Loki: without it nothing is sent. */
+  configured: boolean;
   /** Aborted for as long as the login is not an operator's. */
   operator(): AbortSignal;
 }): {
   query(q: LogQuery, signal: AbortSignal): Promise<LogLine[]>;
   units(signal: AbortSignal): Promise<string[]>;
-  /** For a viewer, and for good once the login is no longer an operator's: nothing. */
+  /** For a viewer, for good once the login is no longer an operator's, and without Loki: nothing. */
   tail: DataSource['tailLogs'];
   /** What the packs wrote of their actions in the last 24 h: the lines kept, with the new ones. */
   audit(signal: AbortSignal): Promise<AuditAnswer>;
@@ -86,6 +91,7 @@ export function createLoki({
     left: AbortSignal,
     ask: (signal: AbortSignal) => Promise<T>
   ): Promise<T> {
+    if (!configured) throw new ReadError('absent', 'Loki is not configured on this site.');
     const role = operator();
     try {
       return await endsWith([role, left], ask);
@@ -222,7 +228,7 @@ export function createLoki({
 
     tail(q, { onLines, onError }) {
       const role = operator();
-      if (role.aborted) return () => {};
+      if (role.aborted || !configured) return () => {};
       const overlap = createOverlap(clock);
       let ended = false;
       /** What the page was told last. */

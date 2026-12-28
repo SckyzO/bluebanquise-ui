@@ -20,6 +20,8 @@ import {
   absent,
   ALERTS,
   amAlert,
+  AUDIT_LINES,
+  auditAnswer,
   down,
   firing,
   hang,
@@ -1828,7 +1830,9 @@ describe('the logs', () => {
     site.become({ user: 'jdoe', role });
     return opened(first, site);
   }
-  const asksLoki = (urls: string[]) => urls.filter((url) => url.includes('relay/loki/'));
+  /** What the pages asked: the packs' actions are read beside, for every operator. */
+  const asksLoki = (urls: string[]) =>
+    urls.filter((url) => url.includes('relay/loki/') && !url.includes('AUDIT'));
 
   it('are read for an operator, with the names of their units', async () => {
     const { source, urls } = openedBy('operator');
@@ -2019,6 +2023,123 @@ describe('the logs', () => {
     const alertsAt = requests.filter(({ path }) => path === ALERTS).map(({ at }) => at - START);
     expect(alertsAt).toEqual([0, 10, 20, 30, 40, 50, 60].map((s) => s * SECOND));
   });
+});
+
+describe("the packs' actions", () => {
+  const never = new AbortController().signal;
+  const LOKI: ReadonlySet<OptionalTool> = new Set(['loki']);
+  function openedBy(role: Role, first: Record<string, Answer> = {}, tools = LOKI) {
+    const site = liveSite(LIVE_DEFAULTS, browserClock, undefined, tools);
+    site.become({ user: 'jdoe', role });
+    return opened(first, site);
+  }
+  const powerOn = { pack: 'operation', action: 'power.on', hosts: 'c017' };
+  const drain = { pack: 'slurm', action: 'drain', hosts: 'c[017-018]' };
+  const DRAINED = 'drain: done';
+  type Source = ReturnType<typeof openedBy>['source'];
+  const eventsOf = (source: Source, host: string) => {
+    const read = source.hostDetail(host);
+    return read?.status === 'ready' ? read.events.map((e) => e.text) : null;
+  };
+
+  it('are in the feed, by who did them, and asked for every 30 s', async () => {
+    const { snapshot, asked } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...powerOn, at: START - MINUTE })),
+    });
+    await pass(SECOND);
+    expect(snapshot().events).toMatchObject([
+      { src: 'operation', host: 'c017', user: 'jdoe', text: 'power.on: done' },
+    ]);
+    expect(snapshot().sources.loki).toMatchObject({
+      state: 'ok',
+      text: '1 pack event in 24 h',
+      refresh: 30,
+    });
+    await pass(MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(3);
+  });
+
+  it('are on the page of each host they were on, whatever the feed keeps', async () => {
+    const newer = Array.from({ length: 500 }, (_, i) => ({ ...powerOn, at: START - 500 + i }));
+    const { source, snapshot } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: START - HOUR }, ...newer)),
+    });
+    await pass(SECOND);
+    expect(snapshot().events).toHaveLength(400);
+    expect(snapshot().events.map((e) => e.text)).not.toContain(DRAINED);
+    expect(eventsOf(source, 'c017')).toHaveLength(501);
+    expect(eventsOf(source, 'c017')!.at(-1)).toBe(DRAINED);
+    expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
+    expect(eventsOf(source, 'c212')).toEqual([]);
+  });
+
+  it('are not asked for while the tab is hidden', async () => {
+    const { asked, hide } = openedBy('operator');
+    await pass(SECOND);
+    hide(true);
+    await pass(10 * MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(1);
+    hide(false);
+    await pass(0);
+    expect(times(asked, AUDIT_LINES)).toBe(2);
+  });
+
+  it('that do not come twice in a row have the banner name Loki', async () => {
+    const { snapshot } = openedBy('operator', { [AUDIT_LINES]: down });
+    await pass(SECOND);
+    expect(outagesOf(snapshot())).toBeNull();
+    await pass(MINUTE);
+    expect(outagesOf(snapshot())?.names).toEqual(['Loki']);
+  });
+
+  it('are not asked for by a viewer, who has no banner for it', async () => {
+    const { snapshot, asked } = openedBy('viewer', { [AUDIT_LINES]: down });
+    await pass(10 * MINUTE);
+    expect(asked).not.toContain(AUDIT_LINES);
+    expect(outagesOf(snapshot())).toBeNull();
+  });
+
+  it("go with a login that becomes a viewer's, and are asked for again by the next one", async () => {
+    const { source, snapshot, asked, become } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: Date.now() - MINUTE })),
+    });
+    await pass(5 * SECOND);
+    expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
+    become({ user: 'jdoe', role: 'viewer' });
+    expect(snapshot().events).toEqual([]);
+    expect(snapshot().reads.audit).toEqual({ asOf: null, failure: null });
+    expect(eventsOf(source, 'c018')).toEqual([]);
+    await pass(MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(1);
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(SECOND);
+    expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
+  });
+
+  it.each<OptionalTool[][]>([[[]], [['slurmrestd']]])(
+    'are never asked for on a site with %j alone, nor is anything else of Loki',
+    async (tools) => {
+      const { source, urls, snapshot } = openedBy('operator', {}, new Set(tools));
+      const heard = vi.fn();
+      const log = {
+        host: '',
+        group: '',
+        unit: '',
+        levels: [],
+        contains: '',
+        windowMs: MINUTE,
+        limit: 1000,
+      };
+      const NOT_THERE = 'Loki is not configured on this site.';
+      source.tailLogs(log, { onLines: heard, onError: heard });
+      await expect(source.queryLogs(log, never)).rejects.toThrow(NOT_THERE);
+      await expect(source.queryLogUnits(never)).rejects.toThrow(NOT_THERE);
+      await pass(10 * MINUTE);
+      expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
+      expect(heard).not.toHaveBeenCalled();
+      expect(outagesOf(snapshot())).toBeNull();
+    }
+  );
 });
 
 describe('what the source cannot do yet', () => {

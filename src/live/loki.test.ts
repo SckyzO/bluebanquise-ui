@@ -74,6 +74,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [])
         return () => tabListeners.delete(listener);
       },
     },
+    configured: true,
     operator: () => operator.signal,
   });
   return {

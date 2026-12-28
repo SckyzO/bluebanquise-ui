@@ -1,12 +1,20 @@
 // The DataSource of a live site. It reads the packs, Alertmanager, Prometheus, the list of hosts,
-// the lines of Loki and BBUI's own store, the one it writes to; what the other sources give is empty.
+// Loki and BBUI's own store, the one it writes to; what the other sources give is empty.
 import type { Hidden } from '../app/hidden';
 import type { OptionalTool } from '../app/mode';
 import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type { Board, HostRead, InventoryHost, PackId, ReadState, Snapshot } from '../data/model';
+import type {
+  Board,
+  ClusterEvent,
+  HostRead,
+  InventoryHost,
+  PackId,
+  ReadState,
+  Snapshot,
+} from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -18,6 +26,7 @@ import {
 import { addressesOf } from '../data/normalize/federator';
 import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
+import { byNewest } from '../data/normalize/supervision';
 import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
 import { isSilent } from '../data/packs';
 import { notForViewers, ReadError } from '../data/readError';
@@ -30,7 +39,7 @@ import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
-import { createLoki } from './loki';
+import { AUDIT_PERIOD_MS, createLoki } from './loki';
 import { createPacks, hostsChanged, nodesSilent } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
@@ -63,11 +72,11 @@ const ACT: Actions = {
   expireSilence: refuse,
 };
 
-// In seconds. The snapshot has nothing of Loki yet, and its tile has no age.
+// In seconds.
 const REFRESH: Refresh = {
   alertmanager: ALERTMANAGER_PERIOD_MS / 1000,
   prometheus: PROMETHEUS_PERIOD_MS / 1000,
-  loki: 30,
+  loki: AUDIT_PERIOD_MS / 1000,
 };
 
 /** Before the first answer of the store, which `reads.board` tells from a board with nothing. */
@@ -134,7 +143,7 @@ function tell(listeners: ReadonlySet<() => void>) {
 /**
  * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
  * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
- * are read for them alone. The lists of a pack are read once its summary has answered, and only for
+ * are read for them alone. The packs' actions are read from Loki for an operator. The lists of a pack are read once its summary has answered, and only for
  * a role that may read them, and so are the routes of a host and its console, while a page watches
  * them. The board of BBUI's store is read for every role, and what the store keeps of the hosts
  * watched is read again when the board says that something was written. A refused login ends
@@ -271,7 +280,15 @@ export function createLiveSource({
     now,
     changed: () => tell(rulesListeners),
   });
-  const pollers: Poller<unknown>[] = [...always, ...whileShown, ...allLists, alertRules];
+  /** What the packs did, from their audit. */
+  const audit = createPoller({
+    read: (signal) => loki.audit(signal),
+    periodMs: AUDIT_PERIOD_MS,
+    clock,
+    now,
+    changed: answered,
+  });
+  const pollers: Poller<unknown>[] = [...always, ...whileShown, ...allLists, audit, alertRules];
 
   /** The watchers of hosts and the readers of consoles: the source runs for them too. */
   const followers = new Set<object>();
@@ -397,6 +414,8 @@ export function createLiveSource({
 
   const feed = createFeed(FEED_CAPS);
   const arrivals = createArrivals(rules);
+  /** All of the packs' actions, of which the feed keeps the newest. */
+  let actions: readonly ClusterEvent[] = [];
   function build(): Snapshot {
     const at = now();
     const inventory = inventoryPart();
@@ -418,12 +437,14 @@ export function createLiveSource({
       alerts: alerts.part(),
       silences: silences.part(),
       pending,
+      audit: audit.part(),
       board: stateOf(board),
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
+    actions = read.events;
     return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 
@@ -480,10 +501,11 @@ export function createLiveSource({
     if (isThere('operation')) consoles.start();
   }
 
-  /** The lists of the packs that have answered, for a role that may read them. */
-  function listsToRead(): Poller<unknown>[] {
+  /** The lists of the packs that have answered and what the packs did, for a role that may read them. */
+  function operatorReads(): Poller<unknown>[] {
     if (!operates) return [];
-    return PACKS.filter(isThere).flatMap((pack) => lists[pack]);
+    const ofPacks = PACKS.filter(isThere).flatMap((pack) => lists[pack]);
+    return tools.has('loki') ? [...ofPacks, audit] : ofPacks;
   }
 
   /** The reads that someone waits for, as the tab and the role are now. */
@@ -491,7 +513,7 @@ export function createLiveSource({
     const shown = !hidden.now();
     return [
       ...(listeners.size > 0 ? always : []),
-      ...(listeners.size > 0 && shown ? [...whileShown, ...listsToRead()] : []),
+      ...(listeners.size > 0 && shown ? [...whileShown, ...operatorReads()] : []),
       ...(rulesListeners.size > 0 && shown ? [alertRules] : []),
       // They say which hosts the site has, whether the pack has routes to ask, and when the store
       // has something new of a host, though nobody listens to the snapshot.
@@ -674,7 +696,7 @@ export function createLiveSource({
       for (const poller of wanted()) poller.start();
     } else {
       operator.abort();
-      drop(allLists);
+      drop([...allLists, audit]);
       for (const pack of PACKS) hostReads.drop(pack);
       hostReads.drop('cluster');
       consoles.drop();
@@ -709,6 +731,7 @@ export function createLiveSource({
       return snapshot.hosts.filter((h) => h.group === group).map((h) => h.name);
     },
     hidden,
+    configured: tools.has('loki'),
     operator: () => operator.signal,
   });
 
@@ -722,6 +745,18 @@ export function createLiveSource({
     if (own.asOf !== null || own.failure !== null || asOf !== null || failure === null) return own;
     const refuses = !isSilence(failure.kind) || failure.refusedLogin;
     return refuses && failure.kind !== 'absent' ? { asOf: null, failure } : own;
+  }
+  /** The packs' actions by host, made when a page first asks for one. */
+  function byHost(): ReadonlyMap<string, readonly ClusterEvent[]> {
+    const map = new Map<string, ClusterEvent[]>();
+    for (const event of actions) {
+      for (const name of event.audit?.hosts ?? []) {
+        const mine = map.get(name);
+        if (mine === undefined) map.set(name, [event]);
+        else mine.push(event);
+      }
+    }
+    return map;
   }
   function readHost(name: string, own: OwnParts, record: OwnRecord): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
@@ -737,7 +772,7 @@ export function createLiveSource({
       host: withLatched(host, own, snapshot.reads),
       inventory: interfaces === null ? inventory : { ...inventory, ...addressesOf(interfaces) },
       supervision,
-      events,
+      events: [...events, ...(details.actions.get(name) ?? [])].sort(byNewest),
       store: { notes, logbook, claim: claim ? { by: claim.by, since: claim.since } : null },
       reads: {
         ...reads,
@@ -753,6 +788,7 @@ export function createLiveSource({
    */
   let details = {
     of: snapshot,
+    actions: byHost(),
     byName: new Map<string, { own: OwnParts; record: OwnRecord; read: HostRead }>(),
   };
 
@@ -765,7 +801,7 @@ export function createLiveSource({
     },
     getSnapshot: () => snapshot,
     hostDetail(name) {
-      if (details.of !== snapshot) details = { of: snapshot, byName: new Map() };
+      if (details.of !== snapshot) details = { of: snapshot, actions: byHost(), byName: new Map() };
       const own = hostReads.detail(name);
       const record = records.detail(name, isOnPage(name) ? 'page' : 'maintenance');
       let last = details.byName.get(name);
