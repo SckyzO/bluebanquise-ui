@@ -14,7 +14,7 @@ import {
   type DataTableProps,
 } from '@sckyzo/cosmos-react';
 import { Lock } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { usePartState } from '../../app/site';
@@ -241,7 +241,7 @@ function JournalBody() {
           ) : undefined
         }
         // No column at all for whoever can remove nothing.
-        renderRowAction={canRemoveText ? more : undefined}
+        more={canRemoveText ? more : undefined}
       />
       {dialog}
     </div>
@@ -278,6 +278,14 @@ function journalColumns(timeZone: string | undefined): ColumnDef<JournalEntry>[]
   ];
 }
 
+const moreColumn = (more: (entry: JournalEntry) => ReactNode): ColumnDef<JournalEntry> => ({
+  key: 'more',
+  label: <span className="sr-only">More</span>,
+  width: '4rem',
+  align: 'end',
+  render: more,
+});
+
 // The plan panel's columns, to fit a drawer: no Kind (a plan's entries are all plan entries), a
 // short time, and who wrote it under what they wrote.
 const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
@@ -305,13 +313,17 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
  * The Journal's table, in the Times zone: the tab's, and with `compact` a plan's entries in the
  * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's. An
  * `error` beside rows is a refresh that failed: it is said above them, where the table would put it
- * in their place.
+ * in their place. `more` draws the "…" of an entry, in a last column whose name is only heard.
  */
 export function JournalTable({
   compact = false,
   error = null,
+  more,
   ...props
-}: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & { compact?: boolean }) {
+}: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & {
+  compact?: boolean;
+  more?: (entry: JournalEntry) => ReactNode;
+}) {
   const timeZone = useTimeZone();
   const columns = useMemo(
     () => (compact ? COMPACT_COLUMNS : journalColumns(timeZone)),
@@ -325,7 +337,7 @@ export function JournalTable({
         mobileLayout={compact ? 'cards' : undefined}
         {...props}
         error={hasRows ? null : error}
-        columns={columns}
+        columns={more === undefined ? columns : [...columns, moreColumn(more)]}
         rowKey={(e) => e.id}
       />
     </>

@@ -69,6 +69,10 @@ describe('JournalTab, removing a text', () => {
       /^More on the logbook entry by mlefevre, /
     );
     expect(within(await rowOf(/Took it/)).queryByRole('button')).toBeNull();
+    // The column has a name to be heard and none to be seen, as the mockup draws it.
+    const header = screen.getAllByRole('columnheader').at(-1)!;
+    expect(within(header).getByText('More')).toHaveClass('sr-only');
+    expect(header).toHaveTextContent(/^More$/);
   });
 
   it('an operator has no such column', async () => {
