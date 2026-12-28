@@ -9,5 +9,6 @@ test-results/
 playwright-report/
 dist-server
 dist-lab
+dist-wiki
 .superpowers/
 lab/.render/

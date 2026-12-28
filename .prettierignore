@@ -4,6 +4,9 @@ mockup/
 pnpm-lock.yaml
 node_modules/
 dist/
+dist-wiki/
+# A template of the site's theme, not HTML.
+overrides/
 coverage/
 .cache/
 .pnpm-store/

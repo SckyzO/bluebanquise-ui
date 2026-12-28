@@ -1,0 +1,104 @@
+# When something is wrong
+
+Search this page for the message you see. Start with the log, `docker logs bbui`: most faults have a line there.
+
+## The container stops at once
+
+The last line of the log starts with `bbui:` and says why. A line that names a variable, such as `BBUI_LISTEN must be <host>:<port>`, is about its value: see [the variables](../configure/variables.md). The others:
+
+| Message                                                                      | What to do                                                                                |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `cannot read /etc/bluebanquise/webui/users.yml: ENOENT`                      | The file is not in the container. Mount its directory                                     |
+| `cannot read /etc/bluebanquise/webui/users.yml: …`, with a line and a column | The file has a YAML error at that place. Correct it                                       |
+| `cannot read …: EACCES`                                                      | Give the container the file's group, with `--group-add` and its number                    |
+| `cannot open /var/lib/bluebanquise-ui/bbui.db: …`                            | Mount the data directory, writable, and make it belong to uid 1000                        |
+| `cannot open the PostgreSQL database on …`                                   | The end of the line gives PostgreSQL's reason. See [the database](../install/database.md) |
+| `the database is at schema …, this BBUI knows up to …`                       | A newer version has changed the database: [run that version, or go back](upgrade.md)      |
+| `port … is already taken on …`                                               | Another program, or another BBUI, uses the port. Stop it, or change `BBUI_LISTEN`         |
+
+## BBUI shows a cluster that is not mine
+
+That is the demo, and the log says `bbui: serving the demo on`. Set `BBUI_MODE=live`. The first version that knows it is v0.2.0.
+
+## Nobody can log in
+
+The start line gives the number of accounts. With `0 WebUI user(s)`, `users.yml` holds none that BBUI can use.
+
+For one person, search the log for the name. If it is not there at all, BBUI has no account of that name: look for a typing mistake.
+
+- `needs a password_hash and a role (viewer, operator, admin), ignored`: complete the entry.
+- `Authentication failed for user`: the password is wrong, or `password_hash` is not a hash, for example the password itself. If you are sure of the password, make [a new hash](logins.md). `WebUI user has an invalid password_hash` also asks for a new one.
+
+## BBUI cannot check logins at the moment. Try again later.
+
+`users.yml` has become unreadable. The log says why after `Can not read WebUI users file`. Correct the file: BBUI reads it again by itself.
+
+## Too many failed logins from …
+
+Wait for the time it gives, or see [the limit of failed logins](logins.md). If the address is your proxy's, `BBUI_TRUSTED_PROXY` is wrong, and the log says so: `X-Forwarded-For of … ignored: BBUI_TRUSTED_PROXY does not have this address.` Put that address in the variable.
+
+`A login failed with no client address in X-Forwarded-For` is the opposite: the proxy sends no address, and BBUI does not limit its logins.
+
+## BBUI is checking too many logins at once. Try again in a few seconds.
+
+More than 200 logins are waiting, most often because a script tries passwords. Block it in the proxy or the firewall. People already at work are not cut off.
+
+## BBUI does not answer
+
+- With `Trying again every 5 seconds.`, the page cannot reach BBUI. Check that the container runs, then [its state](watch.md).
+- With `Reload the page to try again.`, reload: BBUI was most likely upgraded while the page was open.
+
+## Your login is no longer accepted.
+
+The account was removed, its password changed, or you logged out in another tab. Reload the page and log in again.
+
+## Log out was not confirmed
+
+BBUI did not answer, so the browser may still have your login. Close the browser to be sure.
+
+## … has not answered for 5 minutes. Showing its last data.
+
+A banner names the source that is silent, or `has given no answer BBUI can read`. For Alertmanager, Prometheus, Loki and slurmrestd, BBUI's log has the reason:
+
+- `Prometheus does not answer: ECONNREFUSED`: nothing listens at the address BBUI has. In a container without `--network host`, `127.0.0.1` is the container itself.
+- `Prometheus took more than 30 seconds`: it is too slow.
+- `Prometheus refused BBUI's request (401)`: it asks for a login, and BBUI gives it none.
+- `slurmrestd refused BBUI's request (401)`: its token is wrong or has expired. [Renew it](../install/slurmrestd.md).
+- `Can not use slurmrestd's token file …`: the end of the line says what is wrong with the file.
+
+The browser asks the packs itself, so that log does not say why a pack is silent. Open the pack's own page, with the same account. `Slurm refused a login that BBUI accepts.` means that this pack does not accept the account.
+
+## Not on the map: Slurm (unavailable).
+
+The pack is silent, and BBUI gives the state of the hosts without it. A node that only Slurm had drained then looks fine.
+
+## config.json has invalid values
+
+The banner names each wrong value, and BBUI uses the default for it. Correct your [settings](../configure/index.md), then restart BBUI. A change to a `BBUI_…` variable needs a new container.
+
+`custom links out (…): they are not shown.` names the links that BBUI leaves out, and why. `config.json is not valid JSON: using the defaults.` often means a `${BBUI_…}` without quotes in your own template.
+
+## Not configured
+
+Your site has not given BBUI the address of the tool that the card names, Loki or slurmrestd. See [what works on a live site](../install/live-site.md).
+
+## Not saved
+
+The message under it says why. `… is not in the inventory` means that the cluster's host list does not have this node.
+
+`BBUI cannot read the cluster's host list. Try again later.` means that BBUI could not check the node's name with the packs. The log says why:
+
+| Log                                                         | What to do                                                       |
+| ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| `the packs answered 302: check BBUI_PACKS_URL`              | Often a redirect to https. Set the `https://` address            |
+| `the packs do not answer: …: check BBUI_PACKS_URL`          | The address does not lead to the packs from inside the container |
+| `…: set NODE_EXTRA_CA_CERTS to their certificate authority` | Mount the authority's certificate and name it in that variable   |
+| `the packs answered 401: they refused the writer's login`   | The packs do not accept this account                             |
+
+BBUI waits 30 seconds before it asks again. [Connect the packs](../install/packs.md) explains the address.
+
+`BBUI's database does not answer. Try again later.`: nothing was saved. The log says why after `the database does not answer:`.
+
+## Not confirmed
+
+BBUI got no clear answer, so the change may have been saved. Look for it on the page before you write it again.
