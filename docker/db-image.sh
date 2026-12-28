@@ -359,6 +359,17 @@ write_note "$pg"
 docker restart "$pg" > /dev/null
 ready "$pg"
 check_note "$pg"
+# A removal there leaves nothing for BBUI to rewrite: the next start must not say that it does.
+answer=$(ask "$pg" /api/v1/entries/n-1/redact alice '{"reason":"it held a password"}')
+case "$answer" in
+  '200 '*'"text":null,"redacted":{"by":"alice"'*) ;;
+  *) fail "the text of a note is not removed on PostgreSQL: $answer" "$pg" ;;
+esac
+docker restart "$pg" > /dev/null
+ready "$pg"
+if logged "$pg" 'texts were removed from the database'; then
+  fail "a start on PostgreSQL says that it rewrites the database" "$pg"
+fi
 
 # A frozen server closes no connection. Nobody asks BBUI anything here: an answer under way may take 5 s.
 docker pause "$postgres" > /dev/null

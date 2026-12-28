@@ -128,8 +128,8 @@ export function showRevision(
 }
 
 /**
- * Clears from the files of a SQLite database the texts that were removed before a stop that left no time for
- * it. BBUI serves all the same when it cannot tell whether there is one.
+ * Clears from the files of a SQLite database the texts that were removed before a stop that left no
+ * time for it. BBUI serves all the same when it cannot tell whether there is one.
  */
 export async function dropRemovedTexts(
   repository: Repository,
