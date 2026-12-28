@@ -81,8 +81,11 @@ export interface RunStep {
   waits?: true;
   /** Probe now: the checks the last pass found failing, by label. */
   failing?: string[];
-  /** Probe now, not done: why the pass that ended at `at` does not do it, a probe not checked. */
-  notChecked?: { text: string; at: number };
+  /**
+   * Probe now, not done: why the pass that ended at `at` does not do it, a probe not checked.
+   * `eventsUnread` while the host's events, which have a say in it, have not come.
+   */
+  notChecked?: { text: string; at: number; eventsUnread?: true };
 }
 
 const RUN_ACTIONS: Record<RunStepId, { pack: RunStep['pack']; action: string }> = {
@@ -122,6 +125,7 @@ export function runStepsOf(steps: ProductionStep[], when: (t: number) => string)
           notChecked: {
             text: s.hint ?? `${notCheckedText(s.notChecked.probes.map((p) => p.id))}.`,
             at: s.notChecked.at,
+            ...(s.notChecked.eventsUnread && { eventsUnread: true }),
           },
         }),
     });
@@ -235,9 +239,13 @@ export function nextRunMove(
   if (run.stopping) return byYou(id);
   if (step.after === 'job') return { move: 'advance' };
   if (step.waits) return { move: 'wait' };
-  // The pass of this job is there: no later answer makes the step done.
-  if (step.notChecked && step.notChecked.at >= job.started) return stop(step.notChecked.text);
   const endedAt = job.ended ?? job.started;
-  if (now - endedAt <= 3 * refresh[step.pack] * 1000) return { move: 'wait' };
+  const isEarly = now - endedAt <= 3 * refresh[step.pack] * 1000;
+  // The pass of this job is there: only the host's events, not read yet, can still do the step.
+  const { notChecked } = step;
+  if (notChecked && notChecked.at >= job.started && !(notChecked.eventsUnread && isEarly)) {
+    return stop(notChecked.text);
+  }
+  if (isEarly) return { move: 'wait' };
   return stop(`The job succeeded, but ${PACK_NAMES[step.pack]} does not show it yet.`);
 }

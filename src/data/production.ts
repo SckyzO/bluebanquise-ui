@@ -283,11 +283,14 @@ export interface ProductionStep {
   record?: ProductionRecord;
   /** The probe step failed: the checks the last pass found failing. */
   failing?: ProbeResult[];
-  /** The probe step, to do or done: what the last pass, which ended at `at`, could not check. */
-  notChecked?: { probes: ProbeResult[]; at: number };
   /**
-   * What a step to do waits for: a record, when no start time is known; a new check of the probes
-   * that stopped the host.
+   * The probe step, to do or done: what the last pass, which ended at `at`, could not check.
+   * `eventsUnread` while the host's events have not come: they say whether one of them holds it.
+   */
+  notChecked?: { probes: ProbeResult[]; at: number; eventsUnread?: true };
+  /**
+   * What a step to do waits for: a record, when no start time is known; a check of the probes that
+   * stopped the host.
    */
   hint?: string;
 }
@@ -345,54 +348,59 @@ function hasSlurmStep(input: HostInput): boolean {
   return input.detail.host.slurm !== null || isStale(input, 'slurm');
 }
 
-/** When a maintenance, a drain or a down began: the earliest. null when one has no known time. */
-function heldSince(input: HostInput): number | null {
-  const { host, supervision } = input.detail;
-  const since = [
-    ...(inMaintenance(host) ? [supervision?.maintenance?.since ?? null] : []),
-    ...(slurmOut(host) ? [host.slurmReasonAt] : []),
-  ];
-  const known = since.filter((t) => t !== null);
-  return known.length === 0 || known.length < since.length ? null : Math.min(...known);
-}
-
 /**
- * Whether one of these probes, which the last pass could not check, has to be checked before the
- * host goes back: it is in the last error, so nothing says that its fault is over. `hint` says so,
- * where BBUI can tell that this error is what stopped the host.
- *
- * An error acknowledged three passes or more before the host was taken out is of another repair:
- * a probe that still failed would have written a new one. With less than that between them, or an
- * error that BBUI cannot read, the step waits.
+ * Whether one of these probes, which the last pass could not check, holds the host: it is in the
+ * latched error, or in one from the last `RECORD_WINDOW_MS` before the host was taken out, or since.
+ * So does an error that BBUI cannot read, or events that it has not. `hint` names the probes that
+ * stopped the host, as far as BBUI can tell: of the latched error, or of one that nobody had
+ * acknowledged when the host was taken out.
  */
 function recheckOf(
-  input: HostInput,
+  { detail, sources, reads, events, now }: HostInput,
   notChecked: readonly ProbeResult[]
 ): { waits: boolean; hint?: string } {
-  if (notChecked.length === 0) return { waits: false };
-  const { detail, events, sources } = input;
-  const { latched } = detail.host;
-  const at = latchedAt(events);
-  if (at === null) return { waits: latched || !hasOwnEvents(detail) };
+  const { host, supervision } = detail;
+  const { latched } = host;
+  const maintained = inMaintenance(host);
+  const drained = slurmOut(host);
+  // A Slurm with no fresh data may well hold it.
+  const held = latched || maintained || drained || isStale({ detail, sources, reads }, 'slurm');
+  if (notChecked.length === 0 || !held) return { waits: false };
 
-  const ended = events
-    .filter((e) => e.kind === 'Acknowledge' && e.src === 'supervision' && e.ts >= at)
-    .map((e) => e.ts);
-  const since = heldSince(input);
-  const { refresh } = sources.supervision;
-  if (!latched && ended.length > 0 && since !== null && refresh !== null) {
-    if (since - Math.min(...ended) >= 3 * refresh * 1000) return { waits: false };
+  // The latest that the host can have been taken out: now, when no start is known.
+  const outAt = Math.min(
+    now,
+    (maintained ? supervision?.maintenance?.since : null) ?? now,
+    (drained ? host.slurmReasonAt : null) ?? now
+  );
+  const own = events.filter((e) => e.src === 'supervision');
+  const newest = latched ? latchedAt(own) : null;
+  const errors = own.filter(
+    (e) => e.kind === 'Error' && (e.ts === newest || e.ts >= outAt - RECORD_WINDOW_MS)
+  );
+  const isOfThisOutage = ({ ts }: ClusterEvent) =>
+    ts === newest ||
+    ts >= outAt ||
+    !own.some((e) => e.kind === 'Acknowledge' && e.ts >= ts && e.ts < outAt);
+  const namedIn = (list: ClusterEvent[]) => {
+    const checks = new Set(list.flatMap((e) => checksOfError(e.text)));
+    return notChecked.filter((p) => checks.has(p.id));
+  };
+
+  const stoppedBy = namedIn(errors.filter(isOfThisOutage));
+  if (stoppedBy.length > 0) {
+    const names = joinNames(stoppedBy.map((p) => checkLabel(p.id)));
+    const them = stoppedBy.length === 1 ? 'it' : 'them';
+    return {
+      waits: true,
+      hint: `${names} stopped this host, and the last pass did not check ${them}.`,
+    };
   }
-
-  const error = events.find((e) => e.kind === 'Error' && e.src === 'supervision' && e.ts === at)!;
-  const checks = checksOfError(error.text);
-  if (checks.length === 0) return { waits: true };
-  const named = notChecked.filter((p) => checks.includes(p.id));
-  if (named.length === 0) return { waits: false };
-  if (!latched && since === null) return { waits: true };
-  const have = named.length === 1 ? 'has' : 'have';
-  const names = joinNames(named.map((p) => checkLabel(p.id)));
-  return { waits: true, hint: `${names} stopped this host, and ${have} not been checked since.` };
+  const isUnread =
+    !hasOwnEvents(detail) ||
+    (latched && newest === null) ||
+    errors.some((e) => checksOfError(e.text).length === 0);
+  return { waits: isUnread || namedIn(errors).length > 0 };
 }
 
 /**
@@ -444,7 +452,13 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const unchecked =
       lastProbe === null || notChecked.length === 0
         ? {}
-        : { notChecked: { probes: notChecked, at: lastProbe } };
+        : {
+            notChecked: {
+              probes: notChecked,
+              at: lastProbe,
+              ...(input.detail.reads.events.asOf === null && { eventsUnread: true as const }),
+            },
+          };
     // A pass from before the repair proves nothing: from before the record, or, on a source without
     // a store, from before the maintenance, during which the loop probes nothing. No pass is later
     // than a start that Supervision has not said.

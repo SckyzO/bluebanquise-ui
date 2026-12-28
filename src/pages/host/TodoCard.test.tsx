@@ -384,19 +384,28 @@ describe('TodoCard', () => {
       );
     const { again } = show('c211', { input, steps: stepsWith([first!]) });
     expect(doneLine()).toHaveTextContent(/Last pass .* ago: SSH reachable was not checked/);
+    expect(doneLine()).not.toHaveTextContent('every probe passes');
     expect(doneLine()).not.toHaveTextContent('every check passed');
     again(stepsWith([first!, second!]));
     expect(doneLine()).toHaveTextContent(`: ${first!.label} and ${second!.label} were not checked`);
   });
 
-  it('says why the probe step waits for one that was not checked', () => {
-    const hint = 'Node temperature stopped this host, and has not been checked since.';
-    const steps = productionSteps(hostFixture('c017')).map((s) =>
-      s.id === 'probe' ? { id: s.id, state: 'todo' as const, hint } : s
-    );
-    show('c017', { steps });
-    expect(row(3)).toHaveTextContent(hint);
+  it('a probe step to do always says which probes were not checked', () => {
+    const input = hostFixture('c017');
+    const probes = input.detail.supervision.probes.slice(0, 2);
+    const hint = 'SSH reachable stopped this host, and the last pass did not check it.';
+    const stepsWith = (over: Partial<ProductionStep>) =>
+      productionSteps(input).map((s) =>
+        s.id === 'probe'
+          ? { id: s.id, state: 'todo' as const, notChecked: { probes, at: input.now }, ...over }
+          : s
+      );
+    const { again } = show('c017', { input, steps: stepsWith({}) });
+    expect(row(3)).toHaveTextContent(`SSH reachable and ${probes[1]!.label} were not checked`);
     expect(within(row(3)).getByRole('button', { name: 'Probe now' })).toBeEnabled();
+    again(stepsWith({ hint }));
+    expect(row(3)).toHaveTextContent(hint);
+    expect(row(3)).not.toHaveTextContent('were not checked');
   });
 
   it('says what made a step done in the folded line, and draws no row or button for it', () => {

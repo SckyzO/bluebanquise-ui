@@ -272,7 +272,7 @@ describe('the run reducer', () => {
       state: 'todo',
       notChecked: { probes: [skipped], at },
     };
-    const hint = 'SSH reachable stopped this host, and has not been checked since.';
+    const hint = 'SSH reachable stopped this host, and the last pass did not check it.';
     const steps = (over: Partial<ProductionStep> = {}) => runStepsOf([{ ...todo, ...over }], when);
     const ok = job({ state: 'success', ended: 1500 });
     expect(move(run({ job: sent }), steps({ hint }), [ok])).toEqual({
@@ -286,6 +286,15 @@ describe('the run reducer', () => {
     // The pass before the job: Supervision has not shown this one yet.
     const before = { notChecked: { probes: [skipped], at: 999 } };
     expect(move(run({ job: sent }), steps(before), [ok])).toEqual({ move: 'wait' });
+    // The host's events have not been read: they say why, or that the step is done.
+    const unread = steps({ notChecked: { probes: [skipped], at, eventsUnread: true } });
+    expect(move(run({ job: sent }), unread, [ok])).toEqual({ move: 'wait' });
+    const limit = 1500 + 3 * REFRESH.supervision * 1000;
+    expect(move(run({ job: sent }), unread, [ok], limit)).toEqual({ move: 'wait' });
+    expect(move(run({ job: sent }), unread, [ok], limit + 1)).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 1: SSH reachable was not checked.',
+    });
     expect(move(run(), steps({ hint }), [])).toEqual({ move: 'send', step: 'probe' });
     expect(move(run({ job: sent }), steps({ state: 'done' }), [ok])).toEqual({ move: 'advance' });
   });

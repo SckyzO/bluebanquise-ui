@@ -87,6 +87,9 @@ const BUTTONS: Record<StepId, StepButton[]> = {
 // What a step's button does, to tell step 1's two apart.
 const actionOf = (button: StepButton): string => ('dialog' in button ? button.dialog : 'probe');
 
+const notCheckedLine = ({ notChecked }: ProductionStep): string | null =>
+  notChecked === undefined ? null : notCheckedText(notChecked.probes.map((p) => p.id));
+
 // What a screen reader hears of a step's state, in its title: the mark only draws it.
 const STATE_WORDS: Record<ProductionStep['state'], string> = {
   done: 'done',
@@ -288,10 +291,7 @@ export function TodoCard({
           'Every check passed'
         ) : (
           <>
-            Last pass {ago(lastProbe)}:{' '}
-            {step.notChecked === undefined
-              ? 'every check passed'
-              : notCheckedText(step.notChecked.probes.map((p) => p.id))}
+            Last pass {ago(lastProbe)}: {notCheckedLine(step) ?? 'every check passed'}
           </>
         );
       case 'ack':
@@ -336,7 +336,7 @@ export function TodoCard({
             ? 'Still takes jobs: drain it before you touch the BMC'
             : 'Still takes jobs: drain it before the repair';
         }
-        return step.hint ?? (step.id === 'record' ? RECORD_LINE : null);
+        return step.hint ?? (step.id === 'record' ? RECORD_LINE : notCheckedLine(step));
       case 'done':
         return null;
     }

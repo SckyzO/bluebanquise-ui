@@ -665,8 +665,7 @@ describe('productionSteps', () => {
 
   describe('with a probe that was not checked', () => {
     const [DMESG, SERVICES] = ['ssh_check_dmesg_errors', 'ssh_check_services'];
-    const MINUTE = 60_000;
-    const HOUR = 60 * MINUTE;
+    const HOUR = 3600 * 1000;
     const errorAt = latchedAt(c017.events)!;
     const event = (kind: ClusterEvent['kind'], ts: number, text = ''): ClusterEvent => ({
       ...c017.events.find((e) => e.kind === 'Error')!,
@@ -699,7 +698,7 @@ describe('productionSteps', () => {
       const { state, hint } = stepOf(input, 'probe')!;
       return hint === undefined ? state : [state, hint];
     };
-    const HINT_DMESG = 'Kernel errors stopped this host, and has not been checked since.';
+    const HINT_DMESG = 'Kernel errors stopped this host, and the last pass did not check it.';
     const acknowledged = { latched: false };
 
     it('is done once the others passed, and keeps the probe for its line', () => {
@@ -724,7 +723,7 @@ describe('productionSteps', () => {
         probe(skipping([DMESG, SERVICES], { events: [failedAt(SERVICES, DMESG, 'drift')] }))
       ).toEqual([
         'todo',
-        'Kernel errors and Services running stopped this host, and have not been checked since.',
+        'Kernel errors and Services running stopped this host, and the last pass did not check them.',
       ]);
     });
 
@@ -741,26 +740,91 @@ describe('productionSteps', () => {
       expect(stepOf(input, 'resume')?.state).toBe('blocked');
     });
 
-    describe('of an error acknowledged before the host was taken out', () => {
-      const drainedAfter = (gap: number | null) => {
-        const ackAt = errorAt + HOUR;
-        return skipping([DMESG], {
-          events: [event('Acknowledge', ackAt), failedAt(DMESG)],
-          host: { ...acknowledged, slurmReasonAt: gap === null ? null : ackAt + gap },
-        });
+    describe('in an error that is not the newest, or not of this outage', () => {
+      const outAt = c017.detail.host.slurmReasonAt!;
+      const errorOf = (ts: number, ...checks: string[]) =>
+        event('Error', ts, `Failed: ${checks.join(', ')}`);
+      const ack = (ts: number) => event('Acknowledge', ts);
+      /** Kernel errors not checked, on a host whose errors are acknowledged. */
+      const acked = (events: ClusterEvent[], host: Partial<Host> = {}) =>
+        skipping([DMESG], { events, host: { ...acknowledged, ...host } });
+      const inMaintenanceSince = (since: number | null, input: WholeInput): WholeInput => {
+        const { host, supervision } = input.detail;
+        const packs = { ...host.packs, supervision: 'maintenance' as const };
+        const maintenance = { since, by: 'jdoe', reason: 'planned' };
+        return {
+          ...input,
+          detail: {
+            ...input.detail,
+            host: { ...host, packs },
+            supervision: { ...supervision, maintenance },
+          },
+        };
       };
 
-      // Supervision passes every 30 minutes: a probe that still failed would have said so again.
-      it('goes on when three passes wrote no other: that was another repair', () => {
-        expect(probe(drainedAfter(90 * MINUTE))).toBe('done');
+      it('waits for the first error of an outage that had two', () => {
+        const [first, second] = [errorOf(outAt, DMESG), errorOf(outAt + 2 * HOUR, 'ssh')];
+        expect(probe(skipping([DMESG], { events: [second, first] }))).toEqual(['todo', HINT_DMESG]);
+        const events = [ack(outAt + 3 * HOUR), second, ack(outAt + HOUR), first];
+        expect(probe(acked(events))).toEqual(['todo', HINT_DMESG]);
       });
 
-      it('waits when nothing shows that the probe was checked in between', () => {
-        expect(probe(drainedAfter(90 * MINUTE - 1))).toEqual(['todo', HINT_DMESG]);
+      it('waits, and blames no probe, when it was acknowledged before the host was taken out', () => {
+        // A long maintenance, when no pass runs, lies between the acknowledge and the drain.
+        const events = [ack(outAt - 5 * DAY), errorOf(outAt - 6 * DAY, DMESG)];
+        expect(probe(acked(events))).toBe('todo');
+        // Prometheus, silent since the error, has said nothing of it either.
+        expect(probe(acked([ack(outAt - HOUR), errorOf(outAt - 2 * HOUR, DMESG)]))).toBe('todo');
+        // The newest error, latched, is another probe's: it does not make this one its cause.
+        const latched = [errorOf(outAt, 'ssh'), ...events];
+        expect(probe(skipping([DMESG], { events: latched }))).toBe('todo');
       });
 
-      it('waits, and blames no probe, when nobody knows since when the host is out', () => {
-        expect(probe(drainedAfter(null))).toBe('todo');
+      it('goes on after an error of eight days before a planned maintenance', () => {
+        const since = c017.now - DAY;
+        const planned = (at: number) =>
+          inMaintenanceSince(since, acked([ack(at + HOUR), errorOf(at, DMESG)], { slurm: 'idle' }));
+        expect(probe(planned(since - 8 * DAY))).toBe('done');
+        expect(probe(planned(since - RECORD_WINDOW_MS - 1))).toBe('done');
+        expect(probe(planned(since - RECORD_WINDOW_MS))).toBe('todo');
+      });
+
+      it('waits for a latched error, however old', () => {
+        const input = skipping([DMESG], { events: [errorOf(outAt - 30 * DAY, DMESG)] });
+        expect(probe(input)).toEqual(['todo', HINT_DMESG]);
+      });
+
+      it('counts from now when nobody knows since when the host is held', () => {
+        const { now } = c017;
+        const events = (at: number) => [ack(at + 1), errorOf(at, DMESG)];
+        const drained = (at: number) => acked(events(at), { slurmReasonAt: null });
+        expect(probe(drained(now - RECORD_WINDOW_MS))).toBe('todo');
+        expect(probe(drained(now - RECORD_WINDOW_MS - 1))).toBe('done');
+        const kept = (at: number) =>
+          inMaintenanceSince(null, acked(events(at), { slurm: 'idle', slurmReasonAt: null }));
+        expect(probe(kept(now - RECORD_WINDOW_MS))).toBe('todo');
+      });
+
+      it('lets the run end once nothing holds the host', () => {
+        const events = [ack(outAt + HOUR), errorOf(outAt, DMESG)];
+        const slurm = (state: Host['slurm']) =>
+          acked(events, { slurm: state, slurmReasonAt: null });
+        expect(probe(slurm('drain'))).toBe('todo');
+        expect(probe(slurm('resuming'))).toBe('done');
+        expect(ids(slurm('idle')).slice(2)).toEqual([
+          'probe:done',
+          'ack:done',
+          'endMaint:done',
+          'resume:done',
+        ]);
+      });
+
+      it('waits while Slurm does not say whether it holds the host', () => {
+        const input = acked([ack(c017.now - HOUR), errorOf(c017.now - 2 * HOUR, DMESG)], {
+          slurm: 'idle',
+          packs: { ...c017.detail.host.packs, slurm: 'unknown' },
+        });
+        expect(probe(input)).toBe('todo');
       });
     });
 
@@ -768,11 +832,19 @@ describe('productionSteps', () => {
       expect(probe(skipping([SERVICES], { events: [] }))).toBe('todo');
       const unknown = [event('Error', errorAt, 'the host is in error')];
       expect(probe(skipping([SERVICES], { events: unknown }))).toBe('todo');
+      // One of them that can be read does not hide the other.
+      const both = [failedAt(DMESG), event('Error', errorAt - 1, 'the host is in error')];
+      expect(probe(skipping([SERVICES], { events: both }))).toBe('todo');
       const input = skipping([SERVICES], { events: [], host: acknowledged });
       expect(probe(input)).toBe('done');
       // Its events have not come: they may well have one.
       const reads = { ...input.detail.reads, events: { asOf: null, failure: null } };
-      expect(probe({ ...input, detail: { ...input.detail, reads } })).toBe('todo');
+      const unread = { ...input, detail: { ...input.detail, reads } };
+      expect(probe(unread)).toBe('todo');
+      expect(stepOf(unread, 'probe')?.notChecked?.eventsUnread).toBe(true);
+      // Nor does an error of another probe, all that the snapshot has, answer for them.
+      expect(probe({ ...unread, events: [failedAt(DMESG)] })).toBe('todo');
+      expect(stepOf(skipping([DMESG]), 'probe')?.notChecked).not.toHaveProperty('eventsUnread');
     });
 
     it('is not done with one that failed, none that passed, or one that never ran', () => {
