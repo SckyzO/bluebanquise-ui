@@ -3,8 +3,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import type { Snapshot } from '../../data/model';
 import { expand } from '../../data/nodeset';
+import type { Can } from '../../data/source';
 import {
   HOUR,
   MINUTE,
@@ -32,7 +34,11 @@ import { stagesOf, type Row, type StagesInput } from './stages';
 
 function renderTable(
   rows: Row[],
-  { snapshot = makeSnapshot(), role = 'operator' }: { snapshot?: Snapshot; role?: Role } = {}
+  {
+    snapshot = makeSnapshot(),
+    role = 'operator',
+    can = CAN_ALL,
+  }: { snapshot?: Snapshot; role?: Role; can?: Can } = {}
 ) {
   const onTake = vi.fn();
   const onTakeOver = vi.fn();
@@ -49,7 +55,7 @@ function renderTable(
       onOpen={onOpen}
       emptyTitle="Nothing to handle"
     />,
-    { wrapper: nowWrapper(fakeSource(snapshot).source, role) }
+    { wrapper: nowWrapper({ ...fakeSource(snapshot).source, can }, role) }
   );
   // The table, not the cards DataTable draws for a phone beside it.
   const table = screen.getByRole('table', { name: 'Items' });
@@ -197,6 +203,29 @@ describe('ItemsTable', () => {
     expect(cellOf('c001', 'Who')).toHaveTextContent(/you$/);
     expect(cellOf('c002', 'Who')).toHaveTextContent(/^nobody$/);
     expect(cellOf('c020', 'Who')).toHaveTextContent(/started by alice$/);
+  });
+
+  it('Who never reads "nobody" on a maintenance whose hosts are not read, and keeps its claims', () => {
+    // As `itemsOf` gives one before Supervision has said who started it, and why.
+    const notRead = { since: NOW, by: '', reason: '' };
+    const unread = (hosts: string[]) =>
+      makeItem({ hosts, kind: 'maintenance', maintenance: notRead, startIsFallback: true });
+    const input = {
+      items: [unread(['c100', 'c101']), unread(['c102', 'c103']), makeItem({ hosts: ['c002'] })],
+      board: makeBoard({ claims: [makeClaim('c-1', ['c102'], 'alice')] }),
+      can: CAN_STORE,
+    };
+    const { cellOf } = renderTable(rowsOf(input), { can: CAN_STORE });
+    const cell = cellOf('c[100-101]', 'Who');
+    expect(cell).toHaveTextContent(/^—unknown$/);
+    expect(within(cell).getByText('unknown')).toHaveClass('sr-only');
+    expect(cellOf('c[102-103]', 'Who')).toHaveTextContent(/alice, on 1 of 2 nodes$/);
+    // The store does say that nobody is on an issue.
+    expect(cellOf('c002', 'Who')).toHaveTextContent(/^nobody$/);
+    cleanup();
+    // The part of it that nobody claims, by person.
+    const parts = renderTable(rowsOf({ ...input, groupby: 'person' }), { can: CAN_STORE });
+    expect(parts.cellOf('c103', 'Who')).toHaveTextContent(/^—unknown$/);
   });
 
   it('Last update reads 25 min ago: "Purging old scratch, 4 TB to go", and 25 min ago: note by jdoe for a viewer', () => {

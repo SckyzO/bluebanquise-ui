@@ -1,5 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { AKIM, endMaintenance, JDOE, startMaintenance } from './helpers';
+import { expect, test } from '@playwright/test';
+import {
+  addNote,
+  AKIM,
+  cellOfNow as cell,
+  endMaintenance,
+  JDOE,
+  rowsOfNow as rowsOfHost,
+  startMaintenance,
+} from './helpers';
 
 // Operations > Now on a live site, with a maintenance sent to Supervision.
 
@@ -7,16 +15,6 @@ import { AKIM, endMaintenance, JDOE, startMaintenance } from './helpers';
 const HOST = 'c017';
 /** Supervision's list of hosts, and the routes of one: both of the operator level. */
 const OF_HOSTS = /\/webui\/supervision\/api\/hosts/;
-
-/** The rows of Now that hold the host: a node set may fold its name, which the filter reads. */
-const rowsOfHost = (page: Page) => page.getByRole('table', { name: 'Items' }).locator('tbody tr');
-/** The cell of a row under a column. */
-async function cell(page: Page, column: string) {
-  const headers = page.getByRole('table', { name: 'Items' }).getByRole('columnheader');
-  const at = (await headers.allTextContents()).indexOf(column);
-  expect(at, column).toBeGreaterThanOrEqual(0);
-  return rowsOfHost(page).locator('th, td').nth(at);
-}
 
 let started = false;
 /** Before it is sent: a lost answer must not leave the host in maintenance. */
@@ -34,7 +32,7 @@ test.afterEach(async () => {
 test.describe('an operator', () => {
   test.use({ httpCredentials: JDOE });
 
-  test('reads who put a host in maintenance and why, then its events and console', async ({
+  test('reads who put a host in maintenance and why, then its journal and console', async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -45,14 +43,26 @@ test.describe('an operator', () => {
     await page.goto(`operations?q=${HOST}`);
     await expect(rowsOfHost(page)).toHaveCount(1);
     await expect(await cell(page, 'Stage')).not.toHaveText('Maintenance');
+    // No plan and no return yet: BBUI's server has no worker, and no action goes out.
+    await expect(page.getByRole('tab')).toHaveText([/^Now/, 'Journal']);
+    await expect(page.getByRole('group', { name: 'Stages' }).getByRole('button')).toHaveText([
+      /^Detected/,
+      /^Taken/,
+      /^In maintenance/,
+    ]);
 
     await hold(reason);
     // The summary that names the host is read every 30 s.
     await expect(await cell(page, 'Stage')).toHaveText('Maintenance', { timeout: 45_000 });
     await expect(await cell(page, 'What')).toContainText(reason);
-    await expect(await cell(page, 'Who')).toHaveText(/you$/);
-    // A pass from before the maintenance does not count: no store says the host was repaired.
-    await expect(await cell(page, 'Last update')).toHaveText(/^step \d of 5: Probe now$/);
+    // Not "you": jdoe started it, and nobody has said "I'm on it".
+    await expect(await cell(page, 'Who')).toHaveText(/started by jdoe$/);
+    // The host is drained from the start. Once written down, what is left is a pass later than the
+    // note, which comes with the next board, read every 10 s.
+    await addNote(HOST, 'Read by the lab test of Now');
+    await expect(await cell(page, 'Last update')).toHaveText('step 3 of 6: Probe now', {
+      timeout: 25_000,
+    });
     // What a viewer must not send.
     expect(requests.filter((path) => OF_HOSTS.test(path))).toContain(
       `/webui/supervision/api/hosts/${HOST}`
@@ -62,9 +72,9 @@ test.describe('an operator', () => {
 
     await page.goto(`hosts/${HOST}`);
     const links = page.getByRole('navigation', { name: 'Host sections' });
-    await links.getByRole('link', { name: /^Events/ }).click();
-    const events = page.getByRole('list', { name: `Events of ${HOST}` }).getByRole('listitem');
-    const start = events.filter({ hasText: reason });
+    await links.getByRole('link', { name: /^Journal/ }).click();
+    const lines = page.getByRole('list', { name: `Journal of ${HOST}` }).getByRole('listitem');
+    const start = lines.filter({ hasText: reason });
     await expect(start).toHaveCount(1);
     await expect(start).toContainText('jdoe');
 

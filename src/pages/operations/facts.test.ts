@@ -16,7 +16,7 @@ import type {
 import { expand } from '../../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
 import type { Can } from '../../data/source';
-import { type Fact, factsOf } from './facts';
+import { type Fact, factsOf, whoIsOn } from './facts';
 import { itemOfHost, itemsOf } from './issues';
 import {
   HOUR,
@@ -465,6 +465,14 @@ describe('factsOf', () => {
     expect(ofKind(factsOn('c211', c, false), 'elsewhere')).toEqual([
       'In maintenance also on c[213-214], for 1 h, started by jdoe',
     ]);
+  });
+
+  it('never says that nobody is on a maintenance whose hosts are not read, as its Who column', () => {
+    const maintenance = { since: NOW, by: '', reason: '' };
+    const item = makeItem({ hosts: ['c211', 'c212'], kind: 'maintenance', maintenance });
+    const on = (claims: Claim[]) => whoIsOn(item, makeBoard({ claims }), CAN_STORE, readsAt(NOW));
+    expect(on([])).toBeNull();
+    expect(on([makeClaim('c-1', ['c211'], 'alice')])).toBe('alice is on it');
   });
 
   it("a viewer's facts hold no free text: the other item by its public title, a silence with no comment", () => {

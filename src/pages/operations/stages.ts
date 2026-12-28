@@ -16,7 +16,7 @@ import type {
   HostDetail,
   Snapshot,
 } from '../../data/model';
-import { waitingForStore } from '../../data/noData';
+import { waitingForRecord, waitingForStore } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import {
   isStale,
@@ -76,9 +76,15 @@ export type LastUpdate =
     }
   /** One node in maintenance: its first step not done, by its name, which a viewer reads too. */
   | { kind: 'step'; step: number; total: number; text: string | null }
-  /** Several nodes in maintenance: "2 of 4 ready to finish". None when no detail of theirs is read. */
+  /**
+   * Several nodes in maintenance: "2 of 4 ready to finish". Only once the detail and the record of
+   * each are read; without a store, once a detail is.
+   */
   | { kind: 'ready'; ready: number; total: number }
-  /** The store, which would say what was written, has not answered: that is not nothing. */
+  /**
+   * The store, which would say what was written, has not answered, or the detail or the record of a
+   * node in maintenance is not read: that is not nothing.
+   */
   | { kind: 'unknown' }
   /** Back today: how long the nodes were out; null when the entry does not say. */
   | { kind: 'out'; ms: number | null };
@@ -356,14 +362,29 @@ function entryUpdate(
 /** The board has never answered. Not on a source without a store, which never asks for it. */
 const isAwaited = ({ can, snapshot }: StagesInput) => waitingForStore(can, snapshot.reads) !== null;
 
+/** Supervision's detail of a node, or the store's record of it, is not read. */
+export const isNotRead = (detail: HostDetail) =>
+  detail.supervision === null || waitingForRecord(detail) !== null;
+
+/**
+ * With a store, Supervision's detail of one of `hosts`, or the store's record of it, is not read:
+ * it may well be ready to finish.
+ */
+const lacksDetail = (hosts: readonly string[], details: StagesInput['details']) =>
+  hosts.some((name) => {
+    const detail = details.get(name);
+    return detail !== undefined && detail.store !== null && isNotRead(detail);
+  });
+
 /** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */
 function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Reads): Row {
   const who = whoOf(item, hosts, input.board, isAwaited(input));
   const steps = hosts.map((name) => stepsOf(name, input.details, r));
   const ready = steps.filter(isReady).length;
   const unseen = steps.every((s) => s === null);
-  // Unread, a record would make fewer nodes ready than are.
-  const unread = unseen ? who.unknown : steps.some((s) => s?.some(isUnread));
+  // Not read, a node would make fewer nodes ready than are. With no steps at all, the store may
+  // not have answered either.
+  const unread = (unseen && who.unknown) || lacksDetail(hosts, input.details);
   const first = hosts.length === 1 && steps[0] !== null ? nextStep(steps[0]) : null;
   let lastUpdate: LastUpdate | null = null;
   if (first !== null) {
@@ -489,7 +510,10 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
   const taken = of('taken');
   const quiet = taken.filter((r) => r.noUpdateFor !== null).length;
   const maintenance = of('maintenance');
-  const ready = maintenance.reduce((n, r) => n + r.ready, 0);
+  // While a detail or a record is not read, the number would be too low, and no row may say so: give
+  // none.
+  const unread = maintenance.some((r) => lacksDetail(r.hosts, input.details));
+  const ready = unread ? 0 : maintenance.reduce((n, r) => n + r.ready, 0);
   const back = of('back');
   const median = medianOut(back.map((r) => r.back!));
 

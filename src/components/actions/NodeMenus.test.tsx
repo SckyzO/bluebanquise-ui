@@ -360,6 +360,19 @@ describe('NodeMenus', () => {
     }
   );
 
+  it.each([
+    [['c017'], 'Writes in the journal of this host.'],
+    [['c017', 'c018'], 'Writes in the journal of these 2 nodes.'],
+  ])(
+    'says of %s that Actions writes in the journal when the source has its store alone',
+    (names, said) => {
+      const can = { ...CAN_NOTHING, store: true };
+      mount((host) => names.map(host), 'operator', undefined, can);
+      expect(screen.getByRole('button')).toHaveAccessibleName('Actions');
+      expect(screen.getByRole('button')).toHaveAccessibleDescription(said);
+    }
+  );
+
   it('keeps the Actions menu alone when the source can only silence, disabled with no node', () => {
     const can = { ...CAN_NOTHING, silences: true };
     mount((host) => [host('c017')], 'operator', undefined, can);

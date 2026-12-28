@@ -252,8 +252,8 @@ The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. 
 
 **In the UI, in live mode:**
 
-- The user menu says "Signed in as jdoe (operator)", and the role switcher is gone. Basic has no logout of its own: Log out sends the request of the packs' button (maintainer, 2026-12-27, #349; the sources spec, section 7).
-- The role comes from `GET <base>/api/v1/me`. A role changed in the users file applies on the next request, and the UI reads `/me` again with every refresh of the board.
+- The user menu says "Signed in as jdoe (operator)", and the role switcher is gone. Basic has no logout of its own: Log out sends the request of the packs' button (maintainer, 2026-12-27, #349; the sources spec, section 7). It first waits for a write under way, 5 s at most, and its page says when the last change may not have been saved.
+- The role comes from `GET <base>/api/v1/me`. A role changed in the users file applies on the next request, and the UI reads `/me` again every minute.
 - The "Demo" badges of the host spec and #52 do not show.
 
 ### 4. The site directory, later

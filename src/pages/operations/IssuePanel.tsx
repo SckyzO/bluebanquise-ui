@@ -79,8 +79,8 @@ const PANEL_WIDTH = 'w-[45rem]';
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
  * holds; with someone on it, "mlefevre is on 3 of 4 nodes since 09:10", from the first claim. A
- * start that is the snapshot's time is no age to say. Without a store, or before it has answered,
- * the line does not say that nobody is.
+ * start that is the snapshot's time is no age to say. Without a store, before it has answered, or
+ * on a maintenance whose detail is not read, the line does not say that nobody is.
  */
 function itemLine(
   item: Item,
@@ -557,11 +557,18 @@ export function IssuePanel({
   const [askedOver, setAskedOver] = useState<{ from: Element | null } | null>(null);
   const holders = askedOver !== null && item !== null ? othersOn(item.hosts, board) : [];
   if (askedOver !== null && (!canWrite || holders.length === 0)) setAskedOver(null);
-  const [claimed, setClaimed] = useState<{ node: string; from: Element | null } | null>(null);
+  const [claimed, setClaimed] = useState<{
+    node: string;
+    from: Element | null;
+    /** Its button may still be there. */
+    failed?: boolean;
+  } | null>(null);
   // An answer about the item the panel has left moves nothing in this one.
   if (claimed !== null && claimed.node !== node) setClaimed(null);
   useEffect(() => {
     if (claimed === null) return;
+    // A conflict brings the board that takes the button away; any other failure leaves it.
+    if (claimed.failed && !focusIsLost()) return;
     // Kept where the user put it, in the panel or out of it; the heading is where a dialog left it.
     const active = document.activeElement;
     const inPanel = dialog()?.contains(active) === true;
@@ -578,9 +585,8 @@ export function IssuePanel({
     const from = document.activeElement;
     const set = fold(mine);
     const write = () => store.release(mine, user);
-    if (await queue(`release ${set}`, `You are no longer on ${set}`, write)) {
-      setClaimed({ node, from });
-    }
+    const done = await queue(`release ${set}`, `You are no longer on ${set}`, write);
+    if (done !== null) setClaimed({ node, from, failed: !done });
   };
 
   // The dialogs start from the item's title, which a viewer never reads: a viewer opens none.

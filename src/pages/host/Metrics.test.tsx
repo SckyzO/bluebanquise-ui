@@ -63,6 +63,8 @@ type ChartProps = {
   min?: number;
   max?: number;
   referenceLines?: unknown;
+  referenceLinesInTooltip?: boolean;
+  formatValue?: (v: number) => string;
   referenceBands?: unknown;
 };
 const chartOf = (title: string) => charts.get(title) as ChartProps;
@@ -503,9 +505,10 @@ describe('the thresholds of the alert rules', () => {
         expect(memory.getByText('critical 95 %')).toBeVisible();
         // No label on the lines: 90 and 95 are too close for two, and the legend names them.
         expect(chartOf('Memory used').referenceLines).toEqual([
-          { value: 90, intent: 'warning', dashed: true },
-          { value: 95, intent: 'danger', dashed: true },
+          { value: 90, name: 'Warning', intent: 'warning', dashed: true },
+          { value: 95, name: 'Critical', intent: 'danger', dashed: true },
         ]);
+        expect(chartOf('Memory used').referenceLinesInTooltip).toBe(true);
         expect(chartOf('Memory used').referenceBands).toEqual([
           { from: 90, to: 95, intent: 'warning' },
           { from: 95, to: 100, intent: 'danger' },
@@ -662,6 +665,9 @@ describe('the thresholds of the alert rules', () => {
     expect(linesOf('Memory used')).toEqual([87.5, 92.5]);
     // Written with its decimals: "93 %" would be the value.
     expect(within(card('Memory used')).getByText('critical 92.5 %')).toBeVisible();
+    // The tooltip writes the lines with the chart's own format.
+    expect(chartOf('Memory used').formatValue!(92.5)).toBe('92.5 %');
+    expect(chartOf('Memory used').formatValue!(92.4)).toBe('92 %');
     expect(queryCovered).toHaveBeenCalledTimes(2);
   });
 

@@ -1,13 +1,16 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { amPost, call, control, HTTP, PASSWORDS } from '../lab';
 
 /** The accounts the browser logs in with. */
 export const JDOE = { username: 'jdoe', password: PASSWORDS.jdoe };
 export const AKIM = { username: 'akim', password: PASSWORDS.akim };
 export const ALICE = { username: 'alice', password: PASSWORDS.alice };
+export const MLEFEVRE = { username: 'mlefevre', password: PASSWORDS.mlefevre };
+
+type Fired = { labels: Record<string, string>; summary: string };
 
 /** Fires alerts in Alertmanager as a Prometheus would, since a minute ago and for ten more. */
-export const fire = (alerts: { labels: Record<string, string>; summary: string }[]) => {
+export const fire = (alerts: Fired[]) => {
   const now = Date.now();
   return amPost(
     alerts.map(({ labels, summary }) => ({
@@ -15,6 +18,19 @@ export const fire = (alerts: { labels: Record<string, string>; summary: string }
       annotations: { summary },
       startsAt: new Date(now - 60_000).toISOString(),
       endsAt: new Date(now + 600_000).toISOString(),
+    }))
+  );
+};
+
+/** Ends alerts that `fire` fired. */
+export const resolve = (alerts: Fired[]) => {
+  const now = Date.now();
+  return amPost(
+    alerts.map(({ labels, summary }) => ({
+      labels,
+      annotations: { summary },
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now).toISOString(),
     }))
   );
 };
@@ -35,9 +51,9 @@ export async function read<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** A write of jdoe to a pack. */
-export async function send(path: string, json: unknown): Promise<void> {
-  const res = await call(`${HTTP}/webui/${path}`, { ...jdoe, method: 'POST', json });
+/** A write of jdoe to a pack, or to BBUI. */
+export async function send(path: string, json: unknown, method = 'POST'): Promise<void> {
+  const res = await call(`${HTTP}/webui/${path}`, { ...jdoe, method, json });
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 }
 
@@ -60,4 +76,38 @@ export async function endMaintenance(host: string): Promise<void> {
     json: { reason: 'ended by the lab test' },
   });
   if (!res.ok && res.status !== 409) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+}
+
+/** Writes a note on a host in BBUI's store, as jdoe. */
+export const addNote = (host: string, text: string) =>
+  send('bbui/api/v1/notes', { hosts: host, text });
+
+/** Takes a host in BBUI's store, as jdoe. */
+export const claim = (host: string) =>
+  send('bbui/api/v1/claims', { hosts: host, take_over: true }, 'PUT');
+
+/** Lets go of it. A host that jdoe does not hold is left as it is. */
+export async function release(host: string): Promise<void> {
+  const path = 'bbui/api/v1/claims/release';
+  const res = await call(`${HTTP}/webui/${path}`, {
+    ...jdoe,
+    method: 'POST',
+    json: { hosts: host },
+  });
+  if (!res.ok && res.status !== 409) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+}
+
+/** The rows of Now: `?q=` keeps those that hold a host, whose name a node set may fold. */
+export const rowsOfNow = (page: Page) =>
+  page.getByRole('table', { name: 'Items' }).locator('tbody tr');
+
+/** The cell of those rows under a column. */
+export async function cellOfNow(page: Page, column: string) {
+  const headers = page.getByRole('table', { name: 'Items' }).getByRole('columnheader');
+  let at = -1;
+  // The table may not be drawn yet, and reading the texts does not wait for it.
+  await expect
+    .poll(async () => (at = (await headers.allTextContents()).indexOf(column)), column)
+    .toBeGreaterThanOrEqual(0);
+  return rowsOfNow(page).locator('th, td').nth(at);
 }
