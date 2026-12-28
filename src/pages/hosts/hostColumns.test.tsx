@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import { makeHost } from '../operations/fixtures/ops';
 import type { HostReason } from './hostReasons';
-import { hostColumnKeys, hostColumns, nameWidth } from './hostColumns';
+import { hostColumnKeys, hostColumns } from './hostColumns';
 
 const EVERYTHING = {
   supervision: true,
@@ -42,18 +42,6 @@ describe('hostColumnKeys', () => {
     ['no rack', { rack: false }, without('rack')],
   ])('with %s', (_, over, keys) => {
     expect(hostColumnKeys({ ...EVERYTHING, ...over })).toEqual(keys);
-  });
-});
-
-describe('nameWidth', () => {
-  it.each([
-    [[], '6rem'],
-    [['c001'], '6rem'],
-    [['c001', 'x'.repeat(12), 'c002'], '8.3rem'],
-    [['x'.repeat(19)], '11.975rem'],
-    [['x'.repeat(40)], '12rem'],
-  ])('of %j is %s', (names, width) => {
-    expect(nameWidth(names)).toBe(width);
   });
 });
 

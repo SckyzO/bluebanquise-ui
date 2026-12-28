@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { setWindowWidth } from '../../test-window';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../app/role';
@@ -291,6 +292,8 @@ describe('PlannedTab', () => {
     expect(c033).toHaveTextContent('OK');
     expect(within(nodes).getByRole('link', { name: 'c042' })).toBeInTheDocument();
     expect(within(nodes).queryByRole('link', { name: 'c043' })).not.toBeInTheDocument();
+    // The drawer is the frame of its tables.
+    expect(nodes.closest('.rounded-2xl')).toBeNull();
     expect(within(drawer).getByRole('button', { name: 'Cancel…' })).toBeEnabled();
     expect(within(drawer).queryByRole('button', { name: 'End now…' })).not.toBeInTheDocument();
 
@@ -310,6 +313,22 @@ describe('PlannedTab', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Close drawer' }));
     expect(where()).toBe('?tab=planned');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('on a phone, its nodes are their name and their states, and its journal has whole texts', async () => {
+    setWindowWidth(390);
+    const id = seeded('rack r02 firmware');
+    renderTab(`/operations?tab=planned&plan=${id}`);
+    const drawer = panel('rack r02 firmware');
+    const node = within(drawer)
+      .getByRole('list', { name: 'Nodes' })
+      .querySelector<HTMLElement>('li[data-row-key="c033"]')!;
+    expect(node).toHaveTextContent(/^c033\s*OK\s*Slurm: \w+$/);
+    expect(within(node).getByRole('link')).toHaveAttribute('href', '/hosts/c033');
+    const journal = await within(drawer).findByRole('list', { name: 'Journal' });
+    const text = within(journal).getByText(/Planned: rack r02 firmware/);
+    expect(text.closest('.truncate')).toBeNull();
+    expect(text.closest('li')).toHaveTextContent(/9 Dec 09:00 UTC · mlefevre$/);
   });
 
   it("keeps the rows of a plan's journal when a refresh fails, and says why", async () => {

@@ -99,7 +99,7 @@ test.describe('a viewer', () => {
     await page.goto(`operations?stage=maintenance&q=${HOST}`);
     await expect(rowsOfHost(page)).toHaveCount(1, { timeout: 45_000 });
     await expect(await cell(page, 'Who')).toHaveText(/^—/);
-    await expect(await cell(page, 'Age')).toHaveText('unknown');
+    await expect(await cell(page, 'Age')).toHaveText(/^—unknown$/);
     // The hosts in maintenance are asked for as soon as the summary names them: by its next
     // answer, 30 s later, any request would have gone out.
     const seen = summaries;

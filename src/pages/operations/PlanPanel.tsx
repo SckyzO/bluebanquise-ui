@@ -2,21 +2,17 @@
 // while it is scheduled or End now… while it runs, each with a reason. A viewer gets the states and
 // the names only (spec §12): no reason, no journal, and the buttons disabled. Without a
 // store, the buttons are absent.
-import {
-  DataTable,
-  DescriptionList,
-  Drawer,
-  EmptyState,
-  Link,
-  type ColumnDef,
-} from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { DescriptionList, Drawer, EmptyState, Link, type ColumnDef } from '@sckyzo/cosmos-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
+import { badgeLabel } from '../../components/badgeLabel';
 import { slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { ReasonDialog } from '../../components/ReasonDialog';
+import { AppTable } from '../../components/table/AppTable';
+import { HostName, Nothing } from '../../components/table/cells';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Host, JournalQuery, Plan, Snapshot } from '../../data/model';
@@ -31,10 +27,8 @@ const selectPlans = (s: Snapshot) => s.board.plans;
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
 
-// A plan writes a handful of entries: one page holds them all.
+// A plan writes a handful of entries: one read has them all.
 const JOURNAL_LIMIT = 100;
-// The nodes a page: the journal comes under them.
-const NODES_PAGE = 10;
 const DAY = 24 * HOUR;
 // The drawer's Close button, named here so the panel can find it to give it the focus.
 const CLOSE_LABEL = 'Close drawer';
@@ -254,7 +248,7 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
       {
         key: 'name',
         label: 'Node',
-        render: (h) => <span className="font-mono">{h.name}</span>,
+        render: (h) => <HostName name={h.name} opens={canOpen} />,
       },
       {
         key: 'state',
@@ -266,24 +260,43 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
         label: 'Slurm',
         render: (h) => {
           const state = slurmCellState(h);
-          return state === 'none' ? '—' : <NodeStateBadge layer="slurm" state={state} />;
+          return state === 'none' ? (
+            <Nothing word="not a Slurm node" />
+          ) : (
+            <NodeStateBadge layer="slurm" state={state} />
+          );
         },
       },
     ],
-    []
+    [canOpen]
+  );
+  const phone = useCallback(
+    (h: Host) => {
+      const slurm = slurmCellState(h);
+      return {
+        first: (
+          <>
+            <HostName name={h.name} opens={canOpen} />
+            <NodeStateBadge layer="fed" state={h.fed} />
+          </>
+        ),
+        second: slurm === 'none' ? null : `Slurm: ${badgeLabel('slurm', slurm)}`,
+      };
+    },
+    [canOpen]
   );
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Nodes</h3>
-      {/* 10 a page, so the journal under it is in reach; cards on a phone, with no sideways scroll. */}
-      <DataTable
+      {/* 10 a page, so the journal under it is in reach. */}
+      <AppTable
+        place="card"
         aria-label="Nodes"
         rows={rows}
         columns={columns}
+        phone={phone}
         rowKey={(h) => h.name}
         rowHref={canOpen ? (h) => `/hosts/${h.name}` : undefined}
-        pageSize={NODES_PAGE}
-        mobileLayout="cards"
       />
     </section>
   );

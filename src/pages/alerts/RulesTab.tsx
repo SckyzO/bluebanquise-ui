@@ -1,19 +1,21 @@
 import {
   Badge,
   Button,
-  DataTable,
   ErrorState,
   Tooltip,
   type ColumnDef,
   type Intent,
 } from '@sckyzo/cosmos-react';
 import { Info } from 'lucide-react';
-import { useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { RulesFilter } from '../../app/rulesTab';
 import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
 import { SEVERITY } from '../../components/severity';
+import { AppTable, type AppTableProps } from '../../components/table/AppTable';
+import { NodeSet, Nothing } from '../../components/table/cells';
+import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { durationWords } from '../../data/age';
 import type { AlertRule, Snapshot } from '../../data/model';
@@ -61,9 +63,16 @@ function Muted({ children }: { children: string }) {
   return <span className="text-(--color-text-secondary)">{children}</span>;
 }
 
-function Delay({ row, delay }: { row: RuleRow; delay: 'forMs' | 'keepFiringMs' }) {
-  const text = delayText(row, delay);
-  return row.conditions.every((c) => c[delay] === 0) ? <Muted>{text}</Muted> : text;
+const neverWaits = (row: RuleRow, delay: 'forMs' | 'keepFiringMs') =>
+  row.conditions.every((c) => c[delay] === 0);
+
+function FiresAfter({ row }: { row: RuleRow }) {
+  const text = delayText(row, 'forMs');
+  return neverWaits(row, 'forMs') ? <Muted>{text}</Muted> : text;
+}
+
+function ThenHeld({ row }: { row: RuleRow }) {
+  return neverWaits(row, 'keepFiringMs') ? <Nothing word="no" /> : delayText(row, 'keepFiringMs');
 }
 
 /** Why Prometheus cannot evaluate the rule, in full in a tooltip, on hover and keyboard focus. */
@@ -97,7 +106,8 @@ const STATE_INTENTS = {
 
 const WHOLE_CLUSTER = 'whole cluster';
 
-function Now({ name, now }: { name: string; now: RuleNow }) {
+/** What the alerts of a rule are now; `where` beside the count names their nodes. */
+function Now({ name, now, where = null }: { name: string; now: RuleNow; where?: ReactNode }) {
   switch (now.kind) {
     case 'error':
       return <RuleError message={now.message} />;
@@ -108,11 +118,7 @@ function Now({ name, now }: { name: string; now: RuleNow }) {
     case 'quiet':
       return <Muted>Quiet</Muted>;
   }
-  const { kind, count, hosts } = now;
-  const where = [
-    ...(hosts.length > 0 ? [fold(hosts)] : []),
-    ...(count > hosts.length ? [WHOLE_CLUSTER] : []),
-  ].join(', ');
+  const { kind, count } = now;
   return (
     <Link
       to={alertsFilteredOn('name', name)}
@@ -121,101 +127,209 @@ function Now({ name, now }: { name: string; now: RuleNow }) {
       <span className="sr-only">Alerts of {name}:</span>{' '}
       <Badge intent={STATE_INTENTS[kind]} appearance="outline">
         {`${count} ${kind}`}
-      </Badge>{' '}
-      <span className="font-mono text-xs wrap-anywhere underline-offset-2 group-hover:underline group-focus-visible:underline">
-        {where}
-      </span>
+      </Badge>
+      {where}
     </Link>
+  );
+}
+
+/** The nodes of the alerts of a rule, and whether one is about none. */
+const nodesOf = (now: RuleNow) =>
+  'hosts' in now
+    ? { hosts: now.hosts, cluster: now.count > now.hosts.length }
+    : { hosts: [], cluster: false };
+
+/** "c[017,145],io07", which goes on to the next line after a name, and inside one only when it must. */
+function wrapped(set: string): ReactNode {
+  // The commas between the names, not those inside brackets.
+  return set.split(/(?<=,)(?![^[]*\])/).map((part, i) => (
+    <Fragment key={part}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
+/** In the link of Now, where Nodes has no column. */
+function NowAndNodes({ row }: { row: RuleRow }) {
+  const { hosts, cluster } = nodesOf(row.now);
+  return (
+    <Now
+      name={row.name}
+      now={row.now}
+      where={
+        <>
+          {' '}
+          <span className="underline-offset-2 group-hover:underline group-focus-visible:underline">
+            {hosts.length > 0 && (
+              <span className="text-brand-600 dark:text-brand-400 font-mono wrap-anywhere">
+                {wrapped(fold(hosts))}
+              </span>
+            )}
+            {cluster && (hosts.length > 0 ? `, ${WHOLE_CLUSTER}` : WHOLE_CLUSTER)}
+          </span>
+        </>
+      }
+    />
+  );
+}
+
+function Nodes({ now }: { now: RuleNow }) {
+  const { hosts, cluster } = nodesOf(now);
+  return (
+    <span className="flex min-w-0 whitespace-pre">
+      {hosts.length > 0 && <NodeSet hosts={hosts} />}
+      {cluster && (
+        <span className="shrink-0">{hosts.length > 0 ? `, ${WHOLE_CLUSTER}` : WHOLE_CLUSTER}</span>
+      )}
+    </span>
   );
 }
 
 const MEASURE = 'font-mono text-xs wrap-anywhere';
 
+function Measures({ measures }: { measures: string[] }) {
+  if (measures.length === 1) return <span className={MEASURE}>{measures[0]}</span>;
+  return (
+    <ul className="flex flex-col gap-1">
+      {measures.map((measure) => (
+        <li key={measure} className={MEASURE}>
+          {measure}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // The table has the largest widths on a wide screen. They shrink with the window down to 1280 px,
 // where the six columns still fit beside the sidebar; below, the table scrolls in its box. Cosmos
 // cannot add up a clamp(): it counts the largest `minWidth` once for each column, so they all take
-// a sixth of the least width of the table.
+// an equal part of the least width of the table.
 const MIN_WIDTH = '9.875rem';
 
-const COLUMNS: ColumnDef<RuleRow>[] = [
-  {
-    key: 'rule',
-    label: 'Rule',
-    width: 'clamp(14.75rem, 13.8vw, 19rem)',
-    minWidth: MIN_WIDTH,
-    render: (row) => (
+/** `wide`: the nodes have a column of their own, beside Now. */
+function columnsOf(wide: boolean): ColumnDef<RuleRow>[] {
+  return [
+    {
+      key: 'rule',
+      label: 'Rule',
+      width: 'clamp(14.75rem, 13.8vw, 19rem)',
+      minWidth: MIN_WIDTH,
+      render: (row) => (
+        <>
+          <span className="font-medium wrap-anywhere">{row.name}</span>
+          {row.chart !== null && (
+            <span className="block text-xs text-(--color-text-secondary)">
+              On the host's {row.chart} chart
+            </span>
+          )}
+        </>
+      ),
+      sortable: true,
+      sortValue: (row) => row.name,
+      searchValue: (row) => row.name,
+    },
+    {
+      key: 'now',
+      label: 'Now',
+      width: wide ? '8rem' : 'clamp(11rem, 13.8vw, 19rem)',
+      minWidth: MIN_WIDTH,
+      render: (row) => (wide ? <Now name={row.name} now={row.now} /> : <NowAndNodes row={row} />),
+      sortable: true,
+      sortValue: nowRank,
+    },
+    ...(wide
+      ? [
+          {
+            key: 'nodes',
+            label: 'Nodes',
+            width: '13.5rem',
+            minWidth: MIN_WIDTH,
+            render: (row: RuleRow) => <Nodes now={row.now} />,
+          },
+        ]
+      : []),
+    {
+      key: 'fires',
+      label: 'Fires after',
+      width: '8.5rem',
+      minWidth: MIN_WIDTH,
+      align: 'end',
+      render: (row) => <FiresAfter row={row} />,
+      sortable: true,
+      sortValue: (row) => row.conditions[0]!.forMs,
+    },
+    {
+      key: 'held',
+      label: 'Then held',
+      width: 'clamp(6.75rem, 5.5vw, 7.5rem)',
+      minWidth: MIN_WIDTH,
+      align: 'end',
+      render: (row) => <ThenHeld row={row} />,
+    },
+    {
+      key: 'thresholds',
+      label: 'Thresholds',
+      width: 'clamp(10rem, 12.7vw, 17.5rem)',
+      minWidth: MIN_WIDTH,
+      render: (row) => (
+        <span className="flex flex-wrap gap-x-4 gap-y-1">
+          {row.conditions.map(({ severity, text }, i) => (
+            <span key={i} className="inline-flex items-center gap-2">
+              <Badge intent={SEVERITY[severity].intent}>{SEVERITY[severity].label}</Badge>
+              {text !== null && <span className="font-mono text-xs">{text}</span>}
+            </span>
+          ))}
+        </span>
+      ),
+    },
+    {
+      key: 'measure',
+      label: 'Measure',
+      minWidth: MIN_WIDTH,
+      render: ({ measures }) => <Measures measures={measures} />,
+      // A line each, so that no search matches across two measures.
+      searchValue: (row) => row.measures.join('\n'),
+    },
+  ];
+}
+
+const COLUMNS = { wide: columnsOf(true), narrow: columnsOf(false) };
+
+const keyOf = (row: RuleRow) => row.name;
+
+/**
+ * A rule on a phone: its name and what its alerts are, then its thresholds and its delays, and its
+ * measure. Its card opens nothing, so all of it is whole.
+ */
+const phone: NonNullable<AppTableProps<RuleRow>['phone']> = (row) => {
+  const thresholds = row.conditions
+    .map(({ severity, text }) => [SEVERITY[severity].label, text].filter(Boolean).join(' '))
+    .join(', ');
+  const fires = delayText(row, 'forMs');
+  const waits = row.conditions[0]!.forMs > 0;
+  const held = neverWaits(row, 'keepFiringMs')
+    ? ''
+    : `, then held ${delayText(row, 'keepFiringMs').replace(/^No, /, '')}`;
+  return {
+    first: (
       <>
         <span className="font-medium wrap-anywhere">{row.name}</span>
-        {row.chart !== null && (
-          <span className="block text-xs text-(--color-text-secondary)">
-            On the host's {row.chart} chart
-          </span>
-        )}
+        <Now name={row.name} now={row.now} />
       </>
     ),
-    sortable: true,
-    sortValue: (row) => row.name,
-    searchValue: (row) => row.name,
-  },
-  {
-    key: 'thresholds',
-    label: 'Thresholds',
-    width: 'clamp(10rem, 12.7vw, 17.5rem)',
-    minWidth: MIN_WIDTH,
-    render: (row) => (
-      <span className="flex flex-wrap gap-x-4 gap-y-1">
-        {row.conditions.map(({ severity, text }, i) => (
-          <span key={i} className="inline-flex items-center gap-2">
-            <Badge intent={SEVERITY[severity].intent}>{SEVERITY[severity].label}</Badge>
-            {text !== null && <span className="font-mono text-xs">{text}</span>}
-          </span>
-        ))}
-      </span>
+    wraps: true,
+    second: null,
+    below: (
+      <>
+        <span className="text-xs text-(--color-text-secondary)">
+          {`${thresholds} · ${waits ? `after ${fires}` : fires.toLowerCase()}${held}`}
+        </span>
+        <Measures measures={row.measures} />
+      </>
     ),
-  },
-  {
-    key: 'measure',
-    label: 'Measure',
-    minWidth: MIN_WIDTH,
-    render: ({ measures }) =>
-      measures.length === 1 ? (
-        <span className={MEASURE}>{measures[0]}</span>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {measures.map((measure) => (
-            <li key={measure} className={MEASURE}>
-              {measure}
-            </li>
-          ))}
-        </ul>
-      ),
-    // A line each, so that no search matches across two measures.
-    searchValue: (row) => row.measures.join('\n'),
-  },
-  {
-    key: 'fires',
-    label: 'Fires after',
-    width: 'clamp(7rem, 6.2vw, 8.5rem)',
-    minWidth: MIN_WIDTH,
-    render: (row) => <Delay row={row} delay="forMs" />,
-  },
-  {
-    key: 'held',
-    label: 'Then held',
-    width: 'clamp(6.75rem, 5.5vw, 7.5rem)',
-    minWidth: MIN_WIDTH,
-    render: (row) => <Delay row={row} delay="keepFiringMs" />,
-  },
-  {
-    key: 'now',
-    label: 'Now',
-    width: 'clamp(11rem, 13.8vw, 19rem)',
-    minWidth: MIN_WIDTH,
-    render: (row) => <Now name={row.name} now={row.now} />,
-    sortable: true,
-    sortValue: nowRank,
-  },
-];
+  };
+};
 
 /**
  * Every alert rule Prometheus runs, one row for each name, and what its alerts are now. The rows
@@ -228,6 +342,7 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
   const known = useSnapshot(ruleAlertsKnown);
   const now = useSnapshot(selectNow);
   const [params, setParams] = useSearchParams();
+  const { wide } = useWindow();
   const chip = ruleChipOf(params.get('rule'));
   const search = params.get('q') ?? '';
   const rows = useMemo(
@@ -306,12 +421,14 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
         // Not the table's own error state: it centers it on the table's width, off a phone's screen.
         <ErrorState title="Could not read the alert rules" description={why} onRetry={onRetry} />
       ) : (
-        <DataTable
+        <AppTable
+          place="page"
           aria-label="Rules"
           data-shortcut-filter=""
           rows={shown}
-          columns={COLUMNS}
-          rowKey={(row) => row.name}
+          columns={wide ? COLUMNS.wide : COLUMNS.narrow}
+          phone={phone}
+          rowKey={keyOf}
           searchValue={search}
           onSearchChange={(q) => set({ q })}
           // No column filters: only the table's "Clear filters" calls this, after it has emptied the

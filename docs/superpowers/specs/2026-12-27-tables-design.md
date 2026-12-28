@@ -98,7 +98,7 @@ Host and Group are as wide as the longest name of the inventory, between 6rem an
 | Moment | `formatWhen`: "08:40", "10 Dec 07:00". The full date is the title |
 | Duration | `formatDuration`: "41 min", "2 h 12", "1 d 3 h". Never "2 hours ago". Now's Last update keeps "25 min ago: …", which is that duration in a sentence |
 | Person | Avatar and name, "you", or "nobody". The header is Who, but for the user of a job. Now keeps its other wordings: "started by jdoe", "jdoe, on 21 of 32 nodes" |
-| Nothing | One muted dash, with a hidden word for a screen reader: "unknown", "none", "not a Slurm node". For and Reason of an OK host are blank |
+| Nothing | One muted dash, with a hidden word for a screen reader: "unknown", "none", "no", "not a Slurm node". For and Reason of an OK host are blank |
 | Words | CPUs, never Cores. Nodes, never Hosts, except in the Groups table, which counts hosts. Started is a moment, Runtime a duration |
 
 On Hosts the name is the row's link, so it is blue for whoever can open it.
@@ -140,7 +140,7 @@ Below 640 px a row becomes a card of two lines, about 68 px high, with `mobileLa
 
 - Each line is one line high, cut at the end. The card opens what has the whole text: the host's page, or the issue's panel.
 - Where the card opens something, its lines hold no other link. Where it opens nothing, as a job, its nodes stay a link.
-- The Journal's first line wraps, and Rules has its measure on a line of its own, whole: no other page has them.
+- The Journal's first line wraps, whole. So do both lines of Rules, which has its measure under them, whole too: a rule's card opens nothing, so nothing else has what a cut would hide.
 - Groups keeps its tall cards: no other page has a group's probes and arguments.
 - The GPU table still scrolls sideways, with its first column in place.
 

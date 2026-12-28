@@ -1,12 +1,15 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import { filterInput } from '../../app/shortcuts';
+import { CAN_ALL } from '../../data/fixtures/can';
 import type { Alert, AlertRule, ReadFailure, RuleAlert, Snapshot } from '../../data/model';
 import { NO_PART, type Part } from '../../data/normalize/parts';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
+import { setWindowWidth } from '../../test-window';
 import { RulesTab } from './RulesTab';
 
 const NOW = Date.UTC(2026, 11, 24, 12);
@@ -71,7 +74,8 @@ const DEMO_RULES = demo.rules.get().data!;
 function open(
   rules: Part<AlertRule[]> = answered(DEMO_RULES),
   over: Partial<Snapshot> = {},
-  url = '/alerts?tab=rules'
+  url = '/alerts?tab=rules',
+  role: Role = 'operator'
 ) {
   let snapshot: Snapshot = { ...demo.getSnapshot(), ...over };
   const listeners = new Set<() => void>();
@@ -87,7 +91,9 @@ function open(
   const { unmount } = render(
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <RulesTab rules={rules} onRetry={onRetry} />
+        <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
+          <RulesTab rules={rules} onRetry={onRetry} />
+        </RoleContext>
         <Where />
       </MemoryRouter>
     </DataSourceProvider>
@@ -137,11 +143,12 @@ describe('the rows', () => {
     expect(screen.getByRole('table', { name: 'Rules' })).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Rule',
-      'Thresholds',
-      'Measure',
+      'Now',
+      'Nodes',
       'Fires after',
       'Then held',
-      'Now',
+      'Thresholds',
+      'Measure',
     ]);
     expect(names()).toHaveLength(14);
     expect(names().slice(0, 2)).toEqual(['BlueBanquiseHostError', 'NodeDown']);
@@ -189,7 +196,7 @@ describe('the rows', () => {
     const delays = (name: string) =>
       ['Fires after', 'Then held'].map((column) => cell(name, column).textContent);
     expect(delays('NodeHighLoad')).toEqual(['5 min', '10 min']);
-    expect(delays('SlurmNodesDrainedLong')).toEqual(['At once', 'No']);
+    expect(delays('SlurmNodesDrainedLong')).toEqual(['At once', '—no']);
     expect(delays('Slow')).toEqual(['5 min, critical 10 min', 'No, critical 1 min']);
   });
 });
@@ -207,11 +214,59 @@ describe('Now', () => {
       ],
       alerts: [am('Hushed', 'svc4', 'silenced'), am('Behind', 'c001', 'inhibited')],
     });
+    const said = (name: string) => [now(name), cell(name, 'Nodes')].map((c) => c.textContent);
+    expect(said('Fires')).toEqual(['Alerts of Fires: 4 firing', 'c[017,145,330],io07']);
+    expect(said('Waits')).toEqual(['Alerts of Waits: 1 pending', 'mg1']);
+    expect(said('Hushed')).toEqual(['Alerts of Hushed: 1 silenced', 'svc4']);
+    expect(said('Behind')).toEqual(['Alerts of Behind: 1 inhibited', 'c001']);
+    expect(said('Calm')).toEqual(['Quiet', '']);
+    // The nodes open their own page or list.
+    expect(within(cell('Fires', 'Nodes')).getByRole('link')).toHaveAttribute(
+      'href',
+      '/hosts?nodes=c%5B017%2C145%2C330%5D%2Cio07'
+    );
+  });
+
+  it('opens the page of a node for whoever can read it, and the list of several for a viewer', () => {
+    const alerts = list(alert('One', 'c017'), alert('Two', 'c017'), alert('Two', 'c018'));
+    const { unmount } = open(answered([rule('One'), rule('Two')]), alerts);
+    const nodes = (name: string) => within(cell(name, 'Nodes')).queryByRole('link');
+    expect(nodes('One')).toHaveAttribute('href', '/hosts/c017');
+    unmount();
+    open(answered([rule('One'), rule('Two')]), alerts, undefined, 'viewer');
+    expect(nodes('One')).toBeNull();
+    expect(nodes('Two')).toHaveAttribute('href', '/hosts?nodes=c%5B017-018%5D');
+  });
+
+  it('has the nodes under the count, in its link, in a window under 1600 px', () => {
+    setWindowWidth(1440);
+    open(
+      answered([rule('Fires'), rule('Both')]),
+      list(
+        ...['c017', 'c145', 'c330', 'io07'].map((host) => alert('Fires', host)),
+        alert('Both', null),
+        alert('Both', 'c017')
+      )
+    );
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Rule',
+      'Now',
+      'Fires after',
+      'Then held',
+      'Thresholds',
+      'Measure',
+    ]);
     expect(now('Fires')).toHaveTextContent('4 firing c[017,145,330],io07');
-    expect(now('Waits')).toHaveTextContent('1 pending mg1');
-    expect(now('Hushed')).toHaveTextContent('1 silenced svc4');
-    expect(now('Behind')).toHaveTextContent('1 inhibited c001');
-    expect(now('Calm')).toHaveTextContent(/^Quiet$/);
+    expect(now('Both')).toHaveTextContent('2 firing c017, whole cluster');
+    expect(
+      screen.getByRole('link', { name: 'Alerts of Fires: 4 firing c[017,145,330],io07' })
+    ).toHaveAttribute('href', '/alerts?q=Fires');
+    // A line ends between two names, never inside one.
+    const nodes = now('Fires').querySelector('.font-mono')!;
+    expect(nodes.innerHTML).toBe('c[017,145,330],<wbr>io07');
+    // Blue is for nodes: the whole cluster has no page.
+    expect(within(now('Both')).getByText('c017')).toHaveClass('text-brand-600');
+    expect(within(now('Both')).getByText(/whole cluster$/)).not.toHaveClass('text-brand-600');
   });
 
   it('says "whole cluster" for the alerts with no host, beside those that have one', () => {
@@ -219,15 +274,15 @@ describe('Now', () => {
       answered([rule('Cluster'), rule('Both')]),
       list(alert('Cluster', null), alert('Both', null), alert('Both', 'c017'))
     );
-    expect(now('Cluster')).toHaveTextContent('1 firing whole cluster');
-    expect(now('Both')).toHaveTextContent('2 firing c017, whole cluster');
+    expect(cell('Cluster', 'Nodes')).toHaveTextContent(/^whole cluster$/);
+    expect(now('Both')).toHaveTextContent(/2 firing$/);
+    expect(cell('Both', 'Nodes')).toHaveTextContent(/^c017, whole cluster$/);
   });
 
   it('leads to the alerts, by a link that says of which rule', () => {
     open(answered([rule('A&B'), rule('Calm')]), list(alert('A&B', 'c017')));
-    expect(screen.getAllByRole('link')).toHaveLength(1);
-    const link = screen.getByRole('link', { name: 'Alerts of A&B: 1 firing c017' });
-    expect(now('A&B')).toContainElement(link);
+    const link = within(now('A&B')).getByRole('link', { name: 'Alerts of A&B: 1 firing' });
+    expect(within(bodyRows()[1]!).queryByRole('link')).toBeNull();
     expect(link).toHaveAttribute('href', '/alerts?q=A%26B');
   });
 
@@ -243,7 +298,7 @@ describe('Now', () => {
       ...unknownAlerts(),
     });
     expect(now('Calm')).toHaveTextContent(/^Unknown$/);
-    expect(now('Fires')).toHaveTextContent('1 firing c017');
+    expect(now('Fires')).toHaveTextContent('1 firing');
     expect(chips()).toEqual(['All (2)', 'Firing now', 'Critical (0)', 'Warning (2)', 'Info (0)']);
   });
 
@@ -447,8 +502,23 @@ describe('the sort', () => {
     sortOn('Rule');
     sortOn('Rule');
     expect(names()).toEqual(given);
-    // Only these two sort.
-    expect(within(screen.getByRole('table')).getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('orders by the time under Fires after, and by nothing else', () => {
+    open(
+      answered([
+        rule('Middle', { forMs: 60_000 }),
+        rule('Long', { forMs: 3_600_000 }),
+        rule('AtOnce', { forMs: 0 }),
+      ])
+    );
+    sortOn('Fires after');
+    expect(names()).toEqual(['AtOnce', 'Middle', 'Long']);
+    expect(
+      within(screen.getByRole('table'))
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+    ).toEqual(['Rule', 'Now', 'Fires after']);
   });
 });
 
@@ -493,5 +563,45 @@ describe('the read', () => {
   it('that missed one answer says nothing yet', () => {
     open({ ...answered(DEMO_RULES), failure: failure({ count: 1 }) });
     expect(screen.queryByText(/^Could not refresh/)).toBeNull();
+  });
+});
+
+describe('on a phone', () => {
+  const card = (name: string) =>
+    within(screen.getByRole('list', { name: 'Rules' }))
+      .getAllByRole('listitem')
+      .find((li) => li.dataset.rowKey === name)!;
+
+  it('a rule is its name and its count, its thresholds and its delays, and its whole measure', () => {
+    setWindowWidth(390);
+    open(
+      answered([
+        ...DEMO_RULES,
+        rule('Bare', { condition: null, forMs: 0 }),
+        rule('Slow'),
+        rule('Slow', { severity: 'critical', forMs: 600_000, keepFiringMs: 60_000 }),
+      ]),
+      { ruleAlerts: ['c017', 'c145'].map((host) => alert('HostOutOfMemory', host)), alerts: [] }
+    );
+    const measure = 'instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter"}';
+    expect(card('HostOutOfMemory').textContent).toBe(
+      `HostOutOfMemoryAlerts of HostOutOfMemory: 2 firingWarning < 10, Critical < 5 · after 5 min${measure}`
+    );
+    expect(within(card('HostOutOfMemory')).getByRole('link')).toHaveAttribute(
+      'href',
+      '/alerts?q=HostOutOfMemory'
+    );
+    // Never cut, however long, the name included.
+    expect(
+      within(card('HostOutOfMemory')).getByText('HostOutOfMemory').closest('.truncate')
+    ).toBeNull();
+    expect(within(card('HostOutOfMemory')).getByText(measure).closest('.truncate')).toBeNull();
+    expect(card('NodeHighLoad')).toHaveTextContent('after 5 min, then held 10 min');
+    expect(card('Bare')).toHaveTextContent('Warning · at onceipmi_up == 0');
+    // Nor are the delays: a rule's card opens nothing.
+    const delays = within(card('Slow')).getByText(
+      /after 5 min, critical 10 min, then held critical 1 min$/
+    );
+    expect(delays.closest('.truncate')).toBeNull();
   });
 });

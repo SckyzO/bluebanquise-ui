@@ -21,17 +21,6 @@ export function ForAndReason({ since, text }: { since: number | null; text: stri
   return <Cut text={since === null ? text : `${formatDuration(now - since)} · ${text}`} />;
 }
 
-/** `opens` for whoever can open the host: the name is then in the link of its row. */
-export function HostName({ name, opens }: { name: string; opens: boolean }) {
-  // That link lies over the whole row: under it, the title of a name that is cut would not show.
-  const inLink = opens ? 'text-brand-600 dark:text-brand-400 relative z-1' : '';
-  return (
-    <span className={`block font-mono ${inLink}`}>
-      <Cut text={name} />
-    </span>
-  );
-}
-
 export function Reason({
   host,
   text,
