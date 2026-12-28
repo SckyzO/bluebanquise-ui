@@ -373,6 +373,47 @@ describe('the tables', () => {
 
   const outTable = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
 
+  it('says which drained node no longer responds, and keeps the reason and the time of its drain', () => {
+    renderSlurm();
+    const cells = (node: string) =>
+      within(outTable().getByRole('row', { name: new RegExp(node) }))
+        .getAllByRole('cell')
+        .slice(1, 5)
+        .map((c) => c.textContent);
+    // The same drain: c212 was powered off after it.
+    const [state, ...rest] = cells('c211');
+    expect(state).toBe('Drained');
+    expect(rest.at(-1)).toBe('[jdoe] DIMM B2 swap');
+    expect(cells('c212')).toEqual(['Drained not responding', ...rest]);
+  });
+
+  describe('a node that was just resumed', () => {
+    const only = (state: 'resuming' | null) => (s: Snapshot) => ({
+      ...s,
+      hosts: s.hosts.map((h) => ({
+        ...h,
+        ...(h.slurm !== null && { slurm: h.name === 'c001' && state ? state : ('idle' as const) }),
+      })),
+    });
+    const card = (label: string) =>
+      screen.getAllByText(label).map((e) => e.closest('[class*="rounded"]')?.textContent ?? '');
+
+    it('is neither in production, nor drained, nor down: the card counts it apart', () => {
+      renderSlurm({}, undefined, only('resuming'));
+      expect(card('In production').join()).toContain('447 / 448');
+      expect(card('Out of production').join()).toMatch(/0 drained\s*0 down\s*1 resuming/);
+      // The empty table does not say that every node is in production.
+      expect(screen.queryByText('Every node is in production')).toBeNull();
+      expect(screen.getByText('No node is drained or down in Slurm.')).toBeInTheDocument();
+    });
+
+    it('has no count when there is none', () => {
+      renderSlurm({}, undefined, only(null));
+      expect(screen.getByText('Every node is in production')).toBeInTheDocument();
+      expect(screen.queryByText(/ resuming$/)).toBeNull();
+    });
+  });
+
   it('has Node, State, Since, For and Reason, and sorts on each', () => {
     // Three nodes out, the last one with nothing said of it.
     const out: Record<string, Partial<Snapshot['hosts'][number]>> = {

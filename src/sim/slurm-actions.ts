@@ -80,8 +80,9 @@ export function drain(w: World, hosts: string[], reason: string, user: string) {
 /**
  * Puts the nodes back in production, one every 160 ms: scontrol State=RESUME ends drain and down,
  * and Slurm refuses it for a node that is neither.
- * A node whose slurmd does not answer (it fails, or its host is off, without power or booting) is
- * not responding, and goes down again once SlurmdTimeout has passed, unless it answers by then.
+ * The node does not respond until its slurmd registers, a few seconds later. One whose slurmd never
+ * does (it fails, or its host is off, without power or booting) goes down again once SlurmdTimeout has
+ * passed, unless it answers by then.
  */
 export function resume(w: World, hosts: string[], user: string) {
   const list = checked(w, hosts, user);

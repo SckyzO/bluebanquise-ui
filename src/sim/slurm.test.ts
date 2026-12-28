@@ -26,6 +26,11 @@ function empty(w: World, name: string): void {
   for (const id of [...host(w, name).slurm!.jobs]) endJob(w, w.running.get(id)!);
 }
 
+// Runs the world for a while, a tick a second.
+function play(w: World, seconds: number): void {
+  for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
+}
+
 // What a change to the world must leave as it was when an action is refused.
 const trace = (w: World) =>
   JSON.stringify([w.actions, w.journal, w.timers.length, w.hosts.map((h) => h.slurm)]);
@@ -230,13 +235,39 @@ describe('resume', () => {
     for (const name of ['c145', 'c098']) {
       expect(host(w, name).slurm).toMatchObject({ drain: false, down: false, reason: '' });
     }
-    expect(snapshot(w).hosts.find((h) => h.name === 'c098')).toMatchObject({
-      slurm: 'idle',
-      packs: { slurm: 'ok' },
-    });
     expect(w.journal[0].line).toContain(
       `action="resume" hosts="c[098,145]" result="ok" job="" message="Job ${job.id}"`
     );
+  });
+
+  it('leaves the node without an answer, and without a job, for the 10 s its slurmd takes to register', () => {
+    const w = createWorld(NOW);
+    const c098 = () => snapshot(w).hosts.find((h) => h.name === 'c098')!;
+    resume(w, ['c098'], 'jdoe');
+    advance(w, NOW + 160);
+    expect(slurmText(w, 'c098')).toBe('idle* (not responding)');
+    expect(c098()).toMatchObject({ slurm: 'resuming', slurmReason: '', packs: { slurm: 'error' } });
+
+    for (let t = 1000; t <= 10_000; t += 1000) tick(w, NOW + t, STEPS);
+    expect(host(w, 'c098').slurm!.jobs).toEqual([]);
+    expect(c098().slurm).toBe('resuming');
+    tick(w, NOW + 11_000, STEPS);
+    expect(slurmText(w, 'c098')).not.toContain('*');
+    expect(c098().packs.slurm).toBe('ok');
+  });
+
+  it('keeps the jobs of a node resumed while it drains, and reads as resuming too', () => {
+    const w = createWorld(NOW);
+    const h = slurmNodes(w).find((n) => n.slurm!.jobs.length > 0 && n.sup.maintenance === null)!;
+    const { name } = h.inv;
+    const jobs = [...h.slurm!.jobs];
+    drain(w, [name], 'why', 'jdoe');
+    advance(w, NOW + 160);
+    resume(w, [name], 'jdoe');
+    advance(w, NOW + 320);
+    expect(slurmText(w, name)).toMatch(/^(mixed|allocated)\* \(not responding\)$/);
+    expect(snapshot(w).hosts.find((x) => x.name === name)!.slurm).toBe('resuming');
+    expect(h.slurm!.jobs).toEqual(jobs);
   });
 
   it('refuses a node in production as Slurm does, and resumes the others of the job', () => {
@@ -303,7 +334,7 @@ describe('resume', () => {
       reason: '',
     });
     expect(snapshot(w).hosts.find((h) => h.name === 'c145')).toMatchObject({
-      slurm: 'down',
+      slurm: 'resuming',
       packs: { slurm: 'error' },
     });
   });
@@ -344,17 +375,64 @@ describe('resume', () => {
     expect(slurmHost(w, 'c145')).toMatchObject({ slurm_state: 'idle', state: 'ok' });
   });
 
-  it('keeps a node whose slurmd fails drained, not down, when it is drained before SlurmdTimeout', () => {
+  it('keeps a node whose slurmd fails drained when it is drained before SlurmdTimeout', () => {
     const w = createWorld(NOW);
     resume(w, ['c145'], 'jdoe');
     advance(w, NOW + 160);
     drain(w, ['c145'], 'slurmd', 'jdoe');
-    advance(w, NOW + 160 + SLURMD_TIMEOUT);
-    expect(host(w, 'c145').slurm).toMatchObject({
-      drain: true,
-      down: false,
-      reason: '[jdoe] slurmd',
+    advance(w, NOW + 320);
+    expect(slurmHost(w, 'c145')).toMatchObject({
+      slurm_state: 'drained*',
+      text: 'drained* (not responding): [jdoe] slurmd',
     });
+    advance(w, NOW + 160 + SLURMD_TIMEOUT);
+    expect(slurmHost(w, 'c145')).toMatchObject({
+      slurm_state: 'drained*',
+      drained: true,
+      state: 'error',
+      text: 'drained* (not responding): [jdoe] slurmd : Not responding',
+    });
+    const seen = snapshot(w).hosts.find((h) => h.name === 'c145');
+    expect(seen).toMatchObject({
+      slurm: 'drain',
+      notResponding: true,
+      slurmReason: '[jdoe] slurmd',
+      // The end of its drain, not the loss: the wire gives seconds.
+      slurmReasonAt: Math.floor((NOW + 320) / 1000) * 1000,
+    });
+  });
+
+  it('keeps a node up when the wait of an older resume ends while it registers after a new one', () => {
+    const w = createWorld(NOW);
+    power(w, ['c001'], 'off', 'jdoe');
+    play(w, 5);
+    resume(w, ['c001'], 'jdoe');
+    play(w, 1);
+    power(w, ['c001'], 'on', 'jdoe');
+    play(w, 60);
+    drain(w, ['c001'], 'check', 'jdoe');
+    // 5 s before the first resume has waited for SlurmdTimeout.
+    play(w, SLURMD_TIMEOUT / 1000 - 66);
+    resume(w, ['c001'], 'jdoe');
+    play(w, 1);
+    expect(host(w, 'c001').slurm).toMatchObject({ drain: false, down: false });
+    play(w, 20);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '' });
+    expect(slurmHost(w, 'c001').state).toBe('ok');
+  });
+
+  it('brings back a node whose host is powered off, then on, as soon as it is resumed', () => {
+    const w = createWorld(NOW);
+    drain(w, ['c001'], 'check', 'jdoe');
+    play(w, 2);
+    resume(w, ['c001'], 'jdoe');
+    power(w, ['c001'], 'off', 'jdoe');
+    play(w, 2);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: true, reason: 'Not responding' });
+    power(w, ['c001'], 'on', 'jdoe');
+    play(w, 60);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '' });
+    expect(slurmHost(w, 'c001').state).toBe('ok');
   });
 
   // A host powered off has no slurmd to answer either: a resume gives it IDLE and NoResp, as it
@@ -379,7 +457,7 @@ describe('resume', () => {
     });
     expect(snapshot(w).hosts.find((h) => h.name === 'c001')).toMatchObject({
       power: 'off',
-      slurm: 'down',
+      slurm: 'resuming',
       packs: { slurm: 'error' },
     });
   });
@@ -633,13 +711,13 @@ describe('an on_fail drain', () => {
       gpuAlloc,
     });
     expect(w.pending.map((p) => p.id)).toEqual(queue);
-    expect(slurmText(w, name)).toBe('draining: [supervision] ssh_check_services');
+    expect(slurmText(w, name)).toBe('draining* (not responding): [supervision] ssh_check_services');
 
     endJob(w, w.running.get(ids[0])!);
     for (let i = 1; i <= 120; i++) tick(w, NOW + i * 1000, STEPS);
     expect(ids).toEqual(expect.arrayContaining(h.slurm!.jobs));
     for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
-    expect(slurmText(w, name)).toBe('drained: [supervision] ssh_check_services');
+    expect(slurmText(w, name)).toBe('drained* (not responding): [supervision] ssh_check_services');
   });
 });
 
@@ -775,6 +853,23 @@ describe('the time of the reason', () => {
     expect(reasonAt(w, 'c098')).toBe(sec(h.slurm!.reasonAt!));
   });
 
+  it('is the one of the last loss of a drained node, whose reason says once that it was lost', () => {
+    const w = createWorld(NOW);
+    drain(w, ['c001'], 'disk swap', 'jdoe');
+    play(w, 2);
+    const lost: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      power(w, ['c001'], 'off', 'jdoe');
+      play(w, 5);
+      expect(host(w, 'c001').slurm!.reason).toBe('[jdoe] disk swap : Not responding');
+      lost.push(host(w, 'c001').slurm!.reasonAt!);
+      power(w, ['c001'], 'on', 'jdoe');
+      play(w, 60);
+    }
+    expect(lost[1]).toBeGreaterThan(lost[0]!);
+    expect(slurmText(w, 'c001')).toBe('drained: [jdoe] disk swap : Not responding');
+  });
+
   it('is the time a host lost its power, "Not responding", and ends when it answers again', () => {
     const w = createWorld(NOW);
     power(w, ['c001'], 'off', 'jdoe');
@@ -786,6 +881,34 @@ describe('the time of the reason', () => {
     advance(w, w.now + 1300 + 10_000);
     expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '', reasonAt: null });
     expect(reasonAt(w, 'c001')).toBeNull();
+  });
+
+  it('stays the one of the drain for BBUI when the node is lost, then answers again', () => {
+    const w = createWorld(NOW);
+    empty(w, 'c001');
+    drain(w, ['c001'], 'disk swap', 'jdoe');
+    advance(w, NOW + 160);
+    const at = reasonAt(w, 'c001');
+    power(w, ['c001'], 'off', 'jdoe');
+    advance(w, NOW + 10_000);
+    const node = () => serialize(w, w.now).slurmHosts.hosts.find((n) => n.host === 'c001')!;
+    expect(node().text).toBe('drained* (not responding): [jdoe] disk swap : Not responding');
+    // Slurm's own time is the one of the loss.
+    expect(host(w, 'c001').slurm!.reasonAt).toBe(NOW + 160 + 1300);
+    expect(reasonAt(w, 'c001')).toBe(at);
+    power(w, ['c001'], 'on', 'jdoe');
+    advance(w, w.now + 1300 + 10_000);
+    expect(node()).toMatchObject({
+      slurm_state: 'drained',
+      state: 'maintenance',
+      text: 'drained: [jdoe] disk swap : Not responding',
+    });
+    expect(reasonAt(w, 'c001')).toBe(at);
+    expect(snapshot(w).hosts.find((h) => h.name === 'c001')).toMatchObject({
+      slurm: 'drain',
+      notResponding: false,
+      slurmReason: '[jdoe] disk swap',
+    });
   });
 
   it('ends with a resume', () => {

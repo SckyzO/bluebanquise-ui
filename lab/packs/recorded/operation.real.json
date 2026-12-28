@@ -11,7 +11,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379233,
+        "as_of": 1798429640,
         "cluster": {
           "state": "unknown",
           "text": "3 unknown"
@@ -22,7 +22,7 @@
         "version": "1.0.0",
         "hosts": {
           "c001": {
-            "as_of": 1798379233,
+            "as_of": 1798429640,
             "state": "unknown",
             "text": "power state not read yet",
             "url": "hosts/c001"
@@ -71,7 +71,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379234,
+        "as_of": 1798429640,
         "contract": 1,
         "power": null,
         "refresh": 3,
@@ -89,7 +89,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379235,
+        "as_of": 1798429641,
         "cluster": {
           "state": "ok",
           "text": "3 on"
@@ -100,7 +100,7 @@
         "version": "1.0.0",
         "hosts": {
           "c001": {
-            "as_of": 1798379235,
+            "as_of": 1798429641,
             "state": "ok",
             "text": "on",
             "url": "hosts/c001"
@@ -132,7 +132,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379235,
+        "as_of": 1798429641,
         "bmc": "c001-bmc",
         "group": "fn_compute",
         "host": "c001",
@@ -152,7 +152,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379235,
+        "as_of": 1798429641,
         "contract": 1,
         "power": "on",
         "refresh": 3,
@@ -374,7 +374,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "POST, OPTIONS"
+        "allow": "OPTIONS, POST"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -385,7 +385,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "POST, OPTIONS"
+        "allow": "OPTIONS, POST"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -427,7 +427,7 @@
         },
         "hosts": [
           {
-            "as_of": 1798379235,
+            "as_of": 1798429644,
             "bmc": "c001-bmc",
             "group": "fn_compute",
             "host": "c001",
@@ -437,7 +437,7 @@
             "text": "on"
           },
           {
-            "as_of": 1798379235,
+            "as_of": 1798429644,
             "bmc": "c002-bmc",
             "group": "fn_compute",
             "host": "c002",
@@ -447,7 +447,7 @@
             "text": "on"
           },
           {
-            "as_of": 1798379235,
+            "as_of": 1798429644,
             "bmc": "g001-bmc",
             "group": "fn_gpu",
             "host": "g001",
@@ -679,9 +679,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "de3724a7-a4d2-4272-b70e-4edde76e6da5",
+        "job": "ab9a1b30-fe81-4151-9258-dbae2cf313a9",
         "message": "power on requested on c001,g001",
-        "url": "api/jobs/de3724a7-a4d2-4272-b70e-4edde76e6da5"
+        "url": "api/jobs/ab9a1b30-fe81-4151-9258-dbae2cf313a9"
       }
     },
     {
@@ -692,9 +692,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c001,g001 power on",
-        "ended": 1798379242,
+        "ended": 1798429649,
         "hosts": "c001,g001",
-        "job": "de3724a7-a4d2-4272-b70e-4edde76e6da5",
+        "job": "ab9a1b30-fe81-4151-9258-dbae2cf313a9",
         "message": "2 hosts: all ok",
         "parameter": "on",
         "results": {
@@ -707,7 +707,7 @@
             "ok": true
           }
         },
-        "started": 1798379240,
+        "started": 1798429648,
         "state": "success"
       }
     },
@@ -720,9 +720,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "1803d14b-d288-43d3-b45c-303a01ca470b",
+        "job": "9eff1469-89f7-4839-97bc-0ba388d86143",
         "message": "power on requested on c[001-002]",
-        "url": "api/jobs/1803d14b-d288-43d3-b45c-303a01ca470b"
+        "url": "api/jobs/9eff1469-89f7-4839-97bc-0ba388d86143"
       }
     },
     {
@@ -733,9 +733,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c[001-002] power on",
-        "ended": 1798379244,
+        "ended": 1798429651,
         "hosts": "c[001-002]",
-        "job": "1803d14b-d288-43d3-b45c-303a01ca470b",
+        "job": "9eff1469-89f7-4839-97bc-0ba388d86143",
         "message": "2 hosts: all ok",
         "parameter": "on",
         "results": {
@@ -748,7 +748,7 @@
             "ok": true
           }
         },
-        "started": 1798379242,
+        "started": 1798429650,
         "state": "success"
       }
     },
@@ -761,9 +761,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "38f96754-e1f1-4b4c-aee6-a54bc08cf506",
+        "job": "9c862b15-fc18-4a77-b5e2-fe765800960f",
         "message": "power on requested on c001",
-        "url": "api/jobs/38f96754-e1f1-4b4c-aee6-a54bc08cf506"
+        "url": "api/jobs/9c862b15-fc18-4a77-b5e2-fe765800960f"
       }
     },
     {
@@ -774,9 +774,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c001 power on",
-        "ended": 1798379246,
+        "ended": 1798429653,
         "hosts": "c001",
-        "job": "38f96754-e1f1-4b4c-aee6-a54bc08cf506",
+        "job": "9c862b15-fc18-4a77-b5e2-fe765800960f",
         "message": "c001: already on",
         "parameter": "on",
         "results": {
@@ -785,7 +785,7 @@
             "ok": true
           }
         },
-        "started": 1798379244,
+        "started": 1798429652,
         "state": "success"
       }
     },
@@ -798,9 +798,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "82f971af-d3fd-44c5-83a0-60ca9ed34068",
+        "job": "052a205a-5d52-4564-b97d-133a91af676e",
         "message": "power on requested on c002",
-        "url": "api/jobs/82f971af-d3fd-44c5-83a0-60ca9ed34068"
+        "url": "api/jobs/052a205a-5d52-4564-b97d-133a91af676e"
       }
     },
     {
@@ -811,9 +811,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power on",
-        "ended": 1798379248,
+        "ended": 1798429655,
         "hosts": "c002",
-        "job": "82f971af-d3fd-44c5-83a0-60ca9ed34068",
+        "job": "052a205a-5d52-4564-b97d-133a91af676e",
         "message": "c002: already on",
         "parameter": "on",
         "results": {
@@ -822,7 +822,7 @@
             "ok": true
           }
         },
-        "started": 1798379246,
+        "started": 1798429654,
         "state": "success"
       }
     },
@@ -835,9 +835,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "e7af2934-8000-42e5-bdde-7fc70d2cd78e",
+        "job": "94c61cde-7c67-4aad-87ac-b9e9d54aa0a4",
         "message": "boot disk requested on c002",
-        "url": "api/jobs/e7af2934-8000-42e5-bdde-7fc70d2cd78e"
+        "url": "api/jobs/94c61cde-7c67-4aad-87ac-b9e9d54aa0a4"
       }
     },
     {
@@ -848,9 +848,9 @@
         "action": "boot",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot disk",
-        "ended": 1798379250,
+        "ended": 1798429657,
         "hosts": "c002",
-        "job": "e7af2934-8000-42e5-bdde-7fc70d2cd78e",
+        "job": "94c61cde-7c67-4aad-87ac-b9e9d54aa0a4",
         "message": "c002: next boot: disk",
         "parameter": "disk",
         "results": {
@@ -859,7 +859,7 @@
             "ok": true
           }
         },
-        "started": 1798379248,
+        "started": 1798429656,
         "state": "success"
       }
     },
@@ -872,9 +872,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "5d2740d6-3dd7-471d-a1b9-02f87f8a13e7",
+        "job": "ed7dd1a2-90a0-45d5-bd0c-f17d08661bac",
         "message": "boot bios requested on c002",
-        "url": "api/jobs/5d2740d6-3dd7-471d-a1b9-02f87f8a13e7"
+        "url": "api/jobs/ed7dd1a2-90a0-45d5-bd0c-f17d08661bac"
       }
     },
     {
@@ -885,9 +885,9 @@
         "action": "boot",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot bios",
-        "ended": 1798379252,
+        "ended": 1798429659,
         "hosts": "c002",
-        "job": "5d2740d6-3dd7-471d-a1b9-02f87f8a13e7",
+        "job": "ed7dd1a2-90a0-45d5-bd0c-f17d08661bac",
         "message": "c002: next boot: bios",
         "parameter": "bios",
         "results": {
@@ -896,7 +896,7 @@
             "ok": true
           }
         },
-        "started": 1798379250,
+        "started": 1798429658,
         "state": "success"
       }
     },
@@ -909,9 +909,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "90a39da5-5f8d-446d-ae25-758ffa0f3b3c",
+        "job": "5feb4719-c484-47cd-ac8a-b92b1c30bb3b",
         "message": "power reset requested on c002",
-        "url": "api/jobs/90a39da5-5f8d-446d-ae25-758ffa0f3b3c"
+        "url": "api/jobs/5feb4719-c484-47cd-ac8a-b92b1c30bb3b"
       }
     },
     {
@@ -922,9 +922,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power reset",
-        "ended": 1798379254,
+        "ended": 1798429661,
         "hosts": "c002",
-        "job": "90a39da5-5f8d-446d-ae25-758ffa0f3b3c",
+        "job": "5feb4719-c484-47cd-ac8a-b92b1c30bb3b",
         "message": "c002: reset",
         "parameter": "reset",
         "results": {
@@ -933,7 +933,7 @@
             "ok": true
           }
         },
-        "started": 1798379252,
+        "started": 1798429660,
         "state": "success"
       }
     },
@@ -970,9 +970,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "98ec90a1-d353-4362-910e-562c3c6e6c99",
+        "job": "5279a57d-e306-4c25-9fba-dba5d3ae4ba4",
         "message": "power on requested on c[001-002]",
-        "url": "api/jobs/98ec90a1-d353-4362-910e-562c3c6e6c99"
+        "url": "api/jobs/5279a57d-e306-4c25-9fba-dba5d3ae4ba4"
       }
     },
     {
@@ -983,9 +983,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c[001-002] power on",
-        "ended": 1798379256,
+        "ended": 1798429663,
         "hosts": "c[001-002]",
-        "job": "98ec90a1-d353-4362-910e-562c3c6e6c99",
+        "job": "5279a57d-e306-4c25-9fba-dba5d3ae4ba4",
         "message": "2 hosts: all ok",
         "parameter": "on",
         "results": {
@@ -998,7 +998,7 @@
             "ok": true
           }
         },
-        "started": 1798379254,
+        "started": 1798429662,
         "state": "success"
       }
     },
@@ -1011,9 +1011,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "63728f2e-c62d-4f09-a4ac-3f2b3e7a5f1a",
+        "job": "e75f8486-0e0b-4c73-a053-eaf9ff4bd40a",
         "message": "power off requested on c002",
-        "url": "api/jobs/63728f2e-c62d-4f09-a4ac-3f2b3e7a5f1a"
+        "url": "api/jobs/e75f8486-0e0b-4c73-a053-eaf9ff4bd40a"
       }
     },
     {
@@ -1024,9 +1024,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power off",
-        "ended": 1798379258,
+        "ended": 1798429665,
         "hosts": "c002",
-        "job": "63728f2e-c62d-4f09-a4ac-3f2b3e7a5f1a",
+        "job": "e75f8486-0e0b-4c73-a053-eaf9ff4bd40a",
         "message": "c002: powered off",
         "parameter": "off",
         "results": {
@@ -1035,7 +1035,7 @@
             "ok": true
           }
         },
-        "started": 1798379256,
+        "started": 1798429664,
         "state": "success"
       }
     },
@@ -1048,7 +1048,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379259,
+        "as_of": 1798429666,
         "cluster": {
           "state": "ok",
           "text": "2 on, 1 off"
@@ -1059,7 +1059,7 @@
         "version": "1.0.0",
         "hosts": {
           "c002": {
-            "as_of": 1798379259,
+            "as_of": 1798429667,
             "state": "ok",
             "text": "off",
             "url": "hosts/c002"
@@ -1091,7 +1091,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379259,
+        "as_of": 1798429667,
         "bmc": "c002-bmc",
         "group": "fn_compute",
         "host": "c002",
@@ -1111,7 +1111,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379259,
+        "as_of": 1798429667,
         "contract": 1,
         "power": "off",
         "refresh": 3,
@@ -1134,9 +1134,9 @@
             "action": "power",
             "by": "jdoe",
             "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power off",
-            "ended": 1798379258,
+            "ended": 1798429665,
             "hosts": "c002",
-            "job": "63728f2e-c62d-4f09-a4ac-3f2b3e7a5f1a",
+            "job": "e75f8486-0e0b-4c73-a053-eaf9ff4bd40a",
             "message": "c002: powered off",
             "parameter": "off",
             "results": {
@@ -1145,7 +1145,7 @@
                 "ok": true
               }
             },
-            "started": 1798379256,
+            "started": 1798429664,
             "state": "success"
           }
         ]
@@ -1160,9 +1160,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "770c90a1-99c6-4a84-a070-be21d51980d9",
+        "job": "e837c862-d5cf-49c9-9939-0a1bf60cf63d",
         "message": "power off requested on c002",
-        "url": "api/jobs/770c90a1-99c6-4a84-a070-be21d51980d9"
+        "url": "api/jobs/e837c862-d5cf-49c9-9939-0a1bf60cf63d"
       }
     },
     {
@@ -1173,9 +1173,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power off",
-        "ended": 1798379261,
+        "ended": 1798429669,
         "hosts": "c002",
-        "job": "770c90a1-99c6-4a84-a070-be21d51980d9",
+        "job": "e837c862-d5cf-49c9-9939-0a1bf60cf63d",
         "message": "c002: already off",
         "parameter": "off",
         "results": {
@@ -1184,7 +1184,7 @@
             "ok": true
           }
         },
-        "started": 1798379259,
+        "started": 1798429668,
         "state": "success"
       }
     },
@@ -1197,9 +1197,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "80a16f27-03c6-45f7-a23d-6cb7524dd344",
+        "job": "41fb94aa-a4dd-493d-a057-e4146182e9a3",
         "message": "boot pxe requested on c002",
-        "url": "api/jobs/80a16f27-03c6-45f7-a23d-6cb7524dd344"
+        "url": "api/jobs/41fb94aa-a4dd-493d-a057-e4146182e9a3"
       }
     },
     {
@@ -1210,9 +1210,9 @@
         "action": "boot",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot pxe",
-        "ended": 1798379263,
+        "ended": 1798429671,
         "hosts": "c002",
-        "job": "80a16f27-03c6-45f7-a23d-6cb7524dd344",
+        "job": "41fb94aa-a4dd-493d-a057-e4146182e9a3",
         "message": "c002: next boot: pxe",
         "parameter": "pxe",
         "results": {
@@ -1221,7 +1221,7 @@
             "ok": true
           }
         },
-        "started": 1798379261,
+        "started": 1798429670,
         "state": "success"
       }
     },
@@ -1234,9 +1234,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "ef436523-3b04-4d2c-b36c-443c2f692fb2",
+        "job": "fb9027ef-af58-48e5-bbdc-60fea1515176",
         "message": "power on requested on c002",
-        "url": "api/jobs/ef436523-3b04-4d2c-b36c-443c2f692fb2"
+        "url": "api/jobs/fb9027ef-af58-48e5-bbdc-60fea1515176"
       }
     },
     {
@@ -1247,9 +1247,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power on",
-        "ended": 1798379265,
+        "ended": 1798429673,
         "hosts": "c002",
-        "job": "ef436523-3b04-4d2c-b36c-443c2f692fb2",
+        "job": "fb9027ef-af58-48e5-bbdc-60fea1515176",
         "message": "c002: powered on",
         "parameter": "on",
         "results": {
@@ -1258,7 +1258,7 @@
             "ok": true
           }
         },
-        "started": 1798379263,
+        "started": 1798429672,
         "state": "success"
       }
     },
@@ -1278,11 +1278,11 @@
             "command": "/usr/bin/bluebanquise-power --json --parallel 16 c001,g001 power on",
             "ended": null,
             "hosts": "c001,g001",
-            "job": "f3a4a39c-c631-4e5c-a35e-f5ac0d422255",
+            "job": "39794d2b-aed1-47c9-b920-e1e0fd6c1dee",
             "message": "Running bluebanquise-power",
             "parameter": "on",
             "results": {},
-            "started": 1798379267,
+            "started": 1798429675,
             "state": "running"
           }
         ]
@@ -1484,7 +1484,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379271,
+        "as_of": 1798429677,
         "cluster": {
           "state": "error",
           "text": "2 on, 1 BMC error"
@@ -1495,7 +1495,7 @@
         "version": "1.0.0",
         "hosts": {
           "c002": {
-            "as_of": 1798379272,
+            "as_of": 1798429679,
             "state": "error",
             "text": "BMC error: could not discover Redfish system",
             "url": "hosts/c002"
@@ -1527,7 +1527,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379272,
+        "as_of": 1798429679,
         "bmc": "c002-bmc",
         "group": "fn_compute",
         "host": "c002",
@@ -1547,7 +1547,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798379272,
+        "as_of": 1798429679,
         "contract": 1,
         "power": null,
         "refresh": 3,
@@ -1565,9 +1565,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "59522ed4-a8b5-4464-b401-7a327b6c88a5",
+        "job": "e880e9d7-8b47-496a-91fa-d44096d863b2",
         "message": "power on requested on c002",
-        "url": "api/jobs/59522ed4-a8b5-4464-b401-7a327b6c88a5"
+        "url": "api/jobs/e880e9d7-8b47-496a-91fa-d44096d863b2"
       }
     },
     {
@@ -1578,9 +1578,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power on",
-        "ended": 1798379274,
+        "ended": 1798429681,
         "hosts": "c002",
-        "job": "59522ed4-a8b5-4464-b401-7a327b6c88a5",
+        "job": "e880e9d7-8b47-496a-91fa-d44096d863b2",
         "message": "c002: could not discover Redfish system",
         "parameter": "on",
         "results": {
@@ -1589,7 +1589,7 @@
             "ok": false
           }
         },
-        "started": 1798379272,
+        "started": 1798429680,
         "state": "failed"
       }
     },
@@ -1602,9 +1602,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "5ae4d1e3-1158-47fd-a19e-65dd70f2c252",
+        "job": "7b545b75-094c-4d1b-96e4-706dbdc1c76a",
         "message": "boot pxe requested on c002",
-        "url": "api/jobs/5ae4d1e3-1158-47fd-a19e-65dd70f2c252"
+        "url": "api/jobs/7b545b75-094c-4d1b-96e4-706dbdc1c76a"
       }
     },
     {
@@ -1615,9 +1615,9 @@
         "action": "boot",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot pxe",
-        "ended": 1798379276,
+        "ended": 1798429684,
         "hosts": "c002",
-        "job": "5ae4d1e3-1158-47fd-a19e-65dd70f2c252",
+        "job": "7b545b75-094c-4d1b-96e4-706dbdc1c76a",
         "message": "c002: could not discover Redfish system",
         "parameter": "pxe",
         "results": {
@@ -1626,7 +1626,7 @@
             "ok": false
           }
         },
-        "started": 1798379274,
+        "started": 1798429682,
         "state": "failed"
       }
     },
@@ -1639,9 +1639,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "1844ce09-2899-4bde-9f60-e3d7de7f5759",
+        "job": "0d7ed066-ee98-4faa-9ec7-60c9fdd0e475",
         "message": "power on requested on c002,g001",
-        "url": "api/jobs/1844ce09-2899-4bde-9f60-e3d7de7f5759"
+        "url": "api/jobs/0d7ed066-ee98-4faa-9ec7-60c9fdd0e475"
       }
     },
     {
@@ -1652,9 +1652,9 @@
         "action": "power",
         "by": "jdoe",
         "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002,g001 power on",
-        "ended": 1798379278,
+        "ended": 1798429686,
         "hosts": "c002,g001",
-        "job": "1844ce09-2899-4bde-9f60-e3d7de7f5759",
+        "job": "0d7ed066-ee98-4faa-9ec7-60c9fdd0e475",
         "message": "2 hosts: 1 ok, 1 failed",
         "parameter": "on",
         "results": {
@@ -1667,7 +1667,7 @@
             "ok": true
           }
         },
-        "started": 1798379276,
+        "started": 1798429684,
         "state": "failed"
       }
     },
@@ -1685,9 +1685,9 @@
             "action": "power",
             "by": "jdoe",
             "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002,g001 power on",
-            "ended": 1798379278,
+            "ended": 1798429686,
             "hosts": "c002,g001",
-            "job": "1844ce09-2899-4bde-9f60-e3d7de7f5759",
+            "job": "0d7ed066-ee98-4faa-9ec7-60c9fdd0e475",
             "message": "2 hosts: 1 ok, 1 failed",
             "parameter": "on",
             "results": {
@@ -1700,7 +1700,7 @@
                 "ok": true
               }
             },
-            "started": 1798379276,
+            "started": 1798429684,
             "state": "failed"
           }
         ]

@@ -11,6 +11,7 @@ import {
   slurmCellState,
 } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
+import { SlurmStateBadge } from '../../components/SlurmStateBadge';
 import type { AppTableProps } from '../../components/table/AppTable';
 import { Cut, Nothing } from '../../components/table/cells';
 import { factText, knownFacts } from '../../data/inventoryFacts';
@@ -67,6 +68,7 @@ const SLURM_ORDER: ReturnType<typeof slurmCellState>[] = [
   'down',
   'unknown',
   'drain',
+  'resuming',
   'alloc',
   'mix',
   'idle',
@@ -196,7 +198,7 @@ export function hostColumns({
         return state === 'none' ? (
           <Nothing word="not a Slurm node" />
         ) : (
-          <NodeStateBadge layer="slurm" state={state} />
+          <SlurmStateBadge host={h} state={state} />
         );
       },
       sortable: true,

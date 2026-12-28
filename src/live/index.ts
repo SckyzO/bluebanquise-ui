@@ -31,7 +31,7 @@ import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
 import { createLoki } from './loki';
-import { createPacks, hostsChanged } from './packs';
+import { createPacks, hostsChanged, nodesSilent } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
 import {
@@ -375,6 +375,10 @@ export function createLiveSource({
       // waits for its turn: the pack answers one read at a time, so it leaves after this one.
       if (pack === 'supervision' && before.data && data && hostsChanged(before.data, data)) {
         supervisionHosts.refresh();
+      }
+      // Its jobs say whether the node was just resumed: until they are read, it shows as down.
+      if (pack === 'slurm' && before.data && data && nodesSilent(before.data, data)) {
+        slurmJobs.refresh();
       }
     }
     answered();

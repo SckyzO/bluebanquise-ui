@@ -66,6 +66,13 @@ const swap = maintenanceDetail(maintained, {
 });
 const neverProbed = node({ supervision: 'unknown' }, { neverProbed: true });
 
+describe('a node just resumed', () => {
+  it.each(ROLES)('says so to $who, though Now has no signal of it', ({ canRead }) => {
+    const resuming = node({ slurm: 'error' }, { slurm: 'resuming' });
+    expect(reasonOf(resuming, {}, { canRead })).toEqual({ text: 'Slurm: resuming', since: null });
+  });
+});
+
 describe('reasonsOf, from the signal that names the host in Now', () => {
   it('says nothing of a host that is OK, whatever fires on it', () => {
     const alerts = [makeAlert({ name: 'CpuTemperatureHigh', host: 'c001' })];
