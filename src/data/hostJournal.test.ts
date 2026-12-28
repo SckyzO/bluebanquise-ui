@@ -125,9 +125,7 @@ describe('journalOf', () => {
 
   it('writes the seeded on_fail as the drain it did', () => {
     const lines = journalOf(hostFixture('c017'));
-    expect(lines.map((l) => l.text)).toContain(
-      'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'
-    );
+    expect(lines.map((l) => l.text)).toContain('drained c017 in Slurm: ssh_check_dmesg_errors');
   });
 
   it("writes the live on_fail with Slurm's reason", () => {
@@ -135,8 +133,23 @@ describe('journalOf', () => {
     const [line] = journalOf(
       inputWith({ events: [LIVE_ON_FAIL(base.detail.host.slurmReasonAt!)] }, base)
     );
-    expect(line!.text).toBe('drained c017 in Slurm: [supervision] ssh_check_dmesg_errors');
+    expect(line!.text).toBe('drained c017 in Slurm: ssh_check_dmesg_errors');
   });
+
+  it.each(['supervision: ssh,check_bmc', '[supervision] ssh,check_bmc'])(
+    'gives the checks of the reason %j',
+    (slurmReason) => {
+      const base = hostFixture('c017');
+      const host = { ...base.detail.host, slurmReason };
+      const [line] = journalOf(
+        inputWith(
+          { events: [LIVE_ON_FAIL(host.slurmReasonAt!)] },
+          { ...base, detail: { ...base.detail, host } }
+        )
+      );
+      expect(line!.text).toBe('drained c017 in Slurm: ssh,check_bmc');
+    }
+  );
 
   it('leaves out a reason Slurm no longer holds', () => {
     const base = hostFixture('c017-mockup');
@@ -153,7 +166,7 @@ describe('journalOf', () => {
       inputWith({ events: [LIVE_ON_FAIL(at - 1000, 'old'), LIVE_ON_FAIL(at, 'new')] }, base)
     );
     expect(lines.map((l) => [l.id, l.text])).toEqual([
-      ['event:new', 'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'],
+      ['event:new', 'drained c017 in Slurm: ssh_check_dmesg_errors'],
       ['event:old', 'drained c017 in Slurm'],
     ]);
   });
@@ -168,7 +181,7 @@ describe('journalOf', () => {
       )
     );
     expect(lines.map((l) => [l.id, l.text])).toEqual([
-      ['event:new', 'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'],
+      ['event:new', 'drained c017 in Slurm: ssh_check_dmesg_errors'],
       ['event:old', 'drained c017 in Slurm'],
     ]);
   });

@@ -508,7 +508,7 @@ describe('signals', () => {
     expect(timesOf({ hosts: [c145], events: named })).toEqual([[NOW, NOW - 41 * MINUTE]]);
   });
 
-  it('[supervision] ssh_check_dmesg_errors and [jdoe] ssh_check_dmesg_errors are one cause', () => {
+  it('one reason is one cause, whoever wrote it and however Supervision signs it', () => {
     const drained = (name: string, reason: string) =>
       makeHost(name, { slurm: 'drain', slurmReason: reason, slurmReasonAt: NOW - MINUTE });
     const items = itemsOfCase({
@@ -516,10 +516,11 @@ describe('signals', () => {
         drained('c001', '[supervision] ssh_check_dmesg_errors'),
         drained('c002', '[jdoe] ssh_check_dmesg_errors'),
         drained('c003', 'ssh_check_dmesg_errors'),
+        drained('c004', 'supervision: ssh_check_dmesg_errors'),
       ],
     });
     expect(items.map((i) => [i.title, i.hosts])).toEqual([
-      ['Slurm: drained, ssh_check_dmesg_errors', ['c001', 'c002', 'c003']],
+      ['Slurm: drained, ssh_check_dmesg_errors', ['c001', 'c002', 'c003', 'c004']],
     ]);
   });
 

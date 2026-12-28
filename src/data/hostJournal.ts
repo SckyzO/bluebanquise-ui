@@ -4,6 +4,7 @@ import type { ClusterEvent, Host, Removed, SourceId } from './model';
 import { fold } from './nodeset';
 import { isInstalled } from './packs';
 import { noHostDataText, type HostInput } from './production';
+import { supervisionReason } from './slurmReason';
 
 export type JournalSource = 'note' | 'logbook' | SourceId;
 
@@ -55,11 +56,8 @@ function eventText(
   if (!isOnFailDrain(event)) return `${kindLabel(event.kind)}: ${event.text}`;
   // Slurm's reason, when it was written by then and is still Supervision's. One whose time is lost,
   // since the node stopped answering, is of the last drain: each one writes over the reason.
-  const reason =
-    (slurmReasonAt ?? lastDrain) <= event.ts && slurmReason.startsWith('[supervision]')
-      ? slurmReason
-      : null;
-  return reason === null ? `drained ${name} in Slurm` : `drained ${name} in Slurm: ${reason}`;
+  const checks = (slurmReasonAt ?? lastDrain) <= event.ts ? supervisionReason(slurmReason) : null;
+  return checks ? `drained ${name} in Slurm: ${checks}` : `drained ${name} in Slurm`;
 }
 
 /** A host's notes, logbook entries and events as one list, newest first. */
