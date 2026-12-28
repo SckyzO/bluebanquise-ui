@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { validateHeaderValue } from 'node:http';
+import { JOB_FIELDS, jobListOf } from '../../src/data/normalize/slurmrestd';
 import type { SlurmrestdSettings } from '../settings';
 import {
   askTool,
@@ -74,6 +75,72 @@ function tokenFault(token: string): string | null {
   }
 }
 
+const UNREADABLE = 'gave an answer BBUI cannot read';
+
+/** Why an answer cannot be read. The message goes to the log: it holds nothing of the answer. */
+class UnreadableAnswer extends Error {}
+
+type JobField = keyof typeof JOB_FIELDS;
+const FIELDS = Object.keys(JOB_FIELDS) as JobField[];
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A field as the pages read it, which check nothing. Every field is optional in slurmrestd's schema:
+ * one left out reads as Slurm writes one it has no value for. One of another type is not a job BBUI
+ * knows.
+ */
+function fieldOf(job: Record<string, unknown>, field: JobField): unknown {
+  const value = job[field];
+  switch (field) {
+    case 'job_id':
+      if (typeof value === 'number') return value;
+      break;
+    case 'job_state':
+      if (
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((state) => typeof state === 'string')
+      ) {
+        return value;
+      }
+      break;
+    case 'cpus':
+    case 'start_time':
+    case 'submit_time':
+      if (value === undefined || value === null) return { set: false };
+      if (isObject(value) && ['undefined', 'number'].includes(typeof value.number)) return value;
+      break;
+    default:
+      if (value === undefined || value === null) return '';
+      if (typeof value === 'string') return value;
+  }
+  throw new UnreadableAnswer(`${field} of a job`);
+}
+
+/**
+ * The running and pending jobs of slurmrestd's answer, with the fields the pages read. A job has
+ * about 170, its working directory and its command line among them. Throws when any of it cannot be
+ * read: half a list would look whole.
+ */
+function cutJobs(body: Buffer): Buffer {
+  const answer: unknown = JSON.parse(body.toString());
+  if (!isObject(answer)) throw new UnreadableAnswer('it is not an object');
+  const { errors, jobs } = answer;
+  if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
+    throw new UnreadableAnswer('its errors are not empty');
+  }
+  if (!Array.isArray(jobs)) throw new UnreadableAnswer('it has no list of jobs');
+  const kept: Record<string, unknown>[] = [];
+  for (const job of jobs as unknown[]) {
+    if (!isObject(job)) throw new UnreadableAnswer('a job is not an object');
+    if (jobListOf(fieldOf(job, 'job_state') as string[]) === null) continue;
+    kept.push(Object.fromEntries(FIELDS.map((field) => [field, fieldOf(job, field)])));
+  }
+  return Buffer.from(JSON.stringify({ jobs: kept }));
+}
+
 /**
  * Slurm's jobs, asked once for every reader. The function never rejects, and it takes no signal: a
  * reader who leaves does not stop the request the others wait for. Only the server's stop does.
@@ -114,10 +181,12 @@ export function createSlurmJobs(deps: {
       headers: { 'X-SLURM-USER-NAME': user, [TOKEN_HEADER]: token },
       reader: stop,
     });
-    if (Buffer.isBuffer(answer.body)) return answer;
+    let body: Buffer;
     try {
       // Whole before anyone gets it: several readers cannot share a stream.
-      return { ...answer, body: Buffer.from(await new Response(answer.body).arrayBuffer()) };
+      body = Buffer.isBuffer(answer.body)
+        ? answer.body
+        : Buffer.from(await new Response(answer.body).arrayBuffer());
     } catch (error) {
       // The server stops: the tool did not fail.
       if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
@@ -126,6 +195,15 @@ export function createSlurmJobs(deps: {
       return broken?.late
         ? failed('slurmrestd', 504, TOO_SLOW)
         : failed('slurmrestd', 502, NO_ANSWER);
+    }
+    if (answer.status >= 400) return { ...answer, body };
+    try {
+      return { status: 200, type: 'application/json', body: cutJobs(body) };
+    } catch (error) {
+      // The message of a JSON error quotes the answer: its name alone goes to the log.
+      const why = error instanceof UnreadableAnswer ? error.message : errorCode(error);
+      log(`slurmrestd ${UNREADABLE}: ${why}`);
+      return failed('slurmrestd', 502, UNREADABLE);
     }
   }
 

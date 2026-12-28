@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
 import type { SlurmrestdJobs } from '../wire';
-import { fromSlurmrestd } from './slurmrestd';
+import { fromSlurmrestd, jobListOf } from './slurmrestd';
 
 const jobs = slurmrestdJobs as SlurmrestdJobs;
+
+describe('jobListOf', () => {
+  it.each([
+    [['RUNNING'], 'running'],
+    [['PENDING'], 'pending'],
+    [['PENDING', 'REQUEUED'], 'pending'],
+    [['COMPLETED'], null],
+    [['COMPLETED', 'COMPLETING'], null],
+  ])('%j is in the list %s', (states, list) => {
+    expect(jobListOf(states)).toBe(list);
+  });
+});
 
 describe('fromSlurmrestd', () => {
   it('splits running and pending jobs, keeps their order and drops the others', () => {

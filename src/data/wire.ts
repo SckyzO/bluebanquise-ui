@@ -319,7 +319,8 @@ export interface LokiLabelValues {
 // ─── slurmrestd ──────────────────────────────────────────────────────────────────
 // Slurm REST API, data_parser v0.0.46: GET /slurm/v0.0.46/jobs (v0.0.46_openapi_job_info_resp),
 // only the fields the UI reads. The schema marks every field optional; slurmctld fills these
-// ones for every job.
+// ones for every job, and BBUI's server any that is missing. That server sends no other field, and
+// no job that is over (server/relay/slurmrestd.ts).
 
 /** v0.0.46_uint32_no_val_struct and v0.0.46_uint64_no_val_struct. */
 interface SlurmNoVal {
