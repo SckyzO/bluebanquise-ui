@@ -141,18 +141,23 @@ export function templateError(text: string): string | null {
   return /\{[{%#]/.test(text) ? 'Ansible would read this as a template.' : null;
 }
 
-/** How to undo it. `replaced`: the lines this one takes the place of. `added`: some lines are new. */
+/**
+ * How to undo it. `replaced`: the lines this one takes the place of. `added`: some lines are new, null
+ * when BBUI cannot see what the groups set, so that a line may have been replaced.
+ */
 export function takeBackText({
   replaced,
   added,
   newGroup,
 }: {
   replaced: readonly { group: string; args: string }[];
-  added: boolean;
+  added: boolean | null;
   newGroup: boolean;
 }): string {
   let how: string;
-  if (replaced.length === 0) {
+  if (added === null) {
+    how = 'remove these lines, or put back the line you replaced,';
+  } else if (replaced.length === 0) {
     how = 'remove these lines';
   } else if (replaced.length === 1 && !added) {
     const [{ args }] = replaced;

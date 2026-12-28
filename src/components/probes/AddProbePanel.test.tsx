@@ -425,7 +425,13 @@ describe('a site that does not give everything', () => {
     expect(panel()).toHaveTextContent(
       'If fn_compute has this probe already, replace its line. If it has no block yet, add the lines above it too.'
     );
+    expect(panel()).toHaveTextContent(
+      'To take it back: remove these lines, or put back the line you replaced, and apply the role again.'
+    );
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    // The group made for some hosts is new, whatever the site has.
+    someHosts('c001');
+    expect(panel()).toHaveTextContent('To take it back: remove these lines and apply the role');
   });
 
   it('asks the groups again after another failure, and does without them meanwhile', async () => {

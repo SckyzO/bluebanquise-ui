@@ -314,7 +314,9 @@ export function AddProbePanel({
                     blocks={blocks}
                     takeBack={takeBackText({
                       replaced,
-                      added: replaced.length < chosen.length,
+                      added: chosen.some((c) => c.block === null)
+                        ? null
+                        : replaced.length < chosen.length,
                       newGroup: where === 'hosts',
                     })}
                     names={[...mono, ...replaced.map((r) => r.args)]}

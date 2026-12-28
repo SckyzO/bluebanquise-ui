@@ -330,6 +330,12 @@ describe('takeBackText', () => {
     expect(takeBackText(change)).toBe(text + KEPT);
   });
 
+  it('leaves both ways open when BBUI cannot see what the groups set', () => {
+    expect(takeBackText({ replaced: [], added: null, newGroup: false })).toBe(
+      `To take it back: remove these lines, or put back the line you replaced, and apply the role again.${KEPT}`
+    );
+  });
+
   it('adds the group to remove when it was made for this', () => {
     expect(takeBackText({ replaced: [], added: true, newGroup: true })).toBe(
       `To take it back: remove these lines and apply the role again.${KEPT} Remove the group from cluster/groups too.`
