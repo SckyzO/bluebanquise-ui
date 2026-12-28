@@ -6,46 +6,47 @@ An upgrade replaces the container. The data stays in the database, which a new v
 
 ## Upgrade
 
-### 1. Keep the old image
+1. Keep the old image.
 
-If you build the image yourself, the new one takes the name of the old one. Give the old one a second name first, then check out the new version and build it:
+    If you build the image yourself, the new one takes the name of the old one. First give the old one a second name. Do it once only: after the build, the same command would name the new image.
 
-```bash
-docker tag bluebanquise-ui:latest bluebanquise-ui:previous
-make image
-```
+    ```bash
+    docker tag bluebanquise-ui:latest bluebanquise-ui:previous
+    ```
 
-If you run the released image, `ghcr.io/sckyzo/bluebanquise-ui`, write down the tag you run:
+    Then get the new version, `v0.3.0` in this example, and build it:
 
-```bash
-docker inspect -f '{{.Config.Image}}' bbui
-```
+    ```bash
+    git fetch --tags
+    git checkout v0.3.0
+    make image
+    ```
 
-Always run a version, such as `v0.2.0`. `latest` moves at each release, so it cannot take you back. Do not delete the old image from the machine.
+    If you run the released image, `ghcr.io/sckyzo/bluebanquise-ui`, write down the tag you run, and do not delete that image:
 
-### 2. Back up the database
+    ```bash
+    docker inspect -f '{{.Config.Image}}' bbui
+    ```
 
-[Make a backup](backup.md). With PostgreSQL this is the only copy you will have.
+    Always run a version, such as `v0.2.0`. `latest` moves at each release, so it cannot take you back.
 
-### 3. Replace the container
+2. [Back up the database](backup.md). With PostgreSQL this is the only copy you will have.
 
-Remove the old one. The data directory is outside it and stays:
+3. Remove the container. The data directory is outside it and stays:
 
-```bash
-docker stop bbui && docker rm bbui
-```
+    ```bash
+    docker stop bbui && docker rm bbui
+    ```
 
-Then run the `docker run` command of [your installation](../install/start.md) again, with the new image and the same options.
+4. Give the `docker run` command of [your installation](../install/start.md) again, with the new image and the same options.
 
-### 4. Read the start line
+5. Look at the line BBUI prints when it starts, with `docker logs bbui`. If the database had to change, the line ends with what was done. With SQLite, it also names the copy that BBUI made first:
 
-Look at the line BBUI prints when it starts, with `docker logs bbui`. If the database had to change, the line ends with what was done. With SQLite, it also names the copy that BBUI made first:
+    ```text
+    SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.0
+    ```
 
-```text
-SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.0
-```
-
-The schema is the version of the database's layout. The copy is in the data directory, and its name gives the schema it holds and the version that made it. BBUI keeps the three latest copies. If it cannot make the copy, on a full disk for example, it changes nothing and does not start.
+The schema is the version of the database's layout. The copy is in the data directory, and its name gives the schema it holds. BBUI keeps the three latest copies. If it cannot make the copy, on a full disk for example, it changes nothing and does not start.
 
 A change of schema is done whole or not at all. If it fails, BBUI does not start, and the old image still opens the database.
 
@@ -73,7 +74,9 @@ docker stop bbui &&
   docker rm bbui
 ```
 
-Then give the `docker run` command with the old image: `bluebanquise-ui:previous`, or `ghcr.io/sckyzo/bluebanquise-ui:` and the tag you wrote down. Do not restart the container of the new version: it would change the copy again.
+If the block stops halfway, do not start BBUI yet: without a `bbui.db`, it would make a new, empty database. If `bbui.db` is no longer in the directory, put it back with `mv "$aside"/bbui.db* .`, then try again.
+
+Once it is done, give the `docker run` command with the old image: `bluebanquise-ui:previous`, or `ghcr.io/sckyzo/bluebanquise-ui:` and the tag you wrote down.
 
 A [text removed](remove-a-secret.md) since the upgrade is back on the pages: remove it again after the next upgrade.
 
