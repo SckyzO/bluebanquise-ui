@@ -2,6 +2,7 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
+import { notCheckedCount } from './checks';
 import type {
   Alert,
   ClusterEvent,
@@ -66,11 +67,13 @@ export type Production =
  * A pack says nothing fresh of the host: it answers `unknown` for it (its data is older than three
  * refresh periods), or it never answered, so a tile with asOf 0 and, but for Supervision, no key on
  * the host. A Slurm that never answered, or whose summary names no host yet, is stale on every host:
- * nothing tells its nodes apart. A pack the site does not have is never stale.
+ * nothing tells its nodes apart. A pack the site does not have is never stale, nor is a Supervision
+ * that calls the host unknown since its last pass could check no probe.
  */
 export function isStale({ detail, sources, reads }: ProductionInput, pack: PackId): boolean {
   if (!isInstalled(sources[pack])) return false;
   if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return true;
+  if (pack === 'supervision' && detail.host.noneChecked) return false;
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
@@ -237,7 +240,7 @@ export function noFreshData(
 /**
  * Why a pack with no fresh data says nothing of the host. With nothing of what Supervision says of
  * it, the read that gave nothing says why: "Your account cannot read Supervision." So does the
- * store's.
+ * store's. A Supervision whose last pass could check no probe has fresh data: it says that.
  */
 export function staleText(
   { host, supervision, reads }: HostDetail,
@@ -245,8 +248,11 @@ export function staleText(
   when: (t: number) => string
 ): string {
   if (pack === 'store') return noDataText({ read: reads.store, source: STORE_NAME });
-  return pack === 'supervision' && supervision === null
-    ? noHostDataText(host, reads.supervision)
+  if (pack === 'supervision' && supervision === null) {
+    return noHostDataText(host, reads.supervision);
+  }
+  return pack === 'supervision' && host.noneChecked
+    ? notCheckedCount(host.notChecked)
     : noFreshData(pack, since, when);
 }
 

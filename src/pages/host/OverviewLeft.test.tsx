@@ -119,6 +119,48 @@ describe('ProbesSummary', () => {
     expect(screen.getByText('1 of 10 failed')).toBeInTheDocument();
   });
 
+  it('puts a probe that was not checked after the failed ones, with what it wrote', () => {
+    const base = hostFixture('c017').detail.supervision;
+    const skipped = { ok: null, notChecked: true, output: 'No value for c017 in Prometheus' };
+    const probes = base.probes.map((p, i) =>
+      i === 0 ? { ...p, ok: null } : p.id === 'check_bmc' ? { ...p, ...skipped } : p
+    );
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe! + 120_000}
+      />
+    );
+    const items = screen.getAllByRole('listitem');
+    const badges = items.map((i) => i.querySelector('span')!.textContent);
+    expect(badges).toEqual(['Critical', 'Not checked', 'Unknown']);
+    expect(items[1]).toHaveTextContent(/BMC answers bmc/);
+    expect(items[1]).toHaveTextContent(/last run .*ago/);
+    expect(items[1]!.querySelector('pre')).toHaveTextContent('No value for c017 in Prometheus');
+    expect(items[2]).toHaveTextContent('not run yet');
+    expect(screen.getByText('1 of 10 failed')).toBeInTheDocument();
+  });
+
+  it('does not call a host without fault when a probe was not checked', () => {
+    const base = hostFixture('c001').detail.supervision;
+    const probes = base.probes.map((p, i) =>
+      i === 0 ? { ...p, ok: null, notChecked: true, output: 'No value' } : p
+    );
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe!}
+      />
+    );
+    expect(screen.getByText(`${probes.length - 1} of ${probes.length} passed`)).toBeInTheDocument();
+    expect(screen.getByText('Not checked')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Checks' })).toBeNull();
+  });
+
   it('says the time of the pass on the failed row, not in the header', () => {
     show('c017');
     expect(screen.queryByText(/^Last pass/)).toBeNull();

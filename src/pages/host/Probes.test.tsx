@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_NOTHING } from '../../data/fixtures/can';
-import type { HostDetail, ReadState } from '../../data/model';
+import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { Probes } from './Probes';
@@ -128,6 +128,66 @@ describe('Probes', () => {
       'ssh_check_services sshd,slurmd,nvidia-persistenced',
       'drift',
     ]);
+  });
+
+  describe('with a probe that was not checked', () => {
+    const SILENT = 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)';
+    const bent = (changes: Record<string, Partial<ProbeResult>>) => {
+      const supervision = supervisionOf('g042');
+      const probes = supervision.probes.map((p) => ({ ...p, ok: true, ...changes[p.id] }));
+      render(page('g042', { ...supervision, probes }));
+      return screen.getByRole('region', { name: 'Probes' });
+    };
+    const skipped = { ok: null, notChecked: true, output: `Checking the query\n${SILENT}` };
+
+    it('lists it after the failed ones and before those not run, each in its own words', () => {
+      const rows = rowsOf(
+        bent({
+          ssh: { ok: null },
+          check_bmc: skipped,
+          drift: { ok: false, output: 'kernel differs' },
+        })
+      );
+      const names = rows.map((li) => li.querySelector('.font-medium')!.textContent);
+      expect(names.slice(0, 4)).toEqual([
+        'Matches the inventory',
+        'BMC answers',
+        'SSH reachable',
+        'Disk health (SMART)',
+      ]);
+      // The words of the others are Cosmos's.
+      for (const [i, word] of ['Critical', 'Not checked', 'Unknown', 'OK'].entries()) {
+        expect(within(rows[i]!).getByText(word)).toBeInTheDocument();
+      }
+      expect(rows[2]).toHaveTextContent('not run yet');
+      expect(screen.queryByText('Warning')).toBeNull();
+    });
+
+    it('says why, and gives all that the probe wrote', () => {
+      const [row] = rowsOf(bent({ check_bmc: { ...skipped, output: `${SILENT}\nhttp 503` } }));
+      expect(within(row!).getByText(SILENT)).toBeInTheDocument();
+      fireEvent.click(within(row!).getByRole('button', { name: 'BMC answers' }));
+      expect(row).toHaveTextContent('http 503');
+    });
+
+    it('counts it in the header, beside the failed ones, and never says "All passed"', () => {
+      const probes = bent({ check_bmc: skipped, drift: { ok: false, output: 'x' } });
+      const failed = within(probes).getByText('1 failed');
+      const notChecked = within(probes).getByText('1 not checked');
+      expect(failed.compareDocumentPosition(notChecked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // One line of badges, with the button under it on a phone.
+      expect(notChecked.closest('.max-sm\\:flex-col > div')).toContainElement(failed);
+      expect(notChecked.closest('.max-sm\\:flex-col > div')).not.toContainElement(
+        within(probes).getByRole('button', { name: 'Add a probe' })
+      );
+    });
+
+    it('has its badge alone when none failed', () => {
+      const probes = bent({ check_bmc: skipped, ssh: skipped });
+      expect(within(probes).getByText('2 not checked')).toBeInTheDocument();
+      expect(within(probes).queryByText('All passed')).toBeNull();
+      expect(within(probes).queryByText(/failed/)).toBeNull();
+    });
   });
 
   it('says how many checks come from how many groups', () => {

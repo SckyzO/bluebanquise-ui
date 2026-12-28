@@ -105,6 +105,20 @@ describe('attentionRows', () => {
     expect(attentionRows(input).map((r) => r.kind)).toEqual(['failing', 'drained', 'maintenance']);
   });
 
+  it('says nothing of old data for a host with no probe checked', () => {
+    const input = hostFixture('c001');
+    const { host, supervision } = input.detail;
+    const packs = { ...host.packs, supervision: 'unknown' as const };
+    const notChecked = ['check_prometheus@node_temperature'];
+    const rowsOf = (noneChecked: boolean) =>
+      attentionRows({
+        ...input,
+        detail: { ...input.detail, supervision, host: { ...host, packs, notChecked, noneChecked } },
+      }).map((r) => r.kind);
+    expect(rowsOf(true)).toEqual([]);
+    expect(rowsOf(false)).toEqual(['stale']);
+  });
+
   it('a stale Slurm replaces the Drained row', () => {
     const input = hostFixture('stale-slurm');
     const rows = attentionRows(input);

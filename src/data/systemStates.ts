@@ -143,6 +143,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
   if (supervision === null) return say('success', 'OK', 'No details yet from Supervision');
   const total = probes.length;
   const passed = probes.filter((p) => p.ok === true).length;
+  const notChecked = probes.filter((p) => p.notChecked).length;
   return say(
     'success',
     'OK',
@@ -150,7 +151,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       ? 'Never probed'
       : allPassed(probes)
         ? `Every probe passed (${passed} of ${total})`
-        : `${passed} of ${total} passed`
+        : `${passed} of ${total} passed${notChecked === 0 ? '' : `, ${notChecked} not checked`}`
   );
 }
 

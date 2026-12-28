@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { allPassed, checkLabel, checkShort, PACK_SCRIPTS, whatItChecks } from './checks';
+import {
+  allPassed,
+  checkLabel,
+  checkShort,
+  notCheckedCount,
+  PACK_SCRIPTS,
+  whatItChecks,
+} from './checks';
 
 const PAIRS: [id: string, short: string, label: string][] = [
   ['ssh', 'ssh', 'SSH reachable'],
@@ -65,6 +72,16 @@ describe('a probe given twice, or on a query', () => {
     expect(labelOf('errors_ib')).toBe('Errors IB');
     expect(labelOf('ssh_sessions')).toBe('SSH sessions');
     expect(labelOf('calibration_gpus')).toBe('Calibration gpus');
+  });
+});
+
+describe('what is said of the probes not checked', () => {
+  const TEMPERATURE = 'check_prometheus@node_temperature';
+  const HEALTH = 'check_prometheus@gpu_health';
+
+  it('names one, and counts them from two', () => {
+    expect(notCheckedCount([TEMPERATURE])).toBe('Node temperature was not checked');
+    expect(notCheckedCount([TEMPERATURE, HEALTH])).toBe('2 probes were not checked');
   });
 });
 

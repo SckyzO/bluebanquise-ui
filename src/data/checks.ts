@@ -131,3 +131,9 @@ export function checkShort(id: string): string {
 /** Whether a pass found nothing wrong: it ran one check at least, and each of them passed. */
 export const allPassed = (probes: readonly { ok: boolean | null }[]): boolean =>
   probes.length > 0 && probes.every((p) => p.ok === true);
+
+/** What is said of a host for its probes not checked: names one, and counts them from two. */
+export const notCheckedCount = (ids: readonly string[]): string =>
+  ids.length === 1
+    ? `${checkLabel(ids[0])} was not checked`
+    : `${ids.length} probes were not checked`;

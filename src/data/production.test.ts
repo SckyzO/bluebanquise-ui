@@ -103,6 +103,24 @@ describe('productionOf', () => {
     expect(of('stale-slurm', 'mg1')).toEqual({ state: 'in' });
   });
 
+  it('says unknown, on data that is not old, for a host with no probe checked', () => {
+    const input = withHost('c001', {
+      packs: { supervision: 'unknown', operation: 'ok', slurm: 'ok' },
+      notChecked: ['check_prometheus@node_temperature'],
+      noneChecked: true,
+    });
+    expect(productionOf(input)).toEqual({ state: 'unknown', pack: 'supervision' });
+    expect(isStale(input, 'supervision')).toBe(false);
+    const since = dataAt(input, 'supervision');
+    const text = () => staleText(input.detail, { pack: 'supervision', since }, () => 'x');
+    expect(text()).toBe('Node temperature was not checked');
+    // Nothing read of the host yet: that is what its page waits for.
+    const unread = { ...input.detail, supervision: null };
+    expect(staleText(unread, { pack: 'supervision', since: null }, () => 'x')).toBe(
+      'No data yet from Supervision'
+    );
+  });
+
   it('waits for a Slurm whose summary names no host: nothing tells its nodes apart', () => {
     const input = withHost('mg1', {});
     const { reads } = input;
