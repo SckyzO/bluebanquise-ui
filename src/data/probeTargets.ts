@@ -3,12 +3,24 @@
 // nodes: what BBUI cannot see, it says, and never takes for "nothing is drained".
 import { joinNames } from './joinNames';
 import type { Host, ProbeGroup } from './model';
+import { RACK_PREFIX } from './normalize/federator';
 import { drainsNode } from './rules';
 
 /** `block` is what the group sets, 'none' when it has no block, null when BBUI cannot know. */
 export type SiteGroup = { name: string; hosts: string[]; block: ProbeGroup | 'none' | null };
 
-/** Supervision's groups in the order written, then the function, hardware and OS groups with no block. */
+// The groups of the inventory that a host names, a kind after the other.
+const NAMED_BY_HOST: ((host: Host) => string | null)[] = [
+  (h) => h.group,
+  (h) => h.hw,
+  (h) => h.os,
+  (h) => (h.rack === null ? null : `${RACK_PREFIX}${h.rack}`),
+];
+
+/**
+ * Supervision's groups in the order written, then the function, hardware, OS and rack groups with no
+ * block. A group of another kind with no block is not there: nothing tells BBUI of it.
+ */
 export function siteGroups(
   hosts: readonly Host[],
   groups: readonly ProbeGroup[] | null
@@ -20,10 +32,10 @@ export function siteGroups(
   }));
   const written = new Set(list.map((g) => g.name));
   const block = groups === null ? null : 'none';
-  for (const kind of ['group', 'hw', 'os'] as const) {
+  for (const nameOf of NAMED_BY_HOST) {
     const members = new Map<string, string[]>();
     for (const host of hosts) {
-      const name = host[kind];
+      const name = nameOf(host);
       if (name === null || written.has(name)) continue;
       const others = members.get(name);
       if (others) others.push(host.name);

@@ -291,7 +291,7 @@ export function AddProbePanel({
                 }}
                 newGroup={{
                   value: name,
-                  // Whatever the site gives: a group with no block is in no list.
+                  // Whatever the site gives: a group of another kind with no block is in no list.
                   hint: 'BBUI cannot see every group of the site: check that this name is free.',
                   error: refusedName,
                   onChange: (name) => change({ name }),

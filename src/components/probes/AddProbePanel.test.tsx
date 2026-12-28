@@ -183,6 +183,20 @@ describe('a probe of the pack on a group', () => {
     expect(panel()).toHaveTextContent('To take it back: put / 95 back and apply the role again.');
   });
 
+  it('knows the hosts of a rack, which is a group of the site with no block', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    fireEvent.focus(groupsField());
+    const offered = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(offered).toContain('rack_r05');
+    addGroup('rack_r05');
+    expect(panel()).toHaveTextContent(
+      '32 hosts. All of them are Slurm nodes, and fn_compute drains a node on its first failed probe.'
+    );
+    expect(panel()).not.toHaveTextContent('BBUI does not know which hosts');
+    type(count()!, '32');
+    expect(marked(block('rack_r05'))).toEqual(['  rack_r05:', '    probes:', '      check_bmc:']);
+  });
+
   it('gives a block for each of several groups, and one block with all of them', async () => {
     await renderPanel({ probe: 'ssh_check_pcie_aer_errors' });
     addGroup('fn_login');
@@ -446,7 +460,7 @@ describe('a probe of the pack on some hosts', () => {
     );
     expect(newName()).toHaveValue('');
     expect(newName()).toBeValid();
-    // Even here, where the site gives its groups: one with no block is in no list.
+    // Even here, where the site gives its groups: one of another kind with no block is in no list.
     expect(newName()).toHaveAccessibleDescription(
       'BBUI cannot see every group of the site: check that this name is free.'
     );
@@ -458,6 +472,8 @@ describe('a probe of the pack on some hosts', () => {
     ['fn-x', 'Only letters, digits and _, and no digit first.'],
     ['fn_storage', 'The packs sort the hosts by fn_, hw_ and os_: take another start.'],
     ['rack_g03', 'The site has a group of this name already.'],
+    // With no block: the hosts say it.
+    ['rack_r05', 'The site has a group of this name already.'],
     ['all', 'The site has a group of this name already.'],
   ])('refuses %s for the new group', async (name, why) => {
     await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
@@ -494,7 +510,8 @@ describe('a site that does not give everything', () => {
     const offered = screen.getAllByRole('option').map((o) => o.textContent);
     expect(offered).toContain('fn_login');
     expect(offered).toContain('os_rocky9');
-    expect(offered).not.toContain('rack_g03');
+    // Of a rack, only what the hosts say.
+    expect(offered).toContain('rack_g03');
     addGroup('fn_compute');
     expect(panel()).toHaveTextContent(
       '384 hosts. BBUI cannot see whether a failed probe drains these nodes.'
