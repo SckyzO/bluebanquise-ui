@@ -266,6 +266,8 @@ mkdir -p "$shots/tests/screens" "$shots/victim"
 ln -s "$(pwd -P)/Makefile" "$shots/Makefile"
 ln -s "$(pwd -P)/tests/e2e-lock.sh" "$shots/tests/e2e-lock.sh"
 cp tests/screens/screens.sh "$shots/tests/screens/screens.sh"
+cp tests/teardown.sh tests/runtime.sh "$shots/tests/"
+cp docker-compose.yml "$shots/"
 for bad in . victim "$shots/victim" test-results test-results/ test-results/. test-results/../victim test-results//x; do
   : > "$FAKE_LOG"
   code=0

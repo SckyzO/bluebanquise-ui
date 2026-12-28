@@ -10,21 +10,9 @@ set -euo pipefail
 base="${1:?usage: screens.sh <base ref> <tag prefix>}"
 prefix="${2:?usage: screens.sh <base ref> <tag prefix>}"
 cd "$(dirname "$0")/../.."
-# A folder under test-results/, which the Playwright container sees and git ignores: tests/make/
-# e2e-lock.sh points it at another one, so that make check leaves the last run's pictures alone.
-# The script empties it, so anything else (., /, src, a path with ..) is refused.
-results="${SCREENS_RESULTS:-test-results/screens}"
-case "$results" in
-  test-results/?*) ;;
-  *) results= ;;
-esac
-case "/$results/" in
-  */../* | */./* | *//*) results= ;;
-esac
-if [ -z "$results" ]; then
-  echo "screens: SCREENS_RESULTS must be a folder under test-results/, without . or .., not '${SCREENS_RESULTS:-}'" >&2
-  exit 1
-fi
+. tests/teardown.sh
+. tests/runtime.sh
+results_folder SCREENS_RESULTS test-results/screens
 
 sha=$(git rev-parse --verify --quiet "$base^{commit}") || {
   echo "screens: '$base' names no commit here (git fetch first, or pass SCREENS_BASE=<ref>)" >&2
@@ -35,9 +23,6 @@ base_image="$prefix-screens-base"
 head_image="$prefix-screens-head"
 run_id="bbui-screens-$$"
 network="$run_id"
-
-. tests/teardown.sh
-. tests/runtime.sh
 src=$(mktemp -d)
 
 remove() {

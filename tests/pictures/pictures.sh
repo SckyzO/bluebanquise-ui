@@ -9,16 +9,15 @@ set -euo pipefail
 
 prefix="${1:?usage: pictures.sh <tag prefix>}"
 cd "$(dirname "$0")/../.."
+. tests/teardown.sh
+. tests/runtime.sh
 # What a failed run took stays there, with Playwright's report of the failure.
-results=test-results/pictures
+results_folder PICTURES_RESULTS test-results/pictures
 folders=(shots readme)
 
 image="$prefix-pictures"
 run_id="bbui-pictures-$$"
 network="$run_id"
-
-. tests/teardown.sh
-. tests/runtime.sh
 
 remove() {
   docker rm -f "$run_id-playwright" "$run_id-demo" > /dev/null 2>&1 || true

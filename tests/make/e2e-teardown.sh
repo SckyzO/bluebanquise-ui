@@ -18,6 +18,8 @@ export TMPDIR="$dir"
 pids=()
 cleanup() {
   for p in "${pids[@]}"; do kill "$p" 2> /dev/null || true; done
+  rm -f "$kept"
+  rmdir test-results/pictures 2> /dev/null || true
   # The stand-in's clients end with their container's file.
   rm -rf "$dir"
 }
@@ -110,7 +112,12 @@ EOF
 chmod +x "$dir/bin/docker"
 export PATH="$dir/bin:$PATH"
 export SCREENS_BASE=HEAD
+# Folders of this test's: the scripts empty theirs, which hold the report of the last real run.
 export SCREENS_RESULTS="test-results/screens-teardown-test-$$"
+export PICTURES_RESULTS="test-results/pictures-teardown-test-$$"
+kept="test-results/pictures/teardown-test-$$"
+mkdir -p test-results/pictures
+: > "$kept"
 # Run from make check, MAKEFLAGS and friends would hand its flags to these makes.
 unset MAKEFLAGS MFLAGS MAKELEVEL
 
@@ -178,7 +185,7 @@ for target in test-e2e test-e2e-image test-screens docs-pictures test-pg docker/
     rm -rf "$FAKE/up"
   done
 done
-rm -rf "$SCREENS_RESULTS"
+rm -rf "$SCREENS_RESULTS" "$PICTURES_RESULTS"
 
 # 1b. A removal that fails once is tried again, and the exit status stays the signal's.
 fresh down-fails
@@ -260,6 +267,9 @@ for tests in 0 1; do
   fi
   [ -z "$(left)" ] || fail "make test-e2e, the tests exit $tests: still running: $(left)"
 done
+
+# 4. The report of the last real run of docs-pictures is still there: make check runs this test.
+[ -e "$kept" ] || fail "this test empties test-results/pictures"
 
 [ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image, test-screens, docs-pictures and test-pg, and docker/db-image.sh, leave no container behind when they are stopped, and the next run removes what a killed one left"
 exit "$status"

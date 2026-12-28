@@ -10,6 +10,7 @@ cd "$(dirname "$0")/../.."
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+unset PICTURES_RESULTS
 export E2E_LOCK="$dir/lock" FAKE_LOG="$dir/docker.log"
 
 mkdir "$dir/bin"
@@ -98,6 +99,17 @@ mk docs-pictures
 [ "$code" -ne 0 ] || fail "make docs-pictures exits 0 without the pictures of readme/"
 kept "a run without the pictures of readme/"
 
+# 3b. The script empties its results folder: one that is not under test-results/ is refused before
+#     anything runs.
+mkdir "$copy/victim"
+for bad in . victim "$copy/victim" test-results test-results/ test-results/. test-results/../victim test-results//x; do
+  PICTURES_RESULTS="$bad" mk docs-pictures
+  [ "$code" -ne 0 ] || fail "PICTURES_RESULTS=$bad: exits 0"
+  grep -q '^pictures: PICTURES_RESULTS must be a folder under test-results/' "$dir/out" || fail "PICTURES_RESULTS=$bad is not refused"
+  [ -s "$FAKE_LOG" ] && fail "PICTURES_RESULTS=$bad runs docker"
+done
+[ -d "$copy/victim" ] || fail "a refused PICTURES_RESULTS removed a folder"
+
 # 4. make docs, when a page shows a picture of either folder that is not there: one line names the
 #    target, and the site is not built. Any other missing image is for the strict build to find.
 rm -rf "$images"
@@ -106,17 +118,18 @@ cat > "$copy/wiki/use/page.md" << 'PAGE'
 ![Hosts](../images/shots/hosts-light.png#only-light)
 ![Hosts](../images/shots/hosts-dark.png#only-dark)
 ![Overview](../images/readme/overview-light.png#only-light)
+![A host](../images/readme/host-light.png#only-light)
 ![Other](../images/other.png)
 PAGE
 touch "$images/readme/overview-light.png"
 mk docs
 [ "$code" -ne 0 ] || fail "make docs exits 0 without the pictures"
 [ "$(grep -c 'run make docs-pictures first' "$dir/out")" -eq 1 ] || fail "make docs does not say, once, to run make docs-pictures"
-grep -q 'shots/hosts-dark\.png shots/hosts-light\.png' "$dir/out" || fail "make docs does not name the missing pictures"
+grep -q ' readme/host-light\.png shots/hosts-dark\.png shots/hosts-light\.png: ' "$dir/out" || fail "make docs does not name the missing pictures"
 grep -qE 'overview|other' "$dir/out" && fail "make docs names an image that is there, or not one of the script's"
 grep -q ' | run ' "$FAKE_LOG" && fail "make docs builds the site without the pictures"
 mkdir "$images/shots"
-touch "$images/shots/hosts-light.png" "$images/shots/hosts-dark.png"
+touch "$images/shots/hosts-light.png" "$images/shots/hosts-dark.png" "$images/readme/host-light.png"
 mk docs
 [ "$code" -eq 0 ] || fail "make docs exits $code with the pictures there"
 grep -q ' build --strict$' "$FAKE_LOG" || fail "make docs does not build the site with the pictures there"
