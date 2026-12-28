@@ -40,6 +40,30 @@ test('Log out has the browser forget the login, for BBUI and for the packs', asy
   expect((await page.goto(SLURM))?.status()).toBe(401);
 });
 
+test('Log out says that it is under way until the server answers', async ({ page }) => {
+  await logIn(page, 'hosts');
+  await expect(page.getByText(/^488 hosts, /)).toBeVisible();
+  let asked = 0;
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`${HTTP}/webui/bbui/`, async (route) => {
+    asked += 1;
+    await held;
+    await route.continue();
+  });
+
+  await logOut(page);
+  const line = page.getByRole('status').getByText('Logging out…');
+  await expect(line).toBeVisible();
+  await logOut(page);
+  await expect(line).toBeVisible();
+  expect(asked).toBe(1);
+
+  answer();
+  await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeFocused();
+  await expect(line).toHaveCount(0);
+});
+
 test.describe('Log out while a note has no answer', () => {
   // As in the scan of the demo's pages: a color in the middle of a transition is no color.
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -61,6 +85,8 @@ test.describe('Log out while a note has no answer', () => {
 
       await logOut(page);
       // The note has 5 s to be answered.
+      await expect(page.getByRole('status').getByText('Logging out…')).toBeVisible();
+      expect(await axeViolations(page)).toEqual([]);
       await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeFocused({
         timeout: 15_000,
       });
