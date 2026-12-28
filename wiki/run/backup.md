@@ -69,12 +69,14 @@ An older BBUI refuses the backup of a newer one. See [Upgrade and go back](upgra
 BBUI's `backup` command is for SQLite only. Use PostgreSQL's own tools, with the address you gave BBUI, without its password: they ask for it.
 
 ```bash
-umask 077
-pg_dump --format=custom --file=bbui.dump \
-  'postgresql://bbui@db.example.org/bbui?sslmode=verify-full&sslrootcert=/etc/bluebanquise-ui/ca.pem'
+(
+  umask 077
+  pg_dump --format=custom --file=bbui.dump \
+    'postgresql://bbui@db.example.org/bbui?sslmode=verify-full&sslrootcert=/etc/bluebanquise-ui/ca.pem'
+)
 ```
 
-`umask 077` keeps the dump to you alone. It holds everyone's notes: move it to another machine, and keep it as private as the database.
+`umask 077` keeps the dump to you alone, and the parentheses keep it to this command. It holds everyone's notes: move it to another machine, and keep it as private as the database.
 
 `sslmode=verify-full` encrypts the connection and checks the server. These tools then need `sslrootcert`, even if BBUI's address has none: the certificate of the authority, at its path on the machine that runs the command. For a public authority, write `sslrootcert=system`, with the tools of PostgreSQL 16 or later. If BBUI's address has no `sslmode`, leave both out.
 

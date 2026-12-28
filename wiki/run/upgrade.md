@@ -102,7 +102,7 @@ BBUI makes no copy, and the message ends with `restore your own copy`: the dump 
 3. Put the name of that database in the address you give BBUI, in [its file](../install/database.md#postgresql) or in `BBUI_DATABASE_URL`.
 4. Give the `docker run` command with the old image. The start line ends with the old schema, such as `PostgreSQL database at schema 2`.
 
-A [text removed](remove-a-secret.md) since the upgrade is back on the pages here too: remove it again. The newer database is still on the server. Drop it once you no longer need it.
+A [text removed](remove-a-secret.md) since the upgrade is back on the pages here too: remove it again after the next upgrade. The newer database is still on the server. Drop it once you no longer need it.
 
 ## From v0.2.0
 

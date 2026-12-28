@@ -55,7 +55,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
     getent passwd 1000
     ```
 
-    If it prints an account, whoever has it can read the whole database. Go on only if that person may read everyone's notes. Otherwise, first give the account another number, and its files too.
+    If it prints an account, whoever has it can read the whole database. Go on only if that person may read everyone's notes. Otherwise, run BBUI on a machine where nobody has this number.
 
 4. **Start it.** Put this in a file, such as `/root/bbui.sh`: an upgrade runs the same command again.
 
