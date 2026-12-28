@@ -7,8 +7,8 @@ import { lokiQueryRange, lokiTail } from './serialize/loki';
 import type { SimLog } from './world';
 
 /**
- * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, oldest
- * first. A window longer than what the world keeps gives what there is.
+ * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, or the
+ * oldest, oldest first. A window longer than what the world keeps gives what there is.
  */
 export function queryLines(
   logs: readonly SimLog[],
@@ -19,10 +19,16 @@ export function queryLines(
   const matches = compileLogQuery(q, groupOf);
   const inWindow = logs.filter((l) => l.ts >= now - q.windowMs && l.ts <= now);
   const found = fromLoki(lokiQueryRange(inWindow)).filter(matches);
-  return found.slice(Math.max(0, found.length - q.limit));
+  return q.oldest === true
+    ? found.slice(0, q.limit)
+    : found.slice(Math.max(0, found.length - q.limit));
 }
 
 /** The lines Loki `tail` sends for the lines that just arrived: those that match, in arrival order. */
 export function tailLines(fresh: readonly SimLog[], matches: (l: LogLine) => boolean): LogLine[] {
   return fresh.length === 0 ? [] : fromLokiTail(lokiTail(fresh)).filter(matches);
 }
+
+/** The values of the label of the unit in the lines held, sorted. */
+export const unitsOf = (logs: readonly SimLog[]): string[] =>
+  [...new Set(logs.map((l) => l.unit))].sort();

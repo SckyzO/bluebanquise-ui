@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,8 @@ import { RoleContext, roleValue } from '../../app/role';
 import { MissingContext, ToolsContext } from '../../app/site';
 import { OPTIONAL_TOOLS } from '../../app/mode';
 import { CAN_ALL } from '../../data/fixtures/can';
-import { DataSourceProvider } from '../../data/source';
+import type { LogQuery } from '../../data/logQuery';
+import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { hostFixture, storeUnread, withoutSupervision } from '../../data/fixtures/hosts';
 import { HostLogs } from './HostLogs';
@@ -122,19 +123,100 @@ describe('JobsTab', () => {
 });
 
 describe('HostLogs', () => {
-  const lines: LogLine[] = [
-    { id: 'l1', ts: NOW, host: 'c017', unit: 'sshd', level: 'info', text: 'Accepted publickey' },
-  ];
+  const line = (n: number): LogLine => ({
+    id: `l${n}`,
+    ts: NOW + n,
+    host: 'c017',
+    unit: 'sshd',
+    level: 'info',
+    text: `line ${n}.`,
+  });
 
-  it('names its LogViewer "Logs of c017" and has the Explore link', () => {
-    render(<HostLogs host="c017" logs={lines} />);
-    expect(screen.getByRole('log', { name: 'Logs of c017' })).toBeInTheDocument();
+  /** The section on a Loki that answers `answer`; `tails` are the followings it was asked for. */
+  async function show(
+    answer: (q: LogQuery) => Promise<LogLine[]> = () => Promise.resolve([line(1)]),
+    { times = 'local', url = '/hosts/c017/logs' }: { times?: 'local' | 'utc'; url?: string } = {}
+  ) {
+    const queryLogs = vi.fn(answer);
+    const tails: Parameters<DataSource['tailLogs']>[1][] = [];
+    const loki: DataSource = {
+      ...source,
+      queryLogs,
+      tailLogs: (_, on) => {
+        tails.push(on);
+        return () => {};
+      },
+    };
+    const at = (paused: boolean) => (
+      <MemoryRouter initialEntries={[url]}>
+        <DataSourceProvider source={loki}>
+          <PreferencesContext
+            value={{
+              preferences: { ...DEFAULT_PREFERENCES, times },
+              setPreference: () => {},
+              appearance: DEFAULT_APPEARANCE,
+              setAppearance: () => {},
+            }}
+          >
+            <HostLogs host="c017" paused={paused} />
+          </PreferencesContext>
+        </DataSourceProvider>
+      </MemoryRouter>
+    );
+    const view = render(at(false));
+    await act(async () => {});
+    return { ...view, queryLogs, tails, pause: () => view.rerender(at(true)) };
+  }
+  const log = () => screen.getByRole('log', { name: 'Logs of c017' });
+
+  it('asks for the lines of that host alone, on the range of the page', async () => {
+    const { queryLogs } = await show(undefined, { url: '/hosts/c017/logs?range=6h' });
+    expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
+      expect.objectContaining({ only: 'c017', host: '', levels: [], windowMs: 6 * 3_600_000 }),
+    ]);
+    expect(log()).toHaveTextContent('line 1.');
     expect(screen.getByRole('button', { name: /Explore/ })).toBeInTheDocument();
   });
 
-  it('opens Explore on the LogQL of the host, in the panes parameter', () => {
+  it('follows, and stops while the page is paused', async () => {
+    const { tails, pause } = await show();
+    act(() => tails[0]!.onLines([line(2)], false));
+    expect(log()).toHaveTextContent('line 2.');
+    pause();
+    act(() => tails[0]!.onLines([line(3)], false));
+    expect(log()).not.toHaveTextContent('line 3.');
+  });
+
+  it('draws the 200 newest lines', async () => {
+    await show(() => Promise.resolve(Array.from({ length: 250 }, (_, i) => line(i + 1))));
+    // jsdom has no layout: the viewer draws the first lines alone.
+    expect(log()).toHaveTextContent('line 51.');
+    expect(log()).not.toHaveTextContent('line 50.');
+  });
+
+  it('says that it is loading before the first answer, not that there is no line', async () => {
+    await show(() => new Promise(() => {}));
+    expect(screen.getByText('Loading lines…')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('No log lines');
+  });
+
+  it('says why a query failed, and keeps the lines when the following fails', async () => {
+    const failed = await show(() => Promise.reject(new Error('Loki does not answer.')));
+    expect(screen.getByText('The query failed')).toBeInTheDocument();
+    expect(screen.getByText('Loki does not answer.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('No log lines');
+    failed.unmount();
+    const { tails } = await show();
+    act(() => tails[0]!.onError('Loki does not answer.'));
+    expect(log()).toHaveTextContent('line 1.');
+    expect(screen.getByText('Could not refresh: Loki does not answer.')).toBeInTheDocument();
+    act(() => tails[0]!.onError(null));
+    expect(screen.queryByText(/Could not refresh/)).toBeNull();
+  });
+
+  it('opens Explore on the LogQL of the host, in the panes parameter', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    render(<HostLogs host="c017" logs={lines} />);
+    await show();
     fireEvent.click(screen.getByRole('button', { name: /Explore/ }));
     const url = new URL(String(open.mock.calls[0]![0]));
     const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
@@ -146,24 +228,11 @@ describe('HostLogs', () => {
     );
   });
 
-  it('says "Times in UTC." in UTC only', () => {
-    const inZone = (times: 'local' | 'utc') =>
-      render(
-        <PreferencesContext
-          value={{
-            preferences: { ...DEFAULT_PREFERENCES, times },
-            setPreference: () => {},
-            appearance: DEFAULT_APPEARANCE,
-            setAppearance: () => {},
-          }}
-        >
-          <HostLogs host="c017" logs={lines} />
-        </PreferencesContext>
-      );
-    const utc = inZone('utc');
+  it('says "Times in UTC." in UTC only', async () => {
+    const utc = await show(undefined, { times: 'utc' });
     expect(screen.getByText('Times in UTC.')).toBeInTheDocument();
     utc.unmount();
-    inZone('local');
+    await show();
     expect(screen.queryByText('Times in UTC.')).toBeNull();
   });
 });

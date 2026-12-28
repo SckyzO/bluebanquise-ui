@@ -60,6 +60,7 @@ export type ReadId =
   | 'slurmHosts'
   | 'operationJobs'
   | 'slurmJobs'
+  | 'audit'
   | 'board';
 
 /**
@@ -641,7 +642,6 @@ export interface Snapshot {
   unreached: { name: string; host: string | null }[];
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];
-  logs: LogLine[];
   jobs: { running: SlurmJob[]; pending: SlurmJob[] };
   /** The events of the packs and the audit trail, with the alert transitions (data/feed.ts). */
   events: ClusterEvent[];

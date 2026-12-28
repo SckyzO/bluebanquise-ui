@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readWire } from '../data/fixtures/snapshot';
+import { fromLoki } from '../data/normalize/loki';
 import { genLogs } from './logs';
-import { serialize } from './serialize';
+import { lokiQueryRange } from './serialize/loki';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-const read = (w: World) => readWire(serialize(w, w.now), w.now).logs;
+const read = (w: World) => fromLoki(lokiQueryRange(w.logs));
 
 describe('genLogs', () => {
   it('writes 2 to 6 lines a tick, in the last second, with host, unit and level labels', () => {

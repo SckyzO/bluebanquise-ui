@@ -59,7 +59,6 @@ export const NO_PARTS: WireParts = {
   alerts: NO_PART,
   silences: NO_PART,
   pending: NO_PART,
-  logs: NO_PART,
   audit: NO_PART,
   supervisionEvents: NO_PART,
   packJobs: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
@@ -90,7 +89,6 @@ export function partsOf(
     alerts: part(wire.alerts),
     silences: part(wire.silences),
     pending: part(wire.pending),
-    logs: part(wire.logs),
     audit: part(wire.audit),
     supervisionEvents: part(wire.supervisionEvents),
     packJobs: {

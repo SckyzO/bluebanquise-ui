@@ -58,6 +58,7 @@ function fakeSource(
     tailConsole: () => () => {},
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
+    queryLogUnits: () => Promise.resolve([]),
     queryRange: unused,
     queryGpuRange,
     queryGpus,

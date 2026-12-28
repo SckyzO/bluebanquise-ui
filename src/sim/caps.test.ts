@@ -114,7 +114,6 @@ describe('caps', () => {
         expectWorldCaps(world); // 509 entries written, the seeds included
 
         const s = source.getSnapshot();
-        expect(s.logs).toHaveLength(2000);
         expect(s.actions).toHaveLength(60);
         expect(s.events).toHaveLength(400);
         expect(s.events.some((e) => e.kind === 'Firing')).toBe(true);

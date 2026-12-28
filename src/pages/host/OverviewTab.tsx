@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Needs } from '../../app/notConnected';
 import type { InventoryFact } from '../../data/inventoryFacts';
-import type { LogLine, SlurmJob, Snapshot } from '../../data/model';
+import type { SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { GpuPresence } from './gpus';
 import { GpusCard } from './GpusCard';
@@ -43,7 +43,6 @@ const PLACES = {
 export function OverviewTab({
   input,
   known,
-  logs,
   jobs,
   paused,
   gpus,
@@ -54,8 +53,6 @@ export function OverviewTab({
   input: HostInput;
   /** The inventory facts some host has, for the Identity card. */
   known: ReadonlySet<InventoryFact>;
-  /** The host's lines, as the page holds them for the Logs section. */
-  logs: LogLine[];
   /** The running jobs on the host, newest start first, as the page holds them for the Jobs section. */
   jobs: SlurmJob[];
   paused: boolean;
@@ -91,7 +88,7 @@ export function OverviewTab({
   );
   const latest = !absent.has('logs') && (
     <Needs part="loki" title="Logs">
-      <LatestLogs host={name} logs={logs} now={now} />
+      <LatestLogs host={name} now={now} />
     </Needs>
   );
   const left = [probes, metrics, gpusCard, jobsCard, latest].filter((card) => card !== false);

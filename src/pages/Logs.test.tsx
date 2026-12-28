@@ -31,14 +31,14 @@ const NOW = 1_000_100;
 
 // A source whose snapshot and Loki the test moves on by hand: `queryLogs` answers from the lines
 // held, as the window and the filters say, and `feed` delivers new lines to the open tails.
-function controlled(initial: Snapshot['logs'] = []) {
+function controlled(initial: LogLine[] = []) {
   const real = createSimulatorSource();
   const base = real.getSnapshot();
   const groupOf = new Map(base.hosts.map((h) => [h.name, h.group]));
-  let snapshot: Snapshot = { ...base, now: NOW, logs: initial };
+  let snapshot: Snapshot = { ...base, now: NOW };
   let held = initial;
   const listeners = new Set<() => void>();
-  const tails = new Set<{ q: LogQuery; onLines: (l: LogLine[]) => void }>();
+  const tails = new Set<{ q: LogQuery; on: Parameters<DataSource['tailLogs']>[1] }>();
   const source: DataSource = {
     ...real,
     subscribe: (l) => {
@@ -52,8 +52,9 @@ function controlled(initial: Snapshot['logs'] = []) {
         held.filter((l) => l.ts >= NOW - q.windowMs && matches(l)).slice(-q.limit)
       );
     },
-    tailLogs: (q, onLines) => {
-      const tail = { q, onLines };
+    queryLogUnits: () => Promise.resolve([...new Set(held.flatMap((l) => l.unit ?? []))].sort()),
+    tailLogs: (q, on) => {
+      const tail = { q, on };
       tails.add(tail);
       return () => tails.delete(tail);
     },
@@ -62,16 +63,20 @@ function controlled(initial: Snapshot['logs'] = []) {
   return {
     source,
     director: real.director,
-    feed: (more: LogLine[]) =>
+    /** `cut`: the source left other lines out of the delivery. */
+    feed: (more: LogLine[], cut = false) =>
       act(() => {
         held = [...held, ...more];
-        snapshot = { ...snapshot, logs: held };
-        listeners.forEach((l) => l());
-        for (const { q, onLines } of tails) {
+        for (const { q, on } of tails) {
           const matches = compileLogQuery(q, groupOf);
           const mine = more.filter(matches);
-          if (mine.length > 0) onLines(mine);
+          if (mine.length > 0 || cut) on.onLines(mine, cut);
         }
+      }),
+    /** The following fails with that message, or goes again. */
+    fail: (message: string | null) =>
+      act(() => {
+        for (const { on } of tails) on.onError(message);
       }),
     /** Moves the clock of the snapshot on, with no new line. */
     advance: (ms: number) =>
@@ -283,6 +288,37 @@ describe('the logs page', () => {
     );
   });
 
+  it('says that it stopped counting when the source left lines out while paused', async () => {
+    const c = controlled([line(1)]);
+    await renderLogs(c.source);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    c.feed([line(2)], true);
+    expect(status()).toHaveTextContent('Stopped, more than 1000 new lines since.');
+  });
+
+  it('keeps the lines while the following fails, with why, until it goes again', async () => {
+    const c = controlled([line(1)]);
+    await renderLogs(c.source);
+    c.fail('Loki does not answer.');
+    expect(screen.getByText('Could not refresh: Loki does not answer.')).toBeInTheDocument();
+    expect(screen.getByRole('log', { name: 'Host logs' })).toHaveTextContent('test line 1');
+    c.fail(null);
+    expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+  });
+
+  it('lists the units the source names, and the one of the address when it is not among them', async () => {
+    const c = controlled([line(1, { unit: 'slurmd' }), line(2)]);
+    await renderLogs(c.source, 'local', '/?unit=chronyd');
+    const units = () =>
+      within(screen.getByLabelText('Unit'))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+    await waitFor(() => expect(units()).toEqual(['Every unit', 'chronyd', 'slurmd', 'sshd']));
+    expect(screen.getByLabelText('Unit')).toHaveValue('chronyd');
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'sshd' } });
+    expect(units()).toEqual(['Every unit', 'slurmd', 'sshd']);
+  });
+
   it('pauses when the user scrolls up from the newest line', async () => {
     const c = controlled([line(1), line(2)]);
     await renderLogs(c.source);
@@ -350,6 +386,7 @@ describe('the logs page', () => {
     mountLogs(source);
     expect(loadingLines()).toBeInTheDocument();
     expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('No log lines');
   });
 
   it('asks Loki once the typing settles, not on every key', async () => {
@@ -367,7 +404,8 @@ describe('the logs page', () => {
     expect(screen.getByText(toLogQL({ host: 'g04', contains: 'oom' }))).toBeInTheDocument();
     await waitFor(() =>
       expect(queryLogs).toHaveBeenLastCalledWith(
-        expect.objectContaining({ host: 'g04', contains: 'oom' })
+        expect.objectContaining({ host: 'g04', contains: 'oom' }),
+        expect.any(AbortSignal)
       )
     );
     expect(queryLogs).toHaveBeenCalledTimes(2);

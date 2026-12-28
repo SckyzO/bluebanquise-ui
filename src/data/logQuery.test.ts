@@ -51,6 +51,12 @@ describe('compileLogQuery', () => {
     expect(matches(line(2, { level: null }))).toBe(true);
   });
 
+  it('keeps the lines of one host by its exact name, not of those it begins', () => {
+    const logs = ['c01', 'c010', 'c0', null].map((host, i) => line(i, { host }));
+    const matches = compileLogQuery({ ...NONE, only: 'c01' }, groupOf);
+    expect(logs.filter(matches).map((l) => l.host)).toEqual(['c01']);
+  });
+
   it('does not look at the time: the window is the source business', () => {
     const q: LogQuery = { ...NONE, windowMs: 1 };
     expect(compileLogQuery(q, groupOf)(line(1))).toBe(true);

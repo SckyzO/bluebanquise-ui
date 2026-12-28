@@ -685,8 +685,6 @@ export interface WireBundle {
   silences: AmSilenceV2[];
   /** Prometheus `GET /api/v1/alerts`, for the pending alerts. */
   pending: PromAlertsResponse;
-  /** Loki `GET /loki/api/v1/query_range`. */
-  logs: LokiQueryResponse;
   /**
    * Loki, the AUDIT lines of the pack APIs (`{unit=~"bluebanquise-.*-api"} |= "AUDIT"`): one line
    * per write action, as the journal has it.

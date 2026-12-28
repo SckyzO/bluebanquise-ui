@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
+import { LoginRefused } from '../../app/session';
 import type { LogQuery } from '../../data/logQuery';
 import type { LogLine } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
@@ -32,21 +33,25 @@ const query: LogQuery = {
 function fake() {
   const queries: {
     q: LogQuery;
+    signal: AbortSignal;
     resolve: (l: LogLine[]) => void;
     reject: (e: Error) => void;
   }[] = [];
-  const tails: { q: LogQuery; onLines: (l: LogLine[]) => void; stop: ReturnType<typeof vi.fn> }[] =
-    [];
+  const tails: {
+    q: LogQuery;
+    on: Parameters<DataSource['tailLogs']>[1];
+    stop: ReturnType<typeof vi.fn>;
+  }[] = [];
   const source = {
     queryLogs: vi.fn(
-      (q: LogQuery) =>
+      (q: LogQuery, signal: AbortSignal) =>
         new Promise<LogLine[]>((resolve, reject) => {
-          queries.push({ q, resolve, reject });
+          queries.push({ q, signal, resolve, reject });
         })
     ),
-    tailLogs: vi.fn((q: LogQuery, onLines: (l: LogLine[]) => void) => {
+    tailLogs: vi.fn((q: LogQuery, on: Parameters<DataSource['tailLogs']>[1]) => {
       const stop = vi.fn();
-      tails.push({ q, onLines, stop });
+      tails.push({ q, on, stop });
       return stop;
     }),
   } as unknown as DataSource;
@@ -56,8 +61,12 @@ function fake() {
   const answer = async (i: number, lines: LogLine[]) => {
     await act(async () => queries[i]?.resolve(lines));
   };
-  const push = (i: number, lines: LogLine[]) => act(() => tails[i]?.onLines(lines));
-  return { source, queries, tails, wrapper, answer, push };
+  const fail = async (i: number, e: Error) => {
+    await act(async () => queries[i]?.reject(e));
+  };
+  const push = (i: number, lines: LogLine[], more = false) =>
+    act(() => tails[i]?.on.onLines(lines, more));
+  return { source, queries, tails, wrapper, answer, fail, push };
 }
 
 type Props = { q: LogQuery; paused: boolean };
@@ -180,12 +189,12 @@ describe('useLogs', () => {
     const f = fake();
     const { result, rerender } = setup(f);
     f.push(0, [line(9)]);
-    await act(async () => f.queries[0]?.reject(new Error('boom')));
+    await f.fail(0, new Error('boom'));
     expect(result.current).toMatchObject({ error: 'boom', loading: false, lines: [], fresh: 0 });
     expect(f.tails[0]?.stop).toHaveBeenCalledTimes(1);
     f.push(0, [line(10)]);
     expect(result.current.lines).toEqual([]);
-    // A change of filter is the retry.
+    // A change of filter asks at once.
     rerender({ q: { ...query, contains: 'x' }, paused: false });
     expect(result.current.error).toBeNull();
     await f.answer(1, [line(1)]);
@@ -231,6 +240,134 @@ describe('useLogs', () => {
     f.push(0, [line(2), line(3)]);
     expect(result.current.lines.map((l) => l.id)).toEqual(['l1']);
     expect(result.current.fresh).toBe(2);
+  });
+
+  it('does not count while paused a line that the query gave, cut from the view or not', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    const answer = Array.from({ length: MAX_LINES + 50 }, (_, i) => line(i));
+    await f.answer(0, answer);
+    rerender({ q: query, paused: true });
+    f.push(0, [line(0), line(MAX_LINES)]);
+    expect(result.current.fresh).toBe(0);
+    f.push(0, [line(MAX_LINES + 49), line(MAX_LINES + 50)]);
+    expect(result.current.fresh).toBe(1);
+  });
+
+  it('does not put back a line that the query gave and the view cut', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    await f.answer(
+      0,
+      Array.from({ length: MAX_LINES + 50 }, (_, i) => line(i))
+    );
+    f.push(0, [line(0), line(MAX_LINES + 50)]);
+    expect(result.current.lines.at(-1)?.id).toBe(`l${MAX_LINES + 50}`);
+    expect(result.current.lines.map((l) => l.id)).not.toContain('l0');
+  });
+
+  it('says that lines were left out while paused, until it follows again', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    // Followed, the view keeps the newest lines anyway.
+    f.push(0, [line(2)], true);
+    expect(result.current.over).toBe(false);
+    rerender({ q: query, paused: true });
+    f.push(0, [line(3)], true);
+    f.push(0, [line(4)]);
+    expect(result.current).toMatchObject({ over: true, fresh: 2 });
+    rerender({ q: query, paused: false });
+    expect(result.current.over).toBe(false);
+  });
+
+  it('keeps the lines while the tail fails, says why, and no more once it goes again', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    await f.answer(0, [line(1)]);
+    act(() => f.tails[0]?.on.onError('Loki does not answer.'));
+    expect(result.current).toMatchObject({ stale: 'Loki does not answer.', error: null });
+    expect(result.current.lines).toHaveLength(1);
+    act(() => f.tails[0]?.on.onError(null));
+    expect(result.current.stale).toBeNull();
+    f.push(0, [line(2)]);
+    expect(result.current.lines).toHaveLength(2);
+  });
+
+  it('gives up the query before it when a filter changes, and on unmount', () => {
+    const f = fake();
+    const { rerender, unmount } = setup(f);
+    expect(f.queries[0]?.signal.aborted).toBe(false);
+    rerender({ q: { ...query, contains: 'x' }, paused: false });
+    expect(f.queries[0]?.signal.aborted).toBe(true);
+    expect(f.queries[1]?.signal.aborted).toBe(false);
+    unmount();
+    expect(f.queries[1]?.signal.aborted).toBe(true);
+  });
+
+  describe('after a failure', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    it('asks again every 30 s, keeps the error until the answer, then follows', async () => {
+      const f = fake();
+      const { result } = setup(f);
+      await f.fail(0, new Error('boom'));
+      await wait(29_999);
+      expect(f.queries).toHaveLength(1);
+      await wait(1);
+      expect(f.queries).toHaveLength(2);
+      expect(f.tails).toHaveLength(2);
+      expect(result.current).toMatchObject({ error: 'boom', loading: false });
+      await f.fail(1, new Error('still'));
+      expect(result.current.error).toBe('still');
+      expect(f.tails[1]?.stop).toHaveBeenCalledTimes(1);
+      await wait(30_000);
+      await f.answer(2, [line(1)]);
+      expect(result.current).toMatchObject({ error: null, loading: false });
+      f.push(2, [line(2)]);
+      expect(result.current.lines.map((l) => l.id)).toEqual(['l1', 'l2']);
+      await wait(120_000);
+      expect(f.queries).toHaveLength(3);
+    });
+
+    it('asks nothing more once the page is gone', async () => {
+      const f = fake();
+      const { unmount } = setup(f);
+      await f.fail(0, new Error('boom'));
+      unmount();
+      await wait(60_000);
+      expect(f.queries).toHaveLength(1);
+    });
+
+    it('waits for a hidden tab to show again', async () => {
+      const f = fake();
+      setup(f);
+      await f.fail(0, new Error('boom'));
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      await wait(120_000);
+      expect(f.queries).toHaveLength(1);
+      state.mockReturnValue('visible');
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(f.queries).toHaveLength(2);
+      await f.answer(1, [line(1)]);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      await wait(60_000);
+      expect(f.queries).toHaveLength(2);
+    });
+
+    it('says nothing of a refused login, which the banner tells: it is still loading', async () => {
+      const f = fake();
+      const { result } = setup(f);
+      await f.fail(0, new LoginRefused('refused'));
+      expect(result.current).toMatchObject({ error: null, loading: true });
+    });
   });
 
   it('runs the query again on resume, with no new lines counted', async () => {

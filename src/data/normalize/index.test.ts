@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import amAlerts from '../fixtures/am-alerts.json';
-import lokiQueryRange from '../fixtures/loki-query-range.json';
 import promAlerts from '../fixtures/prom-alerts.json';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
@@ -111,7 +110,6 @@ describe('fromWire', () => {
     alerts: [],
     silences: [],
     pending: { status: 'success', data: { alerts: [] } },
-    logs: { status: 'success', data: { resultType: 'streams', result: [] } },
     jobs: { jobs: [] },
     audit: { status: 'success', data: { resultType: 'streams', result: [] } },
     supervisionEvents: {},
@@ -226,7 +224,7 @@ describe('fromWire', () => {
       started: T,
       ended: null,
     });
-    // Every read with something to show. The tools: 2 firing alerts, 1 silenced, 1 pending, 4 lines.
+    // Every read with something to show. The tools: 2 firing alerts, 1 silenced, 1 pending, 1 pack event.
     const whole = (): WireParts =>
       partsOf(
         {
@@ -246,7 +244,6 @@ describe('fromWire', () => {
             },
           ],
           pending: promAlerts as PromAlertsResponse,
-          logs: lokiQueryRange as unknown as LokiQueryResponse,
           audit: {
             status: 'success',
             data: {
@@ -341,7 +338,7 @@ describe('fromWire', () => {
       const tile = { state: 'ok', version: null, asOf: NOW, failure: null };
       expect(sources.alertmanager).toEqual({ ...tile, text: '2 firing', refresh: 10 });
       expect(sources.prometheus).toEqual({ ...tile, text: '1 pending', refresh: 15 });
-      expect(sources.loki).toEqual({ ...tile, text: '4 lines', refresh: 30 });
+      expect(sources.loki).toEqual({ ...tile, text: '1 pack event in 24 h', refresh: 30 });
     });
 
     it('gives the pending and the firing alerts of Prometheus as the rules see them', () => {
@@ -357,7 +354,6 @@ describe('fromWire', () => {
       'alerts',
       'silences',
       'pending',
-      'logs',
       'audit',
       'jobs',
       'supervisionHosts',
@@ -429,13 +425,13 @@ describe('fromWire', () => {
           slurmHosts: never,
           operationJobs: never,
           slurmJobs: never,
+          audit: never,
           board: never,
         },
         alerts: [],
         ruleAlerts: [],
         unreached: [],
         silences: [],
-        logs: [],
         jobs: { running: [], pending: [] },
         events: [],
         actions: [],
@@ -447,10 +443,44 @@ describe('fromWire', () => {
       }
     });
 
+    describe("the count of Loki's tile", () => {
+      const DAY = 24 * 3_600_000;
+      /** The audit with one line at each of these ages, in ms. */
+      const textOf = (ages: number[], line = AUDIT) => {
+        const values = ages.map((age, i): [string, string] => [
+          `${BigInt(NOW - age) * 1_000_000n + BigInt(i)}`,
+          line,
+        ]);
+        const result = [{ stream: { app: 'bluebanquise-operation-api' }, values }];
+        const answer: LokiQueryResponse = {
+          status: 'success',
+          data: { resultType: 'streams', result },
+        };
+        return snap({ audit: { data: answer, at: NOW, failure: null } }).sources.loki.text;
+      };
+      const many = (n: number) => Array.from({ length: n }, () => 1000);
+
+      it.each([
+        [[], 'No pack event in 24 h'],
+        [[0], '1 pack event in 24 h'],
+        [many(12), '12 pack events in 24 h'],
+        [many(999), '999 pack events in 24 h'],
+        // What one question to Loki gives at most: there may be others.
+        [many(1000), 'More than 1000 pack events in 24 h'],
+      ])('says how many the packs wrote', (ages, text) => {
+        expect(textOf(ages)).toBe(text);
+      });
+
+      it('leaves out the events older than a day, and the lines that are no event', () => {
+        expect(textOf([0, DAY, DAY + 1])).toBe('2 pack events in 24 h');
+        expect(textOf([0], 'AUDIT of the disks')).toBe('No pack event in 24 h');
+      });
+    });
+
     it.each([
       ['alertmanager', { alerts: NO_PART, silences: NO_PART }],
       ['prometheus', { pending: NO_PART }],
-      ['loki', { logs: NO_PART }],
+      ['loki', { audit: NO_PART }],
     ] as const)('%s has no age and no count when it never answered', (tool, parts) => {
       const { sources } = snap(parts);
       expect(sources[tool]).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
@@ -461,14 +491,12 @@ describe('fromWire', () => {
     it.each([
       ['alertmanager', 'alerts', '2 firing'],
       ['prometheus', 'pending', '1 pending'],
-      ['loki', 'logs', '4 lines'],
+      ['loki', 'audit', '1 pack event in 24 h'],
     ] as const)('keeps the last data of %s, with its own time', (tool, key, text) => {
       const late = snap({ [key]: but<unknown>(whole()[key], { at: LATE, failure }) });
       const fresh = snap({});
       expect(late.alerts).toEqual(fresh.alerts);
       expect(late.alerts).toHaveLength(4);
-      expect(late.logs).toEqual(fresh.logs);
-      expect(late.logs).toHaveLength(4);
       expect(late.sources[tool]).toMatchObject({ state: 'unknown', asOf: LATE, text, failure });
     });
 
@@ -535,6 +563,7 @@ describe('fromWire', () => {
         (p) => p.packJobs.slurm,
         (slurm) => ({ packJobs: { ...whole().packJobs, slurm } }),
       ],
+      audit: [(p) => p.audit, (audit) => ({ audit })],
     };
 
     it.each(Object.keys(READS) as (keyof typeof READS)[])(
