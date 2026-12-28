@@ -147,6 +147,8 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 | What happened | Answer |
 |---|---|
 | The tool answered 2xx, 400, 404, 422, 429 or 5xx | Its status and its body |
+| slurmrestd answered 400, 404, 422, 429 or 5xx | Its status, `{"error": "slurmrestd gave an unexpected answer (500)"}`: its body may hold jobs |
+| An answer of slurmrestd that BBUI cannot read | 500, `{"error": "slurmrestd gave an answer BBUI cannot read"}` |
 | The tool answered 401 or 403 | 502, `{"error": "<Tool> refused BBUI's request"}` |
 | A redirect, or any other status | 502, `{"error": "<Tool> gave an unexpected answer (302)"}` |
 | No connection, or a broken answer | 502, `{"error": "<Tool> does not answer"}` |
@@ -155,7 +157,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 
 `/metrics` gains `bbui_relay_requests_total{tool,code}`.
 
-**slurmrestd** (my call for the details). The server sends `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN`. It reads the token file again whenever it changes, because a token lives 30 minutes by default and the site renews it. It waits 3 s at most for that file, and never starts a second read while one is stuck: each stuck read holds one of Node's four threads, which the password checks need too. One answer serves every reader for 15 s, so ten open tabs make one request to slurmctld. The server keeps the running and pending jobs, and the 11 fields of each that the pages read (added with PR 4's plan): 10,000 whole jobs would be about 60 MB at every read of every tab. A reader who leaves does not stop that request, since others wait for it. A failure is shared by those who were waiting, then forgotten: the next reader asks again.
+**slurmrestd** (my call for the details). The server sends `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN`. It reads the token file again whenever it changes, because a token lives 30 minutes by default and the site renews it. It waits 3 s at most for that file, and never starts a second read while one is stuck: each stuck read holds one of Node's four threads, which the password checks need too. One answer serves every reader for 15 s, so ten open tabs make one request to slurmctld. The server keeps the running and pending jobs, and the 11 fields of each that the pages read (added with PR 4's plan): 10,000 whole jobs would be about 60 MB at every read of every tab. A reader who leaves does not stop that request, since others wait for it. A failure is shared by those who were waiting, then forgotten: the next reader asks again. An answer that BBUI cannot read is kept 15 s, as a good one.
 
 ### 3. The live source
 

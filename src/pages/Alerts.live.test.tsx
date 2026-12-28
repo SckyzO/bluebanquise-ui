@@ -21,6 +21,7 @@ import {
   forbidden,
   notFound,
   openLive,
+  OUTAGE,
   pass,
   PROMETHEUS_DOWN,
   SECOND,
@@ -238,7 +239,7 @@ describe('the alerts that have not reached Alertmanager', () => {
     await pass(125 * SECOND);
   };
 
-  it('are not claimed while Alertmanager refuses the account', async () => {
+  it('are not claimed while Alertmanager refuses the account', OUTAGE, async () => {
     await openLive('/alerts', {
       [ALERTS]: forbidden,
       [PENDING]: () => json(firing(['NodeDown', { host: 'c017' }])),
@@ -248,7 +249,7 @@ describe('the alerts that have not reached Alertmanager', () => {
     expect(lost()).toBeNull();
   });
 
-  it('are named above the list, by name and host', async () => {
+  it('are named above the list, by name and host', OUTAGE, async () => {
     await open(
       ['NodeHighLoad', { host: 'c330' }],
       ['NodeMemoryPressure', { host: 'c017' }],
@@ -261,14 +262,14 @@ describe('the alerts that have not reached Alertmanager', () => {
     expect(lost()!.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('is one, in the singular', async () => {
+  it('is one, in the singular', OUTAGE, async () => {
     await open(['NodeDown', { host: 'c017' }]);
     expect(lost()).toHaveTextContent(
       /^1 alert fires in Prometheus and has not reached Alertmanager: NodeDown on c017$/
     );
   });
 
-  it('folds the names of more than three hosts', async () => {
+  it('folds the names of more than three hosts', OUTAGE, async () => {
     await open(
       ...['c017', 'c018', 'c212', 'c330'].map((host): [string, { host: string }] => [
         'NodeDown',
@@ -278,7 +279,7 @@ describe('the alerts that have not reached Alertmanager', () => {
     expect(lost()).toHaveTextContent(/: NodeDown on c\[017-018,212,330\]$/);
   });
 
-  it('gives a name once, with how many, for machines outside the inventory', async () => {
+  it('gives a name once, with how many, for machines outside the inventory', OUTAGE, async () => {
     const error = vi.spyOn(console, 'error');
     await open(
       ['TargetDown', { instance: 'sw1:9116' }],
@@ -405,7 +406,7 @@ describe('the drawer of an alert on a live site', () => {
     expect(router.state.location.search).toBe('?alert=gone');
   });
 
-  it('says that a pending alert fires when it does not reach Alertmanager', async () => {
+  it('says that a pending alert fires when it does not reach Alertmanager', OUTAGE, async () => {
     const answer = firing(['NodeDown', { host: 'c017', instance: 'c017:9100' }]);
     const [alert] = answer.data.alerts;
     const pending = { ...answer, data: { alerts: [{ ...alert!, state: 'pending' as const }] } };

@@ -7,6 +7,9 @@
 # marker, the seed of src/sim/world.ts, which must be in startDemo-….js and in no other file of
 # dist/assets: a chunk that a live page would load on demand may not hold it either. Reads dist/ as
 # `make build` left it.
+#
+# A live site reads all that its pages show, so no file of dist/assets says "Not connected yet"
+# either, the words of a page whose source had no code.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -88,5 +91,11 @@ if grep -qxF "$demo" <<< "$loaded"; then
   status=1
 fi
 
-[ "$status" -eq 0 ] && echo "ok: the simulator is in a chunk of its own, which a live site never loads"
+waiting='Not connected yet'
+if found=$(grep -rlF "$waiting" dist/assets); then
+  echo "FAIL: \"$waiting\" is in $found: a live site reads all that its pages show" >&2
+  status=1
+fi
+
+[ "$status" -eq 0 ] && echo "ok: the simulator is in a chunk of its own, which a live site never loads, and no page waits for its code"
 exit "$status"

@@ -354,6 +354,22 @@ describe('PlanDialog', () => {
     }
   });
 
+  it('says that the jobs are not known while nothing has given them', () => {
+    const { source } = spiedSource();
+    const seen = source.getSnapshot();
+    const never = { asOf: null, failure: null };
+    const snapshot = {
+      ...seen,
+      reads: { ...seen.reads, jobs: never },
+      jobs: { running: [], pending: [] },
+    };
+    render(createElement(PlanDialog, { at: null, onClose: () => {} }), {
+      wrapper: providers({ ...source, getSnapshot: () => snapshot }, 'operator'),
+    });
+    type('Nodes', 'c[065-068]');
+    expect(said('Nodes')).toBe('4 nodes, 4 Slurm nodes, running jobs not known');
+  });
+
   it('says the node count, the Slurm nodes and their running jobs', () => {
     renderDialog(null);
     type('Nodes', 'c[065-068]');

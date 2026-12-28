@@ -15,7 +15,7 @@ import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { usePageAccess } from '../../app/pages';
 import { useRole } from '../../app/role';
-import { usePartState } from '../../app/site';
+import { useHasTool } from '../../app/site';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -80,7 +80,7 @@ export function SourceTiles() {
   const { links, logs } = useConfig();
   const { canRead } = useRole();
   const access = usePageAccess();
-  const hasLoki = usePartState('loki') === 'read';
+  const hasLoki = useHasTool('loki');
   // Why the tile of Loki has nothing of it to show: a viewer never reads it, on any site.
   const noLoki = !hasLoki ? 'Not configured' : canRead ? null : 'For operators only';
   const navigate = useNavigate();

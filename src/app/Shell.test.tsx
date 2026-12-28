@@ -16,7 +16,7 @@ import type { OptionalTool } from './mode';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { routes } from './routes';
 import type { Me, Session } from './session';
-import { MissingContext, ToolsContext, type SitePart } from './site';
+import { ToolsContext } from './site';
 
 // jsdom has no scrollIntoView, which the tab list calls: give it one, and take it away after.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -33,10 +33,9 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: SitePart[] = ['loki', 'slurmrestd'];
 
 /**
- * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
+ * The app as a live site starts it: no source has answered yet. `login` changes who is logged in, and
  * `refuse` has the site refuse the login.
  */
 function live(
@@ -77,11 +76,9 @@ function live(
   render(
     <DataSourceProvider source={source}>
       <DirectorProvider director={null}>
-        <MissingContext value={PARTS}>
-          <ToolsContext value={new Set(tools)}>
-            <App router={opened} loaded={{ config: LIVE_DEFAULTS, warning }} session={session} />
-          </ToolsContext>
-        </MissingContext>
+        <ToolsContext value={new Set(tools)}>
+          <App router={opened} loaded={{ config: LIVE_DEFAULTS, warning }} session={session} />
+        </ToolsContext>
       </DirectorProvider>
     </DataSourceProvider>
   );
@@ -223,6 +220,12 @@ describe('the Shell of a live site', () => {
     expect(main()).not.toHaveTextContent('This page needs the Slurm pack.');
   });
 
+  it('opens the logs to an operator of a site with Loki', () => {
+    live(JDOE, '/logs');
+    expect(within(main()).getByRole('heading', { level: 1, name: 'Logs' })).toBeVisible();
+    expect(main()).not.toHaveTextContent('Page not found');
+  });
+
   it('says in a banner that the login is refused, and leaves the rest as it was', () => {
     const { refuse } = live(JDOE, '/slurm');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -267,16 +270,7 @@ describe('the Shell of a live site', () => {
   });
 });
 
-describe('a page whose source is not connected yet', () => {
-  it('/logs says what it waits for, under its heading', () => {
-    live(JDOE, '/logs');
-    expect(within(main()).getByRole('heading')).toHaveTextContent('Logs');
-    expect(within(main()).getByRole('heading', { level: 1 })).toBeInTheDocument();
-    expect(main()).toHaveTextContent(
-      'Not connected yetThis page needs Loki. It comes with a next version.'
-    );
-  });
-
+describe('a page for operators', () => {
   it.each([
     ['/slurm', 'Slurm pages need the operator level'],
     ['/logs', 'Logs need the operator level'],
@@ -285,7 +279,6 @@ describe('a page whose source is not connected yet', () => {
     live(AKIM, path);
     expect(main()).toHaveTextContent(title);
     expect(main()).toHaveTextContent("Your role is set in the site's users file.");
-    expect(main()).not.toHaveTextContent('Not connected yet');
   });
 });
 

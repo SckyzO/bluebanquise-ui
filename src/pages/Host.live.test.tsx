@@ -13,6 +13,7 @@ import {
   ALERTS,
   AUDIT_LINES,
   auditAnswer,
+  BATCH_JOBS,
   down,
   hang,
   hostDetail,
@@ -35,6 +36,7 @@ import { recordOf } from '../live/fixtures/store';
 import {
   forbidden,
   openLive,
+  OUTAGE,
   openProbePanel,
   OUTAGE_TIMEOUT,
   PACKS_DOWN,
@@ -123,7 +125,7 @@ describe.each([
       'Overview',
       expect.stringMatching(/^Probes1\/\d+: 1 of \d+ failed$/),
       'Metrics',
-      'Jobs',
+      'Jobs0: 0 running',
       'Journal2: 2 in 24 h',
       'Logs',
       'Console',
@@ -198,7 +200,7 @@ describe.each([
       expect(line).toHaveTextContent(/^CRITICAL: dmesg contains entries at level 'crit'$/);
     });
 
-    it('wait for Supervision, whose summary says what fails', async () => {
+    it('wait for Supervision, whose summary says what fails', OUTAGE, async () => {
       const { answers } = await open('c017/probes', { [routesOf('c017').detail]: hang });
       expect(card('Probes')).toHaveTextContent('No data yet from Supervision');
       expect(linkNames()[1]).toBe('Probes1: 1 failed');
@@ -306,16 +308,20 @@ describe.each([
       }
     );
 
-    it('take a refusal from the summary, and drop it once the summary answers', async () => {
-      const why = 'Your account cannot read Supervision.';
-      const { answers } = await open('c018', { [SUMMARIES.supervision]: forbidden });
-      await pass(10 * SECOND);
-      expect(card('Journal')).toHaveTextContent(why);
-      answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
-      for (let i = 0; i < 8; i++) await pass(10 * SECOND);
-      expect(main()).not.toHaveTextContent(why);
-      expect(tile('Supervision')).toHaveTextContent('OK');
-    });
+    it(
+      'take a refusal from the summary, and drop it once the summary answers',
+      OUTAGE,
+      async () => {
+        const why = 'Your account cannot read Supervision.';
+        const { answers } = await open('c018', { [SUMMARIES.supervision]: forbidden });
+        await pass(10 * SECOND);
+        expect(card('Journal')).toHaveTextContent(why);
+        answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+        for (let i = 0; i < 8; i++) await pass(10 * SECOND);
+        expect(main()).not.toHaveTextContent(why);
+        expect(tile('Supervision')).toHaveTextContent('OK');
+      }
+    );
 
     it('say why they never came, once the failure counts', async () => {
       await open('c017/probes', { [routesOf('c017').detail]: forbidden });
@@ -365,7 +371,7 @@ describe.each([
       expect(next.getByRole('textbox', { name: 'Arguments' })).toHaveValue('');
     });
 
-    it('stay when a later read fails, and say so', async () => {
+    it('stay when a later read fails, and say so', OUTAGE, async () => {
       const { answers } = await open('c017/probes');
       expect(main()).not.toHaveTextContent('Could not refresh');
       answers[routesOf('c017').detail] = down;
@@ -497,6 +503,13 @@ describe.each([
       expect(router.state.location.pathname).toBe('/hosts/c018');
     });
 
+    it('says nothing under its name of the jobs of slurmrestd without the Slurm pack', async () => {
+      const { asked } = await open('g042', without('slurm'));
+      expect(asked).toContain(BATCH_JOBS);
+      expect(card('Jobs')).toBeNull();
+      expect(verdict()).toEqual(['In production', 'In production']);
+    });
+
     it('asks Slurm alone without Supervision, and speaks of no probe', async () => {
       const idle = summaryNow('slurm', { c018: { state: 'ok', text: 'idle' } });
       const { asked, router } = await open('c018', {
@@ -563,7 +576,7 @@ describe.each([
       expect(document.body).not.toHaveTextContent(/Demo(?!Host)|in phase 2/);
     });
 
-    it('does not say that it is empty before the store answers', async () => {
+    it('does not say that it is empty before the store answers', OUTAGE, async () => {
       const { answers } = await open('c018/journal', {
         [recordOf('c018')]: hang,
         [routesOf('c018').events]: () => json({ events: [] }),
@@ -575,7 +588,7 @@ describe.each([
       expect(card('Journal')).toHaveTextContent('Nothing in this journal yet.');
     });
 
-    it('does not say "none" before Supervision answers', async () => {
+    it('does not say "none" before Supervision answers', OUTAGE, async () => {
       const { answers, router } = await open('c018/journal', {
         [routesOf('c018').events]: hang,
       });
@@ -600,7 +613,7 @@ describe.each([
       expect(card('Actions')).toBeVisible();
     });
 
-    it("tells once what Supervision's events and its audit both tell", async () => {
+    it("tells once what Supervision's events and its audit both tell", OUTAGE, async () => {
       const at = Date.now() - MINUTE;
       const time = new Date(at).toISOString();
       const own = (number: number, kind: string, message: string) => ({
@@ -642,20 +655,24 @@ describe.each([
       expect(journal().sort()).toEqual([...REST, 'Maintenance Start: fan', 'Note: loud']);
     });
 
-    it("keeps an acknowledge that Supervision's last events are too old to have", async () => {
-      const { answers } = await open('c018', {
-        [routesOf('c018').events]: () => json({ events: [] }),
-      });
-      expect(card('Journal')).toHaveTextContent('Nothing happened in 24 h');
-      answers[routesOf('c018').events] = down;
-      const ack = { pack: 'supervision', action: 'acknowledge', hosts: 'c018', message: 'seen' };
-      const at = Date.now() + SECOND;
-      answers[AUDIT_LINES] = () => json(auditAnswer({ ...ack, at }));
-      await pass(MINUTE);
-      expect(card('Journal')).toHaveTextContent('Audit line: acknowledge: seen');
-      await pass(5 * MINUTE);
-      expect(card('Journal')).toHaveTextContent('Audit line: acknowledge: seen');
-    });
+    it(
+      "keeps an acknowledge that Supervision's last events are too old to have",
+      OUTAGE,
+      async () => {
+        const { answers } = await open('c018', {
+          [routesOf('c018').events]: () => json({ events: [] }),
+        });
+        expect(card('Journal')).toHaveTextContent('Nothing happened in 24 h');
+        answers[routesOf('c018').events] = down;
+        const ack = { pack: 'supervision', action: 'acknowledge', hosts: 'c018', message: 'seen' };
+        const at = Date.now() + SECOND;
+        answers[AUDIT_LINES] = () => json(auditAnswer({ ...ack, at }));
+        await pass(MINUTE);
+        expect(card('Journal')).toHaveTextContent('Audit line: acknowledge: seen');
+        await pass(5 * MINUTE);
+        expect(card('Journal')).toHaveTextContent('Audit line: acknowledge: seen');
+      }
+    );
 
     it.each([
       ['has not answered', hang, 'No data yet from Supervision'],
@@ -715,6 +732,7 @@ describe.each([
         ['c018', without('supervision')],
       ])(
         'says so of %s, under the lines it has, and never that it has none',
+        OUTAGE,
         async (host, given) => {
           const { router, answers } = await open(host, { ...given, [AUDIT_LINES]: hang });
           const says = (text: string) => {
@@ -759,7 +777,7 @@ describe.each([
       expect(card('Journal')).toHaveTextContent(/No note or logbook entry in 24 h$/);
     });
 
-    it('keeps the events when a later read fails, and says so', async () => {
+    it('keeps the events when a later read fails, and says so', OUTAGE, async () => {
       const { answers } = await open('c017/journal');
       answers[routesOf('c017').events] = down;
       await pass(5 * MINUTE);
@@ -791,7 +809,7 @@ describe.each([
     it.each([
       ['without a row', 'g042', 'None among the last 50 jobs of each pack'],
       ['above its rows', 'c212', 'Operation: '],
-    ])('say that a refused list of jobs is old, %s', async (_, host, kept) => {
+    ])('say that a refused list of jobs is old, %s', OUTAGE, async (_, host, kept) => {
       const { answers } = await open(`${host}/journal`);
       expect(card('Actions')).not.toHaveTextContent('Could not refresh');
       answers[OPERATION_JOBS] = forbidden;
@@ -805,7 +823,7 @@ describe.each([
     it.each([
       ['without a row', 'g042'],
       ['above its rows', 'c212'],
-    ])('say it of each list that is refused, %s', async (_, host) => {
+    ])('say it of each list that is refused, %s', OUTAGE, async (_, host) => {
       const { answers } = await open(`${host}/journal`);
       answers[OPERATION_JOBS] = forbidden;
       answers[SLURM_JOBS] = forbidden;
@@ -817,14 +835,14 @@ describe.each([
       ]);
     });
 
-    it('say that a list of jobs that the pack no longer has is old', async () => {
+    it('say that a list of jobs that the pack no longer has is old', OUTAGE, async () => {
       const { answers } = await open('g042/journal');
       answers[SLURM_JOBS] = absent;
       await pass(5 * MINUTE);
       expect(card('Actions')).toHaveTextContent('Could not refresh: ');
     });
 
-    it('leave a silent list of jobs to the banner', async () => {
+    it('leave a silent list of jobs to the banner', OUTAGE, async () => {
       const { answers } = await open('g042/journal');
       answers[OPERATION_JOBS] = down;
       await pass(5 * MINUTE);
@@ -869,14 +887,14 @@ describe.each([
       ['answers a 502', down, 'The tool does not answer'],
       ['hangs', hang, 'Operation took more than 35 seconds.'],
       ['refuses the account', forbidden, 'Your account cannot read Operation.'],
-    ])('says why it is not there when Operation %s', async (_, answer, why) => {
+    ])('says why it is not there when Operation %s', OUTAGE, async (_, answer, why) => {
       await open('c017/console', { [SUMMARIES.operation]: answer });
       expect(main()).toHaveTextContent('No data yet');
       await pass(100 * SECOND);
       expect(main()).toHaveTextContent(`No data yet${why}`);
     });
 
-    it('keeps the lines when a later read fails, and says so', async () => {
+    it('keeps the lines when a later read fails, and says so', OUTAGE, async () => {
       const { answers } = await open('c017/console');
       answers[routesOf('c017').console] = down;
       await pass(MINUTE);
@@ -885,19 +903,62 @@ describe.each([
     });
   });
 
-  describe('what BBUI does not read yet', () => {
-    it('says so of the jobs, and nothing of their number', async () => {
-      const { router } = await open('c018');
-      const needs = () =>
-        expect(card('Jobs')).toHaveTextContent(
-          'Not connected yetThis card needs slurmrestd. It comes with a next version.'
-        );
-      needs();
-      expect(linkNames()).toContain('Jobs');
-      expect(main()).not.toHaveTextContent(/No job|0 running/);
+  it('gives the jobs of slurmrestd that run on it', async () => {
+    const { router } = await open('g042');
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    expect(linkNames()).toContain('Jobs1: 1 running');
+    await act(() => router.navigate('/hosts/g042/jobs'));
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    await act(() => router.navigate('/hosts/c018/jobs'));
+    expect(card('Jobs')).toHaveTextContent('No job runs on c018.');
+  });
+
+  it(
+    'says that slurmrestd has not answered, then why, and never that no job runs',
+    OUTAGE,
+    async () => {
+      const { answers, router } = await open('c018', { [BATCH_JOBS]: down });
+      const expectNoJobs = (why: string) => {
+        expect(card('Jobs')).toHaveTextContent(`No data yet${why}`);
+        expect(linkNames()).toContain('Jobs');
+        expect(main()).not.toHaveTextContent(/No job|0 running/);
+      };
+      expectNoJobs('No answer yet from slurmrestd.');
       await act(() => router.navigate('/hosts/c018/jobs'));
-      needs();
-    });
+      expectNoJobs('No answer yet from slurmrestd.');
+      await pass(31 * SECOND);
+      expectNoJobs('The tool does not answer');
+      await act(() => router.navigate('/hosts/c018'));
+      expectNoJobs('The tool does not answer');
+      answers[BATCH_JOBS] = () => json({ jobs: [] });
+      await pass(30 * SECOND);
+      expect(card('Jobs')).toHaveTextContent('No job runs on c018.');
+      expect(linkNames()).toContain('Jobs0: 0 running');
+    }
+  );
+
+  it.each([
+    ['its jobs', 'g042', 'train_llm'],
+    ['that it has none', 'c018', 'No job runs on c018.'],
+  ])('keeps %s once slurmrestd refuses them, and says that it is old', async (_, host, kept) => {
+    const { answers, router } = await open(host);
+    answers[BATCH_JOBS] = forbidden;
+    await pass(31 * SECOND);
+    const OLD = 'Could not refresh: Your account cannot read slurmrestd.';
+    for (const path of [`/hosts/${host}`, `/hosts/${host}/jobs`]) {
+      await act(() => router.navigate(path));
+      expect(card('Jobs')).toHaveTextContent(OLD);
+      expect(card('Jobs')).toHaveTextContent(kept);
+    }
+  });
+
+  it('leaves to the banner a slurmrestd that goes silent after it answered', OUTAGE, async () => {
+    const { answers } = await open('g042');
+    answers[BATCH_JOBS] = down;
+    await pass(2 * MINUTE);
+    expect(screen.getByRole('alert')).toHaveTextContent('slurmrestd has not answered');
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    expect(card('Jobs')).not.toHaveTextContent('Could not refresh');
   });
 
   it('has no logs without Loki, and says that slurmrestd is not configured', async () => {
@@ -907,7 +968,6 @@ describe.each([
     expect(card('Logs')).toBeNull();
     expect(linkNames()).toContain('Jobs');
     expect(card('Jobs')).toHaveTextContent(SAID);
-    expect(main()).not.toHaveTextContent('next version');
     await act(() => router.navigate('/hosts/c018/jobs'));
     expect(card('Jobs')).toHaveTextContent(SAID);
     await act(() => router.navigate('/hosts/c018/logs'));
@@ -944,36 +1004,44 @@ describe.each([
     expect(gpus.queryByText('warn above 80 °C') !== null).toBe(proposed);
   });
 
-  it('waits for the GPUs that Prometheus could not give, and leaves once it says there are none', async () => {
-    const { answers, router } = await open('c018/gpus', { [QUERY]: down });
-    await pass(20 * SECOND);
-    expect(router.state.location.pathname).toBe('/hosts/c018/gpus');
-    expect(card('GPUs')).toHaveTextContent('Could not read the GPUsThe tool does not answer');
-    answers[QUERY] = gpusOf;
-    await pass(MINUTE);
-    expect(router.state.location.pathname).toBe('/hosts/c018');
-  });
+  it(
+    'waits for the GPUs that Prometheus could not give, and leaves once it says there are none',
+    OUTAGE,
+    async () => {
+      const { answers, router } = await open('c018/gpus', { [QUERY]: down });
+      await pass(20 * SECOND);
+      expect(router.state.location.pathname).toBe('/hosts/c018/gpus');
+      expect(card('GPUs')).toHaveTextContent('Could not read the GPUsThe tool does not answer');
+      answers[QUERY] = gpusOf;
+      await pass(MINUTE);
+      expect(router.state.location.pathname).toBe('/hosts/c018');
+    }
+  );
 
-  it('shows the GPUs of a host once Prometheus answers, and keeps them when it stops', async () => {
-    const { answers, router } = await open('g042/gpus', { [QUERY]: down });
-    await pass(20 * SECOND);
-    expect(card('GPUs')).toHaveTextContent('Could not read the GPUsThe tool does not answer');
-    answers[QUERY] = gpusOf;
-    await pass(MINUTE);
-    expect(router.state.location.pathname).toBe('/hosts/g042/gpus');
-    expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
-    answers[QUERY] = down;
-    await pass(MINUTE);
-    expect(router.state.location.pathname).toBe('/hosts/g042/gpus');
-    expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
-  });
+  it(
+    'shows the GPUs of a host once Prometheus answers, and keeps them when it stops',
+    OUTAGE,
+    async () => {
+      const { answers, router } = await open('g042/gpus', { [QUERY]: down });
+      await pass(20 * SECOND);
+      expect(card('GPUs')).toHaveTextContent('Could not read the GPUsThe tool does not answer');
+      answers[QUERY] = gpusOf;
+      await pass(MINUTE);
+      expect(router.state.location.pathname).toBe('/hosts/g042/gpus');
+      expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
+      answers[QUERY] = down;
+      await pass(MINUTE);
+      expect(router.state.location.pathname).toBe('/hosts/g042/gpus');
+      expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
+    }
+  );
 
   it('says why the addresses are not there', async () => {
     await open('c017/inventory', { [routesOf('c017').federator]: forbidden });
     expect(card('Inventory')).toHaveTextContent('AddressesYour account cannot read the host list.');
   });
 
-  it('watches the host for as long as its page is open', async () => {
+  it('watches the host for as long as its page is open', OUTAGE, async () => {
     const { asked, router } = await open('c018');
     expect(asked).toContain(routesOf('c018').detail);
     await act(() => router.navigate('/hosts'));
@@ -1203,7 +1271,7 @@ describe('the charts of a host on a live site', () => {
     it.each([
       ['a read of Alertmanager', ALERTS],
       ['a chart', RANGE],
-    ])('by %s, stay, with the time they stop at', async (_, url) => {
+    ])('by %s, stay, with the time they stop at', OUTAGE, async (_, url) => {
       const { answers } = await openLive('/hosts/g042/metrics');
       answers[url] = refuse;
       await pass(MINUTE);
@@ -1213,7 +1281,7 @@ describe('the charts of a host on a live site', () => {
       expect(charts().getAllByText(/^min .* avg .* max /)).toHaveLength(4);
     });
 
-    it('by the GPUs, keep the table', async () => {
+    it('by the GPUs, keep the table', OUTAGE, async () => {
       const { answers } = await openLive('/hosts/g042/gpus');
       answers[QUERY] = refuse;
       await pass(MINUTE);
@@ -1233,7 +1301,7 @@ describe('the charts of a host on a live site', () => {
   });
 });
 
-it('sends no request of the operator level for a viewer', async () => {
+it('sends no request of the operator level for a viewer', OUTAGE, async () => {
   const { asked } = await openLive('/hosts/c017', {}, 'viewer');
   await pass(MINUTE);
   const routes = Object.values(routesOf('c017'));
