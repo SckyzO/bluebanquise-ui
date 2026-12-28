@@ -673,7 +673,7 @@ describe('loadConfig', () => {
     });
 
     it('names an identical pair of a deployed nodeMapStyle', async () => {
-      const edit = { intent: 'violet', fill: 'solid', shape: 'square' };
+      const edit = { intent: 'success', fill: 'solid', shape: 'square' };
       respond(
         JSON.stringify({
           nodeMapStyle: { preset: 'bluebanquise', states: { slurm: { mix: edit } } },
