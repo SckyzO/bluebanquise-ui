@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
+import { useWindow } from '../../components/table/widths';
 import type { SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 
@@ -22,7 +23,8 @@ export function Jobs() {
   const jobs = useSnapshot(selectJobs);
   const now = useSnapshot(selectNow);
   const [view, setView] = useState<View>('running');
-  const columns = useMemo(() => jobColumns(view, now), [view, now]);
+  const { roomy } = useWindow();
+  const columns = useMemo(() => jobColumns(view, now, !roomy), [view, now, roomy]);
   const phone = useMemo(() => jobPhone(now), [now]);
   const rows = jobs[view];
   const none = rows.length === 0;

@@ -1,6 +1,5 @@
 import {
   Card,
-  DataTable,
   EmptyState,
   SegmentedControl,
   NodeStateBar,
@@ -11,11 +10,13 @@ import { Layers } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { useConfig } from '../../config';
-import { legendStates } from '../../components/mapLayers';
+import { badgeLabel } from '../../components/badgeLabel';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { lookOf as styleLook } from '../../components/nodeMapStyle';
 import { StateMark } from '../../components/StateMark';
+import { AppTable } from '../../components/table/AppTable';
+import { Cut, Nothing } from '../../components/table/cells';
 import type { PartitionRow } from './partitions';
 import {
   loadLayoutChoice,
@@ -28,6 +29,8 @@ const OPTIONS: { value: PartitionsLayout; label: string }[] = [
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
 ];
+
+const nameOf = (r: PartitionRow) => r.name;
 
 /**
  * The nodes of a partition in one bar, a segment per non-zero state, and each state in words.
@@ -82,51 +85,75 @@ function PartitionCard({
   );
 }
 
-const count = (n: number) => (n === 0 ? '—' : n);
+const countOf = (r: PartitionRow, state: string) =>
+  r.states.find((e) => e.key === state)?.count ?? 0;
+
+// The states of the table in the order of its columns, what works first, each as wide as its name
+// with the arrow of its sort.
+const STATE_COLUMNS = [
+  ['alloc', '7.5rem'],
+  ['mix', '6.25rem'],
+  ['idle', '5.625rem'],
+  ['drain', '6.875rem'],
+  ['down', '5.625rem'],
+  ['unknown', '6.875rem'],
+] as const;
 
 /** One state of the table: a sortable column of counts, a zero shown as a dash. */
-function stateColumn(key: string, label: string): ColumnDef<PartitionRow> {
-  const of = (r: PartitionRow) => r.states.find((e) => e.key === key)?.count ?? 0;
-  return {
-    key,
-    label,
-    align: 'end',
-    // A sortable header, "Unknown" with its arrow, needs this much.
-    width: '6.5rem',
-    sortable: true,
-    sortValue: of,
-    render: (r) => count(of(r)),
-  };
-}
+const stateColumn = ([state, width]: (typeof STATE_COLUMNS)[number]): ColumnDef<PartitionRow> => ({
+  key: state,
+  label: badgeLabel('slurm', state),
+  align: 'end',
+  width,
+  sortable: true,
+  sortValue: (r) => countOf(r, state),
+  render: (r) => countOf(r, state) || <Nothing word="none" />,
+});
 
 /** The columns follow the style only through the bar. */
 const columnsFor = (lookOf: (id: string) => MarkStyle): ColumnDef<PartitionRow>[] => [
   {
     key: 'name',
     label: 'Partition',
+    width: '9.375rem',
     sortable: true,
-    sortValue: (r) => r.name,
-    render: (r) => <span className="font-mono">{r.name}</span>,
+    sortValue: nameOf,
+    render: (r) => <Cut text={r.name} className="font-medium" />,
+  },
+  {
+    key: 'states',
+    label: 'States',
+    render: (r) => <StateBar states={r.states} lookOf={lookOf} fill />,
   },
   {
     key: 'nodes',
     label: 'Nodes',
     align: 'end',
-    width: '5rem',
+    width: '6.25rem',
     sortable: true,
     sortValue: (r) => r.nodes,
     render: (r) => r.nodes,
   },
-  {
-    key: 'states',
-    label: 'States',
-    width: '16rem',
-    render: (r) => <StateBar states={r.states} lookOf={lookOf} />,
-  },
-  ...legendStates('slurm')
-    .filter((e) => e.key !== 'none')
-    .map((e) => stateColumn(e.key, e.key === 'unknown' ? 'Unknown' : e.label)),
+  ...STATE_COLUMNS.map(stateColumn),
 ];
+
+/** "64 nodes, 1 drained, 2 down": how many there are, then those that do not work. */
+function nodesText(r: PartitionRow): string {
+  const out = (['drain', 'down'] as const)
+    .filter((state) => countOf(r, state) > 0)
+    .map((state) => `${countOf(r, state)} ${badgeLabel('slurm', state).toLowerCase()}`);
+  return [`${r.nodes} ${r.nodes === 1 ? 'node' : 'nodes'}`, ...out].join(', ');
+}
+
+const phoneFor = (lookOf: (id: string) => MarkStyle) => (r: PartitionRow) => ({
+  first: (
+    <>
+      <Cut text={r.name} className="font-medium" />
+      <span className="text-xs">{nodesText(r)}</span>
+    </>
+  ),
+  second: <StateBar states={r.states} lookOf={lookOf} fill />,
+});
 
 /** The partitions as cards or as a table: the site's setting, until the user's switch says otherwise. */
 export function Partitions({
@@ -141,6 +168,7 @@ export function Partitions({
   const { style } = useNodeMapStyle();
   const lookOf = useCallback((id: string) => styleLook(style, 'slurm', id), [style]);
   const columns = useMemo(() => columnsFor(lookOf), [lookOf]);
+  const phone = useMemo(() => phoneFor(lookOf), [lookOf]);
   const [choice, setChoice] = useState(() => loadLayoutChoice(slurm));
   const layout = resolveLayout(slurm, rows.length, choice);
   const choose = (next: PartitionsLayout) => {
@@ -180,13 +208,14 @@ export function Partitions({
           ))}
         </div>
       ) : (
-        <DataTable
+        <AppTable
+          place="card"
           aria-label="Partitions by node state"
           rows={rows}
           columns={columns}
-          rowKey={(r) => r.name}
+          phone={phone}
+          rowKey={nameOf}
           pagination={false}
-          card={false}
         />
       )}
     </Panel>

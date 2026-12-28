@@ -36,9 +36,10 @@ const PAGES = [
     ready: (page: Page) => page.getByRole('link', { name: /^Alerts of NodeDown: / }),
   },
   {
-    // Its tables scroll sideways on a phone, each one then a region beside its card's.
+    // Its tables are cards on a phone, with a link and a button in each.
     url: '/slurm',
-    ready: (page: Page) => page.getByRole('table', { name: 'Out of production in Slurm' }),
+    ready: (page: Page) =>
+      page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Out of production in Slurm' }),
   },
 ];
 

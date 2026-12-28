@@ -364,7 +364,9 @@ describe('the times of the Slurm server', () => {
       slurm: { ...LIVE_DEFAULTS.slurm, timeZone: 'Europe/Paris' },
     });
     const row = within(panel('Out of production')).getByRole('row', { name: /c212/ });
-    expect(row).toHaveTextContent('3 hours ago');
+    // Since, then For.
+    expect(within(row).getByText('11:00')).toBeInTheDocument();
+    expect(within(row).getByText('3 h')).toBeInTheDocument();
   });
 });
 

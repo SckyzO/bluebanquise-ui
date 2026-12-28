@@ -38,23 +38,38 @@ const since = (at: number | null, now: number) => (at === null ? null : now - at
 /** Ascending, the shortest first, whatever the time it is. */
 const shortestFirst = (at: number | null) => (at === null ? null : -at);
 
+// Each as wide as what it shows, and, where the window has less room, as its header. A moment has
+// room for its day and, in the wide ones, for the "UTC" of who reads the times so.
+const WIDTHS = {
+  id: ['6.875rem', '6.5rem'],
+  name: ['12.5rem', '9rem'],
+  user: ['8.75rem', '6.75rem'],
+  account: ['8.75rem', '6.75rem'],
+  partition: ['8.75rem', '8.25rem'],
+  cpus: ['6.25rem', '5.5rem'],
+  moment: ['9.25rem', '7.75rem'],
+  duration: ['7.5rem', '6.625rem'],
+} as const;
+
 /**
  * `running` and `pending`: the two lists of the Slurm page. `host`: the running jobs of one host,
- * with their account. Every column has a width but the last, which takes the rest.
+ * with their account. Every column has a width but the last, which takes the rest. `tight`: for a
+ * window that the wide columns would make the table scroll sideways in.
  */
 export function jobColumns(
   kind: 'running' | 'pending' | 'host',
-  now: number
+  now: number,
+  tight = false
 ): ColumnDef<SlurmJob>[] {
+  const widthOf = (column: keyof typeof WIDTHS) => WIDTHS[column][tight ? 1 : 0];
   const text = (
     key: 'name' | 'user' | 'account' | 'partition',
     label: string,
-    width: string,
     more?: Partial<ColumnDef<SlurmJob>>
   ): ColumnDef<SlurmJob> => ({
     key,
     label,
-    width,
+    width: widthOf(key),
     render: (j) => <Cut text={j[key]} />,
     sortable: true,
     sortValue: (j) => j[key],
@@ -67,7 +82,7 @@ export function jobColumns(
   const moment = (key: 'start' | 'submit', label: string): ColumnDef<SlurmJob> => ({
     key,
     label,
-    width: '8.125rem',
+    width: widthOf('moment'),
     align: 'end',
     render: (j) => <Moment at={j[key]} now={now} />,
     sortable: true,
@@ -80,7 +95,7 @@ export function jobColumns(
   ): ColumnDef<SlurmJob> => ({
     key,
     label,
-    width: '7.5rem',
+    width: widthOf('duration'),
     align: 'end',
     render: (j) => <Duration ms={since(of(j), now)} />,
     sortable: true,
@@ -90,19 +105,19 @@ export function jobColumns(
     {
       key: 'id',
       label: 'Job',
-      width: '6.875rem',
+      width: widthOf('id'),
       render: (j) => <Cut text={String(j.id)} className="font-mono" />,
       sortable: true,
       sortValue: (j) => j.id,
       searchValue: (j) => String(j.id),
     },
-    text('name', 'Name', '12.5rem', {
+    text('name', 'Name', {
       render: (j) => <Cut text={j.name} className="font-medium" />,
       searchValue: (j) => j.name,
     }),
-    text('user', 'User', '8.75rem', filter('user')),
-    ...(kind === 'host' ? [text('account', 'Account', '8.75rem')] : []),
-    text('partition', 'Partition', '8.75rem', {
+    text('user', 'User', filter('user')),
+    ...(kind === 'host' ? [text('account', 'Account')] : []),
+    text('partition', 'Partition', {
       ...filter('partition'),
       // Left to its filter: a search is for a job, a user or a node.
       searchValue: () => '',
@@ -110,7 +125,7 @@ export function jobColumns(
     {
       key: 'cpus',
       label: 'CPUs',
-      width: '6.25rem',
+      width: widthOf('cpus'),
       align: 'end',
       render: (j) => j.cpus ?? <Nothing word="unknown" />,
       sortable: true,
@@ -123,7 +138,7 @@ export function jobColumns(
           {
             key: 'reason',
             label: 'Reason',
-            minWidth: '10rem',
+            minWidth: '8rem',
             render: (j: SlurmJob) =>
               j.reason === '' ? <Nothing word="unknown" /> : <Cut text={j.reason} />,
             sortable: true,
@@ -136,7 +151,7 @@ export function jobColumns(
           {
             key: 'nodes',
             label: 'Nodes',
-            minWidth: '10rem',
+            minWidth: '8rem',
             render: nodeSet,
             sortable: true,
             sortValue: (j: SlurmJob) => j.nodes || null,

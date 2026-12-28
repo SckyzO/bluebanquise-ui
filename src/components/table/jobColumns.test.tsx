@@ -115,6 +115,16 @@ describe('jobColumns', () => {
     expect(cells()[3]).toBe('ml');
   });
 
+  it('has narrower columns in a tight window, and the same ones', () => {
+    const [wide, tight] = [false, true].map((t) => jobColumns('host', NOW, t));
+    expect(tight!.map((c) => c.key)).toEqual(wide!.map((c) => c.key));
+    const total = (columns: typeof wide) =>
+      columns!.reduce((sum, c) => sum + parseFloat(c.width ?? c.minWidth!), 0) * 16;
+    // The box of the table in a window of 1440 px, less a scrollbar.
+    expect(total(tight)).toBeLessThanOrEqual(1095);
+    expect(total(wide)).toBeGreaterThan(1095);
+  });
+
   it('has a dash, with its word, for what Slurm does not say', () => {
     renderJobs('running', [job({ cpus: null, start: null, nodes: '' })]);
     expect(cells().slice(4)).toEqual(['—unknown', '—unknown', '—unknown', '—none']);
