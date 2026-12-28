@@ -44,3 +44,12 @@ export function useWindow(): { phone: boolean; wide: boolean; roomy: boolean } {
   // A phone's cards have no columns to drop: every one counts, and so does its filter.
   return { phone, wide: fromPhone || (from1600 && !boxed), roomy: fromPhone || from1400 };
 }
+
+/**
+ * A column as wide as the longest of these names, in bounds: `least` and 12, in rem. 0.525rem is a
+ * mono character at the text size of a cell, 2rem the padding of the cell.
+ */
+export function nameWidth(names: readonly string[], least = 6): string {
+  const longest = names.reduce((most, name) => Math.max(most, name.length), 0);
+  return `${Math.min(12, Math.max(least, longest * 0.525 + 2))}rem`;
+}

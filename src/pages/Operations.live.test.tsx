@@ -158,14 +158,14 @@ describe.each([
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Operations');
     expect(main()).toHaveTextContent(`Cluster, 6 hosts. You are jdoe (${role}).`);
     expect(nodes()).toEqual(['c018', 'c017', 'c330', 'c212']);
-    expect(headers()).toEqual(['Stage', 'What', 'Nodes', 'Age', 'Who', 'Last update', 'Action']);
+    expect(headers()).toEqual(['Stage', 'Nodes', 'Age', 'What', 'Who', 'Last update', 'Action']);
     expect(rowOf('c017')!.What).toBe(
       'ErrorKernel errors (dmesg)Also: HostSystemLoadHigh (1), Slurm drained (1)'
     );
     // The one host of its rack, where the site gives the racks.
     expect(rowOf('c330')!.What).toBe(`ErrorBMC answers (bmc)${proposed ? ' in rack r11' : ''}`);
     // A failed check has no time of its own.
-    expect(rowOf('c330')!.Age).toBe('unknown');
+    expect(rowOf('c330')!.Age).toBe('—unknown');
     expect(stages().map((s) => s.textContent)).toEqual([
       expect.stringMatching(/^Detected33 nodes, oldest 3 h 55 \(c018\)$/),
       'Taken00 nodes',
@@ -271,7 +271,7 @@ describe.each([
 
   it('dates a failed check from the alerts of its host for a viewer, else not, and asks nothing', async () => {
     const { asked } = await open('/operations', {}, 'viewer');
-    expect(rowOf('c330')!.Age).toBe('unknown');
+    expect(rowOf('c330')!.Age).toBe('—unknown');
     expect(rowOf('c017')).toMatchObject({
       What: expect.stringContaining('Kernel errors (dmesg)'),
       Age: expect.stringMatching(/^\d/),
@@ -291,7 +291,7 @@ describe.each([
         Who: expect.stringMatching(/started by mlefevre$/),
       });
       expect(row.What).toContain('why');
-      expect(row.Age).toMatch(/^since /);
+      expect(row.Age).toBe('30 min');
       expect(row['Last update']).toBe('step 2 of 6: Write down what was done');
       // The to-do card has the same one.
       await act(() => router.navigate('/hosts/c212/logs'));
@@ -311,7 +311,7 @@ describe.each([
       await pass(6 * MINUTE);
       expect(rowOf('c212')).toMatchObject({
         What: expect.stringMatching(/^MaintenanceIn maintenance/),
-        Age: 'unknown',
+        Age: '—unknown',
         Who: expect.stringMatching(/^—/),
         'Last update': expect.stringMatching(/^—/),
       });
@@ -368,7 +368,10 @@ describe.each([
       const detail = hostDetail('c212', 'alice');
       const untimed = { ...detail, maintenance: { ...detail.maintenance, since: null } };
       await open('/operations', { [routesOf('c212').detail]: () => json(untimed) });
-      expect(rowOf('c212')).toMatchObject({ Age: 'unknown', Who: expect.stringMatching(/alice$/) });
+      expect(rowOf('c212')).toMatchObject({
+        Age: '—unknown',
+        Who: expect.stringMatching(/alice$/),
+      });
     });
 
     it('is grouped by who started it, and why', async () => {
@@ -424,11 +427,11 @@ describe.each([
       for (let s = 0; s < 40; s++) {
         await pass(SECOND);
         const row = rowOf('c212');
-        if (row) said.add([row.Who, row.Age.slice(0, 6), row['Last update'].slice(0, 6)].join());
+        if (row) said.add([row.Who, row.Age, row['Last update'].slice(0, 6)].join());
       }
       expect([...said]).toEqual([
-        expect.stringMatching(/^—.*,unknow,—/),
-        expect.stringMatching(/^Astarted by alice,since ,step 2$/),
+        expect.stringMatching(/^—.*,—unknown,—/),
+        expect.stringMatching(/^Astarted by alice,31 min,step 2$/),
       ]);
       expect(ofHosts(asked).slice(before)).toEqual([detail, routesOf('c212').events]);
     });
@@ -501,7 +504,7 @@ describe.each([
     expect(rows().map(({ Nodes, What }) => [Nodes, What])).toEqual([
       // Both of the hosts of rack r01, where the site gives the racks.
       proposed
-        ? ['c[017-018] (r01, 2)', 'CriticalRack r01 is down']
+        ? ['c[017-018] (2, r01)', 'CriticalRack r01 is down']
         : ['c[017-018] (2)', 'CriticalNode down'],
     ]);
   });
@@ -993,7 +996,7 @@ describe.each([
 
     it('opens from a click on its row', async () => {
       const { router } = await open();
-      fireEvent.click(within(table()).getByText('c330'));
+      fireEvent.click(within(table()).getByText('BMC answers (bmc)', { exact: false }));
       expect(router.state.location.search).toBe('?issue=c330');
       expect(panel()).toHaveTextContent('BMC answers (bmc)');
     });

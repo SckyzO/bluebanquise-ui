@@ -226,7 +226,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 2. The first node starts a group. A node joins the current group when its time is at most `stormWindowMin` (5 minutes) after the group's first node. Otherwise it starts the next group (maintainer). The window is anchored on the first node, not chained, so a slow cascade over an hour does not become one row (my call).
 3. Maintenance groups the same way: same `by`, same reason, started within the window.
 
-**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check the newest `Error` event does not name, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
+**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check the newest `Error` event does not name, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). The UI also sends the keys whose failure is over, as their pack says (the check was run and passed, with no latched error that may be its own; the node is back in Slurm), and the store drops those at once: the next failure starts with its own time. A hidden tab reads no pack: its reports, with `held_only`, keep the times that the store holds and add none, so they do not bring back a failure that is over. With no operator's page shown between the repair and the next failure, nobody says that the first is over: the old time stays for a day, and for as long as a hidden tab goes on reporting it (until the worker reads the packs). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
 
 **The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by every inventory host with that `rack`, whatever its type: a PDU takes them all (my call). In the simulator `r00` holds 40 service, storage, login and management hosts. A share strictly above `stormRackPercent` (75) names the group by the rack. The rule applies to issue groups only, never to maintenance items, and an issue keeps its rack name once someone takes it (my call):
 
@@ -273,6 +273,8 @@ A stage comes from the state, never from a click. "Take it" changes a claim, whi
   - Actions run outside BBUI leave no entry, so their nodes do not show here. The README says so.
 
 ### 5. The Now tab
+
+*Since #176, `2026-12-27-tables-design.md` (sections 2, 3 and 7) sets the order of the columns, what Age and Last update say at each stage, the link on the nodes and the look of the actions, in place of what the table below says.*
 
 **Stage counters.** A Cosmos `PipelineStages`, `showConversion={false}`, selectable. A pick filters the table on that stage, in the URL as `?stage=detected` and so on. A second pick of the same stage clears it (`clearable`, since Cosmos 0.18.0), and while a stage is picked a "Show all stages" button after the strip does the same.
 
@@ -684,7 +686,7 @@ The writes. The POC calls the same operations on the simulated world. The host s
 |---|---|---|
 | `PUT /api/v1/claims` | `{ hosts, take_over }` | 200, the new claim: the nodes nobody holds; with `take_over`, every node, taken out of their old claims |
 | `POST /api/v1/claims/release` | `{ hosts }` | 204: releases the user's claims on them; a claim left with no node ends |
-| `PUT /api/v1/first-seen` | `{ at, keys }` | 204: keeps the time of a key it holds, sets `at` for a new one, drops a key not sent for a day; 403 for a viewer |
+| `PUT /api/v1/first-seen` | `{ at, keys, ended, held_only }` | 204: keeps the time of a key it holds, sets `at` for a new one, drops a key not sent for a day; 403 for a viewer. `ended`, which may be left out, is a list of `{ key, at }`: drops a key first seen before `at`, a time when its failure was over, unless `keys` has it too. `held_only`, false when left out: adds no key |
 | `POST /api/v1/notes` | `{ hosts, text }` | 201, `BbuiNote` |
 | `POST /api/v1/journal` | `{ hosts, action, text, out_since, batches }` | 201, the entry: the record of an action |
 | `PUT /api/v1/me/last-visit` | none | 200, `{ last_visit }`, now |
@@ -788,6 +790,8 @@ A section "Operations" in Settings, Configuration, for the admin. The values are
 The guards are fixed by the maintainer and are not settings: the count above 16, batches of 8 every 10 s, the admin rule.
 
 ### 14. Narrow screens, keyboard, times
+
+*Since #176, `2026-12-27-tables-design.md` (sections 2 and 6) sets what a row says on a phone and what changes at 1600 px.*
 
 - **390 px:** the counters stack (`PipelineStages` does it below `sm`), the filters wrap, the table uses `DataTable`'s cards, the panel and the dialogs take the full width, Planned shows its list. No horizontal scroll.
 - **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, 45rem wide, covers its right part, and Who and Last update stay readable once it closes.

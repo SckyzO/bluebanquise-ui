@@ -23,7 +23,7 @@ import type { DataSource } from '../../../data/source';
 import { createSimulatorSource } from '../../../sim';
 import type { Scenario } from '../../../sim/scenarios';
 import { createWorld, type World } from '../../../sim/world';
-import { untimedKeys } from '../issues';
+import { endedKeys, untimedKeys } from '../issues';
 import type { Item, Signal } from '../types';
 
 export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -67,7 +67,7 @@ export function playScenario(id: Scenario['id']) {
   // As the Shell does: the keys go to the store as soon as a snapshot shows them.
   const report = () => {
     const snapshot = source.getSnapshot();
-    void source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
+    void source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot), endedKeys(snapshot));
   };
   return {
     source,

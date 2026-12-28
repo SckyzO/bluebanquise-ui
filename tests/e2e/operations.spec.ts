@@ -39,7 +39,7 @@ test('the journal finds a logbook entry, the Notes chip filters it out, and a vi
 // Now on the seeded world (spec section 3). A load builds the world again, so each test starts
 // from it; Back today is left aside, as it depends on the time of day.
 test.describe('the Now tab', () => {
-  const COLUMNS = ['Stage', 'What', 'Nodes', 'Age', 'Who', 'Last update', 'Action'];
+  const COLUMNS = ['Stage', 'Nodes', 'Age', 'What', 'Who', 'Last update', 'Action'];
 
   // The table, not the cards DataTable draws for a phone.
   const table = (page: Page) => page.getByRole('table', { name: 'Items' });
@@ -57,10 +57,9 @@ test.describe('the Now tab', () => {
       .evaluateAll((trs) =>
         trs
           .map((tr) => {
-            const [stage, , nodes] = [...tr.querySelectorAll('td')].map(
-              (td) => td.innerText.split('\n')[0]
-            );
-            return `${stage} ${nodes}`;
+            const [stage, nodes] = [...tr.querySelectorAll('td')].map((td) => td.innerText);
+            // Under a stage, the hidden "yours". A set and its count are two boxes of one line.
+            return `${stage!.split('\n')[0]} ${nodes!.replace('\n', ' ')}`;
           })
           .filter((row) => !row.startsWith('Back '))
       );
@@ -99,6 +98,12 @@ test.describe('the Now tab', () => {
         'Maintenance g013',
         'Maintenance c[211-212] (2)',
       ]);
+    // On one line of the screen too.
+    const tops = await cellOf(page, 'c[211-212]', 'Nodes')
+      .locator('a, a + span')
+      .evaluateAll((boxes) => boxes.map((box) => box.getBoundingClientRect().top));
+    expect(tops).toHaveLength(2);
+    expect(tops[0]).toBe(tops[1]);
     for (const [nodes, title] of [
       ['c330', 'BMC answers (bmc)'],
       ['io07', 'Disk health (SMART) (disk_smart)'],
@@ -170,10 +175,12 @@ test.describe('the Now tab', () => {
     const storm = table(page).getByRole('row').filter({ hasText: 'Rack r05 is down' });
     await expect(storm).toHaveCount(1);
     await expect(storm.getByRole('cell').nth(COLUMNS.indexOf('Nodes'))).toHaveText(
-      'c[129-160] (r05, 32)'
+      'c[129-160] (32, r05)'
     );
-    // Without power the rack fails its SSH gate first. c145 was in error already: its failed
-    // checks join the rack's item, and it has no row of its own.
+    // Without power the rack fails its SSH gate first: a window of 1600 px has room for it on the
+    // row. c145 was in error already: its failed checks join the rack's item, and it has no row of
+    // its own.
+    await page.setViewportSize({ width: 1600, height: 900 });
     await expect(storm).toContainText('SSH reachable (32)');
     await expect(rowOf(page, 'c145')).toHaveCount(0);
   });
@@ -209,14 +216,31 @@ test.describe('the Now tab', () => {
 
     await page.goto('/operations');
     // The cards DataTable draws for a phone.
-    await expect(page.getByText('c330', { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Items' }).getByText('BMC answers (bmc)', { exact: true })
+    ).toBeVisible();
     expect(await scrollWidths(page, 390)).toEqual([]);
 
     await page.getByRole('tab', { name: 'Journal' }).click();
     await expect(
-      page.getByRole('table', { name: 'Journal' }).getByRole('link').first()
+      page.getByRole('list', { name: 'Journal' }).getByRole('link').first()
     ).toBeVisible();
     expect(await scrollWidths(page, 390)).toEqual([]);
+  });
+
+  test('at 1600 px, a row is one line of about 50 px, and its nodes open their own page', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto('/operations');
+    await expect(cellOf(page, 'c330', 'What')).toContainText('Also: ');
+    const heights = await table(page)
+      .locator('tbody tr')
+      .evaluateAll((trs) => trs.map((tr) => tr.getBoundingClientRect().height));
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(48);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(52);
+    await rowOf(page, 'c330').getByRole('link', { name: 'c330' }).click();
+    await expect(page).toHaveURL(/\/hosts\/c330$/);
   });
 
   for (const width of [1280, 1440]) {
@@ -841,7 +865,11 @@ test.describe('Remove text…', () => {
     // The role first: the panel covers the user menu.
     await page.goto('/operations?q=c098');
     await switchRole(page, 'Admin');
-    await page.getByRole('table', { name: 'Items' }).getByText('c098', { exact: true }).click();
+    // Not on its nodes, which are a link of their own.
+    await page
+      .getByRole('table', { name: 'Items' })
+      .getByText(/^Slurm: drained/)
+      .click();
     const panel = page.getByRole('dialog').filter({ hasText: 'Thread' });
     const thread = panel.getByRole('list', { name: 'Thread' });
     await expect(thread).toContainText(NOTE);
@@ -857,7 +885,7 @@ test.describe('Remove text…', () => {
       .filter({ hasText: 'Removed the text of a note by mlefevre' });
     await expect(removal).toContainText('Removal');
     await expect(removal).toContainText('c098');
-    await expect(removal).toContainText('jdoe');
+    await expect(removal).toContainText('you');
   });
 
   test("at 390 px, a host's Journal does not scroll sideways for an admin", async ({ page }) => {

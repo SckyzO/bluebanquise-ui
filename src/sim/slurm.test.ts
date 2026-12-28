@@ -595,6 +595,31 @@ describe('the scheduler', () => {
     expect(w.running.has(48107)).toBe(true);
   }, 30_000);
 
+  // The jobs of the GPU nodes wait at the head of the queue, more of them than the scheduler looks at.
+  it.each([
+    ['every GPU node', 0],
+    ['every GPU node but one', 1],
+  ])('keeps the CPU nodes busy with %s off', (_, left) => {
+    const w = createWorld(NOW);
+    const nodes = (partition: string) =>
+      slurmNodes(w).filter((h) => h.group.partition === partition);
+    const busy = () =>
+      nodes('cpu').reduce((a, h) => a + h.slurm!.alloc, 0) /
+      nodes('cpu').reduce((a, h) => a + h.slurm!.cpus, 0);
+    const before = busy();
+    const off = nodes('gpu').slice(left);
+    power(
+      w,
+      off.map((h) => h.inv.name),
+      'off',
+      'jdoe'
+    );
+    play(w, 15 * 60);
+    expect(off.every((h) => h.slurm!.alloc === 0)).toBe(true);
+    expect(w.pending.filter((p) => p.partition === 'gpu').length).toBeGreaterThan(12);
+    expect(busy()).toBeGreaterThan(before - 0.05);
+  });
+
   it('a node that is drained, down, off or in maintenance gets no new job', () => {
     const w = createWorld(NOW);
     const barred = ['c001', 'c002', 'c003', 'c004'];
@@ -798,7 +823,7 @@ describe('a job whose node fails', () => {
   it('does not hold back the jobs behind it before its begin time', () => {
     const w = createWorld(NOW);
     const gone = new Set<number>();
-    // More jobs than the scheduler looks at, all at the head of the queue.
+    // More CPU jobs than the scheduler looks at, all at the head of the queue.
     while (gone.size < 20) {
       const job = [...w.running.values()].find((j) => j.partition === 'cpu')!;
       gone.add(job.id);
@@ -807,9 +832,11 @@ describe('a job whose node fails', () => {
     w.pending.sort((a, b) => Number(gone.has(b.id)) - Number(gone.has(a.id)));
     const running = new Set(w.running.keys());
     for (let i = 1; i <= 30; i++) schedule(w, NOW + i * 1000);
-    const started = [...w.running.keys()].filter((id) => !running.has(id));
+    const started = [...w.running.values()].filter(
+      (j) => j.partition === 'cpu' && !running.has(j.id)
+    );
     expect(started.length).toBeGreaterThan(0);
-    expect(started.some((id) => gone.has(id))).toBe(false);
+    expect(started.some((j) => gone.has(j.id))).toBe(false);
   });
 });
 

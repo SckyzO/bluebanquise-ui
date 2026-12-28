@@ -440,9 +440,14 @@ describe('what is sent', () => {
   it('writes the times in ISO 8601', async () => {
     const { store, sent } = over(created, { status: 204 });
     await store.recordAction({ hosts: [], action: 'Silence', text: '', outSince: TODAY });
-    await store.reportFirstSeen(TODAY, ['k']);
+    await store.reportFirstSeen(TODAY, ['k'], [{ key: 'over', at: TODAY }]);
     expect(bodyOf(sent[0])).toMatchObject({ hosts: '', out_since: '2026-12-24T00:00:00.000Z' });
-    expect(bodyOf(sent[1])).toEqual({ at: '2026-12-24T00:00:00.000Z', keys: ['k'] });
+    expect(bodyOf(sent[1])).toEqual({
+      at: '2026-12-24T00:00:00.000Z',
+      keys: ['k'],
+      ended: [{ key: 'over', at: '2026-12-24T00:00:00.000Z' }],
+      held_only: false,
+    });
   });
 
   // The server refuses them, after the level: a RangeError here would say neither.
@@ -475,6 +480,20 @@ describe('what is sent', () => {
     const fit = ['x'.repeat(1000), 'é'.repeat(1000)];
     await store.reportFirstSeen(TODAY, [...long, ...fit]);
     expect(bodyOf(sent[0])).toMatchObject({ keys: fit });
+  });
+
+  it('sends the keys that ended in the room that the others leave', async () => {
+    const { store, sent } = over({ status: 204 }, { status: 204 });
+    const many = Array.from({ length: 5000 }, (_, index) => `k${index}`.padEnd(150, 'x'));
+    const ended = [...many, 'x'.repeat(1001)].map((key) => ({ key, at: TODAY }));
+    await store.reportFirstSeen(TODAY, [], ended);
+    await store.reportFirstSeen(TODAY, many, ended);
+    const [alone, both] = sent.map((s) => bodyOf(s) as { keys: string[]; ended: unknown[] });
+    expect(alone!.ended).toHaveLength(5000);
+    expect(both!.keys).toEqual(many);
+    expect(both!.ended.length).toBeGreaterThan(0);
+    expect(both!.ended.length).toBeLessThan(5000);
+    expect(new TextEncoder().encode(sent[1]?.body).length).toBeLessThan(1_048_576);
   });
 
   it('reports 5000 keys at most, in less than 1 MiB', async () => {

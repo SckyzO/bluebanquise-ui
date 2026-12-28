@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
+import { setWindowWidth } from '../../test-window';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { expand } from '../../data/nodeset';
 import type { JournalEntry, JournalPage, JournalQuery } from '../../data/model';
@@ -109,8 +110,44 @@ describe('JournalTab, removing a text', () => {
     );
     const removal = await rowOf('Removed the text of a note by mlefevre: it held a password');
     expect(removal).toHaveTextContent(/Removalc\[017-018\] Removed the text/);
-    expect(removal).toHaveTextContent('jdoe');
+    expect(removal).toHaveTextContent(/you$/);
     expect(within(removal).queryByRole('button')).toBeNull();
+  });
+
+  it('says when in short, with the full date a hover away, and who as "you"', async () => {
+    renderNotes('admin');
+    const row = await rowOf(NOTE);
+    const when = row.querySelector('time')!;
+    expect(when).toHaveTextContent(/^(\d+ \w{3} )?\d\d:\d\d( UTC)?$/);
+    expect(when).toHaveAttribute('title', expect.stringMatching(/ 20\d\d \d\d:\d\d/));
+    fireEvent.change(search(), { target: { value: 'Purging' } });
+    expect(await rowOf(/Purging old scratch/)).toHaveTextContent(/you$/);
+  });
+
+  it('has a footer past 25 entries only', async () => {
+    const world = createWorld(Date.UTC(2026, 11, 11, 9));
+    for (let n = 1; n <= 30; n++) addNote(world, ['c017'], `Note ${n}`, 'mlefevre');
+    render(<JournalTab />, { wrapper: nowWrapper(createSimulatorSource(world), 'operator') });
+    await screen.findByText('Note 30');
+    const footer = () => screen.queryByRole('navigation');
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 25);
+    expect(footer()).toBeInTheDocument();
+    fireEvent.change(search(), { target: { value: 'Note 30' } });
+    await waitFor(() => expect(screen.queryByText('Note 29')).toBeNull());
+    expect(footer()).toBeNull();
+  });
+
+  it('on a phone, an entry is its whole text, then its time, its kind and who', async () => {
+    setWindowWidth(390);
+    renderNotes('admin');
+    const list = await screen.findByRole('list', { name: 'Journal' });
+    const text = within(list).getByText(NOTE);
+    const card = text.closest('li')!;
+    expect(text.closest('.truncate')).toBeNull();
+    expect(within(card).getByRole('link', { name: 'c[017-018]' })).toBeInTheDocument();
+    expect(card).toHaveTextContent(/\d\d:\d\d( UTC)? · Note · mlefevre$/);
+    // An admin's "…" is at the end of its first line.
+    expect(within(card).getByRole('button', MORE)).toBeInTheDocument();
   });
 
   it('keeps the entry it was opened on while the page turns', async () => {

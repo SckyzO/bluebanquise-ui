@@ -6,6 +6,7 @@ import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
   checkClaim,
+  checkEnded,
   checkFirstSeen,
   checkNote,
   checkPlan,
@@ -311,5 +312,14 @@ describe("a plan's checks", () => {
     expect(() => checkPlanChange(' ', ' ')).toThrow('A plan change needs a user.');
     expect(() => checkPlanChange(' ', 'jdoe')).toThrow('A reason is required.');
     expect(() => checkPlanChange('Vendor late', 'jdoe')).not.toThrow();
+  });
+});
+
+describe('checkEnded', () => {
+  it('brings a time later than now back to now, and refuses one that is none', () => {
+    const now = Date.UTC(2026, 11, 28);
+    const ended = (at: number) => checkEnded([{ key: 'c001|check:ssh', at }], now)[0]!.at;
+    expect([ended(now - 1), ended(now + 1)]).toEqual([now - 1, now]);
+    expect(() => ended(NaN)).toThrow('The time a signal ended is not a valid time.');
   });
 });

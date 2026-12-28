@@ -64,8 +64,10 @@ const ARRIVAL_FULL = 0.1;
 const CAP = 0.82;
 // The cluster starts this busy.
 const FILL = 0.8;
-// The scheduler looks at the first jobs of the queue and starts the first that fits (backfill: a
-// job waiting for idle nodes does not hold back the smaller ones behind it), one per tick.
+// The scheduler looks at the first jobs of each partition's queue and starts the first that fits
+// (backfill: a job waiting for idle nodes does not hold back the smaller ones behind it), one per
+// tick. The depth is per partition, or the waiting jobs of a partition whose nodes are off would
+// fill it and no job of the other would start.
 const QUEUE_DEPTH = 12;
 const INITIAL_PENDING = 46;
 
@@ -230,8 +232,10 @@ export function schedule(w: World, now: number): void {
   } else if (w.rand() < ARRIVAL_FULL) {
     w.pending.push(request(w, now, kind(w)));
   }
-  const ready = w.pending.filter((p) => beginTime(w, p) === null);
-  for (const p of ready.slice(0, QUEUE_DEPTH)) {
+  const seen = { cpu: 0, gpu: 0 };
+  for (const p of w.pending) {
+    if (beginTime(w, p) !== null || seen[p.partition] === QUEUE_DEPTH) continue;
+    seen[p.partition]++;
     if (fitsCap(w, p) && spawnJob(w, p, now) !== null) {
       w.pending.splice(w.pending.indexOf(p), 1);
       return;
