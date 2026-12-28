@@ -9,6 +9,7 @@ import { MetricTiles } from './MetricTiles';
 const intents = vi.hoisted(() => new Map<string, string | undefined>());
 const surfaces = vi.hoisted(() => new Map<string, string | undefined>());
 const lines = vi.hoisted(() => new Map<string, unknown>());
+const listed = vi.hoisted(() => new Map<string, boolean | undefined>());
 const tooltips = vi.hoisted(() => new Map<string, (v: number) => string>());
 const buckets = vi.hoisted(() => new Map<string, number | undefined>());
 const scales = vi.hoisted(() => new Map<string, { min?: number; max?: number }>());
@@ -19,6 +20,7 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
     ...actual,
     Sparkline: (props: React.ComponentProps<typeof actual.Sparkline>) => {
       lines.set(props.label ?? '', props.referenceLines);
+      listed.set(props.label ?? '', props.referenceLinesInTooltip);
       tooltips.set(props.label ?? '', props.formatValue!);
       scales.set(props.label ?? '', { min: props.min, max: props.max });
       buckets.set(props.label ?? '', props.buckets);
@@ -108,12 +110,12 @@ describe('MetricTiles threshold lines', () => {
   it('draws both thresholds of the rules on Memory and Temperature, dashed, none on the others', async () => {
     await tiles();
     expect(lines.get('Memory used')).toEqual([
-      { value: 90, intent: 'warning', dashed: true },
-      { value: 95, intent: 'danger', dashed: true },
+      { value: 90, name: 'Warning', intent: 'warning', dashed: true },
+      { value: 95, name: 'Critical', intent: 'danger', dashed: true },
     ]);
     expect(lines.get('Temperature')).toEqual([
-      { value: 75, intent: 'warning', dashed: true },
-      { value: 85, intent: 'danger', dashed: true },
+      { value: 75, name: 'Warning', intent: 'warning', dashed: true },
+      { value: 85, name: 'Critical', intent: 'danger', dashed: true },
     ]);
     expect(lines.get('Load (1 min)')).toEqual([]);
     expect(lines.get('Power (BMC)')).toEqual([]);
@@ -121,9 +123,20 @@ describe('MetricTiles threshold lines', () => {
     expect(screen.getByText('warning 75 °C, critical 85 °C')).toBeInTheDocument();
   });
 
-  it('gives the value and both thresholds on hover', async () => {
-    await tiles();
-    expect(tooltips.get('Memory used')!(93)).toBe('93 % (warning 90 %, critical 95 %)');
+  it('lists the thresholds under the value on hover, with their own decimals', async () => {
+    const decimals = simulator.rules
+      .get()
+      .data!.map((r) =>
+        r.condition?.value === 85 ? { ...r, condition: { ...r.condition, value: 82.5 } } : r
+      );
+    const rules = { data: decimals, at: 0, failure: null };
+    await tiles({ rules: { ...simulator.rules, get: () => rules } });
+    expect(listed.get('Memory used')).toBe(true);
+    expect(tooltips.get('Memory used')!(93.4)).toBe('93 %');
+    expect(tooltips.get('Memory used')!(90)).toBe('90 %');
+    expect(listed.get('Temperature')).toBe(true);
+    expect(tooltips.get('Temperature')!(82.4)).toBe('82 °C');
+    expect(tooltips.get('Temperature')!(82.5)).toBe('82.5 °C');
     expect(tooltips.get('Load (1 min)')!(2.14)).toBe('2.1');
   });
 
