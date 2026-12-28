@@ -101,6 +101,7 @@ export function maintenanceNode(
                   id: `n-${name}`,
                   hosts: [name],
                   text: 'swapped it',
+                  removed: null,
                   by: maintenance.by,
                   at: record,
                 },

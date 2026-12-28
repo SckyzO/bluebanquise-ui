@@ -191,10 +191,18 @@ describe('JournalPage', () => {
     withSupervision?: boolean;
   } = {}) {
     const base = hostFixture('c017');
-    const note = { id: 'n1', hosts: ['c017'], text: 'fan is loud', by: 'jdoe', at: NOW - 3000 };
+    const note = {
+      id: 'n1',
+      hosts: ['c017'],
+      text: 'fan is loud',
+      removed: null,
+      by: 'jdoe',
+      at: NOW - 3000,
+    };
     const entry = {
       id: 'l1',
       text: 'PSU swapped',
+      removed: null,
       part: 'PSU',
       serial: null,
       ticket: null,

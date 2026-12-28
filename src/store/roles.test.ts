@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Identity, StoreRole } from '../data/source';
 import { StoreError } from './errors';
-import { needReader, needWriter, readsText } from './roles';
+import { needAdmin, needReader, needWriter, readsText } from './roles';
 
 const akim = (role: StoreRole): Identity => ({ user: 'akim', role });
 
@@ -21,5 +21,13 @@ describe('the role filter', () => {
     );
     expect(() => need(akim('operator'))).not.toThrow();
     expect(() => need(akim('admin'))).not.toThrow();
+  });
+
+  it("needAdmin refuses the others in the packs' words", () => {
+    const refused = (role: StoreRole) =>
+      new StoreError('forbidden', `admin level needed, akim is ${role}`);
+    expect(() => needAdmin(akim('viewer'))).toThrow(refused('viewer'));
+    expect(() => needAdmin(akim('operator'))).toThrow(refused('operator'));
+    expect(() => needAdmin(akim('admin'))).not.toThrow();
   });
 });

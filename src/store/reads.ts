@@ -10,11 +10,25 @@ import type {
   BbuiJournalEntry,
   BbuiJournalPage,
   BbuiRecords,
+  BbuiRedacted,
   BbuiThread,
 } from '../data/wire';
 import { iso, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
 import { readsText } from './roles';
+
+/**
+ * The text of an entry on the wire, and who removed it, when and why. `canRead`: whether the reader
+ * reads texts. One who does not gets no text and no reason.
+ */
+function textOf(
+  { text, removed }: StoreEntry,
+  canRead: boolean
+): { text: string | null; redacted: BbuiRedacted | null } {
+  if (removed === undefined) return { text: canRead ? text : null, redacted: null };
+  const { by, at, reason } = removed;
+  return { text: null, redacted: { by, at: iso(at), reason: canRead ? reason : null } };
+}
 
 /**
  * What the store keeps about a host, as `who` reads it, newest first: the notes whose set holds it,
@@ -35,14 +49,14 @@ export function hostRecord(
     notes: on('note').map((n) => ({
       id: n.id,
       hosts: fold(n.hosts),
-      text: canRead ? n.text : null,
+      ...textOf(n, canRead),
       author: n.by,
       created_at: iso(n.at),
     })),
     claim: claim === undefined ? null : { user: claim.by, since: iso(claim.since) },
     logbook: on('logbook').map((e) => ({
       id: e.id,
-      text: canRead ? e.text : null,
+      ...textOf(e, canRead),
       part: canRead ? e.part : null,
       serial: canRead ? e.serial : null,
       ticket: canRead ? e.ticket : null,
@@ -52,12 +66,13 @@ export function hostRecord(
   };
 }
 
+/** An entry of the journal, for who reads the texts: the caller checks. */
 export const entryToWire = (e: StoreEntry): BbuiJournalEntry => ({
   id: e.id,
   kind: e.kind,
   hosts: fold(e.hosts),
   action: e.action,
-  text: e.text,
+  ...textOf(e, true),
   part: e.part,
   serial: e.serial,
   ticket: e.ticket,
@@ -70,13 +85,14 @@ export const entryToWire = (e: StoreEntry): BbuiJournalEntry => ({
 /**
  * The store's answer to the Journal tab, from its entries, newest first. The text is looked for in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
- * set holds it. A line break in a note is found as a space. The hosts filter keeps an entry whose set holds one of them. The authors are those
+ * set holds it. A line break in a note is found as a space, and an entry whose text was removed by
+ * the reason of that. The hosts filter keeps an entry whose set holds one of them. The authors are those
  * of the window, whatever the other filters: the Person filter's options.
  */
 export function journalPage(entries: readonly StoreEntry[], q: JournalQuery): BbuiJournalPage {
   const text = q.text.trim().toLowerCase();
   const said = (e: StoreEntry) =>
-    [e.action, onOneLine(e.text), e.part, e.serial, e.ticket, e.by].some((f) =>
+    [e.action, onOneLine(e.text), e.removed?.reason, e.part, e.serial, e.ticket, e.by].some((f) =>
       f?.toLowerCase().includes(text)
     ) || e.hosts.some((h) => h.toLowerCase() === text);
   // A group sends about 400 hosts: one lookup per entry host, not a scan of the list per entry.
@@ -146,8 +162,8 @@ export function newestRecords(
     records: records.flatMap((e) => {
       const own = e.hosts.filter((host) => newest.get(host) === e);
       if (own.length === 0) return [];
-      const { id, kind, text, by, at } = e;
-      return [{ id, kind, hosts: fold(own), text, author: by, created_at: iso(at) }];
+      const { id, kind, by, at } = e;
+      return [{ id, kind, hosts: fold(own), ...textOf(e, true), author: by, created_at: iso(at) }];
     }),
   };
 }

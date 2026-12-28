@@ -1,15 +1,18 @@
 // The store's entries: one list, the journal, each entry under an id whose prefix says its kind.
 
 /**
- * An entry of the store: a note (`n-`), a logbook entry (`l-`), an action, a claim event or a plan's
- * (`j-`).
+ * An entry of the store: a note (`n-`), a logbook entry (`l-`), an action, a claim event, a plan's or
+ * the removal of a text (`j-`).
  */
 export interface StoreEntry {
   id: string;
-  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan';
+  kind: 'note' | 'logbook' | 'action' | 'claim' | 'plan' | 'removal';
   /** The nodes it is on; none for an action on no host. */
   hosts: string[];
-  /** The action's name, or the claim's or the plan's event; null for a note or a logbook entry. */
+  /**
+   * The action's name, the claim's or the plan's event, or what a removal removed; null for a note
+   * or a logbook entry.
+   */
   action: string | null;
   /** Empty for an action that asked none, and for a claim taken or released. */
   text: string;
@@ -25,6 +28,8 @@ export interface StoreEntry {
   batches?: number;
   /** The plan it belongs to: a plan's entries only. */
   plan?: string;
+  /** Who removed its text, which is then empty: a note or a logbook entry only. */
+  removed?: { by: string; at: number; reason: string };
 }
 
 /** What an entry other than a logbook entry has for its part, serial and ticket. */
@@ -37,4 +42,5 @@ export const ENTRY_PREFIX: Record<StoreEntry['kind'], string> = {
   action: 'j',
   claim: 'j',
   plan: 'j',
+  removal: 'j',
 };

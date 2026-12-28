@@ -417,13 +417,22 @@ export type GpuNowWire = Record<GpuNowQuery, PromQueryResponse>;
 
 // ─── BBUI store, API v1 ──────────────────────────────────────────────────────────
 
+/** Who removed a text, when, and why. Null while the text is there. */
+export interface BbuiRedacted {
+  by: string;
+  at: string;
+  /** Null for a viewer. */
+  reason: string | null;
+}
+
 /** A note on hosts, kept by BBUI. Times are ISO 8601 in UTC. */
 export interface BbuiNote {
   id: string;
   /** The node set it was written on: a note on several nodes is one note. */
   hosts: string;
-  /** Null for a viewer. A later BBUI also gives null for a text that was removed. */
+  /** Null for a viewer, and once removed. */
   text: string | null;
+  redacted: BbuiRedacted | null;
   author: string;
   created_at: string;
 }
@@ -436,11 +445,12 @@ export interface BbuiClaim {
 
 /**
  * A node logbook entry: a repair, with the part, serial and ticket when there are any. For a viewer
- * the four are null. A later BBUI also gives a null `text` when it was removed.
+ * the four are null. Once the text is removed, it alone is.
  */
 export interface BbuiLogbookEntry {
   id: string;
   text: string | null;
+  redacted: BbuiRedacted | null;
   part: string | null;
   serial: string | null;
   ticket: string | null;
@@ -461,7 +471,7 @@ export interface BbuiLogbookPost {
  * backend takes the author from the login, never from the body.
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
- * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state, 413 for a
+ * refuse, 404 for an unknown host, entry or plan, 409 for an overlap or a plan in the wrong state, 413 for a
  * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
  * viewer, on every write but the last visit, and on the journal, the thread and the records, which
  * are free text; when the database did not confirm a write, which may then be saved, the 503 has
@@ -473,6 +483,7 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/claims/release`       | `{ hosts }`                                                       | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
  * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                                                 | 201, `BbuiLogbookEntry`                                                                                |
  * | `POST /api/v1/notes`                | `{ hosts, text }`                                                 | 201, `BbuiNote`: one note on a node set                                                                |
+ * | `POST /api/v1/entries/<id>/redact`  | `{ reason }`                                                      | 200, `BbuiNote` or `BbuiLogbookEntry`: its text is removed; 403 but for an admin, 404 for an unknown entry, 409 when it is removed already |
  * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since, batches }`                     | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only, `batches` for a power change sent in batches |
  * | `PUT /api/v1/me/last-visit`         | none                                                              | 200, `{ last_visit }`: now                                                                             |
  * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`, or now when `at` is later; a key not sent for a day goes. 5000 keys at most, each of 1000 characters and 2000 bytes in UTF-8 |
@@ -518,7 +529,8 @@ export interface BbuiBoard {
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
   /**
-   * The newest entry on each node in the last 7 days, newest first. `hosts` has the nodes it is the
+   * The newest entry on each node in the last 7 days, newest first, but for the removal of a text,
+   * which says nothing new of its nodes. `hosts` has the nodes it is the
    * newest on, so a node is in one entry only.
    */
   last_updates: BbuiBoardEntry[];
@@ -526,6 +538,7 @@ export interface BbuiBoard {
    * The End maintenance and Resume entries, whatever their kind, since the earlier of `today` and
    * the last visit (with none, the last 24 hours), 7 days at most. `title` is the newest logbook
    * entry on those nodes written while they were out, else the newest note, else the entry's text.
+   * One whose text was removed is not taken.
    */
   back: (BbuiBoardEntry & { title: string | null })[];
   /**
@@ -562,7 +575,8 @@ export interface BbuiPlan {
 export interface BbuiBoardEntry {
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim` or `plan` today. A client keeps a kind it does not know.
+   * `note`, `logbook`, `action`, `claim` or `plan` today, and never `removal`. A client keeps a kind
+   * it does not know.
    */
   kind: string;
   /** A node set. */
@@ -576,34 +590,36 @@ export interface BbuiBoardEntry {
   created_at: string;
   /** End maintenance and Resume: when the nodes left production; null when unknown or another action. */
   out_since: string | null;
-  /** The text or the reason; null for a viewer. */
+  /** The text or the reason; null for a viewer, and for a text that was removed. */
   text: string | null;
 }
 
 /**
- * What was done through BBUI: a note, a logbook entry, the record of an action, a claim event. The
+ * What was done through BBUI: a note, a logbook entry, the record of an action, a claim event, the
+ * removal of a text. The
  * store keeps one list of them, so the host record's notes and logbook are these same entries.
  */
 export interface BbuiJournalEntry {
   /** `n-` a note, `l-` a logbook entry, `j-` the others. Opaque to the client. */
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim` or `plan` today. v1 only grows, so a client keeps a kind it
-   * does not know.
+   * `note`, `logbook`, `action`, `claim`, `plan` or `removal` today. v1 only grows, so a client keeps
+   * a kind it does not know.
    */
   kind: string;
   /** A node set; empty for an action on no host (a silence with no host matcher). */
   hosts: string;
   /**
    * The action's name ("Drain", "Start maintenance"); `take`, `take over`, `release` or `ended` for
-   * a claim. Null for a note or a logbook entry.
+   * a claim; `Removed the text of a note by mlefevre` for a removal. Null for a note or a logbook entry.
    */
   action: string | null;
   /**
-   * The note, the logbook text, or the reason; empty for an action that asked none. A later BBUI
-   * gives null for a text that was removed.
+   * The note, the logbook text, or the reason; empty for an action that asked none, null for a text
+   * that was removed.
    */
-  text: string;
+  text: string | null;
+  redacted: BbuiRedacted | null;
   part: string | null;
   serial: string | null;
   ticket: string | null;
@@ -618,7 +634,7 @@ export interface BbuiJournalEntry {
 /**
  * `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, which
  * writes nothing: the node set may be longer than an address holds. Newest first. `q` looks in
- * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
+ * the action, text, part, serial, ticket and author, in any case, and in the reason of a removed text, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
  * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
@@ -661,8 +677,9 @@ export interface BbuiRecords {
     kind: 'note' | 'logbook';
     /** A node set. */
     hosts: string;
-    /** A later BBUI gives null for a text that was removed. */
-    text: string;
+    /** Null for a text that was removed. */
+    text: string | null;
+    redacted: BbuiRedacted | null;
     author: string;
     created_at: string;
   }[];

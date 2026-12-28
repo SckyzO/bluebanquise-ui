@@ -252,6 +252,7 @@ describe('JournalTab', () => {
       hosts: ['c001'],
       action: null,
       text: `row ${i}`,
+      removed: null,
       part: null,
       serial: null,
       ticket: null,

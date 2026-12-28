@@ -45,6 +45,7 @@ const RECORDS: BbuiRecords = {
       kind: 'note',
       hosts: 'c001',
       text: 'Fan',
+      redacted: null,
       author: USER,
       created_at: '2026-12-24T09:00:00Z',
     },

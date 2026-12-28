@@ -16,13 +16,14 @@ import {
 const T = 1_700_000_000_000;
 
 function note(id: string, at: number, over: Partial<HostNote> = {}): HostNote {
-  return { id, hosts: ['c017'], text: `note ${id}`, by: 'jdoe', at, ...over };
+  return { id, hosts: ['c017'], text: `note ${id}`, removed: null, by: 'jdoe', at, ...over };
 }
 
 function entry(id: string, at: number, over: Partial<LogbookEntry> = {}): LogbookEntry {
   return {
     id,
     text: `entry ${id}`,
+    removed: null,
     part: null,
     serial: null,
     ticket: null,

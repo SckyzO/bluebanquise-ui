@@ -444,6 +444,7 @@ describe('createServerStore on a SQLite file', () => {
         hosts: 'c[001-002]',
         action: 'Power reset',
         text: 'Hung',
+        redacted: null,
         part: null,
         serial: null,
         ticket: null,

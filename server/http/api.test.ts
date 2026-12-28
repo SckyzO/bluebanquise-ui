@@ -446,6 +446,7 @@ describe('the writes', () => {
         id: 'n-412',
         hosts: 'c[001-002]',
         text: 'Fan noisy',
+        redacted: null,
         author: 'jdoe',
         created_at: AT,
       },
@@ -471,6 +472,7 @@ describe('the writes', () => {
       body: {
         id: 'l-3',
         text: 'PSU swapped',
+        redacted: null,
         part: 'PSU',
         serial: null,
         ticket: null,
@@ -499,6 +501,7 @@ describe('the writes', () => {
         hosts: 'c[001-002]',
         action: 'Power reset',
         text: 'Hung',
+        redacted: null,
         part: null,
         serial: null,
         ticket: null,

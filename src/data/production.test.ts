@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, LogbookEntry, PackId, ReadFailure } from './model';
+import type { Host, LogbookEntry, PackId, ReadFailure, Removed } from './model';
 import { hostFixture, storeUnread, type FixtureName, type WholeInput } from './fixtures/hosts';
 import {
   dataAt,
@@ -255,13 +255,13 @@ describe('noFreshData', () => {
   });
 });
 
-type BentEntry = Omit<LogbookEntry, 'id'>;
+type BentEntry = Omit<LogbookEntry, 'id' | 'removed'> & Partial<Pick<LogbookEntry, 'removed'>>;
 
 /** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
   input: WholeInput,
   change: {
-    notes?: { text: string; by: string; at: number }[];
+    notes?: { text: string; by: string; at: number; removed?: Removed }[];
     logbook?: BentEntry[];
     lastProbe?: number | null;
     ok?: boolean;
@@ -284,9 +284,14 @@ const bend = (
     notes: (change.notes ?? detail.store.notes).map((n, i) => ({
       id: `n${i}`,
       hosts: [detail.host.name],
+      removed: null,
       ...n,
     })),
-    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
+    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({
+      id: `l${i}`,
+      removed: null,
+      ...e,
+    })),
   };
   if (change.host?.latched !== undefined) {
     // The answer on the host says it too.

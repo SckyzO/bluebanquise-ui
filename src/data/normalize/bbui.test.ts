@@ -23,6 +23,7 @@ describe('fromBbuiHost', () => {
           id: 'n-1',
           hosts: 'c[016-017]',
           text: 'Swapped the DIMM',
+          redacted: null,
           author: 'jdoe',
           created_at: '2026-12-11T09:00:00Z',
         },
@@ -33,6 +34,7 @@ describe('fromBbuiHost', () => {
         id: 'n-1',
         hosts: ['c016', 'c017'],
         text: 'Swapped the DIMM',
+        removed: null,
         by: 'jdoe',
         at: Date.UTC(2026, 11, 11, 9),
       },
@@ -42,9 +44,30 @@ describe('fromBbuiHost', () => {
   it('sorts newest first', () => {
     const store = fromBbuiHost(
       record([
-        { id: 'n-1', hosts: 'c017', text: 'a', author: 'jdoe', created_at: '2026-12-11T08:00:00Z' },
-        { id: 'n-3', hosts: 'c017', text: 'c', author: 'jdoe', created_at: '2026-12-11T10:00:00Z' },
-        { id: 'n-2', hosts: 'c017', text: 'b', author: 'jdoe', created_at: '2026-12-11T09:00:00Z' },
+        {
+          id: 'n-1',
+          hosts: 'c017',
+          text: 'a',
+          redacted: null,
+          author: 'jdoe',
+          created_at: '2026-12-11T08:00:00Z',
+        },
+        {
+          id: 'n-3',
+          hosts: 'c017',
+          text: 'c',
+          redacted: null,
+          author: 'jdoe',
+          created_at: '2026-12-11T10:00:00Z',
+        },
+        {
+          id: 'n-2',
+          hosts: 'c017',
+          text: 'b',
+          redacted: null,
+          author: 'jdoe',
+          created_at: '2026-12-11T09:00:00Z',
+        },
       ])
     );
     expect(store.notes.map((n) => n.id)).toEqual(['n-3', 'n-2', 'n-1']);
@@ -58,13 +81,28 @@ describe('fromBbuiHost', () => {
           id: 'n-1',
           hosts: 'c017',
           text: 'kept',
+          redacted: null,
           author: 'jdoe',
           created_at: '2026-12-11T08:00:00Z',
         },
-        { id: 'n-2', hosts: 'c017', text: 'bad time', author: 'jdoe', created_at: 'yesterday' },
-        { id: 'n-3', hosts: 'c017', text: '   ', author: 'jdoe', created_at: at },
-        { id: 'n-4', hosts: 'c017', text: '', author: 'jdoe', created_at: at },
-        { id: 'n-5', hosts: 'c[017-', text: 'bad set', author: 'jdoe', created_at: at },
+        {
+          id: 'n-2',
+          hosts: 'c017',
+          text: 'bad time',
+          redacted: null,
+          author: 'jdoe',
+          created_at: 'yesterday',
+        },
+        { id: 'n-3', hosts: 'c017', text: '   ', redacted: null, author: 'jdoe', created_at: at },
+        { id: 'n-4', hosts: 'c017', text: '', redacted: null, author: 'jdoe', created_at: at },
+        {
+          id: 'n-5',
+          hosts: 'c[017-',
+          text: 'bad set',
+          redacted: null,
+          author: 'jdoe',
+          created_at: at,
+        },
       ])
     );
     expect(store.notes.map((n) => n.id)).toEqual(['n-1']);
@@ -82,6 +120,7 @@ describe('fromBbuiHost', () => {
           part: 'DIMM A3',
           serial: null,
           ticket: 'INC-42',
+          redacted: null,
           author: 'jdoe',
           created_at: '2026-12-11T08:00:00Z',
         },
@@ -91,6 +130,7 @@ describe('fromBbuiHost', () => {
           part: null,
           serial: 'SN1',
           ticket: null,
+          redacted: null,
           author: 'mlefevre',
           created_at: '2026-12-11T10:00:00Z',
         },
@@ -100,6 +140,7 @@ describe('fromBbuiHost', () => {
           part: null,
           serial: null,
           ticket: null,
+          redacted: null,
           author: 'jdoe',
           created_at: 'yesterday',
         },
@@ -109,6 +150,7 @@ describe('fromBbuiHost', () => {
           part: null,
           serial: null,
           ticket: null,
+          redacted: null,
           author: 'jdoe',
           created_at: '2026-12-11T09:00:00Z',
         },
@@ -122,6 +164,7 @@ describe('fromBbuiHost', () => {
         part: null,
         serial: 'SN1',
         ticket: null,
+        removed: null,
         by: 'mlefevre',
         at: Date.UTC(2026, 11, 11, 10),
       },
@@ -131,6 +174,7 @@ describe('fromBbuiHost', () => {
         part: 'DIMM A3',
         serial: null,
         ticket: 'INC-42',
+        removed: null,
         by: 'jdoe',
         at: Date.UTC(2026, 11, 11, 8),
       },
@@ -141,12 +185,52 @@ describe('fromBbuiHost', () => {
     const at = '2026-12-11T09:00:00Z';
     const none = { text: null, part: null, serial: null, ticket: null };
     const store = fromBbuiHost({
-      ...record([{ id: 'n-1', hosts: 'c017', text: null, author: 'jdoe', created_at: at }]),
-      logbook: [{ id: 'l-2', ...none, author: 'alice', created_at: at }],
+      ...record([
+        { id: 'n-1', hosts: 'c017', text: null, redacted: null, author: 'jdoe', created_at: at },
+      ]),
+      logbook: [{ id: 'l-2', ...none, redacted: null, author: 'alice', created_at: at }],
     });
     const ms = Date.UTC(2026, 11, 11, 9);
-    expect(store.notes).toEqual([{ id: 'n-1', hosts: ['c017'], text: '', by: 'jdoe', at: ms }]);
-    expect(store.logbook).toEqual([{ ...none, id: 'l-2', text: '', by: 'alice', at: ms }]);
+    expect(store.notes).toEqual([
+      { id: 'n-1', hosts: ['c017'], text: '', removed: null, by: 'jdoe', at: ms },
+    ]);
+    expect(store.logbook).toEqual([
+      { ...none, id: 'l-2', text: '', removed: null, by: 'alice', at: ms },
+    ]);
+  });
+
+  it('keeps an entry whose text was removed, and says who, when and why', () => {
+    const at = '2026-12-11T09:00:00Z';
+    const redacted = { by: 'jdoe', at: '2026-12-11T09:05:00Z', reason: 'it held a password' };
+    const fields = { part: 'DIMM A3', serial: null, ticket: 'INC-42' };
+    const note = { hosts: 'c017', text: null, author: 'alice', created_at: at };
+    const store = fromBbuiHost({
+      ...record([
+        { ...note, id: 'n-1', redacted },
+        { ...note, id: 'n-2', redacted: { ...redacted, at: 'soon', reason: null } },
+      ]),
+      logbook: [
+        {
+          ...fields,
+          id: 'l-3',
+          text: null,
+          redacted,
+          author: 'alice',
+          created_at: at,
+        },
+      ],
+    });
+    const ms = Date.UTC(2026, 11, 11, 9);
+    const removed = { by: 'jdoe', at: ms + 5 * 60_000, reason: 'it held a password' };
+    const kept = { hosts: ['c017'], text: '', by: 'alice', at: ms };
+    expect(store.notes).toEqual([
+      { ...kept, id: 'n-1', removed },
+      // A time that does not parse is that of the entry: the text has gone all the same.
+      { ...kept, id: 'n-2', removed: { by: 'jdoe', at: ms, reason: null } },
+    ]);
+    expect(store.logbook).toEqual([
+      { ...fields, id: 'l-3', text: '', removed, by: 'alice', at: ms },
+    ]);
   });
 
   it('has no claim when the wire has none, or when its time does not parse', () => {
@@ -167,6 +251,7 @@ const entry = (change: Partial<BbuiJournalEntry>): BbuiJournalEntry => ({
   serial: null,
   ticket: null,
   plan: null,
+  redacted: null,
   author: 'jdoe',
   created_at: '2026-12-11T09:00:00Z',
   ...change,
@@ -228,6 +313,7 @@ describe('fromBbuiJournal', () => {
           serial: 'S6EUNX0T187',
           ticket: 'RMA 87120',
           batches: null,
+          removed: null,
           by: 'mlefevre',
           at: Date.UTC(2026, 11, 11, 10),
         },
@@ -241,6 +327,7 @@ describe('fromBbuiJournal', () => {
           serial: null,
           ticket: null,
           batches: null,
+          removed: null,
           by: 'jdoe',
           at: Date.UTC(2026, 11, 11, 9),
         },
@@ -248,6 +335,26 @@ describe('fromBbuiJournal', () => {
       total: 12,
       authors: ['jdoe', 'mlefevre'],
     });
+  });
+
+  it('reads an entry whose text was removed, and a null text as an empty one', () => {
+    const redacted = { by: 'alice', at: '2026-12-11T09:05:00Z', reason: 'it held a password' };
+    const page = fromBbuiJournal({
+      entries: [
+        entry({ id: 'n-1', kind: 'note', action: null, text: null, redacted }),
+        entry({ id: 'n-2', kind: 'note', action: null, text: null }),
+      ],
+      total: 2,
+      authors: ['jdoe'],
+    });
+    expect(page.entries).toMatchObject([
+      {
+        id: 'n-1',
+        text: '',
+        removed: { by: 'alice', at: Date.UTC(2026, 11, 11, 9, 5), reason: 'it held a password' },
+      },
+      { id: 'n-2', text: '', removed: null },
+    ]);
   });
 
   it('drops an entry whose time does not parse or whose node set does not expand, and keeps an empty set', () => {

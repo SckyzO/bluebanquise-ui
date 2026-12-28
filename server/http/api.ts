@@ -327,13 +327,13 @@ function lengthOf(text: string): string {
 }
 
 function noteOf(entry: StoreEntry): BbuiNote {
-  const { id, hosts, text, author, created_at } = entryToWire(entry);
-  return { id, hosts, text, author, created_at };
+  const { id, hosts, text, redacted, author, created_at } = entryToWire(entry);
+  return { id, hosts, text, redacted, author, created_at };
 }
 
 function logbookOf(entry: StoreEntry): BbuiLogbookEntry {
-  const { id, text, part, serial, ticket, author, created_at } = entryToWire(entry);
-  return { id, text, part, serial, ticket, author, created_at };
+  const { id, text, redacted, part, serial, ticket, author, created_at } = entryToWire(entry);
+  return { id, text, redacted, part, serial, ticket, author, created_at };
 }
 
 /** Whether `If-None-Match` has the tag. Apache's mod_deflate gives it back with `-gzip` at its end. */
