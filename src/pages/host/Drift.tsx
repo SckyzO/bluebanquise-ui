@@ -1,9 +1,17 @@
-import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
+import { Badge, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
 import type { Host, HostDetail, ReadState } from '../../data/model';
 import { Panel } from '../../components/Panel';
+import { AppTable } from '../../components/table/AppTable';
+import { Cut } from '../../components/table/cells';
 import { driftOf, findingsOf, notComparedText } from './findings';
 import { NoHostData } from './NoHostData';
+
+const DIFFERS = (
+  <Badge intent="danger" icon={CircleX}>
+    Differs
+  </Badge>
+);
 
 const COLUMNS: ColumnDef<string>[] = [
   {
@@ -11,16 +19,20 @@ const COLUMNS: ColumnDef<string>[] = [
     label: 'Finding',
     render: (f) => <span className="font-mono text-xs break-words">{f}</span>,
   },
-  {
-    key: 'status',
-    label: 'Status',
-    render: () => (
-      <Badge intent="danger" icon={CircleX}>
-        Differs
-      </Badge>
-    ),
-  },
+  { key: 'status', label: 'Status', width: '8rem', render: () => DIFFERS },
 ];
+
+const phone = (f: string) => ({
+  first: (
+    <>
+      <Cut text={f} className="font-mono text-xs" />
+      {DIFFERS}
+    </>
+  ),
+  second: null,
+});
+
+const itself = (f: string) => f;
 
 /** The drift check of the host, as the last probe pass left it. */
 export function Drift({
@@ -79,13 +91,13 @@ export function Drift({
           description={nothing.why}
         />
       ) : (
-        <DataTable
+        <AppTable
+          place="card"
           aria-label="Drift findings"
           rows={findingsOf(drift.output)}
           columns={COLUMNS}
-          rowKey={(f) => f}
-          pagination="auto"
-          card={false}
+          phone={phone}
+          rowKey={itself}
         />
       )}
     </Panel>

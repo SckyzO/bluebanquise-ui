@@ -34,7 +34,7 @@ const ROOMY = widerThan(1400);
 const WIDE = widerThan(1600);
 
 export function useWindow(): { phone: boolean; wide: boolean; roomy: boolean } {
-  // Of the paper too: a table is drawn there, and no cards.
+  // Of the paper too: a phone prints a table on A4, and cards on a paper under 640 px.
   const phone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.now);
   const fromPhone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.onScreen);
   const from1400 = useSyncExternalStore(ROOMY.subscribe, ROOMY.onScreen);
