@@ -4,8 +4,10 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
+import { fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { toastsOf } from '../test-toast';
 import { DirectorProvider } from './directorContext';
 import { Notifications } from './Notifications';
 import { DEFAULT_PREFERENCES } from './preferences';
@@ -171,6 +173,19 @@ describe('the notifications bell', () => {
     const { container } = render(<>{description}</>);
     expect(container).toHaveTextContent('c[001-004], job 4f2a1c');
     expect(container.querySelector('.font-mono')).toHaveTextContent('4f2a1c');
+  });
+
+  it('a long set is cut in the toast, and whole in the bell', () => {
+    const set = fold(Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`));
+    const { push } = bell([]);
+    push({ ...note(1), kind: 'job', title: 'Slurm: Drain failed', body: `failed on ${set}` });
+    push({ ...note(2), body: `Grouped by Alertmanager: ${set}` });
+    expect(toastsOf(toast.error)).toEqual([
+      ['Slurm: Drain failed', 'failed on c[101,103,105] and 144 more'],
+      ['NodeDown 2', 'Grouped by Alertmanager: c[101,103,105] and 144 more'],
+    ]);
+    fireEvent.click(trigger());
+    expect(screen.getByText(`failed on ${set}`)).toBeInTheDocument();
   });
 
   it('the bell writes "Job 4f2a1c" as the row\'s caption', () => {

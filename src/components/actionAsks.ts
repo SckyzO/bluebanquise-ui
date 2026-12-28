@@ -145,7 +145,6 @@ export const INVENTORY_ASK = {
 export const NOTE_ASK = {
   name: 'Add note',
   description: 'A note for the team, kept by BBUI.',
-  title: (host: string) => `Add a note to ${host}`,
   text: 'A note for the team, kept by BBUI.',
   field: 'Note',
   max: STORE_TEXT_MAX,
@@ -249,7 +248,7 @@ export function requestOf(
   return { name: ask.name, hosts, reason, send: (act) => ask.send(act, hosts, user, reason) };
 }
 
-/** The title of a toast: "Drain c[001-004]". */
+/** An action and its nodes: "Drain c017". A notice on several counts them (`noticeTitle`). */
 export function actionToast(name: string, hosts: string[]): string {
   return `${name} ${fold(hosts)}`;
 }

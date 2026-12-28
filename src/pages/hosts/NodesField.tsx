@@ -1,11 +1,11 @@
 import { Input } from '@sckyzo/cosmos-react';
 import { useId, useMemo, useState } from 'react';
 import type { Snapshot } from '../../data/model';
-import { readNodeset } from '../../data/nodeset';
+import { namesText, readNodeset } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { GoneNote } from './GoneNote';
 import { inInventory, parseNodesParam } from './hostRows';
-import { andList, goneText, linkText, namesText, shorten } from './nodesText';
+import { andList, goneText, linkText, shorten } from './nodesText';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectListRead = (s: Snapshot) => s.reads.inventory.asOf !== null;

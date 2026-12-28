@@ -4,6 +4,7 @@ import { allows, useRole } from '../app/role';
 import { runAction, runEnvOf, type ActionRequest } from '../data/runAction';
 import { useSource, type Need } from '../data/source';
 import { JobId } from './JobId';
+import { noticeText } from './noticeText';
 
 /**
  * Warns when the journal refused an entry, once it answers: `journal` gives why, or null when it took
@@ -27,7 +28,8 @@ const jobStarted = (id: string) => (
  * nothing, even from a handler made before the role changed. `needs` is what the source must do:
  * the actions on the packs, or Alertmanager's silences. `request.send` starts the job, and the
  * action is written in the journal once the pack took it; the toast says `said` of the id that
- * `send` gave, by default that the job started, and the id is given back. A `said` that gives null
+ * `send` gave, by default that the job started, under the set when there are several nodes, and the
+ * id is given back. A `said` that gives null
  * toasts nothing: the screen that sent shows the result itself, as the silence dialogs do. An
  * action the source refuses (invalid input, a busy host) changes nothing, not even the journal, and
  * its message goes to `onRefused`, for the screen to say where it asked; with no `onRefused`, a
@@ -60,12 +62,15 @@ export function useRunAction(
         result = runAction(runEnvOf(source), request, user);
       } catch (e) {
         if (!(e instanceof Error)) throw e;
-        if (onRefused === undefined) toast.error(`${title}: refused`, { description: e.message });
-        else onRefused(e.message);
+        if (onRefused === undefined) {
+          toast.error(`${title}: refused`, { description: noticeText(request.hosts, e.message) });
+        } else onRefused(e.message);
         return null;
       }
       const description = said(result.id);
-      if (description !== null) toast.success(title, { description });
+      if (description !== null) {
+        toast.success(title, { description: noticeText(request.hosts, description) });
+      }
       warnNotJournaled(result.journal);
       return result.id;
     },

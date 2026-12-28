@@ -182,7 +182,7 @@ describe('PlanDialog', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Plan a maintenance' })).not.toBeInTheDocument()
     );
-    expect(toast.success).toHaveBeenCalledWith('Planned: c[065-068]');
+    expect(toast.success).toHaveBeenCalledWith('Planned: 4 nodes (c[065-068])');
     // On Saturday, in the Update's violet, beside rack r02 firmware.
     expect(
       within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
@@ -550,7 +550,7 @@ describe('PlanDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => resolve('p-99'));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: c[065-068]');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: 4 nodes (c[065-068])');
   });
 
   it('holds its fields while it sends, and gives them back with their text on a refusal', async () => {
@@ -615,7 +615,7 @@ describe('PlanDialog', () => {
     // As its opener does on onClose.
     unmount();
     await act(async () => resolve('p-99'));
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: c[065-068]');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: 4 nodes (c[065-068])');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

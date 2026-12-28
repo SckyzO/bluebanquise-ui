@@ -3,6 +3,7 @@ import { CirclePause, CirclePlay } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useRole } from '../../app/role';
 import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks';
+import { noticeTitle } from '../../components/actions/actionText';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
 import type { Snapshot } from '../../data/model';
@@ -79,7 +80,10 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             onClick={() => {
               if (set === null || reasonError !== null) return;
               if (
-                run(`Drain ${fold(set)}`, requestOf(REASON_ASKS.drain, set, user, reason.trim()))
+                run(
+                  noticeTitle('drain', set),
+                  requestOf(REASON_ASKS.drain, set, user, reason.trim())
+                )
               ) {
                 setReason('');
                 // The Drain button disables itself with the reason, and the focus would fall to
@@ -96,7 +100,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             disabled={set === null}
             onClick={() => {
               if (set === null) return;
-              run(`Resume ${fold(set)}`, requestOf(DIRECT_ASKS.resume, set, user));
+              run(noticeTitle('resume', set), requestOf(DIRECT_ASKS.resume, set, user));
             }}
           >
             Resume

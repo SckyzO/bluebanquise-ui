@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
 import { noDataText } from '../data/noData';
+import { shortSets } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
 import { useRun } from './directorContext';
 import { useRole } from './role';
@@ -62,13 +63,15 @@ export function Notifications() {
       const show = { ok: toast.success, warn: toast.warning, err: toast.error, brand: toast.info }[
         n.tone
       ];
+      // Cut here only: the bell has the whole set, all the nodes that failed included.
+      const body = shortSets(n.body);
       show(n.title, {
         description:
           n.job === null ? (
-            n.body
+            body
           ) : (
             <>
-              {n.body}, job <JobId id={n.job} />
+              {body}, job <JobId id={n.job} />
             </>
           ),
       });

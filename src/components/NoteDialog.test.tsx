@@ -45,14 +45,14 @@ const type = (n: string, t: string) => {
 };
 
 describe('NoteDialog', () => {
-  it('adds one note on c[001-004] and toasts "Note added to c[001-004]"', async () => {
+  it('adds one note on c[001-004] and says so in a toast', async () => {
     const { addNote, onClose } = renderDialog();
     type('c[001-004]', ' rack swap ');
     fireEvent.click(confirm());
     expect(addNote).toHaveBeenCalledTimes(1);
     expect(addNote).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'rack swap', 'jdoe');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(toast.success).toHaveBeenCalledWith('Note added to c[001-004]');
+    expect(toast.success).toHaveBeenCalledWith('Note added to 4 nodes (c[001-004])');
   });
 
   it("writes the note as the session's user", async () => {
@@ -210,15 +210,23 @@ describe('NoteDialog', () => {
 
   it('on fixed nodes, asks the note alone, with the focus in it, and adds it there', async () => {
     const { addNote, onClose } = renderDialog({ hosts: ['c301', 'c302'] });
-    expect(screen.getByRole('dialog', { name: 'Add a note to c[301-302]' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Nodes')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add a note to 2 nodes' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Nodes' })).toHaveTextContent(/^c\[301-302\]$/);
+    expect(screen.queryByRole('textbox', { name: 'Nodes' })).not.toBeInTheDocument();
     expect(note()).toHaveFocus();
     expect(confirm()).toBeDisabled();
     fireEvent.change(note(), { target: { value: 'fan swap' } });
     fireEvent.click(confirm());
     expect(addNote).toHaveBeenCalledExactlyOnceWith(['c301', 'c302'], 'fan swap', 'jdoe');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(toast.success).toHaveBeenCalledWith('Note added to c[301-302]');
+    expect(toast.success).toHaveBeenCalledWith('Note added to 2 nodes (c[301-302])');
+  });
+
+  it('on one fixed node, names it in the title and nowhere else', () => {
+    renderDialog({ hosts: ['c301'] });
+    expect(screen.getByRole('dialog', { name: 'Add a note to c301' })).toBeInTheDocument();
+    expect(screen.getAllByText(/c301/)).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Nodes' })).not.toBeInTheDocument();
   });
 
   it('gives the focus back where it is told', () => {

@@ -2,6 +2,7 @@ import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { focusIsLost } from '../app/focus';
 import { useRole } from '../app/role';
+import { shortSets } from '../data/nodeset';
 import { Unconfirmed } from '../store/errors';
 
 /**
@@ -23,8 +24,9 @@ export type StoreWrite = <T>(
  * user write it twice, so it is a warning, whatever `title` is.
  */
 export function sayFailure(error: Error, title = 'Not saved'): void {
-  if (error instanceof Unconfirmed) toast.warning('Not confirmed', { description: error.message });
-  else toast.error(title, { description: error.message });
+  const description = shortSets(error.message);
+  if (error instanceof Unconfirmed) toast.warning('Not confirmed', { description });
+  else toast.error(title, { description });
 }
 
 /** The role's right to write as of now, for a handler that outlived the render it was made in. */

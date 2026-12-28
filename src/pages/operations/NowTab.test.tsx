@@ -369,7 +369,7 @@ describe('NowTab', () => {
     // Nothing left to take: the toast does not say "You are on", and it warns, it does not succeed.
     claim.mockResolvedValueOnce([]);
     await click(within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' }));
-    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken: c[001-002]');
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken: 2 nodes (c[001-002])');
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
