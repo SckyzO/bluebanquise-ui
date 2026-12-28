@@ -72,6 +72,9 @@ export type Limit = {
   text: string;
 };
 
+/** The names of the thresholds in a chart's tooltip. */
+export const LIMIT_NAMES = { warning: 'Warning', critical: 'Critical' };
+
 /** The thresholds of a metric's chart, the warning first; none while they are not known. */
 export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | null): Limit[] {
   const levels = [

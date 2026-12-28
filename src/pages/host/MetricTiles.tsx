@@ -8,7 +8,15 @@ import { refreshErrorOf } from '../../data/refreshError';
 import { levelOf } from '../../data/thresholds';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { AboveThreshold } from './AboveThreshold';
-import { limitsOf, METRICS, SPARK_POINTS, tileScaleOf, type Metric } from './metrics';
+import {
+  formatWithLimits,
+  LIMIT_NAMES,
+  limitsOf,
+  METRICS,
+  SPARK_POINTS,
+  tileScaleOf,
+  type Metric,
+} from './metrics';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -92,14 +100,19 @@ function Tile({
                 height={34}
                 min={scale.min}
                 max={scale.max}
-                referenceLines={limits.map(({ at, intent }) => ({
+                referenceLines={limits.map(({ level, at, intent }) => ({
                   value: at,
+                  name: LIMIT_NAMES[level],
                   intent,
                   dashed: true,
                 }))}
+                referenceLinesInTooltip
                 label={metric.title}
-                // The tooltip's text alone.
-                formatValue={(v) => (said ? `${metric.format(v)} (${said})` : metric.format(v))}
+                formatValue={formatWithLimits(
+                  metric.format,
+                  metric.unit ?? '',
+                  limits.map((l) => l.at)
+                )}
                 ariaLabel={`${metric.title}, ${phrase}`}
               />
             </div>
@@ -136,7 +149,9 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
       action={<SectionLink section="metrics">Metrics</SectionLink>}
     >
       <div className="@container">
-        <div className="grid grid-cols-2 gap-2.5 @xl:grid-cols-4">
+        {/* On two columns, a tooltip of the right one has no room on its right: it opens on the left
+            of the point, 12 px away as on the right. */}
+        <div className="grid grid-cols-2 gap-2.5 @xl:grid-cols-4 @max-xl:[&>:nth-child(even)_.recharts-tooltip-wrapper]:translate-x-[calc(-100%-24px)]">
           {METRICS.map((metric) => (
             <Tile
               key={metric.key}

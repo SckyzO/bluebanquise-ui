@@ -360,6 +360,7 @@ export function baseline(w: World, now: number): void {
     nodes: ['g042'],
     cpus: g042.cpus,
     per: g042.cpus,
+    shared: false,
     start,
     submit: start - 90e3,
     pinned: true,

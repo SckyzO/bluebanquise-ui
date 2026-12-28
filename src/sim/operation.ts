@@ -4,7 +4,7 @@
 import { required } from '../data/inventoryFacts';
 import { POWER_ACTIONS, type PowerAction } from '../data/model';
 import { audit, refuseIfBusy, startJob } from './jobs';
-import { killJobs, loseNode, restoreNode } from './slurm';
+import { loseNode, requeueJobs, restoreNode } from './slurm';
 import { after, host, type SimHost, type World } from './world';
 
 // bluebanquise-power runs 16 hosts at a time (--parallel 16); the demo gives a batch 1.3 s.
@@ -127,7 +127,7 @@ function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail
     h.power = { state: 'off', detail: '' };
     if (h.slurm !== null) loseNode(w, h);
   } else if (action === 'reset' || (action === 'on' && h.power.state !== 'on')) {
-    if (h.slurm !== null) killJobs(w, h);
+    if (h.slurm !== null) requeueJobs(w, h);
     h.power = { state: 'on', detail: '' };
     const up = bootSequence(w, h, 0);
     // Slurm sees the node again when it has booted, unless something powered it off meanwhile or

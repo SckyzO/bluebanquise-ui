@@ -219,7 +219,7 @@ A wrong value shows the warning banner, and the default applies. The demo reads 
 
 ### The thresholds of a host's charts
 
-The Memory and Temperature charts of a host, and their tiles on its Overview, draw the thresholds of the alert rules your Prometheus runs: amber for a warning, red for a critical one. In the Metrics section, a chart's tooltip lists them under the value; the GPU temperature chart does the same with its probe's threshold. BBUI reads the rules every minute while one of these charts, or [the Rules tab](#the-rules-tab), is open. No threshold is written in BBUI, and there is none to set in it: change the rule, and the line follows. In the demo, the rules are the simulator's.
+The Memory and Temperature charts of a host, and their tiles on its Overview, draw the thresholds of the alert rules your Prometheus runs: amber for a warning, red for a critical one. The tooltip of a chart or a tile lists them under the value; the GPU temperature chart does the same with its probe's threshold. BBUI reads the rules every minute while one of these charts, or [the Rules tab](#the-rules-tab), is open. No threshold is written in BBUI, and there is none to set in it: change the rule, and the line follows. In the demo, the rules are the simulator's.
 
 BBUI knows three series. A rule draws a line when it compares one of them, with or without matchers, to a number:
 
@@ -764,7 +764,7 @@ A notification for several alerts that share a rack, a group, a hardware group o
 
 Three scenarios, each run step by step or on autoplay:
 
-1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, whose job goes on, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, which ends the job, probes, ends maintenance and resumes it in Slurm.
+1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, whose job goes on, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, which puts the job back in the queue, probes, ends maintenance and resumes it in Slurm.
 2. Rack r05 power loss: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
 3. Planned maintenance on c[065-068]: jdoe plans an Update that drains at its start, 10 minutes ahead, for 10 minutes. The Director moves its start to now, then its end: the plan drains the four nodes, puts them in maintenance, probes them and brings them back on its own, and Back today lists them.
 
