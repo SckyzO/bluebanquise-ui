@@ -531,7 +531,10 @@ describe('loadConfig', () => {
         expect(
           validateConfig({ logs: { labels: { group: none }, datasource: none } }, config)
         ).toEqual({
-          config: { ...config, logs: { ...config.logs, labels: { ...labels, group: null }, datasource: null } },
+          config: {
+            ...config,
+            logs: { ...config.logs, labels: { ...labels, group: null }, datasource: null },
+          },
           warning: null,
         });
       }
