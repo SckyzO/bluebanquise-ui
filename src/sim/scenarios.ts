@@ -244,7 +244,7 @@ const gpu: Scenario = {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `${GPU_HOST} reboots, which ends its job: DemoGPUThermalThrottling and DemoGPUXidError resolve, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
+        text: `${GPU_HOST} reboots, which puts its job back in the queue: DemoGPUThermalThrottling and DemoGPUXidError resolve, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
         alert: { name: 'HostSystemReboot', hosts: GPU_HOST },
       },
       run: ({ w, run, store }) => {

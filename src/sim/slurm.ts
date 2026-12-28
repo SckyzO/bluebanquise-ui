@@ -139,6 +139,7 @@ export function spawnJob(w: World, p: PendingJob, start: number): SimJob | null 
     nodes: nodes.map((h) => h.inv.name),
     cpus: per * nodes.length,
     per,
+    shared: p.shared,
     start,
     submit: p.submit,
     pinned: false,
@@ -188,6 +189,10 @@ function request(w: World, submit: number, partition: PendingJob['partition']): 
   };
 }
 
+/** The begin time a job still waits for (Slurm's reason BeginTime), or null: it may start now. */
+export const beginTime = (w: World, p: PendingJob): number | null =>
+  p.beginAt !== undefined && p.beginAt > w.now ? p.beginAt : null;
+
 // True when the job would keep the allocation within the cap.
 const fitsCap = (w: World, p: PendingJob) =>
   allocated(w) + p.nodeCount * p.perNode <= CAP * totalCpus(w);
@@ -209,7 +214,8 @@ export function fillCluster(w: World, now: number): void {
 
 /**
  * A step of the tick: running jobs end, a job may arrive, and the first job of the queue that fits
- * starts, within the allocation cap. A pinned job never ends.
+ * starts, within the allocation cap. A pinned job never ends, and a job whose begin time is to come
+ * is passed over.
  */
 export function schedule(w: World, now: number): void {
   for (const job of [...w.running.values()]) {
@@ -224,10 +230,10 @@ export function schedule(w: World, now: number): void {
   } else if (w.rand() < ARRIVAL_FULL) {
     w.pending.push(request(w, now, kind(w)));
   }
-  for (let i = 0; i < Math.min(QUEUE_DEPTH, w.pending.length); i++) {
-    const p = w.pending[i];
+  const ready = w.pending.filter((p) => beginTime(w, p) === null);
+  for (const p of ready.slice(0, QUEUE_DEPTH)) {
     if (fitsCap(w, p) && spawnJob(w, p, now) !== null) {
-      w.pending.splice(i, 1);
+      w.pending.splice(w.pending.indexOf(p), 1);
       return;
     }
   }
@@ -235,18 +241,44 @@ export function schedule(w: World, now: number): void {
 
 // ─── Out of production ───────────────────────────────────────────────────────────
 
-/** Ends the jobs a node runs: its host lost its power, or restarted. */
-export function killJobs(w: World, h: SimHost): void {
-  for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
+// How long a job back in the queue waits before it may start again: slurmctld gives it a begin time
+// one second past the life of a job credential, 120 s by default (batch_requeue_fini).
+const REQUEUE_WAIT_MS = 121_000;
+
+/**
+ * The host of a node lost its power, or restarted: each job it runs ends, on its other nodes too,
+ * and goes back in the queue. That is Slurm's default for a batch job (slurm.conf JobRequeue=1, a
+ * job submitted without --no-requeue): it keeps its id, counts as submitted now, and may start again
+ * once its begin time has come. Every job here is a batch one: Slurm would end an interactive one
+ * (salloc, srun) for good.
+ */
+export function requeueJobs(w: World, h: SimHost): void {
+  for (const id of [...h.slurm!.jobs]) {
+    const job = w.running.get(id)!;
+    endJob(w, job);
+    w.pending.push({
+      id: job.id,
+      name: job.name,
+      user: job.user,
+      account: job.account,
+      partition: job.partition,
+      nodeCount: job.nodes.length,
+      perNode: job.per,
+      shared: job.shared,
+      submit: w.now,
+      reason: 'Priority',
+      beginAt: w.now + REQUEUE_WAIT_MS,
+    });
+  }
 }
 
 /**
  * A node Slurm no longer hears from (its host is powered off, or its slurmd did not answer in
- * time): its jobs end, and Slurm marks it down, not responding, unless it is drained (a drained
- * node keeps the reason it was given).
+ * time): its jobs go back in the queue, and Slurm marks it down, not responding, unless it is
+ * drained (a drained node keeps the reason it was given).
  */
 export function loseNode(w: World, h: SimHost): void {
-  killJobs(w, h);
+  requeueJobs(w, h);
   if (!h.slurm!.drain) {
     Object.assign(h.slurm!, { down: true, reason: 'Not responding', reasonAt: w.now });
   }

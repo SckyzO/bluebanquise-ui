@@ -740,7 +740,7 @@ A notification for several alerts that share a rack, a group, a hardware group o
 
 Three scenarios, each run step by step or on autoplay:
 
-1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, whose job goes on, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, which ends the job, probes, ends maintenance and resumes it in Slurm.
+1. GPU failure on g042: one incident followed end to end. A GPU overheats, Xid 79 lands in the kernel log, `GPUXidError` fires, the probe fails and drains the node, whose job goes on, then the presenter acknowledges, starts maintenance, swaps the GPU and writes it in g042's logbook, power resets it, which puts the job back in the queue, probes, ends maintenance and resumes it in Slurm.
 2. Rack r05 power loss: 32 compute nodes (`c[129-160]`) go dark at once, BMC errors and Slurm nodes down, Alertmanager groups the alerts, then power returns, the rack is probed, acknowledged and resumed.
 3. Planned maintenance on c[065-068]: jdoe plans an Update that drains at its start, 10 minutes ahead, for 10 minutes. The Director moves its start to now, then its end: the plan drains the four nodes, puts them in maintenance, probes them and brings them back on its own, and Back today lists them.
 
