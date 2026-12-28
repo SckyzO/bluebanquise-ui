@@ -31,7 +31,7 @@ Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 If an expression gives several series, BBUI takes the first. If it gives none, a GPU tile is not shown.
 
-A wrong expression gives no banner. The tile says "The query failed", or "The power query failed" for the Power state tile, with the answer of Prometheus.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", or "The power query failed" for the Power state tile, with the answer of Prometheus.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 

@@ -64,7 +64,7 @@ The examples of the next pages are whole JSON files with the keys of the page al
 - **In a variable, no `"`, no `\` and no line break.** The value goes into the JSON as it is, and one of these makes the whole file invalid.
 - **In the template, put every `${BBUI_...}` in double quotes**, numbers too. On a live site, a variable that is not set can leave nothing in its place, and `"partitionsCardsMax": ,` is not JSON.
 - **In a JSON string, write `"` as `\"` and `\` as `\\`.** The PromQL `up{job=~"node\\.exporter"}` becomes `"up{job=~\"node\\\\.exporter\"}"`.
-- **BBUI replaces `${BBUI_NAME}` and `$BBUI_NAME` anywhere in the template**, inside an expression too. It leaves any other `$` alone, and a `BBUI_` name that has no value, so a typo shows as you wrote it in `/config.json`.
+- **BBUI replaces `${BBUI_NAME}` and `$BBUI_NAME` anywhere in the template**, inside an expression too. It leaves any other `$` alone, and a `BBUI_` name that it does not know, so a typo shows as you wrote it in `/config.json`.
 - **No comment in the file.** JSON has none.
 
 ## When a value is wrong
