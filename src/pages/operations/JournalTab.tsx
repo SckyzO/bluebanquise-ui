@@ -227,8 +227,6 @@ function JournalBody() {
         rows={answer?.entries ?? []}
         rowCount={answer?.total ?? 0}
         pageSize={PAGE_SIZE}
-        // The rows are one page of what the store has: the table cannot tell by them.
-        pagination={(answer?.total ?? 0) > PAGE_SIZE}
         page={page}
         onPageChange={(p) => setChosen({ key: filterKey, page: p })}
         loading={loading}
@@ -308,10 +306,10 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
 ];
 
 /**
- * The Journal's table: the tab's, and with `compact` a plan's entries in the plan panel. The rows, the paging and the empty state are the caller's. An
- * `error` beside rows is a refresh that failed: it is said above them, where the table would put it
- * in their place. `more` draws the "…" of an entry, in a last column whose name is only heard, or
- * at the end of its card.
+ * The Journal's table: the tab's, and with `compact` a plan's entries in the plan panel. The rows,
+ * the paging and the empty state are the caller's. An `error` beside rows is a refresh that failed:
+ * it is said above them, where the table would put it in their place. `more` draws the "…" of an
+ * entry, in a last column whose name is only heard, or at the end of its card.
  */
 export function JournalTable({
   compact = false,
