@@ -24,6 +24,7 @@ import { fromSlurmrestd } from '../data/normalize/slurmrestd';
 import { failuresOf, fromSummaries, packTile, powerOf, slurmOf } from '../data/normalize/summaries';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
 import { GPU_INVENTORY } from '../data/promql';
+import { DEFAULT_GROUP_PREFIXES } from '../data/racks';
 import { SOURCE_NAMES } from '../data/sourceNames';
 import type {
   AmAlertV2,
@@ -182,7 +183,9 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       name: FEDERATOR,
       url: `${apiOf('cluster')}hosts`,
       periodMs: INVENTORY_PERIOD_MS,
-      check: readable(listAt('hosts'), fromFederator),
+      check: readable(listAt('hosts'), (a: FederatorHosts) =>
+        fromFederator(a, DEFAULT_GROUP_PREFIXES)
+      ),
     },
     summaries: {
       supervision: summaryRead('supervision'),

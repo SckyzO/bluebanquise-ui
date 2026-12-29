@@ -175,6 +175,23 @@ describe('createLiveSource', () => {
     ]);
   });
 
+  it("reads the racks and the islands by the site's own prefixes", async () => {
+    const racksOf = async (hosts: Partial<typeof LIVE_DEFAULTS.hosts>) => {
+      const groups = ['bay7', 'cell_2', 'rack_r01'];
+      const { snapshot, leave } = opened(
+        { [HOSTS]: () => json({ hosts: [{ host: 'c017', group: 'fn_compute', groups }] }) },
+        liveSite({ ...LIVE_DEFAULTS, hosts: { ...LIVE_DEFAULTS.hosts, ...hosts } })
+      );
+      await pass(SECOND);
+      leave();
+      const { rack, rackGroup } = snapshot().hosts[0]!;
+      return [rack, rackGroup, snapshot().inventory[0]!.island];
+    };
+    expect(await racksOf({})).toEqual(['r01', 'rack_r01', null]);
+    const own = { rackPrefix: ['bay'], islandPrefix: ['cell'] };
+    expect(await racksOf(own)).toEqual(['7', 'bay7', 'Cell 2']);
+  });
+
   it("dates everything by the site's time when the browser is an hour late", async () => {
     const late = (body: unknown) => () =>
       new Response(JSON.stringify(body), {

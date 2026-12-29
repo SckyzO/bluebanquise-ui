@@ -14,7 +14,8 @@ const rackOf = (a: Alert, hosts: Hosts) => a.rack ?? hostOf(a, hosts)?.rack ?? n
 
 /** Whether `alert` carries `value` for `label`, derived the same way for the related sections and the filters. */
 export function carriesLabel(alert: Alert, label: HostLabel, value: string, hosts: Hosts): boolean {
-  if (label === 'rack') return rackOf(alert, hosts) === value;
+  // An address can hold the label as it came, `rack_r05`: written before the hosts were known.
+  if (label === 'rack') return rackOf(alert, hosts) === value || alert.labels.rack === value;
   const host = hostOf(alert, hosts);
   if (label === 'partition') return host?.partitions.includes(value) === true;
   return host?.[label] === value;

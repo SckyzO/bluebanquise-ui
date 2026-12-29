@@ -52,6 +52,8 @@ describe('inventory', () => {
       hw: 'hw_dell_xe8640',
       os: 'os_rocky9',
       rack: 'g03',
+      rackGroup: 'rack_g03',
+      island: null,
     });
   });
 

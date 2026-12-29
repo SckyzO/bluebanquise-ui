@@ -32,6 +32,7 @@ const host = (name: string, over: Partial<Host> = {}): Host => ({
   hw: null,
   os: null,
   rack: null,
+  rackGroup: null,
   slurm: 'idle',
   ...over,
 });
@@ -87,11 +88,11 @@ describe('siteGroups', () => {
 
   it('gives the racks last, each a group of the inventory', () => {
     const racked = [
-      host('c2', { rack: 'r06' }),
-      host('c1', { rack: 'r05' }),
-      host('c3', { rack: 'r05' }),
-      host('g1', { group: 'fn_gpu', rack: 'g03', os: 'os_rocky9' }),
-      host('m1', { group: 'fn_gpu', rack: null }),
+      host('c2', { rack: 'r06', rackGroup: 'rack_r06' }),
+      host('c1', { rack: '5', rackGroup: 'rack5' }),
+      host('c3', { rack: '5', rackGroup: 'rack5' }),
+      host('g1', { group: 'fn_gpu', rack: 'g03', rackGroup: 'rack_g03', os: 'os_rocky9' }),
+      host('m1', { group: 'fn_gpu' }),
     ];
     // One with a block is where Supervision writes it, once, with its block.
     const written = group('rack_g03', ['g1']);
@@ -100,7 +101,7 @@ describe('siteGroups', () => {
       { name: 'fn_compute', hosts: ['c2', 'c1', 'c3'], block: 'none' },
       { name: 'fn_gpu', hosts: ['g1', 'm1'], block: 'none' },
       { name: 'os_rocky9', hosts: ['g1'], block: 'none' },
-      { name: 'rack_r05', hosts: ['c1', 'c3'], block: 'none' },
+      { name: 'rack5', hosts: ['c1', 'c3'], block: 'none' },
       { name: 'rack_r06', hosts: ['c2'], block: 'none' },
     ]);
     expect(siteGroups(racked, null).at(-1)).toEqual({

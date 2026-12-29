@@ -98,8 +98,13 @@ export interface Host {
   name: string;
   /** Function group (`fn_compute`…): the map groups hosts by it. */
   group: string;
-  /** null when the inventory does not say, as for `hw` and `os`. */
+  /**
+   * The name its rack is shown by, which no other rack has: "r05". null when the inventory does not
+   * say, as for `hw` and `os`.
+   */
   rack: string | null;
+  /** The group of its rack, by its full name: `rack_r05`. */
+  rackGroup: string | null;
   /** Hardware group (`hw_…`). */
   hw: string | null;
   /** OS group (`os_…`). */
@@ -151,7 +156,11 @@ export interface InventoryHost {
   group: string;
   hw: string | null;
   os: string | null;
+  /** As in `Host`, and its group. */
   rack: string | null;
+  rackGroup: string | null;
+  /** The name its island is shown by, which no other island has: "Island 2", "Iceberg 2". */
+  island: string | null;
   ip: string | null;
   /** null for a host without InfiniBand. */
   ibIp: string | null;

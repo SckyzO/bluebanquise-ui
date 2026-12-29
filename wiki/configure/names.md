@@ -1,13 +1,15 @@
 # Match your site's names
 
-BBUI finds the host of an alert, a chart or a log line by its labels. If your site uses other names than the defaults, say so in [your template](index.md#use-a-template):
+BBUI finds the host of an alert, a chart or a log line by its labels, and the rack of a host by the groups of your inventory. If your site uses other names than the defaults, say so in [your template](index.md#use-a-template):
 
 ```json
 {
   "hosts": {
     "verdictColor": "${BBUI_HOST_VERDICT_COLOR}",
     "labels": ["nodename"],
-    "bmcName": "bmc-{host}"
+    "bmcName": "bmc-{host}",
+    "rackPrefix": "bay",
+    "islandPrefix": ["cell", "iceberg"]
   },
   "alerts": {
     "hostDown": "alertname=~\"HostDown|InstanceDown\", job=\"node\"",
@@ -39,6 +41,41 @@ Keep only the keys you need. None has a variable. On a live site, Settings shows
 BBUI takes the first of these labels that the alert has. With none of them, it takes `instance` without its port: `c001:9100` is `c001`, and so is `c001-bmc` with the default `bmcName`. The charts of a host find its series in Prometheus the same way.
 
 A name that is not in the cluster's list of hosts is no host: the alert then counts for the whole cluster.
+
+## Racks and islands
+
+A rack is a group of your inventory, and so is an island: a part of a large cluster, which BlueBanquise calls an iceberg. BBUI knows them by the start of their name.
+
+| Key                  | Default                 | What it sets                                |
+| -------------------- | ----------------------- | ------------------------------------------- |
+| `hosts.rackPrefix`   | `rack`                  | What the groups that are racks start with   |
+| `hosts.islandPrefix` | `["island", "iceberg"]` | What the groups that are islands start with |
+
+Each key takes a text, or a list of 8 at most. A prefix has 1 to 40 letters, digits, `_` or `-`. An empty list, `[]`, means that your site has none.
+
+After the prefix, the group's name must go on with `_`, `-` or a digit:
+
+| Group                      | With the defaults                                                          |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `rack_r05`, `rack-r05`     | The rack r05                                                               |
+| `rack1`                    | The rack 1                                                                 |
+| `racks_storage`            | No rack                                                                    |
+| `island_2`, `iceberg2`     | Island 2 and Iceberg 2, two islands                                        |
+| `r101`                     | No rack. With `"rackPrefix": "r"`, the rack 101, and `rocky` is still none |
+| `rack1` and `rack_1`, both | Two racks, which BBUI calls by these full names                            |
+
+A prefix that ends with `_` or `-` takes all that follows it: `rack_` reads `rack_r05`, and not `rack1`.
+
+When a host is in several of these groups:
+
+- The first prefix of the list that one of them has decides. With the defaults, a host in both `iceberg2` and `island3` is in Island 3. Write `["iceberg", "island"]` for the opposite.
+- Among the groups of that prefix, BBUI takes the first with `_` after it, then the first of the others.
+
+The two keys cannot have a prefix in common, `rack` and `rack_` being the same one: BBUI then takes both defaults, and a banner says so.
+
+The `rack` label of an alert can be the name that BBUI shows, `r05`, or the whole group, `rack_r05`. BBUI shows any other text as it is, as a rack of its own.
+
+A live site has racks and islands only if its federator gives the groups of each host, which [today's packs do not](../install/live-site.md). No page shows the islands yet.
 
 ## Alerts
 

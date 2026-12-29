@@ -423,14 +423,14 @@ describe('loadConfig', () => {
 
     it('finds the host in host, then node, and its BMC at <host>-bmc by default, on a live site too', () => {
       const names = { labels: ['host', 'node'], bmcName: '{host}-bmc' };
-      expect(DEFAULT_CONFIG.hosts).toEqual({ verdictColor: 'risk', ...names });
+      expect(DEFAULT_CONFIG.hosts).toMatchObject({ verdictColor: 'risk', ...names });
       expect(LIVE_DEFAULTS.hosts).toEqual(DEFAULT_CONFIG.hosts);
     });
 
     it('reads the labels and the name of a BMC', () => {
       const hosts = { labels: ['nodename'], bmcName: 'bmc-{host}' };
       const { config, warning } = validateConfig({ hosts });
-      expect(config.hosts).toEqual({ verdictColor: 'risk', ...hosts });
+      expect(config.hosts).toEqual({ ...DEFAULT_CONFIG.hosts, ...hosts });
       expect(warning).toBeNull();
       // With no label, `instance` alone names the host.
       const none = validateConfig({ hosts: { labels: [] } });
@@ -463,6 +463,70 @@ describe('loadConfig', () => {
         );
       }
     );
+
+    const PREFIXES = { rackPrefix: ['rack'], islandPrefix: ['island', 'iceberg'] };
+
+    it('finds the racks in rack, and the islands in island, then iceberg, by default', () => {
+      expect(DEFAULT_CONFIG.hosts).toMatchObject(PREFIXES);
+    });
+
+    it('reads a prefix as a text or as a list, and none in an empty list', () => {
+      const read = (hosts: unknown) => {
+        const { config, warning } = validateConfig({ hosts });
+        expect(warning).toBeNull();
+        return [config.hosts.rackPrefix, config.hosts.islandPrefix];
+      };
+      expect(read({ rackPrefix: 'rack_' })).toEqual([['rack_'], ['island', 'iceberg']]);
+      expect(read({ rackPrefix: ['bay', 'r'], islandPrefix: 'cell-' })).toEqual([
+        ['bay', 'r'],
+        ['cell-'],
+      ]);
+      expect(read({ rackPrefix: [], islandPrefix: [] })).toEqual([[], []]);
+      const longest = 'a'.repeat(40);
+      expect(read({ rackPrefix: Array(8).fill(longest) })[0]).toHaveLength(8);
+    });
+
+    it.each([
+      ['an empty text', ''],
+      ['null', null],
+      ['a number', 5],
+      ['41 characters', 'a'.repeat(41)],
+      ['a text with a space', 'my rack'],
+      ['a regex', 'rack.*'],
+      ['a list with an empty text', ['rack', '']],
+      ['a list with a number', ['rack', 1]],
+      ['a list of 9', 'abcdefghi'.split('')],
+    ])('a prefix that is %s gives the default and a warning naming the key', (_name, value) => {
+      for (const key of ['rackPrefix', 'islandPrefix']) {
+        const { config, warning } = validateConfig({
+          hosts: { [key]: value, bmcName: '{host}-i' },
+        });
+        expect(config.hosts).toMatchObject({ ...PREFIXES, bmcName: '{host}-i' });
+        expect(warning).toBe(
+          `config.json has invalid values (hosts.${key} must be the start of a group's name, 1 to 40 letters, digits, _ or -, or a list of 8 at most): the defaults are used for them.`
+        );
+      }
+    });
+
+    it.each([
+      ['the same in both', { rackPrefix: 'cell', islandPrefix: ['bay', 'cell'] }],
+      ['rack in one and rack_ in the other', { rackPrefix: 'rack', islandPrefix: 'rack_' }],
+      ['one that is the default of the other', { rackPrefix: 'iceberg-' }],
+    ])('refuses both prefixes when they share one: %s', (_name, hosts) => {
+      const { config, warning } = validateConfig({ hosts });
+      expect(config.hosts).toMatchObject(PREFIXES);
+      expect(warning).toBe(
+        'config.json has invalid values (hosts.rackPrefix and hosts.islandPrefix must not have a prefix in common): the defaults are used for them.'
+      );
+    });
+
+    it('takes island for the racks of a site that says it has no island', () => {
+      const { config, warning } = validateConfig({
+        hosts: { rackPrefix: 'island', islandPrefix: [] },
+      });
+      expect(config.hosts).toMatchObject({ rackPrefix: ['island'], islandPrefix: [] });
+      expect(warning).toBeNull();
+    });
   });
 
   describe('logs', () => {
