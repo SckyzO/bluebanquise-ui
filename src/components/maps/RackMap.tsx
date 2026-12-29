@@ -2,7 +2,6 @@
 // that Slurm does not know, one mark each.
 import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Unit } from '../../data/units';
-import { useWindow } from '../table/widths';
 import { ClusterMap } from '../ClusterMap';
 import type { Layer, StateKey } from '../mapLayers';
 import { LineRow } from './LineRow';
@@ -28,6 +27,10 @@ const GOOD: Record<Layer, StateKey> = {
   alerts: 'none',
 };
 
+// The width of the card decides how many tiles a line has, not the window's: beside the list a map
+// is narrow in a wide window.
+const COLUMNS = 'grid-cols-20 max-sm:grid-cols-12 @min-[52rem]/racks:grid-cols-40';
+
 const tileOf = (target: EventTarget) =>
   (target as Element).closest<HTMLElement>('button[data-unit]');
 
@@ -38,7 +41,6 @@ function Tiles({
   good,
   marks,
   some,
-  columns,
   onOpen,
 }: {
   line: Line;
@@ -46,7 +48,6 @@ function Tiles({
   good: StateKey;
   marks: ReturnType<typeof useLayerMarks>['marks'];
   some: Tone;
-  columns: string;
   onOpen: (name: string) => void;
 }) {
   const [left, setLeft] = useState<string | null>(null);
@@ -74,7 +75,7 @@ function Tiles({
     // The buttons inside take the focus and the keys: this only hears them.
     <div
       data-tiles
-      className={`grid gap-[3px] ${columns}`}
+      className={`grid gap-[3px] ${COLUMNS}`}
       onFocus={onFocus}
       onClick={onClick}
       onKeyDown={onKeyDown}
@@ -113,12 +114,6 @@ export function RackMap({ layer, groups, picked, onUnit }: RackMapProps) {
   const markGroups = useMarkGroups(groups);
   const { marks, some, waiting } = useLayerMarks(layer);
   const open = useUnitOpener(groups, onUnit);
-  const { split } = useWindow();
-  // 40 to a line where two columns of cards fit, and in a card wide enough to be alone on its row.
-  // Else 12 on a phone, and between them as many of 24 px as fit.
-  const columns = split
-    ? 'grid-cols-40'
-    : 'grid-cols-[repeat(auto-fill,1.5rem)] max-sm:grid-cols-12 @min-[66rem]/racks:grid-cols-40';
   const good = GOOD[layer];
   const racks = lines.some((line) => line.tiles.some((t) => t.kind === 'rack'));
 
@@ -135,7 +130,6 @@ export function RackMap({ layer, groups, picked, onUnit }: RackMapProps) {
                   good={good}
                   marks={marks}
                   some={some}
-                  columns={columns}
                   onOpen={open}
                 />
               </LineRow>

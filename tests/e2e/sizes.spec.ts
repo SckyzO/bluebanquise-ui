@@ -125,6 +125,26 @@ test.describe('at 10,000 hosts', () => {
     await page.setViewportSize({ width: 2560, height: 1440 });
   });
 
+  test('a tile of the map holds what it shows, and stays in its card, at 1 920 px', async () => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await nav(page, 'Overview');
+    const map = card(page, 'Cluster map');
+    await slow(map.getByRole('button', { name: /^r202, / })).toBeVisible();
+    const wrong = () =>
+      map.evaluate((region) => {
+        const edge = region.getBoundingClientRect().right;
+        return [...region.querySelectorAll<HTMLElement>('button[data-unit]')]
+          .filter(
+            (tile) =>
+              tile.getBoundingClientRect().right > edge ||
+              [tile, ...tile.querySelectorAll('*')].some((el) => el.scrollWidth > el.clientWidth)
+          )
+          .map((tile) => tile.dataset.unit);
+      });
+    await slow.poll(wrong).toEqual([]);
+    await page.setViewportSize({ width: 2560, height: 1440 });
+  });
+
   test('the view chosen is kept across a reload', async () => {
     const bars = views(card(page, 'Cluster map')).getByRole('radio', { name: 'Bars' });
     await bars.click();

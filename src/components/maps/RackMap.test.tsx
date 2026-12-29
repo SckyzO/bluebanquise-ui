@@ -1,9 +1,6 @@
 import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_APPEARANCE } from '../../app/appearance';
-import { PreferencesContext } from '../../app/preferencesContext';
-import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import type { Host, Snapshot } from '../../data/model';
 import { makeHosts } from '../../pages/operations/fixtures/ops';
@@ -289,28 +286,14 @@ describe('RackMap', () => {
     expect(screen.queryByRole('group', { name: 'fn_management' })).not.toBeInTheDocument();
   });
 
-  it('draws 40 tiles to a line in a wide window', () => {
-    const grid = () => tile('r201').closest('[data-tiles]')!.className.split(' ');
+  it('draws 20 tiles to a line, 40 in a wide card and 12 on a phone, at any window', () => {
     draw(fourRacks());
-    expect(grid()).toContain('grid-cols-40');
-  });
-
-  it('fits as many tiles as it can in a boxed app, up to the width of a card alone', () => {
-    const boxed = {
-      preferences: DEFAULT_PREFERENCES,
-      setPreference: () => {},
-      appearance: { ...DEFAULT_APPEARANCE, container: 'boxed' as const },
-      setAppearance: () => {},
-    };
-    renderOn(
-      fourRacks(),
-      <PreferencesContext value={boxed}>
-        <RackMap layer="fed" onUnit={() => {}} />
-      </PreferencesContext>
-    );
     const grid = tile('r201').closest('[data-tiles]')!.className.split(' ');
-    expect(grid).not.toContain('grid-cols-40');
-    expect(grid).toContain('max-sm:grid-cols-12');
+    expect(grid.filter((name) => name.includes('grid-cols-'))).toEqual([
+      'grid-cols-20',
+      'max-sm:grid-cols-12',
+      '@min-[52rem]/racks:grid-cols-40',
+    ]);
   });
 
   describe('on a tick', () => {
