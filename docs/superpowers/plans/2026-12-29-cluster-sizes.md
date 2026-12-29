@@ -482,11 +482,11 @@ Review Focus of S3:
 **Interfaces:**
 - Consumes: `unitsOf`, `Unit` and `isWhole` of O1, `Host.island`, `cellState`, `unansweredState`, `STATE_STATUS`
 - Produces:
-  - `interface Zone { key: string; label: string; units: (Unit & { size: number })[]; hosts: number }`. `size` is all the hosts the inventory has in the rack, those the map leaves out too
-  - `zonesOf(hosts: readonly Host[], groups?: ReadonlySet<string>): { zones: Zone[]; marks: string[] }`. It takes every host, and `groups` narrows what it gives, not the sizes. `marks` are the function groups that keep one mark a host, in the order of `mapGroups`
+  - `interface Zone { key: string; label: string; units: (Unit & { size: number })[]; hosts: number }`. `size` is all the hosts the inventory has in the rack, those the map leaves out too; for a slice, the number of its hosts
+  - `zonesOf(hosts: readonly Host[], groups?: readonly string[]): { zones: Zone[]; marks: string[] }`. It takes every host, and `groups` narrows what it gives, not the sizes. `marks` are the function groups that keep one mark a host, in the order of `mapGroups`
   - `OUT_STATES: Record<Layer, readonly StateKey[]>`: `error` for `fed` and `sup`; `drain`, `down` for `slurm`; `off`, `error` for `power`; `error`, `warning` for `alerts`
-  - `interface UnitLook { kind: 'whole' | 'some' | 'fine' | 'waiting'; state: StateKey | null; out: number; counts: Partial<Record<StateKey, number>> }`, `unitLook(unit: { hosts: readonly Host[]; size: number }, layer: Layer, snapshot: Snapshot, whole: number): UnitLook`. A rack is whole against `size`
-  - `unitWords(name: string, look: UnitLook, layer: Layer, size: number): string`: "r202, 32 nodes, 32 error"; with no state to say, "r203, 32 nodes, all OK", or the word of the layer: "no alert", "all on", "none out"
+  - `interface UnitLook { kind: 'whole' | 'some' | 'fine' | 'waiting'; state: StateKey | null; out: number; counts: Partial<Record<StateKey, number>> }`, `unitLook(unit: { hosts: readonly Host[]; size: number }, layer: Layer, snapshot: Snapshot, whole: number): UnitLook`. Whole and the 10 % are both counted against `size`
+  - `unitWords(name: string, look: UnitLook, layer: Layer, nodes: number): string`, `nodes` being those the tile holds: "r202, 32 nodes, 32 error"; with no state to say, "r203, 32 nodes, all OK", or the word of the layer: "no alert", "all on", "none out"
 
 - [ ] **Step 1: Write the failing tests** of `zonesOf`:
 
@@ -513,7 +513,7 @@ Review Focus of S3:
 | 75 in error | fed | some, 75 out |
 | 40 drained and 36 down | slurm | whole, drain |
 | 38 drained and 38 down | slurm | whole, down: the worst of two that tie |
-| 2 Slurm nodes, both down, in a rack of 32 hosts: `size` is 32 | slurm | some, 2 out, as the list, which gives it no row of a rack |
+| 2 Slurm nodes, both down, in a rack of 32 hosts: `size` is 32 | slurm | fine, 2 out: 6 %, and not whole, as in the list, which gives it no row of a rack |
 | 76 in maintenance | fed | whole, maintenance, 0 out |
 | 60 in maintenance | fed | fine, 0 out |
 | 10 in error | fed | some, 10 out |
@@ -527,7 +527,7 @@ Review Focus of S3:
 | Supervision never answered | sup | waiting |
 | Alertmanager never answered | alerts | waiting |
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/components/maps`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `zonesOf` keeps its answer by the array of hosts and by the groups, in a `WeakMap`, as `alertState` does. An error under maintenance counts as maintenance, as on the marks.
+- [ ] **Step 3: Implement.** `zonesOf` keeps the sizes and the zones of every group by the array of hosts, in a `WeakMap`, and under it what `groups` narrows, by the array of the groups, as `alertState` does. An error under maintenance counts as maintenance, as on the marks.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(ui): cut the cluster map in racks and islands`.
 
@@ -674,7 +674,7 @@ Review Focus of S4:
 **Files:**
 - Create: `src/pages/slurm/reasons.ts`, `src/pages/slurm/ByReason.tsx`
 - Modify: `src/pages/slurm/OutOfProduction.tsx`, `src/pages/Slurm.tsx`, `src/config.ts` and the settings files of Task 9 (`slurm.outOfProduction`: `auto`, `node`, `reason`), `src/app/keptChoice.ts` (`bbui.slurm.outOfProduction`)
-- Test: `src/pages/slurm/reasons.test.ts`, `src/pages/slurm/ByReason.test.tsx`, `src/pages/Slurm.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx` for the new line, `src/pages/slurm/partitionsLayout.test.ts` (its `Config['slurm']` written in full)
+- Test: `src/pages/slurm/reasons.test.ts`, `src/pages/slurm/ByReason.test.tsx`, `src/pages/Slurm.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx` for the new line, `src/pages/slurm/partitionsLayout.test.ts` and `src/app/configOverrides.test.ts` (their `Config['slurm']` written in full)
 
 **Interfaces:**
 - Consumes: `slurmReasonParts`, which already takes Supervision's name out of a reason, `checkTitle` and `checksOfReason` of `src/data/checks.ts`, `isNodeDown`, `isWhole`, `unitsOf`, `CountedSet`, `isLongSet`, `useKeptChoice`, `useSizeClass`
@@ -708,7 +708,7 @@ Review Focus of S4:
 
 **Files:**
 - Create: `src/pages/slurm/WhyWaiting.tsx`, `src/pages/slurm/waiting.ts`
-- Modify: `src/pages/slurm/{Partitions.tsx,partitions.ts}`, `src/pages/Slurm.tsx`, `tests/e2e/{sizes,slurm,axe}.spec.ts`, `wiki/use/index.md`, `wiki/configure/look.md`
+- Modify: `src/pages/slurm/Kpis.tsx`, `src/pages/slurm/{Partitions.tsx,partitions.ts}`, `src/pages/Slurm.tsx`, `tests/e2e/{sizes,slurm,axe}.spec.ts`, `wiki/use/index.md`, `wiki/configure/look.md`
 - Test: `src/pages/slurm/partitions.test.ts`, `src/pages/slurm/waiting.test.ts`, `src/pages/Slurm.test.tsx`
 
 **Interfaces:**
@@ -772,7 +772,7 @@ Review Focus of S5:
 
 **Files:**
 - Modify: `src/pages/Slurm.tsx`, `src/config.ts` and the settings files of Task 9 (`slurm.nodesLayout`: `auto`, `table`, `tiles`, `map`), `src/app/keptChoice.ts` (`bbui.slurm.nodes`), `tests/e2e/{sizes,axe}.spec.ts`, `tests/pictures/pictures.spec.ts`, `wiki/use/index.md`, `wiki/configure/look.md`
-- Test: `src/pages/Slurm.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx`, `src/pages/slurm/partitionsLayout.test.ts`
+- Test: `src/pages/Slurm.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx`, `src/pages/slurm/partitionsLayout.test.ts`, `src/app/configOverrides.test.ts`
 
 **Interfaces:**
 - Consumes: Tasks 10, 13 and 18
@@ -809,7 +809,7 @@ Review Focus of S6:
 2. **A link to `?alert=` whose alert is on page 4 of a closed group:** the drawer opens, and closing it gives the focus to the header of the group when the row is not drawn. Task 20.
 3. **A silence on a rack where some alerts are silenced already,** or when Alertmanager refuses it. Task 20.
 4. **An alert whose `rack` label is not the rack of its host:** the host decides which rack is whole, the label is still what the filter reads. Task 20.
-5. **By cause, an alert of a host that is in two rows,** or in maintenance: it is under one row, once. Task 21.
+5. **By cause, an alert of a host in maintenance, or of one in no row:** it is there once. Task 21.
 
 ### Task 20: groups that follow the number of their alerts
 
