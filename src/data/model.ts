@@ -74,15 +74,14 @@ export type ReadId =
  */
 export type ReadState = { asOf: number | null; failure: ReadFailure | null };
 
-/** One source tile: see `Snapshot.sources`. */
+/** One source: see `Snapshot.sources`. */
 export type SourceTile = {
-  state: PackState;
   text: string;
   version: string | null;
   asOf: number;
   /** null for a pack that never answered: its summary gives it. */
   refresh: number | null;
-  /** The failure that makes the tile unknown, null when there is none. */
+  /** The failure that holds and began first, null when there is none. */
   failure: ReadFailure | null;
   /**
    * The time that the states of a pack's hosts are judged at, when it is not the snapshot's: what

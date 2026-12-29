@@ -23,7 +23,6 @@ function site(
   reads: Partial<Record<keyof Snapshot['reads'], ReadState>> = {}
 ): Pick<Snapshot, 'sources' | 'reads'> {
   const tile = (id: SourceId): SourceTile => ({
-    state: 'ok',
     text: '',
     version: null,
     asOf: NOW,
@@ -283,7 +282,7 @@ describe('outagesOf', () => {
         const older = failure({ kind: 'refused', since: NOW - HOUR });
         const quiet = failure({ kind: 'unreadable' });
         const both = site(
-          { slurm: { state: 'unknown', failure: older } },
+          { slurm: { failure: older } },
           { [first]: { asOf: NOW, failure: older }, [second]: { asOf: NOW, failure: quiet } }
         );
         expect(outagesOf(both)).toMatchObject({

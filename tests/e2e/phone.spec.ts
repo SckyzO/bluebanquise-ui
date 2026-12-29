@@ -222,27 +222,27 @@ test('the Overview has two tiles in a row at 390 px, then its list on cards', as
   await expect(page.getByRole('link', { name: '4 more in Operations' })).toBeVisible();
 });
 
-test('a source tile shows its summary whole at 390 px', async ({ page }) => {
-  await page.goto('/');
-  const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
-  await expect(tiles).toHaveCount(6);
-  // The summary is clamped at two lines on a wide screen: at 390 px nothing of it is cut.
-  const cutSummaries = await tiles
-    .locator('p')
-    .evaluateAll((ps) =>
-      ps.filter((p) => p.scrollHeight > p.clientHeight).map((p) => p.textContent)
-    );
-  expect(cutSummaries).toEqual([]);
-  // Nor is the title, with its help mark and its state, cut at the card's edge.
-  const cutTitles = await tiles.evaluateAll((items) =>
-    items
-      .filter((li) => {
-        const card = li.querySelector('[data-source-title]')!;
-        return card.scrollWidth > card.clientWidth;
-      })
-      .map((li) => li.querySelector('[data-source-title]')!.textContent)
-  );
-  expect(cutTitles).toEqual([]);
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap on a source shows its tooltip inside the window at 390 px', async ({ page }) => {
+    await page.goto('/');
+    const sources = page.getByRole('list', { name: 'Data sources' }).getByRole('button');
+    await expect(sources).toHaveCount(6);
+    for (const source of await sources.all()) {
+      await source.tap();
+      const id = await source.getAttribute('aria-describedby');
+      const tooltip = page.locator(`[id="${id}"]`);
+      await expect(tooltip).toHaveCSS('opacity', '1');
+      await expect(tooltip).toContainText(/Updated .* ago\./);
+      const [box] = await boxes(page, tooltip);
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(WIDTH);
+      expect(await scrollWidths(page, WIDTH)).toEqual([]);
+      await source.tap();
+      await expect(tooltip).toHaveCSS('opacity', '0');
+    }
+  });
 });
 
 // A card hides what is too wide for it, so the test above does not see it.
@@ -274,15 +274,6 @@ test('the Probes badge stays on one line at 390 px', async ({ page }) => {
   // One line of the badge is under 26 px high; two lines are over 40.
   const box = await badge.boundingBox();
   expect(box!.height).toBeLessThan(26);
-});
-
-test('Recent actions puts its description under its title at 390 px', async ({ page }) => {
-  await page.goto('/');
-  const title = page.getByRole('heading', { name: 'Recent actions', level: 2 });
-  const sub = page.getByText('Jobs of the Supervision, Operation and Slurm packs');
-  await expect(sub).toBeVisible();
-  const [t, s] = await boxes(page, title, sub);
-  expect(s.y).toBeGreaterThanOrEqual(t.y + t.height - 1);
 });
 
 test('the Cluster map layer control fits the card at 390 px', async ({ page }) => {

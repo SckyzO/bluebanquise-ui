@@ -10,7 +10,7 @@ import { LoadCard } from './overview/LoadCard';
 import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
 import { NowDataProvider } from './overview/nowData';
-import { SourceTiles } from './overview/SourceTiles';
+import { SourcesLine } from './overview/SourcesLine';
 import { useHasHappened } from './overview/useHasHappened';
 import { VisitLine } from './overview/VisitLine';
 
@@ -28,13 +28,17 @@ export function Overview() {
   return (
     <NowDataProvider>
       <div className="flex flex-col gap-6">
-        <PageHeader
-          as="h1"
-          title="Cluster overview"
-          description={
-            hostCount === null ? clusterName : `${clusterName}, ${countText(hostCount)} hosts`
-          }
-        />
+        {/* The sources go under the title, whole, where they do not fit beside it. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <PageHeader
+            as="h1"
+            title="Cluster overview"
+            description={
+              hostCount === null ? clusterName : `${clusterName}, ${countText(hostCount)} hosts`
+            }
+          />
+          <SourcesLine />
+        </div>
         <VisitLine />
         <Kpis />
         <div className={`grid gap-6 ${columns}`}>
@@ -52,7 +56,6 @@ export function Overview() {
             </div>
           )}
         </div>
-        <SourceTiles />
       </div>
     </NowDataProvider>
   );

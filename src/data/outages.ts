@@ -7,7 +7,7 @@ import { joinNames } from './joinNames';
 import { SOURCE_NAMES } from './sourceNames';
 
 export type Outage = {
-  /** The host list first, then in the order of the source tiles, slurmrestd, BBUI's store last. */
+  /** The host list first, then in the order of the Overview's line, slurmrestd, BBUI's store last. */
   names: string[];
   /**
    * Since when the one that has been quiet the longest gives nothing, in ms: its last answer, or

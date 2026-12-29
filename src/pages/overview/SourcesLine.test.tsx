@@ -49,7 +49,6 @@ function withSources(
 }
 
 const NEVER: SourceTile = {
-  state: 'unknown',
   text: '',
   version: null,
   asOf: 0,

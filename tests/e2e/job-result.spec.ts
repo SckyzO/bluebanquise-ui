@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { bootFromNetwork } from './helpers';
 
 // The nodes of a job that failed, read again once the dialog of the action is closed: from the bell,
-// and from the tables of actions.
+// the Overview and the tables of actions.
 // Every other node of 293, a set that does not fold: 147, 16 of them in rack r05.
 const ODD = Array.from({ length: 147 }, (_, i) => String(2 * i + 1).padStart(3, '0'));
 const IN_RACK = ODD.filter((n) => Number(n) >= 129 && Number(n) <= 160).map((n) => `c${n}`);
@@ -72,7 +72,7 @@ for (const [width, height] of [
 }
 
 for (const width of [1024, 1440, 390]) {
-  test(`the badge of a failed action opens its result, at ${width} px`, async ({ page }) => {
+  test(`what a failed action says opens its result, at ${width} px`, async ({ page }) => {
     await page.goto('/hosts');
     await bootFromNetwork(page, 'c[328-330]');
     await page
@@ -80,12 +80,10 @@ for (const width of [1024, 1440, 390]) {
       .getByRole('link', { name: 'Overview', exact: true })
       .click();
     await page.setViewportSize({ width, height: 900 });
-    const badge = page
-      .getByRole('button', {
-        name: '1 failed, open the result of Operation: Next boot: network (PXE)',
-      })
-      .locator('visible=true');
-    // On one line, in its cell.
+    const badge = page.getByRole('button', {
+      name: '1 of 3 nodes failed, open the result of Operation: Next boot: network (PXE)',
+    });
+    // On one line, in its row.
     const { height } = (await badge.boundingBox())!;
     expect(height).toBeLessThan(30);
     const past = await badge.evaluate((el) => {
@@ -107,5 +105,18 @@ for (const width of [1024, 1440, 390]) {
     await result.getByRole('button', { name: 'Open c330' }).click();
     await expect(page).toHaveURL(/\/hosts\/c330$/);
     await expect(result).toHaveCount(0);
+
+    // The tables of actions have a badge, as on the page of a host.
+    await page.getByRole('link', { name: 'Journal', exact: true }).first().click();
+    const inTable = page
+      .getByRole('button', {
+        name: '1 failed, open the result of Operation: Next boot: network (PXE)',
+      })
+      .locator('visible=true');
+    expect((await inTable.boundingBox())!.height).toBeLessThan(30);
+    await inTable.press('Enter');
+    await expect(result).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(inTable).toBeFocused();
   });
 }

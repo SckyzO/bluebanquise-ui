@@ -24,7 +24,6 @@ function given(
   const text = age === null ? '' : '3 pending';
   return {
     tile: {
-      state: 'ok',
       text,
       version: null,
       asOf: asOf ?? 0,
@@ -66,7 +65,6 @@ describe('the state of a source', () => {
       given(null, null, { tile: { refresh: null } }),
       NO_DATA,
     ],
-    ['a source with a host in error', given(0, null, { tile: { state: 'error' } }), OK],
   ] as const)('%s', (_, input, expected) => {
     expect(sourceState(input)).toEqual(expected);
   });

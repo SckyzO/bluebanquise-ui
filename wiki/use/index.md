@@ -6,7 +6,9 @@ A live site cannot send actions or plan maintenances yet. It lacks some buttons 
 
 ## Overview
 
-What needs someone comes first. The line at the top says what is new since your last visit. Under it, the tiles:
+What needs someone comes first. At the top right, each source has a dot: green when it answers and its data is fresh. Any other dot comes with its reason, such as "no answer" or "old data". Point at a source, or tap it, to read what it says and how old its data is.
+
+The line under the title says what is new since your last visit. Then come the tiles:
 
 - **Issues, nobody on it**: the issues that nobody took, out of all of them, and the oldest one.
 - **Compute nodes in production**: the nodes that Slurm can give to jobs, then those that are down or drained. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
@@ -22,7 +24,7 @@ The map has one mark per host. The switch above it shows the hosts by Supervisio
 
 "Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now.
 
-Operators also see the latest activity.
+For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone.
 
 [![The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
@@ -36,7 +38,7 @@ The map, closer:
 
 The bell, at the top right, lists the alerts that fire. For [operators](roles.md), it also lists the actions that ended, whoever sent them. The line of an action says how many nodes failed.
 
-Click that line to see every node that failed, under the reason its pack gave. You can open a node, copy the names, or open them all in Hosts. The nodes that are done are counted, and "Show" gives their names. In the tables of actions, on Overview, Slurm and a host's page, the red badge, such as "44 failed", opens the same window.
+Click that line to see every node that failed, under the reason its pack gave. You can open a node, copy the names, or open them all in Hosts. The nodes that are done are counted, and "Show" gives their names. The red text of "What happened" on the Overview opens the same window, and so does the red badge, such as "44 failed", in the tables of actions of Slurm and of a host's page.
 
 Some actions end with no result for any node, for example when the pack restarted in the middle. The window then gives the message of the pack. Some of the nodes may have been done: check their state before you ask again.
 

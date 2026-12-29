@@ -131,7 +131,7 @@ describe('the reads of the packs', () => {
     });
     expect(hostOf(snapshot(), 'c212').power).toBe('off');
     expect(hostOf(snapshot(), 'mg1').slurm).toBeNull();
-    expect(sources.supervision).toMatchObject({ state: 'error', failure: null });
+    expect(sources.supervision).toMatchObject({ failure: null });
     expect(sources.supervision.text).toBe('3 ok, 2 error, 1 maintenance');
     expect(actions.map((a) => [a.pack, a.action])).toEqual([
       ['operation', 'power off'],
@@ -239,7 +239,7 @@ describe('a pack that hangs', () => {
       expect(timesOf(site, ...OF_SLURM)).toEqual([]);
       await pass(3 * SECOND);
       expect(timesOf(site, ...OF_SLURM)).toEqual([35, 35, 35]);
-      expect(site.snapshot().sources.slurm).toMatchObject({ state: 'ok', failure: null });
+      expect(site.snapshot().sources.slurm).toMatchObject({ failure: null });
       for (const { reads } of site.snapshots) expect(reads.slurmSummary.failure).toBeNull();
       expect(outagesOf(site.snapshot())?.names).toEqual(["The cluster's host list", name]);
     }
@@ -739,7 +739,7 @@ describe('a role that changes', () => {
     site.become({ user: 'jdoe', role: 'viewer' });
     await pass(MINUTE);
     expect(timesOf(site, SLURM_HOSTS, SLURM_JOBS)).toEqual([0]);
-    expect(site.snapshot().sources.slurm).toMatchObject({ state: 'ok', failure: null });
+    expect(site.snapshot().sources.slurm).toMatchObject({ failure: null });
   });
 
   it('that `/me` tells just before a list is read keeps it from going out', async () => {

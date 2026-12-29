@@ -96,11 +96,14 @@ const needing = () => rows().map((row) => within(row).getAllByRole('cell')[1]!.t
 const rowOf = (nodes: string) => rows()[needing().indexOf(nodes)];
 /** The link of the alerts under the list, with what it says of them. */
 const alertsLink = () => within(needs()).queryByRole('link', { name: /alerts? fires?/ });
-// The tiles of the sources, by name.
-const sourceTile = (name: string) =>
-  within(screen.getByRole('list', { name: 'Data sources' }))
-    .getAllByRole('listitem')
-    .find((li) => li.textContent.startsWith(name))!;
+/** The button of a source, by name: its words are after it, the rest in its tooltip. */
+const source = (name: string) =>
+  within(screen.getByRole('list', { name: 'Data sources' })).getByRole('button', {
+    name: new RegExp(`^${name}`),
+  });
+/** What the tooltip of a source has among its sentences. */
+const expectNote = (name: string, text: string) =>
+  expect(source(name)).toHaveAccessibleDescription(expect.stringContaining(text) as string);
 /** What only an answer can say. */
 const NONE =
   /(?<![\d.])0 |no issue|Nothing needs anyone|No new issue|Nothing new|Nothing happened|No action (yet|in)/;
@@ -128,7 +131,7 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toHaveTextContent('3 alerts fire, 1 of them about no host');
     expect(main()).toHaveTextContent('532.0 kW');
     expect(happened()).toHaveTextContent('Drain c[017-018] Slurm by jdoe');
-    expect(sourceTile('Loki')).toHaveTextContent('1 pack event in 24 h');
+    expectNote('Loki', '1 pack event in 24 h');
     expectNoNone();
   });
 
@@ -176,10 +179,10 @@ describe('the overview of a live site', () => {
     it('says that nothing happened once all have answered', async () => {
       await openLive('/', { ...NO_JOBS, [ALERTS]: () => json([]) });
       expect(happened()).toHaveTextContent('Nothing happened in 24 hours');
-      expect(sourceTile('Loki')).toHaveTextContent('No pack event in 24 h');
+      expectNote('Loki', 'No pack event in 24 h');
     });
 
-    it('lists the jobs alone on a site without Loki, whose tile is not configured', async () => {
+    it('lists the jobs alone on a site without Loki, which its source says', async () => {
       const { urls } = await openLive('/', {}, 'operator', LIVE_DEFAULTS, []);
       expect(happened()).toHaveTextContent('c[211-212]');
       expect(happened()).not.toHaveTextContent('NodeDown');
@@ -187,7 +190,7 @@ describe('the overview of a live site', () => {
         'Actions of the Operation and Slurm packs. The events need Loki.'
       );
       expect(screen.queryByRole('radio', { name: 'Everything' })).toBeNull();
-      expect(sourceTile('Loki')).toHaveTextContent('Not configured');
+      expect(source('Loki')).toHaveAccessibleName('Loki, not configured');
       expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
     });
   });
@@ -337,7 +340,7 @@ describe('the overview of a live site', () => {
     await openLive('/', { ...PROMETHEUS_DOWN, [AUDIT_LINES]: hang });
     expect(tile(ISSUES)).toHaveTextContent('3of 3 issues');
     expect(alertsLink()).toHaveTextContent('3 alerts fire');
-    expect(sourceTile('Prometheus')).not.toHaveTextContent('pending');
+    expect(source('Prometheus')).not.toHaveAccessibleDescription(/pending/);
     for (const label of ['CPU allocated', 'GPU allocated']) expectNoNumber(label);
     expectNoNone();
   });
@@ -355,8 +358,8 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toBeNull();
     expect(tile(ISSUES)).toHaveTextContent(/2of 2 issues\. 2 nodes, oldest 2 h 59 \(c017\)$/);
     expect(needing()).toEqual(['c017', 'c330', 'c212']);
-    expect(sourceTile('Alertmanager')).toHaveTextContent('0 firing');
-    expect(sourceTile('Prometheus')).toHaveTextContent('0 pending');
+    expectNote('Alertmanager', '0 firing');
+    expectNote('Prometheus', '0 pending');
   });
 
   describe('when slurm_exporter gives nothing', () => {
@@ -554,8 +557,8 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(tile(COMPUTE)).toHaveTextContent(COMPUTE_SAID);
     expect(tile(INFRASTRUCTURE)).toHaveTextContent(INFRASTRUCTURE_SAID);
     expect(needing()).toEqual(['c018', 'c017', 'c330', 'c212']);
-    expect(sourceTile('Operation')).toHaveTextContent('4 on, 1 off, 1 BMC error');
-    expect(sourceTile('Supervision')).toHaveTextContent('3 ok, 2 error, 1 maintenance');
+    expectNote('Operation', '4 on, 1 off, 1 BMC error');
+    expectNote('Supervision', '3 ok, 2 error, 1 maintenance');
     expect(layers()).toEqual(['Federated', 'Supervision', 'Power', 'Slurm', 'Alerts']);
     expect(host('c330')).toHaveAccessibleName('c330, Error');
     expect(screen.getByText('Watch list')).toBeInTheDocument();
@@ -568,11 +571,11 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
   it('shows a site with Supervision only as that', async () => {
     await openLive('/', SUPERVISION_ONLY, role);
     for (const name of ['Operation', 'Slurm']) {
-      const li = sourceTile(name);
-      expect(li).toHaveTextContent(new RegExp(`^${name}Not installed on this site$`));
-      expect(within(li).queryByRole('button')).toBeNull();
+      expect(source(name)).toHaveAccessibleName(`${name}, not installed`);
+      expect(source(name)).toHaveAccessibleDescription('Not installed on this site.');
     }
-    expect(within(sourceTile('Supervision')).getByRole('button', { name: 'Hosts' })).toBeVisible();
+    // The red of Supervision's hosts is not its own: it answers.
+    expect(source('Supervision')).toHaveAccessibleName('Supervision');
     // Nothing tells the compute nodes from the others, and there is no job.
     expect(labels()).toEqual([ISSUES, 'Hosts OK']);
     expect(tile('Hosts OK')).toHaveTextContent('Hosts OK3 / 62 in error: c017, c330');
@@ -597,7 +600,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(needing()).toEqual(['c018', 'c212', 'c017']);
     expect(needs()).not.toHaveTextContent('unknown state');
     for (const name of ['Supervision', 'Operation', 'Slurm']) {
-      expect(sourceTile(name)).not.toHaveTextContent(/OK|Not installed/);
+      expect(source(name)).toHaveAccessibleName(`${name}, no answer`);
     }
     layer('sup');
     expect(host('c017')).toHaveAccessibleName('c017, No data yet');
@@ -606,7 +609,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(host('c017')).toHaveAccessibleName('c017, Unknown or old data');
     expect(sidebarLink('No host data yet')).toBeInTheDocument();
     expect(screen.queryByText(/^See all/)).toBeNull();
-    // No element of the page says any of these: the tiles of the tools that answer keep their "OK".
+    // No element of the page says any of these.
     for (const text of ['None', 'Never probed', 'all OK', 'No action yet']) {
       expect(within(main()).queryByText(text)).toBeNull();
     }
@@ -629,9 +632,9 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(map()).toHaveTextContent('Not a Slurm node 0');
   });
 
-  it('says on the tile of a pack that the account cannot read it', async () => {
+  it('says of a pack that the account cannot read it', async () => {
     await openLive('/', { [SUMMARIES.supervision]: forbidden }, role);
-    expect(sourceTile('Supervision')).toHaveTextContent('Your account cannot read Supervision.');
+    expectNote('Supervision', 'Your account cannot read Supervision.');
     layer('sup');
     expect(host('c017')).toHaveAccessibleName('c017, No data yet');
   });
@@ -759,7 +762,7 @@ describe.each(BOTH)('a pack that refuses the account, as %s', (role) => {
           without.includes(label) ? `${label}No data yet${refused}` : SAID[label]
         );
       }
-      expect(sourceTile(pack)).toHaveTextContent(refused);
+      expectNote(pack, refused);
       expect(main()).not.toHaveTextContent('has not answered');
     }
   );
@@ -792,7 +795,7 @@ describe.each(BOTH)('an Operation that refuses the account after it answered, as
     expect(map()).not.toHaveTextContent('Not on the map');
     answers[SUMMARIES.operation] = forbidden;
     await pass(31 * SECOND);
-    expect(sourceTile('Operation')).toHaveTextContent('Your account cannot read Operation.');
+    expectNote('Operation', 'Your account cannot read Operation.');
     expect(map()).toHaveTextContent('Not on the map: Operation (unavailable).');
     expect(oldLines()).toEqual([REFUSED]);
   });
@@ -832,7 +835,7 @@ describe.each(BOTH)('a pack that gives something else than its summary, as %s', 
       await pass(31 * SECOND);
       const sentence = `${pack} answered something BBUI cannot read.`;
       expect(screen.getByRole('alert')).toHaveTextContent(`${pack} has given no answer BBUI can`);
-      expect(sourceTile(pack)).toHaveTextContent(sentence);
+      expectNote(pack, sentence);
       for (const label of COUNTS) {
         expect(tile(label).textContent).toBe(
           without.includes(label) ? `${label}No data yet${sentence}` : SAID[label]
@@ -898,7 +901,7 @@ describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) 
       for (let failures = 2; failures <= 3; failures++) {
         await pass(31 * SECOND);
         expect(screen.getByRole('alert')).toHaveTextContent('Supervision has not answered');
-        expect(sourceTile('Supervision')).toHaveTextContent(/^SupervisionNo answerNo data yet/);
+        expect(source('Supervision')).toHaveAccessibleName('Supervision, no answer');
         expect(tile(INFRASTRUCTURE)).toHaveTextContent('No data yetThe tool does not answer');
         expect(tile(COMPUTE)).toHaveTextContent(COMPUTE_SAID);
       }
@@ -1021,7 +1024,7 @@ describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
   it('draws what Slurm says, and nothing of the other packs', async () => {
     await openLive('/', { [SUMMARIES.supervision]: absent, [SUMMARIES.operation]: absent }, role);
     for (const name of ['Supervision', 'Operation']) {
-      expect(sourceTile(name)).toHaveTextContent(`${name}Not installed on this site`);
+      expect(source(name)).toHaveAccessibleName(`${name}, not installed`);
     }
     expect(layers()).toEqual(['Federated', 'Slurm', 'Alerts']);
     expect(tile(COMPUTE)).toHaveTextContent(COMPUTE_SAID);

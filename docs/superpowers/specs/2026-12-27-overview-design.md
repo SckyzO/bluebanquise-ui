@@ -196,7 +196,7 @@ The sources are a list named "Data sources", and each has its words in its name.
 
 Nothing blocks. The line of sources is `HealthDot` and `Tooltip`. `KpiGrid` with `minCardWidth="10rem"` gives two tiles in a row on a phone.
 
-One gap to propose, as the maintainer chose: a compact `ActivityFeed`. Its rows are about 74 px high with a 40 px disc, where the mockup has 48 px and 28 px. Until then the card uses the feed as it is, and shows three rows before its scroll at 2560x1440 in place of five.
+What happened is an `ActivityFeed` of size `sm`, whose rows are 48 px high with a 28 px disc, as in the mockup.
 
 ## 9. What 50 px changed in the mockup
 

@@ -6,14 +6,7 @@ import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type {
-  Board,
-  HostRead,
-  InventoryHost,
-  PackId,
-  ReadState,
-  Snapshot,
-} from '../data/model';
+import type { Board, HostRead, InventoryHost, PackId, ReadState, Snapshot } from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,

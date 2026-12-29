@@ -180,7 +180,7 @@ export function Feed({
   onOpen: OnOpen;
 }) {
   return (
-    <ActivityFeed aria-label={label}>
+    <ActivityFeed size="sm" aria-label={label}>
       {rows.map((row) =>
         row.kind === 'job' ? jobItem(row.job, now, onOpen) : eventItem(row.event, now)
       )}

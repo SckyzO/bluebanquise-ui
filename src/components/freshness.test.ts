@@ -3,7 +3,6 @@ import type { SourceTile } from '../data/model';
 import { freshness, refreshNote } from './freshness';
 
 const tile = (over: Partial<SourceTile> = {}): SourceTile => ({
-  state: 'ok',
   text: 'fine',
   version: '1.0.0',
   asOf: Date.UTC(2026, 11, 14, 14, 32, 5),
