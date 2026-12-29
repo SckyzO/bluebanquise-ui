@@ -6,6 +6,8 @@ const card = (page: Page, name: string) => page.getByRole('region', { name, exac
 const views = (region: Locator) => region.getByRole('radiogroup', { name: 'Map view' });
 const nav = (page: Page, name: string) =>
   page.locator('aside').getByRole('link', { name, exact: true }).click();
+// A page of 10,000 hosts can take a slow runner more than the 5 s of an assertion to draw.
+const slow = expect.configure({ timeout: 20_000 });
 
 test.describe('at 10,000 hosts', () => {
   // One page for all of them: making that cluster takes a worker some seconds.
@@ -25,11 +27,12 @@ test.describe('at 10,000 hosts', () => {
   test('the tiles, the list and the map of the Overview are on a screen of 2 560 by 1 440 px', async () => {
     const list = card(page, 'What needs someone');
     const map = card(page, 'Cluster map');
-    await expect(
+    await slow(
       list.getByRole('table', { name: 'What needs someone' }).locator('tbody tr').first()
     ).toContainText('Rack r202 is down');
-    await expect(map.getByRole('button', { name: /^r202, / })).toBeVisible();
-    // The label of each tile, the first of its words on the page. The list under them ends the row.
+    await slow(map.getByRole('button', { name: /^r202, / })).toBeVisible();
+    // Each tile is the card that holds its label, the first on the page. The list under them ends
+    // the row.
     const tiles = [
       'Issues, nobody on it',
       'Compute nodes in production',
@@ -37,9 +40,15 @@ test.describe('at 10,000 hosts', () => {
       'Jobs',
       'CPU allocated',
       'GPU allocated',
-    ].map((label) => page.getByRole('main').getByText(label, { exact: true }).first());
+    ].map((label) =>
+      page
+        .getByRole('main')
+        .locator('.rounded-2xl')
+        .filter({ has: page.getByText(label, { exact: true }) })
+        .first()
+    );
     for (const part of [...tiles, list, map]) {
-      await expect(part).toBeInViewport({ ratio: 1 });
+      await slow(part).toBeInViewport({ ratio: 1 });
     }
   });
 
@@ -63,7 +72,7 @@ test.describe('at 10,000 hosts', () => {
           .getByRole('row')
           .filter({ hasText: 'Rack r202 is down' });
         const cell = row.getByRole('cell').nth(1);
-        await expect(cell).toHaveText(/^c\[0033-0064\] \(32, r202\)$/);
+        await slow(cell).toHaveText(/^c\[0033-0064\] \(32, r202\)$/);
         // What is cut is wider inside than it is: the set, its count, or the cell itself.
         const cut = await cell.evaluate((td) =>
           [td, ...td.querySelectorAll('*')]
@@ -82,23 +91,23 @@ test.describe('at 10,000 hosts', () => {
     for (let i = 0; i < 200 && (await focused.count()) === 0; i++) {
       await page.keyboard.press('Tab');
     }
-    await expect(focused).toHaveAccessibleName(/^r201, /);
+    await slow(focused).toHaveAccessibleName(/^r201, /);
     await page.keyboard.press('ArrowRight');
-    await expect(focused).toHaveAccessibleName(/^r202, /);
+    await slow(focused).toHaveAccessibleName(/^r202, /);
     await page.keyboard.press('Enter');
     const panel = page.getByRole('dialog', { name: 'Rack r202' });
-    await expect(panel).toBeVisible();
+    await slow(panel).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(panel).toHaveCount(0);
-    await expect(line.getByRole('button', { name: /^r202, / })).toBeFocused();
+    await slow(panel).toHaveCount(0);
+    await slow(line.getByRole('button', { name: /^r202, / })).toBeFocused();
   });
 
   test('a click on a rack of Slurm puts its nodes in the form', async () => {
     await nav(page, 'Slurm');
     const rack = card(page, 'Node map').getByRole('button', { name: /^r202, / });
     await rack.click();
-    await expect(page.getByRole('textbox', { name: 'Nodes' })).toHaveValue('c[0033-0064]');
-    await expect(rack).toHaveAttribute('aria-pressed', 'true');
+    await slow(page.getByRole('textbox', { name: 'Nodes' })).toHaveValue('c[0033-0064]');
+    await slow(rack).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('nothing scrolls sideways at 390 px', async () => {
@@ -110,8 +119,8 @@ test.describe('at 10,000 hosts', () => {
       await page.setViewportSize({ width: 2560, height: 1440 });
       await nav(page, name);
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(card(page, region).getByRole('button', { name: /^r202, / })).toBeVisible();
-      expect(await scrollWidths(page, 390), name).toEqual([]);
+      await slow(card(page, region).getByRole('button', { name: /^r202, / })).toBeVisible();
+      await slow.poll(() => scrollWidths(page, 390), name).toEqual([]);
     }
     await page.setViewportSize({ width: 2560, height: 1440 });
   });
@@ -119,14 +128,14 @@ test.describe('at 10,000 hosts', () => {
   test('the view chosen is kept across a reload', async () => {
     const bars = views(card(page, 'Cluster map')).getByRole('radio', { name: 'Bars' });
     await bars.click();
-    await expect(bars).toBeChecked();
+    await slow(bars).toBeChecked();
     // The size is not kept: the cluster is back to 488 hosts, which offer the bars too.
     await page.reload();
-    await expect(page.getByText(/, 488 hosts$/)).toBeVisible();
-    await expect(bars).toBeChecked();
+    await slow(page.getByText(/, 488 hosts$/)).toBeVisible();
+    await slow(bars).toBeChecked();
     await openAtSize(page, 'Large');
-    await expect(page.getByText(/, 10\s000 hosts$/)).toBeVisible();
-    await expect(bars).toBeChecked();
+    await slow(page.getByText(/, 10\s000 hosts$/)).toBeVisible();
+    await slow(bars).toBeChecked();
   });
 });
 
@@ -141,7 +150,15 @@ test('at 20 hosts, the Overview names each one, and what it runs', async ({ page
     ...['g01', 'g02', 'g03', 'g04'],
     ...['login1', 'mg1', 'io1', 'io2'],
   ]);
-  for (const tile of await tiles.all()) await expect(tile).toBeVisible();
-  // The name of a job, as `wrf_run`, not a count of jobs or "no job".
-  expect(said.filter((words) => /^c\d\d, OK, [a-z0-9]+(_[a-z]+)+$/.test(words))).not.toEqual([]);
+  const all = await tiles.all();
+  for (const [i, tile] of all.entries()) {
+    await expect(tile).toBeVisible();
+    await expect(tile).toContainText(said[i]!.split(',')[0]!);
+  }
+  // The name of a job, as `wrf_run`, not a count of jobs or "no job": in the name of its tile, and
+  // on its face.
+  const running = said.findIndex((words) => /^c\d\d, OK, [a-z0-9]+(_[a-z]+)+$/.test(words));
+  expect(running).toBeGreaterThanOrEqual(0);
+  const job = said[running]!.split(', ')[2]!;
+  await expect(all[running]!.getByText(job, { exact: true })).toBeVisible();
 });
