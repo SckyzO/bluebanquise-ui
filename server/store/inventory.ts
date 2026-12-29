@@ -37,7 +37,7 @@ type Deps = {
   stop: AbortSignal;
 };
 
-function isHostList(answer: unknown): answer is FederatorHosts {
+export function isHostList(answer: unknown): answer is FederatorHosts {
   const hosts = (answer as Partial<FederatorHosts> | null)?.hosts;
   return Array.isArray(hosts) && hosts.every((entry) => typeof entry?.host === 'string');
 }
