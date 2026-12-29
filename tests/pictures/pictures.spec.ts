@@ -72,7 +72,6 @@ const VIEWS: Record<string, View> = {
       page.getByText('Issues, nobody on it', { exact: true }),
       page.getByText('Compute nodes in production', { exact: true }),
       firstNeed(page),
-      clusterMap(page),
     ],
   },
   'readme/host': {

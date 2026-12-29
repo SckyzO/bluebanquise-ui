@@ -49,7 +49,7 @@ The help icon of a tile shows its expression. The demo draws its own data whatev
 
 Write a whole number for the first, such as `10` or `"10"`, and `true` or `false` for the second.
 
-A node is down when Slurm says that it is down, or when Slurm drains it and no longer hears it. A node in maintenance is not counted as down for that second reason.
+A node is down when Slurm says that it is down, or when Slurm drains it and no longer hears it. A node in maintenance is not counted as down for that second reason. BBUI reads the maintenances from Supervision: while Supervision does not answer, a drained node that Slurm no longer hears counts as down.
 
 [`stormRackPercent`](#operations-thresholds) says from which share of its nodes a rack is whole. Nodes that have no rack are taken by slices of 32, in the order of their names. A slice never mixes two islands or two function groups.
 
