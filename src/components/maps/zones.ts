@@ -1,6 +1,6 @@
 // The lines of the map by rack: one per island, then one per function group for what has none, each
 // with its racks and its slices. The hosts that Slurm does not know keep one mark each, below.
-import type { Host, Snapshot } from '../../data/model';
+import type { Host } from '../../data/model';
 import { unitsOf, type Unit } from '../../data/units';
 import { mapGroups } from '../mapLayers';
 
@@ -75,8 +75,7 @@ function allZones(hosts: readonly Host[]): Zones {
     zones: [...lines.values()]
       .sort((a, b) => Number(b.island) - Number(a.island) || compare(a.label, b.label))
       .map(({ key, label, units }) => ({ key, label, units, hosts: nodes(units) })),
-    // `mapGroups` reads the hosts of a snapshot and nothing else.
-    marks: mapGroups({ hosts } as Snapshot, [...marks]).map(({ id }) => id),
+    marks: mapGroups({ hosts }, [...marks]).map(({ id }) => id),
   };
 }
 

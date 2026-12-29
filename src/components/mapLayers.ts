@@ -244,7 +244,7 @@ const SHARED_MAX = 32;
  * The wide ones first, then by name, a number in it as a number.
  */
 export function mapGroups(
-  snapshot: Snapshot,
+  snapshot: Pick<Snapshot, 'hosts'>,
   ids?: string[]
 ): { id: string; hosts: Host[]; wide: boolean }[] {
   const byGroup = new Map<string, Host[]>();
