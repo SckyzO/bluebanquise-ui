@@ -2,6 +2,8 @@
 
 An upgrade replaces the container. The data stays in the database, which a new version may have to change. A changed database no longer opens with the old version, so keep two things before you start: the old image and a backup.
 
+The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md) says what each version brings. Read the part of the version you install, and of each one you skip.
+
 `bbui` is the name of the container here: `docker ps` gives the name of yours.
 
 ## Upgrade
@@ -28,7 +30,7 @@ An upgrade replaces the container. The data stays in the database, which a new v
     docker inspect -f '{{.Config.Image}}' bbui
     ```
 
-    Always run a version, such as `v0.2.0`. `latest` moves at each release, so it cannot take you back.
+    Always run a version, such as `v0.3.0`. `latest` moves at each release, so it cannot take you back.
 
 2. [Back up the database](backup.md). With PostgreSQL this is the only copy you will have.
 
@@ -106,5 +108,26 @@ A [text removed](remove-a-secret.md) since the upgrade is back on the pages here
 
 ## From v0.2.0
 
-- The database moves from schema 2 to 3. The copy holds every text written until then, so a text you remove later is still in it. See [Remove a secret from a note](remove-a-secret.md).
-- BBUI now limits failed logins. If it listens on another address than `127.0.0.1`, [tell it which proxy to trust](logins.md).
+Your variables and your `config.json.template` still work, with one key to add if you use Grafana Explore.
+
+Before the upgrade:
+
+- **Make the backup.** The database moves from schema 2 to 3. With PostgreSQL, BBUI makes no copy of its own.
+- **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana, in your `config.json.template`. v0.2.0 took `loki` for it. Without this key, the links from a host and from the logs to Explore are gone.
+- **If BBUI listens on another address than `127.0.0.1`,** [tell it which proxy to trust](logins.md#tell-bbui-which-proxy-to-trust). Until then, it does not limit the failed logins.
+- **Look for a script that still uses an old password.** After ten failures in five minutes, BBUI refuses every login from that address, good ones too, and people behind the same NAT or bastion share it. If your `users.yml` has a `login` section for the packs, BBUI now follows it.
+
+After it:
+
+- The copy of the database, or your dump, holds every text written until then. A text you remove later is still in it: see [Remove a secret from a note](remove-a-secret.md).
+- If you had already given BBUI the address of Loki or slurmrestd, operators now see the logs and the jobs. For the logs, check that [the labels](../configure/names.md#logs) are those of your site.
+- A viewer no longer gets the comment and the author of a silence.
+- On the Slurm map, a node that works is green and a free one blue. A color that you have set for these states stays. If two states now look the same in your style, a banner names them.
+- An account called `logout` no longer works: BBUI keeps this name for itself, and says so in its log.
+
+For your scripts, the calls and what they send stay the same. The answers change a little:
+
+- A note can have several lines, so its `text` can hold `\n`.
+- An entry has a new field, `redacted`: who removed its text, when and why. Its `text` is then `null`.
+- The journal has entries of a new kind, `removal`.
+- After too many failed logins, the answer is a [429](../scripts/api.md#errors).
