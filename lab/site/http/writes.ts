@@ -2,7 +2,7 @@ import type { ActionJob } from '../../../src/data/model';
 import { expand } from '../../../src/data/nodeset';
 import { busyHosts } from '../../../src/sim/jobs';
 import type { PackJob } from '../../../src/data/wire';
-import type { World } from '../../../src/sim/world';
+import type { SimAction, World } from '../../../src/sim/world';
 import type { Reply } from './router';
 
 // What the Operation and Slurm routes share: the body of a write, the jobs they list, and the
@@ -40,11 +40,11 @@ export function startsJob(
   world: World,
   pack: ActionJob['pack'],
   hosts: string[],
-  start: () => ActionJob,
+  start: () => SimAction,
   message: string
 ): Reply {
   const busy = busyHosts(world, pack, hosts).length > 0;
-  let job: ActionJob;
+  let job: SimAction;
   try {
     job = start();
   } catch (error) {

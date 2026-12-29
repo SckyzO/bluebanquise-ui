@@ -610,8 +610,8 @@ export interface Notification {
   tone: 'ok' | 'warn' | 'err' | 'brand';
   title: string;
   body: string;
-  /** The id of the pack job it reports, null for an alert. */
-  job: string | null;
+  /** The pack job it reports, as it ended: a pack lists its newest jobs only. Null for an alert. */
+  job: ActionJob | null;
   /** The route of the page it is about, null when there is none. */
   href: string | null;
 }
@@ -680,6 +680,8 @@ export interface ActionJob {
   by: string;
   reason: string;
   state: 'running' | 'success' | 'failed';
+  /** The pack's words on the whole job: why, when it ended with no result per host. */
+  message: string;
   started: number;
   ended: number | null;
   /** Hosts with a result: 0 until the job ends, for a job of a real pack. */

@@ -77,6 +77,7 @@ export function jobOf(
     by: 'jdoe',
     reason: '',
     state: !finished ? 'running' : Object.values(results).every((r) => r.ok) ? 'success' : 'failed',
+    message: '',
     started: SENT_AT,
     ended: finished ? SENT_AT : null,
     done,

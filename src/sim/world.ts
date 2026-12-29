@@ -185,6 +185,9 @@ interface PackRead {
   frozen: boolean;
 }
 
+/** A job of the world. The message of its pack is written with the wire format (serialize/jobs.ts). */
+export type SimAction = Omit<ActionJob, 'message'>;
+
 export interface World {
   /** World clock, ms since 1970. */
   now: number;
@@ -215,7 +218,7 @@ export interface World {
   /** Supervision events, newest first. */
   events: SimEvent[];
   /** Newest first. */
-  actions: ActionJob[];
+  actions: SimAction[];
   /** The AUDIT lines the pack APIs print to the journal, newest first. */
   journal: { ts: number; pack: ActionJob['pack']; line: string }[];
   nextEvent: number;

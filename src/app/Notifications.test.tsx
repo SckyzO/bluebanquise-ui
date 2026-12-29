@@ -1,11 +1,12 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
-import { fold } from '../data/nodeset';
+import { expand, fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
+import { jobOf } from '../components/actions/fixtures/dialog';
 import { createSimulatorSource } from '../sim';
 import { toastsOf } from '../test-toast';
 import { DirectorProvider } from './directorContext';
@@ -67,7 +68,7 @@ function bell(
       return () => listeners.delete(listener);
     },
   };
-  const view = render(
+  const ui = (as: Role) => (
     <DataSourceProvider source={source}>
       <PreferencesContext
         value={{
@@ -77,7 +78,7 @@ function bell(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: as }, can, () => {})}>
           <MemoryRouter>
             <Notifications />
           </MemoryRouter>
@@ -85,8 +86,10 @@ function bell(
       </PreferencesContext>
     </DataSourceProvider>
   );
+  const view = render(ui(role));
   return {
     unmount: view.unmount,
+    become: (as: Role) => view.rerender(ui(as)),
     push: (n: Notification) =>
       act(() => {
         snapshot = { ...snapshot, notifications: [n, ...snapshot.notifications] };
@@ -165,7 +168,7 @@ describe('the notifications bell', () => {
       title: 'Operation: Power off done',
       body: 'c[001-004]',
       href: null,
-      job: '4f2a1c',
+      job: jobOf('4f2a1c', expand('c[001-004]')),
     });
     const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
       description: ReactNode;
@@ -196,12 +199,55 @@ describe('the notifications bell', () => {
         title: 'Operation: Power off done',
         body: 'c[001-004]',
         href: null,
-        job: '4f2a1c',
+        job: jobOf('4f2a1c', expand('c[001-004]')),
       },
     ]);
     fireEvent.click(trigger());
     expect(screen.getByText('c[001-004]')).toBeInTheDocument();
     expect(screen.getByText('Job 4f2a1c')).toBeInTheDocument();
+  });
+
+  describe('a finished job', () => {
+    const hosts = Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`);
+    const failed = hosts.slice(0, 44);
+    const result = (h: string) => ({ ok: !failed.includes(h), detail: 'refused' });
+    const ended: Notification = {
+      ...note(1),
+      kind: 'job',
+      title: 'Slurm: Resume failed',
+      body: '44 of 147 nodes failed',
+      href: null,
+      job: jobOf('4f2a1c', hosts, Object.fromEntries(hosts.map((h) => [h, result(h)])), {
+        action: 'resume',
+      }),
+    };
+    const result147 = () =>
+      screen.queryByRole('dialog', { name: 'Resume: 44 of 147 nodes failed' });
+    const openResult = () => {
+      fireEvent.click(trigger());
+      fireEvent.click(screen.getByRole('button', { name: /Slurm: Resume failed/ }));
+    };
+
+    it('opens its result, with every node that failed, and gives the focus back to the bell', async () => {
+      bell([ended]);
+      openResult();
+      expect(screen.queryByText('Notifications')).toBeNull();
+      const nodes = within(result147()!).getAllByRole('link');
+      expect(nodes.map((a) => a.textContent)).toEqual(failed);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await waitFor(() => expect(result147()).toBeNull());
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('closes its result for a reader who becomes a viewer, and keeps it closed', () => {
+      const { become } = bell([ended]);
+      openResult();
+      expect(result147()).toBeInTheDocument();
+      become('viewer');
+      expect(screen.queryByText(failed[0]!)).toBeNull();
+      become('operator');
+      expect(screen.queryByText(failed[0]!)).toBeNull();
+    });
   });
 
   it('the notifications a step back of the Director replays are listed, read and not toasted again', () => {

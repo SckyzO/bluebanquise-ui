@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { switchRole } from './helpers';
+import { bootFromNetwork, switchRole } from './helpers';
 
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
@@ -89,6 +89,20 @@ for (const viewport of VIEWPORTS) {
         await expect(bar.getByText('2 selected')).toBeVisible();
         await expect(bar.getByText('1 not in this list')).toBeVisible();
         await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
+      test(`axe finds nothing on the result of a job in the ${theme} theme`, async ({ page }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/hosts');
+        await bootFromNetwork(page, 'c[328-330]');
+        await page.getByRole('button', { name: /^Notifications/ }).click();
+        await page.getByRole('button', { name: /Next boot: network \(PXE\) failed/ }).click();
+        const result = page.getByRole('dialog', { name: /: 1 of 3 nodes failed$/ });
+        await result.getByRole('button', { name: 'Show the 2' }).click();
+        await expect(result.getByText('c[328-329]')).toBeVisible();
         expect(await axeViolations(page)).toEqual([]);
       });
 

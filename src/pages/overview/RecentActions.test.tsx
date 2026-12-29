@@ -17,6 +17,7 @@ const job = (n: number): ActionJob => ({
   by: 'jdoe',
   reason: '',
   state: 'success',
+  message: '',
   started: 1000 + n,
   ended: 2000 + n,
   done: 1,

@@ -1,28 +1,27 @@
 // The action jobs, as the packs' job APIs answer them.
-import type { ActionJob } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { PackJob, PackJobs } from '../../data/wire';
-import type { World } from '../world';
+import type { SimAction, World } from '../world';
 import { seconds } from './common';
 import { failureSeen } from './proposed';
 
 // A probe of one host is the job of the pack: no results, the state and the message say it all.
-const isProbeJob = (j: ActionJob) =>
+const isProbeJob = (j: SimAction) =>
   j.pack === 'supervision' && j.action === 'probe' && j.hosts.length === 1;
 
 // The job of a probe as today's pack ends it, without the probe on a query. One that failed for that
 // probe alone keeps its text, as `failureSeen` does: its state is still failed, and "every probe
 // passed" would contradict it. In maintenance too, where a probe puts no host in error.
-function withoutProposed(j: ActionJob): ActionJob {
+function withoutProposed(j: SimAction): SimAction {
   if (j.pack !== 'supervision' || j.action !== 'probe') return j;
   const seen = (detail: string) =>
     detail.endsWith(' not checked') ? 'every probe passed' : failureSeen(detail, false);
   const results = Object.entries(j.results).map(([h, r]) => [h, { ...r, detail: seen(r.detail) }]);
-  return { ...j, results: Object.fromEntries(results) as ActionJob['results'] };
+  return { ...j, results: Object.fromEntries(results) as SimAction['results'] };
 }
 
 // The message of the Slurm pack worker (bluebanquise-slurm-worker start_request).
-function slurmMessage(j: ActionJob): string {
+function slurmMessage(j: SimAction): string {
   if (j.state === 'running') return 'Running';
   const failed = j.hosts.filter((h) => j.results[h].ok === false);
   if (j.hosts.length === 1) return `${j.hosts[0]}: ${j.results[j.hosts[0]].detail}`;
@@ -32,7 +31,7 @@ function slurmMessage(j: ActionJob): string {
 }
 
 // The message of the Operation pack worker (bluebanquise-operation-worker start_job and end_job).
-function operationMessage(j: ActionJob): string {
+function operationMessage(j: SimAction): string {
   if (j.state === 'running') return 'Running bluebanquise-power';
   if (j.hosts.length === 1) return `${j.hosts[0]}: ${j.results[j.hosts[0]].detail}`;
   const failed = j.hosts.filter((h) => j.results[h].ok === false).length;
@@ -41,7 +40,7 @@ function operationMessage(j: ActionJob): string {
     : `${j.hosts.length} hosts: ${j.hosts.length - failed} ok, ${failed} failed`;
 }
 
-function jobMessage(j: ActionJob): string {
+function jobMessage(j: SimAction): string {
   if (j.pack === 'slurm') return slurmMessage(j);
   if (j.pack === 'operation') return operationMessage(j);
   const hosts = fold(j.hosts);
