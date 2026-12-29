@@ -322,10 +322,36 @@ describe('useLogs', () => {
     act(() => f.tails[0]!.on.onMissing!({ from: 10, to: 25 }));
     expect(result.current.missing).toEqual({ from: 10, to: 30 });
     expect(result.current.over).toBe(false);
+  });
+
+  it('keeps those times while it asks again, until an answer, with no line too', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    const missing = { from: 10, to: 30 };
+    await f.answer(0, [line(1)]);
+    act(() => f.tails[0]!.on.onMissing!(missing));
     act(() => result.current.again());
-    expect(result.current).toMatchObject({ missing: null, loading: true });
+    expect(result.current).toMatchObject({ missing, loading: true });
     expect(f.tails[0]!.stop).toHaveBeenCalled();
-    act(() => f.tails[0]!.on.onMissing!({ from: 10, to: 25 }));
+    // Loki is down again.
+    await f.fail(1, new Error('Loki does not answer.'));
+    expect(result.current).toMatchObject({ missing, error: 'Loki does not answer.' });
+    act(() => result.current.again());
+    await f.answer(2, []);
+    expect(result.current).toMatchObject({ missing: null, error: null, lines: [] });
+    act(() => f.tails[0]!.on.onMissing!(missing));
+    expect(result.current.missing).toBeNull();
+    // Its own following may still say that some are.
+    act(() => f.tails[2]!.on.onMissing!(missing));
+    expect(result.current.missing).toEqual(missing);
+  });
+
+  it('drops those times for another query', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    act(() => f.tails[0]!.on.onMissing!({ from: 10, to: 30 }));
+    rerender({ q: { ...query, unit: 'sshd' }, paused: false });
     expect(result.current.missing).toBeNull();
   });
 

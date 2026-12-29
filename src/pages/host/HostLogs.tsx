@@ -50,6 +50,7 @@ export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
           url={exploreUrl(links, logs, hostQuery(host, logs), range)}
         />
       </div>
+      <MissingLines missing={missing} lines={lines} most={SHOWN} onAgain={again} />
       {error !== null ? (
         <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
       ) : loading ? (
@@ -57,7 +58,6 @@ export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
       ) : (
         <>
           <RefreshError error={stale} />
-          <MissingLines missing={missing} lines={lines} most={SHOWN} onAgain={again} />
           <LogViewer
             aria-label={`Logs of ${host}`}
             lines={rows}

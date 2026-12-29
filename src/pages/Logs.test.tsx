@@ -407,7 +407,17 @@ describe('the logs page', () => {
       expect(await screen.findByText(/line 3$/)).toBeInTheDocument();
     });
 
-    it('until a filter changes too, and while no line matches', async () => {
+    it('with the day of a time that is not today', async () => {
+      const { source, miss } = controlled([line(1, NOW - 600_000)]);
+      mountLogs(source, 'utc');
+      await screen.findByText(/line 1$/);
+      miss(NOW - 7_200_000, NOW - 300_000);
+      expect(message()).toHaveTextContent(
+        /^Lines from 31 Dec 22:16 UTC to 00:12 UTC may be missing\./
+      );
+    });
+
+    it('until it follows again too, and while no line matches', async () => {
       const { source, miss } = controlled();
       mountLogs(source);
       await screen.findByText('No line matches these filters');

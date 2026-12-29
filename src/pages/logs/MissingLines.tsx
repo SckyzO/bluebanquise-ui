@@ -39,7 +39,7 @@ export function MissingLines({
           variant="secondary"
           size="sm"
           onClick={() => {
-            // The banner goes with the question: the focus would be lost with its button.
+            // The banner goes with the answer: the focus would be lost with its button.
             focusPageHeading();
             onAgain();
           }}
