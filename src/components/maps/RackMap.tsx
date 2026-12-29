@@ -34,6 +34,7 @@ const tileOf = (target: EventTarget) =>
 // One stop for Tab, with the arrows inside: it stays on the tile left last.
 function Tiles({
   line,
+  layer,
   good,
   marks,
   some,
@@ -41,6 +42,7 @@ function Tiles({
   onOpen,
 }: {
   line: Line;
+  layer: Layer;
   good: StateKey;
   marks: ReturnType<typeof useLayerMarks>['marks'];
   some: Tone;
@@ -82,6 +84,10 @@ function Tiles({
           key={tile.name}
           name={tile.name}
           words={tile.words}
+          size={tile.size}
+          said={tile.said}
+          layer={layer}
+          good={good}
           mark={tile.look === 'waiting' ? WAITING : tile.state && marks[tile.state]}
           tone={tile.look === 'some' ? some : marks[good].intent}
           out={tile.out}
@@ -125,6 +131,7 @@ export function RackMap({ layer, groups, picked, onUnit }: RackMapProps) {
               <LineRow key={line.key} label={line.label} nodes={line.nodes} out={line.out}>
                 <Tiles
                   line={line}
+                  layer={layer}
                   good={good}
                   marks={marks}
                   some={some}

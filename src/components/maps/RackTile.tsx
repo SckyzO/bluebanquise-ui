@@ -1,26 +1,69 @@
 import { Tooltip } from '@sckyzo/cosmos-react';
 import { memo, useState } from 'react';
+import type { Layer, StateKey } from '../mapLayers';
+import { TipAnswer } from '../TipRows';
 import { TileFace, type Mark, type Tone } from './TileFace';
+import { ALL_WELL, WAITING, type StateWord } from './unitLook';
 
-// A large cluster has hundreds of tiles: each is drawn again only for what it shows.
-export const RackTile = memo(function RackTile({
-  name,
-  words,
-  mark,
-  tone,
-  out,
-  pressed,
-  stop,
-}: {
+interface RackTileProps {
   name: string;
+  /** All it says: its accessible name. */
   words: string;
+  size: string;
+  said: StateWord[];
+  layer: Layer;
+  /** The state of a rack with nothing to say. */
+  good: StateKey;
   mark: Mark | null;
   tone: Tone;
   out: number;
   pressed: boolean | undefined;
   /** The tile that Tab reaches in its line. */
   stop: boolean;
-}) {
+}
+
+// The words of `said` are in `words`: the list itself is a new one when any tile of the map changes.
+const sameTile = (a: RackTileProps, b: RackTileProps) =>
+  (Object.keys(b) as (keyof RackTileProps)[]).every((k) => k === 'said' || Object.is(a[k], b[k]));
+
+/** What `words` says, a line a state, each with its mark and its color, as the tooltip of a host. */
+function Tip({
+  size,
+  said,
+  layer,
+  good,
+  waiting,
+}: Pick<RackTileProps, 'size' | 'said' | 'layer' | 'good'> & { waiting: boolean }) {
+  return (
+    <>
+      <span className="block font-medium">{size}</span>
+      {waiting ? (
+        <span className="block font-semibold">No data yet</span>
+      ) : said.length === 0 ? (
+        <TipAnswer layer={layer} state={good} words={[{ text: ALL_WELL[layer], state: good }]} />
+      ) : (
+        said.map((word) => (
+          <TipAnswer key={word.state} layer={layer} state={word.state} words={[word]} />
+        ))
+      )}
+    </>
+  );
+}
+
+// A large cluster has hundreds of tiles: each is drawn again only for what it shows.
+export const RackTile = memo(function RackTile({
+  name,
+  words,
+  size,
+  said,
+  layer,
+  good,
+  mark,
+  tone,
+  out,
+  pressed,
+  stop,
+}: RackTileProps) {
   const [open, setOpen] = useState(false);
   const show = () => setOpen(true);
   const hide = () => setOpen(false);
@@ -43,11 +86,19 @@ export const RackTile = memo(function RackTile({
       {open && (
         <span className="pointer-events-none absolute inset-0">
           {/* It repeats the name of the button: as its description, it would be read twice. */}
-          <Tooltip content={words} open onOpenChange={setOpen} block describeTrigger={false}>
+          <Tooltip
+            content={
+              <Tip size={size} said={said} layer={layer} good={good} waiting={mark === WAITING} />
+            }
+            open
+            onOpenChange={setOpen}
+            block
+            describeTrigger={false}
+          >
             <span className="block h-6" />
           </Tooltip>
         </span>
       )}
     </span>
   );
-});
+}, sameTile);

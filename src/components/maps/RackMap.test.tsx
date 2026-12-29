@@ -70,10 +70,29 @@ describe('RackMap', () => {
     ] as const) {
       expect(tips()).toEqual([]);
       show(button);
-      expect(tips()).toEqual(['r202, 32 nodes, 32 error']);
+      expect(tips()).toEqual(['r202, 32 nodes32 error']);
       hide(button);
     }
     expect(tips()).toEqual([]);
+  });
+
+  it('gives each state of the tooltip its line, its mark and its color', () => {
+    const hosts = rack('c[001-032]', 'r201').map((h, i) => ({
+      ...h,
+      fed: i < 4 ? ('error' as const) : i < 6 ? ('maintenance' as const) : h.fed,
+    }));
+    draw([...hosts, ...rack('c[033-064]', 'r202')]);
+    const tip = (name: string) => {
+      fireEvent.mouseEnter(tile(name));
+      return screen.getByRole('tooltip');
+    };
+    const error = within(tip('r201')).getByText('4 error');
+    expect(error.className).toContain('text-red-400');
+    const line = error.parentElement!.parentElement!;
+    expect(line.innerHTML).toContain(nodeGridStateClass({ intent: 'danger', fill: 'solid' }));
+    expect(within(screen.getByRole('tooltip')).getByText('2 maintenance')).toBeInTheDocument();
+    fireEvent.mouseLeave(tile('r201'));
+    expect(tip('r202')).toHaveTextContent('r202, 32 nodesall OK');
   });
 
   it('hides the tooltip on Escape, and keeps the tile', () => {

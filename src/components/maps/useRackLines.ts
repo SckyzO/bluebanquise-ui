@@ -9,7 +9,14 @@ import type { Unit } from '../../data/units';
 import { LAYER_STATES, mapGroups, unansweredState, type Layer, type StateKey } from '../mapLayers';
 import { layerStates } from '../nodeMapStyle';
 import type { Tone } from './TileFace';
-import { unitLook, unitWords, type UnitLook } from './unitLook';
+import {
+  sizeWords,
+  stateWords,
+  unitLook,
+  unitWords,
+  type StateWord,
+  type UnitLook,
+} from './unitLook';
 import { zonesOf } from './zones';
 
 interface Tile {
@@ -18,7 +25,10 @@ interface Tile {
   look: UnitLook['kind'];
   state: StateKey | null;
   out: number;
+  /** All it says, then its size and its states apart. */
   words: string;
+  size: string;
+  said: StateWord[];
   /** Undefined where no host is picked from. */
   pressed: boolean | undefined;
 }
@@ -58,6 +68,8 @@ function lineOf(
       state: look.state,
       out: look.out,
       words: unitWords(unit.name, look, layer, unit.hosts.length),
+      size: sizeWords(unit.name, unit.hosts.length),
+      said: stateWords(look, layer),
       pressed: known && known.length > 0 && known.every((h) => picked.has(h.name)),
     });
   }

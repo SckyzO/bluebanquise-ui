@@ -85,11 +85,14 @@ export const ALL_WELL: Record<Layer, string> = {
 export const inSentence = (label: string) =>
   label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
 
+/** A state and its count in words. */
+export interface StateWord {
+  state: StateKey;
+  text: string;
+}
+
 /** The states of a look that are worth a word, apart, in legend order: "32 error". */
-export function stateWords(
-  look: Pick<UnitLook, 'counts'>,
-  layer: Layer
-): { state: StateKey; text: string }[] {
+export function stateWords(look: Pick<UnitLook, 'counts'>, layer: Layer): StateWord[] {
   return LAYER_STATES[layer].flatMap(({ id, label }) => {
     const count = look.counts[id] ?? 0;
     return count > 0 && STATE_STATUS[id] !== 'OK'
@@ -98,11 +101,15 @@ export function stateWords(
   });
 }
 
-/** All a tile says, for its tooltip and its accessible name: "r202, 32 nodes, 32 error". */
+/** "r202, 32 nodes" */
+export const sizeWords = (name: string, nodes: number): string =>
+  `${name}, ${countText(nodes)} ${nodes === 1 ? 'node' : 'nodes'}`;
+
+/** All a tile says, for its accessible name: "r202, 32 nodes, 32 error". */
 export function unitWords(name: string, look: UnitLook, layer: Layer, nodes: number): string {
   const said = stateWords(look, layer)
     .map((word) => word.text)
     .join(', ');
   const states = look.kind === 'waiting' ? 'no data yet' : said || ALL_WELL[layer];
-  return `${name}, ${countText(nodes)} ${nodes === 1 ? 'node' : 'nodes'}, ${states}`;
+  return `${sizeWords(name, nodes)}, ${states}`;
 }
