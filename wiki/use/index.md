@@ -28,7 +28,7 @@ The bell keeps its last 40 lines, until you load the page again. On a live site,
 
 ## Operations
 
-What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it, or "Take over…" when somebody already is. The Journal tab keeps what the team did and wrote, for operators.
+What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it, or "Take over…" when somebody already is. A rack that falls has its own row, apart from the nodes that fail elsewhere for the same cause. A set of nodes too long for its cell gives how many nodes it has and in how many racks: click the number of nodes to list them in Hosts. The Journal tab keeps what the team did and wrote, for operators.
 
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)

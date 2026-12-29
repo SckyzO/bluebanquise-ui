@@ -141,7 +141,7 @@ describe('the settings of a live site', () => {
     ]);
     expect(rows('Operations')).toEqual([
       ['Group the same cause within', '6 min'],
-      ['Name a group by its rack past', '80 %'],
+      ['A rack counts as whole past', '80 %'],
       ['Age turns amber at', '25 min'],
       ['Age turns red at', '90 min'],
       ['No update after', '240 min'],
@@ -245,7 +245,7 @@ describe('the settings of a live site', () => {
     ['does not answer', down],
   ])('keeps the rack threshold while the federator %s', async (_, answer) => {
     await openLive('/settings', { [HOSTS]: answer }, 'admin');
-    expect(rows('Operations')).toContainEqual(['Name a group by its rack past', '75 %']);
+    expect(rows('Operations')).toContainEqual(['A rack counts as whole past', '75 %']);
   });
 
   it('leaves the rack threshold out when no host has a rack', async () => {

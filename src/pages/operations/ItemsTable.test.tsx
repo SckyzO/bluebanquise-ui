@@ -4,7 +4,7 @@ import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Snapshot } from '../../data/model';
-import { expand } from '../../data/nodeset';
+import { expand, fold } from '../../data/nodeset';
 import type { Can } from '../../data/source';
 import { setWindowWidth } from '../../test-window';
 import {
@@ -31,6 +31,7 @@ import { backRowsOf, hostsInItems } from './backToday';
 import { itemsOf } from './issues';
 import { ItemsTable } from './ItemsTable';
 import { stagesOf, type Row, type StagesInput } from './stages';
+import type { Item } from './types';
 
 function renderTable(
   rows: Row[],
@@ -550,16 +551,96 @@ describe('ItemsTable', () => {
       rowsOf({
         items: [
           makeItem({ hosts: expand('c[129-160]'), racks: ['r05'] }),
-          makeItem({ hosts: expand('c[001-003]'), racks: ['r01'], outside: 1 }),
           makeItem({ hosts: ['c010', 'c011'] }),
           makeItem({ hosts: ['c020'] }),
         ],
       })
     );
     expect(cellOf('c[129-160]', 'Nodes')).toHaveTextContent(/^c\[129-160\] \(32, r05\)$/);
-    expect(cellOf('c[001-003]', 'Nodes')).toHaveTextContent(/^c\[001-003\] \(3, r01 \+ 1 node\)$/);
     expect(cellOf('c[010-011]', 'Nodes')).toHaveTextContent(/^c\[010-011\] \(2\)$/);
     expect(cellOf('c020', 'Nodes')).toHaveTextContent(/^c020$/);
+  });
+
+  describe('a set too long for its cell', () => {
+    /** The Nodes cell of an item on `hosts`, all in rack r07. */
+    const nodesCell = (hosts: string[], over: Partial<Item> = {}) => {
+      const snapshot = makeSnapshot({
+        hosts: hosts.map((name) => makeHost(name, { rack: 'r07' })),
+      });
+      const shown = renderTable(rowsOf({ items: [makeItem({ hosts, ...over })], snapshot }), {
+        snapshot,
+      });
+      return {
+        ...shown,
+        cell: within(shown.table).getAllByRole('row')[1]!.querySelectorAll('td')[1]!,
+      };
+    };
+
+    it.each([
+      // From 1920 px the column holds 16 characters, under it 13.
+      [1920, 'node[101-105]', 'node[101-105] (5)'],
+      [1919, 'node[101-105]', 'node[101-105] (5)'],
+      [1920, 'nodes[101-105]', 'nodes[101-105] (5)'],
+      [1919, 'nodes[101-105]', '5 nodes in rack r07'],
+      [1920, 'cpu[101-102,105]', 'cpu[101-102,105] (3)'],
+      [1919, 'cpu[101-102,105]', '3 nodes in rack r07'],
+      [1920, 'node[101-102,105]', '3 nodes in rack r07'],
+      [1919, 'node[101-102,105]', '3 nodes in rack r07'],
+      // One host: its name, cut, with no count.
+      [1920, 'compute-gpu-island2-rack014-31', 'compute-gpu-island2-rack014-31'],
+      [1440, 'compute-gpu-island2-rack014-31', 'compute-gpu-island2-rack014-31'],
+    ])('at %i px, %s reads "%s"', (px, set, text) => {
+      setWindowWidth(px);
+      const { cell } = nodesCell(expand(set));
+      expect(cell.textContent).toBe(text);
+      expect(within(cell).getByTitle(set)).toBeInTheDocument();
+    });
+
+    it.each([1920, 1440])('at %i px, a rack whose set is short keeps it, with its name', (px) => {
+      setWindowWidth(px);
+      const { cell } = nodesCell(expand('c[129-160]'), { racks: ['r07'] });
+      expect(cell.textContent).toBe('c[129-160] (32, r07)');
+    });
+
+    it('a click on the count opens Hosts, and not the panel', () => {
+      const { cell, onOpen } = nodesCell(expand('node[101-102,105]'));
+      const link = within(cell).getByRole('link', { name: '3 nodes' });
+      expect(link).toHaveAttribute('href', '/hosts?nodes=node%5B101-102%2C105%5D');
+      fireEvent.click(link);
+      expect(onOpen).not.toHaveBeenCalled();
+    });
+
+    it('a part of a row grouped by rack says its own nodes and its rack', () => {
+      const part = expand('c[193-239]').filter((_, i) => i % 2 === 0);
+      const hosts = [
+        makeHost('c001', { rack: 'r01' }),
+        ...part.map((name) => makeHost(name, { rack: 'r07' })),
+      ];
+      const snapshot = makeSnapshot({ hosts });
+      const items = [makeItem({ hosts: hosts.map((h) => h.name) })];
+      const { table } = renderTable(rowsOf({ items, snapshot, groupby: 'rack' }), { snapshot });
+      expect(within(table).getByTitle(fold(part)).textContent).toBe('24 nodes in rack r07');
+    });
+
+    it('on a phone, a card counts it as text, whole in its title', () => {
+      setWindowWidth(390);
+      const long = expand('node[101-102,105]');
+      const short = expand('cpu[101-102,105]');
+      const snapshot = makeSnapshot({
+        hosts: [...long, ...short].map((name) => makeHost(name, { rack: 'r07' })),
+      });
+      const items = [short, long].map((hosts) => makeItem({ hosts }));
+      renderTable(rowsOf({ items, snapshot }), { snapshot });
+      const [second, first] = within(screen.getByRole('list', { name: 'Items' })).getAllByRole(
+        'listitem'
+      );
+      expect(first).toHaveTextContent(/Detected · 3 nodes in rack r07 · 1 h · nobody/);
+      expect(within(first!).queryByRole('link')).toBeNull();
+      expect(
+        within(first!).getByTitle('Detected · node[101-102,105] (3) · 1 h · nobody')
+      ).toBeInTheDocument();
+      expect(second).toHaveTextContent(/Detected · cpu\[101-102,105\] \(3\) · 1 h · nobody/);
+    });
   });
 
   it.each<Role>(['operator', 'viewer'])(

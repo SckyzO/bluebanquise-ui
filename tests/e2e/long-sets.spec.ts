@@ -262,6 +262,20 @@ const overrunOfLongName = (card: Locator) =>
     return Math.max(0, ...past);
   });
 
+/** How far apart, in pixels, the texts of one line stand: 0 when they share their baseline. */
+const unevenness = (line: Locator) =>
+  line.evaluate((el) => {
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const bottoms: number[] = [];
+    while (texts.nextNode()) {
+      if (texts.currentNode.textContent!.trim() === '') continue;
+      const text = document.createRange();
+      text.selectNodeContents(texts.currentNode);
+      bottoms.push(text.getBoundingClientRect().bottom);
+    }
+    return Math.max(...bottoms) - Math.min(...bottoms);
+  });
+
 for (const size of [DESKTOP, PHONE]) {
   test(`the oldest issue, on 24 nodes that do not fold, stays in its card at ${size.width} px`, async ({
     page,
@@ -280,7 +294,21 @@ for (const size of [DESKTOP, PHONE]) {
     await page.getByRole('button', { name: 'Drain', exact: true }).click();
     await openPage(page, 'Operations');
     const items = page.getByRole('table', { name: 'Items' });
-    const drained = items.getByRole('link', { name: FEWER, exact: true });
+    const drained = items.getByRole('link', { name: '24 nodes', exact: true });
+    // How many and where, on one line or two, whole in its title and inside its cell.
+    const line = items.getByTitle(FEWER, { exact: true });
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(line).toHaveText('24 nodes in 3 racks');
+      expect(await pastItsCell(line), `at ${width} px`).toBe(0);
+    }
+    // On one line, at 1920 px and on a card, the two halves stand on it.
+    expect(await unevenness(line)).toBeLessThan(0.5);
+    await page.setViewportSize(PHONE);
+    const onCard = page.getByRole('list', { name: 'Items' }).getByTitle(FEWER, { exact: true });
+    await expect(onCard).toHaveText('24 nodes in 3 racks');
+    expect(await unevenness(onCard)).toBeLessThan(0.5);
+    await page.setViewportSize(DESKTOP);
     await expect(drained).toBeVisible();
     // The other issues are older: once taken, they leave Detected to this one.
     for (const node of ['c330', 'io07', 'c145', 'svc4', 'login3']) {

@@ -303,7 +303,6 @@ export function makeItem(over: Partial<Item> = {}): Item {
     rank: 1,
     hosts,
     racks: [],
-    outside: 0,
     start,
     startIsFallback,
     signals: new Map(hosts.map((h) => [h, signal(h)])),
