@@ -21,7 +21,7 @@ describe('freshness', () => {
     expect(freshness(tile({ asOf: 0 }), Date.UTC(2026, 11, 14))).toBe('none');
   });
 
-  it('is stale at more than three refresh intervals, by the README rule', () => {
+  it('is stale at more than three refresh intervals, by the rule of the packs', () => {
     const t = tile();
     expect(freshness(t, at(t, 90))).toBe('ok');
     expect(freshness(t, at(t, 91))).toBe('stale');

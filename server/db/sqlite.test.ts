@@ -346,7 +346,7 @@ describe('openSqlite', () => {
     await start([one, two, three], '0.7.0');
     utimesSync(copy('1.before-0.6.0'), 1, 1);
     utimesSync(copy('2.before-0.7.0'), 2, 2);
-    // Back to schema 1, as the README says: the files beside the database go with it.
+    // Back to schema 1, as wiki/run/upgrade.md says: the files beside the database go with it.
     for (const end of ['', '-wal', '-shm']) rmSync(`${path}${end}`, { force: true });
     copyFileSync(copy('1.before-0.6.0'), path);
     const back = await open([one]);

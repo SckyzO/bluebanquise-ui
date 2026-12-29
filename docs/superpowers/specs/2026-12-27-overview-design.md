@@ -81,7 +81,7 @@ A dot and a name each, in the order of today's tiles. The dot says whether the s
 | CPU allocated | 80.7 % | "of the Slurm CPUs" | Never | Nothing |
 | GPU allocated | 68.4 % | "of the Slurm GPUs" | Never | Nothing |
 
-**Compute** is every host that Slurm knows. In production means idle, mixed or allocated, as on the Slurm page. It is red when the nodes down reach the site's threshold, 5 % by default: 23 of 448, not 22. A drained node does not count, since someone drained it. It is never amber for its count.
+**Compute** is every host that Slurm knows. In production means idle, mixed or allocated, as on the Slurm page. It is red when the nodes down reach the site's threshold, 5 % by default: 23 of 448, not 22. A drained node does not count, since someone drained it, unless Slurm no longer hears it and it is not in maintenance: the on_fail action of a site drains the nodes of a rack that falls, and they are down all the same. It is never amber for its count.
 
 **Infrastructure** is every other host. No group name is in the code, so the rule holds on any site. A host in maintenance or with no fresh data is not OK, but does not turn the tile red. Under the number:
 

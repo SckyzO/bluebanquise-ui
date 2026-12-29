@@ -25,7 +25,7 @@ const SYSTEMS: readonly { id: SystemId; label: string; icon: ElementType; layer:
  * state's mark and word, the reason under it and the age of its data. The rules are
  * `systemStates`'; this only draws them. A grid of its own, not `KpiGrid`, which
  * cannot keep the four on one row at 48 rem and in one column on every phone
- * (docs/cosmos-ports.md): `className` sets its columns. Each tile is a container, and its
+ * (wiki/develop/cosmos.md): `className` sets its columns. Each tile is a container, and its
  * value takes the size its width allows: each step is the width where `Maintenance`, the longest
  * value, still fits on one line.
  */
@@ -61,7 +61,7 @@ export function SystemTiles({
               <KpiCard
                 // The age goes to the end of the label's row, and under the label where the tile is too
                 // narrow for both: `labelTrailingPosition="end"` would break the label instead
-                // (docs/cosmos-ports.md).
+                // (wiki/develop/cosmos.md).
                 className="h-full [&>span:first-child>span:first-child]:grow [&>span:first-child>span:first-child]:justify-between"
                 label={label}
                 icon={icon}
