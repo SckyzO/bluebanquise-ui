@@ -91,6 +91,7 @@ A dot and a name each, in the order of today's tiles. The dot says whether the s
 | One in error | "io07 in error (fn_storage)" |
 | Several in error | "3 in error: io07, login3, svc4". Past three names, "5 in error: io07, login3, svc4 and 2 more" |
 | None in error | "1 in maintenance, 2 with no fresh data", the zeros left out |
+| Some in error, others not OK either | The line of the errors, then the others: "io07 in error (fn_storage). 2 with no fresh data" |
 
 **Jobs** come from the text of the Slurm pack's summary, "…, 116 running, 44 pending jobs". Every role reads the summary, on the demo and on a live site. The other routes that know the jobs, the pack's `/api/hosts` and slurmrestd, are of the operator level. While the pack cannot read Slurm, its text says why in place of the counts, and the tile reads "Stale" with that text.
 

@@ -6,9 +6,11 @@ import { TriangleAlert } from 'lucide-react';
  */
 export function RefreshError({
   error,
+  what = 'Could not refresh',
   className = '',
 }: {
   error: string | null;
+  what?: string;
   className?: string;
 }) {
   if (error === null) return null;
@@ -19,7 +21,7 @@ export function RefreshError({
     >
       {/* As high as one line, which centers it on the first when the text wraps. */}
       <TriangleAlert aria-hidden className="h-lh w-3.5 shrink-0" />
-      <span>{`Could not refresh: ${error}`}</span>
+      <span>{`${what}: ${error}`}</span>
     </span>
   );
 }

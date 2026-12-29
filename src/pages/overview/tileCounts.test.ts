@@ -224,6 +224,14 @@ describe('infrastructureOf', () => {
       '1 in maintenance, 2 with no fresh data',
     ],
     ['one in maintenance', { io07: { fed: 'maintenance' } }, {}, 39, false, '1 in maintenance'],
+    [
+      'one in error beside others, which it does not hide',
+      { io07: error, login3: { fed: 'maintenance' }, svc4: { fed: 'unknown' } },
+      {},
+      37,
+      true,
+      'io07 in error (fn_storage). 1 in maintenance, 1 with no fresh data',
+    ],
     ['one unknown', { io07: { fed: 'unknown' } }, {}, 39, false, '1 with no fresh data'],
     [
       'a whole rack in error, which keeps its names',

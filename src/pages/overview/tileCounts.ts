@@ -126,16 +126,15 @@ export function infrastructureOf(
   const others = [
     ...(maintenance > 0 ? [`${countText(maintenance)} in maintenance`] : []),
     ...(unknown > 0 ? [`${countText(unknown)} with no fresh data`] : []),
-  ];
+  ].join(', ');
+  // The number counts them all: an error does not hide why the others are not OK.
+  const parts = [errors.length === 0 ? '' : errorsLine(errors, units), others].filter(
+    (part) => part !== ''
+  );
   return {
     total: counted.length,
     ok: counted.length - notOk.length,
-    line:
-      errors.length > 0
-        ? errorsLine(errors, units)
-        : others.length > 0
-          ? others.join(', ')
-          : 'all OK',
+    line: parts.join('. ') || 'all OK',
     red: slurm ? errors.length > 0 : isRed(errors.length, counted.length, units, rule),
     notOk: notOk.map((h) => h.name),
   };
