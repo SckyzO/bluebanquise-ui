@@ -31,9 +31,9 @@ cat > "$dir/bin/docker" << 'EOF'
 # `down` creates the file: down ends a run (it removes the runner's container), and an up that had
 # created nothing yet goes on and starts the lab after that down. A blocked command also ends once
 # the check's files are gone, so that it never outlives the check.
-# An outage run is a `run` whose last word is `outage` or `outage-loki`. It plays the test: it
-# writes `ready` in LAB_OUTAGE_DIR, waits for `stopped`, writes `seen` and answers
-# FAKE_OUTAGE_STATUS (0 by default).
+# An outage run is a `run` whose last word is `outage`, `outage-loki` or `outage-claims`. It plays the
+# test: it writes `ready` in LAB_OUTAGE_DIR, waits for `stopped`, writes `seen` and answers
+# FAKE_OUTAGE_STATUS (of `outage-claims`, FAKE_CLAIMS_STATUS; 0 by default).
 # FAKE_BLOCK names the marker it never writes, `ready` or `seen`: it then blocks as above.
 # FAKE_OUTAGE_ENDS names the one before which it ends. A down while it waits for `stopped` ends it as
 # it ends a blocked run.
@@ -80,6 +80,10 @@ for arg in "$@"; do
         outage | outage-loki)
           outage_test
           exit "${FAKE_OUTAGE_STATUS:-0}"
+          ;;
+        outage-claims)
+          outage_test
+          exit "${FAKE_CLAIMS_STATUS:-0}"
           ;;
       esac
       if [ "$arg" = up ]; then exit "${FAKE_UP_STATUS:-0}"; fi
@@ -307,22 +311,30 @@ else
 fi
 
 # 5b. test-slow is the same flow, with the slow config as the runner's command: the same teardown and
-#     the same exit status. Its one test in a browser is the outage of Loki, stopped and started as
-#     Prometheus is in 1c.
+#     the same exit status. Two outages follow, of Loki, then of Prometheus under a claim, each
+#     stopped and started as Prometheus is in 1c: the second runs even when the first fails.
 loki_outage="${outage}-loki"
 stop_loki="$compose stop loki"
 start_loki="$compose start loki"
+claims_outage="${outage}-claims"
+slow_outages=("$loki_outage" "$stop_loki" "$start_loki" "$claims_outage" "$stop" "$start")
 slow_run="$run pnpm vitest run --config lab/tests/vitest.slow.config.ts"
 : > "$FAKE_LOG"
 code=0
 FAKE_RUN_STATUS=3 lab/lab.sh test-slow > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 3 ] || fail "test-slow: the tests exit 3, lab.sh exits $code"
-expect_calls "test-slow: up, the health wait, run with the slow config, the outage of Loki, then down" \
-  "$up" "$exec" "$slow_run" "$loki_outage" "$stop_loki" "$start_loki" "$down"
+expect_calls "test-slow: up, the health wait, run with the slow config, the two outages, then down" \
+  "$up" "$exec" "$slow_run" "${slow_outages[@]}" "$down"
 : > "$FAKE_LOG"
 code=0
-FAKE_OUTAGE_STATUS=5 lab/lab.sh test-slow > "$dir/out" 2>&1 || code=$?
-[ "$code" -eq 5 ] || fail "test-slow: the outage test exits 5, lab.sh exits $code"
+FAKE_OUTAGE_STATUS=5 FAKE_CLAIMS_STATUS=6 lab/lab.sh test-slow > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 5 ] || fail "test-slow: the outages exit 5 then 6, lab.sh exits $code"
+expect_calls "test-slow: the outage of Loki fails, the other one runs" \
+  "$up" "$exec" "$slow_run" "${slow_outages[@]}" "$down"
+: > "$FAKE_LOG"
+code=0
+FAKE_CLAIMS_STATUS=6 lab/lab.sh test-slow > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 6 ] || fail "test-slow: the second outage exits 6, lab.sh exits $code"
 
 # The demo: project bbui-lab, one per machine (Review Focus 4). The stand-in answers `docker ps` with
 # FAKE_PS, the worktrees whose lab runs.

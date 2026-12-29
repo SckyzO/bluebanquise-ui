@@ -19,6 +19,12 @@ const READ_COLUMNS = `id, ${ENTRY_COLUMNS}, redacted_by, redacted_at, redacted_r
 /** What a page reports of an issue, ms: when it was first seen, and when it was last sent. */
 export type FirstSeen = Map<string, { at: number; lastSent: number }>;
 
+/** The server that does the store's own work, null for none, and its last heartbeat, ms. */
+export type WorkerRow = { holder: string | null; heartbeatAt: number | null };
+
+/** A time without a worker, ms. */
+export type Gap = { from: number; to: number };
+
 /** The rows as the store's rules read them. The entries come newest first. */
 export type Reads = {
   /** Goes up by one with each write that changes something. */
@@ -35,6 +41,9 @@ export type Reads = {
   hasRemovedText(): Promise<boolean>;
   claims(): Promise<StoreClaim[]>;
   firstSeen(): Promise<FirstSeen>;
+  worker(): Promise<WorkerRow>;
+  /** The gaps that end at `at` or later, oldest first. */
+  gapsSince(at: number): Promise<Gap[]>;
 };
 
 /** The writes: `Repository.write` alone gives them. */
@@ -51,6 +60,8 @@ export type Writes = {
   /** Adds the keys, first seen at `at`. A key already there keeps its time, and was sent `now`. */
   sendFirstSeen(keys: readonly string[], at: number, now: number): Promise<void>;
   dropFirstSeen(keys: readonly string[]): Promise<void>;
+  setWorker(holder: string | null, heartbeatAt: number | null): Promise<void>;
+  addGap(gap: Gap): Promise<void>;
 };
 
 export type Repository = Reads & {
@@ -198,6 +209,20 @@ function reads(query: Statements['query']): Reads {
         ])
       );
     },
+    async worker() {
+      const [row] = await query('SELECT holder, heartbeat_at FROM worker');
+      return {
+        holder: row!.holder as string | null,
+        heartbeatAt: row!.heartbeat_at as number | null,
+      };
+    },
+    async gapsSince(at) {
+      const rows = await query(
+        'SELECT started_at, ended_at FROM gaps WHERE ended_at >= $1 ORDER BY id',
+        [at]
+      );
+      return rows.map((row) => ({ from: row.started_at as number, to: row.ended_at as number }));
+    },
   };
 }
 
@@ -284,6 +309,12 @@ function writes(query: Statements['query']): Writes {
       await inParts(keys, (part) =>
         query(`DELETE FROM first_seen WHERE key IN (${places(part)})`, part)
       );
+    },
+    async setWorker(holder, heartbeatAt) {
+      await query('UPDATE worker SET holder = $1, heartbeat_at = $2', [holder, heartbeatAt]);
+    },
+    async addGap({ from, to }) {
+      await query('INSERT INTO gaps (started_at, ended_at) VALUES ($1, $2)', [from, to]);
     },
   };
 }

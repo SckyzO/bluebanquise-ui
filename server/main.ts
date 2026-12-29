@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createFailures } from './auth/failures';
@@ -36,6 +37,8 @@ import {
 import { createInventory } from './store/inventory';
 import { createServerStore } from './store/store';
 import { APP_VERSION } from './version';
+import { createSiteWorker } from './worker/site';
+import type { Worker } from './worker/worker';
 
 export type Paths = {
   dist: string;
@@ -86,7 +89,7 @@ function openUsers(dir: string, log: (line: string) => void): UsersSource {
 
 /**
  * The repository, which shows in the metrics each revision that is read: at the start, by the board,
- * then after each write. A write does not wait for that read, which may fail without it.
+ * then after each write that moves it. A write does not wait for that read, which may fail without it.
  */
 export function showRevision(
   repository: Repository,
@@ -120,8 +123,17 @@ export function showRevision(
     ...repository,
     revision,
     async write(work) {
-      const result = await repository.write(work);
-      show();
+      let moved = false;
+      const result = await repository.write((rows) =>
+        work({
+          ...rows,
+          moveRevision() {
+            moved = true;
+            return rows.moveRevision();
+          },
+        })
+      );
+      if (moved) show();
       return result;
     },
   };
@@ -148,12 +160,12 @@ export async function dropRemovedTexts(
 }
 
 async function liveHandler(
-  { basePath, packsUrl, tools, trustedProxies }: LiveSettings,
+  { basePath, packsUrl, tools, trustedProxies, service }: LiveSettings,
   parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   /** `closed` comes last: until then, a write under way may still need the packs. */
   { stop, closed }: { stop: AbortSignal; closed: AbortSignal },
   io: Io
-): Promise<ReturnType<typeof createLiveHandler>> {
+): Promise<ReturnType<typeof createLiveHandler> & { worker: Worker | null }> {
   const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
   // A clock set back must not make a login, a refusal or Slurm's jobs live longer.
@@ -180,7 +192,21 @@ async function liveHandler(
   if (database.engine === 'sqlite') await dropRemovedTexts(repository, log);
   const inventory = createInventory({ packsUrl, fetch, now, log, stop: closed });
   const timeOfDay = () => Date.now();
-  return createLiveHandler({
+  const audit = (line: string) => io.out(line);
+  const siteWorker =
+    service &&
+    createSiteWorker({
+      settings: { packsUrl, tools, service },
+      config: parts.config.body.toString('utf8'),
+      repository,
+      holder: randomUUID(),
+      audit,
+      log,
+      stop,
+    });
+  if (siteWorker) served.metrics.watchWorker(siteWorker.metrics);
+  const worker = siteWorker && siteWorker.worker;
+  const live = createLiveHandler({
     ...served,
     basePath,
     verify,
@@ -191,9 +217,11 @@ async function liveHandler(
     inventory,
     now: timeOfDay,
     status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
-    audit: (line) => io.out(line),
+    worker: worker && (() => worker.state()),
+    audit,
     log,
   });
+  return { ...live, worker };
 }
 
 const ENGINES = { sqlite: 'SQLite', postgresql: 'PostgreSQL' };
@@ -278,10 +306,15 @@ async function serveLive(
       'bbui: failed logins are not limited: BBUI cannot tell its clients apart. Set BBUI_TRUSTED_PROXY to the address of your proxy'
     );
   }
+  if (live.worker === null) {
+    io.err('bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves');
+  }
+  live.worker?.start();
   await io.waitForStop();
-  // Before the server's own stop, which waits for the readers this lets go.
+  // Before the server's own stop, which waits for the readers this lets go, and the worker's.
   stop.abort();
-  await running.stop();
+  // 5 s at most for both.
+  await Promise.all([running.stop(), live.worker?.stop()]);
   // The server waits for its connections: a write whose reader has left still needs the database.
   // With the server's 5 s and the close, this stays under the 10 s that Docker gives.
   await atMost(IDLE_WAIT_MS, live.idle());

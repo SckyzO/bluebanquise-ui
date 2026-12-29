@@ -1,40 +1,18 @@
 // The hosts a write may name: the federator's list, read with the writer's login.
 import type { FederatorHosts } from '../../src/data/wire';
-import { errorCode } from '../relay/relay';
+import { CHECK_URL, failureLine } from '../packsFailure';
 
 const KEPT_MS = 10 * 60_000;
 const BETWEEN_READS_MS = 30_000;
 const TIMEOUT_MS = 5000;
 
-// What to set, at the end of a log line.
-const CHECK_URL = ': check BBUI_PACKS_URL';
 const NOT_A_LIST = `the packs did not answer with a host list${CHECK_URL}`;
-const UNKNOWN_AUTHORITY = [
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-];
 
 /** The line of an answer other than 200. */
 function refusalLine(status: number): string {
   const line = `the packs answered ${status}`;
   // About the writer, not about a setting.
   if (status === 401 || status === 403) return `${line}: they refused the writer's login`;
-  return line + CHECK_URL;
-}
-
-/** The line of a request that threw. It never quotes the error: it may hold the login. */
-function failureLine(error: unknown, late: boolean): string {
-  if (late) return `the packs did not answer in ${TIMEOUT_MS / 1000} seconds${CHECK_URL}`;
-  if (error instanceof SyntaxError) return NOT_A_LIST;
-  const code = errorCode(error);
-  const line = `the packs do not answer: ${code}`;
-  if (UNKNOWN_AUTHORITY.includes(code)) {
-    return `${line}: set NODE_EXTRA_CA_CERTS to their certificate authority`;
-  }
-  if (code === 'CERT_HAS_EXPIRED') return `${line}: renew their certificate`;
   return line + CHECK_URL;
 }
 
@@ -59,7 +37,7 @@ type Deps = {
   stop: AbortSignal;
 };
 
-function isHostList(answer: unknown): answer is FederatorHosts {
+export function isHostList(answer: unknown): answer is FederatorHosts {
   const hosts = (answer as Partial<FederatorHosts> | null)?.hosts;
   return Array.isArray(hosts) && hosts.every((entry) => typeof entry?.host === 'string');
 }
@@ -96,7 +74,9 @@ export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inve
       if (answer.hosts.length === 0) return 'the packs gave an empty host list';
       return new Set(answer.hosts.map(({ host }) => host));
     } catch (error) {
-      return failureLine(error, timeout.aborted);
+      const isLate = timeout.aborted;
+      if (!isLate && error instanceof SyntaxError) return NOT_A_LIST;
+      return failureLine(error, isLate ? TIMEOUT_MS : null);
     }
   }
 

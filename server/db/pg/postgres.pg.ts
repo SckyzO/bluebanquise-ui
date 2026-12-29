@@ -370,9 +370,11 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
             'entries',
             'entry_hosts',
             'first_seen',
+            'gaps',
             'revision',
             'schema_migrations',
             'users',
+            'worker',
           ])
         );
       } finally {

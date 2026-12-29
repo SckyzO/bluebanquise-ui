@@ -1,6 +1,7 @@
 // The store's claims and their rules: what a user takes, what they let go of, and when a claim
 // ends. They read the claims as given: the caller keeps them and writes the entries they call for.
 import { fold } from '../data/nodeset';
+import type { PackState } from '../data/wire';
 import { NO_FIELDS, type StoreEntry } from './entries';
 import { StoreError } from './errors';
 
@@ -95,6 +96,31 @@ export function releaseOf(
     );
   }
   return mine;
+}
+
+/** What the packs and the alerts say of a host, for `isClear`. */
+export interface ClearFacts {
+  /** What Supervision says, `unknown` when its data is stale; null on a site without Supervision. */
+  supervision: PackState | null;
+  /** `up`: idle, mixed or allocated, and it answers. null for a host that is not a Slurm node. */
+  slurm: 'up' | 'out' | 'unknown' | null;
+  /** An alert is on it: `holdsClaim` for the simulator, a pending one too for the server. */
+  alerting: boolean;
+}
+
+/**
+ * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
+ * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated
+ * and responds (no `*`), from a Slurm read that is not stale; and no alert fires on it, silenced,
+ * inhibited or neither: a silence mutes the alert, not the problem, and Now keeps its item. A stale
+ * Slurm holds its own nodes only. Operation does not count, as for the host page's production state:
+ * a host powered off fails its SSH check, so Supervision says it.
+ * The worker's rule of the store design, section 7.
+ */
+export function isClear({ supervision, slurm, alerting }: ClearFacts): boolean {
+  // A host that neither pack knows is one nobody vouches for.
+  if (alerting || (supervision === null && slurm === null)) return false;
+  return (supervision ?? 'ok') === 'ok' && (slurm ?? 'up') === 'up';
 }
 
 /**

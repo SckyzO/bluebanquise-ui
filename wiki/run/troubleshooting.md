@@ -72,6 +72,24 @@ The browser asks the packs itself, so that log does not say why a pack is silent
 
 The pack is silent, and BBUI gives the state of the hosts without it. A node that only Slurm had drained then looks fine.
 
+## Claims do not end by themselves
+
+Look at `fault` in the answer of [`/status`](watch.md#version). When `worker` is `null`, BBUI has [no account on the packs](../install/packs.md#let-bbui-end-the-claims).
+
+- `BBUI_SERVICE_PASSWORD_FILE cannot be read: EACCES.` Give the container the file's group, with `--group-add` and its number. With `ENOENT`, the file is not in the container.
+- `BBUI_SERVICE_PASSWORD_FILE is empty.` Write the password in the file.
+- `The packs refused the login of bbui.` The account is missing in the packs' `users.yml`, or the password of the file is not its own. BBUI tries again after 5 minutes, or as soon as the file changes.
+- `bbui needs the operator level.` Give the account the role `operator`.
+
+Without a fault, the log has a line for a source that does not answer, such as `the worker cannot read slurm: …`. One silent source keeps every claim, even on nodes it says nothing of. For a pack or the host list (`cluster`), the reasons are those of [the packs](../install/packs.md#check-it), and BBUI waits 30 seconds for an answer. With `the pack does not read Slurm`, look at the Slurm controller: the Slurm page has the error. For Alertmanager and Prometheus:
+
+- `it does not answer: ECONNREFUSED`: nothing listens at `BBUI_ALERTMANAGER_API` or `BBUI_PROMETHEUS_API`.
+- `no answer in 10 seconds`: it is too slow.
+- `it answered 401`: it asks for a login, and BBUI gives it none.
+- `the answer makes no sense` or `it did not answer in JSON`: something else is at this address, or a Thanos that has no rules.
+
+With neither, a node of the claim is not back yet: see [when a claim ends](../install/packs.md#when-a-claim-ends). An alert often stays for minutes after a reboot, and a silenced alert still counts.
+
 ## config.json has invalid values
 
 The banner names each wrong value, and BBUI uses the default for it. Correct your [settings](../configure/index.md), then restart BBUI. A change to a `BBUI_…` variable needs a new container.

@@ -3,11 +3,21 @@ import type { Tool } from '../relay/paths';
 export type Route =
   'page' | 'asset' | 'config' | 'api' | 'relay' | 'healthz' | 'readyz' | 'metrics' | 'other';
 
+/** The worker as it is now. `lastTick`: ms, null before the first. */
+export type WorkerMetrics = {
+  leader: boolean;
+  lastTick: number | null;
+  /** By source, the reads that gave nothing since the start. */
+  readErrors: readonly (readonly [source: string, count: number])[];
+};
+
 export type Metrics = {
   count(route: Route, code: number): void;
   countRelay(tool: Tool, code: number): void;
   /** The store's revision, as last read or left by a write. */
   setRevision(value: number): void;
+  /** `read` gives the worker at each render. Without it, nothing is shown of a worker. */
+  watchWorker(read: () => WorkerMetrics): void;
   render(): string;
 };
 
@@ -33,14 +43,27 @@ function createCounter(name: string, label: string, help: string) {
   };
 }
 
-function createGauge(name: string, help: string) {
-  let shown: number | null = null;
-  return {
-    set: (value: number) => void (shown = value),
-    /** Nothing until it is set: a 0 would pass for a value. */
-    render: () =>
-      shown === null ? '' : `# HELP ${name} ${help}\n# TYPE ${name} gauge\n${name} ${shown}\n`,
-  };
+/** Nothing for null: a 0 would pass for a value. */
+const gauge = (name: string, help: string, value: number | null): string =>
+  value === null ? '' : `# HELP ${name} ${help}\n# TYPE ${name} gauge\n${name} ${value}\n`;
+
+function renderWorker({ leader, lastTick, readErrors }: WorkerMetrics): string {
+  const errors = 'bbui_pack_read_errors_total';
+  const lines = readErrors.map(([source, count]) => `${errors}{pack="${source}"} ${count}\n`);
+  return (
+    gauge(
+      'bbui_worker_leader',
+      'Whether this server does the work of the store: 1, else 0.',
+      Number(leader)
+    ) +
+    gauge(
+      'bbui_worker_last_tick_timestamp_seconds',
+      'When the worker last ended a tick.',
+      lastTick === null ? null : lastTick / 1000
+    ) +
+    `# HELP ${errors} Reads of the worker that gave nothing, by source.\n` +
+    `# TYPE ${errors} counter\n${lines.join('')}`
+  );
 }
 
 // The counters are kept in memory: they restart at zero with the process.
@@ -55,16 +78,23 @@ export function createMetrics(): Metrics {
     'tool',
     'Requests to the relay, by tool and status code answered.'
   );
-  const revision = createGauge(
-    'bbui_store_revision',
-    'Revision of the store: each write that changes it adds one.'
-  );
+  let revision: number | null = null;
+  let readWorker: (() => WorkerMetrics) | null = null;
   return {
     count: http.count,
     countRelay: relay.count,
-    setRevision: revision.set,
+    setRevision: (value) => void (revision = value),
+    watchWorker: (read) => void (readWorker = read),
     // The demo has no relay and no store: it does not show a counter that never moves, nor a
     // revision nobody read.
-    render: () => http.render() + (relay.empty() ? '' : relay.render()) + revision.render(),
+    render: () =>
+      http.render() +
+      (relay.empty() ? '' : relay.render()) +
+      gauge(
+        'bbui_store_revision',
+        'Revision of the store: each write that changes it adds one.',
+        revision
+      ) +
+      (readWorker === null ? '' : renderWorker(readWorker())),
   };
 }
