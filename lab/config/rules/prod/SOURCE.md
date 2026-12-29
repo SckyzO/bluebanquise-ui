@@ -21,3 +21,5 @@ I read the seven files in full. None holds a client name, an address or an e-mai
 ## Updating them
 
 Copy the files again from a newer commit of `SckyzO/alerts_prometheus`, in a pull request of its own. Then change the commit and blob id columns above and run `make check`: the test compares each file's blob id with its row.
+
+Try of the filter.
