@@ -45,6 +45,13 @@ describe('hostNow', () => {
     expect(now({ fed: 'error', latched: true, failed: [KERNEL] })).toBe('Kernel errors (dmesg)');
   });
 
+  it('says that the BMC is in error of a host that Operation alone calls in error', () => {
+    const bmc = { fed: 'error', packs: { supervision: 'ok', operation: 'error' } } as const;
+    expect(now(bmc, llm)).toBe('BMC error');
+    expect(now(bmc, [])).toBe('BMC error');
+    expect(now({ ...bmc, latched: true }, llm)).toBe('Error not acknowledged');
+  });
+
   it('names the first check of a drain by Supervision for two', () => {
     const drained = { slurm: 'drain', slurmReason: `supervision: ${KERNEL}, ssh` } as const;
     expect(now(drained)).toBe('Kernel errors (dmesg)');
