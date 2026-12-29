@@ -45,7 +45,7 @@ You can save 50 filters per page. To rename or delete one, open Profile, Saved f
 
 ## Choose the time range
 
-Overview, a host's page and Logs share one time range, from the last 5 minutes to the last 7 days. Pick it at the top of one of them, and the others follow. It is in the address too.
+Overview, a host's page and Logs share one time range, from the last 5 minutes to the last 7 days. Pick it at the top of a host's page or of Logs, or on "Load and power" on the Overview, and the others follow. It is in the address too.
 
 The range is 30 minutes when you start. To change that, open Profile, Preferences, "Default chart range".
 

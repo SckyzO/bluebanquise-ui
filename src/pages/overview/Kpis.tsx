@@ -291,11 +291,11 @@ function SlurmKpis() {
   const noInfrastructure = useSnapshot(hasNodesAlone);
   const cpuIcon = useIcon(Cpu);
   const gpuIcon = useIcon(Gpu);
-  const cpu = useTile('cpuAllocated', false, 100, false);
+  const cpu = useTile('cpuAllocated', 100);
   // Hidden once neither the headline of the GPU tile nor the range of the page has a point: a
   // cluster with no GPU has no series. Shown while the first answers are pending and after a
   // failure, so that the row does not shift on load, and a range change does not touch it.
-  const gpu = useTile('gpuAllocated', false, 100, false);
+  const gpu = useTile('gpuAllocated', 100);
   // A list, not children that draw nothing: a grid keeps a cell for each.
   const tiles = [
     <IssuesKpi key="issues" />,

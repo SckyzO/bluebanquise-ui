@@ -105,12 +105,11 @@ const findAnswered = (label: string) =>
     return tile(label);
   });
 
-// The Cluster power chart once its curve is there.
+// The chart of the power once its curve is there.
 const findPower = (phrase = 'last 30 minutes') =>
   // Without a point, the chart is a group that says so.
-  screen.findByRole('application', { name: `Cluster power over the ${phrase}, in kilowatts` });
-const powerCard = () =>
-  screen.getByRole('heading', { name: 'Cluster power' }).closest<HTMLElement>('.h-full')!;
+  screen.findByRole('application', { name: `Power, ${phrase}, in kilowatts` });
+const loadCard = () => screen.getByRole('region', { name: 'Load and power' });
 
 const TILES = [
   'Issues, nobody on it',
@@ -264,14 +263,14 @@ describe('Overview', () => {
     expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();
   });
 
-  it('has the visit, the tiles, the list and the map first, then the power, Activity and the sources', () => {
+  it('has the visit, the tiles, the list and the map first, then the charts, Activity and the sources', () => {
     renderOverview();
     const parts = [
       screen.getByRole('region', { name: 'Since your visit' }),
       ...TILES.map((label) => screen.getByText(label)),
       needs(),
       screen.getByRole('region', { name: 'Cluster map' }),
-      screen.getByRole('heading', { name: 'Cluster power' }),
+      screen.getByRole('region', { name: 'Load and power' }),
       screen.getByRole('heading', { name: 'Activity' }),
       screen.getByRole('list', { name: 'Data sources' }),
       screen.getByRole('table', { name: 'Recent actions' }),
@@ -411,7 +410,16 @@ describe('Overview', () => {
     }
   });
 
-  it('freezes the number of the Cluster power where its curve ends, and leaves the tiles live', async () => {
+  it('has the range and Pause on the card they change, and none at the top of the page', () => {
+    renderOverview();
+    const card = within(loadCard());
+    expect(screen.getAllByLabelText('Time range')).toEqual([card.getByLabelText('Time range')]);
+    expect(screen.getAllByRole('button', { name: 'Pause' })).toEqual([
+      card.getByRole('button', { name: 'Pause' }),
+    ]);
+  });
+
+  it('leaves the tiles live while the charts are paused', async () => {
     vi.useFakeTimers();
     try {
       const real = createSimulatorSource();
@@ -424,13 +432,13 @@ describe('Overview', () => {
       asked.mockClear();
       fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
       await act(async () => {});
-      const frozen = powerCard().textContent;
+      const frozen = loadCard().textContent;
       expect(frozen).toMatch(/\d+\.\d kW/);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
       });
       expect(new Set(endsOf('clusterPowerW'))).toEqual(new Set([end]));
-      expect(powerCard()).toHaveTextContent(frozen);
+      expect(loadCard()).toHaveTextContent(frozen);
       expect(Math.max(...endsOf('cpuAllocRatio'))).toBeGreaterThan(end!);
     } finally {
       vi.useRealTimers();
@@ -442,7 +450,7 @@ describe('Overview', () => {
     const asked = vi.fn(real.queryRange);
     renderTiles({ source: { ...real, queryRange: asked } });
     await findPower();
-    await waitFor(() => expect(powerCard()).toHaveTextContent(/\d+\.\d kW/));
+    await waitFor(() => expect(loadCard()).toHaveTextContent(/\d+\.\d kW/));
     const power = asked.mock.calls.filter(([q]) => q.metric === 'clusterPowerW');
     expect(power.map(([q]) => q.end - q.start)).toEqual([30 * 60_000, 30_000]);
   });
@@ -511,8 +519,10 @@ describe('Overview', () => {
       target: { value: '6h' },
     });
     await findPower('last 6 hours');
-    expect(asked).toBe(1);
+    // For the tile, and for the line of the chart.
+    expect(asked).toBe(2);
     expect(screen.queryByText('GPU allocated')).toBeNull();
+    expect(loadCard()).not.toHaveTextContent('GPU');
   });
 
   it('shows the GPU tile while its first answer is pending', () => {
@@ -531,7 +541,7 @@ describe('Overview', () => {
     expect(screen.getByText('No data')).toBeInTheDocument();
   });
 
-  it('asks for the headline of the GPU tile once', async () => {
+  it('asks for the value of the GPUs once for the tile and once for the chart', async () => {
     const real = createSimulatorSource();
     const asked = vi.fn(real.queryRange);
     renderTiles({ source: { ...real, queryRange: asked } });
@@ -539,7 +549,7 @@ describe('Overview', () => {
     const headlines = asked.mock.calls.filter(
       ([q]) => q.metric === 'gpuAllocRatio' && q.end - q.start === 30_000
     );
-    expect(headlines).toHaveLength(1);
+    expect(headlines).toHaveLength(2);
   });
 
   it.each([
@@ -595,7 +605,8 @@ describe('Overview', () => {
     ).toBeInTheDocument();
     // The others are on their defaults.
     expect(within(await findAnswered('CPU allocated')).queryByText('Simulated')).toBeNull();
-    expect(screen.getAllByText('Simulated')).toHaveLength(1);
+    // The tile, and the key of the chart.
+    expect(screen.getAllByText('Simulated')).toHaveLength(2);
   });
 
   it('shows the default expression in the help tooltip, with no badge', async () => {
@@ -613,19 +624,7 @@ describe('Overview', () => {
     expect(screen.queryByText('Simulated')).toBeNull();
   });
 
-  it('badges the Cluster power chart when the power expression changed, not its number', async () => {
-    renderTiles({ kpis: { clusterPower: 'sum(my_power)' } });
-    // The heading and the badge sit side by side in the title of the chart.
-    const title = screen.getByRole('heading', { name: 'Cluster power', level: 2 }).parentElement!;
-    expect(within(title).getByText('Simulated')).toBeInTheDocument();
-    expect(
-      within(title).getByRole('button', { name: /would run: sum\(my_power\)/ })
-    ).toBeInTheDocument();
-    const number = await within(powerCard()).findByText(/^\d+\.\d/);
-    expect(number.textContent).toMatch(/^\d+\.\d kW$/);
-  });
-
-  it('gives each tile one help, its expression, and the chart the generated history too', async () => {
+  it('gives each tile one help, its expression, and the charts the generated history too', async () => {
     renderTiles({ url: '/?range=6h' });
     await findPower('last 6 hours');
     for (const label of ['CPU allocated', 'GPU allocated']) {
@@ -634,11 +633,12 @@ describe('Overview', () => {
       // Its number is of now: no history to speak of.
       expect(help[0]).toHaveAccessibleName(/^Prometheus expression: sum\([^.]*\) \/ sum\([^.]*\)$/);
     }
-    const help = within(powerCard()).getAllByRole('button');
-    expect(help).toHaveLength(1);
-    expect(help[0]).toHaveAccessibleName(
-      /^Prometheus expression: sum\(.*\)\. Before \d\d:\d\d: generated history \(demo\)$/
-    );
+    // The CPUs, the GPUs and the power.
+    expect(
+      within(loadCard()).getAllByRole('button', {
+        name: /^Prometheus expression: sum\(.*\)\. Before \d\d:\d\d: generated history \(demo\)$/,
+      })
+    ).toHaveLength(3);
   });
 
   it("a tile's help and Simulated badge sit right after its label", async () => {
@@ -713,9 +713,9 @@ describe('Overview', () => {
     expect(rows.length).toBeLessThanOrEqual(30);
   });
 
-  it('draws the cluster power chart and the recent actions', () => {
+  it('draws the charts and the recent actions', () => {
     renderOverview();
-    expect(screen.getByRole('heading', { name: 'Cluster power' })).toBeInTheDocument();
+    expect(loadCard()).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
   });
 

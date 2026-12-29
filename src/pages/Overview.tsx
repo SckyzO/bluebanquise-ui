@@ -1,12 +1,10 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
-import { useState } from 'react';
 import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
 import { useHasTool } from '../app/site';
 import { RefreshError } from '../components/RefreshError';
 import { ScrollRegion } from '../components/ScrollRegion';
 import { useWindow } from '../components/table/widths';
-import { TimeRangeControls } from '../components/TimeRangeControls';
 import { Feed } from '../components/Feed';
 import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
@@ -15,11 +13,10 @@ import { readRefreshError } from '../data/refreshError';
 import { useSnapshot } from '../data/source';
 import { useConfig } from '../config';
 import { Kpis } from './overview/Kpis';
+import { LoadCard } from './overview/LoadCard';
 import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
 import { NowDataProvider } from './overview/nowData';
-import { PowerChart } from './overview/PowerChart';
-import { useTile } from './overview/useTile';
 import { RecentActions } from './overview/RecentActions';
 import { SourceTiles } from './overview/SourceTiles';
 import { VisitLine } from './overview/VisitLine';
@@ -55,9 +52,6 @@ export function Overview() {
   const hasActivity = useHasTool('loki');
   const { split } = useWindow();
   const hostCount = useSnapshot(selectHostCount);
-  // The pause belongs to this page: the range is the only thing that carries to another.
-  const [paused, setPaused] = useState(false);
-  const power = useTile('clusterPower', paused, 1 / 1000);
   // Two cards side by side share a height, whatever each holds.
   const columns = split ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
   return (
@@ -69,7 +63,6 @@ export function Overview() {
           description={
             hostCount === null ? clusterName : `${clusterName}, ${countText(hostCount)} hosts`
           }
-          actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
         />
         <VisitLine />
         <Kpis />
@@ -77,12 +70,12 @@ export function Overview() {
           <NeedsCard />
           <MapCard />
         </div>
-        {/* A viewer has no Activity: the power takes the width. */}
+        {/* A viewer has no Activity: the charts take the width. */}
         <div className={`grid gap-6 ${canRead ? columns : 'grid-cols-1'}`}>
-          <PowerChart tile={power} />
+          <LoadCard />
           {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
           {canRead && (
-            // Beside the power, which sets the height of the row, it scrolls inside its card.
+            // Beside the charts, which set the height of the row, it scrolls inside its card.
             <div className="relative">
               <div className={`flex flex-col ${split && hasActivity ? 'absolute inset-0' : ''}`}>
                 <Needs part="loki" title="Activity">

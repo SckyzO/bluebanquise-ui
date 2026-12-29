@@ -54,7 +54,7 @@ for (const [width, height] of [
     test('the cards of a row start and end together, operator and viewer', async ({ page }) => {
       const list = panel(page, 'What needs someone');
       const map = panel(page, 'Cluster map');
-      const power = panel(page, 'Cluster power');
+      const charts = panel(page, 'Load and power');
       const activity = panel(page, 'Activity');
       const sideBySide = async (left: Locator, right: Locator) => {
         const [l, r] = await boxes(page, left, right);
@@ -65,7 +65,7 @@ for (const [width, height] of [
       await page.goto('/');
       await expect(activity).toBeVisible();
       await sideBySide(list, map);
-      await sideBySide(power, activity);
+      await sideBySide(charts, activity);
       // The links end the card, whatever room its rows leave.
       const links = list
         .getByRole('listitem')
@@ -74,11 +74,11 @@ for (const [width, height] of [
       const [card, last] = await boxes(page, list, links);
       expect(card.y + card.height - last.y - last.height).toBeLessThanOrEqual(2);
 
-      // With no Activity, the power has the width of the two.
+      // With no Activity, the charts have the width of the two.
       await switchRole(page, 'Viewer');
       await expect(activity).toHaveCount(0);
       await sideBySide(list, map);
-      const [l, m, p] = await boxes(page, list, map, power);
+      const [l, m, p] = await boxes(page, list, map, charts);
       expect(Math.abs(p.x - l.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(p.x + p.width - m.x - m.width)).toBeLessThanOrEqual(1);
     });
@@ -139,7 +139,7 @@ test('just below 1 880 px the overview is one column, with nothing clipped', asy
   await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
-  const names = ['What needs someone', 'Cluster map', 'Cluster power', 'Activity'];
+  const names = ['What needs someone', 'Cluster map', 'Load and power', 'Activity'];
   const cards = names.map((n) => panel(page, n));
   for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
 
@@ -165,7 +165,7 @@ test('just below 1 880 px the overview is one column, with nothing clipped', asy
 });
 
 // A scroll region is a tab stop only while it has something to scroll, so the keyboard can scroll
-// it. In one column it grows with the page and scrolls nothing; beside the power it has its height.
+// it. In one column it grows with the page and scrolls nothing; beside the charts it has its height.
 test('a scroll region is a tab stop only where it scrolls', async ({ page }) => {
   await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
@@ -321,16 +321,51 @@ test.describe('slurm partitions at 1 600 px', () => {
   });
 });
 
+for (const { width, height, across } of [
+  { width: 1440, height: 900, across: true },
+  { width: 390, height: 844, across: false },
+]) {
+  test(`the charts of the overview fit at ${width} px, and no two labels of an axis touch`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const card = page.getByRole('region', { name: 'Load and power', exact: true });
+    const charts = [
+      'Allocated by Slurm, last 30 minutes, in percent',
+      'Power, last 30 minutes, in kilowatts',
+    ].map((name) => card.getByRole('application', { name, exact: true }));
+    for (const chart of charts) await expect(chart).toBeVisible();
+    const [slurm, power] = await boxes(page, ...charts);
+    // Side by side, or one under the other.
+    if (across) expect(power.x).toBeGreaterThan(slurm.x + slurm.width);
+    else expect(power.y).toBeGreaterThan(slurm.y + slurm.height);
+    for (const chart of charts) {
+      const labels = chart.locator(
+        '.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value'
+      );
+      await expect(labels.first()).toBeVisible();
+      for (const text of await labels.allTextContents()) expect(text).toMatch(/^\d\d:\d[05]$/);
+      const places = await boxes(page, ...(await labels.all()));
+      expect(places.length).toBeGreaterThanOrEqual(3);
+      for (const [i, next] of places.slice(1).entries())
+        expect(next.x).toBeGreaterThan(places[i].x + places[i].width);
+    }
+  });
+}
+
 test('6 hours on Overview carries to a host page and shows the generated-history note', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByLabel('Time range').selectOption('6h');
-  await expect(page.getByText(/Sum of the BMC readings in Prometheus, last 6 hours/)).toBeVisible();
-  const note = page.getByRole('button', {
+  const card = page.getByRole('region', { name: 'Load and power', exact: true });
+  await expect(card.getByLabel('Power, last 6 hours, in kilowatts')).toBeVisible();
+  const notes = card.getByRole('button', {
     name: /Before \d\d:\d\d: generated history \(demo\)$/,
   });
-  await expect(note).toBeVisible();
+  // The CPUs, the GPUs and the power.
+  await expect(notes).toHaveCount(3);
   // The map leads to the host page in the same session: the pick comes along, and the page writes it into its URL.
   await page.getByRole('button', { name: /^c017,/ }).click();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();

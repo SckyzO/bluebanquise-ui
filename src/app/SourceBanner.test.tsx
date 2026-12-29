@@ -16,9 +16,8 @@ import {
   SILENCES,
   type Answer,
 } from '../live/fixtures/site';
-import { PowerChart } from '../pages/overview/PowerChart';
+import { LoadCard } from '../pages/overview/LoadCard';
 import { SourceTiles } from '../pages/overview/SourceTiles';
-import { useTile } from '../pages/overview/useTile';
 import { createSimulatorSource } from '../sim';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
@@ -39,10 +38,6 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function Power() {
-  return <PowerChart tile={useTile('clusterPower', false, 1 / 1000)} />;
-}
-
 function mount(source: DataSource, session: Session | null) {
   render(
     <PreferencesProvider>
@@ -53,7 +48,7 @@ function mount(source: DataSource, session: Session | null) {
               <SourceBanner />
             </div>
             <SourceTiles />
-            <Power />
+            <LoadCard />
           </MemoryRouter>
         </RoleProvider>
       </DataSourceProvider>
@@ -208,7 +203,8 @@ describe('the banner of the sources', () => {
   it('is absent for a wrong expression, whose sentence is on its own chart', async () => {
     await opened();
     await pass(30 * SECOND);
-    expect(screen.getByText(error422.error)).toBeInTheDocument();
+    // The CPUs, the GPUs and the power.
+    expect(screen.getAllByText(error422.error)).toHaveLength(3);
     expect(banner()).toBeEmptyDOMElement();
   });
 });
