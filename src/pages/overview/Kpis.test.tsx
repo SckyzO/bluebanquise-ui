@@ -27,6 +27,7 @@ import { AllocatedProvider } from './allocated';
 import { said, spokenOf, tile, tiles } from './fixtures/tiles';
 import { Kpis } from './Kpis';
 import { NowDataProvider } from './nowData';
+import { OverviewChoicesProvider } from './overviewChoices';
 
 // The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
 beforeEach(() => {
@@ -58,15 +59,23 @@ function renderKpis(
 ) {
   return render(
     <ConfigContext value={{ config, warning: null }}>
-      <NowDataProvider>
-        <AllocatedProvider>
-          <Kpis />
-        </AllocatedProvider>
-      </NowDataProvider>
+      <OverviewChoicesProvider>
+        <NowDataProvider>
+          <AllocatedProvider>
+            <Kpis />
+          </AllocatedProvider>
+        </NowDataProvider>
+      </OverviewChoicesProvider>
     </ConfigContext>,
     { wrapper: nowWrapper(source, role) }
   );
 }
+
+/** A site whose config.json says `over` of its Overview. */
+const siteOf = (over: Partial<Config['overview']>): Config => ({
+  ...DEFAULT_CONFIG,
+  overview: { ...DEFAULT_CONFIG.overview, ...over },
+});
 
 const ISSUES = 'Issues, nobody on it';
 const ALERTS = 'Firing alerts';
@@ -387,6 +396,20 @@ describe('the CPUs and the GPUs', () => {
   });
 });
 
+describe('without the tile of the CPUs and the GPUs', () => {
+  it.each([
+    ['five', undefined, [5], true],
+    ['four, wide, with nodes of Slurm alone', makeHosts('c[001-008]'), [4], false],
+  ])('the row has %s', (_, hosts, expected, narrow) => {
+    setWindowWidth(1440);
+    const source = hosts === undefined ? seeded() : sourceOf({ hosts });
+    renderKpis(source, 'operator', siteOf({ cpuGpuTile: false }));
+    expect(labels()).not.toContain('CPU, GPU allocated');
+    expect(rows()).toEqual(expected);
+    expect(isNarrow(ISSUES)).toBe(narrow);
+  });
+});
+
 describe('the alerts', () => {
   it('wait for Alertmanager', () => {
     renderKpis(sourceOf({ hosts: SITE, reads: reads({ alerts: NEVER }) }));
@@ -399,6 +422,25 @@ describe('the alerts', () => {
     expect(said(ALERTS)).toBe(`${ALERTS}0none silenced`);
     expect(parts(ALERTS)).toBe(0);
     expect(href(ALERTS)).toBe('/alerts');
+  });
+
+  const critical = (state: Alert['state'] = 'firing') =>
+    makeAlert({ name: 'NodeDown', host: 'c001', severity: 'critical', state });
+  const warning = makeAlert({ name: 'NodeHighLoad', host: 'c002', severity: 'warning' });
+  it.each([
+    ['a critical one fires', true, [critical(), warning], 'red'],
+    ['the only critical one is silenced', true, [critical('silenced'), warning], null],
+    ['none is critical', true, [warning], null],
+    ['the color is off', false, [critical(), warning], null],
+  ])('when %s', (_, alertsRed, alerts, expected) => {
+    renderKpis(sourceOf({ hosts: SITE, alerts }), 'operator', siteOf({ alertsRed }));
+    expect(tone(ALERTS)).toBe(expected);
+  });
+
+  it('have no color before Alertmanager has answered', () => {
+    const over = { hosts: SITE, alerts: [critical()], reads: reads({ alerts: NEVER }) };
+    renderKpis(sourceOf(over), 'operator', siteOf({ alertsRed: true }));
+    expect(tone(ALERTS)).toBeNull();
   });
 });
 
@@ -564,11 +606,13 @@ describe('the tiles of a large cluster', () => {
   it('are three in a row in the boxed container, whatever the window', () => {
     render(
       <PreferencesContext value={boxed}>
-        <NowDataProvider>
-          <AllocatedProvider>
-            <Kpis />
-          </AllocatedProvider>
-        </NowDataProvider>
+        <OverviewChoicesProvider>
+          <NowDataProvider>
+            <AllocatedProvider>
+              <Kpis />
+            </AllocatedProvider>
+          </NowDataProvider>
+        </OverviewChoicesProvider>
       </PreferencesContext>,
       { wrapper: nowWrapper(large() as DataSource, 'operator') }
     );

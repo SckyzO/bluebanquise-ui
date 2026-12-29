@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import type { Role } from '../../app/role';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
@@ -21,6 +22,7 @@ import {
 import { fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
 import { NeedsCard } from './NeedsCard';
 import { NowDataProvider } from './nowData';
+import { OverviewChoicesProvider } from './overviewChoices';
 
 // The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
 beforeEach(() => {
@@ -29,6 +31,7 @@ beforeEach(() => {
   setWindowWidth(2560);
 });
 afterEach(() => {
+  localStorage.clear();
   vi.useRealTimers();
 });
 
@@ -46,10 +49,12 @@ const address = () => screen.getByRole('status').textContent;
 
 const renderCard = (source: DataSource = seeded(), role: Role = 'operator') =>
   render(
-    <NowDataProvider>
-      <NeedsCard />
-      {createElement(Address)}
-    </NowDataProvider>,
+    <OverviewChoicesProvider>
+      <NowDataProvider>
+        <NeedsCard />
+        {createElement(Address)}
+      </NowDataProvider>
+    </OverviewChoicesProvider>,
     { wrapper: nowWrapper(source, role) }
   );
 const renderOf = (over: Partial<Snapshot>, role?: Role) =>
@@ -105,9 +110,11 @@ describe('NeedsCard', () => {
     const config = { ...DEFAULT_CONFIG, maps: { ...DEFAULT_CONFIG.maps, marksMax } };
     render(
       <ConfigContext value={{ config, warning: null }}>
-        <NowDataProvider>
-          <NeedsCard />
-        </NowDataProvider>
+        <OverviewChoicesProvider>
+          <NowDataProvider>
+            <NeedsCard />
+          </NowDataProvider>
+        </OverviewChoicesProvider>
       </ConfigContext>,
       { wrapper: nowWrapper(fakeSource(makeSnapshot({ hosts, inventory, alerts })).source) }
     );
@@ -171,6 +178,14 @@ describe('NeedsCard', () => {
     renderOf(causes(12));
     expect(cards()).toHaveLength(6);
     expect(screen.getByRole('link', { name: '6 more in Operations' })).toBeInTheDocument();
+  });
+
+  it.each([2560, 390])('gives five at %i px when that is the choice', (px) => {
+    setWindowWidth(px);
+    keepChoice(OVERVIEW_CHOICE_KEYS.needsRows, '5', '10');
+    renderOf(causes(12));
+    expect(px === 390 ? cards() : bodyRows()).toHaveLength(5);
+    expect(screen.getByRole('link', { name: '7 more in Operations' })).toBeInTheDocument();
   });
 
   it('says a row in the two lines of its card on a phone', () => {

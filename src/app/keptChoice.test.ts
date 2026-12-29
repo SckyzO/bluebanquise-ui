@@ -91,5 +91,9 @@ it('names the key of each view', () => {
     'bbui.slurm.partitionsLayout',
     'bbui.map.overview',
     'bbui.map.slurm',
+    'bbui.overview.look',
+    'bbui.overview.cpuGpuTile',
+    'bbui.overview.alertsRed',
+    'bbui.overview.needsRows',
   ]);
 });

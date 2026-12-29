@@ -28,6 +28,7 @@ import { useAllocated } from './allocated';
 import { ChartTile } from './ChartTile';
 import { Failure } from './MetricKpi';
 import { useNowData } from './nowData';
+import { isCompact, useOverviewChoices } from './overviewChoices';
 import { firingAlerts } from './stats';
 import { TileMeter } from './TileBar';
 import { computeOf, infrastructureOf, type RedRule } from './tileCounts';
@@ -171,20 +172,26 @@ function IssuesTile({ shape }: TileProps) {
   );
 }
 
-/** Those that fire, silenced and inhibited ones left out. No color: some always do. */
+/**
+ * Those that fire, silenced and inhibited ones left out. No color unless it is asked for: some always
+ * do.
+ */
 function AlertsTile({ shape }: TileProps) {
   const alerts = useSnapshot(selectAlerts);
   const reads = useSnapshot(selectReads);
   const { phone } = useWindow();
   const { hostless } = useNowData();
+  const { alertsRed } = useOverviewChoices();
   const none = missing(useSnapshot(waitingForAlerts), null);
   const firing = useMemo(() => firingAlerts(alerts), [alerts]);
+  const isRed = alertsRed && none === null && firing.some((a) => a.severity === 'critical');
   return (
     <ChartTile
       label="Firing alerts"
       icon={Siren}
       href="/alerts"
       value={none?.value ?? countText(firing.length)}
+      intent={isRed ? 'danger' : 'neutral'}
       sub={
         none?.sub ?? (
           <>
@@ -417,15 +424,18 @@ function AllocatedTile({ shape }: TileProps) {
 }
 
 /** What each tile needs of the site, in the order of the page: what calls for someone comes first. */
-const TILES: readonly { key: string; Tile: ComponentType<TileProps>; needs?: 'hosts' | 'slurm' }[] =
-  [
-    { key: 'issues', Tile: IssuesTile },
-    { key: 'alerts', Tile: AlertsTile },
-    { key: 'infrastructure', Tile: InfrastructureTile, needs: 'hosts' },
-    { key: 'compute', Tile: ComputeTile, needs: 'slurm' },
-    { key: 'jobs', Tile: JobsTile, needs: 'slurm' },
-    { key: 'allocated', Tile: AllocatedTile, needs: 'slurm' },
-  ];
+const TILES: readonly {
+  key: string;
+  Tile: ComponentType<TileProps>;
+  needs?: 'hosts' | 'slurm' | 'allocated';
+}[] = [
+  { key: 'issues', Tile: IssuesTile },
+  { key: 'alerts', Tile: AlertsTile },
+  { key: 'infrastructure', Tile: InfrastructureTile, needs: 'hosts' },
+  { key: 'compute', Tile: ComputeTile, needs: 'slurm' },
+  { key: 'jobs', Tile: JobsTile, needs: 'slurm' },
+  { key: 'allocated', Tile: AllocatedTile, needs: 'allocated' },
+];
 
 /** The state of the cluster in six numbers, fewer on a site that lacks a source of one. */
 export function Kpis() {
@@ -434,10 +444,14 @@ export function Kpis() {
   const noPack = useSnapshot(hasNoPack);
   const slurm = useSnapshot(hasSlurm);
   const hosts = !useSnapshot(hasNodesAlone) && !noPack;
-  const has = { hosts, slurm };
+  const window = useWindow();
+  const { look, cpuGpuTile } = useOverviewChoices();
+  // A phone draws the same tiles whatever the look.
+  const allocated = slurm && cpuGpuTile && (window.phone || !isCompact(look));
+  const has = { hosts, slurm, allocated };
   const tiles = TILES.filter(({ needs }) => needs === undefined || has[needs]);
   const count = tiles.length;
-  const { perRow, shape } = rowsOf({ count, large, ...useWindow() });
+  const { perRow, shape } = rowsOf({ count, large, ...window });
   // Two or three a row, of six columns, so that the last row shares its width.
   const columns = perRow > 3 ? perRow : 6;
   const last = count % perRow || perRow;

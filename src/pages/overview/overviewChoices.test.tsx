@@ -1,0 +1,98 @@
+import { act, renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
+import { ConfigContext, DEFAULT_CONFIG, type OverviewConfig } from '../../config';
+import { isCompact, OverviewChoicesProvider, useOverviewChoices } from './overviewChoices';
+
+beforeEach(() => localStorage.clear());
+
+const STARTS = { look: 'bars', cpuGpuTile: true, alertsRed: false, needsRows: 10 };
+const OTHERS = { look: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 } as const;
+
+/** The choices on a site whose config.json says `over`. */
+function open(over: Partial<OverviewConfig> = {}) {
+  const config = { ...DEFAULT_CONFIG, overview: { ...DEFAULT_CONFIG.overview, ...over } };
+  return renderHook(() => useOverviewChoices(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <ConfigContext value={{ config, warning: null }}>
+        {createElement(OverviewChoicesProvider, null, children)}
+      </ConfigContext>
+    ),
+  });
+}
+const kept = () => Object.values(OVERVIEW_CHOICE_KEYS).filter((key) => localStorage.getItem(key));
+
+describe('the choices of the Overview', () => {
+  it('start with those of the site', () => {
+    expect(open().result.current).toMatchObject({ ...STARTS, isKept: false });
+    const site = { tilesLook: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 } as const;
+    expect(open(site).result.current).toMatchObject({ ...OTHERS, isKept: false });
+  });
+
+  it('change at once, are kept, and go back to those of the site', () => {
+    const { result, unmount } = open();
+    act(() => result.current.set(OTHERS));
+    expect(result.current).toMatchObject({ ...OTHERS, isKept: true });
+    unmount();
+    const again = open().result;
+    expect(again.current).toMatchObject({ ...OTHERS, isKept: true });
+    act(() => again.current.forget());
+    expect(again.current).toMatchObject({ ...STARTS, isKept: false });
+    expect(kept()).toEqual([]);
+  });
+
+  it.each([
+    { look: 'rings' },
+    { cpuGpuTile: false },
+    { alertsRed: true },
+    { needsRows: 5 },
+  ] as const)('are kept one by one: %j', (one) => {
+    const { result } = open();
+    act(() => result.current.set(one));
+    expect(result.current).toMatchObject({ ...STARTS, ...one, isKept: true });
+    expect(kept()).toHaveLength(1);
+    act(() => result.current.set(STARTS as typeof OTHERS));
+    expect(result.current.isKept).toBe(false);
+    expect(kept()).toEqual([]);
+  });
+
+  it('go when the site changes the value they were made against, and only then', () => {
+    const { result, unmount } = open({ needsRows: 5 });
+    act(() => result.current.set({ needsRows: 10, alertsRed: true }));
+    unmount();
+    expect(open({ needsRows: 5 }).result.current.needsRows).toBe(10);
+    expect(open({ needsRows: 10 }).result.current).toMatchObject({
+      needsRows: 10,
+      alertsRed: true,
+    });
+    // 10 was chosen over 5: over 10, it is no choice any more.
+    const later = open({ needsRows: 10 }).result;
+    act(() => later.current.set({ needsRows: 5 }));
+    expect(open({ needsRows: 5 }).result.current).toMatchObject({ needsRows: 5, isKept: true });
+  });
+
+  it('are those of the site for a look that this version does not have', () => {
+    localStorage.setItem(OVERVIEW_CHOICE_KEYS.look, '{"layout":"donut","site":"bars"}');
+    expect(open().result.current).toMatchObject({ look: 'bars', isKept: false });
+  });
+
+  it('work until a reload when the storage throws', () => {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new Error('denied');
+      });
+    }
+    const { result } = open();
+    act(() => result.current.set(OTHERS));
+    expect(result.current).toMatchObject(OTHERS);
+    act(() => result.current.forget());
+    expect(result.current).toMatchObject(STARTS);
+    vi.restoreAllMocks();
+  });
+
+  it('know the compact looks', () => {
+    expect((['bars', 'rings', 'mixed'] as const).some(isCompact)).toBe(false);
+    expect((['bars-compact', 'rings-compact'] as const).every(isCompact)).toBe(true);
+  });
+});

@@ -14,6 +14,7 @@ import type { PromQueryRangeResponse } from '../data/wire';
 import { createSimulatorSource } from '../sim';
 import { advance, createWorld, DEFAULT_SEED, freezeOperation } from '../sim/world';
 import type { ClusterSize } from '../sim/site';
+import { setWindowWidth } from '../test-window';
 import { Overview } from './Overview';
 import { said, tile, tiles } from './overview/fixtures/tiles';
 
@@ -22,7 +23,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { warning: vi.fn() }),
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+});
 
 // Stands in for every page the Overview leads to: shows where the router landed.
 function Landed() {
@@ -187,6 +191,7 @@ function withoutEvents(): DataSource {
 /** The button of each source. */
 const sources = () =>
   within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole('button');
+const displayButton = () => screen.getByRole('button', { name: 'Display' });
 const happenedTitle = () => screen.queryByRole('heading', { name: 'What happened' });
 
 describe('Overview', () => {
@@ -257,7 +262,9 @@ describe('Overview', () => {
   it('has the sources, the visit, the tiles, the list and the map first, then the charts and what happened', () => {
     renderOverview();
     const parts = [
+      screen.getByRole('heading', { level: 1 }),
       screen.getByRole('list', { name: 'Data sources' }),
+      displayButton(),
       screen.getByRole('region', { name: 'Since your visit' }),
       ...TILES.map((label) => screen.getByText(label)),
       needs(),
@@ -269,6 +276,36 @@ describe('Overview', () => {
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
     );
     expect(inPage).toEqual(parts);
+  });
+
+  it('has the button beside the title on a phone, and the sources under', () => {
+    setWindowWidth(390);
+    renderOverview();
+    const title = screen.getByRole('heading', { level: 1 });
+    const list = screen.getByRole('list', { name: 'Data sources' });
+    const line = displayButton().parentElement!;
+    expect(line).toContainElement(title);
+    expect(line).not.toContainElement(list);
+    expect(line.nextElementSibling).toBe(list);
+  });
+
+  it('changes at once with what the button says, and is the same the next time', () => {
+    const { unmount } = renderOverview();
+    fireEvent.click(displayButton());
+    const panel = () => screen.getByRole('dialog', { name: 'Display' });
+    fireEvent.click(within(panel()).getByRole('switch', { name: 'CPU and GPU tile' }));
+    fireEvent.click(within(panel()).getByRole('radio', { name: '5' }));
+    const isChanged = () => {
+      expect(tiles()).toHaveLength(5);
+      expect(within(needs()).getAllByRole('row')).toHaveLength(1 + 5);
+      expect(screen.getByRole('link', { name: /^5 more in Operations$/ })).toBeInTheDocument();
+      // The card has both numbers still.
+      expect(within(loadCard()).getByText('Allocated by Slurm')).toBeInTheDocument();
+    };
+    isChanged();
+    unmount();
+    renderOverview();
+    isChanged();
   });
 
   it('gives a viewer the visit, the six tiles and the way to Operations too', () => {
