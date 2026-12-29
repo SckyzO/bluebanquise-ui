@@ -160,6 +160,42 @@ describe('the notifications bell', () => {
     expect(screen.queryByText('Operation: power off done')).toBeNull();
   });
 
+  describe('a role that changes', () => {
+    const ended = (n: number): Notification => ({
+      ...note(n, 'ok'),
+      kind: 'job',
+      title: `Operation: Power off ${n} done`,
+      href: null,
+    });
+
+    it('does not say a finished job again to an operator who was a viewer meanwhile', () => {
+      const { push, become } = bell([]);
+      push(ended(1));
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      become('viewer');
+      become('operator');
+      expect(toast.success).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the job that ended under the viewer once, when the operator is back', () => {
+      const { push, become } = bell([]);
+      become('viewer');
+      push(ended(1));
+      expect(toast.success).not.toHaveBeenCalled();
+      become('operator');
+      expect(toastsOf(toast.success)).toEqual([['Operation: Power off 1 done', 'body 1']]);
+      become('viewer');
+      become('operator');
+      expect(toast.success).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing of the jobs that were there at the start, for a viewer too', () => {
+      const { become } = bell([ended(1)], 'viewer');
+      become('operator');
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+  });
+
   it('the toast of a finished job writes its id in mono, after the node set', () => {
     const { push } = bell([note(1)]);
     push({
