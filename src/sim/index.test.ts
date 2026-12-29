@@ -1636,6 +1636,22 @@ describe('the pending alerts while Prometheus is stopped', () => {
     unsubscribe();
   });
 
+  it('are those of its last answer when nobody reads until later', () => {
+    const { world, source, unsubscribe, pend, shown } = withPending();
+    pend('NodeHighLoad', NOW + HOUR);
+    pend('NodeClockSkew', NOW + 5000);
+    source.director.stopPrometheus(true);
+    pend('HostSwapUsageHigh', NOW + HOUR);
+    vi.advanceTimersByTime(10_000);
+    world.alerts = world.alerts.filter((a) => a.name !== 'NodeClockSkew');
+    vi.advanceTimersByTime(2000);
+    expect(shown('NodeHighLoad')).toEqual(['pending']);
+    expect(shown('HostSwapUsageHigh')).toEqual([]);
+    // It fired and resolved with nobody reading.
+    expect(shown('NodeClockSkew')).toEqual([]);
+    unsubscribe();
+  });
+
   it('are listed once when they fire, and do not come back once resolved', () => {
     const { world, source, unsubscribe, pend, shown } = withPending();
     pend('NodeClockSkew', NOW + 5000);
