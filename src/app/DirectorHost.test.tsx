@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
-import type { DirectorState } from '../sim/director';
+import type { Director as DirectorModel, DirectorState } from '../sim/director';
+import { DirectorBadge } from './DirectorBadge';
 import { DirectorHost } from './DirectorHost';
+import { useDirectorShown } from './useDirectorShown';
 
 afterEach(() => vi.useRealTimers());
 
@@ -32,12 +34,23 @@ function Layers({ onChange }: { onChange: (value: string) => void }) {
   );
 }
 
+/** The host with the badge, which share one state, as in the Shell. */
+function Host({ director }: { director: DirectorModel }) {
+  const [shown, toggle] = useDirectorShown();
+  return (
+    <>
+      <DirectorBadge shown={shown} onToggle={toggle} />
+      <DirectorHost director={director} shown={shown} onToggle={toggle} />
+    </>
+  );
+}
+
 function show(path = '/', onLayer: (value: string) => void = () => {}) {
   const source = createSimulatorSource();
   const next = vi.spyOn(source.director, 'next');
   render(
     <MemoryRouter initialEntries={[path]}>
-      <DirectorHost director={source.director} />
+      <Host director={source.director} />
       <input aria-label="Field" />
       <button onKeyDown={(e) => e.preventDefault()}>Cell</button>
       <Layers onChange={onLayer} />
@@ -59,6 +72,47 @@ describe('the Director', () => {
     expect(panel()).toBeInTheDocument();
     press('D', { shiftKey: true });
     expect(panel()).toBeNull();
+  });
+
+  it('opens and closes from the badge, which says whether it is open', () => {
+    show('/hosts/c017');
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+    expect(badge).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(badge);
+    expect(panel()).toBeNull();
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/hosts\/c017$/);
+  });
+
+  it('shares one state between the badge, Shift + D, ?director=1 and its close button', () => {
+    show('/?director=1');
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    expect(badge).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(badge);
+    expect(panel()).toBeNull();
+    press('D', { shiftKey: true });
+    expect(panel()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it('keeps the step of the scenario that runs when the badge hides it and shows it again', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const { scenario, step } = source.director.getState();
+    const where = screen.getByTestId('where').textContent;
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    fireEvent.click(badge);
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+    expect(source.director.getState()).toMatchObject({ scenario, step });
+    expect(screen.getByTestId('where')).toHaveTextContent(where!);
   });
 
   it('stops Prometheus, and starts it again', () => {
@@ -354,7 +408,7 @@ describe('the Director', () => {
     const director = { ...source.director, subscribe: () => () => {}, getState: () => state };
     render(
       <MemoryRouter initialEntries={['/operations?week=2026-12-14&tab=planned']}>
-        <DirectorHost director={director} />
+        <Host director={director} />
         <Where />
       </MemoryRouter>
     );

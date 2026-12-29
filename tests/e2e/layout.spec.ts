@@ -421,6 +421,10 @@ for (const width of [390, 360]) {
     await expect(bar.getByText('Simulated cluster')).toBeAttached();
     expect(await sizeOf(/^Search pages and hosts/)).toBeGreaterThanOrEqual(36);
     expect(await sizeOf(/^Customize$/)).toBeGreaterThanOrEqual(36);
+    // The badge is a button too, large enough for a finger, and the bar is no higher for it.
+    const badge = (await bar.getByRole('button', { name: /Simulated cluster$/ }).boundingBox())!;
+    expect(badge.width).toBeGreaterThanOrEqual(44);
+    expect(badge.height).toBeGreaterThanOrEqual(44);
     expect(await bar.evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

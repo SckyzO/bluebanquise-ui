@@ -36,7 +36,9 @@ import { DEFAULT_APPEARANCE } from './appearance';
 import { ConfigBanner } from './ConfigBanner';
 import { CustomizerContext } from './customizerContext';
 import { useDirector } from './directorContext';
+import { DirectorBadge } from './DirectorBadge';
 import { DirectorHost } from './DirectorHost';
+import { useDirectorShown } from './useDirectorShown';
 import { useLinkIcon } from './linkIcons';
 import { LogOutContext } from './logOutContext';
 import { Notifications } from './Notifications';
@@ -137,6 +139,7 @@ export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
+  const [directorShown, toggleDirector] = useDirectorShown();
   const openLink = useOpenLink();
   useIdentify();
   useGlobalShortcuts(() => setHelpOpen(true));
@@ -179,13 +182,7 @@ export function Shell() {
             endActions={
               <>
                 {director !== null && (
-                  <Badge intent="warning" appearance="outline">
-                    {/* The whole of it leaves the search no room on a phone. */}
-                    <span aria-hidden className="sm:hidden">
-                      Demo
-                    </span>
-                    <span className="max-sm:sr-only">Simulated cluster</span>
-                  </Badge>
+                  <DirectorBadge shown={directorShown} onToggle={toggleDirector} />
                 )}
                 <IconButton
                   variant="outline"
@@ -314,7 +311,9 @@ export function Shell() {
       />
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <FirstSeenReporter />
-      {director !== null && <DirectorHost director={director} />}
+      {director !== null && (
+        <DirectorHost director={director} shown={directorShown} onToggle={toggleDirector} />
+      )}
       <Toaster />
     </BatchRunner>
   );

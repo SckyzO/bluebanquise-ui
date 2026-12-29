@@ -195,3 +195,31 @@ test('the Director says that it makes the large cluster before the page stops', 
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen).toEqual(['said', 'Making the cluster…', 'drawn', 'made']);
 });
+
+for (const { width, name } of [
+  { width: 1440, name: 'Simulated cluster' },
+  { width: 390, name: 'Demo Simulated cluster' },
+]) {
+  test(`at ${width} px, the badge opens and closes the Director over the page`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/hosts/c017');
+    const badge = page.getByRole('button', { name, exact: true });
+    const director = page.getByRole('region', { name: 'Director' });
+    await expect(badge).toHaveAttribute('aria-expanded', 'false');
+    await badge.click();
+    await expect(director).toBeVisible();
+    await expect(badge).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('tooltip')).toContainText('Hide the Director');
+    // The Director leaves the badge within reach.
+    await badge.click();
+    await expect(director).toHaveCount(0);
+    // The keyboard does the same.
+    await badge.press('Enter');
+    await expect(director).toBeVisible();
+    await director.getByRole('button', { name: 'Close' }).click();
+    await expect(badge).toHaveAttribute('aria-expanded', 'false');
+    await expect(page).toHaveURL(/\/hosts\/c017$/);
+  });
+}
