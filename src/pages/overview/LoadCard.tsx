@@ -105,7 +105,7 @@ function Part({
 }) {
   return (
     <div data-chart={title} className="min-w-0">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3.5 gap-y-1">
+      <div className="mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-3.5 gap-y-1">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-medium">{title}</h3>
           {note}
