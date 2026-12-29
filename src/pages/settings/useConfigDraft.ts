@@ -147,8 +147,9 @@ function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string,
 const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
-// A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of an
-// Overview, cluster map or Operations threshold is the input's, only the amber-below-red rule is checked here.
+// A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of a
+// threshold (Overview, cluster map, Operations) is the input's, only the amber-below-red rule is
+// checked here.
 const normalize = (field: string, text: string) =>
   field === CUSTOM_LINKS
     ? trimmedCustomLinks(text)
@@ -219,11 +220,10 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
 }
 
 /**
- * The admin configuration as a draft: the cluster, Slurm, link, tile expression, Overview, cluster map
- * and Operations threshold overrides of
- * `bbui.config` and the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
- * admin has not touched follows what is applied, also when another tab saves; one typed in
- * keeps its text.
+ * The admin configuration as a draft: the overrides of `bbui.config` (the cluster, Slurm, the links,
+ * the tile expressions, the cluster map, the thresholds of the Overview and of Operations) and the
+ * data sources of `bbui.sources`, edited as text and applied together by `save`. A field the admin
+ * has not touched follows what is applied, also when another tab saves; one typed in keeps its text.
  */
 export function useConfigDraft() {
   const config = useConfig();
