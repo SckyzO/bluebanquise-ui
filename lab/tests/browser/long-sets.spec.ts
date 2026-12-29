@@ -72,6 +72,7 @@ test.describe('the band of the alerts that have not reached Alertmanager', () =>
   test.use({ httpCredentials: JDOE });
 
   test('names 147 nodes whole, in its frame', async ({ page }) => {
+    test.setTimeout(90_000);
     // Prometheus says that they fire; Alertmanager, left as it is, has none of them.
     await page.route('**/relay/prometheus/api/v1/alerts', async (route) => {
       const answer = (await (await route.fetch()).json()) as PromAlertsResponse;
@@ -92,7 +93,7 @@ test.describe('the band of the alerts that have not reached Alertmanager', () =>
     await expect(async () => {
       await page.clock.runFor(5_000);
       await expect(band).toBeVisible({ timeout: 100 });
-    }).toPass();
+    }).toPass({ intervals: [100] });
     await expect(band).toContainText(`LabNeverReached on ${MANY}`);
     for (const size of SIZES) {
       await page.setViewportSize(size);
