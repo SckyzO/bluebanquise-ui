@@ -34,10 +34,14 @@ const { compare } = new Intl.Collator(undefined, { numeric: true });
 
 const lettersOf = (name: string): string => /^\D*/.exec(name)![0];
 
-/** By island, then by function group for the hosts that have none, then by name. */
+/**
+ * By island, the hosts that have none last, then by function group, then by name: where the names of
+ * two groups alternate, the group first, or each slice would be a few hosts, whole when they are down.
+ */
 const bySlice = (a: Host, b: Host): number =>
   Number(a.island === null) - Number(b.island === null) ||
-  compare(a.island ?? a.group, b.island ?? b.group) ||
+  compare(a.island ?? '', b.island ?? '') ||
+  compare(a.group, b.group) ||
   compare(a.name, b.name);
 
 const isSameSlice = (a: Host, b: Host): boolean =>

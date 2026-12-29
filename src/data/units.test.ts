@@ -47,6 +47,20 @@ describe('unitsOf', () => {
     expect(names(hosts).slice(3)).toEqual(['c[097-100]', 'g[001-028]']);
   });
 
+  it('sorts by island, then by function group, before the names', () => {
+    // Every other name of a run is in the other island, then in the other group.
+    const every = (over: (i: number) => Partial<Host>) =>
+      makeHosts('n[01-80]').map((host, i) => ({ ...host, ...over(i) }));
+    const sizes = (hosts: Host[]) => unitsOf(hosts).map((unit) => unit.hosts.length);
+    const islands = every((i) => ({ island: i % 2 === 0 ? 'Island 1' : 'Island 2' }));
+    expect(sizes(islands)).toEqual([32, 8, 32, 8]);
+    const groups = every((i) => ({ group: i % 2 === 0 ? 'fn_compute' : 'fn_gpu' }));
+    expect(sizes(groups)).toEqual([32, 8, 32, 8]);
+    expect(unitsOf(groups)[1]!.name).toBe('n[65,67,69,71,73,75,77,79]');
+    // In an island as well.
+    expect(sizes(groups.map((h) => ({ ...h, island: 'Island 1' })))).toEqual([32, 8, 32, 8]);
+  });
+
   it('puts the islands before the hosts that have none, and leaves the list as it was', () => {
     const hosts = [makeHost('a1'), makeHost('z1', { island: 'Island 1' })];
     expect(names(hosts)).toEqual(['z1', 'a1']);

@@ -51,7 +51,9 @@ Write a whole number for the first, such as `10` or `"10"`, and `true` or `false
 
 A node is down when Slurm says that it is down, or when Slurm drains it and no longer hears it. A node in maintenance is not counted as down for that second reason.
 
-[`stormRackPercent`](#operations-thresholds) says from which share of its nodes a rack is whole. Nodes that have no rack are taken by slices of 32, in the order of their names.
+[`stormRackPercent`](#operations-thresholds) says from which share of its nodes a rack is whole. Nodes that have no rack are taken by slices of 32, in the order of their names. A slice never mixes two islands or two function groups.
+
+On a real cluster, a viewer cannot see that a node was just resumed: it stays down for them until it answers. After a rack is resumed, the tile can be red for a viewer and not for an operator, who reads "32 resuming".
 
 A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it follows both keys, on the hosts in error. The tile of the infrastructure nodes follows neither: it turns red from the first host in error.
 

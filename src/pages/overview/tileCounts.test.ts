@@ -224,6 +224,15 @@ describe('infrastructureOf', () => {
       '1 in maintenance, 2 with no fresh data',
     ],
     ['one in maintenance', { io07: { fed: 'maintenance' } }, {}, 39, false, '1 in maintenance'],
+    ['one unknown', { io07: { fed: 'unknown' } }, {}, 39, false, '1 with no fresh data'],
+    [
+      'a whole rack in error, which keeps its names',
+      Object.fromEntries(expand('io[01-04]').map((name) => [name, { ...error, rack: 'r20' }])),
+      {},
+      36,
+      true,
+      '4 in error: io01, io02, io03 and 1 more',
+    ],
   ])('%s', (_, bent, rule, ok, red, line) => {
     const counts = infrastructureOf(site(bent), true, { ...RULE, ...rule });
     expect(counts).toEqual({ total: 40, ok, red, line, notOk: Object.keys(bent) });
