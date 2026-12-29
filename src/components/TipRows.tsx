@@ -20,9 +20,10 @@ const WORD: Record<NodeGridIntent, string> = {
   indigo: 'text-indigo-300',
 };
 
-// The map's red and blue are made for a card: one shade lighter, they reach 3:1 on the panel.
+// The map's red and blue are made for a card: one shade lighter, they reach 3:1 on the panel. Not in
+// forced colors, whose panel can be white.
 const LIGHTER_MARKS =
-  '[--color-red-500:var(--color-red-400)] [--color-blue-500:var(--color-blue-400)]';
+  'not-forced-colors:[--color-red-500:var(--color-red-400)] not-forced-colors:[--color-blue-500:var(--color-blue-400)]';
 
 const isFine = (state: StateKey) => STATE_STATUS[state] === 'OK';
 
@@ -30,14 +31,14 @@ const isFine = (state: StateKey) => STATE_STATUS[state] === 'OK';
  * One answer in a tooltip of the map: the mark the map gives the state, then the words, in bold and in
  * color for a state worth a look. One that is fine steps back.
  */
-export function TipAnswer({ layer, state, words }: Pick<TipRow, 'layer' | 'state' | 'words'>) {
+function TipAnswer({ layer, state, words }: Pick<TipRow, 'layer' | 'state' | 'words'>) {
   const { style } = useNodeMapStyle();
   return (
     <span className={`flex gap-1.5 ${LIGHTER_MARKS}`}>
       <span className={`flex h-[1lh] items-center ${isFine(state) ? 'opacity-50' : ''}`}>
         <StateMark look={lookOf(style, layer, state)} />
       </span>
-      <span>
+      <span className="min-w-0 wrap-break-word">
         {words.map((word, i) => (
           <Fragment key={i}>
             {i > 0 && ', '}
@@ -60,7 +61,7 @@ export function TipAnswer({ layer, state, words }: Pick<TipRow, 'layer' | 'state
 /** The answers of a tooltip of the map, a row a source. */
 export function TipRows({ rows }: { rows: TipRow[] }) {
   return (
-    <span className="grid grid-cols-[auto_1fr] gap-x-4">
+    <span className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
       {rows.map(({ source, ...answer }) => (
         <Fragment key={source}>
           <span>{source}</span>

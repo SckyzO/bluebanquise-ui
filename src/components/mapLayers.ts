@@ -292,13 +292,12 @@ export function hostRows(host: Host, snapshot: Snapshot): TipRow[] {
     add(source, layer, 'Unknown or old data', 'unknown');
 
   if (hasSupervision(snapshot)) {
-    const text = PACK_LABEL[host.packs.supervision ?? 'unknown'];
     if (reads.supervisionSummary.asOf === null) addNothing('Supervision', 'sup');
     else
       add(
         'Supervision',
         'sup',
-        text,
+        PACK_LABEL[host.packs.supervision ?? 'unknown'],
         cellState(host, 'sup', snapshot),
         host.latched ? [{ text: 'error not acknowledged', state: 'error' }] : []
       );
