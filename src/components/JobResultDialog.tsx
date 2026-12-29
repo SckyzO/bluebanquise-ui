@@ -2,6 +2,7 @@ import { AlertBanner, Badge, Button, Modal, NodeStateBar, Tag } from '@sckyzo/co
 import { Check } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useMatch, useNavigate } from 'react-router';
+import { focusIfLost } from '../app/focus';
 import { useRole } from '../app/role';
 import { PACK_NAMES, actionName } from '../data/actionNames';
 import { doneHosts, failedHosts, failuresOf, hasNoResult, tallyOf } from '../data/jobResult';
@@ -77,14 +78,21 @@ function Nodes({
         </p>
       </div>
       {many && (
-        <ul aria-label="Nodes" className="mt-3 flex flex-wrap gap-1.5">
+        // The router prevents the browser's own answer to the clicks it follows, and to no other: the
+        // dialog stays for a node opened in another tab.
+        <ul
+          aria-label="Nodes"
+          className="mt-3 flex flex-wrap gap-1.5"
+          onClick={(e) => {
+            if (e.defaultPrevented) onClose();
+          }}
+        >
           {hosts.map((host) => (
             <li key={host} className="flex min-w-0">
               <Tag
                 size="sm"
                 className="font-mono [&_a]:no-underline"
                 href={pageOf([host], host, canRead) ?? undefined}
-                onClick={onClose}
               >
                 {host}
               </Tag>
@@ -168,6 +176,8 @@ export function JobResultDialog({
   const now = useSnapshot(selectNow);
   const { user } = useRole();
   const close = useRef<HTMLButtonElement>(null);
+  // The badge that opened it can be gone: a new action pushed its row out.
+  useEffect(() => focusIfLost, []);
   const openPage = useOpen(onClose);
   const lost = hasNoResult(job);
   const failed = failedHosts(job);

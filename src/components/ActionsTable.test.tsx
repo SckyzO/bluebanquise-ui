@@ -15,7 +15,10 @@ const source = createSimulatorSource();
 const Page = ({ children }: { children: ReactNode }) => (
   <DataSourceProvider source={source}>
     <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
-      <MemoryRouter>{children}</MemoryRouter>
+      <MemoryRouter>
+        <h1>Overview</h1>
+        {children}
+      </MemoryRouter>
     </RoleContext>
   </DataSourceProvider>
 );
@@ -126,7 +129,7 @@ describe('ActionsTable', () => {
       expect(badges()).toEqual(['Failed']);
     });
 
-    it('opens its result, which stays when the job leaves the table', () => {
+    it('opens its result, which stays when the job leaves the table, and then gives the focus to the page', async () => {
       const job = failed('a', 44, 147);
       const { rerender } = render(table([job]));
       const result = () => screen.queryByRole('dialog', { name: 'Resume: 44 of 147 nodes failed' });
@@ -134,6 +137,9 @@ describe('ActionsTable', () => {
       expect(result()).toBeInTheDocument();
       rerender(table([]));
       expect(result()).toBeInTheDocument();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await waitFor(() => expect(result()).toBeNull());
+      expect(screen.getByRole('heading', { name: 'Overview' })).toHaveFocus();
     });
 
     it('gives the focus back to its badge', async () => {

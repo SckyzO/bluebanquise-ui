@@ -135,6 +135,13 @@ describe('the result of a job', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
+  it('stays open for a node opened in another tab', () => {
+    const { onClose } = mount(resume(ODD, 7, 37));
+    fireEvent.click(inDialog().getByRole('link', { name: 'c101' }), { ctrlKey: true });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(path()).toBe('/');
+  });
+
   it('with one reason, leaves Hosts to its box', () => {
     mount(resume(ODD, 0, 147));
     expect(dialog()).toHaveAccessibleName('Resume: all 147 nodes failed');
