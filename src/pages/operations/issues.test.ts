@@ -1023,6 +1023,17 @@ describe('the rack rule', () => {
     ]);
   });
 
+  it('a named rack keeps its nodes and its age when others fall later', () => {
+    const first = { 'c[129-130]': 0, 'c[131-154]': 4 };
+    const row = ['Rack r05 is down', 'c[129-154]', 0];
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: fell(first) }))).toEqual([row]);
+    const later = fell({ ...first, 'c[155-160]': 6 });
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: later }))).toEqual([
+      row,
+      ['Node down', 'c[155-160]', 6],
+    ]);
+  });
+
   it('a rack that falls slowly is not named', () => {
     // A node every 30 s: 11 of 32 at most in 5 min.
     const slow = Object.fromEntries(expand(R05).map((name, i) => [name, i / 2]));
@@ -1042,6 +1053,15 @@ describe('the rack rule', () => {
     expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: fell(cascade) }))).toEqual([
       ['Racks r05, r06 are down', 'c[129-192]', 0],
       ['Rack r07 is down', 'c[193-224]', 8],
+    ]);
+  });
+
+  it('racks go by when each falls, not by a node that fell before', () => {
+    const alerts = fell({ c129: 0, 'c[161-192]': 2, 'c[130-160]': 8 });
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts }))).toEqual([
+      ['Node down', 'c129', 0],
+      ['Rack r06 is down', 'c[161-192]', 2],
+      ['Rack r05 is down', 'c[130-160]', 8],
     ]);
   });
 

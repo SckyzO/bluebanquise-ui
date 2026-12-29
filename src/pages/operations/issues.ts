@@ -322,28 +322,20 @@ function windowsOf<T>(nodes: readonly T[], at: (node: T) => number, span: number
 
 const timeOf = (n: Node) => n.signal.at;
 
-/** The most nodes that one window of `span` holds, the earliest such window on a tie. By time. */
-function fullestWindow(nodes: readonly Node[], span: number): readonly Node[] {
-  let from = 0;
-  let best = { from: 0, to: 0 };
-  nodes.forEach((node, i) => {
-    while (timeOf(node) - timeOf(nodes[from]) > span) from++;
-    if (i + 1 - from > best.to - best.from) best = { from, to: i + 1 };
-  });
-  return nodes.slice(best.from, best.to);
-}
-
 /**
- * The racks that fall whole among the nodes of a cause, by time: each with the nodes that fell in
- * its own window, whatever fell before them. Whole: their share of every inventory host of the rack,
- * whatever its type, is past `stormRackPercent` (`isWhole`). In the order they start to fall.
+ * The racks that fall whole among the nodes of a cause, by time: each with the nodes of its own
+ * window, whatever fell before it. Whole: their share of every inventory host of the rack, whatever
+ * its type, is past `stormRackPercent` (`isWhole`). In the order they start to fall.
+ *
+ * A rack's window is the first where it is whole, not the fullest: a row does not lose its first
+ * nodes, nor become younger, when others fall later.
  */
 function wholeRacks(
   nodes: readonly Node[],
   rackSize: ReadonlyMap<string, number>,
   { stormRackPercent }: OperationsConfig,
   span: number
-): (readonly Node[])[] {
+): Node[][] {
   const byRack = new Map<string, Node[]>();
   for (const node of nodes) {
     const { rack } = node.host;
@@ -353,11 +345,17 @@ function wholeRacks(
     if (list === undefined) byRack.set(rack, [node]);
     else list.push(node);
   }
-  return [...byRack]
-    .map(([rack, list]) => ({ size: rackSize.get(rack)!, fell: fullestWindow(list, span) }))
-    .filter(({ size, fell }) => isWhole(fell.length, size, stormRackPercent))
-    .map(({ fell }) => fell)
-    .sort((a, b) => byTime(a[0], b[0]));
+  const whole: Node[][] = [];
+  for (const [rack, list] of byRack) {
+    const size = rackSize.get(rack)!;
+    let end = 0;
+    const from = list.findIndex((first, start) => {
+      while (end < list.length && timeOf(list[end]) - timeOf(first) <= span) end++;
+      return isWhole(end - start, size, stormRackPercent);
+    });
+    if (from !== -1) whole.push(list.slice(from, end));
+  }
+  return whole.sort((a, b) => byTime(a[0], b[0]));
 }
 
 function titlesOf(s: Signal, racks: string[]): [title: string, publicTitle: string] {
@@ -498,7 +496,7 @@ function itemsOfCause(
   const named = new Set(racks.flat());
   return [
     ...windowsOf(racks, (rack) => timeOf(rack[0]), span).map((together) =>
-      itemOf(together.flat().sort(byTime), true, held)
+      itemOf(together.flat(), true, held)
     ),
     ...windowsOf(
       nodes.filter((n) => !named.has(n)),
