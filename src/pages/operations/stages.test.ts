@@ -172,16 +172,16 @@ describe('stages and who', () => {
 });
 
 describe('a whole rack and the nodes elsewhere, down for the same cause', () => {
-  const rowsWith = (claims: Claim[]) => {
+  /** `sinceOf`: when a node fell, all at once by default. */
+  const rowsWith = (claims: Claim[], sinceOf = (_: string) => NOW - 10 * MINUTE) => {
     const hosts = [
       ...makeHosts('c[129-160]', { rack: 'r05' }),
       ...makeHosts('c[161-163]', { rack: null }),
     ];
-    const since = NOW - 10 * MINUTE;
     const snapshot = makeSnapshot({
       hosts,
-      alerts: hosts.map((h) =>
-        makeAlert({ name: 'NodeDown', severity: 'critical', host: h.name, since })
+      alerts: hosts.map(({ name: host }) =>
+        makeAlert({ name: 'NodeDown', severity: 'critical', host, since: sinceOf(host) })
       ),
     });
     const board = makeBoard({ claims });
@@ -205,6 +205,15 @@ describe('a whole rack and the nodes elsewhere, down for the same cause', () => 
   it('another takes the rack: two rows Taken, one holder each', () => {
     expect(rowsWith([elsewhere, makeClaim('c-2', expand('c[129-160]'), 'alice')])).toEqual([
       ['c[129-160]', 'taken', ['alice'], 32],
+      ['c[161-163]', 'taken', ['jdoe'], 3],
+    ]);
+  });
+
+  it('taken as one row before the last nodes of the rack fell, both stay Taken', () => {
+    const taken = makeClaim('c-1', expand('c[129-152,161-163]'), 'jdoe');
+    const sinceOf = (host: string) => NOW - (host >= 'c161' ? 10 : host >= 'c153' ? 4 : 6) * MINUTE;
+    expect(rowsWith([taken], sinceOf)).toEqual([
+      ['c[129-160]', 'taken', ['jdoe'], 32],
       ['c[161-163]', 'taken', ['jdoe'], 3],
     ]);
   });

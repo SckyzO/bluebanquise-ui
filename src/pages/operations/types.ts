@@ -46,8 +46,8 @@ export interface Signal {
 }
 
 /**
- * One row of Now: the nodes that share a cause, grouped by the storm rule. The whole racks of a group
- * are an item, and its other nodes another.
+ * One row of Now: the nodes that share a cause, grouped by the storm rule. The racks that fall whole
+ * are in items of their own, apart from the other nodes.
  */
 export interface Item {
   /** The cause key its nodes share, as `Signal.cause`: the same cause elsewhere is another item. */
