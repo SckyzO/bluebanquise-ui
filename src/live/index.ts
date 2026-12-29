@@ -29,6 +29,7 @@ import { isAbsent } from '../data/normalize/summaries';
 import { byNewest } from '../data/normalize/supervision';
 import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
 import { isSilent } from '../data/packs';
+import type { GroupPrefixes } from '../data/racks';
 import { ReadError } from '../data/readError';
 import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
@@ -176,6 +177,10 @@ export function createLiveSource({
     bmcName: config.hosts.bmcName,
     ignore: config.alerts.ignore,
     clusterWide: config.alerts.clusterWide,
+  };
+  const prefixes: GroupPrefixes = {
+    rack: config.hosts.rackPrefix,
+    island: config.hosts.islandPrefix,
   };
   /** Aborted by the refusal of the login, whoever found it. */
   const over = new AbortController();
@@ -422,7 +427,7 @@ export function createLiveSource({
   function inventoryPart(): Part<readonly InventoryHost[]> {
     const part = hosts.part();
     if (part.data === null) return part;
-    const list = fromFederator(part.data);
+    const list = fromFederator(part.data, prefixes);
     const { data } = gpus.part();
     if (data === null) return { ...part, data: list };
     const models = fromGpuInventory(data, rules, new Set(list.map((h) => h.name)));
@@ -436,7 +441,7 @@ export function createLiveSource({
   function build(): Snapshot {
     const at = now();
     const inventory = inventoryPart();
-    const known = inventory.data && new Set(inventory.data.map((h) => h.name));
+    const known = inventory.data && new Map(inventory.data.map((h) => [h.name, h]));
     const prometheus = prometheusAlerts.part();
     const { pending, unreached } = arrivals(prometheus, alerts.part(), known, at);
     const board = store.board.part();

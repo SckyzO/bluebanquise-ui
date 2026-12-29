@@ -45,7 +45,7 @@ function hostOfBmc(name: string, rules: HostRules): string | null {
 export function hostOf(
   labels: Record<string, string>,
   rules: HostRules,
-  known: ReadonlySet<string> | null
+  known: { has(name: string): boolean } | null
 ): string | null {
   const label = hostLabelOf(labels, rules);
   if (label === null) return null;

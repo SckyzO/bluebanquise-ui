@@ -1,24 +1,27 @@
 // The federator's list of hosts, and what it says of one.
 import type { InventoryHost } from '../model';
+import { islandsOf, racksOf, type GroupPrefixes } from '../racks';
 import type { FederatorHosts, FederatorInterface } from '../wire';
 
-/** What starts the group of a rack: `Host.rack` is the rest of its name. */
-export const RACK_PREFIX = 'rack_';
-
 /**
- * The hosts of `GET /webui/cluster/api/hosts`. The rack, the hardware and the OS come from the
- * groups, the first of each kind: all three are null while the federator does not give the groups.
- * It gives no address and no GPU.
+ * The hosts of `GET /webui/cluster/api/hosts`. The rack, the island, the hardware and the OS come
+ * from the groups, by `prefixes` for the first two and the first of its kind for the others: all
+ * are null while the federator does not give the groups. It gives no address and no GPU.
  */
-export function fromFederator(answer: FederatorHosts): InventoryHost[] {
-  return answer.hosts.map(({ host, group, groups = [] }) => {
+export function fromFederator(answer: FederatorHosts, prefixes: GroupPrefixes): InventoryHost[] {
+  const groupsOf = answer.hosts.map(({ groups = [] }) => groups);
+  const racks = racksOf(groupsOf, prefixes.rack);
+  const islands = islandsOf(groupsOf, prefixes.island);
+  return answer.hosts.map(({ host, group, groups = [] }, i) => {
     const first = (prefix: string) => groups.find((g) => g.startsWith(prefix)) ?? null;
     return {
       name: host,
       group,
       hw: first('hw_'),
       os: first('os_'),
-      rack: first(RACK_PREFIX)?.slice(RACK_PREFIX.length) ?? null,
+      rack: racks[i]?.name ?? null,
+      rackGroup: racks[i]?.group ?? null,
+      island: islands[i]?.name ?? null,
       ip: null,
       ibIp: null,
       bmcIp: null,

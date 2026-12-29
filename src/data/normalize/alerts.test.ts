@@ -137,7 +137,11 @@ describe('the rules of the site', () => {
       alerts: labels.map((l) => ({ ...prometheus.data.alerts[0], state: 'pending', labels: l })),
     },
   });
-  const known = new Set(['c017', 'mg1']);
+  const inRack = (rack: string, rackGroup: string) => ({ rack, rackGroup });
+  const known = new Map([
+    ['c017', inRack('r05', 'rack_r05')],
+    ['mg1', inRack('1', 'rack1')],
+  ]);
   const slurmNode = { alertname: 'SlurmNodeCritical', node: 'c017', instance: 'mg1:9341' };
   const queue = { alertname: 'SlurmJobsPendingHigh', instance: 'mg1:9341' };
   const watchdog = { alertname: 'Watchdog', instance: 'prometheus:9090' };
@@ -186,6 +190,36 @@ describe('the rules of the site', () => {
     const [racked, bare] = fromAmAlerts(list, DEFAULT_ALERT_RULES, known);
     expect(racked.rack).toBe('r01');
     expect('rack' in bare).toBe(false);
+  });
+
+  it.each([
+    ['r05', 'r05'],
+    ['rack_r05', 'r05'],
+    ['rack1', '1'],
+    ['1', '1'],
+    ['05', '05'],
+    ['annex', 'annex'],
+  ])('reads the label %s as the rack %s, on a host or not', (rack, shown) => {
+    const list = [am({ ...slurmNode, rack }), am({ alertname: 'PduDown', rack })];
+    const alerts = fromAmAlerts(list, DEFAULT_ALERT_RULES, known);
+    expect(alerts.map((a) => a.rack)).toEqual([shown, shown]);
+    expect(alerts.map((a) => a.labels.rack)).toEqual([rack, rack]);
+    expect(fromAmAlerts(list, DEFAULT_ALERT_RULES, null)[0].rack).toBe(rack);
+  });
+
+  it('goes by the host when two racks share the name that the label gives', () => {
+    const both = new Map([
+      ['c1', inRack('rack1', 'rack1')],
+      ['c2', inRack('rack_1', 'rack_1')],
+      ['c11', inRack('rack_11', 'rack_11')],
+    ]);
+    const rackOf = (labels: Record<string, string>) =>
+      fromAmAlerts([am({ alertname: 'X', ...labels })], DEFAULT_ALERT_RULES, both)[0].rack;
+    expect(rackOf({ host: 'c1', rack: '1' })).toBe('rack1');
+    expect(rackOf({ host: 'c2', rack: '1' })).toBe('rack_1');
+    // Another rack than its host's: the label stands, as for any host.
+    expect(rackOf({ host: 'c11', rack: '1' })).toBe('1');
+    expect(rackOf({ rack: '1' })).toBe('1');
   });
 });
 

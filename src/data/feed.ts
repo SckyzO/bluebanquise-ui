@@ -181,7 +181,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         tone: TONES[a.severity],
         title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
-          ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
+          ? `Grouped by Alertmanager${a.labels.rack !== undefined ? ` (rack="${a.labels.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
           : a.summary,
         job: null,
         // Without the host list, its page cannot open.
