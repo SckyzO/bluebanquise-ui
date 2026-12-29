@@ -68,7 +68,7 @@ typecheck: ## tsc --noEmit
 test: ## Vitest (SHARD=<n>/<count> runs one part of the test files)
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test$(if $(SHARD), --shard=$(SHARD))
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container and no network behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that each worktree's e2e image has its own tag, that the compose services never run as root, that the CI runs every step of make check, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container and no network behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that each worktree's e2e image has its own tag, that the compose services never run as root, that the CI runs every step of make check, that each part of make test-e2e-image runs what it says, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
@@ -78,6 +78,7 @@ test-make: ## Check that make run passes only the BBUI_* variables that are set,
 	tests/make/image-tags.sh
 	tests/make/compose-user.sh
 	tests/make/ci-steps.sh
+	tests/make/e2e-image-parts.sh
 	tests/make/help-targets.sh
 
 # The host has no Node: the check runs in the dev image, which cannot run git in a worktree, so the

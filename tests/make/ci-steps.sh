@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The CI cuts `make check` and `make test-e2e-image` in jobs (.github/workflows/ci.yml): together they
-# must run every step of check-steps, every part of the unit and of the end-to-end tests, and the checks
-# of the image. A step added to the Makefile alone, or a part taken out of a matrix, fails here, and so
+# must run every step of check-steps, every part of the unit and of the end-to-end tests, the checks
+# of the image, and the database tests. A step added to the Makefile alone, or a part taken out of a matrix, fails here, and so
 # does a job or a part that is there without counting (skipped, or its failure dropped).
 # A pull request that changes only Markdown leaves ci.yml out: its filter must skip nothing else, and no
 # Markdown file that a test reads. wiki.yml checks the Markdown of every pull request, docs.yml builds the
@@ -42,10 +42,11 @@ left_out() { # <workflow> <steps>
 events() { sed -n '/^on:/,/^[^ #o]/p' "$1" | grep -E '^on:|^ +[^ #]'; }
 
 # The files that a test or a script names whole, in quotes, and that end in .md: by their last name, so
-# a README.md stands for each of them. wiki.yml runs tests/docs/.
+# a README.md stands for each of them. Not tests/docs/, which wiki.yml runs, nor docs-pictures.sh, which
+# writes a page of its own.
 read_by_tests() {
   local name
-  git grep -hoE "['\"\`}][A-Za-z0-9_./\$-]+\.md['\"\`]" -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.sh' ':!tests/docs' |
+  git grep -hoE "['\"\`}][A-Za-z0-9_./\$-]+\.md['\"\`]" -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.sh' ':!tests/docs' ':!tests/make/docs-pictures.sh' |
     sed -E "s,^.(.*/)?,,; s,.\$,," | sort -u | while read -r name; do git ls-files -- "$name" "**/$name"; done
 }
 
@@ -71,12 +72,12 @@ skipped() { # <workflow>
     echo "$file, which a test reads"
   done <<< "$markdown"
 }
-markdown=$(read_by_tests)
+markdown=$(read_by_tests) || true
 [ -n "$markdown" ] || fail "no test reads a Markdown file any more: does this check still find them?"
 
 # What <workflow> leaves out of the two, or runs without counting it, one line each.
 missing() { # <workflow>
-  left_out "$1" "$steps test-image"
+  left_out "$1" "$steps test-image test-pg"
   skipped "$1"
   parts test shard 'the unit tests' "$1"
   parts test-e2e-image part 'the end-to-end tests' "$1"
@@ -124,7 +125,7 @@ sees() { # <what it must say> <sed expression>
   said=$(missing "$dir/ci.yml")
   grep -qF "$1" <<< "$said" || fail "ci.yml without it, and nothing says '$1'"
 }
-for step in $steps test-image; do
+for step in $steps test-image test-pg; do
   sees "the step $step" "/- run: make /s/ $step( |\$)/\\1/"
 done
 sees 'the part 1/3 of the unit tests' 's,\[1/3\, ,[,'

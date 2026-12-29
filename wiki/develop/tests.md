@@ -66,7 +66,7 @@ GitHub runs these on each pull request to `main` that changes more than Markdown
 - `make test-e2e-image`, in four jobs, each with a quarter of the browser tests
 - `make test-pg`
 
-A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, `make check` tells you to add the file to `.github/workflows/ci.yml`.
+A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add the file to the `paths` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
 
 On every pull request, Markdown alone included, it also runs the format check, `make test-docs`, `make docs-pictures`, then `make docs`.
 
