@@ -16,7 +16,7 @@ What needs someone comes first. The line at the top says what is new since your 
 
 A site without Slurm has "Hosts OK" in place of the nodes, and no tile on the jobs.
 
-"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes with no fresh data, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
+"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
 The map has one mark per host. The switch above it shows the hosts by Supervision, power, Slurm or alerts.
 

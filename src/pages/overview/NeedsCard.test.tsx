@@ -274,7 +274,7 @@ describe('NeedsCard', () => {
     renderCard(source);
     const names = [
       '9 alerts fire, 1 of them about no host',
-      '3 nodes with no fresh data: c[301-303]',
+      '3 nodes in an unknown state: c[301-303]',
       'Next plan: Sat 08:00 UTC, rack r02 firmware (32 nodes)',
     ];
     for (const name of names) expect(screen.getByRole('link', { name })).toBeInTheDocument();

@@ -166,9 +166,9 @@ A tile has one of three looks, always with a sign beside the color:
 **Above 1,000.** The page of #123, with these changes:
 
 - The map by rack.
-- The ten rows of "What needs someone" put the whole racks first, then the rank as today, then the number of nodes, then the age. With 50 rows and room for 10, of two causes of the same rank the one on 58 nodes comes before the one on a single node. Now, in Operations, keeps its order.
+- The ten rows of "What needs someone" keep the stage first, as today; in each stage come the whole racks, then the rank, then the number of nodes, then the age. With 50 rows and room for 10, of two causes of the same rank the one on 58 nodes comes before the one on a single node. Now, in Operations, keeps its order.
 - The tiles are three in a row between 640 and 1699 px, so that "9 447 / 9 856" holds on one line.
-- "35 nodes with no fresh data" does not name them when the set is long.
+- "35 nodes in an unknown state" does not name them when the set is long.
 
 **Compute turns red** when a whole rack is down, or when the nodes down reach `downRedPercent` and are at least two. A rack counts when more than `stormRackPercent` of its hosts are down in Slurm, and at least two. The line under the number then starts with it: "rack r202 is down. 91 down, 318 drained". With 5 % alone, 493 nodes of 9,856 would have to fall. At 16 nodes one is already 6 %. `downRedRack: false` leaves the percentage alone. A slice counts as a rack here too, by its names.
 
@@ -242,7 +242,7 @@ The groups stay by alert name, and what they do follows the number of their aler
 | 3, Compute | Red from 5 % down | A whole rack too, and never for a single node. New key `downRedRack` |
 | 3, "Hosts OK" | The same threshold | The same two rules |
 | 4, the rows | Now's order, and a set in every row | The order above 1,000 hosts, and "58 nodes in 53 racks" |
-| 4, the links | "3 nodes with no fresh data: c[301-303]" | No names when the set is long |
+| 4, the links | "3 nodes in an unknown state: c[301-303]" | No names when the set is long |
 
 Its list, its charts, "What happened" and its sources stay as they are.
 

@@ -584,7 +584,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     // The alerts still make issues.
     expect(tile(ISSUES)).toHaveTextContent(/3of 3 issues.*\)The tool does not answer$/);
     expect(needing()).toEqual(['c018', 'c212', 'c017']);
-    expect(needs()).not.toHaveTextContent('no fresh data');
+    expect(needs()).not.toHaveTextContent('unknown state');
     for (const name of ['Supervision', 'Operation', 'Slurm']) {
       expect(sourceTile(name)).not.toHaveTextContent(/OK|Not installed/);
     }
@@ -866,8 +866,8 @@ describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) 
     expect(tile(COMPUTE)).toHaveTextContent(COMPUTE_SAID);
     expect(tile('Jobs')).toHaveTextContent(JOBS_SAID);
     expect(tile(ISSUES)).toHaveTextContent(new RegExp(`3of 3 issues.*\\)${waiting}$`));
-    // The hosts it says nothing of are not said to have no fresh data: they never had any.
-    expect(needs()).not.toHaveTextContent('no fresh data');
+    // The hosts it says nothing of are not said to be in an unknown state: it has not answered.
+    expect(needs()).not.toHaveTextContent('unknown state');
     for (const name of ['c330', 'c017', 'c212']) expect(watched(role, name)).toBeInTheDocument();
     for (const name of ['c018', 'g042', 'mg1']) expect(watched(role, name)).toBeNull();
     expect(seeAll()).toHaveAccessibleName('See all 3');
@@ -924,7 +924,7 @@ describe.each(BOTH)('a site with no pack at all, as %s', (role) => {
     // With no hole after them.
     expect(labels()).toEqual([ISSUES]);
     expect(tile(ISSUES)).toHaveTextContent('3of 3 issues');
-    expect(needs()).not.toHaveTextContent('no fresh data');
+    expect(needs()).not.toHaveTextContent('unknown state');
     expect(screen.queryByText('Watch list')).toBeNull();
     expect(document.body).not.toHaveTextContent(
       /(No data yet|No answer yet) from (Supervision|Operation|Slurm)|HTTP 404/
@@ -1017,7 +1017,7 @@ describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
     expect(layers()).toEqual(['Federated', 'Slurm', 'Alerts']);
     expect(tile(COMPUTE)).toHaveTextContent(COMPUTE_SAID);
     // mg1 is not a Slurm node, so nothing says how it is.
-    expect(tile(INFRASTRUCTURE).textContent).toBe(`${INFRASTRUCTURE}0 / 11 with no fresh data`);
+    expect(tile(INFRASTRUCTURE).textContent).toBe(`${INFRASTRUCTURE}0 / 11 in an unknown state`);
     expect(seeAll()).toHaveAccessibleName('See all 3');
     if (role === 'viewer') return expect(recent()).toBeNull();
     expect(main()).toHaveTextContent('Jobs of the Slurm pack, with who asked for them');
@@ -1118,8 +1118,8 @@ describe('what needs someone, on a live site', () => {
     expect(rowOf('c[212,401-402] (3)')).toHaveTextContent('In maintenance');
     expect(tile(ISSUES)).toHaveTextContent(/2of 2 issues.*\)Supervision data is stale$/);
     // What it said of the others is not that they are well.
-    expect(tile(INFRASTRUCTURE)).toHaveTextContent('0 / 32 in maintenance, 1 with no fresh data');
-    expect(needs()).toHaveTextContent('2 nodes with no fresh data: g042,mg1');
+    expect(tile(INFRASTRUCTURE)).toHaveTextContent('0 / 32 in maintenance, 1 in an unknown state');
+    expect(needs()).toHaveTextContent('2 nodes in an unknown state: g042,mg1');
   });
 
   it('has since when a node is in maintenance once Now has read it', async () => {

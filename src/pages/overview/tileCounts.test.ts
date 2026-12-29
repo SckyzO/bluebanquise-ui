@@ -221,7 +221,7 @@ describe('infrastructureOf', () => {
       {},
       37,
       false,
-      '1 in maintenance, 2 with no fresh data',
+      '1 in maintenance, 2 in an unknown state',
     ],
     ['one in maintenance', { io07: { fed: 'maintenance' } }, {}, 39, false, '1 in maintenance'],
     [
@@ -230,9 +230,9 @@ describe('infrastructureOf', () => {
       {},
       37,
       true,
-      'io07 in error (fn_storage). 1 in maintenance, 1 with no fresh data',
+      'io07 in error (fn_storage). 1 in maintenance, 1 in an unknown state',
     ],
-    ['one unknown', { io07: { fed: 'unknown' } }, {}, 39, false, '1 with no fresh data'],
+    ['one unknown', { io07: { fed: 'unknown' } }, {}, 39, false, '1 in an unknown state'],
     [
       'a whole rack in error, which keeps its names',
       Object.fromEntries(expand('io[01-04]').map((name) => [name, { ...error, rack: 'r20' }])),

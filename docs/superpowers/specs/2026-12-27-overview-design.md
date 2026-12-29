@@ -83,15 +83,15 @@ A dot and a name each, in the order of today's tiles. The dot says whether the s
 
 **Compute** is every host that Slurm knows. In production means idle, mixed or allocated, as on the Slurm page. It is red when the nodes down reach the site's threshold, 5 % by default: 23 of 448, not 22. A drained node does not count, since someone drained it, unless Slurm no longer hears it and it is not in maintenance: the on_fail action of a site drains the nodes of a rack that falls, and they are down all the same. It is never amber for its count.
 
-**Infrastructure** is every other host. No group name is in the code, so the rule holds on any site. A host in maintenance or with no fresh data is not OK, but does not turn the tile red. Under the number:
+**Infrastructure** is every other host. No group name is in the code, so the rule holds on any site. A host in maintenance or in an unknown state is not OK, but does not turn the tile red. Under the number:
 
 | Hosts not OK | Line |
 |---|---|
 | None | "all OK" |
 | One in error | "io07 in error (fn_storage)" |
 | Several in error | "3 in error: io07, login3, svc4". Past three names, "5 in error: io07, login3, svc4 and 2 more" |
-| None in error | "1 in maintenance, 2 with no fresh data", the zeros left out |
-| Some in error, others not OK either | The line of the errors, then the others: "io07 in error (fn_storage). 2 with no fresh data" |
+| None in error | "1 in maintenance, 2 in an unknown state", the zeros left out |
+| Some in error, others not OK either | The line of the errors, then the others: "io07 in error (fn_storage). 2 in an unknown state" |
 
 **Jobs** come from the text of the Slurm pack's summary, "…, 116 running, 44 pending jobs". Every role reads the summary, on the demo and on a live site. The other routes that know the jobs, the pack's `/api/hosts` and slurmrestd, are of the operator level. While the pack cannot read Slurm, its text says why in place of the counts, and the tile reads "Stale" with that text.
 
@@ -140,7 +140,7 @@ Under the list, up to three links. One with nothing to say is not there:
 | Link | Leads to |
 |---|---|
 | "9 alerts fire, 1 of them about no host" | Alerts |
-| "3 nodes with no fresh data: c[301-303]" | Hosts, on them |
+| "3 nodes in an unknown state: c[301-303]" | Hosts, on them |
 | "Next plan: Sat 08:00, rack r02 firmware (32 nodes)" | Planned |
 
 The second is new. Those nodes are gray on the map, and Now does not list them. It waits for the packs as the tiles do, and a site with no pack never has it. When the alerts could not be refreshed, the first says so. A viewer reads the plan without its reason. The Firing alerts card goes, for a viewer too: the Alerts page has every alert.

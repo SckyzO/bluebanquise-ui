@@ -216,15 +216,15 @@ describe('Overview', () => {
   it('counts no host OK on the word of a stale Operation, and says how many it does not know', () => {
     renderOverview();
     expect(tile('Infrastructure nodes OK')).toHaveTextContent('39 / 40');
-    expect(screen.getByRole('link', { name: /^3 nodes with no fresh data/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^3 nodes in an unknown state/ })).toBeInTheDocument();
     cleanup();
     renderOverview('operator', withStaleOperation());
     expect(tile('Infrastructure nodes OK')).toHaveTextContent('0 / 40');
     expect(tile('Infrastructure nodes OK')).toHaveTextContent(
-      'io07 in error (fn_storage). 39 with no fresh data'
+      'io07 in error (fn_storage). 39 in an unknown state'
     );
     expect(
-      screen.getByRole('link', { name: /^4\d\d nodes with no fresh data$/ })
+      screen.getByRole('link', { name: /^4\d\d nodes in an unknown state$/ })
     ).toBeInTheDocument();
     // Slurm has fresh data of its nodes.
     expect(tile('Compute nodes in production')).toHaveTextContent(/4\d\d \/ 448/);

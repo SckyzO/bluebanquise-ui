@@ -14,11 +14,11 @@ import { firingAlerts } from './stats';
 
 const holdsRacks = (row: Row) => row.item !== null && row.item.racks.length > 0;
 
-/** The whole racks first, whoever is on them, then as Now, but the most nodes before the oldest. */
+/** The stage first, as Now; in each, the whole racks, then the rank, the most nodes and the oldest. */
 function byLargeOrder(a: Row, b: Row): number {
   return (
-    Number(holdsRacks(b)) - Number(holdsRacks(a)) ||
     STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] ||
+    Number(holdsRacks(b)) - Number(holdsRacks(a)) ||
     (a.item?.rank ?? 0) - (b.item?.rank ?? 0) ||
     b.hosts.length - a.hosts.length ||
     byDefaultOrder(a, b)
@@ -76,7 +76,7 @@ function alertsLink({ alerts, reads }: Snapshot, hostless: number): NeedsLink | 
 }
 
 /**
- * "3 nodes with no fresh data: c[301-303]", those that no row holds: Now does not list them. Null
+ * "3 nodes in an unknown state: c[301-303]", those that no row holds: Now does not list them. Null
  * with none, and while the packs have not said the state of the others.
  */
 function unknownLink(snapshot: Snapshot, { rows }: Stages): NeedsLink | null {
@@ -87,7 +87,7 @@ function unknownLink(snapshot: Snapshot, { rows }: Stages): NeedsLink | null {
     .map((h) => h.name);
   if (names.length === 0) return null;
   const set = fold(names);
-  const text = `${nodeCount(names.length)} with no fresh data`;
+  const text = `${nodeCount(names.length)} in an unknown state`;
   return {
     key: 'unknown',
     text: set.length > CARD_SET_MAX ? text : `${text}: ${set}`,
