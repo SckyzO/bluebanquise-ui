@@ -67,6 +67,8 @@ GitHub runs these on each pull request to `main`, and again after the merge:
 - `make test-pg`
 - `make docs-pictures`, then `make docs`
 
+After each merge, it also publishes this wiki. The site follows about five minutes later.
+
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 
 GitHub's machines are slower than most. If a unit test times out there and not on yours, run its file with less processor:
