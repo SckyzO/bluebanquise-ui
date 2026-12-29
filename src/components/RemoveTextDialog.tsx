@@ -9,6 +9,7 @@ import { useSnapshot, useSource } from '../data/source';
 import { STORE_TEXT_MAX, validateReason } from '../data/validate';
 import { StoreError } from '../store/errors';
 import { alreadyRemovedBy } from '../store/removal';
+import { breakable } from './breakable';
 import type { RemovableEntry } from './useRemoveText';
 import { useFormWrite } from './useStoreWrite';
 
@@ -87,8 +88,8 @@ export function RemoveTextDialog({
             >
               {entry.text}
             </p>
-            <p className="mt-1 text-xs text-(--color-text-secondary)">
-              {entry.by} on <span className="font-mono">{fold(entry.hosts)}</span>,{' '}
+            <p className="mt-1 text-xs wrap-anywhere text-(--color-text-secondary)">
+              {entry.by} on <span className="font-mono">{breakable(fold(entry.hosts))}</span>,{' '}
               <RelativeTime value={entry.at} now={now} timeZone={timeZone} />
             </p>
           </div>

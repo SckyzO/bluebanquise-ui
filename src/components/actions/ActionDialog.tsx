@@ -18,6 +18,7 @@ import { fold } from '../../data/nodeset';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
 import { TypedCount } from '../TypedCount';
+import { breakable } from '../breakable';
 import {
   actionTitle,
   confirmLabel,
@@ -107,7 +108,7 @@ export function NodeTags({
     <div className="space-y-2">
       {folded ? (
         <p className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-mono">{fold([...hosts])}</span>
+          <span className="font-mono wrap-anywhere">{breakable(fold([...hosts]))}</span>
           <Button
             variant="link"
             size="sm"
@@ -180,7 +181,7 @@ export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLi
               <span className="sr-only">Warning: </span>
             </>
           )}
-          {line.text}
+          <span className="min-w-0 wrap-anywhere">{breakable(line.text)}</span>
         </li>
       ))}
     </ul>

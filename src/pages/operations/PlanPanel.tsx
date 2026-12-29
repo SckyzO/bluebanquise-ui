@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { badgeLabel } from '../../components/badgeLabel';
+import { breakable } from '../../components/breakable';
 import { slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
@@ -171,7 +172,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
               </DescriptionList.Item>
               <DescriptionList.Item label="Nodes">
                 <Link href={`/hosts?${new URLSearchParams({ nodes: set })}`} className="font-mono">
-                  {set}
+                  {/* In one box: the link is a flex row. */}
+                  <span className="wrap-anywhere">{breakable(set)}</span>
                 </Link>
                 , {nodeCount(plan.hosts.length)}
               </DescriptionList.Item>

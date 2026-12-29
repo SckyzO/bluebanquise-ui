@@ -1,6 +1,6 @@
 // The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes, a
 // host whose row is its link, a person.
-import { Avatar } from '@sckyzo/cosmos-react';
+import { Avatar, Link as TextLink } from '@sckyzo/cosmos-react';
 import { Link } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
@@ -72,6 +72,43 @@ export function NodeSet({ hosts }: { hosts: readonly string[] }) {
     >
       {set}
     </Link>
+  );
+}
+
+// The longest set that a line of text says whole.
+const LINE_SET_MAX = 24;
+
+/**
+ * One node, or a set of them, at the start or in the middle of a text. A long one is cut on its line,
+ * whole in its title, with how many nodes it has: "c[001,003,00… (147)". `href` makes it a link; a cut one always leads to its
+ * nodes, for whoever has no mouse to read its title.
+ */
+export function SetInText({ hosts, href = null }: { hosts: string[]; href?: string | null }) {
+  const set = fold(hosts);
+  const long = set.length > LINE_SET_MAX;
+  const to = href ?? (long && hosts.length > 1 ? pageOf(hosts, set, false) : null);
+  // The count, up to "(10000)", stays on the line of the set.
+  const cut = 'inline-block max-w-[calc(100%-4rem)] truncate align-bottom';
+  const title = long ? set : undefined;
+  return (
+    <>
+      {to !== null ? (
+        <TextLink
+          href={to}
+          title={title}
+          className={`font-mono ${long ? 'max-w-[calc(100%-4rem)] align-bottom' : ''}`}
+        >
+          {long ? <span className="min-w-0 truncate">{set}</span> : set}
+        </TextLink>
+      ) : long ? (
+        <span title={title} className={cut}>
+          {set}
+        </span>
+      ) : (
+        set
+      )}
+      {long && hosts.length > 1 && ` (${hosts.length})`}
+    </>
   );
 }
 
