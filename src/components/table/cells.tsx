@@ -96,7 +96,7 @@ export function CountedSet({ hosts, link = true }: { hosts: readonly string[]; l
       {where !== null && (
         <>
           {' '}
-          <span className="inline-block max-w-full align-bottom wrap-anywhere text-(--color-text-secondary)">
+          <span className="inline-block max-w-full wrap-anywhere text-(--color-text-secondary)">
             {where}
           </span>
         </>
