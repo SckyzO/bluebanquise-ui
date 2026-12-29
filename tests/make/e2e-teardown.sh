@@ -6,8 +6,8 @@
 # which a container is a file that outlives the client that started it, as a real one does.
 # The same for the private network of each.
 # A run killed outright (SIGKILL) cannot clean up: the next one that takes the lock does, and leaves
-# every other container and network alone. (tests/make/lab.sh checks the same of make lab-test.) No docker is
-# needed. Conditions are polled with a deadline, no fixed sleep.
+# every other container and network alone. (tests/make/lab.sh checks the same of make lab-test.) No
+# docker is needed. Conditions are polled with a deadline, no fixed sleep.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -31,10 +31,11 @@ cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 # The stand-in docker. $FAKE/up holds a file per container, named after it (anonymous-<pid> without
 # --name), with its label and its network inside; $FAKE/nets one per network, with its label. As the
-# real one, it refuses to remove a network that a container is still on. Without FAKE_BLOCK=1 a container in the foreground ends at once.
-# docker run's client lasts as long as its container and ignores TERM: the real one hands TERM to the
-# container, whose PID 1 may ignore it. compose run's client ends on TERM and leaves its container,
-# which compose down removes only with --remove-orphans.
+# real one, it refuses to remove a network that a container is still on. Without FAKE_BLOCK=1 a
+# container in the foreground ends at once. docker run's client lasts as long as its container and
+# ignores TERM: the real one hands TERM to the container, whose PID 1 may ignore it. compose run's
+# client ends on TERM and leaves its container, which compose down removes only with
+# --remove-orphans.
 # FAKE_LATE=1: the foreground container only comes up after a first removal has found nothing.
 # FAKE_DOWN_FAILS=1: the first compose down fails. FAKE_STUCK=1: docker rm removes nothing.
 # FAKE_NET_STUCK=1: docker network rm removes nothing.
