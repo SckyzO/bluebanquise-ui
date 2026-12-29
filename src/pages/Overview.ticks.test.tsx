@@ -27,9 +27,11 @@ it('draws no chart again on a tick that brings no new point', async () => {
       </RoleContext>
     </DataSourceProvider>
   );
-  // An application once it has its curve, and the number beside its title: both answers are in.
-  await screen.findByRole('application', { name: /^Cluster power over the / });
-  await screen.findByText(/^\d+\.\d$/, { selector: 'p' });
+  // An application once it has its curve, and the values beside the titles: every answer is in.
+  await screen.findByRole('application', { name: /^Allocated by Slurm, / });
+  await screen.findByRole('application', { name: /^Power, / });
+  for (const value of [/^CPU \d+\.\d %$/, /^GPU \d+\.\d %$/, /^\d+\.\d kW$/])
+    await screen.findByText(value);
   vi.mocked(LineAreaChart).mockClear();
 
   // The page still follows the tick: no alert fires any more, and the link of the alerts goes.

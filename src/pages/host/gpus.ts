@@ -1,3 +1,4 @@
+import { alignSeries } from '../../data/alignSeries';
 import type { GpuMetric } from '../../data/range';
 import type { GpuSeries, HostGpu, ProbeConfig } from '../../data/model';
 
@@ -215,23 +216,15 @@ export function gpuTotalsRow(
 }
 
 /**
- * The GPUs' series on one shared time axis. A time a GPU lacks is a hole in its `data`, which
- * Cosmos's `toRows` reads as `undefined` and Recharts draws as a gap. A GPU with no point is left out.
+ * The GPUs' series on one shared time axis, in the unit of the chart. A GPU with no point is left
+ * out.
  */
 export function alignGpuSeries(
   series: GpuSeries[],
   toUnit: (v: number) => number
 ): { times: number[]; lines: { gpu: number; data: number[] }[] } {
-  const times = [...new Set(series.flatMap((s) => s.series.points.map((p) => p.t)))].sort(
-    (a, b) => a - b
-  );
-  const slot = new Map(times.map((t, i) => [t, i]));
-  const lines = series
-    .filter((s) => s.series.points.length > 0)
-    .map((s) => {
-      const data: number[] = new Array<number>(times.length);
-      for (const p of s.series.points) data[slot.get(p.t) as number] = toUnit(p.v);
-      return { gpu: s.gpu, data };
-    });
-  return { times, lines };
+  const drawn = series.filter((s) => s.series.points.length > 0);
+  const { times, data } = alignSeries(drawn.map((s) => s.series.points));
+  // `map` keeps the holes.
+  return { times, lines: drawn.map((s, i) => ({ gpu: s.gpu, data: data[i]!.map(toUnit) })) };
 }

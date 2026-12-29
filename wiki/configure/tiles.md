@@ -21,24 +21,24 @@ A key that you leave out keeps its default. None has a variable.
 
 ## Tile expressions
 
-| Key            | Where                                                           | Default                                         |
-| -------------- | --------------------------------------------------------------- | ----------------------------------------------- |
-| `cpuAllocated` | CPU allocated on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
-| `gpuAllocated` | GPU allocated on the Overview, GPUs allocated on the Slurm page | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
-| `clusterPower` | The Cluster power chart of the Overview                         | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| Key            | Where                                                                                                    | Default                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `cpuAllocated` | CPU allocated and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
+| `gpuAllocated` | GPU allocated and the GPU line of "Allocated by Slurm" on the Overview, GPUs allocated on the Slurm page | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
+| `clusterPower` | The Power chart of the Overview                                                                          | `sum(ipmi_dcmi_power_consumption_watts)`        |
 
 Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 - For `cpuAllocated` and `gpuAllocated`, a ratio from 0 to 1. BBUI shows it as a percentage.
 - For `clusterPower`, watts. BBUI shows kilowatts.
 
-If an expression gives several series, BBUI takes the first. If it gives none, a GPU tile is not shown.
+If an expression gives several series, BBUI takes the first. If it gives none, a GPU tile is not shown, nor the GPU line.
 
-An expression that Prometheus refuses gives no banner. The tile says "The query failed", and the chart "Could not read the cluster power", with the answer of Prometheus.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
-The help icon of a tile shows its expression. The demo draws its own data whatever the expression, and marks the tile "Simulated" when it is not the default.
+The help icon of a tile, of a line or of the Power chart shows its expression. The demo draws its own data whatever the expression, and marks it "Simulated" when it is not the default.
 
 ## When the Overview turns red
 
