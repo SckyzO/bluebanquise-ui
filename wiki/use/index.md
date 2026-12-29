@@ -10,13 +10,16 @@ What needs someone comes first. At the top right, each source has a dot: green w
 
 The line under the title says what is new since your last visit. Then come the tiles:
 
-- **Issues, nobody on it**: the issues that nobody took, out of all of them, and the oldest one.
-- **Compute nodes in production**: the nodes that Slurm can give to jobs, then those that are down or drained. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
-- **Infrastructure nodes OK**: the hosts that are no node of Slurm. It turns red from the first one in error.
-- **Jobs**: those that run and those that wait. An array of jobs that waits counts as one.
-- **CPU allocated** and **GPU allocated**: the share of the cluster that jobs use.
+- **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
+- **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
+- **Infrastructure OK**: the hosts that are no node of Slurm. It turns red from the first one in error.
+- **Compute in production**, or "Compute" on a narrower screen: the nodes that Slurm can give to jobs, working or idle, out of all of them. The bar adds the nodes that are drained, resuming or down. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
+- **Jobs running**: those that run, then those that wait. An array of jobs that waits counts as one.
+- **CPU and GPU allocated**: the share of the cluster that Slurm has given to jobs, and what is free.
 
-A site without Slurm has "Hosts OK" in place of the nodes, and no tile on the jobs.
+The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from. The last tile has no arrow and leads nowhere.
+
+A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
 "What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
@@ -26,8 +29,8 @@ The map follows the size of the cluster: [see its views](#the-map). The switch b
 
 For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone. A live site has the alerts since you opened the page, and [not the errors of Supervision yet](../install/live-site.md).
 
-[![The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
-[![The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
+[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
 
 ### The map
 

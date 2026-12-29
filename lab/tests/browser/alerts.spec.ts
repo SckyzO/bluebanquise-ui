@@ -60,13 +60,15 @@ test.describe('an operator', () => {
 test.describe('a viewer', () => {
   test.use({ httpCredentials: AKIM });
 
-  test('sees the CPU and GPU tiles of the Overview with a number', async ({ page }) => {
+  test('sees the CPUs and the GPUs of the Overview, each with its number', async ({ page }) => {
     // When a first answer is empty, the next one comes 15 s later.
     const READ_AGAIN = { timeout: 30_000 };
     test.setTimeout(90_000);
     await page.goto('');
-    await expect(tile(page, 'CPU allocated')).toContainText(/\d+\.\d %/, READ_AGAIN);
-    await expect(tile(page, 'GPU allocated')).toContainText(/\d+\.\d %/, READ_AGAIN);
+    await expect(tile(page, 'CPU and GPU allocated')).toContainText(
+      /\d+\s%\s?CPU.*\d+\s%\s?GPU/,
+      READ_AGAIN
+    );
   });
 });
 

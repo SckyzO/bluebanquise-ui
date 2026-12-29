@@ -508,8 +508,9 @@ test.describe('Operations on the Overview', () => {
     await expect(line.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
 
     const issues = tile(page, 'Issues, nobody on it');
-    await expect(issues.getByText('5', { exact: true })).toBeVisible();
-    await expect(issues.getByText(/^of 8 issues\. 5 nodes, oldest 3 h \(svc4\)$/)).toBeVisible();
+    // The number, then the one of its part in the legend.
+    await expect(issues.getByText('5', { exact: true }).first()).toBeVisible();
+    await expect(issues.getByText('5 nodes, oldest 3 h (svc4)', { exact: true })).toBeVisible();
   });
 
   test('"Issues, nobody on it" opens Now on Detected, with as many rows as it says', async ({
@@ -517,7 +518,7 @@ test.describe('Operations on the Overview', () => {
   }) => {
     await page.goto('/');
     const issues = tile(page, 'Issues, nobody on it');
-    const count = Number(await issues.getByText(/^\d+$/).innerText());
+    const count = Number(await issues.getByText(/^\d+$/).first().innerText());
     await issues.click();
     await expect(page).toHaveURL(/\/operations\?stage=detected$/);
     // Now is drawn, on that stage, and its counter says what the tile said: so no row below is

@@ -59,9 +59,14 @@ const isRed = (outs: number, total: number, units: readonly Unit[], rule: RedRul
 export interface ComputeCounts {
   total: number;
   production: number;
-  down: number;
+  /** The nodes in production are those with a job, and the idle ones. */
+  working: number;
+  idle: number;
+  /** The others. */
   drained: number;
-  /** "rack r05 is down. 32 down, 5 drained" */
+  resuming: number;
+  down: number;
+  /** "rack r05 is down", "6 out of production", "all in production" */
   line: string;
   red: boolean;
 }
@@ -71,19 +76,24 @@ export function computeOf(hosts: readonly Host[], rule: RedRule): ComputeCounts 
   const nodes = hosts.filter((h) => h.slurm !== null);
   const counts = countSlurm(nodes);
   const down = nodes.filter(isNodeDown).length;
-  const drained = counts.drain + counts.down - down;
   const units = wholeUnits(hosts, isNodeDown, down, rule);
-  const states = [
-    `${countText(down)} down`,
-    `${countText(drained)} drained`,
-    ...(counts.resuming > 0 ? [`${countText(counts.resuming)} resuming`] : []),
-  ].join(', ');
+  const working = counts.mix + counts.alloc;
+  const production = working + counts.idle;
+  const out = nodes.length - production;
   return {
     total: nodes.length,
-    production: counts.idle + counts.mix + counts.alloc,
+    production,
+    working,
+    idle: counts.idle,
+    drained: counts.drain + counts.down - down,
+    resuming: counts.resuming,
     down,
-    drained,
-    line: units.length === 0 ? states : `${subjectOf(units)} down. ${states}`,
+    line:
+      units.length > 0
+        ? `${subjectOf(units)} down`
+        : out > 0
+          ? `${countText(out)} out of production`
+          : 'all in production',
     red: isRed(down, nodes.length, units, rule),
   };
 }
@@ -91,6 +101,9 @@ export function computeOf(hosts: readonly Host[], rule: RedRule): ComputeCounts 
 export interface InfrastructureCounts {
   total: number;
   ok: number;
+  error: number;
+  maintenance: number;
+  unknown: number;
   /** "io07 in error (fn_storage)", "3 in error: io07, login3, svc4", "all OK" */
   line: string;
   red: boolean;
@@ -98,8 +111,11 @@ export interface InfrastructureCounts {
   notOk: string[];
 }
 
-function errorsLine(errors: readonly Host[], units: readonly Unit[]): string {
-  if (errors.length === 1) return `${errors[0]!.name} in error (${errors[0]!.group})`;
+function errorsLine(errors: readonly Host[], units: readonly Unit[], short: boolean): string {
+  if (errors.length === 1) {
+    const [{ name, group }] = errors as [Host];
+    return `${name} in error${short ? '' : ` (${group})`}`;
+  }
   const count = `${countText(errors.length)} in error`;
   if (units.length > 0) return `${subjectOf(units)} in error. ${count}`;
   const names = errors.slice(0, NAMED).map((h) => h.name);
@@ -110,11 +126,13 @@ function errorsLine(errors: readonly Host[], units: readonly Unit[]): string {
 /**
  * The hosts that Slurm does not know, red from the first in error. On a site without Slurm
  * (`slurm` false) nothing tells the compute nodes from the others: it takes every host, and `rule`.
+ * `short`: the line without the group, for a phone.
  */
 export function infrastructureOf(
   hosts: readonly Host[],
   slurm: boolean,
-  rule: RedRule
+  rule: RedRule,
+  short = false
 ): InfrastructureCounts {
   const counted = slurm ? hosts.filter((h) => h.slurm === null) : hosts;
   const notOk = counted.filter((h) => h.fed !== 'ok');
@@ -128,12 +146,15 @@ export function infrastructureOf(
     ...(unknown > 0 ? [`${countText(unknown)} in an unknown state`] : []),
   ].join(', ');
   // The number counts them all: an error does not hide why the others are not OK.
-  const parts = [errors.length === 0 ? '' : errorsLine(errors, units), others].filter(
+  const parts = [errors.length === 0 ? '' : errorsLine(errors, units, short), others].filter(
     (part) => part !== ''
   );
   return {
     total: counted.length,
     ok: counted.length - notOk.length,
+    error: errors.length,
+    maintenance,
+    unknown,
     line: parts.join('. ') || 'all OK',
     red: slurm ? errors.length > 0 : isRed(errors.length, counted.length, units, rule),
     notOk: notOk.map((h) => h.name),

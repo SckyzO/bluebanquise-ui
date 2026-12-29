@@ -38,6 +38,9 @@ async function expectHostsInTheirFrame(page: Page) {
   await page.setViewportSize(size);
 }
 
+/** The CPUs and the GPUs, each with its number. */
+const BOTH = /\d+\s%\s?CPU.*\d+\s%\s?GPU/;
+
 test.use({ httpCredentials: AKIM });
 
 test('keeps its data while Prometheus is down, and reads it again after', async ({ page }) => {
@@ -52,8 +55,8 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await fire([{ labels: { alertname: BEFORE, host: 'c017' }, summary: 'Fired by a test' }]);
 
   await page.goto('');
-  const cpu = tile(page, 'CPU allocated');
-  await expect(cpu).toContainText(/\d+\.\d %/, { timeout: 30_000 });
+  const allocated = tile(page, 'CPU and GPU allocated');
+  await expect(allocated).toContainText(BOTH, { timeout: 30_000 });
   // The page has read what fired before it opened.
   await nav(page, 'Alerts');
   await expect(page.locator(`[data-group="${BEFORE}"]`)).toBeVisible();
@@ -71,8 +74,8 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await expect(banner).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('Showing its last data.')).toBeVisible();
   // The tile asks every 15 s too, at times of its own.
-  await expect(cpu).toContainText('Could not refresh', { timeout: 30_000 });
-  await expect(cpu).toContainText(/\d+\.\d %/);
+  await expect(allocated).toContainText('Could not refresh', { timeout: 30_000 });
+  await expect(allocated).toContainText(BOTH);
   // Not of what fired before the page opened.
   expect(await told()).toEqual([DURING]);
   await expectHostsInTheirFrame(page);
@@ -82,8 +85,8 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await expect(banner).toHaveCount(0, { timeout: 60_000 });
   // The restart lost every series: a number with no failed refresh beside it is a new one, which
   // waits for a scrape of slurm_exporter, every 30 s.
-  await expect(cpu).not.toContainText('Could not refresh', { timeout: 30_000 });
-  await expect(cpu).toContainText(/\d+\.\d %/, { timeout: 60_000 });
+  await expect(allocated).not.toContainText('Could not refresh', { timeout: 30_000 });
+  await expect(allocated).toContainText(BOTH, { timeout: 60_000 });
   // Nor again of what it told of before the outage.
   expect(await told()).toEqual([DURING]);
 });

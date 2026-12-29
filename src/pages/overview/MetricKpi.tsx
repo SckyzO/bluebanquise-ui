@@ -6,7 +6,7 @@ import type { KpiKey } from '../../config';
 import type { Tile } from './useTile';
 
 /** What a tile says of a first question that failed: that it did, and the sentence of the tool. */
-function Failure({ title, message }: { title: string; message: string }) {
+export function Failure({ title, message }: { title: string; message: string }) {
   return (
     <>
       {title}

@@ -200,11 +200,7 @@ for (const role of ['Operator', 'Admin'] as const) {
 
 test('the Overview has two tiles in a row at 390 px, then its list on cards', async ({ page }) => {
   await page.goto('/');
-  // The parent of a tile's cell.
-  const cells = page
-    .getByText('Issues, nobody on it', { exact: true })
-    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]/..')
-    .locator(':scope > *');
+  const cells = page.locator('[data-tiles] > *');
   await expect(cells).toHaveCount(6);
   const tiles = await boxes(page, ...(await cells.all()));
   expect(tiles.map((b) => Math.round(b.y))).toEqual(

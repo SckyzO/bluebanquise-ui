@@ -463,7 +463,7 @@ function backRow(back: BackRow, hosts: string[], board: Board): Row {
  * The issue that started first. A start no first-seen time has settled is the snapshot's: no age, so
  * never the oldest. Null with none.
  */
-function oldestOf(rows: readonly Row[]): Row | null {
+export function oldestOf(rows: readonly Row[]): Row | null {
   let oldest: Row | null = null;
   for (const r of rows) {
     if (r.item !== null && !r.item.startIsFallback && (oldest === null || r.at < oldest.at)) {

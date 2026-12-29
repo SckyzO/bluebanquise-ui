@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootFromNetwork } from './helpers';
+import { bootFromNetwork, cutRackR05 } from './helpers';
 
 // The nodes of a job that failed, read again once the dialog of the action is closed: from the bell,
 // the Overview and the tables of actions.
@@ -13,20 +13,7 @@ const bell = (page: Page) => page.getByRole('button', { name: /^Notifications/ }
 async function hostsWithoutRack(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/hosts?director=1');
-  const director = page.getByRole('region', { name: 'Director' });
-  await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
-  // The steps open their own views: stay on Hosts.
-  const follow = director.getByRole('switch', { name: /^Follow/ });
-  if (await follow.isChecked()) await follow.click();
-  await expect(follow).not.toBeChecked();
-  const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
-  await director.getByRole('button', { name: 'Start' }).click();
-  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
-  // Next step runs what is left of the first at once: the whole rack is down.
-  await director.getByRole('button', { name: 'Next step' }).click();
-  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
-  await page.keyboard.press('Shift+D');
-  await expect(director).toHaveCount(0);
+  await cutRackR05(page);
 }
 
 for (const [width, height] of [

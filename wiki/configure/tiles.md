@@ -21,24 +21,24 @@ A key that you leave out keeps its default. None has a variable.
 
 ## Tile expressions
 
-| Key            | Where                                                                                                    | Default                                         |
-| -------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `cpuAllocated` | CPU allocated and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
-| `gpuAllocated` | GPU allocated and the GPU line of "Allocated by Slurm" on the Overview, GPUs allocated on the Slurm page | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
-| `clusterPower` | The Power chart of the Overview                                                                          | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| Key            | Where                                                                                                                       | Default                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `cpuAllocated` | The tile "CPU and GPU allocated" and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
+| `gpuAllocated` | The same tile and the GPU line of "Allocated by Slurm" on the Overview, GPUs allocated on the Slurm page                    | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
+| `clusterPower` | The Power chart of the Overview                                                                                             | `sum(ipmi_dcmi_power_consumption_watts)`        |
 
 Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 - For `cpuAllocated` and `gpuAllocated`, a ratio from 0 to 1. BBUI shows it as a percentage.
 - For `clusterPower`, watts. BBUI shows kilowatts.
 
-If an expression gives several series, BBUI takes the first. If it gives none, a GPU tile is not shown, nor the GPU line.
+If an expression gives several series, BBUI takes the first. If the one of the GPUs gives none, the Overview has the CPUs alone in its tile, with no GPU line, and the Slurm page has no GPU tile.
 
 An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
-The help icon of a tile, of a line or of the Power chart shows its expression. The demo draws its own data whatever the expression, and marks it "Simulated" when it is not the default.
+The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". The demo draws its own data whatever the expression, and marks it "Simulated" when it is not the default.
 
 ## When the Overview turns red
 
@@ -55,7 +55,7 @@ A node is down when Slurm says that it is down, or when Slurm drains it and no l
 
 On a real cluster, a viewer cannot see that a node was just resumed: it stays down for them until it answers. After a rack is resumed, the tile can be red for a viewer and not for an operator, who reads "32 resuming".
 
-A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it follows both keys, on the hosts in error. The tile of the infrastructure nodes follows neither: it turns red from the first host in error.
+A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it follows both keys, on the hosts in error. The tile "Infrastructure OK" follows neither: it turns red from the first host in error.
 
 In the demo, an admin can try other values in Settings, Pages.
 

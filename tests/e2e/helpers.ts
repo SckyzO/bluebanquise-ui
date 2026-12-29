@@ -86,6 +86,24 @@ export async function openAtSize(
   await expect(director).toHaveCount(0);
 }
 
+/** On a page with the Director open: rack r05 (c[129-160]) without power, and the Director hidden. */
+export async function cutRackR05(page: Page): Promise<void> {
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+  // The steps open their own views: stay on this one.
+  const follow = director.getByRole('switch', { name: /^Follow/ });
+  if (await follow.isChecked()) await follow.click();
+  await expect(follow).not.toBeChecked();
+  const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await director.getByRole('button', { name: 'Start' }).click();
+  await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
+  // Next step runs what is left of the first at once: the whole rack is down.
+  await director.getByRole('button', { name: 'Next step' }).click();
+  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await page.keyboard.press('Shift+D');
+  await expect(director).toHaveCount(0);
+}
+
 /**
  * Opens Settings on `tab` as the admin. The role lives in memory and is operator on every load, so
  * it is switched from the user menu first, and Settings is reached from the sidebar link the admin

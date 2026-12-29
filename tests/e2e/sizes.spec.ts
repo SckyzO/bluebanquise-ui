@@ -35,11 +35,11 @@ test.describe('at 10,000 hosts', () => {
     // the row.
     const tiles = [
       'Issues, nobody on it',
-      'Compute nodes in production',
-      'Infrastructure nodes OK',
-      'Jobs',
-      'CPU allocated',
-      'GPU allocated',
+      'Firing alerts',
+      'Infrastructure OK',
+      'Compute in production',
+      'Jobs running',
+      'CPU and GPU allocated',
     ].map((label) =>
       page
         .getByRole('main')
