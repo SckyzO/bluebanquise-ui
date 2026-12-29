@@ -70,7 +70,7 @@ const VIEWS: Record<string, View> = {
     shows: (page) => [
       h1(page, 'Overview'),
       page.getByText('Issues, nobody on it', { exact: true }),
-      page.getByText('Compute in production', { exact: true }),
+      page.getByText('Compute', { exact: true }),
       firstNeed(page),
     ],
   },

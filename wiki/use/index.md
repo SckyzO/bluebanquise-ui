@@ -13,7 +13,7 @@ The line under the title says what is new since your last visit. Then come the t
 - **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
 - **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
 - **Infrastructure OK**: the hosts that are no node of Slurm. It turns red from the first one in error.
-- **Compute in production**: the nodes that Slurm can give to jobs, working or idle, out of all of them. The bar adds the nodes that are drained, resuming or down. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
+- **Compute in production**, or "Compute" on a narrower screen: the nodes that Slurm can give to jobs, working or idle, out of all of them. The bar adds the nodes that are drained, resuming or down. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
 - **Jobs running**: those that run, then those that wait. An array of jobs that waits counts as one.
 - **CPU and GPU allocated**: the share of the cluster that Slurm has given to jobs, and what is free.
 

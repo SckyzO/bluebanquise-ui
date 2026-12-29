@@ -167,6 +167,7 @@ At 10,000 hosts the legend of Compute takes two lines at 2560 px, and the page s
 - A narrow row needs five tiles at least: a site with four or fewer keeps the wide ones, in one row. Where six tiles go three in a row, four go two by two.
 - The last row shares its width between its tiles.
 - 1,000 hosts is the limit of the map, `maps.marksMax` once a site can set it.
+- A narrow tile has a short label where the long one takes two lines, which would put its number lower than the others: "Compute" and "CPU, GPU allocated".
 - On a phone the look makes no difference: every tile has its bar. The labels are short there: "Issues", "Infra OK", "Compute", "Allocated". So is the line of the issues: "nobody on it, 3 h".
 
 Where a tile has no legend, an arrow in its corner opens it under the bar, for that tile alone. It is a button beside the link, 44 px on a side, since a link cannot hold a button. The rest of the tile stays a link. CPU and GPU has no arrow: its two numbers are on it.

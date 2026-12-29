@@ -200,7 +200,6 @@ function AlertsTile({ shape }: TileProps) {
 }
 
 function ComputeTile({ shape }: TileProps) {
-  const { phone } = useWindow();
   const hosts = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
   const none = missing(useSnapshot(waitingForDown), useSnapshot(oldSlurm));
@@ -212,7 +211,8 @@ function ComputeTile({ shape }: TileProps) {
   const canOpen = usePageAccess()('/slurm') === 'open';
   return (
     <ChartTile
-      label={phone ? 'Compute' : 'Compute in production'}
+      // In a narrow tile the long label takes two lines, and the number is lower than the others.
+      label={shape.narrow ? 'Compute' : 'Compute in production'}
       name="Compute in production"
       icon={CircleCheck}
       href={canOpen ? '/slurm' : '/hosts'}

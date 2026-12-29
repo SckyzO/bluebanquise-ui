@@ -150,7 +150,7 @@ const bend = (bent: Record<string, Partial<Host>>) =>
 describe('the tiles of the Overview', () => {
   it.each([
     [2560, LABELS],
-    [1440, [...LABELS.slice(0, 5), 'CPU, GPU allocated']],
+    [1440, [ISSUES, ALERTS, INFRASTRUCTURE, 'Compute', JOBS, 'CPU, GPU allocated']],
     [390, PHONE],
   ])('are six on the demo at %i px, in order, each where it leads', (width, expected) => {
     setWindowWidth(width);
@@ -584,7 +584,7 @@ describe('the tiles of a large cluster', () => {
   ])('start past 1,000 hosts: %i at %i px', (count, width, expected) => {
     setWindowWidth(width);
     renderKpis(large({ inventory: inventory.slice(0, count) }));
-    expect({ rows: rows(), narrow: isNarrow(COMPUTE), small: isSmall(COMPUTE) }).toEqual(expected);
+    expect({ rows: rows(), narrow: isNarrow(JOBS), small: isSmall(JOBS) }).toEqual(expected);
   });
 
   it('share the width of their last row', () => {

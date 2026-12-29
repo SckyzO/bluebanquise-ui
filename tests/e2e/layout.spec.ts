@@ -492,8 +492,6 @@ for (const width of [1280, 1536, 1600]) {
         }
       });
 
-      // Six narrow tiles: "Compute in production" takes two lines, and its number is one line lower.
-      if (kpis.path === '/' && width === 1536) continue;
       test(`${kpis.path}: the values of a row share one top`, async ({ page }) => {
         const { cards } = await kpiGrid(page, kpis);
         const tops = await valueTops(cards);
