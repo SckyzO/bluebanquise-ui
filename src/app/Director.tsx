@@ -14,12 +14,18 @@ import {
   Unplug,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef } from 'react';
-import type { Director as DirectorModel } from '../sim/director';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { Director as DirectorModel, DirectorState } from '../sim/director';
 import { useDirectorState } from './directorContext';
 
 // Bottom-right, as a presenter's card: small enough to leave the page readable behind it.
 const FLOAT = 'fixed right-4 bottom-4 z-40';
+
+const SIZES: readonly { size: DirectorState['size']; label: string }[] = [
+  { size: 'small', label: 'Small' },
+  { size: 'medium', label: 'Medium' },
+  { size: 'large', label: 'Large' },
+];
 
 /**
  * The presenter's panel: pick a scenario, then run it step by step or on autoplay. A compact card
@@ -36,10 +42,26 @@ export function Director({
   onCollapse: (collapsed: boolean) => void;
   onClose: () => void;
 }) {
-  const { scenario, step, auto, follow, frozen, prometheusDown } = useDirectorState(director);
+  const { size, scenario, step, auto, follow, frozen, prometheusDown } = useDirectorState(director);
   const last = scenario === null ? -1 : scenario.steps.length - 1;
   const done = scenario === null || step >= last;
   const lost = useId();
+  const sizes = useId();
+
+  // Making the large cluster stops the page: it waits for the frame that says so to be drawn, and a
+  // task after it, since the frame itself would come too soon. The buttons stay enabled, or the one
+  // pressed would lose the focus; a press meanwhile does nothing.
+  const [making, setMaking] = useState(false);
+  function resize(to: DirectorState['size']) {
+    if (making || to === size) return;
+    setMaking(true);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        director.setSize(to);
+        setMaking(false);
+      });
+    });
+  }
 
   // The last step disables Next step (and Autoplay, when it was the one running), with the focus on
   // it: the focus goes to Reset cluster, or to the button that opens the card when it is a pill.
@@ -129,6 +151,31 @@ export function Director({
         </Card.Header>
         <Card.Body>
           <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5 border-b border-(--color-border) pb-3">
+              <div role="group" aria-label="Cluster" className="flex flex-wrap gap-2">
+                {SIZES.map((s) => (
+                  <Button
+                    key={s.size}
+                    size="sm"
+                    variant={size === s.size ? 'soft' : 'secondary'}
+                    aria-pressed={size === s.size}
+                    aria-describedby={sizes}
+                    onClick={() => resize(s.size)}
+                  >
+                    {s.label}
+                  </Button>
+                ))}
+              </div>
+              <div>
+                <p id={sizes} className="text-xs text-(--color-text-secondary)">
+                  Small has 20 hosts, Medium 488, Large 10,000. Large stops the page for about 2
+                  seconds. What you did by hand is lost.
+                </p>
+                <p role="status" className="text-sm">
+                  {making && 'Making the cluster…'}
+                </p>
+              </div>
+            </div>
             <div role="group" aria-label="Scenario" className="flex flex-wrap gap-2">
               {director.scenarios.map((s) => (
                 <Button
@@ -136,19 +183,29 @@ export function Director({
                   size="sm"
                   variant={scenario?.id === s.id ? 'soft' : 'secondary'}
                   aria-pressed={scenario?.id === s.id}
+                  disabled={size !== 'medium'}
                   onClick={() => director.select(s.id)}
                 >
                   {s.title}
                 </Button>
               ))}
             </div>
-            {scenario === null ? (
+            {size !== 'medium' ? (
+              <p className="text-sm text-(--color-text-secondary)">
+                The scenarios play on the medium cluster.
+              </p>
+            ) : scenario === null ? (
               <p className="text-sm text-(--color-text-secondary)">
                 Pick a scenario. Next step: the button, → or Page Down (a presenter remote).
                 Previous step: ← or Page Up.
               </p>
             ) : (
-              <ol aria-label="Steps" className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+              // As tall as the rest of the card leaves on a low screen: a panel taller than the screen
+              // would have its Close button out of it.
+              <ol
+                aria-label="Steps"
+                className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto"
+              >
                 {scenario.steps.map((s, i) => (
                   <li
                     key={s.label}

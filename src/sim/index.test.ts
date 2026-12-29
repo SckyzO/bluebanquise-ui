@@ -1084,6 +1084,166 @@ describe('createSimulatorSource actions', () => {
   });
 });
 
+describe('the size of the cluster', () => {
+  const start = () => {
+    const source = createSimulatorSource();
+    const stop = source.subscribe(() => {});
+    const { director } = source;
+    return { source, director, stop, hosts: () => source.getSnapshot().hosts.map((h) => h.name) };
+  };
+
+  it('is medium until told, and a new world of 20 hosts once small', () => {
+    const { source, director, stop, hosts } = start();
+    expect(director.getState().size).toBe('medium');
+    director.setFollow(false);
+    director.select('gpu');
+    director.next();
+    director.freezeOperation(true);
+    director.stopPrometheus(true);
+    vi.advanceTimersByTime(5000);
+
+    director.setSize('small');
+    expect(director.getState()).toEqual({
+      size: 'small',
+      scenario: null,
+      step: -1,
+      auto: false,
+      follow: false,
+      frozen: false,
+      prometheusDown: false,
+      error: null,
+    });
+    expect(hosts()).toHaveLength(20);
+    expect(source.getSnapshot().now).toBe(NOW + 5000);
+    expect(source.getSnapshot().sources.prometheus.failure).toBeNull();
+    expect(source.getSnapshot().actions.some((a) => a.by === 'supervision')).toBe(false);
+    stop();
+  });
+
+  it('stays after a reset, and gives the same state until something changes', () => {
+    const { director, stop, hosts } = start();
+    director.setSize('small');
+    director.reset();
+    expect(director.getState().size).toBe('small');
+    expect(hosts()).toHaveLength(20);
+    expect(director.getState()).toBe(director.getState());
+    stop();
+  });
+
+  it('does nothing for the size it has', () => {
+    const { source, director, stop } = start();
+    director.select('gpu');
+    director.next();
+    const heard = vi.fn();
+    const unsubscribe = director.subscribe(heard);
+    const state = director.getState();
+    const snapshot = source.getSnapshot();
+    director.setSize('medium');
+    expect(heard).not.toHaveBeenCalled();
+    expect(director.getState()).toBe(state);
+    expect(source.getSnapshot()).toBe(snapshot);
+    unsubscribe();
+    stop();
+  });
+
+  it('stops autoplay, and leaves no step to go back to', () => {
+    const { source, director, stop, hosts } = start();
+    director.select('rack');
+    director.autoplay(true);
+    vi.advanceTimersByTime(2000);
+    director.setSize('small');
+    const { alerts } = source.getSnapshot();
+    vi.advanceTimersByTime(30_000);
+    expect(director.getState()).toMatchObject({ scenario: null, step: -1, auto: false });
+    expect(source.getSnapshot().alerts).toHaveLength(alerts.length);
+    director.previous();
+    expect(director.getState().size).toBe('small');
+    expect(hosts()).toHaveLength(20);
+    stop();
+  });
+
+  it('plays the scenarios on the medium cluster alone', () => {
+    const { director, stop } = start();
+    director.setSize('small');
+    director.select('gpu');
+    expect(director.getState().scenario).toBeNull();
+    director.setSize('medium');
+    director.select('gpu');
+    director.next();
+    expect(director.getState()).toMatchObject({ scenario: { id: 'gpu' }, step: 0, error: null });
+    stop();
+  });
+
+  it('leaves a viewer a viewer', () => {
+    const { source, director, stop } = start();
+    director.setIdentity({ user: 'jdoe', role: 'viewer' });
+    const asViewer = source.getSnapshot().board;
+    director.setSize('small');
+    director.setSize('medium');
+    expect(source.getSnapshot().board).toEqual(asViewer);
+    expect(source.getSnapshot().silences.map((s) => s.comment)).toEqual([null]);
+    stop();
+  });
+
+  it('follows no console of a host that is gone, and starts it again when it is back', () => {
+    const { source, director, stop } = start();
+    const reads: ConsoleRead[] = [];
+    const unfollow = source.tailConsole('c300', (read) => reads.push(read));
+    const first = reads[0].lines.map((l) => l.text);
+    director.setSize('small');
+    const before = reads.length;
+    vi.advanceTimersByTime(5000);
+    expect(reads).toHaveLength(before);
+    expect(source.hostDetail('c300')).toBeNull();
+    director.setSize('medium');
+    expect(reads).toHaveLength(before + 1);
+    expect(reads.at(-1)!.lines.map((l) => l.text)).toEqual(first);
+    unfollow();
+    stop();
+  });
+
+  it('follows the new lines of a group on the hosts it now has', () => {
+    const { source, director, stop } = start();
+    const hosts = new Set<string | null>();
+    const query: LogQuery = {
+      host: '',
+      group: 'fn_compute',
+      unit: '',
+      levels: [],
+      contains: '',
+      windowMs: 60_000,
+      limit: 1000,
+    };
+    const unfollow = source.tailLogs(query, {
+      onLines: (lines) => lines.forEach((l) => hosts.add(l.host)),
+      onError: () => expect.unreachable(),
+    });
+    director.setSize('small');
+    hosts.clear();
+    vi.advanceTimersByTime(120_000);
+    expect(hosts.size).toBeGreaterThan(0);
+    expect([...hosts].filter((h) => !expand('c[01-12]').includes(h!))).toEqual([]);
+    unfollow();
+    stop();
+  });
+
+  it('has no chart for a host that is gone', async () => {
+    const { source, director, stop } = start();
+    const chart = () =>
+      source.queryRange({
+        metric: 'cpu',
+        host: 'c300',
+        start: NOW - HOUR,
+        end: NOW,
+        stepMs: 60_000,
+      });
+    await expect(chart()).resolves.toBeDefined();
+    director.setSize('small');
+    await expect(chart()).rejects.toThrow('c300');
+    stop();
+  });
+});
+
 describe('the board', () => {
   const MIN = 60_000;
   const HOUR = 60 * MIN;

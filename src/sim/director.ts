@@ -6,6 +6,7 @@ import type { Identity } from '../data/source';
 import { measuredSince } from './history';
 import { SCENARIOS, type Scenario, type ScenarioStore } from './scenarios';
 import { int, mulberry32 } from './rng';
+import type { ClusterSize } from './site';
 import { DEFAULT_SEED, after, freezeOperation, stopPrometheus, type World } from './world';
 
 /** The time between two steps on autoplay, on the world clock. */
@@ -20,6 +21,8 @@ export const AUTOPLAY_MS = 7000;
 export const MAX_WAIT_MS = 30 * 60_000;
 
 export interface DirectorState {
+  /** The cluster that the demo runs on. The scenarios play on the medium one alone. */
+  size: ClusterSize;
   scenario: Scenario | null;
   /** Index of the step last run, -1 before the first. */
   step: number;
@@ -38,7 +41,7 @@ export interface Director {
   scenarios: readonly Scenario[];
   subscribe(listener: () => void): () => void;
   getState(): DirectorState;
-  /** Chooses a scenario, back at its first step. */
+  /** Chooses a scenario, back at its first step. Does nothing out of the medium cluster. */
   select(id: Scenario['id']): void;
   /** Runs the next step; the end of the scenario stops autoplay. A refused step sets `error`. */
   next(): void;
@@ -53,8 +56,13 @@ export interface Director {
   setFollow(on: boolean): void;
   freezeOperation(on: boolean): void;
   stopPrometheus(on: boolean): void;
-  /** The cluster back to its baseline: a new world from the same seed. */
+  /** The cluster back to its baseline: a new world from the same seed, of the same size. */
   reset(): void;
+  /**
+   * Another cluster, at its baseline, as after a reset: no step to go back to. Does nothing for the
+   * size it has. The large one takes about 2 s to make.
+   */
+  setSize(size: ClusterSize): void;
   /** When the run started on the world clock, ms since 1970: before it, the history is generated. */
   runStart(): number;
   /**
@@ -82,8 +90,10 @@ export interface DirectorEnv {
   store: ScenarioStore;
   /** The world changed: read it again. */
   publish(): void;
-  /** Replace the world by a new one from the same seed. */
+  /** Replaces the world by a new one from the same seed, of the same size. */
   rebuild(): void;
+  /** Replaces the world by one of that size. Absent in the lab, whose site is the medium cluster. */
+  resize?(size: ClusterSize): void;
   /**
    * Replaces the world by a new one from the same seed, `ms` into its run: `play` runs the steps,
    * and brings the clock to each with `runTo`, in ms since the run started. Nothing is published,
@@ -120,7 +130,7 @@ function shorten(moves: Move[]): Move[] {
   });
 }
 
-const INITIAL: DirectorState = {
+const INITIAL: Omit<DirectorState, 'size'> = {
   scenario: null,
   step: -1,
   auto: false,
@@ -131,7 +141,7 @@ const INITIAL: DirectorState = {
 };
 
 export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Director {
-  let state = INITIAL;
+  let state: DirectorState = { ...INITIAL, size: env.world().site.size };
   const listeners = new Set<() => void>();
   // Bumped by everything that ends the autoplay chain: a manual step, a pause, a scenario switch
   // and a reset.
@@ -279,6 +289,16 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     env.publish();
   }
 
+  // The state goes back to the start with the world that `renew` makes; only Follow stays.
+  function startAgain(renew: () => void) {
+    generation++;
+    cancel();
+    moves = [];
+    renew();
+    set({ ...INITIAL, follow: state.follow, size: env.world().site.size });
+    env.publish();
+  }
+
   return {
     scenarios: SCENARIOS,
     subscribe(listener) {
@@ -287,6 +307,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     },
     getState: () => state,
     select(id) {
+      if (state.size !== 'medium') return;
       generation++;
       cancel();
       moves.push({ at: sinceStart(), kind: 'select' });
@@ -327,14 +348,11 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     setIdentity: (who) => env.identify(who),
     runStart: () => env.world().runStart,
     measuredSince: (metric, host) => measuredSince(env.world(), metric, host),
-    reset() {
-      generation++;
-      cancel();
-      moves = [];
-      env.rebuild();
-      state = { ...INITIAL, follow: state.follow };
-      for (const listener of listeners) listener();
-      env.publish();
+    reset: () => startAgain(env.rebuild),
+    setSize(size) {
+      const { resize } = env;
+      if (resize === undefined) throw new Error('This demo keeps its size.');
+      if (size !== state.size) startAgain(() => resize(size));
     },
   };
 }
