@@ -8,6 +8,20 @@ export type Tone = 'good' | 'free' | 'warn' | 'bad' | 'quiet' | 'cpu' | 'gpu';
 /** The shapes of the node map's marks. `hollow` is a circle, the mark of a node that resumes. */
 export type Shape = 'square' | 'hatched' | 'diamond' | 'circle' | 'hollow';
 
+/**
+ * The states have the colors of the node map in its default style, whatever style the site gives
+ * its map; the CPUs and the GPUs, which are no state, the first two colors of Cosmos's charts.
+ */
+export const TONE_COLOR: Record<Tone, string> = {
+  good: 'var(--color-green-500)',
+  free: 'var(--color-blue-500)',
+  warn: 'var(--color-amber-500)',
+  bad: 'var(--color-red-500)',
+  quiet: 'var(--color-gray-400)',
+  cpu: 'var(--color-brand-500, #465fff)',
+  gpu: 'var(--color-chart-2, #06b6d4)',
+};
+
 export interface TilePart {
   label: string;
   value: number;
