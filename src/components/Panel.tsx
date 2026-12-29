@@ -5,6 +5,7 @@ import { useId, type ReactNode } from 'react';
 /**
  * A titled card, a region named by its title. `icon`: drawn before the title. `help`: a help mark
  * drawn right after it. `flush`: no padding for the body. `fill`: as tall as its cell.
+ * `wrap`: the action goes under the title where the two do not fit side by side.
  */
 export function Panel({
   title,
@@ -14,6 +15,7 @@ export function Panel({
   action,
   flush,
   fill,
+  wrap,
   children,
 }: {
   title: string;
@@ -23,6 +25,7 @@ export function Panel({
   action?: ReactNode;
   flush?: boolean;
   fill?: boolean;
+  wrap?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -30,7 +33,9 @@ export function Panel({
     <section aria-labelledby={id} className={fill === true ? 'h-full' : undefined}>
       <Card padding="none" className={fill === true ? 'flex h-full flex-col' : undefined}>
         <Card.Header>
-          <div className="flex w-full items-start justify-between gap-3">
+          <div
+            className={`flex w-full items-start justify-between gap-3 ${wrap === true ? 'flex-wrap' : ''}`}
+          >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {Icon !== undefined && <Icon aria-hidden className="size-4 shrink-0" />}

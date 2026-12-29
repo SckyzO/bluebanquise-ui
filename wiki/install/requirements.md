@@ -33,15 +33,15 @@ You must see `"pack":"supervision"`, with or without a space. Replace `supervisi
 
 ## What Prometheus must have
 
-| Exporter                                 | Series                                                                         | What it feeds                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- |
-| node_exporter, on every host             | `node_load1`, `node_hwmon_temp_celsius`                                        | The load and the temperature of a host            |
-| A [recording rule](#the-recording-rules) | `instance:node_memory_used:percent`                                            | The memory of a host                              |
-| ipmi_exporter, one target per BMC        | `ipmi_dcmi_power_consumption_watts`                                            | The BMC power of a host, the power of the cluster |
-| slurm_exporter                           | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPU and GPU tiles                             |
-| dcgm-exporter, on the GPU nodes          | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                |
+| Exporter                                 | Series                                                                         | What it feeds                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| node_exporter, on every host             | `node_load1`, `node_hwmon_temp_celsius`                                        | The load and the temperature of a host                          |
+| A [recording rule](#the-recording-rules) | `instance:node_memory_used:percent`                                            | The memory of a host                                            |
+| ipmi_exporter, one target per BMC        | `ipmi_dcmi_power_consumption_watts`                                            | The BMC power of a host, the power of the cluster               |
+| slurm_exporter                           | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPU and GPU tiles, and "Allocated by Slurm" on the Overview |
+| dcgm-exporter, on the GPU nodes          | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                              |
 
-A chart with no series stays empty, and the rest of BBUI works. For the CPU and GPU tiles and the power of the cluster, you can [change the expressions](../configure/tiles.md).
+A chart with no series stays empty, and the rest of BBUI works. For the CPUs and GPUs allocated and the power of the cluster, you can [change the expressions](../configure/tiles.md).
 
 ### The recording rules
 

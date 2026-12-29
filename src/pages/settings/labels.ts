@@ -61,5 +61,5 @@ export const AGES: Threshold[] = [
 export const TILES: { key: KpiKey; label: string }[] = [
   { key: 'cpuAllocated', label: 'CPU allocated' },
   { key: 'gpuAllocated', label: 'GPU allocated' },
-  { key: 'clusterPower', label: 'Cluster power' },
+  { key: 'clusterPower', label: 'Power' },
 ];

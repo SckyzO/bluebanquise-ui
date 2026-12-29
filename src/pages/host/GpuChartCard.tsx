@@ -1,22 +1,15 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
+import { useTimeAxis } from '../../components/timeAxis';
 import type { GpuSeries, HostGpu } from '../../data/model';
 import type { PolledAnswer } from '../../data/usePolledQuery';
 import { GpuLegend } from './GpuLegend';
 import { alignGpuSeries, gpuColor, type GpuChart } from './gpus';
-import {
-  axisCategories,
-  axisFloor,
-  bands,
-  formatTick,
-  formatWithLimits,
-  rangeStats,
-  timeTicks,
-} from './metrics';
+import { axisFloor, bands, formatWithLimits, rangeStats } from './metrics';
 
 /**
  * The chart of a GPU card: one line per GPU over the range, in its colour, with the threshold as a
@@ -45,25 +38,7 @@ const GpuPlot = memo(function GpuPlot({
 }) {
   const { rangeMs } = useTimeRange();
   const timeZone = useTimeZone();
-  const categories = useMemo(
-    () => axisCategories(times, rangeMs, timeZone),
-    [times, rangeMs, timeZone]
-  );
-  // The axis labels round times, as Metrics does; the tooltip writes the full category.
-  const ticks = useMemo(() => {
-    const category = new Map(times.map((t, i) => [t, categories[i]!]));
-    return new Map(
-      timeTicks(times, rangeMs, timeZone).map((t) => [
-        category.get(t)!,
-        formatTick(t, rangeMs, timeZone),
-      ])
-    );
-  }, [times, categories, rangeMs, timeZone]);
-  const xTicks = useMemo(() => [...ticks.keys()], [ticks]);
-  const formatXTick = useCallback(
-    (category: string | number) => ticks.get(String(category)) ?? String(category),
-    [ticks]
-  );
+  const { categories, xTicks, formatXTick } = useTimeAxis(times, rangeMs);
   return (
     <LineAreaChart
       series={lines.map((l) => ({ name: `GPU ${l.gpu}`, data: l.data }))}

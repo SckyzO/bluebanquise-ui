@@ -169,7 +169,7 @@ describe('the settings of a live site', () => {
     expect(rows('Tile expressions')).toEqual([
       ['CPU allocated', 'sum(my_cpus_used) / sum(my_cpus)'],
       ['GPU allocated', 'sum(my_gpus_used) / sum(my_gpus)'],
-      ['Cluster power', 'sum(my_watts)'],
+      ['Power', 'sum(my_watts)'],
     ]);
   });
 

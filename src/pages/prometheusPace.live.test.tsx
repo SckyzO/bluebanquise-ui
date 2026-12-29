@@ -66,9 +66,10 @@ describe('in a minute, Prometheus is asked', () => {
     expect(await minuteOf('/hosts/g042/gpus')).toEqual({ curves: 24, bmc: 1, numbers: 80 });
   });
 
-  // The allocated CPUs and GPUs, then the power of the cluster.
+  // The allocated CPUs and GPUs, each a curve and its value: 4 questions every 15 s, twice, for the
+  // tiles, which are always live, and for the charts, which can be paused. The power of the cluster.
   it('for the Overview', OUTAGE, async () => {
-    expect(await minuteOf('/')).toEqual({ curves: 16, bmc: 2, numbers: 0 });
+    expect(await minuteOf('/')).toEqual({ curves: 32, bmc: 2, numbers: 0 });
   });
 });
 

@@ -52,8 +52,8 @@ function JobsKpi() {
 export function Kpis() {
   const hosts = useSnapshot(selectHosts);
   const { waiting, stale, notRead } = useSnapshot(selectNodesState);
-  const cpu = useTile('cpuAllocated', false, 100, false);
-  const gpu = useTile('gpuAllocated', false, 100, false);
+  const cpu = useTile('cpuAllocated', 100);
+  const gpu = useTile('gpuAllocated', 100);
   const counts = useMemo(() => countSlurm(hosts), [hosts]);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const production = counts.idle + counts.mix + counts.alloc;

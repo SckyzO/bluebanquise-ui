@@ -249,7 +249,8 @@ describe('the overview of a live site', () => {
     // No count in the link either.
     expect(within(needs()).getByRole('link', { name: 'Operations' })).toBeVisible();
     expect(alertsLink()).toBeNull();
-    expect(main()).toHaveTextContent('— kW');
+    expect(main()).toHaveTextContent('CPU —GPU —');
+    expect(main()).toHaveTextContent('Power—');
     expectNoNone();
   });
 
@@ -365,8 +366,8 @@ describe('the overview of a live site', () => {
         }
       };
       expectNoSample();
-      expect(main()).not.toHaveTextContent('— kW');
-      // The pause holds the chart of the power, not the tiles: they still say "now".
+      expect(main()).not.toHaveTextContent('Power—');
+      // The pause holds the charts, not the tiles: they still say "now".
       fireEvent.click(screen.getByRole('button', { name: /pause/i }));
       await pass(SECOND);
       expectNoSample();
@@ -413,7 +414,8 @@ describe('the overview of a live site', () => {
           expect(tile(label)).toHaveTextContent('—');
           expect(tile(label)).not.toHaveTextContent(/\d/);
         }
-        expect(main()).toHaveTextContent('— kW');
+        expect(main()).toHaveTextContent('CPU —GPU —');
+        expect(main()).toHaveTextContent('Power—');
         // The refusal stops the reads before the host list has answered.
         for (const label of [ISSUES, ...COUNTS]) {
           expect(tile(label)).toHaveTextContent('No data yetNo answer yet from the host list.');
@@ -459,10 +461,11 @@ describe('the overview of a live site', () => {
       ['both', both],
       ['the headline', headline],
       ['the curve', curve],
-    ])('gives its sentence on the card of the power: %s', async (_, rejects) => {
+    ])('gives its sentence on the card of the charts: %s', async (_, rejects) => {
       await openLive('/', { [RANGE]: rejecting(rejects) });
-      const title = screen.getByRole('heading', { name: 'Cluster power' });
-      expect(title.closest('.h-full')).toHaveTextContent(error422.error);
+      expect(screen.getByRole('region', { name: 'Load and power' })).toHaveTextContent(
+        error422.error
+      );
     });
   });
 });
@@ -790,14 +793,17 @@ describe.each(BOTH)('an Operation that refuses the account after it answered, as
     answers[RANGE] = () => json(error422, 422);
     // The curve of the power is asked again every minute.
     await pass(61 * SECOND);
-    const curve = `Could not refresh: ${error422.error}`;
-    // The CPUs, the GPUs and the power.
-    expect(oldLines()).toEqual([curve, curve, curve]);
+    const tiles = `Could not refresh: ${error422.error}`;
+    const curves = ['the CPUs allocated', 'the GPUs allocated', 'the power'].map(
+      (what) => `Could not refresh ${what}: ${error422.error}`
+    );
+    // The tiles of the CPUs and the GPUs, then each query of the charts by its name.
+    expect(oldLines()).toEqual([tiles, tiles, ...curves]);
     answers[SUMMARIES.operation] = forbidden;
     await pass(31 * SECOND);
-    expect(oldLines()).toEqual([REFUSED, curve, curve, curve]);
+    expect(oldLines()).toEqual([REFUSED, tiles, tiles, ...curves]);
     expect(tile(INFRASTRUCTURE)).toHaveTextContent(`${INFRASTRUCTURE_SAID}${REFUSED}`);
-    expect(tile('CPU allocated')).toHaveTextContent(`50.0 %of the Slurm CPUs${curve}`);
+    expect(tile('CPU allocated')).toHaveTextContent(`50.0 %of the Slurm CPUs${tiles}`);
   });
 
   it('has nothing said to be old while there is no host to count', async () => {

@@ -1,6 +1,6 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { Badge, ErrorState, Link } from '@sckyzo/cosmos-react';
-import { useCallback, useContext, useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { LoginRefusedContext } from '../../app/role';
 import type { Snapshot } from '../../data/model';
 import { refreshErrorOf } from '../../data/refreshError';
@@ -17,18 +17,16 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
+import { useTimeAxis } from '../../components/timeAxis';
 import { AboveThreshold } from './AboveThreshold';
 import {
-  axisCategories,
   axisFloor,
   bands,
-  formatTick,
   formatWithLimits,
   LIMIT_NAMES,
   limitsOf,
   METRICS,
   rangeStats,
-  timeTicks,
   type Metric,
 } from './metrics';
 import { useAtPause, useThresholds, type HostThresholds } from './useThresholds';
@@ -119,25 +117,7 @@ function MetricCard({
   const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
   const data = useMemo(() => points.map((p) => p.v), [points]);
   const times = useMemo(() => points.map((p) => p.t), [points]);
-  const categories = useMemo(
-    () => axisCategories(times, rangeMs, timeZone),
-    [times, rangeMs, timeZone]
-  );
-  // The axis labels round times (every 5 minutes over 30); the tooltip writes the full category.
-  const ticks = useMemo(() => {
-    const category = new Map(times.map((t, i) => [t, categories[i]!]));
-    return new Map(
-      timeTicks(times, rangeMs, timeZone).map((t) => [
-        category.get(t)!,
-        formatTick(t, rangeMs, timeZone),
-      ])
-    );
-  }, [times, categories, rangeMs, timeZone]);
-  const xTicks = useMemo(() => [...ticks.keys()], [ticks]);
-  const formatXTick = useCallback(
-    (category: string | number) => ticks.get(String(category)) ?? String(category),
-    [ticks]
-  );
+  const { categories, xTicks, formatXTick } = useTimeAxis(times, rangeMs);
   const last = current.series?.points.at(-1)?.v;
   const source = useSource();
   // Held here and not by the text, which goes away while a new range is asked.
