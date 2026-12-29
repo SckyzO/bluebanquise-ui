@@ -163,6 +163,7 @@ describe('the run reducer', () => {
     by: 'op',
     reason: '',
     state: 'running',
+    message: '',
     started: 1000,
     ended: null,
     done: 0,

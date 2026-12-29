@@ -4,7 +4,6 @@
 // only that. All its state lives in the world, so Reset cluster rebuilds it. It draws no random
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
-import type { ActionJob } from '../data/model';
 import { ownReason } from '../data/normalize/slurmNodes';
 import { drainFrom, type PlanInput } from '../data/plans';
 import { uncheckedErrors } from '../data/production';
@@ -36,7 +35,7 @@ import { known, write } from './bbui';
 import { busyHosts } from './jobs';
 import { drain, resume } from './slurm-actions';
 import { maintStart, maintStop, probe } from './supervision';
-import { after, host, type SimHost, type Step, type World } from './world';
+import { after, host, type SimHost, type SimAction, type Step, type World } from './world';
 
 // The pack actions' own names: a plan's start and return count as the people's do.
 const START_MAINTENANCE = actionName('supervision', 'maintenance start');
@@ -80,11 +79,11 @@ function record(
 // timer, where an exception would break the tick.
 function send(
   names: string[],
-  call: (names: string[]) => ActionJob,
+  call: (names: string[]) => SimAction,
   failures: Failures
-): { job: ActionJob | null; took: string[] } {
+): { job: SimAction | null; took: string[] } {
   if (names.length === 0) return { job: null, took: [] };
-  let job: ActionJob;
+  let job: SimAction;
   try {
     job = call(names);
   } catch (e) {
@@ -107,9 +106,9 @@ const BUSY = 'already in a running job';
 function sendToSlurm(
   w: World,
   names: string[],
-  call: (names: string[]) => ActionJob,
+  call: (names: string[]) => SimAction,
   failures: Failures
-): { job: ActionJob | null; took: string[] } {
+): { job: SimAction | null; took: string[] } {
   const busy = new Set(busyHosts(w, 'slurm', names));
   fileUnder(failures, BUSY, [...busy]);
   return send(
