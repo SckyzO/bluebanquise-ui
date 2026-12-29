@@ -88,10 +88,11 @@ I make the releases. A version takes one pull request, `chore(release): 0.3.0` f
 4. Once the pull request is merged, tag `main`:
 
     ```bash
-    git tag -a v0.3.0 -m v0.3.0
+    git fetch origin
+    git tag -a v0.3.0 -m v0.3.0 origin/main
     git push origin v0.3.0
     ```
 
     The tag builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
 
-5. Put the same part of `CHANGELOG.md` on the page of the version, on GitHub.
+5. Create the release of the tag on GitHub, with the same part of `CHANGELOG.md` as its text.

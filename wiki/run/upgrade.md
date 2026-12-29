@@ -114,12 +114,14 @@ Before the upgrade:
 
 - **Make the backup.** The database moves from schema 2 to 3. With PostgreSQL, BBUI makes no copy of its own.
 - **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana. v0.2.0 took `loki` for it. Without this key, the links that open the logs in Explore are gone: "Open in Loki" on the Overview and on a host, and "Open in Explore". It has no variable: if you have no `config.json.template` yet, [make one](../configure/index.md#use-a-template).
+- **Check `BBUI_PACKS_URL`.** BBUI now needs it each time somebody writes on a page. With a wrong address, the page says "Not saved". [Connect the packs](../install/packs.md#check-it) says how to check it.
 - **If BBUI listens on another address than `127.0.0.1`,** [tell it which proxy to trust](logins.md#tell-bbui-which-proxy-to-trust). Until then, it does not limit the failed logins.
 - **If you have an account called `logout`,** rename it. BBUI now keeps this name for itself, ignores the account and says so in its log.
 - **Look for a script that still uses an old password.** After ten failures in five minutes, BBUI refuses every login from that address, good ones too, and people behind the same NAT or bastion share it. With [a load balancer in front of Apache](logins.md#with-a-load-balancer), it is everybody. If your `users.yml` has a `login` section for the packs, BBUI now follows it.
 
 After it:
 
+- Reload the pages that were open. Until then, they are still those of v0.2.0.
 - The copy of the database, or your dump, holds every text written until then. A text you remove later is still in it: see [Remove a secret from a note](remove-a-secret.md).
 - If you had already given BBUI the address of Loki or slurmrestd, operators now see the logs and the jobs. For the logs, check that [the selector and the labels](../configure/names.md#logs) are those of your site. With another selector than yours, the Logs page is empty.
 - A viewer no longer gets the comment and the author of a silence.
