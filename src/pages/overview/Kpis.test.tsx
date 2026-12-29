@@ -22,6 +22,7 @@ import {
   playScenario,
 } from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
+import { AllocatedProvider } from './allocated';
 import { Kpis } from './Kpis';
 import { NowDataProvider } from './nowData';
 
@@ -56,7 +57,9 @@ function renderKpis(
   return render(
     <ConfigContext value={{ config, warning: null }}>
       <NowDataProvider>
-        <Kpis />
+        <AllocatedProvider>
+          <Kpis />
+        </AllocatedProvider>
       </NowDataProvider>
     </ConfigContext>,
     { wrapper: nowWrapper(source, role) }
@@ -420,7 +423,9 @@ describe('the tiles of a large cluster', () => {
     render(
       <PreferencesContext value={boxed}>
         <NowDataProvider>
-          <Kpis />
+          <AllocatedProvider>
+            <Kpis />
+          </AllocatedProvider>
         </NowDataProvider>
       </PreferencesContext>,
       { wrapper: nowWrapper(large() as DataSource, 'operator') }

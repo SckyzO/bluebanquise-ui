@@ -16,6 +16,7 @@ import {
   SILENCES,
   type Answer,
 } from '../live/fixtures/site';
+import { AllocatedProvider } from '../pages/overview/allocated';
 import { LoadCard } from '../pages/overview/LoadCard';
 import { SourcesLine } from '../pages/overview/SourcesLine';
 import { createSimulatorSource } from '../sim';
@@ -48,7 +49,9 @@ function mount(source: DataSource, session: Session | null) {
               <SourceBanner />
             </div>
             <SourcesLine />
-            <LoadCard />
+            <AllocatedProvider>
+              <LoadCard />
+            </AllocatedProvider>
           </MemoryRouter>
         </RoleProvider>
       </DataSourceProvider>

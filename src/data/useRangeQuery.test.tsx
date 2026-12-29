@@ -325,6 +325,37 @@ describe('useRangeQuery', () => {
   });
 });
 
+describe('useRangeQuery with no metric', () => {
+  it('asks once it has one, and gives it up when it has none again', async () => {
+    const { source, queryRange } = fakeSource(() => new Promise(() => {}));
+    const { result, rerender } = renderHook(
+      ({ metric }: { metric: 'clusterPowerW' | null }) =>
+        useRangeQuery(metric, undefined, 30_000, false),
+      {
+        initialProps: { metric: null } as { metric: 'clusterPowerW' | null },
+        wrapper: ({ children }: { children?: ReactNode }) => (
+          <DataSourceProvider source={source}>{children}</DataSourceProvider>
+        ),
+      }
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(queryRange).not.toHaveBeenCalled();
+    expect(result.current).toEqual({
+      series: null,
+      error: null,
+      start: null,
+      end: null,
+      since: null,
+    });
+    rerender({ metric: 'clusterPowerW' });
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    rerender({ metric: null });
+    expect(queryRange.mock.calls[0]![0].signal!.aborted).toBe(true);
+  });
+});
+
 describe('useRangeQuery, after a failure', () => {
   const HALF_HOUR = 30 * 60_000;
   const WEEK = 7 * 24 * HOUR;

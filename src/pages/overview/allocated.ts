@@ -1,0 +1,110 @@
+// The CPUs and the GPUs that Slurm has given to jobs, asked once for the Overview: its tile and
+// its card of the load share them.
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useRun } from '../../app/directorContext';
+import { LoginRefusedContext } from '../../app/role';
+import type { KpiKey } from '../../config';
+import { KPI_METRIC } from '../../data/kpiMetric';
+import { hasSlurm } from '../../data/packs';
+import { useSnapshot, useSource } from '../../data/source';
+import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import { LIVE, tileOf, useCurve, type Pause, type Tile } from './useTile';
+
+/** One metric: `card` follows the range and the pause of the card, `now` neither. */
+export interface Allocated {
+  card: Tile;
+  now: Tile;
+}
+
+interface AllocatedData {
+  cpu: Allocated;
+  gpu: Allocated;
+  /** The pause of the card, for its other chart too. */
+  pause: Pause;
+  onPaused: (paused: boolean) => void;
+}
+
+/** A pause: when, in which run of the demo, and the values on screen then. */
+interface Stop {
+  run: number;
+  end: number;
+  cpu: RangeAnswer;
+  gpu: RangeAnswer;
+}
+
+const PERCENT = 100;
+const UNREAD: RangeAnswer = { series: null, error: null, start: null, end: null, since: null };
+
+/** The value of now, asked whatever the pause: the number of a tile never stops. */
+const useLive = (kpi: KpiKey, asked: boolean) =>
+  useRangeQuery(asked ? KPI_METRIC[kpi] : null, undefined, CURRENT_RANGE_MS, false);
+
+/** `atPause`: the live value when the card was paused, null for one of another run of the demo. */
+function useAllocatedOf(
+  kpi: KpiKey,
+  asked: boolean,
+  pause: Pause,
+  live: RangeAnswer,
+  atPause: RangeAnswer | null
+): Allocated {
+  const refused = useContext(LoginRefusedContext);
+  const curve = useCurve(kpi, PERCENT, pause, asked);
+  // The value where the curve stops: the live one is up to a refresh older.
+  const stopped = useRangeQuery(
+    asked && pause.paused ? KPI_METRIC[kpi] : null,
+    undefined,
+    CURRENT_RANGE_MS,
+    true,
+    pause.end ?? curve.answer.end
+  );
+  const held = atPause ?? UNREAD;
+  const value = !pause.paused
+    ? live
+    : stopped.series !== null
+      ? stopped
+      : { ...held, error: stopped.error ?? held.error };
+  return {
+    card: tileOf(curve, value, { drawsCurve: true, refused }),
+    now: tileOf(curve, live, { drawsCurve: false, refused }),
+  };
+}
+
+const AllocatedContext = createContext<AllocatedData | null>(null);
+
+/** Without Slurm it asks nothing. */
+export function AllocatedProvider({ children }: { children?: ReactNode }) {
+  const source = useSource();
+  const run = useRun();
+  const asked = useSnapshot(hasSlurm);
+  const [stop, setStop] = useState<Stop | null>(null);
+  const liveCpu = useLive('cpuAllocated', asked);
+  const liveGpu = useLive('gpuAllocated', asked);
+  // A reset of the demo is another world, whose clock and values these are not of.
+  const own = stop?.run === run ? stop : null;
+  const paused = stop !== null;
+  // The queries do not end together: a pause stops them all at the time it was asked.
+  const end = own?.end ?? null;
+  const pause = useMemo(() => (paused ? { paused, end } : LIVE), [paused, end]);
+  const cpu = useAllocatedOf('cpuAllocated', asked, pause, liveCpu, own?.cpu ?? null);
+  const gpu = useAllocatedOf('gpuAllocated', asked, pause, liveGpu, own?.gpu ?? null);
+  const onPaused = useCallback(
+    (next: boolean) =>
+      setStop(next ? { run, end: source.getSnapshot().now, cpu: liveCpu, gpu: liveGpu } : null),
+    [source, run, liveCpu, liveGpu]
+  );
+  return createElement(AllocatedContext, { value: { cpu, gpu, pause, onPaused } }, children);
+}
+
+export function useAllocated(): AllocatedData {
+  const allocated = useContext(AllocatedContext);
+  if (allocated === null) throw new Error('useAllocated needs an AllocatedProvider');
+  return allocated;
+}

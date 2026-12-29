@@ -14,6 +14,7 @@ import { createSimulatorSource } from '../../sim';
 import type { Director } from '../../sim/director';
 import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
+import { AllocatedProvider } from './allocated';
 import { LoadCard } from './LoadCard';
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
@@ -80,7 +81,9 @@ function mount(
       >
         <DataSourceProvider source={source}>
           <MemoryRouter initialEntries={[url]}>
-            <LoadCard />
+            <AllocatedProvider>
+              <LoadCard />
+            </AllocatedProvider>
           </MemoryRouter>
         </DataSourceProvider>
       </PreferencesContext>
@@ -220,9 +223,16 @@ describe('Load and power', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120_000);
     });
-    const asked = queryRange.mock.calls.map(([q]) => q);
-    expect(new Set(asked.map((q) => q.metric)).size).toBe(3);
-    expect(new Set(asked.map((q) => q.end)).size).toBe(1);
+    // The CPUs and the GPUs of now are asked all along, for the tile.
+    const asked = queryRange.mock.calls
+      .map(([q]) => q)
+      .filter((q) => q.end === queryRange.mock.calls[0]![0].end);
+    for (const number of [true, false]) {
+      const metrics = asked.filter((q) => isNumber(q) === number).map((q) => q.metric);
+      expect(new Set(metrics).size).toBe(3);
+    }
+    const others = queryRange.mock.calls.map(([q]) => q).filter((q) => !asked.includes(q));
+    expect(others.every((q) => isNumber(q) && q.metric !== 'clusterPowerW')).toBe(true);
 
     // Live again, both follow the clock.
     queryRange.mockClear();

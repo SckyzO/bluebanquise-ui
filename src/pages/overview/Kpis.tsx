@@ -23,10 +23,10 @@ import { useSnapshot } from '../../data/source';
 import { missingLine } from '../operations/missing';
 import { nodesOf, oldestAge } from '../operations/stages';
 import { notReadText, STALE } from '../slurm/selectors';
+import { useAllocated } from './allocated';
 import { MetricKpi } from './MetricKpi';
 import { useNowData } from './nowData';
 import { computeOf, infrastructureOf, type RedRule } from './tileCounts';
-import { useTile } from './useTile';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectReads = (s: Snapshot) => s.reads;
@@ -291,11 +291,12 @@ function SlurmKpis() {
   const noInfrastructure = useSnapshot(hasNodesAlone);
   const cpuIcon = useIcon(Cpu);
   const gpuIcon = useIcon(Gpu);
-  const cpu = useTile('cpuAllocated', 100);
+  const allocated = useAllocated();
+  const cpu = allocated.cpu.now;
   // Hidden once neither the headline of the GPU tile nor the range of the page has a point: a
   // cluster with no GPU has no series. Shown while the first answers are pending and after a
   // failure, so that the row does not shift on load, and a range change does not touch it.
-  const gpu = useTile('gpuAllocated', 100);
+  const gpu = allocated.gpu.now;
   // A list, not children that draw nothing: a grid keeps a cell for each.
   const tiles = [
     <IssuesKpi key="issues" />,
@@ -333,7 +334,6 @@ export function Kpis() {
   const slurm = useSnapshot(hasSlurm);
   // With no pack, nothing will ever say that a host is OK.
   const noPack = useSnapshot(hasNoPack);
-  // The questions of the CPUs and the GPUs go with their tiles.
   if (slurm && !noPack) return <SlurmKpis />;
   return (
     <Tiles

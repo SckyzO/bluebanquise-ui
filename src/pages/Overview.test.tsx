@@ -424,8 +424,8 @@ describe('Overview', () => {
       target: { value: '6h' },
     });
     await findPower('last 6 hours');
-    // For the tile, and for the line of the chart.
-    expect(asked).toBe(2);
+    // Once for the tile and the line of the chart.
+    expect(asked).toBe(1);
     expect(screen.queryByText('GPU allocated')).toBeNull();
     expect(loadCard()).not.toHaveTextContent('GPU');
   });
@@ -446,7 +446,7 @@ describe('Overview', () => {
     expect(screen.getByText('No data')).toBeInTheDocument();
   });
 
-  it('asks for the value of the GPUs once for the tile and once for the chart', async () => {
+  it('asks for the value of the GPUs once for the tile and the chart', async () => {
     const real = createSimulatorSource();
     const asked = vi.fn(real.queryRange);
     renderTiles({ source: { ...real, queryRange: asked } });
@@ -454,7 +454,7 @@ describe('Overview', () => {
     const headlines = asked.mock.calls.filter(
       ([q]) => q.metric === 'gpuAllocRatio' && q.end - q.start === 30_000
     );
-    expect(headlines).toHaveLength(2);
+    expect(headlines).toHaveLength(1);
   });
 
   it.each([

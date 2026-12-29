@@ -1,7 +1,6 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
-import { memo, useMemo, useState, type ReactNode } from 'react';
-import { useRun } from '../../app/directorContext';
+import { memo, useMemo, type ReactNode } from 'react';
 import { useTimeZone } from '../../app/time';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -12,7 +11,8 @@ import { useTimeAxis } from '../../components/timeAxis';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
 import { alignSeries } from '../../data/alignSeries';
 import { hasSlurm } from '../../data/packs';
-import { useSnapshot, useSource } from '../../data/source';
+import { useSnapshot } from '../../data/source';
+import { useAllocated } from './allocated';
 import { useTile, type Pause, type Tile } from './useTile';
 
 // The first two colours of Cosmos's charts, given to them: a line drawn alone keeps the colour of
@@ -134,10 +134,11 @@ function Key({ color, text, children }: { color: string; text: string; children:
   );
 }
 
-function AllocatedChart({ pause }: { pause: Pause }) {
+function AllocatedChart() {
   const { rangeMs } = useTimeRange();
-  const cpu = useTile('cpuAllocated', 100, pause);
-  const gpu = useTile('gpuAllocated', 100, pause);
+  const allocated = useAllocated();
+  const cpu = allocated.cpu.card;
+  const gpu = allocated.gpu.card;
   const hasCpu = cpu.curveError === null;
   const hasGpu = gpu.curveError === null && !gpu.absent;
   const lines = useMemo(() => {
@@ -216,21 +217,12 @@ function PowerChart({ pause }: { pause: Pause }) {
 
 /**
  * The CPUs and the GPUs that Slurm has given to jobs, and the power of the cluster, over the range
- * picked in its header. The pause is the card's: the range is the only thing that carries to another.
+ * picked in its header. The pause is the card's: the tile above stays live, and the range is the only
+ * thing that carries to another page.
  */
 export function LoadCard() {
-  const source = useSource();
-  const run = useRun();
   const slurm = useSnapshot(hasSlurm);
-  // The queries do not end together: a pause stops them all at the time it was asked.
-  const [stop, setStop] = useState<{ run: number; end: number } | null>(null);
-  const pause: Pause = {
-    paused: stop !== null,
-    // A reset of the demo is another world, whose clock this time is not on.
-    end: stop?.run === run ? stop.end : null,
-  };
-  const onPaused = (paused: boolean) =>
-    setStop(paused ? { run, end: source.getSnapshot().now } : null);
+  const { pause, onPaused } = useAllocated();
   return (
     <Panel
       title="Load and power"
@@ -240,8 +232,7 @@ export function LoadCard() {
       fill
     >
       <div className={`grid grid-cols-1 gap-6 ${slurm ? 'sm:grid-cols-2' : ''}`}>
-        {/* A component of its own: its questions go with it. */}
-        {slurm && <AllocatedChart pause={pause} />}
+        {slurm && <AllocatedChart />}
         <PowerChart pause={pause} />
       </div>
     </Panel>
