@@ -4,7 +4,6 @@
 // every value reads the world clock and the hash of `metrics.ts` (the dcgm counters, the store's
 // accumulated `gpuCounters` through `gpuTotals`), and nothing draws.
 import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
-import { partitionsOf } from '../inventory';
 import { gpuSample, gpuTotals, hostSample, loadRatio } from '../metrics';
 import { hostRuns } from '../power';
 import { slurmState } from '../slurm';
@@ -251,7 +250,7 @@ export function slurmExporterMetrics(w: World): string {
   for (const h of nodes) {
     const node = h.slurm!;
     const name = h.inv.name;
-    for (const partition of partitionsOf(name, h.group)) {
+    for (const partition of w.site.partitionsOf(name, h.group)) {
       let counts = partitions.get(partition);
       if (counts === undefined) {
         counts = { alloc: 0, idle: 0, mix: 0, down: 0, drain: 0 };

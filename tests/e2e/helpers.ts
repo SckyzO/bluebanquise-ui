@@ -66,6 +66,24 @@ export async function switchRole(page: Page, role: 'Viewer' | 'Operator' | 'Admi
 }
 
 /**
+ * Opens `path` on the demo's cluster of that size. The size lives in memory and is Medium on every
+ * load, so the Director changes it, and is closed again.
+ */
+export async function openAtSize(
+  page: Page,
+  size: 'Small' | 'Medium' | 'Large',
+  path = '/'
+): Promise<void> {
+  await page.goto(`${path}${path.includes('?') ? '&' : '?'}director=1`);
+  const director = page.getByRole('region', { name: 'Director' });
+  const button = director.getByRole('button', { name: size, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  await director.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(director).toHaveCount(0);
+}
+
+/**
  * Opens Settings on `tab` as the admin. The role lives in memory and is operator on every load, so
  * it is switched from the user menu first, and Settings is reached from the sidebar link the admin
  * gets: a `goto` would reload the page and reset the role.

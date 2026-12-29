@@ -50,17 +50,15 @@ const JOB_NAMES = {
 };
 const WAIT_REASONS = ['Priority', 'Priority', 'Resources', 'QOSMaxCpuPerUserLimit'];
 
-// A running job ends with this probability each tick, and the scheduler starts no job that takes
-// the allocation over its cap.
-const END = 0.004;
-// Users keep the queue fed: each tick one job is submitted to a partition that has fewer than its
-// BACKLOG jobs waiting, and one tick in ten (ARRIVAL_FULL) when both are full. With a fixed arrival
-// rate the cluster would settle where starts match ends (about 100 jobs, well under the cap); a
-// backlog gives the scheduler work at all times, so the allocation rises to the cap and stays
-// there while jobs end. The backlog is per partition (30 jobs in all), or the few GPU nodes would
+// The load of the site (`w.site.load`) says how often a running job ends, and how many jobs wait.
+// Users keep the queue fed: each tick one job is submitted to a partition that has fewer jobs
+// waiting than its backlog, and now and then one more (`arrival`) when both are full. With a fixed
+// arrival rate the cluster would settle where starts match ends (about 100 jobs on the medium one,
+// well under the cap); a backlog gives the scheduler work at all times, so the allocation rises to
+// the cap and stays there while jobs end. The backlog is per partition, or the few GPU nodes would
 // fill the queue with jobs that cannot start and starve the CPU nodes.
-const BACKLOG = { cpu: 24, gpu: 6 };
-const ARRIVAL_FULL = 0.1;
+
+// The scheduler starts no job that takes the allocation over this.
 const CAP = 0.82;
 // The cluster starts this busy.
 const FILL = 0.8;
@@ -69,7 +67,6 @@ const FILL = 0.8;
 // tick. The depth is per partition, or the waiting jobs of a partition whose nodes are off would
 // fill it and no job of the other would start.
 const QUEUE_DEPTH = 12;
-const INITIAL_PENDING = 46;
 
 /** The state Slurm reports for a node; a node out of production hides what it runs, a drain a down. */
 export function slurmState(node: SlurmNode): Exclude<SlurmState, 'resuming'> {
@@ -171,10 +168,8 @@ const kind = (w: World) => (w.rand() < 0.7 ? 'cpu' : 'gpu');
 
 // A job that somebody submitted at `submit`: its size and kind are drawn now.
 function request(w: World, submit: number, partition: PendingJob['partition']): PendingJob {
-  const nodeCount =
-    partition === 'cpu'
-      ? pick(w.rand, [1, 1, 1, 1, 2, 2, 2, 4, 4, 8, 16])
-      : pick(w.rand, [1, 1, 1, 2, 2, 4]);
+  const { cpuNodes, gpuNodes } = w.site.load;
+  const nodeCount = pick(w.rand, partition === 'cpu' ? cpuNodes : gpuNodes);
   const shared = nodeCount === 1 && w.rand() < 0.7;
   const whole = w.hosts.find((h) => h.group.partition === partition)!.group.cpus;
   return {
@@ -195,21 +190,26 @@ function request(w: World, submit: number, partition: PendingJob['partition']): 
 export const beginTime = (w: World, p: PendingJob): number | null =>
   p.beginAt !== undefined && p.beginAt > w.now ? p.beginAt : null;
 
-// True when the job would keep the allocation within the cap.
-const fitsCap = (w: World, p: PendingJob) =>
-  allocated(w) + p.nodeCount * p.perNode <= CAP * totalCpus(w);
+// Says whether a job would keep the allocation of this moment within the cap. The sums over the nodes
+// are done once, for all the jobs it is asked about.
+function withinCap(w: World): (p: PendingJob) => boolean {
+  const busy = allocated(w);
+  const most = CAP * totalCpus(w);
+  return (p) => busy + p.nodeCount * p.perNode <= most;
+}
 
 /**
  * The jobs of the demo at its start: running ones up to about 80% allocated, started a while ago,
  * and a queue of jobs waiting.
  */
 export function fillCluster(w: World, now: number): void {
-  for (let tries = 0; utilisation(w) < FILL && tries < 900; tries++) {
+  const { fillTries, pending } = w.site.load;
+  for (let tries = 0; utilisation(w) < FILL && tries < fillTries; tries++) {
     const start = now - int(w.rand, 60, 30000) * 1000;
     const p = request(w, start - int(w.rand, 5, 900) * 1000, kind(w));
-    if (fitsCap(w, p)) spawnJob(w, p, start);
+    if (withinCap(w)(p)) spawnJob(w, p, start);
   }
-  for (let i = 0; i < INITIAL_PENDING; i++) {
+  for (let i = 0; i < pending; i++) {
     w.pending.push(request(w, now - int(w.rand, 30, 7200) * 1000, kind(w)));
   }
 }
@@ -220,23 +220,25 @@ export function fillCluster(w: World, now: number): void {
  * is passed over.
  */
 export function schedule(w: World, now: number): void {
+  const { end, backlog, arrival } = w.site.load;
   for (const job of [...w.running.values()]) {
-    if (!job.pinned && w.rand() < END) endJob(w, job);
+    if (!job.pinned && w.rand() < end) endJob(w, job);
   }
   const room = (['cpu', 'gpu'] as const).filter(
-    (part) => w.pending.filter((p) => p.partition === part).length < BACKLOG[part]
+    (part) => w.pending.filter((p) => p.partition === part).length < backlog[part]
   );
   if (room.length > 0) {
     const partition = room.length === 2 ? kind(w) : room[0];
     w.pending.push(request(w, now, partition));
-  } else if (w.rand() < ARRIVAL_FULL) {
+  } else if (w.rand() < arrival) {
     w.pending.push(request(w, now, kind(w)));
   }
+  const fits = withinCap(w);
   const seen = { cpu: 0, gpu: 0 };
   for (const p of w.pending) {
     if (beginTime(w, p) !== null || seen[p.partition] === QUEUE_DEPTH) continue;
     seen[p.partition]++;
-    if (fitsCap(w, p) && spawnJob(w, p, now) !== null) {
+    if (fits(p) && spawnJob(w, p, now) !== null) {
       w.pending.splice(w.pending.indexOf(p), 1);
       return;
     }

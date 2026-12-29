@@ -165,7 +165,7 @@ describe('the rows', () => {
     expect(cell('NodeDown', 'Rule')).toHaveTextContent(/^NodeDown$/);
     expect(cell('HostOutOfMemory', 'Thresholds')).toHaveTextContent(/^Warning< 10Critical< 5$/);
     expect(cell('HostOutOfMemory', 'Measure')).toHaveTextContent(
-      /^instance:node_memory_available:percent\{job!~"fn_\(compute\|gpu\)_node_exporter"\}$/
+      /^instance:node_memory_available:percent\{job!~"fn_\(compute\|bigmem\|gpu\)_node_exporter"\}$/
     );
     expect(cell('SlurmNodesDrainedLong', 'Thresholds')).toHaveTextContent(/^Info> 0$/);
   });
@@ -583,7 +583,8 @@ describe('on a phone', () => {
       ]),
       { ruleAlerts: ['c017', 'c145'].map((host) => alert('HostOutOfMemory', host)), alerts: [] }
     );
-    const measure = 'instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter"}';
+    const measure =
+      'instance:node_memory_available:percent{job!~"fn_(compute|bigmem|gpu)_node_exporter"}';
     expect(card('HostOutOfMemory').textContent).toBe(
       `HostOutOfMemoryAlerts of HostOutOfMemory: 2 firingWarning < 10, Critical < 5 · after 5 min${measure}`
     );
