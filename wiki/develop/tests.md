@@ -63,7 +63,7 @@ GitHub runs these on each pull request to `main`, and again after the merge:
 
 - `make check`, in four jobs: the unit tests in three parts, the rest in one
 - `make image`
-- `make test-e2e-image`
+- `make test-e2e-image`, in two jobs, each with half of the browser tests
 - `make test-pg`
 - `make docs-pictures`, then `make docs`
 
