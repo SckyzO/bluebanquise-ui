@@ -5,7 +5,7 @@ name: Wiki
 # ci.yml runs the two other checks.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, ci/filter-probe-base]
 
 permissions:
   contents: read

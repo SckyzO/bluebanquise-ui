@@ -6,14 +6,14 @@ on:
   # a Markdown file that a test reads goes after '!**.md'. tests/make/ci-steps.sh fails when one is
   # missing.
   pull_request:
-    branches: [main]
+    branches: [main, ci/filter-probe-base]
     paths:
       - '**'
       - '!**.md'
       - 'lab/config/rules/prod/**'
   # Everything, whatever changed.
   push:
-    branches: [main]
+    branches: [main, ci/filter-probe-base]
 
 permissions:
   contents: read
