@@ -8,7 +8,7 @@ The pages stay fast at 10,000 hosts once open. Their height is the problem, so t
 
 ## Goals
 
-1. At 10,000 hosts the Overview fits a 2560x1440 screen, and a rack that falls shows without a scroll.
+1. At 10,000 hosts the tiles, the list and the map of the Overview fit a 2560x1440 screen, and a rack that falls shows without a scroll. The whole page fits with a compact look of its tiles.
 2. At 20 hosts each host has its name, its state and its job on the screen, with no hover.
 3. At 488 hosts the pages keep what is approved. Section 9 lists the few things that change there.
 4. BBUI chooses by itself. A site can set where it starts, and each person can change a view with a button on the page.
@@ -167,10 +167,10 @@ A tile has one of three looks, always with a sign beside the color:
 
 - The map by rack.
 - The ten rows of "What needs someone" keep the stage first, as today; in each stage come the whole racks, then the rank, then the number of nodes, then the age. With 50 rows and room for 10, of two causes of the same rank the one on 58 nodes comes before the one on a single node. Now, in Operations, keeps its order.
-- The tiles are three in a row between 640 and 1699 px, so that "9 447 / 9 856" holds on one line.
+- The tiles are three in a row between 640 and 1879 px, so that "9 447 / 9 856" holds on one line. From 1880 px they are in one row, as at any size.
 - "35 nodes in an unknown state" does not name them when the set is long.
 
-**Compute turns red** when a whole rack is down, or when the nodes down reach `downRedPercent` and are at least two. A rack counts when more than `stormRackPercent` of its hosts are down in Slurm, and at least two. The line under the number then starts with it: "rack r202 is down. 91 down, 318 drained". With 5 % alone, 493 nodes of 9,856 would have to fall. At 16 nodes one is already 6 %. `downRedRack: false` leaves the percentage alone. A slice counts as a rack here too, by its names.
+**Compute turns red** when a whole rack is down, or when the nodes down reach `downRedPercent` and are at least two. A rack counts when more than `stormRackPercent` of its hosts are down in Slurm, and at least two. The line under the number then says it: "rack r202 is down". The counts are on the bar of the tile. With 5 % alone, 493 nodes of 9,856 would have to fall. At 16 nodes one is already 6 %. `downRedRack: false` leaves the percentage alone. A slice counts as a rack here too, by its names.
 
 "Hosts OK", the tile of a site without Slurm, follows the same two rules on the hosts in error. Infrastructure is red from the first host in error, at every size, as approved.
 
@@ -238,7 +238,7 @@ The groups stay by alert name, and what they do follows the number of their aler
 | Its section | What it says | What it becomes |
 |---|---|---|
 | Not goals | No change to the watch list, to the map or to Operations | They change here, in pull requests of their own |
-| 1, the widths | The tiles "as `KpiGrid` puts them" under 1880 px | The same up to 1,000 hosts; three in a row above |
+| 1, the widths | From 1400 to 1879 px, all the tiles in one narrow row | The same up to 1,000 hosts; three in a row above |
 | 3, Compute | Red from 5 % down | A whole rack too, and never for a single node. New key `downRedRack` |
 | 3, "Hosts OK" | The same threshold | The same two rules |
 | 4, the rows | Now's order, and a set in every row | The order above 1,000 hosts, and "58 nodes in 53 racks" |
@@ -251,7 +251,7 @@ Its list, its charts, "What happened" and its sources stay as they are.
 - **The demo at three sizes.** The Director offers three clusters: Small, 20 hosts, Medium, 488, where the demo starts, and Large, 10,000. A change of size makes a new world: at 10,000 the tab stops for about 2 s, and the Director says so before. Reset and Previous keep the size. The scenarios play on Medium only.
 - **The simulator** has one inventory, a constant. It gets one per world, 488 by default, with the same random draws as today, so that the demo and the lab do not change, but for the addresses below. The 10,000 have islands, written as icebergs with a top one that holds management hosts alone, and addresses that do not overlap: those of today run into the GPU nodes' past 500 compute nodes. One rule numbers the hosts at the three sizes, their place in their group. At 488 it corrects a fault: `mds1` and `io01` share their addresses today, `mds2` and `io02` too, so `io[01-24]` get new ones, and no other host does. The lab stays at 488.
 - **Unit,** the thresholds on plain lists of hosts, not on worlds of 10,000: each row of the table of section 1, a prefix with and without `_`, one that is refused, the same one in both keys, `rack` in one and `rack_` in the other, a text, a list, an empty list, a host in `iceberg2` and `island3`, a top iceberg with no line, `rack1` beside `rack_1`, a host in `rack-servers` and `rack_r05`, a rack in two islands, BlueBanquise's example of two icebergs with no rack, a host with no rack in an island that has some, a rack with no island; each mode at 60, 61, 200, 201, 1,000 and 1,001 hosts, with and without racks; a choice kept, ignored, removed, and one that BBUI does not know; Dots offered at 1,001 hosts and not at 1,000, and never taken by `auto`; on each layer, with each preset and with an edited style, a dot that is out never has the color of one that is fine; each look of a tile at 9, 10, 75 and 76 %, with one node and with two; Compute on a rack of 32 at 24 and 25 nodes down, on 16 nodes with one and two down, with `downRedRack` false; an issue that splits in two, with its ages and its claims; the reasons that share a row; 20,000 and 30,000 names, and 30,001 refused; the entries of 20,000 hosts, each once and in order, on both databases.
-- **End to end:** at 10,000, the Overview at 2560x1440 has no scroll, and the rack without power is reached and opened with the keyboard; at 20, every host's name is on the Overview; the button changes the view, and a reload keeps it. Each page that opens makes its cluster again, so the tests at 10,000 are few and share one page.
+- **End to end:** at 10,000, the tiles, the list and the map of the Overview end inside a 2560x1440 window, and the rack without power is reached and opened with the keyboard; at 20, every host's name is on the Overview; the button changes the view, and a reload keeps it. Each page that opens makes its cluster again, so the tests at 10,000 are few and share one page.
 - **axe** at 488 as today. At 20 and at 10,000, only the pages that differ there: the Overview, Slurm, and Alerts at 10,000. Dots gets its own scan of the Overview with its pull request.
 - **Pixels:** `make test-screens` shows no change at 488 beyond section 9.
 - **Wiki:** each pull request that changes a screen takes its pictures again and corrects its page. The new keys go in `configure/`, with the rule of the rack names.
