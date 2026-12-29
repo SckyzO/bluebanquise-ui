@@ -42,7 +42,7 @@ The map has four views. A switch beside its title offers those that make sense f
 
 60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The Slurm page has no Hosts view: it starts a small cluster in Marks.
 
-Racks and Bars draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none: it starts with Marks and offers neither view. A live site whose map has no such line before Slurm has answered shows the marks with no switch until then.
+Racks and Bars draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none, and gets neither view: above 1,000 hosts, it starts with Marks. On a live site above 60 hosts, a map with no such line yet waits for the first answer of Slurm: until then it shows the marks, with no switch.
 
 **Hosts.** The card is then named "Hosts". Its tiles are sorted by function group. A tile also says why the host is out, or what it runs: the name of its job, or how many jobs. Viewers read the name and the state alone.
 
