@@ -12,7 +12,8 @@ import { useSnapshot } from '../data/source';
 import { breakable } from './breakable';
 import { CopyButton } from './CopyButton';
 import { ShortJobId } from './JobId';
-import { Moment, pageOf } from './table/cells';
+import { Moment } from './table/cells';
+import { pageOf } from './table/pageOf';
 
 const selectNow = (s: Snapshot) => s.now;
 

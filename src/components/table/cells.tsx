@@ -5,7 +5,8 @@ import { Link } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { formatDuration } from '../../data/age';
-import { NODESET_TEXT_MAX, fold } from '../../data/nodeset';
+import { fold } from '../../data/nodeset';
+import { pageOf } from './pageOf';
 
 /** A dash, which a screen reader reads as a word. */
 export function Nothing({ word }: { word: string }) {
@@ -40,16 +41,6 @@ export function Moment({ at, now }: { at: number | null; now: number }) {
       {formatWhen(at, now, timeZone)}
     </time>
   );
-}
-
-/**
- * The page of one host, for whoever can read it, or the list of several, for everyone; null when
- * there is none. `set` is `hosts`, folded.
- */
-export function pageOf(hosts: readonly string[], set: string, canRead: boolean): string | null {
-  if (hosts.length === 1) return canRead ? `/hosts/${set}` : null;
-  // Hosts reads no longer set from its address.
-  return set.length > NODESET_TEXT_MAX ? null : `/hosts?nodes=${encodeURIComponent(set)}`;
 }
 
 /**
