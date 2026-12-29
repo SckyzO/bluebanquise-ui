@@ -179,6 +179,14 @@ describe('CountedSet', () => {
     expect(container).toHaveTextContent(/^25 nodes$/);
   });
 
+  it('keeps the name of a rack whole, however long', () => {
+    const rack = 'compute-island2-row4-r05';
+    renderSet(<CountedSet hosts={SPARSE} />, 'operator', makeHosts('c[001-047]', { rack }));
+    const where = screen.getByText(`in rack ${rack}`);
+    expect(where).toHaveClass('wrap-anywhere');
+    expect(where).not.toHaveClass('truncate');
+  });
+
   it('gives no link past what Hosts reads from its address', () => {
     // A name each: a set that folds to nothing shorter.
     const names = Array.from({ length: 300 }, (_, i) => `n${i}${'x'.repeat(i % 7)}-${i}y`);
