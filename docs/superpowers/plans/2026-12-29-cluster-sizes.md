@@ -8,26 +8,26 @@
 
 **Tech Stack:** React 19, TypeScript, Tailwind, `@sckyzo/cosmos-react`, Vitest, Playwright. No new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-29-cluster-sizes-design.md`. Issue #438. Where this plan and `main` differ, `main` is right: S2 was written on `e9d3b05e`, the rest on `3feac46c`, with S1a (#464) and #463 in review.
+**Spec:** `docs/superpowers/specs/2026-12-29-cluster-sizes-design.md`. Issue #438. Where this plan and `main` differ, `main` is right: S2 was written on `e9d3b05e`, the rest on `bed570b0`, which has S1a (#464), with #463 in review.
 
 ## The pull requests
 
 | | Title | Waits on | Its tasks |
 |---|---|---|---|
-| S1a | The racks and islands of the inventory | Nothing | Under way in #464, with no plan here |
+| S1a | The racks and islands of the inventory | Nothing | Merged as #464, with no plan here |
 | S1b | `feat(data): take node sets of 30,000 hosts` | Nothing | 4 and 5 |
 | S1c | `feat(app): choose the size of the demo's cluster in the Director` | S1a | 6 to 8 |
 | S2 | `feat(operations): give a whole rack its own row` | S1a | 1 to 3 |
 | O1 | `feat(overview): name what needs someone first` | S2 | `2026-12-27-overview.md` |
-| S3 | `feat(app): let the map follow the size of the cluster` | O1, S1c | 9 to 15 |
+| S3 | `feat(app): let the map follow the size of the cluster` | O1, S1c, #463 | 9 to 15 |
 | O2, O3 | The charts, then what happened | O1; beside S4 to S7 | `2026-12-27-overview.md` |
 | S4 | `feat(slurm): show the page of a large cluster` | S3 | 16 and 17 |
 | S5 | `feat(slurm): give a small cluster one table` | S4 | 18 and 19 |
 | S6 | `feat(alerts): fold a storm, and group the alerts by cause` | S2, S3 | 20 and 21 |
-| S7 | `feat(app): find a rack in Hosts, in the logs and in the search` | O1, S1c | 22 and 23 |
+| S7 | `feat(app): find a rack in Hosts, in the logs and in the search` | O1, S1c, #463 | 22 and 23 |
 | S8 | `feat(app): offer a dot per node above 1,000 hosts` | S3 to S7; the last one | 24 and 25 |
 
-S6 waits on S3 for the kept choice and its keys, S7 on O1 for the island of a host and the size: the spec has them wait on less.
+S6 waits on S3 for the kept choice and its keys, S7 on O1 for the island of a host and the size: the spec has them wait on less. S3 and S7 take `src/components/table/pageOf.ts` from #463.
 
 Each one writes "Refs #438" and leaves the issue open. The last one ends it.
 
@@ -36,7 +36,7 @@ Each one writes "Refs #438" and leaves the issue open. The last one ends it.
 - `make check` before every commit; `make test-e2e` and `make test-e2e-image` before each pull request, and `make lab-test` when it changes `lab/`, `server/`, `src/sim/`, `src/live/` or `src/app/`. Bare, never inside another `flock`.
 - At 488 hosts only what section 9 of the spec lists may change. `make test-screens` proves it.
 - "Whole" is one rule: more than `operations.stormRackPercent` of all the hosts the inventory has in the rack, whatever their type. A rack of one host is never whole.
-- A viewer reads no text that someone typed.
+- A viewer reads no text that someone typed. The Slurm page is for operators (`src/app/pages.ts`), so no viewer opens it. Who reads it and cannot act is the operator of a live site, where `can.actions` and `can.silences` are false: the tests of the page have that reader.
 - No fixed sleep in a browser test. Pictures use `reducedMotion: 'reduce'`.
 - English everywhere in the repository. No dead code.
 - A pull request that changes a screen runs `make docs-pictures` and corrects the page of the wiki that describes it.
@@ -216,7 +216,7 @@ Review Focus of S1b:
   - A name with a null character among the 20,000 changes nothing.
   - A claim on the 20,000, then a claim of someone else on 1,500 free hosts and `c20000`, named last so that it falls in the second part: it rejects with `/unique/i`, and `claims()` has the first one alone.
 - [ ] **Step 2: Write a second test,** on SQLite only: with a `Database` that counts, no statement has more than 1,002 parameters, in `entriesOn`, `addEntry`, `addClaim`, `leaveClaims`, `sendFirstSeen` and `dropFirstSeen`. `leaveClaims` gets 1,500 claims that end, of one host each: it deletes them in one statement today, outside `inParts`.
-- [ ] **Step 3: Run** `./devctl run pnpm vitest run server/db`, then `make test-pg`. Expected: the second one FAILS, on `entriesOn` first, which sends its hosts in one query. The first passes on `main`, in about 7 s on SQLite, so it has a timeout of its own: it guards the order that the parts could break.
+- [ ] **Step 3: Run** `./devctl run pnpm vitest run server/db`, then `make test-pg`. Expected: the second one FAILS, on `entriesOn` first, which sends its hosts in one query. The first passes once Task 4 is in, in about 7 s on SQLite with the code of `main`, so it has a timeout of its own: it guards the order that the parts could break.
 - [ ] **Step 4: Implement.** `entriesOn` merges the rows of the parts by `id` before `toEntry`, so that no entry has its hosts read twice, then sorts by `created_at` and by the number of the row, not by the text "n-12", both descending. An entry that comes back in two parts keeps the row read last: its text can have been removed between the two. `leaveClaims` deletes the claims that end through `inParts`, by their numbers. The comment on `MAX_ROWS` gives the times of the spec: 1.4 s for the threads of 20,000 hosts in one query, 0.12 s in parts of 1,000.
 - [ ] **Step 5: Run** the same. Expected: PASS, on SQLite and on both PostgreSQL.
 - [ ] **Step 6: Correct** `wiki/run/upgrade.md`, "Go back". Its first paragraph says that a database whose schema did not move takes the old image as it is. Add the one exception. Once an entry on more than 10,000 hosts is written, an older image starts without a word, then fails to read that entry: the board, the journal, and the page of each of its hosts. BBUI made no copy, since it copies the database only before a migration: what comes back is the site's own backup (link to `backup.md`, "Restore"), and what was written since is lost. `CHANGELOG.md` waits for the release, whose pull request writes its part: `make test-docs` refuses a first part that is not the version of `package.json`.
@@ -334,7 +334,7 @@ The partitions of the large one overlap and pass 20, so that their search shows:
 
 **Files:**
 - Modify: `src/sim/director.ts`, `src/sim/index.ts`, `src/app/Director.tsx`, `tests/e2e/helpers.ts`, `wiki/use/demo.md`
-- Test: `src/sim/director.test.ts`, `src/sim/index.test.ts`, `src/app/DirectorHost.test.tsx`, `tests/e2e/scenario.spec.ts`
+- Test: `src/sim/director.test.ts`, `src/sim/index.test.ts`, `src/app/DirectorHost.test.tsx`, `lab/site/director.test.ts` (the lab's site answers "This demo keeps its size."), `tests/e2e/scenario.spec.ts`
 
 **Interfaces:**
 - Consumes: Tasks 6 and 7
@@ -349,11 +349,12 @@ The partitions of the large one overlap and pass 20, so that their search shows:
   - `select('gpu')` on the small cluster does nothing: the scenarios are for the medium one.
   - `setIdentity` of a viewer, then `setSize`: the board is still the viewer's.
   - A console of `c300` followed, then `setSize('small')`: no throw, no more call; back to medium, the console starts again from its first line.
+  - The new lines followed with the group `fn_compute`, then `setSize('small')`: the lines of `c01` to `c12` come. `tailLogs` compiles its filter once today, with the hosts of that moment.
   - A chart of `c300` asked on the small cluster rejects, as for a host that Prometheus does not know.
   - In the panel: a group of buttons "Cluster" with Small, Medium and Large, the current one pressed. Under them: "Small has 20 hosts, Medium 488, Large 10,000. Large stops the page for about 2 seconds. What you did by hand is lost." Out of Medium, the scenarios and the steps are disabled, and the panel says "The scenarios play on the medium cluster."
   - The focus stays on the button pressed.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/director.test.ts src/sim/index.test.ts src/app/DirectorHost.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `renew` keeps the size of the world it replaces. The panel first says "Making the cluster…" in a line with `role="status"`, and the world is made in a `setTimeout` that the next `requestAnimationFrame` starts: in the frame itself, the 2 s would come before anything is drawn. The buttons are not disabled meanwhile, nor `loading`, which disables a Cosmos button and drops its focus: a press during that time is ignored. `aria-pressed` moves only once the world is there: it is what `openAtSize` waits for. `readOn` follows no console of a host the world does not have.
+- [ ] **Step 3: Implement.** `renew` keeps the size of the world it replaces. The panel first says "Making the cluster…" in a line with `role="status"`, and the world is made in a `setTimeout` that the next `requestAnimationFrame` starts: in the frame itself, the 2 s would come before anything is drawn. The buttons are not disabled meanwhile, nor `loading`, which disables a Cosmos button and drops its focus: a press during that time is ignored. `aria-pressed` moves only once the world is there: it is what `openAtSize` waits for. `readOn` follows no console of a host the world does not have, and a change of size compiles the filter of each `tailLogs` again.
 - [ ] **Step 4: Write the browser test.** `openAtSize(page, 'Small')`: the Hosts page counts 20 hosts; Reset cluster keeps them; a reload gives 488. At `/hosts/c300`, Small shows "It is not in the inventory.", and no error is logged. One test opens Large, finds the focus still on the button, and reads "10000 hosts" in the header of Hosts; the count is written there as today. That "Making the cluster…" was drawn is noted by the page itself, since Playwright may look only once it is gone: before the press, a `MutationObserver` keeps the text and the time of the next frame, and the test checks afterwards that this frame came before `aria-pressed` changed.
 - [ ] **Step 5: Correct** `wiki/use/demo.md`: its first line, "a simulated cluster of 488 hosts", and a paragraph on the three sizes, beside the one on Reset cluster.
 - [ ] **Step 6: Run** `make check`, `make docs-pictures` (`shots/director` shows the panel), `make docs`, `make test-e2e`, `make test-e2e-image`, `make lab-test`, `make test-screens`. Expected: PASS, and no pixel that differs.
@@ -435,7 +436,7 @@ Review Focus of S3:
 - Produces:
   - `readChoice(key: string, site: string): string | null`, `keepChoice(key: string, layout: string, site: string): void`, `dropChoice(key: string): void`. It stores `{ layout, site }`, as today; a storage that throws costs the choice and nothing else
   - `useKeptChoice<T extends string>(input: { key: string; site: string; offered: readonly T[]; start: T }): [T, (next: T) => void]`. The choice kept wins when `offered` has it. Choosing `start` drops it
-  - `CHOICE_KEYS`, every key of the browser that Profile clears: `bbui.map.overview` and `bbui.map.slurm` here, those of S4, S5 and S6 with them, and `PARTITIONS_LAYOUT_KEY`
+  - `CHOICE_KEYS`, every key of the browser that Profile clears: `bbui.map.overview` and `bbui.map.slurm` here, those of S4, S5 and S6 with them, and `PARTITIONS_LAYOUT_KEY`. That constant moves to `keptChoice.ts` and `partitionsLayout.ts` exports it again: read from there, it would make a cycle of imports that throws
   - `type MapMode = 'hosts' | 'marks' | 'racks' | 'bars'`, `MODE_LABELS: Record<MapMode, string>`: Hosts, Marks, Racks, Bars
   - `offeredModes(hosts: number, hasRacks: boolean, maps: Config['maps'], place: 'overview' | 'slurm'): MapMode[]`, in the order above
   - `startMode(hosts: number, hasRacks: boolean, maps: Config['maps'], place: 'overview' | 'slurm'): MapMode`
@@ -481,10 +482,10 @@ Review Focus of S3:
 **Interfaces:**
 - Consumes: `unitsOf`, `Unit` and `isWhole` of O1, `Host.island`, `cellState`, `unansweredState`, `STATE_STATUS`
 - Produces:
-  - `interface Zone { key: string; label: string; units: Unit[]; hosts: number }`
-  - `zonesOf(hosts: readonly Host[]): { zones: Zone[]; marks: string[] }`. `marks` are the function groups that keep one mark a host, in the order of `mapGroups`
+  - `interface Zone { key: string; label: string; units: (Unit & { size: number })[]; hosts: number }`. `size` is all the hosts the inventory has in the rack, those the map leaves out too
+  - `zonesOf(hosts: readonly Host[], groups?: ReadonlySet<string>): { zones: Zone[]; marks: string[] }`. It takes every host, and `groups` narrows what it gives, not the sizes. `marks` are the function groups that keep one mark a host, in the order of `mapGroups`
   - `OUT_STATES: Record<Layer, readonly StateKey[]>`: `error` for `fed` and `sup`; `drain`, `down` for `slurm`; `off`, `error` for `power`; `error`, `warning` for `alerts`
-  - `interface UnitLook { kind: 'whole' | 'some' | 'fine' | 'waiting'; state: StateKey | null; out: number; counts: Partial<Record<StateKey, number>> }`, `unitLook(hosts: readonly Host[], layer: Layer, snapshot: Snapshot, whole: number): UnitLook`
+  - `interface UnitLook { kind: 'whole' | 'some' | 'fine' | 'waiting'; state: StateKey | null; out: number; counts: Partial<Record<StateKey, number>> }`, `unitLook(unit: { hosts: readonly Host[]; size: number }, layer: Layer, snapshot: Snapshot, whole: number): UnitLook`. A rack is whole against `size`
   - `unitWords(name: string, look: UnitLook, layer: Layer, size: number): string`: "r202, 32 nodes, 32 error"; with no state to say, "r203, 32 nodes, all OK", or the word of the layer: "no alert", "all on", "none out"
 
 - [ ] **Step 1: Write the failing tests** of `zonesOf`:
@@ -512,6 +513,7 @@ Review Focus of S3:
 | 75 in error | fed | some, 75 out |
 | 40 drained and 36 down | slurm | whole, drain |
 | 38 drained and 38 down | slurm | whole, down: the worst of two that tie |
+| 2 Slurm nodes, both down, in a rack of 32 hosts: `size` is 32 | slurm | some, 2 out, as the list, which gives it no row of a rack |
 | 76 in maintenance | fed | whole, maintenance, 0 out |
 | 60 in maintenance | fed | fine, 0 out |
 | 10 in error | fed | some, 10 out |
@@ -525,7 +527,7 @@ Review Focus of S3:
 | Supervision never answered | sup | waiting |
 | Alertmanager never answered | alerts | waiting |
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/components/maps`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `zonesOf` keeps its answer by the array of hosts, in a `WeakMap`, as `alertState` does. An error under maintenance counts as maintenance, as on the marks.
+- [ ] **Step 3: Implement.** `zonesOf` keeps its answer by the array of hosts and by the groups, in a `WeakMap`, as `alertState` does. An error under maintenance counts as maintenance, as on the marks.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(ui): cut the cluster map in racks and islands`.
 
@@ -558,8 +560,8 @@ Review Focus of S3:
 
 **Files:**
 - Create: `src/components/maps/HostTiles.tsx`, `src/data/hostNow.ts`
-- Modify: `src/data/jobsOnHosts.ts` (`jobsByHost`, beside `jobsOnHosts`), `src/data/checks.ts` (`checkTitle`, moved from `src/pages/operations/issues.ts` as it is)
-- Test: `src/components/maps/HostTiles.test.tsx`, `src/data/{hostNow,jobsOnHosts}.test.ts`
+- Modify: `src/data/jobsOnHosts.ts` (`jobsByHost`, beside `jobsOnHosts`), `src/data/checks.ts` (`checkTitle`, moved from `src/pages/operations/issues.ts` as it is, and `checksOfReason`), `src/data/production.ts`
+- Test: `src/components/maps/HostTiles.test.tsx`, `src/data/{hostNow,jobsOnHosts,checks}.test.ts`; `production.test.ts` passes unchanged
 
 **Interfaces:**
 - Consumes: `knownJobs`, `expand`, `slurmReasonParts` of `src/data/production.ts`, `Host.failed`, `cellState`, `stateLabel`
@@ -575,7 +577,7 @@ Review Focus of S3:
 | Drained, "[jdoe] DIMM B2 swap" | "DIMM B2 swap" |
 | Down, no reason | "Not responding" when `notResponding`, else "" |
 | In error on `ssh_check_dmesg_errors`, not drained | "Kernel errors (dmesg)": `checkTitle` of the first of `failed` |
-| Drained, "supervision: ssh_check_dmesg_errors" | The same words |
+| Drained, "supervision: ssh_check_dmesg_errors" | The same words: `checksOfReason` of `src/data/checks.ts`, new here, splits "a, b" as `checksOfError` splits "Failed: a, b". `src/data/production.ts`, which does it by hand, calls it |
 | In maintenance, with a reason from Slurm | that reason |
 | In production, one job `train_llm` | "train_llm" |
 | Three jobs | "3 jobs" |
@@ -631,10 +633,10 @@ Review Focus of S3:
 - [ ] **Step 1: Write the failing tests.**
   - The card is "Cluster map", and "Hosts" in the mode Hosts. The button of the modes is beside the one of the layers; on a phone, one above the other.
   - The line under the title follows the mode: "One tile per rack. A click opens its nodes", "One bar per island. A click on a rack opens its nodes". With no rack: "One tile per 32 names".
-  - Slurm, for an operator: a click on r202 puts `c[0033-0064]` in the form and presses its tile, a second one takes it out; a set typed by hand that holds the rack presses it too. For a viewer: the panel.
+  - Slurm, for an operator: a click on r202 puts `c[0033-0064]` in the form and presses its tile, a second one takes it out; a set typed by hand that holds the rack presses it too. For who cannot act there is no form: the panel opens.
   - `toggleNodes('c[001-040]', c[033-064])` is `c[001-064]`; again, `c[001-032]`. A text that does not parse is replaced by the rack.
   - In `sizes.spec.ts`, one page for the tests at 10,000, in a `describe.serial`:
-    - At 2560x1440 the Overview has no scroll of `main`, and "Rack r202 is down" is the first row of the list.
+    - At 2560x1440 the tiles, the list and the map of the Overview end inside the window, and "Rack r202 is down" is the first row of the list. That `main` does not scroll comes with O3, which takes the rows under the map away.
     - With the keyboard alone: Tab to the line "Iceberg 2", Right, Enter: the panel "Rack r202" opens; Escape gives the focus back to the tile.
     - Bars, then a reload, then Large again: Bars still.
     - On Slurm, a click on r202 fills the form.
@@ -642,7 +644,7 @@ Review Focus of S3:
   - At 20 hosts, on a page of its own: the 20 names are on the Overview at 1440x900, with no hover, in the order of the inventory; one of them has the name of its job.
   - axe on the Overview and on Slurm, at Small and at Large, dark and light.
 - [ ] **Step 2: Run** `make test-e2e`. Expected: these FAIL.
-- [ ] **Step 3: Implement.** The large cluster takes one of the workers for some seconds: the file has its own timeout. The charts of the Overview come after, in O2: until then the test at 2560x1440 is on the page as it is.
+- [ ] **Step 3: Implement.** The large cluster takes one of the workers for some seconds: the file has its own timeout. If O3 is merged first, the test at 2560x1440 says that `main` does not scroll; otherwise O3 adds it.
 - [ ] **Step 4: Write the wiki.** In `use/index.md`, what each view of the map shows, with a picture at 20 hosts and one at 10,000, taken by `pictures.spec.ts` with `openAtSize`. In `configure/look.md`, the three keys and the five rules of "What is kept" in plain words. In `develop/cosmos.md`, the tile of a rack among what BBUI has and Cosmos has not.
 - [ ] **Step 5: Run** `make check`, `make docs`, `make docs-pictures`, `make test-e2e`, `make test-e2e-image`, `make lab-test`. Expected: PASS. `make test-screens` finds the button on the two maps at 488 hosts, and no other pixel.
 - [ ] **Step 6: Compare** with `ov-big-A` and `ov-big-B-1440`, `ov-big-noracks`, `ov-small-B`, `rack-open` and the map of `sl-big-A`. The names of the lines are "Iceberg 2" where the mockup has "Island 2".
@@ -672,10 +674,10 @@ Review Focus of S4:
 **Files:**
 - Create: `src/pages/slurm/reasons.ts`, `src/pages/slurm/ByReason.tsx`
 - Modify: `src/pages/slurm/OutOfProduction.tsx`, `src/pages/Slurm.tsx`, `src/config.ts` and the settings files of Task 9 (`slurm.outOfProduction`: `auto`, `node`, `reason`), `src/app/keptChoice.ts` (`bbui.slurm.outOfProduction`)
-- Test: `src/pages/slurm/reasons.test.ts`, `src/pages/slurm/ByReason.test.tsx`, `src/pages/Slurm.test.tsx`, `src/config.test.ts`
+- Test: `src/pages/slurm/reasons.test.ts`, `src/pages/slurm/ByReason.test.tsx`, `src/pages/Slurm.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx` for the new line, `src/pages/slurm/partitionsLayout.test.ts` (its `Config['slurm']` written in full)
 
 **Interfaces:**
-- Consumes: `slurmReasonParts`, which already takes Supervision's name out of a reason, `checkTitle` and `checksOfError` of `src/data/checks.ts`, `isNodeDown`, `isWhole`, `unitsOf`, `CountedSet`, `isLongSet`, `useKeptChoice`, `useSizeClass`
+- Consumes: `slurmReasonParts`, which already takes Supervision's name out of a reason, `checkTitle` and `checksOfReason` of `src/data/checks.ts`, `isNodeDown`, `isWhole`, `unitsOf`, `CountedSet`, `isLongSet`, `useKeptChoice`, `useSizeClass`
 - Produces: `interface ReasonRow { key: string; state: 'down' | 'drain'; reason: string; rack: string | null; by: string[]; hosts: string[]; newest: number | null; oldest: number | null }`, `reasonRows(hosts: readonly Host[], whole: number): ReasonRow[]`
 
 - [ ] **Step 1: Write the failing tests** of `reasonRows`:
@@ -690,11 +692,11 @@ Review Focus of S4:
 | "supervision: ssh_check_dmesg_errors" on 11 nodes | "Kernel errors (dmesg)", by Supervision |
 | Two failed probes in two orders | One row |
 | No reason | reason "", by Slurm |
-| "[jdoe] DIMM swap : Not responding", down | "DIMM swap", by jdoe |
+| "[jdoe] DIMM swap", drained, `notResponding` | "DIMM swap", by jdoe: `normalize/` has taken Slurm's " : Not responding" out |
 
   Down first, then the most nodes, then by reason. `newest` and `oldest` leave out the nodes with no date.
   - In the card, at 10,000: the columns State, Nodes, Reason, Where, By, Newest, Oldest, then Pick. Where is `NodeSet` for a short set and `CountedSet` for a long one. "409 nodes, by reason. Open a line for its nodes, or pick them for the form."
-  - A row opens on its nodes, each a link. Pick puts them in the form in place of what it held, and reads "Picked"; again, it empties the form. A viewer has no Pick, and reads what the table by node gives them today.
+  - A row opens on its nodes, each a link. Pick puts them in the form in place of what it held, and reads "Picked"; again, it empties the form. Who cannot act has no Pick, and reads the rest.
   - The button "By node", "By reason" in the header. By node starts up to 1,000 hosts, by reason above; the choice is kept.
   - On a phone, a card: "Not responding", "Down · 58 nodes in 53 racks · 41 min".
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/slurm src/pages/Slurm.test.tsx src/config.test.ts`. Expected: FAIL.
@@ -723,7 +725,7 @@ Review Focus of S4:
   - `waitingBy`: 8 users give six and `more` 2; a job with no reason counts under "None"; a reason of 200 characters is cut, whole in its title.
   - "Why jobs wait", "2 398 pending", then "By reason", "By partition" and "By user". It is there above 1,000 hosts, with slurmrestd. No job waits: "No pending job". slurmrestd silent: why, as Jobs says it.
   - The order of the page above 1,000: the numbers, the map beside the form, Out of production, Partitions, Why jobs wait, Jobs, the last actions. Up to there, as today.
-  - The numbers read "9 447 / 9 856".
+  - The numbers read "9 447 / 9 856": `src/pages/slurm/Kpis.tsx` writes them with no separator today.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/slurm src/pages/Slurm.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `JOB_FIELDS` already keeps `partition` and `state_reason`, so the relay opens nothing more. slurmrestd writes the partitions of a pending job in one text, "cpu,gpu".
 - [ ] **Step 4: Write the browser test,** on the page at 10,000 of `sizes.spec.ts`: Pick on "Not responding" of r202, then the form holds `c[0033-0064]`; the search finds one partition; axe finds nothing on the page.
@@ -740,24 +742,25 @@ Review Focus of S5:
 1. **A drain sent from the table:** the row says Drained at the next read, and the button becomes Resume under the focus. Task 18.
 2. **A node with three jobs of two users** in one cell. Task 18.
 3. **A cluster that grows from 200 to 201 hosts with Tiles chosen:** the map, and Tiles again if it shrinks. Task 19.
-4. **A viewer:** no Drain, no Resume, no job, no user, no form. Task 18.
+4. **An operator who cannot act, on a live site:** no Drain, no Resume, no form; the jobs, the users and the reasons are there. Task 18.
 5. **A small site whose Slurm has gone quiet:** no node is said in production from old data. Task 18.
 
 ### Task 18: a row per node
 
 **Files:**
-- Create: `src/pages/slurm/NodesTable.tsx`
+- Create: `src/pages/slurm/NodesTable.tsx`, `src/pages/slurm/useResume.ts`
+- Modify: `src/pages/slurm/OutOfProduction.tsx`
 - Test: `src/pages/slurm/NodesTable.test.tsx`
 
 **Interfaces:**
-- Consumes: `jobsByHost` of Task 13, `slurmCellState`, `SlurmStateBadge`, `Moment`, `Duration`, `Cut`, `menuItems`, `NodeActionDialogs`, `useRunAction`, `DIRECT_ASKS`; `ResumeButton` and the focus rule of `OutOfProduction.tsx`, moved to a file that both read
+- Consumes: `jobsByHost` of Task 13, `slurmCellState`, `SlurmStateBadge`, `Moment`, `Duration`, `Cut`, `menuItems`, `NodeActionDialogs`, `useRunAction`, `DIRECT_ASKS`; the `resume` callback of `OutOfProduction.tsx` and the effect that keeps the focus, moved to `useResume.ts`, which both read
 - Produces: `NodesTable()`
 
 - [ ] **Step 1: Write the failing tests.**
   - The columns Node, State, Partitions, Jobs, Reason, Since, For, and the action. Every Slurm node is there, with no pages; the hosts Slurm does not know are not.
   - Jobs: "train_llm (cnguyen)"; three: "wrf_run (bmartin), nemo_ocean (emoreau) and 1 more", all of them in the title. No slurmrestd: no such column.
   - Drain… on a node in production opens the dialog of today, which asks for the reason; Resume on one that is drained or down acts at once, as in Out of production. After a Resume the focus stays on the button of the row.
-  - A viewer: Node, State, Partitions, and what the table of today gives them of the reason; no action.
+  - Who cannot act: every column but the action.
   - Slurm never answered: why. Slurm stale: "Slurm data is stale" above the rows, whose states read "Unknown or old data".
   - On a phone, a card: "c03 Drained" and the button, then "3 h · Kernel errors (dmesg)", or the job.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/slurm`. Expected: FAIL.
@@ -769,7 +772,7 @@ Review Focus of S5:
 
 **Files:**
 - Modify: `src/pages/Slurm.tsx`, `src/config.ts` and the settings files of Task 9 (`slurm.nodesLayout`: `auto`, `table`, `tiles`, `map`), `src/app/keptChoice.ts` (`bbui.slurm.nodes`), `tests/e2e/{sizes,axe}.spec.ts`, `tests/pictures/pictures.spec.ts`, `wiki/use/index.md`, `wiki/configure/look.md`
-- Test: `src/pages/Slurm.test.tsx`, `src/config.test.ts`
+- Test: `src/pages/Slurm.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx`, `src/pages/slurm/partitionsLayout.test.ts`
 
 **Interfaces:**
 - Consumes: Tasks 10, 13 and 18
@@ -784,7 +787,7 @@ Review Focus of S5:
 | 201 | `auto`, or `table` | Map | None |
 | 20 | `map` | Map | The same |
 
-  - Table: no Partitions, no map, no form, no Out of production. Tiles: `HostTiles` on the layer of Slurm beside the form; a click presses the tile and fills the form, a second one empties it. Map: the page of today, whole.
+  - Table: no Partitions, no map, no form, no Out of production. Tiles: `HostTiles` on the layer of Slurm beside the form; a click presses the tile and fills the form, a second one empties it. For who cannot act, no form: the tiles take the width, and each is a link to its host. Map: the page of today, whole.
   - The button is in the header of the page. The numbers, Jobs and the last actions are the same in the three.
   - `"nodesLayout": "cards"`: "slurm.nodesLayout must be auto, table, tiles or map".
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/Slurm.test.tsx src/config.test.ts`. Expected: FAIL.
@@ -837,7 +840,7 @@ Review Focus of S6:
   - 10 alerts: the group as today, the first one open. 11: closed, the first one too, and a press on it stays through the next answers.
   - Open, 91 alerts: "Rack r202" with its set and one button, "Silence rack r202 2 h"; then a table of ten rows a page: Host, Summary, State, Rack, For, "Silence 2 h". A row opens the drawer.
   - The button of the rack opens the silence dialog on the 32 hosts, the alert's name as its first scope and 2 h as its length. It asks a comment and, above 16 nodes, the count, as everywhere. Confirmed, the state of the 32 follows.
-  - A viewer has no button, and reads the same lines.
+  - Who cannot silence has no button, and reads the same lines: a viewer, and an operator on a live site.
   - A whole rack of 8 hosts in a group of 8: rows as today.
   - j from the header of the group goes to the first row of the table, and x folds it.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/alerts src/pages/Alerts.test.tsx src/components/actions`. Expected: FAIL.
@@ -849,8 +852,8 @@ Review Focus of S6:
 
 **Files:**
 - Create: `src/pages/alerts/causes.ts`, `src/pages/alerts/ByCause.tsx`
-- Modify: `src/pages/alerts/AlertsTab.tsx`, `src/config.ts` and the settings files of Task 9 (`alerts.groupBy`: `name`, `cause`), `src/app/keptChoice.ts` (`bbui.alerts.groupBy`), `tests/e2e/{sizes,axe}.spec.ts`, `tests/pictures/pictures.spec.ts`, `wiki/use/index.md`, `wiki/configure/look.md`
-- Test: `src/pages/alerts/causes.test.ts`, `src/pages/Alerts.test.tsx`, `src/config.test.ts`
+- Modify: `src/pages/alerts/AlertsTab.tsx`, `src/config.ts` and the settings files of Task 9 (`alerts.groupBy`: `name`, `cause`), `src/pages/settings/settingsTabs.ts` (`alerts.` opens Pages, not General), `src/app/keptChoice.ts` (`bbui.alerts.groupBy`), `tests/e2e/{sizes,axe}.spec.ts`, `tests/pictures/pictures.spec.ts`, `wiki/use/index.md`, `wiki/configure/look.md`
+- Test: `src/pages/alerts/causes.test.ts`, `src/pages/Alerts.test.tsx`, `src/config.test.ts`, `src/pages/Settings{,.live}.test.tsx`
 
 **Interfaces:**
 - Consumes: `useOperations('today', 'cause', { watch: false })`, `titleOf`, `Row`, `AlertRows`
@@ -858,7 +861,7 @@ Review Focus of S6:
 
 - [ ] **Step 1: Write the failing tests.**
   - r202 down, with 32 NodeDown, 32 BlueBanquiseHostError and 32 NodeBMCUnreachable: "Rack r202 is down", 96 alerts, "BlueBanquiseHostError (32), NodeBMCUnreachable (32), NodeDown (32)".
-  - Each alert is there once: the sum of the causes is the number of alerts. A host in two rows gives its alerts to the first, but one that is the cause of the second.
+  - Each alert is there once: the sum of the causes is the number of alerts. Now puts a host in one item at most.
   - An alert with no host, and one of a host with no row: "No cause known", last.
   - The filters hold: with Critical alone, the causes with a critical alert, and their critical alerts. With `rack=r202`, one cause.
   - A viewer reads "Slurm: drained", not the reason.
@@ -884,7 +887,7 @@ Review Focus of S7:
 2. **A rack picked in Logs, then renamed or gone from the inventory:** the filter shows its name and finds no host, and Loki is not asked. Task 23.
 3. **A rack and a group that share no host:** no question to Loki. Task 23.
 4. **A site with 330 racks in the list of Logs:** the list is in natural order. Task 23.
-5. **"r05" typed in the search where a host is called r05n1:** Enter opens the first of the list, a host as today. Task 23.
+5. **"r05" typed in the search where a host is called r05n1:** Enter opens the first of the list, a host as today: cmdk ranks an exact value above a prefix, so a rack's `value` is not its bare name. Task 23.
 
 ### Task 22: the sidebar and the Racks tab
 
@@ -911,8 +914,8 @@ Review Focus of S7:
 ### Task 23: Logs, the search, the pull request
 
 **Files:**
-- Modify: `src/data/{logQuery,logql}.ts`, `src/pages/logs/{filterParams.ts,LogFilters.tsx,lines.ts}`, `src/pages/Logs.tsx`, `src/live/{loki,index}.ts`, `src/sim/{query,index}.ts`, `src/app/Palette.tsx`, `tests/e2e/{sizes,hosts}.spec.ts`, `wiki/use/index.md`
-- Test: `src/data/{logQuery,logql}.test.ts`, `src/pages/logs/filterParams.test.ts`, `src/pages/Logs.test.tsx`, `src/live/loki.test.ts`, `src/app/Palette.test.tsx`
+- Modify: `src/data/{logQuery,logql}.ts`, `src/pages/logs/{filterParams.ts,LogFilters.tsx,lines.ts}`, `src/pages/Logs.tsx`, `src/live/{loki,index}.ts`, `src/sim/{query,index}.ts`, `src/app/Palette.tsx`, `tests/e2e/{sizes,hosts}.spec.ts`, `tests/pictures/pictures.spec.ts`, `wiki/use/index.md`
+- Test: `src/data/{logQuery,logql}.test.ts`, `src/pages/logs/filterParams.test.ts`, `src/pages/Logs.test.tsx`, `src/live/loki.test.ts`, `src/app/Palette.test.tsx`. The queries and maps written in full take the rack: `src/live/index.test.ts`, `src/sim/{index,previous}.test.ts`, `src/pages/logs/useLogs.test.tsx`, `src/pages/host/OverviewLeft.test.tsx`, `lab/tests/logs.test.ts`
 
 **Interfaces:**
 - Produces:
@@ -932,7 +935,8 @@ Review Focus of S7:
 
   - "Rack" beside "Group", with "Every rack" first and the racks in natural order; not there on a site with no rack (`knownFacts`). A rack of the address that the site does not have stays in the list, as a unit does.
   - An address with no `rack` reads as today, and a saved filter of before too.
-  - The search, for who can read hosts: "r2" lists at most 5 racks under "Racks", after the hosts, each with its number of hosts; Enter on one opens `/hosts?nodes=` and its set. An exact name of a rack, "r202", comes first when no host matches. A viewer has no group "Racks", as they have no group "Hosts".
+  - A rack in the address, the hosts not read yet: the page waits for them, with why, whether or not the site has a label for the group. Today `waiting` of `Logs.tsx` looks at the group alone, and the page would say that no line matches.
+  - The search, for who can read hosts: "r2" lists at most 5 racks under "Racks", after the hosts, each with its number of hosts; Enter on one opens `/hosts?nodes=` and its set. The `value` of a rack is "rack r202", under a host's by its score: "r202" comes first when no host matches, and "g03" still opens g030, not the rack g03. A viewer has no group "Racks", as they have no group "Hosts".
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/pages/logs src/pages/Logs.test.tsx src/live/loki.test.ts src/app/Palette.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The names of a rack go through the same `cut` as those of a group. The advice of "Too many hosts" is that of a group when the rack is not what makes the list long.
 - [ ] **Step 4: Write the browser test:** on the medium cluster, Logs with Rack r05 shows lines of c129 to c160 alone; at 10,000, "r202" typed in the search opens 32 hosts, and the Racks tab has r202 on its first page.
