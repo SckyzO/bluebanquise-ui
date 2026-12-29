@@ -184,6 +184,8 @@ services:
       BBUI_TRUSTED_PROXY: 0.0.0.0/0
       # The federator's host list, through Apache, as on a site: a write names a host it has.
       BBUI_PACKS_URL: http://apache/webui
+      # The account of its worker, which ends the claims whose nodes are back.
+      BBUI_SERVICE_PASSWORD_FILE: /etc/bluebanquise/webui/bbui.password
       BBUI_ALERTMANAGER_API: http://alertmanager:9093
       BBUI_PROMETHEUS_API: http://prometheus:9090
       BBUI_LOKI_API: http://loki:3100

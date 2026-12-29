@@ -36,13 +36,19 @@ That is also why the server is in TypeScript. The rules run in the browser and i
 
 Apache serves BBUI under `/webui/bbui/`, beside the packs. The browser logs in once, with an account of the packs, and sends that login to BBUI and to each pack.
 
-BBUI has no accounts of its own, and it never asks a pack in the name of everyone: the pack applies the role of the person who asks. The price is the address: BBUI has to be on the same one as the packs.
+BBUI has no accounts of its own, and what a page shows is never asked in the name of everyone: the pack applies the role of the person who asks. The price is the address: BBUI has to be on the same one as the packs.
 
 ## A relay that only reads
 
 The browser reaches Alertmanager, Prometheus, Loki and slurmrestd through BBUI's server. The relay takes `GET` only, for the paths listed in `server/relay/paths.ts`, each with the role it needs. Anything else is a 404 or a 405, and never reaches the tool.
 
 A short list is easy to check, and the token of slurmrestd stays in the server. A new path comes in the pull request that uses it.
+
+## A worker for what nobody asks for
+
+A claim ends when its nodes are back in production, with no page open. So the server has a worker, in `server/worker/`, which asks the packs with an account of its own. It reads them every 30 seconds through `src/data/normalize/`, as the pages do, and calls the rules of `src/store/`.
+
+One server per database does this work. It holds a lease in the database, renews it every 10 seconds, and loses it after 60 without a word. Each write of the worker checks the lease in its own transaction (`asLeader`, in `lease.ts`), so a server that was stuck writes nothing late. The packs are never called inside a transaction.
 
 ## SQLite by default
 

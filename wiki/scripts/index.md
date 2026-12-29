@@ -30,7 +30,7 @@ A script can leave a note, take nodes, write down a repair and read the journal.
     ```
 
     ```text
-    {"version":"0.3.0","schema":3,"engine":"sqlite"}
+    {"version":"0.3.0","schema":4,"engine":"sqlite","worker":null}
     ```
 
 Do not write `-u alice:password` in a script or a command: the list of processes can show it to everyone on the machine, and your shell keeps it in its history. Keep `https://` too, since the login goes with each request.
@@ -78,7 +78,7 @@ Read `hosts` in the answer: it is what you took. BBUI leaves out the nodes that 
 
 Release the `hosts` of the answer, not those you asked for. Otherwise you also let go of the nodes that your account held before.
 
-A claim stays until you release it or somebody takes it over. The release answers nothing, with the status 204:
+A claim stays until you release it, somebody takes it over, or BBUI ends it because [the nodes are back in production](../install/packs.md#when-a-claim-ends). Nodes with nothing wrong count as back after 2 minutes. The release answers nothing, with the status 204:
 
 ```bash
 curl --netrc-file ~/.bbui-netrc -H "$json" -d '{"hosts": "c[001-002]"}' $api/claims/release
@@ -149,7 +149,7 @@ trap release EXIT
 bbui -d '{"text": "Fan 3 replaced"}' $api/hosts/$node/logbook
 ```
 
-The exit status is that of the work, even when the release fails. If BBUI refuses the release because somebody took the node over, you have nothing left to release.
+The exit status is that of the work, even when the release fails. If BBUI refuses the release with a 409, you have nothing left to release: somebody took the node over, or BBUI ended the claim because the node was back in production. On a node with nothing wrong, that can happen before your work is over. Drain it first, or put it in maintenance.
 
 The claim can stay behind when:
 

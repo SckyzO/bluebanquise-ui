@@ -1,9 +1,10 @@
 # Connect the packs
 
-BBUI meets the packs in two ways:
+BBUI meets the packs in three ways:
 
 - **The browser** asks them for what the pages show, at `/webui/<pack>/api/` on the address of the page. There is nothing to set, as long as Apache serves BBUI and the packs under the same name.
 - **BBUI's server** asks for the cluster's host list when somebody writes a note, a claim or a repair, to check that the host exists. It needs an address, `BBUI_PACKS_URL`.
+- **BBUI's server asks them by itself,** every 30 seconds, whether the nodes that somebody took are back in production. It needs [an account of its own](#let-bbui-end-the-claims), and does without if you give it none.
 
 ```bash
 -e BBUI_PACKS_URL=https://mgmt1.example.org/webui
@@ -33,6 +34,62 @@ Then add this option:
 ```
 
 BBUI reads the file when it starts, and uses it for every tool it calls in https. When the certificate of the authority changes, restart BBUI.
+
+## Let BBUI end the claims
+
+Somebody who takes a node can forget to say "I'm done". With an account on the packs, BBUI ends the claim once the nodes are back in production. Its name is always `bbui`.
+
+1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). Choose a long password that nobody uses elsewhere:
+
+    ```yaml
+    users:
+      bbui:
+        password_hash: 'scrypt:32768:8:1$...'
+        role: operator
+    ```
+
+2. **Make a file for the password,** which only root and a group of its own can read. The last command prints the number of the group:
+
+    ```bash
+    groupadd --system bbui-service
+    install -g bbui-service -m 0640 /dev/null /etc/bluebanquise-ui/service-password
+    getent group bbui-service
+    ```
+
+3. **Write the password in it,** on one line, with an editor.
+
+4. **Start BBUI with it.** Add these options to the `docker run` command of [your installation](start.md), with the number of the group in place of 992. Then remove the container with `docker stop bbui && docker rm bbui` and run the command:
+
+    ```bash
+    --group-add 992 \
+    -e BBUI_SERVICE_PASSWORD_FILE=/etc/bluebanquise-ui/service-password \
+    ```
+
+5. **Check it** a minute later. `fault` must be `null` and `leader` must be `true`:
+
+    ```bash
+    curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
+    ```
+
+    ```text
+    {"version":"0.3.0","schema":4,"engine":"sqlite","worker":{"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null}}
+    ```
+
+To change the password, write the new hash in `users.yml` and the new password in the file. BBUI reads the file again by itself.
+
+### When a claim ends
+
+All the nodes of the claim must be in production for 2 minutes in a row:
+
+- Supervision finds no error on the node, and it is not in maintenance.
+- Slurm has the node up and hears from it. This is for the nodes of Slurm alone.
+- No alert is on the node in Alertmanager. A silence mutes an alert, and does not end it.
+
+What the packs say must also be 2 minutes newer than the claim, which leaves the time to drain a node after you take it. A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
+
+BBUI writes the end in the Journal: "Back in production", by `bbui`.
+
+BBUI ends nothing while a pack or Alertmanager does not answer. But when Prometheus is stopped for long, its alerts leave Alertmanager as if they were over. A claim that an alert alone was holding then ends.
 
 ## Check it
 
