@@ -32,9 +32,9 @@ async function holderOf(host: string): Promise<string | undefined> {
 
 // HostSystemReboot holds the claim until the node has been up for 10 minutes. Then Alertmanager lets
 // it go, and the worker waits for 2 minutes.
-const BACK_POLL = 960_000;
-// That poll, one of 240 s before it, and the steps.
-const CLAIM_TIMEOUT = BACK_POLL + 300_000;
+const REBOOT_POLL = 960_000;
+// That poll, one of 240 s before it, one after it, and the steps.
+const CLAIM_TIMEOUT = REBOOT_POLL + 540_000;
 
 describe('the end of a claim', () => {
   it(
@@ -66,8 +66,15 @@ describe('the end of a claim', () => {
       expect(await holderOf('g042')).toBe('jdoe');
       await next(); // "Probe now"
       await next(); // "Back to production"
+      const backAt = Date.now();
       await expect
-        .poll(() => holderOf('g042'), { timeout: BACK_POLL, interval: 5_000 })
+        .poll(alerts, { timeout: REBOOT_POLL, interval: 5_000 })
+        .not.toContain('HostSystemReboot');
+      // The packs had the node back for longer than the worker waits: the alert alone held it.
+      expect(Date.now() - backAt).toBeGreaterThan(180_000);
+      expect(await holderOf('g042')).toBe('jdoe');
+      await expect
+        .poll(() => holderOf('g042'), { timeout: 240_000, interval: 5_000 })
         .toBeUndefined();
 
       const res = await call(`${API}journal?hosts=g042`, jdoe);
