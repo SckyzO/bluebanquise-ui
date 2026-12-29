@@ -1,5 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { PreferencesContext, type PreferencesContextValue } from '../../app/preferencesContext';
 import type { Role } from '../../app/role';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
@@ -77,11 +80,13 @@ const href = (label: string) => tile(label).querySelector('a')?.getAttribute('hr
 const tone = (label: string) =>
   /\btext-(red|amber)-/.exec(tile(label).querySelector('.text-3xl')!.className)?.[1] ?? null;
 
-/** What each tile takes of the six columns of its row, where the grid is not Cosmos'. */
+/** The grid where it is not Cosmos'. */
+const ownGrid = () => screen.getByText(ISSUES).closest('.min-w-0.grid')!.parentElement!;
+/** What each tile takes of the six columns of its row. */
 const rowsOf = () =>
-  [...document.querySelector('[style*="--tiles"]')!.children].map(
-    (cell) => /\bcol-span-(\d)/.exec(cell.className)![1]
-  );
+  [...ownGrid().children].map((cell) => /\bcol-span-(\d)/.exec(cell.className)![1]);
+/** How many tiles are in the only row. */
+const inOneRow = () => Number(/^repeat\((\d), /.exec(ownGrid().style.gridTemplateColumns)![1]);
 
 const NEVER: ReadState = { asOf: null, failure: null };
 /** The reads and the sources of a snapshot by hand, with one bent. */
@@ -237,6 +242,18 @@ describe('the tiles of a site', () => {
     expect(tile('Hosts OK')).toHaveTextContent('Hosts OK44 / 44all OK');
   });
 
+  it('with nodes of Slurm alone have none on the infrastructure', () => {
+    const hosts = SITE.filter((h) => h.slurm !== null);
+    renderKpis(sourceOf({ hosts }));
+    expect(labels()).toEqual(LABELS.filter((label) => label !== INFRASTRUCTURE));
+  });
+
+  it('ask nothing of the CPUs and the GPUs without Slurm', () => {
+    const queryRange = vi.fn<DataSource['queryRange']>(() => new Promise(() => {}));
+    renderKpis({ ...sourceOf({ hosts: SITE, sources: slurmTile(ABSENT) }), queryRange });
+    expect(queryRange).not.toHaveBeenCalled();
+  });
+
   it('with no pack are the issues alone', () => {
     const sources = { ...base.sources };
     for (const pack of ['supervision', 'operation', 'slurm'] as const) {
@@ -341,6 +358,34 @@ describe('Slurm', () => {
     expect(tile(COMPUTE)).toHaveTextContent(compute);
   });
 
+  it('does not call a rack down before Supervision may say that it is in maintenance', () => {
+    const silent = bend(
+      Object.fromEntries(
+        expand('c[001-032]').map((name) => [
+          name,
+          { slurm: 'drain', notResponding: true, rack: 'r01', packs: {} } as const,
+        ])
+      )
+    );
+    const failed = {
+      kind: 'down',
+      message: '',
+      since: NOW,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const of = (supervisionSummary: ReadState) =>
+      sourceOf({ hosts: silent, reads: reads({ supervisionSummary }) });
+    const first = renderKpis(of(NEVER));
+    expect(tile(COMPUTE)).toHaveTextContent('No data yetNo answer yet from Supervision.');
+    expect(tone(COMPUTE)).toBeNull();
+    first.unmount();
+    // Once it has failed, Slurm alone says it.
+    renderKpis(of({ asOf: null, failure: failed }));
+    expect(tile(COMPUTE)).toHaveTextContent('rack r01 is down. 32 down, 0 drained');
+    expect(tone(COMPUTE)).toBe('red');
+  });
+
   it('that says nothing of its jobs has no count of them', () => {
     renderKpis(sourceOf({ hosts: SITE, jobCounts: null }));
     expect(tile('Jobs')).toHaveTextContent('JobsNo dataSlurm does not count its jobs');
@@ -348,6 +393,10 @@ describe('Slurm', () => {
 });
 
 describe('the tiles of a large cluster', () => {
+  const boxed = {
+    preferences: DEFAULT_PREFERENCES,
+    appearance: { ...DEFAULT_APPEARANCE, container: 'boxed' },
+  } as PreferencesContextValue;
   const inventory = Array.from({ length: 10_000 }, () => ({}) as InventoryHost);
   const hosts = [
     ...makeHosts('c[0001-9447]'),
@@ -357,17 +406,30 @@ describe('the tiles of a large cluster', () => {
   const large = (over: Partial<Snapshot> = {}) => sourceOf({ hosts, inventory, ...over });
 
   it('have a space between the thousands, and are three in a row under 1700 px', () => {
+    setWindowWidth(1699);
     renderKpis(large());
     expect(document.body).toHaveTextContent(/9.447 \/ 9.856/);
     expect(document.body).toHaveTextContent('0 down, 409 drained');
     // Of six columns.
     expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
-    expect(document.querySelector('[style*="--tiles"]')).toHaveClass(
-      'min-[1700px]:grid-cols-[repeat(var(--tiles),minmax(0,1fr))]'
+    act(() => setWindowWidth(1700));
+    expect(inOneRow()).toBe(6);
+  });
+
+  it('are three in a row in the boxed container, whatever the window', () => {
+    render(
+      <PreferencesContext value={boxed}>
+        <NowDataProvider>
+          <Kpis />
+        </NowDataProvider>
+      </PreferencesContext>,
+      { wrapper: nowWrapper(large() as DataSource, 'operator') }
     );
+    expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
   });
 
   it('share the width of their last row', async () => {
+    setWindowWidth(1699);
     const none = Promise.resolve({ name: '', points: [] });
     renderKpis({ ...large(), queryRange: () => none });
     await waitFor(() => expect(rowsOf()).toEqual(['2', '2', '2', '3', '3']));
@@ -375,6 +437,8 @@ describe('the tiles of a large cluster', () => {
 
   it('are two that share the only row without Slurm', () => {
     renderKpis(large({ sources: slurmTile(ABSENT) }));
+    expect(inOneRow()).toBe(2);
+    act(() => setWindowWidth(1699));
     expect(rowsOf()).toEqual(['3', '3']);
   });
 

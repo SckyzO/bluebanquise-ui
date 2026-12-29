@@ -1,17 +1,23 @@
 import { KpiCard, KpiGrid } from '@sckyzo/cosmos-react';
 import { Activity, Bell, CircleCheck, Cpu, Gpu, Server, type LucideIcon } from 'lucide-react';
-import { useMemo, type CSSProperties, type ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { usePageAccess } from '../../app/pages';
 import { freshness } from '../../components/freshness';
 import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
-import { useWindow } from '../../components/table/widths';
+import { useLongRow, useWindow } from '../../components/table/widths';
 import { useConfig } from '../../config';
 import { countText, isLarge } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
-import { hasNoPack, hasSlurm, SUMMARY_READS, waitingForStates } from '../../data/packs';
+import {
+  hasNoPack,
+  hasSlurm,
+  isInstalled,
+  SUMMARY_READS,
+  waitingForStates,
+} from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { missingLine } from '../operations/missing';
@@ -27,6 +33,11 @@ const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 const selectJobCounts = (s: Snapshot) => s.jobCounts;
 const selectSize = (s: Snapshot) => s.inventory.length;
+/** Every host is a node of Slurm: there is no infrastructure to count. */
+const hasNodesAlone = (s: Snapshot): boolean =>
+  waitingForInfrastructure(s) === null &&
+  s.hosts.length > 0 &&
+  s.hosts.every((h) => h.slurm !== null);
 
 /** Why the page cannot say which hosts are nodes of Slurm yet; null once it can. */
 function waitingForNodes({ reads, sources }: Snapshot): string | null {
@@ -34,6 +45,20 @@ function waitingForNodes({ reads, sources }: Snapshot): string | null {
   if (hosts !== null) return noDataText(hosts);
   if (reads.slurmSummary.asOf !== null) return null;
   return notReadText({ sources }) ?? noDataText({ read: reads.slurmSummary, source: 'Slurm' });
+}
+
+/**
+ * The same of the nodes that are down. Slurm no longer hears some of those it drains: only Supervision
+ * says that they are in maintenance and not down, so its first answer is awaited, or its failure.
+ */
+function waitingForDown(s: Snapshot): string | null {
+  const nodes = waitingForNodes(s);
+  if (nodes !== null) return nodes;
+  const read = s.reads.supervisionSummary;
+  const awaited = isInstalled(s.sources.supervision) && read.asOf === null && read.failure === null;
+  return awaited && s.hosts.some((h) => h.notResponding)
+    ? noDataText({ read, source: 'Supervision' })
+    : null;
 }
 
 /** Why the page cannot say which hosts are OK yet; null once it can. */
@@ -117,7 +142,7 @@ function IssuesKpi() {
 function ComputeKpi() {
   const hosts = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
-  const none = missing(useSnapshot(waitingForNodes), useSnapshot(oldSlurm));
+  const none = missing(useSnapshot(waitingForDown), useSnapshot(oldSlurm));
   const { percent, rack, whole } = useRedRule();
   const counts = useMemo(
     () => computeOf(hosts, { percent, rack, whole }),
@@ -207,7 +232,7 @@ function JobsKpi() {
 /**
  * Rows of `perRow` tiles, where the last row shares its width. `KpiGrid` counts by the width of a
  * card: it gives one a row on a phone, and more than three to a large cluster, whose numbers are
- * longer. Those are all in one row from 1700 px.
+ * longer.
  */
 function RowsOf({ perRow, tiles }: { perRow: 2 | 3; tiles: ReactElement[] }) {
   const last = tiles.length % perRow || perRow;
@@ -218,12 +243,27 @@ function RowsOf({ perRow, tiles }: { perRow: 2 | 3; tiles: ReactElement[] }) {
         perRow === 2
           ? // A narrow tile keeps its number on one line.
             'grid grid-cols-6 gap-2.5 [&_.text-3xl]:text-2xl! [&>*>*]:p-3.5!'
-          : 'grid grid-cols-6 gap-4 min-[1700px]:grid-cols-[repeat(var(--tiles),minmax(0,1fr))] min-[1700px]:*:col-span-1'
+          : 'grid grid-cols-6 gap-4'
       }
-      style={{ '--tiles': tiles.length } as CSSProperties}
     >
       {tiles.map((tile, index) => (
         <div key={tile.key} className={`grid min-w-0 grid-cols-1 ${spanOf(index)}`}>
+          {tile}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** All the tiles in one row. */
+function OneRow({ tiles }: { tiles: ReactElement[] }) {
+  return (
+    <div
+      className="grid gap-4"
+      style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }}
+    >
+      {tiles.map((tile) => (
+        <div key={tile.key} className="grid min-w-0 grid-cols-1">
           {tile}
         </div>
       ))}
@@ -237,52 +277,70 @@ const SPANS: Record<number, string> = { 1: 'col-span-6', 2: 'col-span-3', 3: 'co
 /** The icon of a tile: a narrow one on a phone has none. */
 const useIcon = (icon: LucideIcon) => (useWindow().phone ? undefined : icon);
 
-/** The state of the cluster in six numbers, fewer on a site that lacks a source of one. */
-export function Kpis() {
-  const slurm = useSnapshot(hasSlurm);
-  // With no pack, nothing will ever say that a host is OK.
-  const noPack = useSnapshot(hasNoPack);
+function Tiles({ tiles }: { tiles: ReactElement[] }) {
   const large = isLarge(useSnapshot(selectSize));
   const { phone } = useWindow();
+  const longRow = useLongRow();
+  if (phone) return <RowsOf perRow={2} tiles={tiles} />;
+  if (!large) return <KpiGrid>{tiles}</KpiGrid>;
+  return longRow ? <OneRow tiles={tiles} /> : <RowsOf perRow={3} tiles={tiles} />;
+}
+
+/** The six numbers of a site with Slurm, five without a GPU or without a host that is no node. */
+function SlurmKpis() {
+  const noInfrastructure = useSnapshot(hasNodesAlone);
+  const cpuIcon = useIcon(Cpu);
+  const gpuIcon = useIcon(Gpu);
   const cpu = useTile('cpuAllocated', false, 100, false);
   // Hidden once neither the headline of the GPU tile nor the range of the page has a point: a
   // cluster with no GPU has no series. Shown while the first answers are pending and after a
   // failure, so that the row does not shift on load, and a range change does not touch it.
   const gpu = useTile('gpuAllocated', false, 100, false);
-
   // A list, not children that draw nothing: a grid keeps a cell for each.
   const tiles = [
     <IssuesKpi key="issues" />,
-    ...(slurm && !noPack ? [<ComputeKpi key="compute" />] : []),
-    ...(noPack ? [] : [<InfrastructureKpi key="infrastructure" slurm={slurm} />]),
-    ...(slurm && !noPack
-      ? [
-          <JobsKpi key="jobs" />,
+    <ComputeKpi key="compute" />,
+    ...(noInfrastructure ? [] : [<InfrastructureKpi key="infrastructure" slurm />]),
+    <JobsKpi key="jobs" />,
+    <MetricKpi
+      key="cpu"
+      label="CPU allocated"
+      icon={cpuIcon}
+      kpi="cpuAllocated"
+      tile={cpu}
+      unit="%"
+      sub="of the Slurm CPUs"
+    />,
+    ...(gpu.absent
+      ? []
+      : [
           <MetricKpi
-            key="cpu"
-            label="CPU allocated"
-            icon={phone ? undefined : Cpu}
-            kpi="cpuAllocated"
-            tile={cpu}
+            key="gpu"
+            label="GPU allocated"
+            icon={gpuIcon}
+            kpi="gpuAllocated"
+            tile={gpu}
             unit="%"
-            sub="of the Slurm CPUs"
+            sub="of the Slurm GPUs"
           />,
-          ...(gpu.absent
-            ? []
-            : [
-                <MetricKpi
-                  key="gpu"
-                  label="GPU allocated"
-                  icon={phone ? undefined : Gpu}
-                  kpi="gpuAllocated"
-                  tile={gpu}
-                  unit="%"
-                  sub="of the Slurm GPUs"
-                />,
-              ]),
-        ]
-      : []),
+        ]),
   ];
-  if (phone || large) return <RowsOf perRow={phone ? 2 : 3} tiles={tiles} />;
-  return <KpiGrid>{tiles}</KpiGrid>;
+  return <Tiles tiles={tiles} />;
+}
+
+/** The state of the cluster in six numbers, fewer on a site that lacks a source of one. */
+export function Kpis() {
+  const slurm = useSnapshot(hasSlurm);
+  // With no pack, nothing will ever say that a host is OK.
+  const noPack = useSnapshot(hasNoPack);
+  // The questions of the CPUs and the GPUs go with their tiles.
+  if (slurm && !noPack) return <SlurmKpis />;
+  return (
+    <Tiles
+      tiles={[
+        <IssuesKpi key="issues" />,
+        ...(noPack ? [] : [<InfrastructureKpi key="infrastructure" slurm={false} />]),
+      ]}
+    />
+  );
 }

@@ -32,6 +32,7 @@ function widerThan(px: number) {
 const PAST_PHONE = widerThan(640);
 const ROOMY = widerThan(1400);
 const WIDE = widerThan(1600);
+const LONG_ROW = widerThan(1700);
 const SPLIT = widerThan(1880);
 const WIDEST = widerThan(1920);
 const SPACIOUS = widerThan(2200);
@@ -66,6 +67,12 @@ export function useWindow(): {
     split: from1880 && !boxed,
     spacious: from2200 && !boxed,
   };
+}
+
+/** Room for the six long numbers of a large cluster in one row of tiles. */
+export function useLongRow(): boolean {
+  const from1700 = useSyncExternalStore(LONG_ROW.subscribe, LONG_ROW.onScreen);
+  return usePreferences().appearance.container !== 'boxed' && from1700;
 }
 
 /**
