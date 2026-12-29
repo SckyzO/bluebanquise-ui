@@ -44,7 +44,8 @@ function fakeSource(
   answers: {
     range?: (q: GpuRangeQuery) => Promise<GpuSeries[]>;
     now?: (q: NowQuery) => Promise<HostGpu[]>;
-  } = {}
+  } = {},
+  refreshMs = 5000
 ) {
   let now = 10_000_000;
   const queryGpuRange = vi.fn(answers.range ?? oneGpu);
@@ -59,6 +60,7 @@ function fakeSource(
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
     queryLogUnits: () => Promise.resolve([]),
+    refreshMs: () => refreshMs,
     queryRange: unused,
     queryGpuRange,
     queryGpus,
@@ -208,6 +210,26 @@ describe('useGpuRange and useGpuNow', () => {
       signal,
     });
     expect(live.queryGpuRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks at the pace of the source', async () => {
+    const { source, queryGpuRange, queryGpus } = fakeSource({}, 15_000);
+    const pace = vi.spyOn(source, 'refreshMs');
+    const wrapper = wrapperOf(source);
+    renderHook(() => useGpuRange('gpuPowerW', 'g042', 1_800_000, false), { wrapper });
+    renderHook(() => useGpuNow('g042', 30_000, false), { wrapper });
+    await act(async () => {});
+    expect(new Set(pace.mock.calls.flat())).toEqual(new Set(['gpuPowerW', 'gpuTemperature']));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_999);
+    });
+    expect(queryGpuRange).toHaveBeenCalledTimes(1);
+    expect(queryGpus).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(queryGpuRange).toHaveBeenCalledTimes(2);
+    expect(queryGpus).toHaveBeenCalledTimes(2);
   });
 
   it('asks the now query at the paused end it is given', async () => {

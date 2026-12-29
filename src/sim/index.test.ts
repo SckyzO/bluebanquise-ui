@@ -1476,6 +1476,13 @@ describe('plans through the source', () => {
   });
 });
 
+it('has new data for the charts every 5 s, the interval of its samples', () => {
+  const source = createSimulatorSource(createWorld(NOW));
+  for (const metric of ['cpu', 'powerW', 'clusterPowerW', 'gpuTemperature'] as const) {
+    expect(source.refreshMs(metric)).toBe(5000);
+  }
+});
+
 describe('the GPU answers of the source', () => {
   it('answers the GPUs of g042 and none for c017', async () => {
     const source = createSimulatorSource();

@@ -61,10 +61,13 @@ test.describe('a viewer', () => {
   test.use({ httpCredentials: AKIM });
 
   test('sees the CPU, GPU and power tiles of the Overview with a number', async ({ page }) => {
+    // When a first answer is empty, the next one comes 15 s later, and a minute for the power.
+    const READ_AGAIN = { timeout: 30_000 };
+    test.setTimeout(180_000);
     await page.goto('');
-    await expect(tile(page, 'CPU allocated')).toContainText(/\d+\.\d %/);
-    await expect(tile(page, 'GPU allocated')).toContainText(/\d+\.\d %/);
-    await expect(tile(page, 'Cluster power')).toContainText(/\d+\.\d kW/);
+    await expect(tile(page, 'CPU allocated')).toContainText(/\d+\.\d %/, READ_AGAIN);
+    await expect(tile(page, 'GPU allocated')).toContainText(/\d+\.\d %/, READ_AGAIN);
+    await expect(tile(page, 'Cluster power')).toContainText(/\d+\.\d kW/, { timeout: 90_000 });
   });
 });
 

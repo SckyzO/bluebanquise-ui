@@ -55,8 +55,9 @@ afterEach(() => {
 });
 
 /** A site whose inventory has answered; `queries` is each question asked since. */
-async function setup() {
+async function setup(first: Record<string, Answer> = {}) {
   const site = liveSite(config);
+  Object.assign(site.answers, first);
   site.source.subscribe(() => {});
   await vi.advanceTimersByTimeAsync(1_000);
   const queries: Record<string, string>[] = [];
@@ -199,6 +200,23 @@ describe('queryGpus', () => {
       busId: '00000000:C1:00.0',
       temperature: 91.2170648323372,
     });
+  });
+
+  it('asks nothing for a host with no GPU in the list of the cluster', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, () => json(gpuNow));
+    expect(await source.queryGpus({ ...question, host: 'c017' })).toEqual([]);
+    expect(queries).toEqual([]);
+  });
+
+  it.each([
+    ['has not answered', hang],
+    ['could not be read', down],
+  ])('asks for any host while the list of the GPUs %s', async (_, list) => {
+    const { source, answering, queries } = await setup({ [QUERY]: list });
+    answering(QUERY, () => json(gpuNow));
+    await source.queryGpus({ ...question, host: 'c017' });
+    expect(queries).toHaveLength(10);
   });
 
   it('leaves empty the column of a query that fails', async () => {

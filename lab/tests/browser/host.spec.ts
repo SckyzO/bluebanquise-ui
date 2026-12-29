@@ -35,11 +35,13 @@ test('shows the charts of a host, and the GPUs of one that has some', async ({ p
   const CURVE = /^M[^A-Z]+[A-Z]/;
   // On a lab that has just started: two scrapes 15 s apart, then two points 5 s apart.
   const DRAWN = { timeout: 60_000 };
-  test.setTimeout(120_000);
+  // The page asks for the power once a minute: one more when its first answer was empty.
+  const POWER_DRAWN = { timeout: 90_000 };
+  test.setTimeout(210_000);
   await page.goto('hosts/c017/metrics');
   for (const key of ['cpu', 'memory', 'temperature', 'powerW']) {
     const curve = page.locator(`[data-metric="${key}"] .recharts-area-curve`);
-    await expect(curve, key).toHaveAttribute('d', CURVE, DRAWN);
+    await expect(curve, key).toHaveAttribute('d', CURVE, key === 'powerW' ? POWER_DRAWN : DRAWN);
   }
   // Prometheus has answered, and has no GPU of it: the host has no such page.
   await expect(sections(page).getByRole('link', { name: 'Metrics', exact: true })).toBeVisible();

@@ -1,6 +1,7 @@
 // What the live source reads again and again: where, how often, and what an answer must hold.
 import type { AlertRules } from '../data/hostOf';
 import type { PackId } from '../data/model';
+import type { GpuMetric, RangeMetric } from '../data/range';
 import {
   fromAmAlerts,
   fromFederator,
@@ -56,6 +57,28 @@ export type Read<T> = {
 
 export const ALERTMANAGER_PERIOD_MS = 10_000;
 export const PROMETHEUS_PERIOD_MS = 15_000;
+/** What a BMC gives, over IPMI or Redfish: about once a minute. */
+const BMC_PERIOD_MS = 60_000;
+/**
+ * How often the charts ask for each metric. A site that collects less often is asked too often, and
+ * its curves are the same: the step of a query does not depend on this.
+ */
+export const CHART_PERIOD_MS: Record<RangeMetric | GpuMetric, number> = {
+  cpu: PROMETHEUS_PERIOD_MS,
+  memory: PROMETHEUS_PERIOD_MS,
+  temperature: PROMETHEUS_PERIOD_MS,
+  powerW: BMC_PERIOD_MS,
+  clusterPowerW: BMC_PERIOD_MS,
+  cpuAllocRatio: PROMETHEUS_PERIOD_MS,
+  gpuAllocRatio: PROMETHEUS_PERIOD_MS,
+  gpuTemperature: PROMETHEUS_PERIOD_MS,
+  gpuMemoryTemperature: PROMETHEUS_PERIOD_MS,
+  gpuUtilization: PROMETHEUS_PERIOD_MS,
+  gpuMemoryUsed: PROMETHEUS_PERIOD_MS,
+  // Of dcgm-exporter, not of the BMC.
+  gpuPowerW: PROMETHEUS_PERIOD_MS,
+  gpuSmClock: PROMETHEUS_PERIOD_MS,
+};
 /** The machines of a site and their GPUs hardly change. */
 const INVENTORY_PERIOD_MS = 600_000;
 /** A rule changes when the site is configured. */
