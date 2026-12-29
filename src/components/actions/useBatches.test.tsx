@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
+import { DirectorProvider } from '../../app/directorContext';
 import { RoleProvider } from '../../app/RoleProvider';
 import { useRole, type Role } from '../../app/role';
 import { Shell } from '../../app/Shell';
@@ -39,12 +40,15 @@ const play = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 function mount(role: Role) {
   const source = createSimulatorSource();
   const power = vi.spyOn(source.act, 'power');
+  const maintStart = vi.spyOn(source.act, 'maintStart');
   const recordAction = vi.spyOn(source.store, 'recordAction');
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleProvider>
-        <BatchRunner>{children}</BatchRunner>
-      </RoleProvider>
+      <DirectorProvider director={source.director}>
+        <RoleProvider>
+          <BatchRunner>{children}</BatchRunner>
+        </RoleProvider>
+      </DirectorProvider>
     </DataSourceProvider>
   );
   const { result, unmount } = renderHook(
@@ -67,7 +71,7 @@ function mount(role: Role) {
   /** The action as the result reads it now. */
   const now = (id: string) => result.current.batches.get(id)!;
   const setRole = (next: Role) => act(() => result.current.role.setRole!(next));
-  return { source, power, recordAction, send, trySend, now, setRole, unmount };
+  return { source, power, maintStart, recordAction, send, trySend, now, setRole, unmount };
 }
 
 describe('useBatches', () => {
@@ -241,6 +245,78 @@ describe('useBatches', () => {
     unmount();
     play(3 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(1);
+  });
+
+  describe('the Director replaces the cluster', () => {
+    type Director = ReturnType<typeof createSimulatorSource>['director'];
+    // A new cluster is told from the last by when it started, so the clock moves between the two: too
+    // little for a drain to end.
+    const MOMENT = 100;
+    /** The runner in a page that reads the cluster: with no reader, the simulator stops. */
+    const mountRead = () => {
+      const mounted = mount('admin');
+      mounted.source.subscribe(() => {});
+      return mounted;
+    };
+
+    it.each<[string, (director: Director) => void]>([
+      ['a reset', (director) => director.reset()],
+      ['a step back', (director) => director.previous()],
+      ['another size', (director) => director.setSize('small')],
+    ])('%s drops the batches still to send, and says nothing', (_, replace) => {
+      const { source, power, recordAction, send, now } = mountRead();
+      const { director } = source;
+      act(() => {
+        director.select('rack');
+        director.next();
+      });
+      const sent = send('powerOff', names(17), 'cooling check');
+      vi.mocked(toast.success).mockClear();
+      play(MOMENT);
+      act(() => replace(director));
+      play(3 * BATCH_GAP_MS);
+
+      expect(power).toHaveBeenCalledTimes(1);
+      const off = source.getSnapshot().hosts.filter((h) => h.power === 'off');
+      expect(off.filter((h) => sent.hosts.includes(h.name))).toEqual([]);
+      // Its id can be the one of another job in the new cluster.
+      expect(now(sent.id)).toBeUndefined();
+      // Nobody refused anything: the first batch's entry is the only one.
+      expect(recordAction).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('a reset drops the Start maintenance of a take-out, whatever takes its id', () => {
+      const { source, maintStart, send, now } = mountRead();
+      const takeOut = send('takeOut', names(2), 'cooling check');
+      play(MOMENT);
+      act(() => source.director.reset());
+      // The new cluster numbers its jobs as the old one did.
+      const drain = send('drain', names(2), 'kernel update');
+      expect(drain.id).toBe(takeOut.id);
+      // A take-out of the new cluster has the runner read the jobs again: it follows its own alone.
+      const next = names(4).slice(2);
+      send('takeOut', next, 'fan swap');
+      play(3 * BATCH_GAP_MS);
+
+      const job = source.getSnapshot().actions.find((j) => j.id === drain.id);
+      expect(job).toMatchObject({ action: 'drain', state: 'success' });
+      expect(maintStart).toHaveBeenCalledExactlyOnceWith(next, 'fan swap', 'jdoe');
+      expect(now(takeOut.id)).toBeUndefined();
+    });
+
+    it('a new action after a reset goes in batches as any other', () => {
+      const { source, power, send, now } = mountRead();
+      send('powerOff', names(17), 'cooling check');
+      play(MOMENT);
+      act(() => source.director.reset());
+      const sent = send('powerReset', names(9), 'cooling check');
+      play(3 * BATCH_GAP_MS);
+      expect(power).toHaveBeenCalledTimes(3);
+      expect(power).toHaveBeenLastCalledWith(['c009'], 'reset', 'jdoe');
+      expect(now(sent.id).batches!.every((b) => b.job !== null)).toBe(true);
+    });
   });
 });
 
