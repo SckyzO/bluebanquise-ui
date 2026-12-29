@@ -358,16 +358,111 @@ describe('Load and power', () => {
     expect(within(slurm()).getAllByRole('button')).toHaveLength(1);
   });
 
-  it('badges the query whose expression changed, beside its own name', async () => {
+  it.each([
+    ['cpuAllocated', () => screen.getByText(/^CPU /).parentElement!],
+    ['gpuAllocated', () => screen.getByText(/^GPU /).parentElement!],
+    ['clusterPower', () => screen.getByRole('heading', { name: 'Power' }).parentElement!],
+  ] as const)('badges %s beside its own name when its expression changed', async (kpi, beside) => {
     const { now } = createSimulatorSource().getSnapshot();
-    mount(fixed().source, { director: director(now), kpis: { gpuAllocated: 'sum(my_gpus)' } });
+    mount(fixed().source, { director: director(now), kpis: { [kpi]: 'sum(my_series)' } });
     await findChart(SLURM);
     expect(screen.getAllByText('Simulated')).toHaveLength(1);
-    const gpu = screen.getByText(/^GPU /).parentElement!;
-    expect(within(gpu).getByText('Simulated')).toBeInTheDocument();
+    expect(within(beside()).getByText('Simulated')).toBeInTheDocument();
     expect(
-      within(gpu).getByRole('button', { name: /would run: sum\(my_gpus\)/ })
+      within(beside()).getByRole('button', { name: /would run: sum\(my_series\)/ })
     ).toBeInTheDocument();
+  });
+
+  it('keeps to the newest window when one line is older than the range', async () => {
+    vi.useFakeTimers();
+    let broken = false;
+    // A point every 5 s, at its multiples, as a source answers.
+    const { source } = fixed(async (q) => {
+      if (broken && q.metric === 'gpuAllocRatio') throw new Error('timeout');
+      const last = Math.floor(q.end / 5000) * 5000;
+      const count = (q.end - q.start) / 5000;
+      return {
+        points: Array.from({ length: count }, (_, i) => ({
+          t: last - (count - 1 - i) * 5000,
+          v: 0.5,
+        })),
+      };
+    });
+    const name = 'Allocated by Slurm, last 5 minutes, in percent';
+    mount(source, { url: '/?range=5m' });
+    await act(async () => {});
+    expect(drawn(name).categories).toHaveLength(60);
+    broken = true;
+    const filled = () => drawn(name).series.map(({ data }) => data.filter(Number.isFinite).length);
+    // The old line leaves by the left edge, and takes no time of its own on the axis.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(drawn(name).categories).toHaveLength(60);
+    expect(filled()[0]).toBe(60);
+    expect(filled()[1]).toBeGreaterThan(30);
+    expect(filled()[1]).toBeLessThan(40);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(240_000);
+    });
+    expect(drawn(name).categories).toHaveLength(60);
+    expect(filled()).toEqual([60, 0]);
+    expect(screen.getByText('Could not refresh the GPUs allocated: timeout')).toBeVisible();
+  });
+
+  it('draws no chart again when only the values answer', async () => {
+    const answers: (() => void)[] = [];
+    const { source } = fixed((q) =>
+      isNumber(q)
+        ? new Promise((resolve) => {
+            answers.push(() => resolve({ points: [{ t: q.end, v: 0.5 }] }));
+          })
+        : null
+    );
+    mount(source);
+    await findChart(SLURM);
+    await findChart(POWER);
+    await act(async () => {});
+    vi.mocked(LineAreaChart).mockClear();
+    await act(async () => answers.forEach((answer) => answer()));
+    expect(screen.getByText('CPU 50.0 %')).toBeInTheDocument();
+    expect(vi.mocked(LineAreaChart)).not.toHaveBeenCalled();
+  });
+
+  it('stays paused through a reset of the demo, at the time of the new world', async () => {
+    const { source, queryRange } = fixed();
+    let run = 1;
+    let snapshot = source.getSnapshot();
+    const listeners = new Set<() => void>();
+    const reset = {
+      measuredSince: () => 0,
+      runStart: () => run,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    mount({ ...source, getSnapshot: () => snapshot }, { director: reset });
+    await findChart(SLURM);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await act(async () => {});
+    queryRange.mockClear();
+    const now = snapshot.now - 3_600_000;
+    await act(async () => {
+      snapshot = { ...snapshot, now };
+      run = 2;
+      listeners.forEach((listener) => listener());
+    });
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    const ends = queryRange.mock.calls.map(([q]) => q.end);
+    expect(ends.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(ends)).toEqual(new Set([now]));
+
+    // A range picked meanwhile ends there too.
+    queryRange.mockClear();
+    fireEvent.change(screen.getByLabelText('Time range'), { target: { value: '6h' } });
+    await findChart('Power, last 6 hours, in kilowatts');
+    expect(new Set(queryRange.mock.calls.map(([q]) => q.end))).toEqual(new Set([now]));
   });
 
   it('has no badge on a real site, whatever its expressions', async () => {

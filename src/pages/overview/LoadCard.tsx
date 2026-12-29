@@ -135,6 +135,7 @@ function Key({ color, text, children }: { color: string; text: string; children:
 }
 
 function AllocatedChart({ pause }: { pause: Pause }) {
+  const { rangeMs } = useTimeRange();
   const cpu = useTile('cpuAllocated', 100, pause);
   const gpu = useTile('gpuAllocated', 100, pause);
   const hasCpu = cpu.curveError === null;
@@ -144,13 +145,18 @@ function AllocatedChart({ pause }: { pause: Pause }) {
       ...(hasCpu ? [{ name: 'CPU (%)', color: CPU_COLOR, points: cpu.points }] : []),
       ...(hasGpu ? [{ name: 'GPU (%)', color: GPU_COLOR, points: gpu.points }] : []),
     ];
-    const { times, data } = alignSeries(drawn.map((l) => l.points));
+    // The older of two answers has times that the range has left: the axis would put them right
+    // beside the newer ones, with no gap.
+    const newest = Math.max(...drawn.map((l) => l.points.at(-1)?.t ?? -Infinity));
+    const { times, data } = alignSeries(
+      drawn.map((l) => l.points.filter((p) => p.t > newest - rangeMs))
+    );
     return {
       times,
       series: drawn.map(({ name }, i) => ({ name, data: data[i]! })),
       colors: drawn.map((l) => l.color),
     };
-  }, [hasCpu, hasGpu, cpu.points, gpu.points]);
+  }, [hasCpu, hasGpu, cpu.points, gpu.points, rangeMs]);
   const alone = !hasCpu && !hasGpu;
   return (
     <Part

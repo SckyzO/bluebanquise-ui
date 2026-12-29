@@ -323,6 +323,8 @@ test.describe('slurm partitions at 1 600 px', () => {
 
 for (const { width, height, across } of [
   { width: 1440, height: 900, across: true },
+  // Side by side at their narrowest.
+  { width: 640, height: 900, across: true },
   { width: 390, height: 844, across: false },
 ]) {
   test(`the charts of the overview fit at ${width} px, and no two labels of an axis touch`, async ({
