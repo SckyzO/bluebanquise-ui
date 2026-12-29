@@ -1,6 +1,6 @@
 # The Overview: name the faults first
 
-Status: approved by the maintainer on 2026-12-27, on a mockup, then again the same day on the mockup redrawn with the 50 px rows of the tables spec. Section 9 lists what that changed. The redrawn one is the reference of every pull request. Issue: #123.
+Status: approved by the maintainer on 2026-12-27, on a mockup, then again the same day on the mockup redrawn with the 50 px rows of the tables spec. Section 9 lists what that changed. The redrawn one is the reference of O1 to O3. The first row, section 3, was approved again on 2026-12-29 on a mockup of its own, the reference of O4. Issue: #123.
 
 The Overview counts before it names. At 2560x1440, fifteen tiles come before the first card. On a laptop, the first screen names no fault. When rack r05 loses power in the demo, the issues tile reads the same words before and after: "5, of 8 issues, oldest 3 h (svc4)".
 
@@ -12,7 +12,7 @@ An admin who arrives in the morning asks, in this order: what is broken, and is 
 2. One fact has one place on the page.
 3. Red means that someone should look now. A cluster of 488 hosts with one compute node down is not red.
 4. The page also holds for a viewer, and on a site without Slurm, Operation, GPUs, Loki or BBUI's store. It shows no empty card there.
-5. At 2560x1440 the whole page fits on one screen on an ordinary day.
+5. In a window of 2560x1440 the whole page fits on one screen at 488 hosts, on an ordinary day, and with Bars when rack r05 is down too. Mixed, which is higher, scrolls by 27 px. In a browser that is not in full screen, the window is about 1,300 px high and the page scrolls, as it did before O4.
 
 Not goals: moving, resizing or hiding cards; a new table design; a new query or a new route of the relay; any change to the sidebar's watch list, to the map and its layers, or to Operations.
 
@@ -22,7 +22,7 @@ Not goals: moving, resizing or hiding cards; a new table design; a new query or 
 |---|---|
 | What takes the big place | "What needs someone", the list. The map goes beside it |
 | How the list counts | One row per cause |
-| The tiles | Six numbers. Compute turns red from 5 % of the nodes down, a value each site can set; infrastructure from the first host in error |
+| The tiles | Six numbers, then a chart in each (section 3). Compute turns red from 5 % of the nodes down, a value each site can set; infrastructure from the first host in error |
 | Events and actions | One card, "What happened" |
 
 The first answer also approved three things written under it: the sources become one line of dots at the top right, the time range moves to the charts' card, and "Back in production today" and "Planned, next 7 days" become words in place of tiles.
@@ -33,7 +33,7 @@ Moving and resizing the cards is a separate discussion. To leave it open, each c
 
 For an operator, from top to bottom:
 
-1. **Header.** "Cluster overview", then "atlas, 488 hosts". The sources are on its right.
+1. **Header.** "Cluster overview", then "atlas, 488 hosts". On its right, the sources, then the "Display" button.
 2. **"Since your visit"**, the line of today, moved above the tiles. A site without the store has no such line.
 3. **Six tiles.**
 4. **What needs someone** beside the **Cluster map**.
@@ -43,8 +43,8 @@ For an operator, from top to bottom:
 |---|---|---|---|
 | 2200 px and more | Two, 3/5 and 2/5 | Six in a row | All six columns |
 | 1880 to 2199 px | Two, 3/5 and 2/5 | Six in a row | No Last update |
-| 1400 to 1879 px | One, same order | As `KpiGrid` puts them | All six columns |
-| 640 to 1399 px | One | As `KpiGrid` puts them | No Last update |
+| 1400 to 1879 px | One, same order | Six narrow ones in a row, three above 1,000 hosts | All six columns |
+| 640 to 1399 px | One | Three in a row | No Last update |
 | Under 640 px | One | Two by two | Six rows of two lines |
 
 The widths are the window's, read by the hook of the tables spec. The boxed container of Customize caps the app at 1440 px, so a wider window counts as 1440 there. At 1920 px the list is about 940 px wide. With Last update, What would keep 116 px, which is the chip and one letter.
@@ -70,18 +70,37 @@ A dot and a name each, in the order of today's tiles. The dot says whether the s
 - `SourceBanner` still says on every page what has gone quiet.
 - The buttons of the tiles go. The sidebar has the pages and the tools.
 
-## 3. The six tiles
+## 3. The first row: a chart in each tile
 
-| Tile | Value | Under it | Colour | Leads to |
-|---|---|---|---|---|
-| Issues, nobody on it | 5 | "of 8 issues. 5 nodes, oldest 3 h (svc4)" | Amber above 0 | Now, on Detected |
-| Compute nodes in production | 442 / 448 | "1 down, 5 drained" | Red from 5 % down | Slurm; Hosts for a viewer |
-| Infrastructure nodes OK | 39 / 40 | "io07 in error (fn_storage)" | Red from the first in error | Hosts, on the nodes that are not OK; all of them when there is none |
-| Jobs | 116 running | "44 pending" | Never | Slurm; nothing for a viewer |
-| CPU allocated | 80.7 % | "of the Slurm CPUs" | Never | Nothing |
-| GPU allocated | 68.4 % | "of the Slurm GPUs" | Never | Nothing |
+O1 gave the page six numbers with no chart. On 2026-12-29 the maintainer asked for a chart in every tile, not in one or two, and for the CPUs and the GPUs in one tile, since Load and power draws both. What they chose, on three rounds of mockups:
 
-**Compute** is every host that Slurm knows. In production means idle, mixed or allocated, as on the Slurm page. It is red when the nodes down reach the site's threshold, 5 % by default: 23 of 448, not 22. A drained node does not count, since someone drained it, unless Slurm no longer hears it and it is not in maintenance: the on_fail action of a site drains the nodes of a rack that falls, and they are down all the same. It is never amber for its count.
+| Question | Answer |
+|---|---|
+| The look at the start | Bars: a cut bar under each number, with its legend |
+| The other looks | Bars compact, Rings, Rings compact, Mixed, in one list |
+| CPU and GPU | One tile, two numbers, each with its own bar |
+| The order | By priority: what calls for someone, what everybody depends on, the compute nodes, the work |
+| A phone | Compact tiles, the bar without its legend, the numbers open at a touch |
+| What a person can change | The look, the color of Firing alerts, the CPU and GPU tile, 5 or 10 rows in the list. Nothing more |
+| Load and power | Areas in place of lines, at the same round times |
+| The height of the page | Whole at 2560x1440, by taking a little everywhere |
+
+| Tile | Value | Under it | The bar | Color | Leads to |
+|---|---|---|---|---|---|
+| Issues, nobody on it | 5 | "5 nodes, oldest 3 h (svc4)", "all taken", or "no issue" | Nobody, Taken, Maint. | Amber above 0 | Now, on Detected |
+| Firing alerts | 9 | "1 about no host, 1 silenced", or "none silenced" | Critical, Warning, Info | None. Red with a critical one, if the option is on | Alerts |
+| Infrastructure OK | 39 / 40 | "io07 in error (fn_storage)" | OK, Error, Maint., Unknown | Red from the first in error | Hosts, on the nodes that are not OK; all of them when there is none |
+| Compute in production | 442 / 448 | "6 out of production", "all in production", or "rack r05 is down" | Working, Idle, Drained, Resuming, Down | Red with a whole rack, or from 5 % down | Slurm; Hosts for a viewer |
+| Jobs running | 115 | "45 pending" | Running, Pending | Never | Slurm; nothing for a viewer |
+| CPU and GPU allocated | 81 % and 68 % | "given to jobs by Slurm" | One bar each, "19 % free" under it | Never | Nothing |
+
+- **The order is the same at every width and in every look.**
+- **A state with no node has no part and no word in the legend.** A part is 3 px wide at least, so one node down of 448 shows.
+- **The counts of the bar are those of the number.** Nobody, on the bar of the issues, is the value of its tile. The parts of Compute add up to all the nodes of Slurm: Working is mixed and allocated, Drained leaves out the nodes that count as down.
+- **A tile with no number has no chart.** "No data yet" and "Stale" stay alone with their reason, and so does "The query failed": a bar beside them would look like an answer.
+- **The colors are those of the states** in the default style of the node map, and the marks of the legend have its shapes: a diamond for what is broken, hatched for what someone took out, a hollow circle for what resumes. Idle alone differs: its square is filled, as its part of the bar. A site that draws its map another way keeps these colors here. CPU and GPU have the two colors of Load and power, which are no state.
+
+**Compute** is every host that Slurm knows. In production means idle, mixed or allocated, as on the Slurm page. It is red when a whole rack is down, or when the nodes down reach the site's threshold, 5 % by default, and are at least two: 23 of 448, not 22. A drained node does not count, since someone drained it, unless Slurm no longer hears it and it is not in maintenance: the on_fail action of a site drains the nodes of a rack that falls, and they are down all the same. It is never amber for its count.
 
 **Infrastructure** is every other host. No group name is in the code, so the rule holds on any site. A host in maintenance or in an unknown state is not OK, but does not turn the tile red. Under the number:
 
@@ -93,43 +112,124 @@ A dot and a name each, in the order of today's tiles. The dot says whether the s
 | None in error | "1 in maintenance, 2 in an unknown state", the zeros left out |
 | Some in error, others not OK either | The line of the errors, then the others: "io07 in error (fn_storage). 2 in an unknown state" |
 
+**Firing alerts** counts the alerts that fire, silenced and inhibited ones left out, as the Alerts page and the link under the list do.
+
 **Jobs** come from the text of the Slurm pack's summary, "…, 116 running, 44 pending jobs". Every role reads the summary, on the demo and on a live site. The other routes that know the jobs, the pack's `/api/hosts` and slurmrestd, are of the operator level. While the pack cannot read Slurm, its text says why in place of the counts, and the tile reads "Stale" with that text.
 
-**CPU and GPU** lose their curve, which is in Load and power.
+**CPU and GPU** are the numbers of Load and power, in whole percents, and the page asks for them once. A pause of the card stops its curves; the tile stays live. Without a GPU the tile is "CPU allocated", with one bar cut in Allocated and Free. The help that shows the expression of each is beside the curves.
 
-**The threshold** is a setting of the site, one for Compute and for "Hosts OK". Infrastructure does not follow it.
+### The five looks
 
-| | |
+| Look | What it draws | Tiles | Their height at 2560 px |
+|---|---|---|---|
+| Bars, the start | The bar under the number, over the whole width, then its legend | Six | 190 px |
+| Bars compact | The same bar and legend beside the number | Five | 146 px |
+| Rings | A ring of 88 px beside the number, its legend under the sentence. CPU is the ring outside, GPU the one inside | Six | 186 px |
+| Rings compact | A ring of 56 px beside the number, with its legend | Five | 146 px |
+| Mixed | A chart per question, under the number | Six | 219 px |
+
+A compact look has no CPU and GPU tile, except on a phone, where the look changes nothing: with six tiles the chart no longer fits beside the number.
+
+Mixed answers a question of its own in each tile:
+
+| Tile | Chart |
 |---|---|
-| Key of `config.json` | `overview.downRedPercent` |
-| Default | 5, on the demo and on a live site |
-| Accepted | A whole number from 1 to 100, or the same as a string of digits |
-| Refused | Anything else, 0 included. 5 is used, and the banner says "overview.downRedPercent must be a whole number from 1 to 100" |
-| Settings on a live site | Read only, in the Pages card: "Overview turns red at", "5 % of the nodes down" |
-| Settings on the demo | The same line, in Pages, which the admin can change for their browser |
-| Environment variable | None, as the thresholds of Operations: a site mounts its own template |
+| Issues | Four columns by age: under 1 h, 1 to 4 h, 4 to 24 h, over a day. The count is on each |
+| Firing alerts | A column an hour over 24 h: how many alerts fired in it, by severity |
+| Infrastructure | A mark a host, by function. A column a rack above 200 hosts |
+| Compute | A column a rack, cut by state. A column a node with two racks or fewer, an island above 40 racks, or a function group where there is no island. A run of 32 names counts as a rack where there is none |
+| Jobs | Running and pending over 24 h, two curves on one scale from zero |
+| CPU and GPU | The two bars of Bars |
 
-The browser reads the key, as every key of `config.json`. The server serves the file and does not know it.
+The two charts over 24 h come from Prometheus. The jobs are two expressions that a site can change, `kpis.jobsRunning` and `kpis.jobsPending`, `sum(slurm_jobs_running)` and `sum(slurm_jobs_pending)` by default. The alerts are its own `ALERTS` series, less those of `alerts.ignore`. A column counts the alerts that fired at any time in its hour, and the last one is the hour that ends now. A silenced alert fires all the same for Prometheus, so it is in these columns and not in the number: the text of the chart says "silenced ones included". An hour when Prometheus did not run is a hole, not zero alerts. With Mixed alone, that is a question a minute for the alerts, and two every 4 minutes for the jobs, the step of a day: the curves can end 4 minutes before the number of the tile, which comes from the pack. Until the answer comes, after a failure, and when a source has fewer than two points in 24 h, the tile draws the bar of Bars. With less than a day of history, the missing hours stay empty.
 
-What a site lacks:
+### The height of the page
+
+The tiles of Bars are 44 px higher than those of O3, which filled a window of 2560x1440 to the pixel. The page takes them back, and the maintainer chose this over a scroll and over charts of 130 px:
+
+- The rows of the page are 20 px apart in place of 24, at every width. This is for the Overview alone: the other pages keep 24 px, and so do two cards side by side here.
+- The charts of Load and power are 158 px high in place of 186.
+- A tile keeps no empty line under its legend, whose words are 8 px apart. The four states of Compute hold on one line at 2560 px, so the row does not move when a rack falls.
+
+At 10,000 hosts the legend of Compute takes two lines at 2560 px, and the page scrolls by about 17 px at 2560x1440, by calculation: the map by rack of the sizes spec was not there to measure it. A compact look fits.
+
+### The widths
+
+| Window | Bars, Rings, Mixed | Compact looks |
+|---|---|---|
+| 2200 px and more | All in one row, the ring of Rings beside the number | All in one row, with the legend |
+| 1880 to 2199 px | All in one row, the ring under the number. A smaller number above 1,000 hosts | All in one row, no legend |
+| 1400 to 1879 px, up to 1,000 hosts | All in one row, narrow tiles with no icon and a smaller number | The same, no legend |
+| 1400 to 1879 px, above 1,000 hosts | Three in a row | Three in a row, no legend |
+| 640 to 1399 px | Three in a row, the ring beside the number | Three in a row, no legend |
+| Under 640 px | Two by two, narrow, always the bar and no legend | The same |
+
+- A narrow row needs five tiles at least: a site with four or fewer keeps the wide ones, in one row. Where six tiles go three in a row, four go two by two.
+- The last row shares its width between its tiles.
+- 1,000 hosts is the limit of the map, `maps.marksMax` once a site can set it.
+- On a phone the look makes no difference: every tile has its bar. The labels are short there: "Issues", "Infra OK", "Compute", "Allocated". So is the line of the issues: "nobody on it, 3 h".
+
+Where a tile has no legend, an arrow in its corner opens it under the bar, for that tile alone. It is a button beside the link, 44 px on a side, since a link cannot hold a button. The rest of the tile stays a link. CPU and GPU has no arrow: its two numbers are on it.
+
+Where the list starts, in px from the top of the window, measured at 488 hosts on the page of O3 with the prototype of the tiles:
+
+| Window | O3 | Bars | Rings | Bars compact | Rings compact |
+|---|---|---|---|---|---|
+| 2560x1440 | 425 | 457 | 453 | 413 | 413 |
+| 1920x1080 | 425 | 475 | 501 | 409 | 457 |
+| 1440x900 | 587 | 469 | 457 | 393 | 429 |
+| 390x844 | 795 | 771 | 771 | 771 | 771 |
+
+At 1440 px, six rows of the list are on the first screen where four were. At 390 px the prototype had the button beside the sources and not beside the title: the list may start a little higher.
+
+### The "Display" button
+
+It is at the end of the title's line, after the sources. On a phone it stays beside the title, and the sources go under it. It opens a panel:
+
+| Line | Values | Start |
+|---|---|---|
+| Charts in the tiles | Bars, Rings, Mixed, then Bars compact and Rings compact below: five cards, each with a small drawing of the look (section 8, SckyzO/cosmos#844) | Bars |
+| "Color the Firing alerts tile", "Red when a critical alert fires" | On, off | Off |
+| "CPU and GPU tile", "Load and power has both numbers too" | On, off | On |
+| "Rows in What needs someone", "5 brings the map and the charts up" | 5, 10 | 10 |
+
+- In a compact look the third line is off and disabled, and says "Not in a compact look". Its own value is kept for the other looks.
+- On a phone the panel has no drawings: the look changes nothing there. The other three lines stay, and none is disabled. The list keeps its six rows at most, or five.
+- The option on the color is for Firing alerts alone. Issues, Infrastructure and Compute follow a rule of their own; Jobs, and CPU and GPU, have no bad state.
+- Each choice applies at once and stays in the browser: "Kept in this browser, for you alone". "Back to the site's choice" forgets the four. When the site changes a value, the choice made against the old one goes, as for the partitions of the Slurm page.
+
+### What a site sets
+
+| Key of `config.json` | Default | Accepted | When it is refused |
+|---|---|---|---|
+| `overview.downRedPercent` | 5 | A whole number from 1 to 100 | "overview.downRedPercent must be a whole number from 1 to 100" |
+| `overview.downRedRack` | true | true or false | "overview.downRedRack must be true or false" |
+| `overview.tilesLook` | `bars` | `bars`, `bars-compact`, `rings`, `rings-compact`, `mixed` | "overview.tilesLook must be bars, bars-compact, rings, rings-compact or mixed" |
+| `overview.cpuGpuTile` | true | true or false | "overview.cpuGpuTile must be true or false" |
+| `overview.alertsRed` | false | true or false | "overview.alertsRed must be true or false" |
+| `overview.needsRows` | 10 | 5 or 10 | "overview.needsRows must be 5 or 10" |
+
+A refused value takes the default, and the banner says so. A number and a boolean may come as a string, as the other keys. The first two are for Compute and for "Hosts OK"; Infrastructure follows neither. The last four are where the "Display" button starts. Settings shows the six in Pages: read only on a live site, and to try on the demo. The browser reads them: the server serves the file and does not know them. None has an environment variable, as the thresholds of Operations. `cpuGpuTile` has no effect with a compact look, and no banner says so.
+
+### What a site lacks
 
 | Site | Tiles |
 |---|---|
-| No Slurm | Compute, Jobs, CPU and GPU go. Infrastructure becomes "Hosts OK", over all hosts, red when those in error reach the same threshold: with the compute nodes in it, one in error is an ordinary day |
-| No GPU | GPU goes, as today |
-| No pack at all | Compute, Infrastructure, Jobs, CPU and GPU go |
-| No store | The first tile is "Issues", with "5 nodes, oldest 3 h (svc4)" |
+| No Slurm | Compute, Jobs, CPU and GPU go. Infrastructure becomes "Hosts OK", over all hosts, red by the same two rules as Compute, on the hosts in error: with the compute nodes in it, one in error is an ordinary day |
+| No GPU | "CPU allocated" alone in the last tile |
+| Every host is a node of Slurm | No Infrastructure |
+| No pack at all | Issues and Firing alerts stay |
 
-Before Slurm's summary has answered, Compute and Infrastructure both read "No data yet": which host is which is not known. Infrastructure and "Hosts OK" also wait for Supervision, as "Hosts OK" does today: without it no host reads OK, and "0 / 40" would be false. Old Slurm data reads "Stale" in amber on Compute and on Jobs. The rules of today for a failed refresh stay.
+Before Slurm's summary has answered, Compute and Infrastructure both read "No data yet": which host is which is not known. Infrastructure and "Hosts OK" also wait for Supervision: without it no host reads OK, and "0 / 40" would be false. Old Slurm data reads "Stale" in amber on Compute and on Jobs. Firing alerts waits for Alertmanager. The rules of today for a failed refresh stay.
 
-"In maintenance", "Back in production today", "Planned", "Firing alerts" and "Power state" are no longer tiles. The maintenances are in the list, the returns in the line of the visit, the plan and the alerts under the list, the power in its chart, the BMCs that do not answer in the list and on the map.
+"In maintenance", "Back in production today", "Planned" and "Power state" are no tiles. The maintenances are in the list and on the bar of the issues, the returns in the line of the visit, the plan and the alerts under the list, the power in its chart, the BMCs that do not answer in the list and on the map.
 
 ## 4. What needs someone
 
 - The rows of Now, in its default order, without those already back. A rack that falls is one row: "Rack r05 is down", c[129-160] (32, r05).
 - The columns, cells and widths of Now's table in the tables spec: Stage, Nodes, Age, What, Who, Last update.
 - One line per row at every width from 640 px. What is cut at the end, with its whole text as title. "Also: …", "Silenced until …" and "New" stay in Operations.
-- Ten rows at most, six on a phone. Past that, a line says "2 more in Operations". The link of the header says how many there are in all: "All 12 in Operations".
+- Ten rows at most, or five as the "Display" button says; six on a phone, or five. Past that, a line says "2 more in Operations". The link of the header says how many there are in all: "All 12 in Operations".
 - No sort, no filter, no button. A click on a row opens its issue in Operations, where the actions are. The nodes are a link of their own, as in Now.
 - With no row: "Nothing needs anyone". While what Now reads has no fresh data, the empty list says so with Now's words, never that nothing is wrong.
 - A viewer reads what Now gives a viewer: no reason, no note.
@@ -148,7 +248,7 @@ The second is new. Those nodes are gray on the map, and Now does not list them. 
 ## 5. Load and power
 
 - One card, with the time range and Pause in its header, since only this card follows them.
-- Two charts: "Allocated by Slurm", CPU and GPU in percent on a scale from 0 to 100, and "Power", in kW. Side by side from 640 px, one above the other below. The last values are beside the titles.
+- Two charts, drawn as areas: "Allocated by Slurm", CPU and GPU in percent on a scale from 0 to 100, and "Power", in kW. Side by side from 640 px, one above the other below. The last values are beside the titles.
 - The axis is that of a host's Metrics: a label every 5 minutes over 30 minutes, at round times, and no label twice on the night the clocks change.
 - The expression, the "Simulated" badge and the errors are per query. When the GPU query fails, the CPU line stays and the error names the GPUs.
 - Without Slurm, the power takes the whole card. Without GPUs, the first chart has one line.
@@ -190,11 +290,35 @@ In two columns the card is as high as the charts beside it and scrolls inside. I
 
 ## 7. Accessibility
 
-The sources are a list named "Data sources", and each has its words in its name. The list of faults is a table named "What needs someone". A tile that leads somewhere is one link. The card that scrolls is a named region that the keyboard reaches. axe passes on the page in both themes, on desktop and phone, for both roles.
+The sources are a list named "Data sources", and each has its words in its name. The list of faults is a table named "What needs someone". A tile that leads somewhere is one link, and the arrow that opens its numbers is a button beside it, named "Numbers of Firing alerts", which says whether it is open. The card that scrolls is a named region that the keyboard reaches. axe passes on the page in both themes, on desktop and phone, for both roles.
+
+The charts of the tiles are drawings: a screen reader skips them and reads their numbers in words, in the name of the link, whether the legend shows or not. No number is in a color or in a tooltip alone:
+
+| Chart | What a screen reader reads | What the pointer adds |
+|---|---|---|
+| Bar and ring | "Critical 5, Warning 3, Info 1" | Nothing: the legend, or the arrow, has it |
+| CPU and GPU | "CPU 81 %, GPU 68 %" | Nothing |
+| Issues by age | "Under 1 hour 3, 1 to 4 hours 4, 4 to 24 hours 2, over a day 1" | The states of a column |
+| Alerts by hour | "Alerts that fired in each of the last 24 hours, silenced ones included: 14 at most, 9 now" | The hour and the counts of a column |
+| Compute by rack | The numbers of the bar | "r05: 30 working, 2 down" |
+| Infrastructure by host | The numbers of the bar | "io07, error" |
+| Jobs over 24 h | "Running, 98 to 131 over 24 hours. Pending, 20 to 71" | Nothing |
+
+The panel of the "Display" button is a dialog named "Display". Escape and a click outside close it, and the focus goes back to the button. The five looks are one radio group: the arrow keys follow the order of the cards. "Back to the site's choice" is a button, disabled while nothing is kept.
 
 ## 8. Cosmos
 
-Nothing blocks. The line of sources is `HealthDot` and `Tooltip`. `KpiGrid` with `minCardWidth="10rem"` gives two tiles in a row on a phone.
+Nothing blocks. The line of sources is `HealthDot` and `Tooltip`.
+
+The first row uses `KpiCard`, `Popover`, `OptionPicker`, `Toggle` and `SegmentedControl`. Its charts are drawn in BBUI, as small pure components:
+
+| Component | Why it does not do here |
+|---|---|
+| `ProgressBar` with `segments` | No color for Idle, Info or a GPU, no least width for a part, and marks of one shape in its legend. A tile that is a link would read it as a progress bar |
+| `DonutChart` | Its legend is always there, and it writes a total in the hole. It is made for 280 px, not for 88 |
+| `Sparkline` | One series, and the tile of the jobs has two |
+
+`OptionCard` names its radio by its label alone, so a screen reader never says the line under it, and its slot of 40 px is narrower than the drawings. SckyzO/cosmos#844 asks for both. Until then the group has that text as its description, and the drawings run out of the slot. This and the three lines above go to `wiki/develop/cosmos.md`.
 
 What happened is an `ActivityFeed` of size `sm`, whose rows are 48 px high with a 28 px disc, as in the mockup.
 
@@ -214,6 +338,7 @@ What happened is an `ActivityFeed` of size `sm`, whose rows are 48 px high with 
 - **End to end:** the first screen at 1440x900 names a fault; no sideways scroll at 390 px; the page at 2560x1440 fits; the columns end together; a click on a row opens its issue.
 - **axe:** as section 7.
 - **Lab:** a drain sent to the pack is one row, with its author; a viewer's browser asks for no route of the operator level.
+- **The first row:** each look at each width of section 3; each tile without its source; a choice kept, forgotten, and dropped when the site changes its value; the questions to Prometheus, counted.
 - **Screenshots:** each pull request against the mockup, at 2560, 1920, 1440 and 390 px.
 
 ## Build order
@@ -221,5 +346,6 @@ What happened is an `ActivityFeed` of size `sm`, whose rows are 48 px high with 
 1. The list and the tiles.
 2. Load and power.
 3. What happened, and the sources in one line.
+4. The first row, in two pull requests: Bars, then the "Display" button with the other looks.
 
-Each is one pull request that leaves the page whole. They come after #176 and after #263, whose three pull requests all touch the Overview.
+Each of the first three is one pull request that leaves the page whole. They come after #176 and after #263, whose three pull requests all touch the Overview.
