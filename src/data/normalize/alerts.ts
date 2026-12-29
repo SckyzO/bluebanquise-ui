@@ -142,8 +142,8 @@ export function fromSilences(s: AmSilenceV2[]): Silence[] {
   return s.map((silence) => ({
     id: silence.id,
     matchers: silence.matchers.map((m) => ({ ...m, isEqual: m.isEqual ?? true })),
-    createdBy: silence.createdBy,
-    comment: silence.comment,
+    createdBy: silence.createdBy ?? null,
+    comment: silence.comment ?? null,
     startsAt: Date.parse(silence.startsAt),
     endsAt: Date.parse(silence.endsAt),
     state: silence.status.state,

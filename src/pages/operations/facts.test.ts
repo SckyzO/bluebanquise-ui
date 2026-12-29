@@ -466,7 +466,7 @@ describe('factsOf', () => {
     expect(on([makeClaim('c-1', ['c211'], 'alice')])).toBe('alice is on it');
   });
 
-  it("a viewer's facts hold no free text: the other item by its public title, a silence with no comment", () => {
+  it("a viewer's facts hold no free text: the other item by its public title, a silence with no author and no comment", () => {
     const drained = (since: number): Partial<Host> => ({
       slurm: 'drain',
       slurmReason: '[alice] IB link flapping',
@@ -486,20 +486,17 @@ describe('factsOf', () => {
       ['elsewhere', 'Slurm: drained, IB link flapping also on c098, for 1 d 2 h, alice is on it'],
       ['silence', 'Silenced until 15:00 UTC by akim: chrony rework'],
     ]);
-    const viewer = factsOn('c301', c, false);
+    // As a viewer's snapshot has it.
+    const unsigned = silenceOn(['c301', 'c302'], { createdBy: null, comment: null });
+    const viewer = factsOn('c301', { ...c, silences: [unsigned] }, false);
     expect(texts(viewer).filter(([kind]) => kind === 'elsewhere' || kind === 'silence')).toEqual([
       ['elsewhere', 'Slurm: drained also on c098, for 1 d 2 h, alice is on it'],
-      ['silence', 'Silenced until 15:00 UTC by akim'],
+      ['silence', 'Silenced until 15:00 UTC'],
     ]);
-    // Nowhere in a fact, its silence included.
-    for (const fact of viewer) expect(JSON.stringify(fact)).not.toMatch(/IB link|chrony/);
-    expect(viewer.find((f) => f.kind === 'silence')!.silence).toMatchObject({
-      id: 's-1',
-      comment: null,
-    });
+    for (const fact of viewer) expect(JSON.stringify(fact)).not.toMatch(/IB link|chrony|akim/);
   });
 
-  it("a viewer's silence fact has no comment", () => {
+  it('the silence of the demo, with its comment', () => {
     const { snapshot, board, details } = seededOps();
     const items = itemsOf(
       snapshot,
@@ -509,16 +506,14 @@ describe('factsOf', () => {
       DEFAULT_CONFIG.alerts.hostDown
     );
     const svc4 = itemOfHost(items, 'svc4')!;
-    const silences = (canRead: boolean) =>
-      factsOf(svc4, snapshot, items, board, canRead, ZONE).filter((f) => f.kind === 'silence');
-    expect(silences(true).map((f) => f.text)).toEqual([
+    const silences = factsOf(svc4, snapshot, items, board, true, ZONE).filter(
+      (f) => f.kind === 'silence'
+    );
+    expect(silences.map((f) => f.text)).toEqual([
       'Silenced until 13:00 UTC by akim: chrony rework on svc4',
     ]);
-    expect(silences(false).map((f) => [f.text, f.silence!.comment])).toEqual([
-      ['Silenced until 13:00 UTC by akim', null],
-    ]);
     // The silence itself, for Expire…, and the same end as the row's "Silenced until".
-    const [fact] = silences(true);
+    const [fact] = silences;
     expect(fact.silence).toBe(snapshot.silences.find((s) => s.comment === 'chrony rework on svc4'));
     expect(fact.silence!.endsAt).toBe(svc4.silencedUntil);
   });

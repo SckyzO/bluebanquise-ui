@@ -5,7 +5,6 @@ import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolSettings } from '../settings';
 import { freePort } from '../testing/port';
-import type { Tool } from './paths';
 import { createRelay, failed, RELAY_TIMEOUT_MS, sendRelay, type RelayAnswer } from './relay';
 
 let servers: Server[];
@@ -47,7 +46,8 @@ function relayTo(prometheus: string, more: Partial<Deps> = {}) {
   return createRelay({ tools, slurmJobs: null, fetch, timeoutMs: RELAY_TIMEOUT_MS, log, ...more });
 }
 
-const QUERY: { tool: Tool; path: string } = { tool: 'prometheus', path: 'api/v1/query' };
+type Asked = Parameters<ReturnType<typeof createRelay>>[0];
+const QUERY: Asked = { tool: 'prometheus', path: 'api/v1/query', reader: 'viewer' };
 const staying = () => new AbortController().signal;
 const read = (answer: RelayAnswer) =>
   new Response(answer.body as ConstructorParameters<typeof Response>[0]).text();
@@ -216,10 +216,18 @@ describe('createRelay', () => {
 
   it('says when a tool is not configured', async () => {
     const relay = relayTo('http://127.0.0.1:9');
-    const loki = await relay({ tool: 'loki', path: 'loki/api/v1/query_range' }, '', staying());
+    const loki = await relay(
+      { tool: 'loki', path: 'loki/api/v1/query_range', reader: 'operator' },
+      '',
+      staying()
+    );
     expect(loki.status).toBe(404);
     expect(await read(loki)).toBe('{"error":"Loki is not configured"}');
-    const slurm = await relay({ tool: 'slurmrestd', path: 'jobs' }, '', staying());
+    const slurm = await relay(
+      { tool: 'slurmrestd', path: 'jobs', reader: 'operator' },
+      '',
+      staying()
+    );
     expect(slurm.status).toBe(404);
     expect(await read(slurm)).toBe('{"error":"slurmrestd is not configured"}');
     expect(logs).toEqual([]);
@@ -229,7 +237,7 @@ describe('createRelay', () => {
     let give = (_answer: RelayAnswer) => {};
     const shared = new Promise<RelayAnswer>((resolve) => (give = resolve));
     const relay = relayTo('http://127.0.0.1:9', { slurmJobs: () => shared });
-    const jobs: { tool: Tool; path: string } = { tool: 'slurmrestd', path: 'jobs' };
+    const jobs: Asked = { tool: 'slurmrestd', path: 'jobs', reader: 'operator' };
     const leaving = new AbortController();
     const first = relay(jobs, '', leaving.signal);
     const second = relay(jobs, '', staying());
@@ -476,6 +484,118 @@ describe('sendRelay', () => {
     const closed = once(res, 'close');
     await sendRelay(await abandoned(), answer, log);
     await closed;
+    expect(logs).toEqual([]);
+  });
+});
+
+describe('the silences', () => {
+  const PATH = { tool: 'alertmanager', path: 'api/v2/silences' } as const;
+  const SEEN = {
+    id: 's-1',
+    status: { state: 'active' },
+    updatedAt: '2026-12-23T06:05:39.070Z',
+    matchers: [{ name: 'host', value: 'c017', isRegex: false, isEqual: true }],
+    startsAt: '2026-12-23T06:05:39.070Z',
+    endsAt: '2026-12-23T06:15:39.047Z',
+  };
+  const WHOLE = {
+    ...SEEN,
+    status: { state: 'active', reason: 'DIMM swap' },
+    matchers: [{ ...SEEN.matchers[0], note: 'DIMM swap' }],
+    createdBy: 'jdoe',
+    comment: 'DIMM swap — été',
+    annotations: { ticket: 'RMA #4471' },
+    added: 'by a later Alertmanager',
+  };
+  const answering = (body: string) => serve((_req, res) => res.end(body));
+
+  it('reach a viewer without their author, their comment or any other field', async () => {
+    const tool = await answering(JSON.stringify([WHOLE, { ...WHOLE, id: 's-2' }]));
+    const answer = await relayTo(tool)({ ...PATH, reader: 'viewer' }, '', staying());
+    expect([answer.status, answer.type]).toEqual([200, 'application/json']);
+    const body = await read(answer);
+    expect(JSON.parse(body)).toEqual([SEEN, { ...SEEN, id: 's-2' }]);
+    expect(body).not.toMatch(/jdoe|DIMM|RMA|later/);
+    expect(logs).toEqual([]);
+  });
+
+  it.each(['operator', 'admin'] as const)('reach an %s as they came', async (reader) => {
+    const body = JSON.stringify([WHOLE], null, 2);
+    const answer = await relayTo(await answering(body))({ ...PATH, reader }, '', staying());
+    expect(await read(answer)).toBe(body);
+  });
+
+  it('keep their query for a viewer', async () => {
+    const tool = await serve((req, res) => res.end(JSON.stringify([{ ...WHOLE, id: req.url }])));
+    const answer = await relayTo(tool)({ ...PATH, reader: 'viewer' }, 'active=true', staying());
+    expect(JSON.parse(await read(answer))).toEqual([
+      { ...SEEN, id: '/api/v2/silences?active=true' },
+    ]);
+  });
+
+  it.each([
+    ['no JSON', '<p>DIMM swap</p>'],
+    ['cut short', JSON.stringify([WHOLE]).slice(0, -1)],
+    ['no list', JSON.stringify(WHOLE)],
+    ['nothing', ''],
+    ['one item that is no object', JSON.stringify([WHOLE, 'DIMM swap'])],
+    ['a status that is no object', JSON.stringify([{ ...WHOLE, status: 'DIMM swap' }])],
+    ['matchers that are no list', JSON.stringify([{ ...WHOLE, matchers: 'DIMM swap' }])],
+    ['a matcher that is no object', JSON.stringify([{ ...WHOLE, matchers: ['DIMM swap'] }])],
+  ])('that cannot be read are never passed to a viewer: %s', async (_, body) => {
+    const relay = relayTo(await answering(body));
+    const answer = await relay({ ...PATH, reader: 'viewer' }, '', staying());
+    expect(answer.status).toBe(500);
+    expect(await read(answer)).toBe('{"error":"Alertmanager gave an answer BBUI cannot read"}');
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatch(/^Alertmanager gave an answer BBUI cannot read: /);
+    expect(logs[0]).not.toContain('DIMM');
+  });
+
+  it("give a viewer Alertmanager's own error", async () => {
+    const tool = await serve((_req, res) => {
+      res.statusCode = 400;
+      res.end('"bad matcher"');
+    });
+    const answer = await relayTo(tool)({ ...PATH, reader: 'viewer' }, '', staying());
+    expect([answer.status, await read(answer)]).toEqual([400, '"bad matcher"']);
+  });
+
+  it('say that Alertmanager broke off, or took too long', async () => {
+    const start = (then: (res: ServerResponse) => void) =>
+      serve((_req, res) => {
+        res.write(`[${JSON.stringify(WHOLE)},`);
+        setTimeout(() => then(res), 20);
+      });
+    const cut = await start((res) => res.destroy());
+    const broken = await relayTo(cut)({ ...PATH, reader: 'viewer' }, '', staying());
+    expect(broken.status).toBe(502);
+    expect(await read(broken)).toBe('{"error":"Alertmanager does not answer"}');
+    const slow = await start(() => {});
+    const late = await relayTo(slow, { timeoutMs: 100 })(
+      { ...PATH, reader: 'viewer' },
+      '',
+      staying()
+    );
+    expect(late.status).toBe(504);
+    expect(await read(late)).toBe('{"error":"Alertmanager took more than 30 seconds"}');
+    expect(logs).toEqual([
+      expect.stringMatching(/^Alertmanager broke off its answer: /),
+      "Alertmanager's answer was cut after 30 seconds",
+    ]);
+  });
+
+  it('log nothing when the viewer leaves midway', async () => {
+    const tool = await toolInHand();
+    const asked = tool.next();
+    const leaving = new AbortController();
+    const waiting = relayTo(tool.url)({ ...PATH, reader: 'viewer' }, '', leaving.signal);
+    const res = await asked;
+    const closed = once(res, 'close');
+    res.write(`[${JSON.stringify(WHOLE)},`);
+    leaving.abort();
+    await closed;
+    expect(await read(await waiting)).not.toContain('DIMM');
     expect(logs).toEqual([]);
   });
 });

@@ -526,6 +526,39 @@ describe('createSimulatorSource actions', () => {
       await expect(source.queryJournal(query())).resolves.toEqual(page);
     });
 
+    it('gives a viewer the silences without their author and their comment', () => {
+      const source = createSimulatorSource();
+      const before = source.getSnapshot().silences;
+      expect(before).toMatchObject([{ createdBy: 'akim', comment: 'chrony rework on svc4' }]);
+      source.director.setIdentity({ user: 'akim', role: 'viewer' });
+      expect(source.getSnapshot().silences).toEqual(
+        before.map((s) => ({ ...s, createdBy: null, comment: null }))
+      );
+      source.director.setIdentity({ user: 'jdoe', role: 'operator' });
+      expect(source.getSnapshot().silences).toEqual(before);
+    });
+
+    it('has the texts of a silence nowhere in the snapshot of a viewer', () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const said = () => {
+        const text = JSON.stringify(source.getSnapshot());
+        return ['chrony rework on svc4', '"createdBy":"akim"'].filter((s) => text.includes(s));
+      };
+      expect(said()).toHaveLength(2);
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      expect(said()).toEqual([]);
+      world.prometheusDownAt = world.now;
+      source.director.setIdentity({ user: 'mlefevre', role: 'viewer' });
+      expect(source.getSnapshot().reads.pending.failure).not.toBeNull();
+      expect(said()).toEqual([]);
+      source.director.reset();
+      expect(source.getSnapshot().silences).toHaveLength(1);
+      expect(said()).toEqual([]);
+      source.director.setIdentity({ user: 'jdoe', role: 'operator' });
+      expect(said()).toHaveLength(2);
+    });
+
     it('queryThread refuses a viewer', async () => {
       const source = createSimulatorSource();
       await expect(source.queryThread(['c017'], 0)).resolves.toMatchObject({ more: false });

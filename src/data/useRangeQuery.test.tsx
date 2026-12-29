@@ -16,13 +16,17 @@ const unused = (): never => {
 };
 
 // A source whose world clock the test moves by hand, and that records each range query. It has new
-// data every `refreshMs`.
+// data every `refreshMs`, and says that its snapshot changed when the test calls `publish`.
 function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, refreshMs = 5000) {
   let now = 10_000_000;
   const queryRange = vi.fn(answer);
+  const listeners = new Set<() => void>();
   const source: DataSource = {
     can: CAN_ALL,
-    subscribe: () => () => {},
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     getSnapshot: () => ({ now }) as unknown as Snapshot,
     hostDetail: () => null,
     watchHosts: () => () => {},
@@ -72,6 +76,10 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
     advance: (ms: number) => {
       now += ms;
     },
+    publish: () =>
+      act(async () => {
+        for (const listener of [...listeners]) listener();
+      }),
   };
 }
 
@@ -351,13 +359,58 @@ describe('useRangeQuery, after a failure', () => {
     expect(queryRange).toHaveBeenCalledTimes(3);
   });
 
-  it('leaves a long range to its step: its query is a heavy one', async () => {
-    const { source, queryRange } = failsOnce();
-    render(source, { rangeMs: WEEK, paused: false });
-    await pass(28 * 60_000 - 1);
-    expect(queryRange).toHaveBeenCalledTimes(1);
+  it('asks a long range again soon after Prometheus is back', async () => {
+    let down = true;
+    const { source, queryRange } = fakeSource((q) =>
+      down ? Promise.reject(new Error('Prometheus does not answer.')) : ok(q)
+    );
+    const { result } = render(source, { rangeMs: WEEK, paused: false });
+    await pass(60_000);
+    expect(result.current.error).toBe('Prometheus does not answer.');
+    down = false;
+    await pass(30_000);
+    expect(result.current).toMatchObject({ error: null, series: { name: 'clusterPowerW' } });
+    // Then at its usual pace, its step.
+    queryRange.mockClear();
+    await pass(26.5 * 60_000 - 1);
+    expect(queryRange).not.toHaveBeenCalled();
     await pass(1);
-    expect(queryRange).toHaveBeenCalledTimes(2);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits twice as long after each failure, up to the usual pace: a long range is heavy', async () => {
+    const asked: number[] = [];
+    const from = Date.now();
+    const { source } = fakeSource(() => {
+      asked.push((Date.now() - from) / 1000);
+      return Promise.reject(new Error('Prometheus does not answer.'));
+    });
+    render(source, { rangeMs: WEEK, paused: false });
+    await pass(3 * HOUR);
+    // 28 minutes are 1680 s.
+    expect(asked).toEqual([0, 30, 90, 210, 450, 930, 1680, 3360, 5040, 6720, 8400, 10_080]);
+  });
+
+  it('keeps its usual pace through a long outage: the wait never passes what a timer holds', async () => {
+    const { source, queryRange } = fakeSource(
+      () => Promise.reject(new Error('Prometheus does not answer.')),
+      15_000
+    );
+    render(source, { rangeMs: HALF_HOUR, paused: false });
+    await pass(20 * 60_000);
+    expect(queryRange).toHaveBeenCalledTimes(81);
+  });
+
+  it('starts from 30 s again once a question was answered', async () => {
+    const asked: number[] = [];
+    const from = Date.now();
+    const { source } = fakeSource((q) => {
+      asked.push((Date.now() - from) / 1000);
+      return asked.length === 3 ? ok(q) : Promise.reject(new Error('down'));
+    });
+    render(source, { rangeMs: WEEK, paused: false });
+    await pass(1_710_000);
+    expect(asked).toEqual([0, 30, 90, 1680, 1710]);
   });
 
   it('counts from the end of the failure, and asks once when the next question comes first', async () => {
@@ -581,6 +634,76 @@ describe('useRangeQuery, when an answer is slow', () => {
   });
 });
 
+/** `ms` later without a timer that ran, for the browser and for the world. */
+const sleep = (ms: number, advance: (ms: number) => void) => {
+  vi.setSystemTime(Date.now() + ms);
+  advance(ms);
+};
+
+describe('useRangeQuery, when the machine slept with the tab shown', () => {
+  const WEEK = 7 * 24 * HOUR;
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it('asks at once, up to the new time, then at its usual pace', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
+    const { result } = render(source, { rangeMs: WEEK, paused: false });
+    await pass(20 * 60_000);
+    await publish();
+    queryRange.mockClear();
+    sleep(2 * HOUR, advance);
+    await publish();
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_000_000 + 2 * HOUR]);
+    expect(result.current.end).toBe(10_000_000 + 2 * HOUR);
+    await publish();
+    await pass(28 * 60_000 - 1);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(queryRange).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks at once too when the clock was set back', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
+    render(source, { rangeMs: WEEK, paused: false });
+    await pass(1_000);
+    sleep(-HOUR, advance);
+    await publish();
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_000_000, 10_000_000 - HOUR]);
+  });
+
+  it('gives up the question that the sleep cut', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(() => new Promise(() => {}));
+    render(source, { rangeMs: WEEK, paused: false });
+    await pass(1_000);
+    sleep(2 * HOUR, advance);
+    await publish();
+    expect(queryRange).toHaveBeenCalledTimes(2);
+    expect(queryRange.mock.calls[0]![0].signal!.aborted).toBe(true);
+  });
+
+  it('asks nothing more for the snapshots of a page that runs', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
+    render(source, { rangeMs: WEEK, paused: false });
+    for (let n = 0; n < 20; n++) {
+      advance(30_000);
+      await pass(30_000);
+      await publish();
+    }
+    expect(queryRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a paused chart as it is', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
+    render(source, { rangeMs: WEEK, paused: true });
+    await pass(0);
+    sleep(2 * HOUR, advance);
+    await publish();
+    expect(queryRange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('useRangeQuery in a hidden tab', () => {
   let state: DocumentVisibilityState;
   const show = (next: DocumentVisibilityState) =>
@@ -647,6 +770,42 @@ describe('useRangeQuery in a hidden tab', () => {
     await show('visible');
     expect(queryRange).toHaveBeenCalledTimes(2);
     expect(result.current.error).toBeNull();
+  });
+
+  it('asks once when it shows after a sleep, when the source hears of it first', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
+    render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    queryRange.mockClear();
+    sleep(HOUR, advance);
+    await publish();
+    expect(queryRange).not.toHaveBeenCalled();
+    sleep(HOUR, advance);
+    state = 'visible';
+    await publish();
+    await show('visible');
+    await publish();
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_000_000 + 2 * HOUR]);
+  });
+
+  it('asks up to the new time when it hears of it before the source', async () => {
+    let answers = 0;
+    const { source, queryRange, advance, publish } = fakeSource((q) =>
+      // The one of the old time stays out: the chart must not wait for it.
+      ++answers === 2 ? new Promise(() => {}) : ok(q)
+    );
+    const { result } = render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    vi.setSystemTime(Date.now() + 2 * HOUR);
+    await show('visible');
+    // The source publishes after the chart has asked.
+    advance(2 * HOUR);
+    await publish();
+    expect(queryRange).toHaveBeenCalledTimes(3);
+    expect(queryRange.mock.calls[1]![0].signal!.aborted).toBe(true);
+    expect(result.current.end).toBe(10_000_000 + 2 * HOUR);
   });
 
   it('that opens hidden asks when it shows, and nothing once it is left', async () => {

@@ -2,9 +2,13 @@ import type { ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { readsText } from '../../src/store/roles';
+import type { Level } from '../auth/users';
 import { SECURITY_HEADERS } from '../http/headers';
 import type { ToolSettings } from '../settings';
 import { TOOL_NAMES, type Tool } from './paths';
+import { cutSilences } from './silences';
+import { UnreadableAnswer } from './unreadable';
 
 export type RelayAnswer = {
   status: number;
@@ -17,6 +21,7 @@ export const RELAY_TIMEOUT_MS = 30_000;
 export const TOO_SLOW = 'took more than 30 seconds';
 export const NO_ANSWER = 'does not answer';
 export const REFUSED = "refused BBUI's request";
+const CANNOT_READ = 'gave an answer BBUI cannot read';
 
 /** An answer that stopped after its headers. The message is the log line. */
 export class BrokenAnswer extends Error {
@@ -34,6 +39,12 @@ export function failed(tool: Tool, status: 500 | 502 | 504 | 404, what: string):
   const body = Buffer.from(JSON.stringify({ error: `${TOOL_NAMES[tool]} ${what}` }));
   return { status, type: 'application/json', body };
 }
+
+/**
+ * The answer to one that BBUI cannot read. A 500, since the tool did answer: the pages read a 502 as
+ * a tool that does not.
+ */
+export const unreadable = (tool: Tool): RelayAnswer => failed(tool, 500, CANNOT_READ);
 
 /** The code of a failed fetch, never its message: a message may quote the tool's address. */
 export function errorCode(error: unknown): string {
@@ -180,8 +191,38 @@ export async function askTool(
 }
 
 /**
+ * What `cut` keeps of a tool's good answer, or the answer that says why there is none, with its log
+ * line. Never rejects.
+ */
+export async function cutAnswer(
+  tool: Tool,
+  { body }: RelayAnswer,
+  cut: (body: AsyncIterable<Uint8Array> | Uint8Array[]) => Promise<Buffer>,
+  /** `stop` is the signal that stopped the request, if anything did: the tool did not fail then. */
+  { stop, log }: { stop: AbortSignal; log(line: string): void },
+  cannotRead: RelayAnswer = unreadable(tool)
+): Promise<RelayAnswer> {
+  try {
+    const kept = await cut(Buffer.isBuffer(body) ? [body] : body);
+    return { status: 200, type: 'application/json', body: kept };
+  } catch (error) {
+    if (stop.aborted) return failed(tool, 502, NO_ANSWER);
+    if (error instanceof BrokenAnswer) {
+      log(error.message);
+      return error.late ? failed(tool, 504, TOO_SLOW) : failed(tool, 502, NO_ANSWER);
+    }
+    // The message of a JSON error quotes the answer: its name alone goes to the log.
+    const why = error instanceof UnreadableAnswer ? error.message : errorCode(error);
+    log(`${TOOL_NAMES[tool]} ${CANNOT_READ}: ${why}`);
+    return cannotRead;
+  }
+}
+
+/**
  * Asks a tool for a path of the list (`relayRoute`). `query` is the request's, without its question
- * mark. Nothing else of the reader's request comes in here, so its login cannot reach a tool.
+ * mark, and `reader` the level of who asks. Nothing else of the reader's request comes in here, so
+ * its login cannot reach a tool. Who reads no text gets the silences without their comment and their
+ * author.
  */
 export function createRelay(
   deps: AskDeps & {
@@ -190,20 +231,25 @@ export function createRelay(
     slurmJobs: (() => Promise<RelayAnswer>) | null;
   }
 ): (
-  route: { tool: Tool; path: string },
+  route: { tool: Tool; path: string; reader: Level },
   query: string,
   signal: AbortSignal
 ) => Promise<RelayAnswer> {
   const { tools, slurmJobs } = deps;
 
-  return async ({ tool, path }, query, signal) => {
+  return async ({ tool, path, reader }, query, signal) => {
     if (tool === 'slurmrestd') {
       // The answer is shared: a reader who leaves does not stop it for the others.
       return slurmJobs ? slurmJobs() : failed(tool, 404, 'is not configured');
     }
     const base = tools[tool];
     if (base === null) return failed(tool, 404, 'is not configured');
-    return askTool(tool, `${base}/${path}${query && `?${query}`}`, deps, { reader: signal });
+    const url = `${base}/${path}${query && `?${query}`}`;
+    const answer = await askTool(tool, url, deps, { reader: signal });
+    if (tool !== 'alertmanager' || path !== 'api/v2/silences' || readsText(reader)) return answer;
+    // An error of Alertmanager's holds no silence.
+    if (answer.status >= 400) return answer;
+    return cutAnswer(tool, answer, cutSilences, { stop: signal, log: deps.log });
   };
 }
 

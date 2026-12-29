@@ -3,7 +3,7 @@ import { auditLine, type AuditFields } from '../auth/audit';
 import { checkRequest, isLogOut, type AuthDeps, type Refusal } from '../auth/check';
 import { Throttled } from '../auth/failures';
 import { TooManyLogins } from '../auth/login';
-import type { UsersSource } from '../auth/users';
+import type { Level, UsersSource } from '../auth/users';
 import type { Database } from '../db/database';
 import type { Repository } from '../db/repository';
 import { oneLine } from '../oneLine';
@@ -148,7 +148,7 @@ export function createLiveHandler(deps: Deps): {
 
   async function forward(
     res: ServerResponse,
-    route: { tool: Tool; path: string },
+    route: { tool: Tool; path: string; reader: Level },
     query: string
   ): Promise<void> {
     // Left during the login: its `close` has passed, and nothing would stop the tool's request.
@@ -213,7 +213,7 @@ export function createLiveHandler(deps: Deps): {
     }
 
     if (tool !== null) {
-      if (method === 'GET') await forward(res, tool, query);
+      if (method === 'GET') await forward(res, { ...tool, reader: checked.user.role }, query);
       else json(req, res, 'relay', 405, NOT_ALLOWED, { Allow: 'GET' });
     } else if (route !== null && 'allow' in route) {
       json(req, res, 'api', 405, NOT_ALLOWED, { Allow: route.allow });

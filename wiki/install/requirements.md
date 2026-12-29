@@ -64,7 +64,7 @@ BBUI reads no other recorded series.
 
 ### The GPU series
 
-BBUI takes the names that dcgm-exporter 4.10.0 gives. An exporter that says `DCGM_FI_DEV_GPU_TEMP`, without `_CELSIUS`, shows no GPU.
+BBUI takes the names that dcgm-exporter 4.10.0 gives. An exporter that says `DCGM_FI_DEV_GPU_TEMP`, without `_CELSIUS`, shows no GPU: this series tells BBUI which hosts have some.
 
 - For the charts and the table: `DCGM_FI_DEV_GPU_TEMP_CELSIUS`, `DCGM_FI_DEV_MEMORY_TEMP_CELSIUS`, `DCGM_FI_DEV_GPU_UTIL_RATIO`, `DCGM_FI_DEV_FB_USED_BYTES`, `DCGM_FI_DEV_BOARD_POWER_WATTS` and `DCGM_FI_DEV_SM_CLOCK_HERTZ`.
 - For the table alone: `DCGM_FI_DEV_FB_CAPACITY_BYTES`, `DCGM_FI_DEV_XID_ERROR`, `DCGM_FI_DEV_PCIE_REPLAY_TOTAL` and `DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL`.

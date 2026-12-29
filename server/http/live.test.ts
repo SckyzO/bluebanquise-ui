@@ -41,7 +41,7 @@ let logs: string[];
 /** The clock of the failed logins, in ms. */
 let clock: number;
 /** What the relay was asked, and the signal it was given. */
-let asked: { tool: string; path: string; query: string; signal: AbortSignal }[];
+let asked: { tool: string; path: string; reader: string; query: string; signal: AbortSignal }[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'bbui-live-'));
@@ -98,7 +98,7 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
   };
   const { relay } = deps;
   deps.relay = (route, query, signal) => {
-    asked.push({ tool: route.tool, path: route.path, query, signal });
+    asked.push({ ...route, query, signal });
     return relay(route, query, signal);
   };
   const live = createLiveHandler(deps);
@@ -995,6 +995,12 @@ describe('under /webui/bbui/', () => {
       const text = await metricsText();
       expect(text).toContain('bbui_relay_requests_total{tool="prometheus",code="200"} 2\n');
       expect(text).toContain('bbui_http_requests_total{route="relay",code="200"} 2\n');
+    });
+
+    it('says who reads', async () => {
+      await start('/webui/bbui/');
+      for (const user of ['akim', 'jdoe']) await as(user, QUERY);
+      expect(asked.map(({ reader }) => reader)).toEqual(['viewer', 'operator']);
     });
 
     it('drops a fragment', async () => {

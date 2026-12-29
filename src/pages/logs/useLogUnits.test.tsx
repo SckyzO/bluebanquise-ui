@@ -23,6 +23,7 @@ describe('useLogUnits', () => {
       .mockRejectedValueOnce(new Error('Loki does not answer.'));
     const source = {
       queryLogUnits,
+      subscribe: () => () => {},
       getSnapshot: () => ({ now: Date.now() }) as Snapshot,
     } as unknown as DataSource;
     const wrapper = ({ children }: { children?: ReactNode }) => (
