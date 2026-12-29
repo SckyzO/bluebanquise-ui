@@ -239,24 +239,34 @@ describe('config overrides', () => {
   describe('of the Overview', () => {
     const deployed = {
       ...DEFAULT_CONFIG,
-      overview: { downRedPercent: 10, downRedRack: false },
+      overview: {
+        downRedPercent: 10,
+        downRedRack: false,
+        tilesLook: 'rings' as const,
+        cpuGpuTile: false,
+        alertsRed: true,
+        needsRows: 5 as const,
+      },
     };
 
     it('overrides one value, and the other stays the deployed one', () => {
       saveOverrides({ overview: { downRedPercent: 20 } });
       expect(applyOverrides(deployed, loadOverrides()).overview).toEqual({
+        ...deployed.overview,
         downRedPercent: 20,
-        downRedRack: false,
       });
     });
 
-    it.each([{ downRedPercent: 0 }, { downRedRack: 'maybe' }, 'red'])(
-      'keeps the deployed values for a stored %j',
-      (overview) => {
-        localStorage.setItem('bbui.config', JSON.stringify({ overview }));
-        expect(applyOverrides(deployed, loadOverrides()).overview).toEqual(deployed.overview);
-      }
-    );
+    it.each([
+      { downRedPercent: 0 },
+      { downRedRack: 'maybe' },
+      { tilesLook: 'donut' },
+      { needsRows: 6 },
+      'red',
+    ])('keeps the deployed values for a stored %j', (overview) => {
+      localStorage.setItem('bbui.config', JSON.stringify({ overview }));
+      expect(applyOverrides(deployed, loadOverrides()).overview).toEqual(deployed.overview);
+    });
 
     it('is in the file to download, and reads back with no warning', () => {
       const text = configFile(deployed);

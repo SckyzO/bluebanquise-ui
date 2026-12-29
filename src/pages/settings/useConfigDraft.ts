@@ -27,8 +27,10 @@ import {
   type CustomLink,
   type KpiKey,
   type MapLayoutSetting,
+  type NeedsRows,
   type OperationsConfig,
   type PartitionsLayoutSetting,
+  type TilesLook,
 } from '../../config';
 import type { VerdictColor } from '../../data/verdict';
 
@@ -39,6 +41,10 @@ export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const VERDICT_COLOR = 'hosts.verdictColor';
 export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
+export const TILES_LOOK = 'overview.tilesLook';
+export const CPU_GPU_TILE = 'overview.cpuGpuTile';
+export const ALERTS_RED = 'overview.alertsRed';
+export const NEEDS_ROWS_FIELD = 'overview.needsRows';
 export const MAP_LAYOUT = 'maps.layout';
 export const HOSTS_MAX = 'maps.hostsMax';
 export const MARKS_MAX = 'maps.marksMax';
@@ -202,6 +208,10 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
   values[DOWN_RED_RACK] = String(config.overview.downRedRack);
+  values[TILES_LOOK] = config.overview.tilesLook;
+  values[CPU_GPU_TILE] = String(config.overview.cpuGpuTile);
+  values[ALERTS_RED] = String(config.overview.alertsRed);
+  values[NEEDS_ROWS_FIELD] = String(config.overview.needsRows);
   values[MAP_LAYOUT] = config.maps.layout;
   values[HOSTS_MAX] = String(config.maps.hostsMax);
   values[MARKS_MAX] = String(config.maps.marksMax);
@@ -331,6 +341,26 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           overview: { ...nextOverrides.overview, downRedRack: value === 'true' },
+        };
+      } else if (field === TILES_LOOK) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, tilesLook: value as TilesLook },
+        };
+      } else if (field === CPU_GPU_TILE) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, cpuGpuTile: value === 'true' },
+        };
+      } else if (field === ALERTS_RED) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, alertsRed: value === 'true' },
+        };
+      } else if (field === NEEDS_ROWS_FIELD) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, needsRows: Number(value) as NeedsRows },
         };
       } else if (field === MAP_LAYOUT) {
         nextOverrides = {

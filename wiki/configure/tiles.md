@@ -59,6 +59,21 @@ A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it f
 
 In the demo, an admin can try other values in Settings, Pages.
 
+## How the first row starts
+
+Four more keys of `overview` say how the Overview looks for whoever has not changed it. Each person can then choose otherwise with the "Display" button of the page: see [The Overview](../use/index.md).
+
+| Key          | Default | Values                                                      | What it sets                                                                                                     |
+| ------------ | ------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `tilesLook`  | `bars`  | `bars`, `bars-compact`, `rings`, `rings-compact` or `mixed` | The charts in the tiles                                                                                          |
+| `cpuGpuTile` | `true`  | true or false                                               | Whether the tile of the CPUs and the GPUs is there. It has no effect with a compact look, which has no such tile |
+| `alertsRed`  | `false` | true or false                                               | Whether "Firing alerts" turns red when a critical alert fires                                                    |
+| `needsRows`  | `10`    | 5 or 10                                                     | The most rows in "What needs someone". A phone shows 6 at most                                                   |
+
+When you change a value, the choice that a person had made for it goes, and they see yours.
+
+In the demo, an admin can try other values in Settings, Pages.
+
 ## Operations thresholds
 
 | Key                | Default | Range      | What it sets                                                                                                                                                                                                                                                         |

@@ -23,6 +23,7 @@ import {
   AGES,
   GROUPING,
   LAYOUTS,
+  LOOK_LABELS,
   MAP_LAYOUT_OPTIONS,
   MAPS,
   OVERVIEW,
@@ -75,6 +76,18 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
             <DescriptionList.Item label={OVERVIEW.downRedRack}>
               {labelOf(YES_NO, `${overview.downRedRack}`)}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.tilesLook}>
+              {LOOK_LABELS[overview.tilesLook]}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.cpuGpuTile}>
+              {labelOf(YES_NO, `${overview.cpuGpuTile}`)}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.alertsRed}>
+              {labelOf(YES_NO, `${overview.alertsRed}`)}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.needsRows}>
+              {overview.needsRows}
             </DescriptionList.Item>
             {/* `Layout` alone would read as the partitions' here. */}
             <DescriptionList.Item label="Cluster map layout">

@@ -226,7 +226,7 @@ describe('the tiles of the Overview', () => {
     const hosts = bend({ c001: { slurm: 'down' }, c040: { slurm: 'down' } });
     renderKpis(sourceOf({ hosts }), 'operator', {
       ...DEFAULT_CONFIG,
-      overview: { downRedPercent, downRedRack },
+      overview: { ...DEFAULT_CONFIG.overview, downRedPercent, downRedRack },
     });
     expect(tile(COMPUTE)).toHaveTextContent('38 / 402 out of production');
     expect(tone(COMPUTE)).toBe(red);
@@ -237,7 +237,7 @@ describe('the tiles of the Overview', () => {
     for (const host of hosts.slice(0, 3)) host.slurm = 'down';
     const config = (stormRackPercent: number) => ({
       ...DEFAULT_CONFIG,
-      overview: { downRedPercent: 100, downRedRack: true },
+      overview: { ...DEFAULT_CONFIG.overview, downRedPercent: 100 },
       operations: { ...DEFAULT_CONFIG.operations, stormRackPercent },
     });
     const first = renderKpis(sourceOf({ hosts }), 'operator', config(75));

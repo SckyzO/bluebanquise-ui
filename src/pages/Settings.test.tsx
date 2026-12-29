@@ -1256,6 +1256,54 @@ describe('when the Overview turns red', () => {
   });
 });
 
+describe('how the first row of the Overview starts', () => {
+  const PAGES = '/settings?tab=pages';
+  const look = () => screen.getByRole('combobox', { name: 'Charts in the tiles' });
+  const choice = (group: string, name: string) =>
+    within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name });
+  const saved = () =>
+    (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { overview?: object }).overview;
+
+  it('is saved, downloaded in config.json, and given back on Reset', async () => {
+    const create = stubObjectUrls();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show('admin', PAGES);
+    expect(look()).toHaveValue('bars');
+    expect(
+      within(look())
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact']);
+    expect(choice('CPU and GPU tile', 'Yes')).toBeChecked();
+    expect(choice('Firing alerts turns red', 'No')).toBeChecked();
+    expect(choice('Rows in What needs someone', '10')).toBeChecked();
+
+    fireEvent.change(look(), { target: { value: 'rings' } });
+    fireEvent.click(choice('CPU and GPU tile', 'No'));
+    fireEvent.click(choice('Firing alerts turns red', 'Yes'));
+    fireEvent.click(choice('Rows in What needs someone', '5'));
+    fireEvent.click(saveButton());
+    const chosen = { tilesLook: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 };
+    expect(saved()).toEqual(chosen);
+
+    open('Data & deployment');
+    fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
+    const calls = create.mock.calls as unknown as [Blob][];
+    const file = JSON.parse(await calls[0][0].text()) as { overview: object };
+    expect(file.overview).toMatchObject(chosen);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    open('Pages');
+    expect(look()).toHaveValue('bars');
+    expect(choice('Rows in What needs someone', '10')).toBeChecked();
+  });
+});
+
 describe('the cluster map', () => {
   const PAGES = '/settings?tab=pages';
   const layout = (name: string) =>
