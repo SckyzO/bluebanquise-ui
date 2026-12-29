@@ -14,7 +14,8 @@ import { isLabelValues, readable, resultOf } from './checks';
 import type { Clock } from './clock';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
-import { createOverlap, duration, LATEST_MS } from './overlap';
+import { createLokiDown } from './lokiDown';
+import { createOverlap, duration, LATEST_MS, type Gap } from './overlap';
 import { createPoller, RETRY_MS } from './poller';
 
 const NAME = 'Loki';
@@ -82,6 +83,7 @@ export function createLoki({
   /** The last names of the units, and when they came. */
   let kept: { names: string[]; at: number } | null = null;
   let day: Day | null = null;
+  const down = createLokiDown(clock, AUDIT_PERIOD_MS);
   // Either way: the browser's clock can be set back.
   const freshUnits = () =>
     kept !== null && Math.abs(clock.now() - kept.at) < UNITS_KEPT_MS ? kept.names : null;
@@ -159,7 +161,9 @@ export function createLoki({
               since: duration(Math.min(reachMs, DAY_MS)),
               limit: String(LOG_QUERY_LIMIT),
             };
-            const { data } = await ask('query_range', params, isStreams, signal);
+            const { data } = await down.note(signal, () =>
+              ask('query_range', params, isStreams, signal)
+            );
             return { from, askedAt, result: data.result };
           },
           { first: true }
@@ -229,10 +233,13 @@ export function createLoki({
           })
       ),
 
-    tail(q, { onLines, onError }) {
+    tail(q, { onLines, onError, onMissing }) {
       const role = operator();
       if (role.aborted || !configured) return () => {};
       const overlap = createOverlap(clock);
+      const startedAt = clock.now();
+      /** Until when the lines of the outage told last could come. */
+      let toldUntil = -Infinity;
       let ended = false;
       /** What the page was told last. */
       let said: string | null = null;
@@ -240,6 +247,24 @@ export function createLoki({
         if (message === said) return;
         said = message;
         onError(message);
+      };
+      /**
+       * An outage from before the call: the lines that reached Loki after the query of the page had
+       * read it are in neither. Told once they have all come, so that reading again has them.
+       */
+      const missedBefore = (): Gap | null => {
+        const last = down.last();
+        if (last === null || startedAt < last.failedAt || startedAt >= last.lateUntil) return null;
+        if (clock.now() < last.lateUntil || last.lateUntil <= toldUntil) return null;
+        toldUntil = last.lateUntil;
+        return last;
+      };
+      const miss = (gap: Gap | null) => {
+        if (gap === null || ended) return;
+        // The page's query went back that far. Told in the site's time, as the lines are.
+        const from = Math.max(gap.from, startedAt - q.windowMs);
+        const ahead = now() - clock.now();
+        if (from < gap.to) onMissing?.({ from: from + ahead, to: gap.to + ahead });
       };
       /**
        * How many rounds in a row failed while the tab was shown. The poller's own count begins again
@@ -278,10 +303,12 @@ export function createLoki({
           say(null);
           // Nothing was asked: the next round goes back over this one.
           if (data.parts.length === 0) return;
-          const { added, more } = data.round.end();
+          const { added, more, missed } = data.round.end();
           const lines = linesOf(data.parts.flat()).filter(({ id }) => added.has(id));
           // Who listens may have left within that call.
           if ((lines.length > 0 || more) && !ended) onLines(lines, more);
+          miss(missed);
+          miss(missedBefore());
         },
       });
 

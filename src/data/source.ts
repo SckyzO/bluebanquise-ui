@@ -220,6 +220,8 @@ export interface DataSource {
    * lines were left out of this delivery, its oldest. `windowMs`, `limit` and `oldest` do not apply.
    * A delivery is oldest first but may hold a line older than one already sent, one that came late.
    * It goes on after a failure: `onError` says why it waits, then takes null once it goes again.
+   * `onMissing`: lines written between these two times may be in neither, and `queryLogs` gives those
+   * that the source has by now. It can be called again, for the same outage too.
    * Keeps the source running until stopped; gives back the function that stops it.
    */
   tailLogs(
@@ -227,6 +229,7 @@ export interface DataSource {
     on: {
       onLines(lines: LogLine[], more: boolean): void;
       onError(message: string | null): void;
+      onMissing?(gap: { from: number; to: number }): void;
     }
   ): () => void;
   /** The names of the units, sorted. */

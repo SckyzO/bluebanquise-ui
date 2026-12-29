@@ -40,8 +40,11 @@ const streams = (host: string, ...values: [string, string][]): LokiQueryResponse
 
 type Asked = { path: string; query: Record<string, string> };
 
-/** Loki as `answer` plays it, for an operator; `asked` is each question that left. */
-function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = []) {
+/**
+ * Loki as `answer` plays it, for an operator; `asked` is each question that left. The site's clock is
+ * `aheadMs` ahead of the browser's.
+ */
+function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [], aheadMs = 0) {
   const asked: Asked[] = [];
   const http: HttpReader = {
     async json(name, url, check, signal) {
@@ -65,7 +68,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [])
     http,
     gate,
     clock: browserClock,
-    now: browserClock.now,
+    now: () => browserClock.now() + aheadMs,
     basePath: '/bbui/',
     logs: DEFAULT_CONFIG.logs,
     hostsOf: () => hosts,
@@ -383,22 +386,35 @@ describe('a login that is not an operator', () => {
 
 describe('tail', () => {
   /** Follows `q` on this Loki; what the page was told, and when each question left. */
-  function followed(answer: (asked: Asked) => unknown, q: LogQuery = ALL, hosts: string[] = []) {
+  function followed(
+    answer: (asked: Asked) => unknown,
+    q: LogQuery = ALL,
+    hosts: string[] = [],
+    aheadMs = 0
+  ) {
     const at: number[] = [];
-    const site = setup((asked) => {
-      at.push(Date.now() - START);
-      return answer(asked);
-    }, hosts);
+    const site = setup(
+      (asked) => {
+        at.push(Date.now() - START);
+        return answer(asked);
+      },
+      hosts,
+      aheadMs
+    );
     const deliveries: { texts: string[]; more: boolean }[] = [];
     const errors: (string | null)[] = [];
+    /** What each delivery of `onMissing` said, in ms from START, and when. */
+    const missing: { at: number; from: number; to: number }[] = [];
     const follow = () =>
       site.loki.tail(q, {
+        onMissing: ({ from, to }) =>
+          missing.push({ at: Date.now() - START, from: from - START, to: to - START }),
         onLines: (lines: LogLine[], more) =>
           deliveries.push({ texts: lines.map((l) => l.text), more }),
         onError: (message) => errors.push(message),
       });
     const texts = () => deliveries.flatMap((d) => d.texts);
-    return { ...site, at, deliveries, errors, texts, follow };
+    return { ...site, at, deliveries, errors, missing, texts, follow };
   }
 
   it('asks 5 s after the call, then 5 s after each answer, never two at once', async () => {
@@ -585,6 +601,149 @@ describe('tail', () => {
       expect(errors.at(-1)).toBe(null);
     }
   );
+
+  describe('says which lines may be missing', () => {
+    /** A page that follows a Loki, whose read of the packs' actions goes on every 30 s. */
+    function watched(q = ALL, aheadMs = 0) {
+      const { write, answer } = store();
+      let loki: (asked: Asked) => unknown = answer;
+      const site = followed((asked) => loki(asked), q, [], aheadMs);
+      const timer = setInterval(() => void site.loki.audit(NEVER).catch(() => {}), 30 * SECOND);
+      return {
+        ...site,
+        write,
+        fail: (failing: boolean) => (loki = failing ? down : answer),
+        end: () => clearInterval(timer),
+      };
+    }
+
+    it('after 2 h of an open page, at once', async () => {
+      const { follow, fail, missing, end } = watched();
+      follow();
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(120 * MINUTE);
+      fail(false);
+      await pass(60 * MINUTE);
+      end();
+      expect(missing).toHaveLength(1);
+      const [{ at, from, to }] = missing as [(typeof missing)[number]];
+      expect(Math.abs(from - 10 * MINUTE)).toBeLessThanOrEqual(10 * SECOND);
+      expect(to - 130 * MINUTE).toBeLessThanOrEqual(30 * SECOND);
+      expect(at).toBe(to);
+    });
+
+    it('not after an outage of 25 min that an open page goes back over', async () => {
+      const { follow, fail, missing, end } = watched();
+      follow();
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(25 * MINUTE);
+      fail(false);
+      await pass(60 * MINUTE);
+      end();
+      expect(missing).toEqual([]);
+    });
+
+    it.each([
+      ['during it', -MINUTE],
+      ['4 min after it', 4 * MINUTE],
+    ])('once they have all come, on a page opened %s', async (_, afterMs) => {
+      const { follow, fail, missing, end } = watched();
+      const backMs = 25 * MINUTE;
+      setTimeout(follow, backMs + afterMs);
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(15 * MINUTE);
+      fail(false);
+      await pass(60 * MINUTE);
+      expect(missing).toHaveLength(1);
+      const { at, from, to } = missing[0]!;
+      expect(at - to).toBeGreaterThanOrEqual(330 * SECOND);
+      expect(at - to).toBeLessThan(345 * SECOND);
+      expect(Math.abs(from - 10 * MINUTE)).toBeLessThanOrEqual(30 * SECOND);
+      // Read again: they are all there.
+      follow();
+      await pass(60 * MINUTE);
+      end();
+      expect(missing).toHaveLength(1);
+    });
+
+    it('not on a page opened after they have come, nor for one failure alone', async () => {
+      const { follow, fail, missing, end } = watched();
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(2 * MINUTE);
+      fail(false);
+      await pass(7 * MINUTE);
+      follow();
+      await pass(20 * MINUTE + 10 * SECOND);
+      fail(true);
+      await pass(25 * SECOND);
+      fail(false);
+      follow();
+      await pass(20 * MINUTE);
+      end();
+      expect(missing).toEqual([]);
+    });
+
+    it('by the clock of the site, as the lines are', async () => {
+      const { follow, fail, missing, end } = watched(ALL, 60 * MINUTE);
+      follow();
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(120 * MINUTE);
+      fail(false);
+      await pass(10 * MINUTE);
+      end();
+      expect(missing).toHaveLength(1);
+      const { at, from, to } = missing[0]!;
+      expect(to).toBe(at + 60 * MINUTE);
+      expect(Math.abs(from - 70 * MINUTE)).toBeLessThanOrEqual(10 * SECOND);
+    });
+
+    it('not after an outage that ended before the lines it asked for', async () => {
+      const { follow, fail, missing, end } = watched({ ...ALL, windowMs: 2 * MINUTE });
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(5 * MINUTE);
+      fail(false);
+      await pass(4 * MINUTE);
+      follow();
+      await pass(20 * MINUTE);
+      end();
+      expect(missing).toEqual([]);
+    });
+
+    it('not to a page that has left as it took the lines', async () => {
+      const { loki, write, fail, end } = watched();
+      const onMissing = vi.fn();
+      const onLines = vi.fn(() => stop());
+      const stop = loki.tail(ALL, { onLines, onError() {}, onMissing });
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(120 * MINUTE);
+      write('while it was down');
+      fail(false);
+      await pass(10 * MINUTE);
+      end();
+      expect(onLines).toHaveBeenCalledTimes(1);
+      expect(onMissing).not.toHaveBeenCalled();
+    });
+
+    it('from the start of the lines it asked for, when Loki was down before BBUI read it', async () => {
+      const { follow, fail, missing, end } = watched();
+      fail(true);
+      await pass(5 * MINUTE);
+      fail(false);
+      await pass(MINUTE);
+      follow();
+      await pass(20 * MINUTE);
+      end();
+      expect(missing).toHaveLength(1);
+      expect(missing[0]!.from).toBe(6 * MINUTE - ALL.windowMs);
+    });
+  });
 
   it('is answered again by a Loki that fails above 1 h, after a night hidden', async () => {
     const { write, answer } = store();
