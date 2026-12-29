@@ -212,8 +212,10 @@ test.describe('the Now tab', () => {
       .getByRole('navigation', { name: 'Main navigation' })
       .getByRole('link', { name: 'Operations', exact: true })
       .click();
+    // A node every 160 ms: the rack is whole after more than the 5 s of a plain wait.
     await expect(cellOf(page, 'c[161-192]', 'What')).toContainText(
-      'Slurm: drained, PDU swap in rack r06'
+      'Slurm: drained, PDU swap in rack r06',
+      { timeout: 20_000 }
     );
     await expect(cellOf(page, 'c[161-192]', 'Nodes')).toHaveText('c[161-192] (32, r06)');
     await expect(cellOf(page, 'c[193-194]', 'What')).toContainText(/Slurm: drained, PDU swap$/);
