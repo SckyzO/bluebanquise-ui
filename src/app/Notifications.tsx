@@ -1,5 +1,5 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ActionJob, Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
@@ -18,6 +18,10 @@ const selectNoJobs = ({ reads }: Snapshot) =>
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
 
+// Cosmos' 4 s are short to read a toast and reach its button. It waits while the pointer is on it, and
+// three show at once at most: the bell keeps the others.
+const TOAST_MS = 10_000;
+
 // The Director's reset and its step back start a new feed, which numbers its notifications from 1
 // again: the time of the snapshot tells the ones of the old feed apart.
 const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
@@ -26,8 +30,9 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
  * The bell and its panel. The count is what was not read since the panel last opened; opening the
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
  * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
- * replayed were said the first time: they are read, and have no toast. The line of a finished job
- * opens its result. A viewer gets the alerts only: the result of a pack job is not part of the summaries.
+ * replayed were said the first time: they are read, and have no toast. A line, like the button of a
+ * toast, opens the alert, or the result of a finished job. A viewer gets the alerts only: the result
+ * of a pack job is not part of the summaries.
  */
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
@@ -48,6 +53,13 @@ export function Notifications() {
   const trigger = useRef<HTMLButtonElement>(null);
   const [shown, setShown] = useState<ActionJob | null>(null);
   if (shown !== null && !canRead) setShown(null);
+  const follow = useCallback(
+    ({ job, href }: Notification) => {
+      if (job !== null) setShown(job);
+      else if (href !== null) void navigate(href);
+    },
+    [navigate]
+  );
   const run = useRun();
   const [readRun, setReadRun] = useState(run);
   if (readRun !== run) {
@@ -86,18 +98,19 @@ export function Notifications() {
               {body}, job <JobId id={n.job.id} />
             </>
           ),
+        duration: TOAST_MS,
+        action: {
+          label: n.job !== null ? 'See result' : n.count > 1 ? 'See alerts' : 'See alert',
+          onClick: () => follow(n),
+        },
       });
     }
     // The feed is bounded, and so is what is kept of it.
     toasted.current = { run, keys: new Set(keys.filter((key) => said.has(key))) };
-  }, [all, notifications, run]);
+  }, [all, notifications, run, follow]);
 
   const unread = notifications.filter((n) => !read.has(keyOf(n)));
   const markRead = () => setRead(new Set(notifications.map(keyOf)));
-  const opens = ({ job, href }: Notification) => {
-    if (job !== null) return () => setShown(job);
-    return href === null ? undefined : () => void navigate(href);
-  };
 
   return (
     <>
@@ -140,7 +153,7 @@ export function Notifications() {
                   caption={n.job === null ? undefined : `Job ${n.job.id}`}
                   time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
                   unread={fresh.has(keyOf(n))}
-                  onClick={opens(n)}
+                  onClick={() => follow(n)}
                 />
               ))
             )}
