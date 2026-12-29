@@ -138,10 +138,14 @@ function reads(query: Statements['query']): Reads {
       // removed since the first.
       const rows = new Map<number, Row>();
       await inParts(askable, async (part) => {
+        // MATERIALIZED: without it, PostgreSQL may look for the 1000 hosts again for each entry,
+        // which takes seconds, with its statistics up to date or not.
         const found = await query(
-          `SELECT ${READ_COLUMNS} FROM entries
-           WHERE created_at >= $1
-             AND id IN (SELECT entry_id FROM entry_hosts WHERE host IN (${places(part, 2)}))`,
+          `WITH found AS MATERIALIZED (
+             SELECT DISTINCT entry_id FROM entry_hosts WHERE host IN (${places(part, 2)})
+           )
+           SELECT ${READ_COLUMNS} FROM entries
+           WHERE created_at >= $1 AND id IN (SELECT entry_id FROM found)`,
           [from, ...part]
         );
         for (const row of found) rows.set(row.id as number, row);

@@ -100,6 +100,46 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       MANY_HOSTS_TIMEOUT
     );
 
+    /** How often each node of a plan that reads `entry_hosts` ran. */
+    type Plan = { 'Relation Name'?: string; 'Actual Loops': number; Plans?: Plan[] };
+    const loopsOf = (plan: Plan): number[] => [
+      ...(plan['Relation Name'] === 'entry_hosts' ? [plan['Actual Loops']] : []),
+      ...(plan.Plans ?? []).flatMap(loopsOf),
+    ];
+
+    it(
+      'looks for the hosts once, not once for each entry',
+      async () => {
+        const hosts = Array.from({ length: 20_000 }, (_, i) => `n${String(i).padStart(5, '0')}`);
+        await repository.write(async (rows) => {
+          for (let i = 0; i < 12; i += 1) await rows.addEntry({ ...NOTE, hosts });
+          for (const host of hosts.slice(0, 300)) await rows.addEntry({ ...NOTE, hosts: [host] });
+        });
+        const db = databases.at(-1)!;
+        const asked: Parameters<Database['query']>[] = [];
+        const query: Database['query'] = (...statement) => {
+          asked.push(statement);
+          return db.query(...statement);
+        };
+        const read = createRepository({ ...db, query }, (line) => void logs.push(line));
+        expect(await read.entriesOn(hosts.slice(0, 1000))).toHaveLength(312);
+        expect(asked).toHaveLength(1);
+        const [sql, params] = asked[0]!;
+        const expectOneLook = async () => {
+          const [row] = await db.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`, params);
+          const [{ Plan: plan }] = row!['QUERY PLAN'] as unknown as [{ Plan: Plan }];
+          const loops = loopsOf(plan);
+          expect(loops).toHaveLength(1);
+          // Once in each process, when PostgreSQL shares the work. The entries are 312.
+          expect(loops[0]).toBeLessThan(12);
+        };
+        await expectOneLook();
+        await db.query('ANALYZE');
+        await expectOneLook();
+      },
+      MANY_HOSTS_TIMEOUT
+    );
+
     it('a database at schema 2 keeps its notes', async () => {
       const old = `${name}_old`;
       await admin.query(`CREATE DATABASE ${old}`);
