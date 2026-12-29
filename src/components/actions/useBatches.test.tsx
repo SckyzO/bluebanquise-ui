@@ -295,11 +295,14 @@ describe('useBatches', () => {
       // The new cluster numbers its jobs as the old one did.
       const drain = send('drain', names(2), 'kernel update');
       expect(drain.id).toBe(takeOut.id);
+      // A take-out of the new cluster has the runner read the jobs again: it follows its own alone.
+      const next = names(4).slice(2);
+      send('takeOut', next, 'fan swap');
       play(3 * BATCH_GAP_MS);
 
       const job = source.getSnapshot().actions.find((j) => j.id === drain.id);
       expect(job).toMatchObject({ action: 'drain', state: 'success' });
-      expect(maintStart).not.toHaveBeenCalled();
+      expect(maintStart).toHaveBeenCalledExactlyOnceWith(next, 'fan swap', 'jdoe');
       expect(now(takeOut.id)).toBeUndefined();
     });
 
