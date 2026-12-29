@@ -7,7 +7,8 @@ import { report } from './report.ts';
 import type { Pack, Run } from './seen.ts';
 
 // One full run of make lab-packs, so that make check holds the comparison and its exceptions
-// together with no container. README, "Settling a difference", says how to record it again.
+// together with no container. wiki/develop/real-packs.md, "Settling a difference", says how to record
+// it again.
 const file = (name: string) => readFileSync(new URL(`recorded/${name}`, import.meta.url), 'utf8');
 const json = (name: string) => JSON.parse(file(name)) as Run;
 const packOf = (name: Pack): PackCases => PACKS.find(({ pack }) => pack === name)!;

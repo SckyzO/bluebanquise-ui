@@ -53,7 +53,7 @@ make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
 
 The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock.
 
-`make docs` fails on a broken link or a missing picture. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki from the rest of the repository, the table of variables, the menu and the JSON examples.
+`make docs` fails on a broken link or a missing picture. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu and the JSON examples.
 
 In a list, indent a block by 4 spaces. With less, the numbers start again at 1, and no check says so.
 

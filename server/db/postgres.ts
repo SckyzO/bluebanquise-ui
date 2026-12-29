@@ -308,7 +308,7 @@ export async function openPostgres(
     query: async (sql, params) => (await answerOf(pool.query(sql, params))).rows,
     write: (work) => write(pool, work),
     // Only `VACUUM FULL` would, which locks the table, and the WAL, its archives and the replicas
-    // are the site's: the README gives the command.
+    // are the site's: wiki/run/remove-a-secret.md gives the commands.
     forgetOverwritten: async () => {},
     close: () => sockets.closeAfter(() => pool.end()),
   };

@@ -466,7 +466,7 @@ export function IssuePanel({
     () => body.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
     []
   );
-  // The drawer's title, which names it: Cosmos gives no handle on it (docs/cosmos-ports.md).
+  // The drawer's title, which names it: Cosmos gives no handle on it (wiki/develop/cosmos.md).
   const heading = useCallback(() => {
     const id = dialog()?.getAttribute('aria-labelledby');
     return id ? document.getElementById(id) : null;
