@@ -18,6 +18,7 @@ const ROUND_S = 30;
 const ALERTMANAGER_TIMEOUT_MS = 10_000;
 
 type Source = WorkerPack | 'alertmanager';
+export const SOURCES: readonly Source[] = ['cluster', 'supervision', 'slurm', 'alertmanager'];
 
 export type Seen = {
   snapshot: Omit<Snapshot, 'board'>;

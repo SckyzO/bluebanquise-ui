@@ -18,6 +18,7 @@ import type { EndedKey } from '../../src/store/firstSeen';
 import { entryToWire } from '../../src/store/reads';
 import type { AuditFields } from '../auth/audit';
 import type { Level } from '../auth/users';
+import type { WorkerState } from '../worker/worker';
 import { CommitUnknown, Outage, type Database } from '../db/database';
 import { NoInventory, type Inventory } from '../store/inventory';
 import type { Caller, ServerStore } from '../store/store';
@@ -59,8 +60,12 @@ type Deps = {
   store: ServerStore;
   inventory: Inventory;
   lastVisit(user: string): Promise<number | null>;
-  /** What `/status` answers. */
+  /** What `/status` answers, but for the worker. */
   status: { version: string; schema: number; engine: Database['engine'] };
+  /** The worker as it is now, or null on a site with no service account. */
+  worker: (() => WorkerState) | null;
+  /** The times without a worker that end at `at` or later. */
+  gapsSince(at: number): Promise<readonly unknown[]>;
   now(): number;
 };
 
@@ -359,14 +364,17 @@ function logbookOf(entry: StoreEntry): BbuiLogbookEntry {
   return { id, text, redacted, part, serial, ticket, author, created_at };
 }
 
+const GAPS_SHOWN_MS = 7 * 24 * 3_600_000;
+
 /** Whether `If-None-Match` has the tag. Apache's mod_deflate gives it back with `-gzip` at its end. */
 const hasTag = (header: string | undefined, etag: string): boolean =>
   opaqueTags(header).some((tag) => tag.replace(/-gzip"$/, '"') === etag);
 
-export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
+export function createApi(deps: Deps): {
   /** What answers `rel`, the path under the base, or null when it is no route. */
   match(method: string, rel: string): ApiMatch | null;
 } {
+  const { store, inventory, lastVisit, status, worker, now } = deps;
   /**
    * The hosts of a line about a write that was lost. The store checks them as it writes, so these
    * may be anything that was typed: only the names the cluster has are given, the others counted.
@@ -568,13 +576,29 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     return { status: 204 };
   }
 
+  async function workerStatus() {
+    if (worker === null) return null;
+    const { leader, lastTick, fault } = worker();
+    return {
+      leader,
+      last_tick: lastTick === null ? null : iso(lastTick),
+      gaps_7d: (await deps.gapsSince(now() - GAPS_SHOWN_MS)).length,
+      fault,
+    };
+  }
+
   const open = (run: Route['run']): Route => ({ level: null, run });
   const operator = (run: Route['run']): Route => ({ level: 'operator', run });
   const admin = (run: Route['run']): Route => ({ level: 'admin', run });
   const search = (run: Route['run']): Route => ({ level: 'operator', reads: true, run });
   const routes = new Map<string, Partial<Record<Method, Route>>>([
     ['/me', { GET: open(me) }],
-    ['/status', { GET: open(async () => ({ status: 200, body: status })) }],
+    [
+      '/status',
+      {
+        GET: open(async () => ({ status: 200, body: { ...status, worker: await workerStatus() } })),
+      },
+    ],
     ['/board', { GET: open(board) }],
     [
       '/hosts/<name>',

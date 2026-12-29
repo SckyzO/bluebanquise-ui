@@ -368,6 +368,25 @@ describe('showRevision', () => {
   });
 });
 
+describe('showRevision, after a write', () => {
+  it('reads the revision again when the write has moved it, and only then', async () => {
+    const moveRevision = vi.fn(async () => {});
+    const revision = vi.fn(async () => 5);
+    const repository = {
+      revision,
+      write: (work: (rows: object) => Promise<unknown>) => work({ moveRevision }),
+    } as unknown as Repository;
+    const { signal } = new AbortController();
+    const { write } = showRevision(repository, createMetrics(), signal, () => {});
+    expect(revision).toHaveBeenCalledTimes(1);
+    await write(async () => {});
+    expect(revision).toHaveBeenCalledTimes(1);
+    await write((rows) => rows.moveRevision());
+    expect(moveRevision).toHaveBeenCalledTimes(1);
+    expect(revision).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('dropRemovedTexts', () => {
   it('serves all the same when it cannot tell, and says so', async () => {
     const forgetOverwritten = vi.fn(async () => {});
@@ -432,9 +451,11 @@ describe('main in live mode', () => {
     Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
   });
 
+  const NO_ACCOUNT = 'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves';
+
   /**
    * Runs the server for the time of `during`, which gets a fetch under the base path. The fixture
-   * has three users.
+   * has three users. `err` is then without the line of a site with no service account.
    */
   async function serving(
     more: NodeJS.ProcessEnv,
@@ -456,6 +477,10 @@ describe('main in live mode', () => {
         `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 4`,
       ]);
       out = [];
+      if (more.BBUI_SERVICE_PASSWORD_FILE === undefined) {
+        expect(err).toContain(NO_ACCOUNT);
+        err.splice(err.indexOf(NO_ACCOUNT), 1);
+      }
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
     } finally {
       stop();
@@ -499,10 +524,10 @@ describe('main in live mode', () => {
     expect(await main([], env, makeIo(), paths)).toBe(0);
     const line =
       'bbui: failed logins are not limited: BBUI cannot tell its clients apart. Set BBUI_TRUSTED_PROXY to the address of your proxy';
-    expect(err).toEqual([line]);
+    expect(err).toEqual([line, NO_ACCOUNT]);
     err = [];
     expect(await main([], { ...env, BBUI_TRUSTED_PROXY: '127.0.0.1' }, makeIo(), paths)).toBe(0);
-    expect(err).toEqual([]);
+    expect(err).toEqual([NO_ACCOUNT]);
   });
 
   it('opens its database, tells its status and closes it', async () => {
@@ -516,6 +541,7 @@ describe('main in live mode', () => {
           version: expect.stringMatching(/^\d+\.\d+\.\d+/),
           schema: 4,
           engine: 'sqlite',
+          worker: null,
         });
         expect(existsSync(`${database}-wal`)).toBe(true);
       });
@@ -623,7 +649,7 @@ describe('main in live mode', () => {
     }
     expect(await running).toBe(0);
     expect(out).toHaveLength(1);
-    expect(err).toEqual([]);
+    expect(err).toEqual([NO_ACCOUNT]);
     expect(existsSync(`${database}-wal`)).toBe(false);
     await expectFree(port);
   });
@@ -903,6 +929,92 @@ describe('main in live mode', () => {
       const value = /^bbui_store_revision (.*)$/m.exec(text)?.[1];
       return value === undefined ? null : Number(value);
     }
+
+    describe('with the service account', () => {
+      const worker = () => onFile((db) => db.prepare('SELECT * FROM worker').get());
+      const statusOf = async (get: Get) => {
+        const res = await get('/api/v1/status', { headers: login('akim') });
+        return ((await res.json()) as { worker: Record<string, unknown> }).worker;
+      };
+      beforeEach(() => {
+        const file = join(appDir, 'bbui.password');
+        writeFileSync(file, 'bbui-pw\n');
+        env = {
+          ...env,
+          BBUI_ALERTMANAGER_API: env.BBUI_PACKS_URL,
+          BBUI_SERVICE_PASSWORD_FILE: file,
+        };
+      });
+
+      it('reads the packs as bbui, and serves while they say nothing', async () => {
+        const asBbui = login('bbui').Authorization;
+        await serving(env, async (get) => {
+          await expect.poll(() => asked.length).toBe(4);
+          expect(asked.toSorted()).toEqual([
+            ['/api/v2/alerts', undefined],
+            ['/cluster/api/hosts', asBbui],
+            ['/slurm/api/summary', asBbui],
+            ['/supervision/api/summary', asBbui],
+          ]);
+          expect(await statusOf(get)).toEqual({
+            leader: true,
+            last_tick: null,
+            gaps_7d: 0,
+            fault: null,
+          });
+          const { origin } = new URL((await get('/')).url);
+          expect((await fetch(`${origin}/readyz`)).status).toBe(200);
+          const metrics = await (await fetch(`${origin}/metrics`)).text();
+          expect(metrics).toContain('\nbbui_worker_leader 1\n');
+          expect(metrics).toContain('\nbbui_pack_read_errors_total{pack="slurm"} 0\n');
+          expect(worker()).toMatchObject({ holder: expect.any(String) as string });
+        });
+        // The stop gave up the reads, and gave the lease back.
+        expect(worker()).toMatchObject({
+          holder: null,
+          heartbeat_at: expect.any(Number) as number,
+        });
+        expect(err).toEqual([]);
+        expect(out).toEqual([]);
+      });
+
+      it('says why the account cannot be used, and shows the ticks and the errors', async () => {
+        packs.on('request', () => {
+          for (const res of owed.splice(0)) res.writeHead(401).end();
+        });
+        await serving(env, async (get) => {
+          const fault = 'The packs refused the login of bbui.';
+          await expect.poll(async () => (await statusOf(get)).fault).toBe(fault);
+          await expect
+            .poll(async () => (await statusOf(get)).last_tick)
+            .toMatch(/^\d{4}-\d\d-\d\dT/);
+          const { origin } = new URL((await get('/')).url);
+          const metrics = await (await fetch(`${origin}/metrics`)).text();
+          expect(metrics).toContain('\nbbui_pack_read_errors_total{pack="slurm"} 1\n');
+          expect(metrics).toMatch(/\nbbui_worker_last_tick_timestamp_seconds \d+/);
+        });
+        expect(err).toEqual([
+          'the worker cannot use the account of the packs: The packs refused the login of bbui.',
+          'the worker cannot read alertmanager: it answered 401',
+        ]);
+        expect(err.join()).not.toContain('bbui-pw');
+      });
+
+      it('takes the rules of config.json, and says what is wrong in them', async () => {
+        const template = join(appDir, 'worker.json.template');
+        writeFileSync(template, '{"alerts":{"ignore":"nothing"}}');
+        const mounted = paths.mountedTemplate;
+        paths.mountedTemplate = template;
+        try {
+          await serving(env, async () => {});
+        } finally {
+          paths.mountedTemplate = mounted;
+        }
+        expect(err).toEqual([
+          'config.json: alerts.ignore must be Prometheus matchers, such as alertname="Watchdog"',
+        ]);
+      });
+    });
 
     it('shows its revision from the start, then after a write and a read of the board', async () => {
       packs.on('request', giveHosts);

@@ -87,6 +87,8 @@ const match = (method: string, path: string) =>
     inventory: { knows },
     lastVisit,
     status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
+    worker: null,
+    gapsSince: async () => [],
     now: () => clock,
   }).match(method, `/api/v1${path}`);
 
@@ -217,7 +219,7 @@ describe('the reads', () => {
   });
 
   it('/status says what runs', async () => {
-    const body = { version: '0.5.0', schema: 2, engine: 'sqlite' };
+    const body = { version: '0.5.0', schema: 2, engine: 'sqlite', worker: null };
     expect(await call('GET /status')).toEqual({ status: 200, body });
   });
 

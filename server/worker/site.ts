@@ -1,0 +1,71 @@
+// The worker of a live site, from its settings.
+import { readFileSync } from 'node:fs';
+import { alertRulesOf } from '../../src/data/alertRules';
+import type { Repository } from '../db/repository';
+import type { WorkerMetrics } from '../http/metrics';
+import type { LiveSettings } from '../settings';
+import { createClaimStep } from './claims';
+import { createLease } from './lease';
+import { createPackClient } from './packs';
+import { createReads, SOURCES } from './reads';
+import { createWorker, type Worker } from './worker';
+
+type Deps = {
+  settings: Pick<LiveSettings, 'packsUrl' | 'tools'> & {
+    service: NonNullable<LiveSettings['service']>;
+  };
+  /** The text of the site's `config.json`. */
+  config: string;
+  repository: Repository;
+  /** Names this start of the server, and no other. */
+  holder: string;
+  audit(line: string): void;
+  log(line: string): void;
+  /** Gives up the reads under way. */
+  stop: AbortSignal;
+};
+
+export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): WorkerMetrics } {
+  const { settings, config, repository, holder, audit, log, stop } = deps;
+  const now = () => Date.now();
+  const { rules, problems } = alertRulesOf(config);
+  for (const problem of problems) log(`config.json: ${problem}`);
+  const packs = createPackClient({
+    packsUrl: settings.packsUrl,
+    service: settings.service,
+    fetch,
+    readFile: (path) => readFileSync(path, 'utf8'),
+    // A clock set back must not make the wait after a refused login longer.
+    now: () => performance.now(),
+    log,
+    stop,
+  });
+  const { alertmanager } = settings.tools;
+  const reads = createReads({ packs, alertmanager, fetch, rules, now, log, stop });
+  const lease = createLease({ repository, holder, now });
+  const worker = createWorker({
+    lease,
+    reads,
+    steps: [createClaimStep({ lease, repository, now, audit })],
+    fault: () => packs.fault(),
+    now,
+    after(ms, run) {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
+    log,
+  });
+  return {
+    worker,
+    metrics() {
+      const { leader, lastTick } = worker.state();
+      const errors = reads.errors();
+      // A 0 from the start: a counter that appears with its first error has no increase to show.
+      return {
+        leader,
+        lastTick,
+        readErrors: SOURCES.map((source) => [source, errors.get(source) ?? 0]),
+      };
+    },
+  };
+}

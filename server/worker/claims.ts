@@ -1,0 +1,86 @@
+// The end of the claims whose nodes are back in production.
+import { fold } from '../../src/data/nodeset';
+import { claimEvent, endedClaims, isClear, type StoreClaim } from '../../src/store/claims';
+import { PLAN_USER } from '../../src/store/plans';
+import { auditLine } from '../auth/audit';
+import type { Repository } from '../db/repository';
+import type { Lease } from './lease';
+import { clearFactsOf } from './reads';
+import type { WorkerStep } from './worker';
+
+/**
+ * How long the nodes of a claim are clear, in a row, and how much later than the claim their data
+ * is, ms. Somebody takes a node, then drains it: until the drain shows, it reads as in production.
+ * And an Alertmanager that has just restarted has no alert until Prometheus sends them again.
+ */
+export const CLAIM_SETTLE_MS = 120_000;
+/** Between two rounds in a row, at most: a round every 30 s, which may take 30 s and a tick more. */
+const IN_A_ROW_MS = 90_000;
+
+type Deps = {
+  lease: Lease;
+  repository: Pick<Repository, 'claims'>;
+  /** The time of day, ms. */
+  now(): number;
+  audit(line: string): void;
+};
+
+export function createClaimStep({ lease, repository, now, audit }: Deps): WorkerStep {
+  /** By claim, the first of the rounds in a row that found all its nodes clear. */
+  let clearSince = new Map<string, number>();
+  let lastRound = 0;
+
+  /** Ends the claims that are still there as they were, and gives them. */
+  const end = (due: readonly StoreClaim[]): Promise<StoreClaim[]> =>
+    lease.asLeader(async (rows) => {
+      const ids = new Set(due.map(({ id }) => id));
+      const ended = (await rows.claims()).filter(({ id }) => ids.has(id));
+      if (ended.length === 0) return [];
+      await rows.leaveClaims(
+        ended.flatMap(({ hosts }) => hosts),
+        ended
+      );
+      const at = now();
+      for (const { hosts } of ended) {
+        await rows.addEntry(claimEvent(hosts, 'ended', 'Back in production', PLAN_USER, at));
+      }
+      await rows.moveRevision();
+      return ended;
+    });
+
+  return async (seen) => {
+    // The ticks between two rounds bring nothing new.
+    if (seen === null || seen.startedAt === lastRound) return;
+    const { startedAt } = seen;
+    const isInARow = seen.alerts && Math.abs(startedAt - lastRound) <= IN_A_ROW_MS;
+    if (!isInARow) clearSince = new Map();
+    lastRound = startedAt;
+    if (!seen.alerts) return;
+
+    const factsOf = clearFactsOf(seen);
+    const clear = endedClaims(await repository.claims(), (host) => {
+      const facts = factsOf(host);
+      return facts !== null && isClear(facts);
+    });
+    clearSince = new Map(clear.map(({ id }) => [id, clearSince.get(id) ?? startedAt]));
+    const due = clear.filter(
+      ({ id, hosts, since }) =>
+        startedAt - clearSince.get(id)! >= CLAIM_SETTLE_MS &&
+        hosts.every((host) => (seen.dataAt(host) ?? 0) >= since + CLAIM_SETTLE_MS)
+    );
+    if (due.length === 0) return;
+    for (const { id, hosts } of await end(due)) {
+      audit(
+        auditLine({
+          user: PLAN_USER,
+          pack: 'bbui',
+          action: 'claim.end',
+          hosts: fold(hosts),
+          result: 'ok',
+          job: '',
+          message: id,
+        })
+      );
+    }
+  };
+}
