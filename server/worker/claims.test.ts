@@ -70,9 +70,15 @@ describe('createClaimStep', () => {
     };
   }
 
-  /** Rounds every 30 s, from now, for as long. The time is then the one of the next round. */
-  async function rounds(ms: number, seen: () => Seen): Promise<void> {
-    for (const end = at + ms; at < end; at += MINUTE / 2) await step(seen());
+  /**
+   * Rounds every 30 s, from now, for as long, each after the lease is renewed. The time is then the
+   * one of the next round.
+   */
+  async function rounds(ms: number, seen: () => Seen | null | Promise<Seen | null>): Promise<void> {
+    for (const end = at + ms; at < end; at += MINUTE / 2) {
+      expect(await lease.hold()).toBe(true);
+      await step(await seen());
+    }
   }
   const held = async () => (await repository.claims()).map(({ id }) => id);
 
@@ -327,9 +333,7 @@ describe('createClaimStep', () => {
         stop: new AbortController().signal,
       });
       /** Rounds every 30 s, from now, for as long. */
-      const run = async (ms: number) => {
-        for (const end = at + ms; at < end; at += MINUTE / 2) await step(await reads.read());
-      };
+      const run = (ms: number) => rounds(ms, () => reads.read());
       return { answers, run };
     }
     type Site = ReturnType<typeof site>;

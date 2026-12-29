@@ -41,6 +41,24 @@ describe('the lease, on a SQLite file', () => {
     expect(await repository.worker()).toEqual({ holder: 'b', heartbeatAt: LEASE_NOW + 5000 });
   });
 
+  it('has another term once it was lost, and not when it is renewed', async () => {
+    const { clock, a, b } = servers();
+    const terms = [a.term()];
+    for (let tick = 0; tick < 3; tick++) {
+      await a.hold();
+      terms.push(a.term());
+      clock.at += 10_000;
+    }
+    clock.at += 60_000;
+    await b.hold();
+    await a.hold();
+    terms.push(a.term());
+    await b.release();
+    await a.hold();
+    terms.push(a.term());
+    expect(terms).toEqual([0, 1, 1, 1, 1, 2]);
+  });
+
   it('a clock that was set back does not keep the lease for ever', async () => {
     const { clock, a, b } = servers();
     await a.hold();
