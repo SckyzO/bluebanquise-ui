@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { withParams } from '../../app/withParams';
 import { NoDataYet } from '../../components/NoDataYet';
@@ -108,6 +109,8 @@ export function AlertsTab() {
     if (lastFp.current === null) return;
     document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
     lastFp.current = null;
+    // Its row is not in the page when its group is folded, or the filters leave it out.
+    focusIfLost();
   }, [openFp]);
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);

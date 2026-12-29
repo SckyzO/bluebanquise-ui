@@ -101,7 +101,12 @@ export function Notifications() {
         duration: TOAST_MS,
         action: {
           label: n.job !== null ? 'See result' : n.count > 1 ? 'See alerts' : 'See alert',
-          onClick: () => follow(n),
+          onClick: (event) => {
+            // The toast gives the focus back to what had it when its button loses it: here, before the
+            // detail or the result opens, or it would take the focus out of it.
+            event.currentTarget.blur();
+            follow(n);
+          },
         },
       });
     }

@@ -51,12 +51,18 @@ const Where = () => {
 };
 const where = () => screen.getByLabelText('location').textContent;
 
-/** The button of the newest toast. */
-const button = (show: unknown) =>
-  vi.mocked(show as typeof toast.error).mock.lastCall![1] as {
+/** The button of the newest toast, which sonner calls with the event of the click. */
+const button = (show: unknown) => {
+  const { duration, action } = vi.mocked(show as typeof toast.error).mock.lastCall![1] as {
     duration: number;
-    action: { label: string; onClick: () => void };
+    action: { label: string; onClick: (event: { currentTarget: HTMLElement }) => void };
   };
+  const currentTarget = document.createElement('button');
+  return {
+    duration,
+    action: { label: action.label, onClick: () => action.onClick({ currentTarget }) },
+  };
+};
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
 function bell(

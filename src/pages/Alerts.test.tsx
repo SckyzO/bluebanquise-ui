@@ -941,6 +941,18 @@ describe('the alert detail drawer', () => {
     expect(rowButton(alert.name, alert.host)).toHaveFocus();
   });
 
+  it('a deep link gives the focus to the page heading when the row is in a folded group', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    expect(document.querySelector(`[data-alert-fp="${CSS.escape(alert.fp)}"]`)).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
   it('opening, closing then going back does not reopen the drawer', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
