@@ -6,7 +6,7 @@ This is a proof of concept. By default it is a demo, with a simulated cluster of
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-dark.png">
-  <img alt="The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-light.png">
+  <img alt="The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-light.png">
 </picture>
 
 ## What you can do

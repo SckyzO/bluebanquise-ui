@@ -46,7 +46,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
 import { alertOf, itemOfHost } from './issues';
-import { ChipBadge } from './ItemsTable';
+import { ChipBadge } from './itemCells';
 import { missingTitle } from './missing';
 import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';

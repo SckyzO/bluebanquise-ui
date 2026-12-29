@@ -6,6 +6,7 @@ import {
   type CustomLink,
   type KpiKey,
   type OperationsConfig,
+  type OverviewConfig,
 } from '../config';
 import { selectorText } from '../data/logql';
 import { formatMatchers } from '../data/matchers';
@@ -19,6 +20,7 @@ export type ConfigOverrides = {
   slurm?: Partial<Omit<Config['slurm'], 'timeZone'>>;
   hosts?: Partial<Pick<Config['hosts'], 'verdictColor'>>;
   kpis?: Partial<Record<KpiKey, string>>;
+  overview?: Partial<OverviewConfig>;
   operations?: Partial<OperationsConfig>;
   // The whole style the admin saved, preset and edits: it replaces the deployed one.
   nodeMapStyle?: NodeMapStyle;
@@ -28,7 +30,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The shape is checked field by field by `applyOverrides` (through `validateConfig`); here only
-// the five sections are kept, so a stray key does not travel.
+// the known sections are kept, so a stray key does not travel.
 export function loadOverrides(): ConfigOverrides {
   let stored: unknown;
   try {
@@ -46,6 +48,7 @@ export function loadOverrides(): ConfigOverrides {
   if (isRecord(stored.slurm)) out.slurm = stored.slurm as ConfigOverrides['slurm'];
   if (isRecord(stored.hosts)) out.hosts = stored.hosts as ConfigOverrides['hosts'];
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
+  if (isRecord(stored.overview)) out.overview = stored.overview as ConfigOverrides['overview'];
   if (isRecord(stored.operations)) {
     out.operations = stored.operations as ConfigOverrides['operations'];
   }
@@ -81,6 +84,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     slurm: { ...config.slurm, ...o.slurm },
     hosts: { ...config.hosts, ...o.hosts },
     kpis: { ...config.kpis, ...o.kpis },
+    overview: { ...config.overview, ...o.overview },
     operations: { ...config.operations, ...o.operations },
   };
   // Over the deployed config, not the built-in one: no default of the demo can come in.
@@ -136,6 +140,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     kpis,
     alerts: config.alerts,
     logs: config.logs,
+    // An invalid value has already taken the deployed one, which was the base.
+    overview: valid.overview,
     operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
     // wrong takes the preset's, as for a deployed style.
@@ -146,8 +152,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `logs`, `operations`, four of `hosts` and one of `slurm`): the file drops into a deployment as
-// is. A link that is not set is empty there, as the template writes it.
+// `alerts`, `logs`, `overview`, `operations`, four of `hosts` and one of `slurm`): the file drops into
+// a deployment as is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {
@@ -168,6 +174,7 @@ export function configFile(config: Config): string {
         clusterWide: config.alerts.clusterWide,
       },
       logs: { ...config.logs, selector: selectorText(config.logs) },
+      overview: config.overview,
       operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,
     },

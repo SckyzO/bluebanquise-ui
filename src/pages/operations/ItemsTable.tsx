@@ -2,30 +2,24 @@
 // who is on it, its last update, and the action it offers. A click, or Enter, on a row opens its
 // panel. A viewer reads no free text (types.ts): the public titles, and who, when and the kind of an
 // update. A row is keyed by its node set, never by its cause, which carries reasons.
-import { Avatar, AvatarGroup, Badge, Button, type ColumnDef } from '@sckyzo/cosmos-react';
+import { Button, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { formatWhen, useTimeZone } from '../../app/time';
-import { NodeStateBadge } from '../../components/NodeStateBadge';
+import { useTimeZone } from '../../app/time';
 import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
-import { SeverityBadge } from '../../components/SeverityBadge';
 import { AppTable } from '../../components/table/AppTable';
-import { CountedSet, Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
-import { isLongSet } from '../../components/table/pageOf';
 import { useWindow } from '../../components/table/widths';
-import { useConfig, type OperationsConfig } from '../../config';
-import { formatDuration } from '../../data/age';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { NO_UPDATE_TONE, ageTone, noUpdateText } from './age';
+import { cardLines } from './cardLines';
+import { Age, LastUpdateCell, Nodes, StageCell, What, Who } from './itemCells';
+import { NODES_COLUMN, NODES_COLUMN_WIDEST, ageOf, factsOf } from './itemText';
 import { oldDetails } from './oldDetails';
 import { rowKeyOf } from './rowFocus';
-import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
-import { STAGE_INTENT } from './stageIntent';
-import type { LastUpdate, Row } from './stages';
-import type { Chip, Stage } from './types';
+import { STAGE_ORDER, freeHosts, titleOf } from './rows';
+import type { Row } from './stages';
 
 const PAGE_SIZE = 25;
 
@@ -36,283 +30,13 @@ const PAGE_SIZE = 25;
 // 8 + 9 + 6.5 + 8 rem, 2 × 10 rem and the 96 px action column: 920 px. From 1920 px, Nodes has 12.
 const SHARED_MIN = '10rem';
 
-// The Nodes column, and the longest set it says whole, in mono characters: past it, how many nodes
-// and in which racks. A phone's card says it on a line of its own, up to the longer one.
-const NODES_COLUMN = { width: '9rem', setMax: 13 };
-const NODES_COLUMN_WIDEST = { width: '12rem', setMax: 16 };
-
-const STAGE_LABELS: Record<Stage, string> = {
-  detected: 'Detected',
-  taken: 'Taken',
-  maintenance: 'Maintenance',
-  back: 'Back',
-};
-
 const ACTION_LABELS: Record<NonNullable<Row['action']>, string> = {
   take: 'Take it',
   takeOver: 'Take over…',
   finish: 'Finish',
 };
 
-// A note or a logbook entry has no event name: its kind says what it is.
-const KIND_WORDS: Record<string, string> = {
-  note: 'note',
-  logbook: 'logbook entry',
-  plan: 'plan',
-};
-
 const selectNow = (s: Snapshot) => s.now;
-
-// What a return to production reads in: done work recedes, its Stage badge aside (and the
-// avatars, which keep their color). A drain that repeats its row does too.
-const MUTED = 'text-(--color-text-secondary)';
-
-/**
- * The row's item when the row holds all its nodes; null for a part of one, or a return. Its racks
- * and its other signals are counted on the whole item.
- */
-const wholeItem = (row: Row) =>
-  row.item !== null && row.hosts.length === row.item.hosts.length ? row.item : null;
-
-/** A node's state on its layer where the chip is one; an alert's severity otherwise. */
-export function ChipBadge({ chip }: { chip: Chip }) {
-  switch (chip) {
-    case 'Error':
-      return <NodeStateBadge layer="sup" state="error" />;
-    case 'Maintenance':
-      return <NodeStateBadge layer="sup" state="maintenance" />;
-    case 'Drained':
-      return <NodeStateBadge layer="slurm" state="drain" />;
-    case 'Down':
-      return <NodeStateBadge layer="slurm" state="down" />;
-    case 'Critical':
-      return <SeverityBadge severity="critical" />;
-    case 'Warning':
-      return <SeverityBadge severity="warning" />;
-    case 'Info':
-      return <SeverityBadge severity="info" />;
-  }
-}
-
-function StageCell({ row }: { row: Row }) {
-  return (
-    <span>
-      <Badge intent={STAGE_INTENT[row.stage]}>{STAGE_LABELS[row.stage]}</Badge>
-      {row.who.mine && <span className="sr-only">, yours</span>}
-    </span>
-  );
-}
-
-/** What else is wrong, and until when it is silenced: each other signal by its name, never its reason. */
-function factsOf(row: Row, now: number, timeZone: string | undefined): string {
-  const also = wholeItem(row)?.also ?? [];
-  const silencedUntil = row.item?.silencedUntil ?? null;
-  return [
-    also.length > 0 ? `Also: ${also.map((a) => `${a.label} (${a.count})`).join(', ')}` : null,
-    silencedUntil !== null ? `Silenced until ${formatWhen(silencedUntil, now, timeZone)}` : null,
-  ]
-    .filter((fact) => fact !== null)
-    .join(' · ');
-}
-
-function NewBadge() {
-  return (
-    <span className="shrink-0">
-      <Badge size="sm" intent="brand">
-        New
-      </Badge>
-    </span>
-  );
-}
-
-/**
- * The chip, the title, "New", then `facts`, empty where the window has no room for them: the panel
- * has them. When `oneLine`, the title is cut on its line; otherwise it wraps, under the chip where
- * it does not fit beside it, never squeezed there into a column of syllables.
- */
-function What({
-  row,
-  facts,
-  oneLine,
-  canRead,
-}: {
-  row: Row;
-  facts: string;
-  oneLine: boolean;
-  canRead: boolean;
-}) {
-  const { item } = row;
-  const title = titleOf(row, canRead);
-  // A return recedes: it is done.
-  const look = `min-w-0 font-medium ${row.stage === 'back' ? MUTED : ''}`;
-  return (
-    <span
-      className={`flex items-center ${oneLine ? 'min-w-0 gap-2' : 'flex-wrap gap-x-2 gap-y-0.5'}`}
-    >
-      {item !== null && <ChipBadge chip={item.chip} />}
-      {oneLine ? (
-        <Cut text={title} className={look} />
-      ) : (
-        <span className={`${look} wrap-anywhere`}>{title}</span>
-      )}
-      {row.isNew && <NewBadge />}
-      {facts !== '' && (
-        // Gives up its room before the title does.
-        <Cut text={facts} className="min-w-0 shrink-[9999] text-xs text-(--color-text-secondary)" />
-      )}
-    </span>
-  );
-}
-
-/** "(32, r05)": the count of a set, then the racks that name the item; empty for one node. */
-function countOf(row: Row): string {
-  const racks = wholeItem(row)?.racks ?? [];
-  const parts = [
-    row.hosts.length > 1 ? String(row.hosts.length) : null,
-    racks.length > 0 ? racks.join(', ') : null,
-  ].filter((part) => part !== null);
-  return parts.length > 0 ? `(${parts.join(', ')})` : '';
-}
-
-/**
- * "c[129-160] (32, r05)", on one line when `oneLine`; otherwise the count goes under the set when
- * short of room. "58 nodes in 53 racks" for a set of more than `setMax` characters.
- */
-function Nodes({ row, setMax, oneLine }: { row: Row; setMax: number; oneLine: boolean }) {
-  if (isLongSet(row.hosts, fold(row.hosts), setMax)) return <CountedSet hosts={row.hosts} />;
-  const count = countOf(row);
-  return (
-    <span
-      className={`flex min-w-0 gap-x-1.5 ${oneLine ? '' : 'flex-wrap'} ${row.stage === 'back' ? MUTED : ''}`}
-    >
-      <NodeSet hosts={row.hosts} />
-      {count !== '' && (
-        <>
-          {' '}
-          <Cut text={count} className="min-w-0" />
-        </>
-      )}
-    </span>
-  );
-}
-
-/**
- * How long the row has been at it: since the issue or the maintenance started, or, for a return, the
- * time its nodes were out. Null when nobody knows: the snapshot's time, which stands for a start
- * neither the packs nor the store have, is no age.
- */
-function ageOf(row: Row, now: number): number | null {
-  if (row.item?.startIsFallback) return null;
-  if (row.stage === 'back') return row.lastUpdate?.kind === 'out' ? row.lastUpdate.ms : null;
-  return now - row.at;
-}
-
-const AGE_DOT = { success: 'bg-green-500', warning: 'bg-amber-500', danger: 'bg-red-500' };
-
-/** The color is the dot's; the text carries the value. */
-function LateAge({ ms, config }: { ms: number; config: OperationsConfig }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full ${AGE_DOT[ageTone(ms, config)]}`}
-      />
-      <span>{formatDuration(ms)}</span>
-    </span>
-  );
-}
-
-function Age({
-  row,
-  now,
-  timeZone,
-  config,
-}: {
-  row: Row;
-  now: number;
-  timeZone: string | undefined;
-  config: OperationsConfig;
-}) {
-  const ms = ageOf(row, now);
-  if (ms === null) return <Duration ms={null} />;
-  switch (row.stage) {
-    case 'maintenance':
-      return <span title={`since ${formatWhen(row.at, now, timeZone)}`}>{formatDuration(ms)}</span>;
-    case 'back':
-      return <span className={MUTED}>{formatDuration(ms)}</span>;
-    default:
-      return <LateAge ms={ms} config={config} />;
-  }
-}
-
-/** Who a row names, in words; null when nobody says. */
-function whoText(row: Row): string | null {
-  const { holders, total, startedBy, unknown } = row.who;
-  if (holders.length > 0) {
-    const held = holders.reduce((n, h) => n + h.count, 0);
-    const names = holderNames(holders);
-    return held < total ? `${names}, on ${held} of ${total} nodes` : names;
-  }
-  if (startedBy !== null) return `started by ${startedBy}`;
-  // Someone did start a maintenance: with no name, Supervision has not said who.
-  return unknown || row.stage === 'maintenance' ? null : 'nobody';
-}
-
-function Who({ row }: { row: Row }) {
-  const text = whoText(row);
-  if (text === null) return <Nothing word="unknown" />;
-  const { holders, startedBy } = row.who;
-  const people = holders.length > 0 ? holders.map((h) => h.user) : startedBy ? [startedBy] : [];
-  if (people.length === 0) return <span className="text-(--color-text-muted)">{text}</span>;
-  return (
-    <span className="inline-flex items-center gap-2">
-      {/* The names say who: the avatars are for the eye. */}
-      <span aria-hidden="true" className="-my-1 inline-flex shrink-0">
-        {people.length === 1 ? (
-          <Avatar name={people[0]!} size="xs" />
-        ) : (
-          <AvatarGroup size="xs" max={3} avatars={people.map((name) => ({ name }))} />
-        )}
-      </span>
-      <span className={row.stage === 'back' ? MUTED : undefined}>{text}</span>
-    </span>
-  );
-}
-
-/** "25 min ago: "rebooting it"", or, with no text to show, "25 min ago: note by jdoe". */
-function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: number): string {
-  const ago = `${formatDuration(now - update.at)} ago`;
-  if (update.text !== null) return `${ago}: "${update.text}"`;
-  const what = update.label ?? KIND_WORDS[update.entryKind] ?? update.entryKind;
-  return `${ago}: ${what} by ${update.by}`;
-}
-
-function LastUpdateCell({ row, now }: { row: Row; now: number }) {
-  if (row.noUpdateFor !== null) {
-    return <Cut text={noUpdateText(row.noUpdateFor)} className={NO_UPDATE_TONE} />;
-  }
-  const update = row.lastUpdate;
-  // Nothing written yet.
-  if (update === null) return <Nothing word="none" />;
-  switch (update.kind) {
-    case 'entry':
-      return <Cut text={entryText(update, now)} />;
-    case 'step': {
-      const step = `step ${update.step} of ${update.total}`;
-      return <Cut text={update.text === null ? step : `${step}: ${update.text}`} />;
-    }
-    case 'ready':
-      return <Cut text={`${update.ready} of ${update.total} ready to finish`} />;
-    case 'unknown':
-      return <Nothing word="unknown" />;
-    case 'out':
-      return (
-        <span className={MUTED}>
-          back <Moment at={row.at} now={now} />
-        </span>
-      );
-  }
-}
 
 /** The time a row's Last update shows; null for a step or a count, which have none. */
 function updateAt(row: Row): number | null {
@@ -418,7 +142,6 @@ export function ItemsTable({
 }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const { operations: config } = useConfig();
   const { wide, widest } = useWindow();
   const nodesColumn = widest ? NODES_COLUMN_WIDEST : NODES_COLUMN;
   const columns = useMemo<ColumnDef<Row>[]>(
@@ -444,7 +167,7 @@ export function ItemsTable({
         label: 'Age',
         width: '6.5rem',
         align: 'end',
-        render: (row) => <Age row={row} now={now} timeZone={timeZone} config={config} />,
+        render: (row) => <Age row={row} now={now} timeZone={timeZone} />,
         sortable: true,
         sortValue: (row) => ageOf(row, now),
       },
@@ -484,49 +207,14 @@ export function ItemsTable({
         sortValue: updateAt,
       },
     ],
-    [details, canRead, now, timeZone, config, wide, widest, nodesColumn]
+    [details, canRead, now, timeZone, wide, widest, nodesColumn]
   );
   const phone = useCallback(
-    (row: Row) => {
-      const ms = ageOf(row, now);
-      const [stage, nodes] = [STAGE_LABELS[row.stage], fold(row.hosts)];
-      const count = countOf(row);
-      const who = whoText(row);
-      const age = ms === null ? 'age unknown' : formatDuration(ms);
-      const late = ms !== null && (row.stage === 'detected' || row.stage === 'taken');
-      const end = who === null ? '' : ` · ${who}`;
-      return {
-        first: (
-          <span className="flex items-center gap-2">
-            {row.item !== null && <ChipBadge chip={row.item.chip} />}
-            <Cut
-              text={titleOf(row, canRead)}
-              className={`min-w-0 font-medium ${row.stage === 'back' ? MUTED : ''}`}
-            />
-            {row.isNew && <NewBadge />}
-          </span>
-        ),
-        // The card opens the panel, which links to the nodes.
-        second: (
-          <span title={`${stage} · ${nodes}${count && ` ${count}`} · ${age}${end}`}>
-            {stage}
-            {row.who.mine && <span className="sr-only">, yours</span>} ·{' '}
-            {isLongSet(row.hosts, nodes, NODES_COLUMN_WIDEST.setMax) ? (
-              <CountedSet hosts={row.hosts} link={false} />
-            ) : (
-              <>
-                <span className="font-mono">{nodes}</span>
-                {count && ` ${count}`}
-              </>
-            )}{' '}
-            · {late ? <LateAge ms={ms} config={config} /> : age}
-            {end}
-          </span>
-        ),
-        below: <RefreshError error={oldDetails(row.hosts, details)} />,
-      };
-    },
-    [details, canRead, now, config]
+    (row: Row) => ({
+      ...cardLines({ row, now, canRead, isNew: row.isNew }),
+      below: <RefreshError error={oldDetails(row.hosts, details)} />,
+    }),
+    [details, canRead, now]
   );
   return (
     <AppTable

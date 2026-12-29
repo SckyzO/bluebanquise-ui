@@ -36,6 +36,8 @@ export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const VERDICT_COLOR = 'hosts.verdictColor';
+export const DOWN_RED_PERCENT = 'overview.downRedPercent';
+export const DOWN_RED_RACK = 'overview.downRedRack';
 export const CUSTOM_LINKS = 'customLinks';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
@@ -142,13 +144,15 @@ const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
 // A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of an
-// Operations threshold is the input's, only the amber-below-red rule is checked here.
+// Overview or Operations threshold is the input's, only the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
   field === CUSTOM_LINKS
     ? trimmedCustomLinks(text)
     : isUrlField(field) || field.startsWith(KPI_PREFIX)
       ? text.trim()
-      : (field === CARDS_MAX && check(field, text) === null) || field.startsWith(OPERATIONS_PREFIX)
+      : (field === CARDS_MAX && check(field, text) === null) ||
+          field === DOWN_RED_PERCENT ||
+          field.startsWith(OPERATIONS_PREFIX)
         ? String(Number(text))
         : text;
 
@@ -189,6 +193,8 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
+  values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
+  values[DOWN_RED_RACK] = String(config.overview.downRedRack);
   values[CUSTOM_LINKS] = trimmedCustomLinks(customLinksText(config.customLinks));
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key] ?? '';
@@ -204,7 +210,8 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
 }
 
 /**
- * The admin configuration as a draft: the cluster, Slurm, link, tile expression and Operations threshold overrides of
+ * The admin configuration as a draft: the cluster, Slurm, link, tile expression, Overview and Operations
+ * threshold overrides of
  * `bbui.config` and the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
  * admin has not touched follows what is applied, also when another tab saves; one typed in
  * keeps its text.
@@ -305,6 +312,16 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           hosts: { ...nextOverrides.hosts, verdictColor: value as VerdictColor },
+        };
+      } else if (field === DOWN_RED_PERCENT) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, downRedPercent: Number(value) },
+        };
+      } else if (field === DOWN_RED_RACK) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, downRedRack: value === 'true' },
         };
       } else if (field.startsWith(OPERATIONS_PREFIX)) {
         nextOverrides = {

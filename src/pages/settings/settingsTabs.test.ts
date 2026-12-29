@@ -10,6 +10,7 @@ describe('tabOfField', () => {
     ['slurm.partitionsCardsMax', 'pages'],
     ['hosts.verdictColor', 'pages'],
     ['nodeMapStyle.preset', 'node-map'],
+    ['overview.downRedPercent', 'pages'],
     ['operations.ageRedMin', 'operations'],
     ['kpis.cpuAllocated', 'data'],
     ['sources.prometheus', 'data'],

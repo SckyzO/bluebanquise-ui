@@ -18,25 +18,35 @@ const boxed = {
 
 describe('useWindow', () => {
   it.each([
-    [390, true, true, true, true],
-    [639, true, true, true, true],
-    [640, false, false, false, false],
-    [1280, false, false, false, false],
-    [1399, false, false, false, false],
-    [1400, false, true, false, false],
-    [1599, false, true, false, false],
-    [1600, false, true, true, false],
-    [1919, false, true, true, false],
-    [1920, false, true, true, true],
-  ])('at %i px: phone %s, roomy %s, wide %s, widest %s', (px, phone, roomy, wide, widest) => {
-    setWindowWidth(px);
-    render(<Probe />);
-    expect(seen()).toEqual({ phone, roomy, wide, widest });
-  });
+    [390, true, true, true, true, false, false],
+    [639, true, true, true, true, false, false],
+    [640, false, false, false, false, false, false],
+    [1280, false, false, false, false, false, false],
+    [1399, false, false, false, false, false, false],
+    [1400, false, true, false, false, false, false],
+    [1599, false, true, false, false, false, false],
+    [1600, false, true, true, false, false, false],
+    [1879, false, true, true, false, false, false],
+    [1880, false, true, true, false, true, false],
+    [1919, false, true, true, false, true, false],
+    [1920, false, true, true, true, true, false],
+    [2199, false, true, true, true, true, false],
+    [2200, false, true, true, true, true, true],
+  ])(
+    'at %i px: phone %s, roomy %s, wide %s, widest %s, split %s, spacious %s',
+    (px, phone, roomy, wide, widest, split, spacious) => {
+      setWindowWidth(px);
+      render(<Probe />);
+      expect(seen()).toEqual({ phone, roomy, wide, widest, split, spacious });
+    }
+  );
 
   it.each([
-    [2560, { phone: false, roomy: true, wide: false, widest: false }],
-    [390, { phone: true, roomy: true, wide: true, widest: true }],
+    [
+      2560,
+      { phone: false, roomy: true, wide: false, widest: false, split: false, spacious: false },
+    ],
+    [390, { phone: true, roomy: true, wide: true, widest: true, split: false, spacious: false }],
   ])('counts the boxed container as 1440 px at most: %i px', (px, expected) => {
     setWindowWidth(px);
     render(
@@ -52,17 +62,27 @@ describe('useWindow', () => {
     render(<Probe />);
     expect(seen().wide).toBe(true);
     act(() => setWindowWidth(1280));
-    expect(seen()).toEqual({ phone: false, roomy: false, wide: false, widest: false });
+    expect(seen()).toEqual({
+      phone: false,
+      roomy: false,
+      wide: false,
+      widest: false,
+      split: false,
+      spacious: false,
+    });
   });
 
   // An A4 page in portrait.
   const PAPER = 794;
 
   it.each([
-    [1920, { phone: false, roomy: true, wide: true, widest: true }],
-    [1600, { phone: false, roomy: true, wide: true, widest: false }],
-    [1440, { phone: false, roomy: true, wide: false, widest: false }],
-    [390, { phone: true, roomy: true, wide: true, widest: true }],
+    [1920, { phone: false, roomy: true, wide: true, widest: true, split: true, spacious: false }],
+    [1600, { phone: false, roomy: true, wide: true, widest: false, split: false, spacious: false }],
+    [
+      1440,
+      { phone: false, roomy: true, wide: false, widest: false, split: false, spacious: false },
+    ],
+    [390, { phone: true, roomy: true, wide: true, widest: true, split: false, spacious: false }],
   ])('keeps the columns through a print, and no card on the paper, at %i px', (px, expected) => {
     setWindowWidth(px);
     render(<Probe />);
@@ -81,7 +101,14 @@ describe('useWindow', () => {
       </PreferencesContext>
     );
     act(() => setWindowWidth(PAPER, 'print'));
-    expect(seen()).toEqual({ phone: false, roomy: true, wide: true, widest: true });
+    expect(seen()).toEqual({
+      phone: false,
+      roomy: true,
+      wide: true,
+      widest: true,
+      split: false,
+      spacious: false,
+    });
   });
 
   it('keeps its answer when it draws again on paper', () => {
@@ -89,7 +116,14 @@ describe('useWindow', () => {
     const { rerender } = render(<Probe key="before" />);
     act(() => setWindowWidth(PAPER, 'print'));
     rerender(<Probe key="new" />);
-    expect(seen()).toEqual({ phone: false, roomy: true, wide: true, widest: true });
+    expect(seen()).toEqual({
+      phone: false,
+      roomy: true,
+      wide: true,
+      widest: true,
+      split: true,
+      spacious: false,
+    });
   });
 
   it('follows the window again after a print', () => {
@@ -98,16 +132,35 @@ describe('useWindow', () => {
     act(() => setWindowWidth(PAPER, 'print'));
     act(() => setWindowWidth(1920));
     act(() => setWindowWidth(1440));
-    expect(seen()).toEqual({ phone: false, roomy: true, wide: false, widest: false });
+    expect(seen()).toEqual({
+      phone: false,
+      roomy: true,
+      wide: false,
+      widest: false,
+      split: false,
+      spacious: false,
+    });
     act(() => setWindowWidth(390));
     expect(seen().phone).toBe(true);
   });
 
   it.each([
     // No width query changes when the first one closes: the paper gave the same answers.
-    [1920, 1280, { phone: false, roomy: false, wide: false, widest: false }],
-    [1280, 1920, { phone: false, roomy: true, wide: true, widest: true }],
-    [1920, 390, { phone: true, roomy: true, wide: true, widest: true }],
+    [
+      1920,
+      1280,
+      { phone: false, roomy: false, wide: false, widest: false, split: false, spacious: false },
+    ],
+    [
+      1280,
+      1920,
+      { phone: false, roomy: true, wide: true, widest: true, split: true, spacious: false },
+    ],
+    [
+      1920,
+      390,
+      { phone: true, roomy: true, wide: true, widest: true, split: false, spacious: false },
+    ],
   ])(
     'sees, once the print dialog closes, a window that went from %i to %i px under it',
     (before, after, expected) => {
@@ -125,7 +178,14 @@ describe('useWindow', () => {
     const First = () => <output>{JSON.stringify(fresh.useWindow())}</output>;
     setWindowWidth(PAPER, 'print');
     render(<First />);
-    expect(seen()).toEqual({ phone: false, roomy: false, wide: false, widest: false });
+    expect(seen()).toEqual({
+      phone: false,
+      roomy: false,
+      wide: false,
+      widest: false,
+      split: false,
+      spacious: false,
+    });
   });
 });
 

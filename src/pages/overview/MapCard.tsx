@@ -34,10 +34,10 @@ export function MapCard() {
   }));
   const leftOut = useSnapshot(selectLeftOut);
   const layer = installed[picked] === false ? 'fed' : picked;
-  // A region named by its title, as a Panel is.
+  // A region named by its title, as a Panel is, and as tall as its cell.
   return (
-    <section aria-labelledby={id}>
-      <Card padding="none">
+    <section aria-labelledby={id} className="h-full">
+      <Card padding="none" className="h-full">
         <Card.Header>
           <div className="flex w-full flex-wrap items-start justify-between gap-3">
             <div>

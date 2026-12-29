@@ -198,6 +198,30 @@ for (const role of ['Operator', 'Admin'] as const) {
   }
 }
 
+test('the Overview has two tiles in a row at 390 px, then its list on cards', async ({ page }) => {
+  await page.goto('/');
+  // The parent of a tile's cell.
+  const cells = page
+    .getByText('Issues, nobody on it', { exact: true })
+    .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]/..')
+    .locator(':scope > *');
+  await expect(cells).toHaveCount(6);
+  const tiles = await boxes(page, ...(await cells.all()));
+  expect(tiles.map((b) => Math.round(b.y))).toEqual(
+    [0, 0, 2, 2, 4, 4].map((i) => Math.round(tiles[i]!.y))
+  );
+  expect(new Set(tiles.map((b) => Math.round(b.y))).size).toBe(3);
+
+  // Six at most: the others are behind the link under them.
+  const rows = page.getByRole('list', { name: 'What needs someone' }).locator(':scope > li');
+  await expect(rows).toHaveCount(6);
+  for (const { height } of await boxes(page, ...(await rows.all()))) {
+    expect(height).toBeGreaterThanOrEqual(64);
+    expect(height).toBeLessThanOrEqual(70);
+  }
+  await expect(page.getByRole('link', { name: '4 more in Operations' })).toBeVisible();
+});
+
 test('a source tile shows its summary whole at 390 px', async ({ page }) => {
   await page.goto('/');
   const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');

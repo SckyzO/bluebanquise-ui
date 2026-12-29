@@ -38,11 +38,10 @@ export const resolve = (alerts: Fired[]) => {
   );
 };
 
-/** A KPI tile of the Overview: the grid cell around its label. A chart below has one's label too. */
+/** A KPI tile of the Overview: the grid cell around its label. */
 export const tile = (page: Page, label: string) =>
   page
     .getByText(label, { exact: true })
-    .first()
     .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]');
 
 const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
@@ -203,7 +202,7 @@ const PAGES = [
   { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
   { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
   { name: 'Logs', shows: /^[1-9]\d* newest lines of the last .+ shown/ },
-  { name: 'Overview', shows: /^of \d+ issues?, oldest .+ \(.+\)$/ },
+  { name: 'Overview', shows: /^of \d+ issues?\. \d+ nodes?, oldest .+ \(.+\)$/ },
 ];
 
 /** Opens every page of the sidebar as jdoe, and waits for what each shows. `then` runs on each. */

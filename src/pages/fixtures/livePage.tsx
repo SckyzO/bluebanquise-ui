@@ -146,8 +146,9 @@ export function maintenances(by: Record<string, string>): Record<string, Answer>
   };
 }
 
-/** The cells of the first row of tiles: Cosmos gives one to a child that draws nothing too. */
-export const tileCells = () => [...document.querySelector('[style*="--kpi-grid-cols-"]')!.children];
+/** The cells of the tiles: Cosmos gives one to a child that draws nothing too. */
+export const tileCells = () =>
+  [...document.querySelector('[style*="--kpi-grid-cols-"]')!.children] as HTMLElement[];
 
 /** The page at `path`, one second after it opened, with `first` among its first answers. */
 export async function openLive(

@@ -51,6 +51,18 @@ export const OPERATIONS_RANGES: Record<keyof OperationsConfig, { min: number; ma
   noUpdateMin: { min: 10, max: 2880 },
 };
 
+/** When the Overview turns red for the nodes that are down. */
+export type OverviewConfig = {
+  /** The share of the nodes that are down, in percent, from which it does. */
+  downRedPercent: number;
+  /** Whether a whole rack down is enough. */
+  downRedRack: boolean;
+};
+
+export const DEFAULT_OVERVIEW: OverviewConfig = { downRedPercent: 5, downRedRack: true };
+
+export const DOWN_RED_RANGE = { min: 1, max: 100 };
+
 /** How a site ships its logs to Loki: what every LogQL query of BBUI is written from. */
 export type LogsConfig = {
   /** The matchers of every log query, without the braces. */
@@ -108,6 +120,7 @@ export type Config = {
   // config.json, parsed here. `clusterWide` names the alerts that are about no host.
   alerts: { hostDown: AlertMatcher[]; ignore: AlertMatcher[] | null; clusterWide: string[] };
   logs: LogsConfig;
+  overview: OverviewConfig;
   operations: OperationsConfig;
   nodeMapStyle: NodeMapStyle;
 };
@@ -144,6 +157,7 @@ export const DEFAULT_CONFIG: Config = {
     labels: { host: 'host', unit: 'app', level: 'level', group: null },
     datasource: 'loki',
   },
+  overview: DEFAULT_OVERVIEW,
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
@@ -196,6 +210,12 @@ const toPositiveInt = (value: unknown): number | null => {
 export const toIntInRange = (value: unknown, min: number, max: number): number | null => {
   const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max ? n : null;
+};
+
+// True or false, or the same as a string (the template's way).
+const toBoolean = (value: unknown): boolean | null => {
+  if (value === true || value === 'true') return true;
+  return value === false || value === 'false' ? false : null;
 };
 
 // An expression: a string, trimmed, non-empty and at most 1000 characters. Null otherwise.
@@ -472,6 +492,26 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     }
   }
 
+  const rawOverview = parsed.overview ?? {};
+  if (!isRecord(rawOverview)) {
+    problems.push('overview must be an object');
+  }
+  const overview = { ...base.overview };
+  if (isRecord(rawOverview)) {
+    const { downRedPercent, downRedRack } = rawOverview;
+    if (downRedPercent !== undefined) {
+      const { min, max } = DOWN_RED_RANGE;
+      const value = toIntInRange(downRedPercent, min, max);
+      if (value !== null) overview.downRedPercent = value;
+      else problems.push(`overview.downRedPercent must be a whole number from ${min} to ${max}`);
+    }
+    if (downRedRack !== undefined) {
+      const value = toBoolean(downRedRack);
+      if (value !== null) overview.downRedRack = value;
+      else problems.push('overview.downRedRack must be true or false');
+    }
+  }
+
   const rawOperations = parsed.operations ?? {};
   if (!isRecord(rawOperations)) {
     problems.push('operations must be an object');
@@ -504,7 +544,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the eight objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the nine objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
@@ -514,6 +554,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     ['alerts', rawAlerts, alerts],
     ['logs', rawLogs, logs],
     ['logs.labels', rawLogLabels, logs.labels],
+    ['overview', rawOverview, overview],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>
     isRecord(raw) && isRecord(known)
@@ -564,6 +605,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       kpis,
       alerts,
       logs,
+      overview,
       operations,
       nodeMapStyle,
     },
