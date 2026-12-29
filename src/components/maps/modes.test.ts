@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useKeptChoice } from '../../app/keptChoice';
 import { DEFAULT_MAPS, type Config, type MapLayoutSetting } from '../../config';
-import { MODE_LABELS, mapsSiteKey, offeredModes, startMode, type MapMode } from './mapModes';
+import { MODE_LABELS, mapsSiteKey, offeredModes, startMode, type MapMode } from './modes';
 
 const KEY = 'bbui.map.overview';
 

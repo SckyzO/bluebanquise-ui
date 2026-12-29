@@ -1,5 +1,5 @@
 import { SegmentedControl } from '@sckyzo/cosmos-react';
-import { MODE_LABELS, type MapMode } from './mapModes';
+import { MODE_LABELS, type MapMode } from './modes';
 
 /** The switch between the views of the map. With a single one there is nothing to switch. */
 export function MapModes({
