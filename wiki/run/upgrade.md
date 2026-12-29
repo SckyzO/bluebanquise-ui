@@ -122,6 +122,7 @@ Before the upgrade:
 After it:
 
 - Reload the pages that were open. Until then, they are still those of v0.2.0.
+- Write a note from Operations. If BBUI saves it, `BBUI_PACKS_URL` is right.
 - The copy of the database, or your dump, holds every text written until then. A text you remove later is still in it: see [Remove a secret from a note](remove-a-secret.md).
 - If you had already given BBUI the address of Loki or slurmrestd, operators now see the logs and the jobs. For the logs, check that [the selector and the labels](../configure/names.md#logs) are those of your site. With another selector than yours, the Logs page is empty.
 - A viewer no longer gets the comment and the author of a silence.

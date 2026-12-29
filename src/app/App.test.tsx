@@ -54,7 +54,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
   });
 
-  it('describes the roles in the user menu as the README table does', () => {
+  it('describes the roles in the user menu as wiki/use/roles.md does', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
     expect(screen.getByRole('menuitem', { name: /Viewer/ })).toHaveTextContent(

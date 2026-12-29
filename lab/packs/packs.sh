@@ -26,7 +26,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 # The one place that names the commits, of the two repositories and of the collections below. Moving
-# them: README, "The real packs".
+# them: wiki/develop/real-packs.md, "Moving a pinned commit".
 PACKS_COMMIT=dfaa2f15db1d652fd3c0d881b120425c1ef31113
 USER_INTERFACE_COMMIT=31b159c62f0e053acbf1383b2d41ad924aa8eb82
 # The public collections that the roles use, at the commit of a release: ansible.posix 2.2.2 and
