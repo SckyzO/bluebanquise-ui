@@ -18,7 +18,7 @@ export function LineRow({
     <div
       role="group"
       aria-labelledby={id}
-      className="grid grid-cols-[10rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 max-sm:grid-cols-1"
+      className="grid grid-cols-[9.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 max-sm:grid-cols-1"
     >
       <div className="self-start">
         <p id={id} className="font-mono text-xs font-semibold break-words">

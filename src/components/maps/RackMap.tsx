@@ -126,7 +126,7 @@ export function RackMap({ layer, groups, picked, onUnit }: RackMapProps) {
     <div className="flex flex-col gap-4">
       {lines.length > 0 && (
         <>
-          <div className="@container/racks flex flex-col gap-2">
+          <div className="@container/racks flex flex-col gap-1.5">
             {lines.map((line) => (
               <LineRow key={line.key} label={line.label} nodes={line.nodes} out={line.out}>
                 <Tiles

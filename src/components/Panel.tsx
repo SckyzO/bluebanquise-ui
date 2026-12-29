@@ -3,8 +3,8 @@ import type { LucideIcon } from 'lucide-react';
 import { useId, type ReactNode, type RefObject } from 'react';
 
 /**
- * A titled card, a region named by its title. `icon`: drawn before the title. `help`: a help mark
- * drawn right after it. `flush`: no padding for the body. `fill`: as tall as its cell.
+ * A titled card, a region named by its title. `icon`: drawn before the title. `help`: a help mark,
+ * or the views of the card, drawn right after it. `flush`: no padding for the body. `fill`: as tall as its cell.
  * `wrap`: the action goes under the title where the two do not fit side by side. `heading`: the
  * title, for a script that gives it the focus.
  */

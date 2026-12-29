@@ -53,12 +53,9 @@ export function Slurm() {
   const { modes, mode, setMode } = useMapMode('slurm');
   const sub = useModeSub(mode, canAct);
   const clickAdds = useClickAdds(mode);
-  // No action at all while there is no map, or with a single view: an empty one would still take
-  // its gap in the header.
+  // No switch while there is no map.
   const views =
-    waiting === null && modes.length > 1 ? (
-      <MapModes modes={modes} value={mode} onChange={setMode} />
-    ) : undefined;
+    waiting === null ? <MapModes modes={modes} value={mode} onChange={setMode} /> : undefined;
   const map =
     waiting !== null ? (
       <NoDataYet waiting={waiting} />
@@ -92,8 +89,7 @@ export function Slurm() {
             <Panel
               title="Node map"
               sub={sub ?? 'Slurm nodes, by Slurm state. Click a node to add it to the form.'}
-              action={views}
-              wrap
+              help={views}
               fill
             >
               {map}
@@ -102,7 +98,7 @@ export function Slurm() {
           <DrainForm nodes={nodes} onNodes={setNodes} clickAdds={clickAdds} />
         </div>
       ) : (
-        <Panel title="Node map" sub={sub ?? 'Slurm nodes, by Slurm state.'} action={views} wrap>
+        <Panel title="Node map" sub={sub ?? 'Slurm nodes, by Slurm state.'} help={views}>
           {map}
         </Panel>
       )}
