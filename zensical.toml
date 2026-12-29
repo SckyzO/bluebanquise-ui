@@ -7,7 +7,7 @@ repo_url = "https://github.com/SckyzO/bluebanquise-ui"
 edit_uri = "edit/main/wiki/"
 docs_dir = "wiki"
 site_dir = "dist-wiki"
-extra_css = ["stylesheets/tables.css", "stylesheets/pictures.css"]
+extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css"]
 nav = [
   { "Home" = "index.md" },
   { "Use" = [
@@ -60,6 +60,9 @@ nav = [
 # No web font: a reader's browser asks Google for nothing.
 font = false
 custom_dir = "overrides"
+favicon = "images/icon.svg"
+# overrides/.icons/bbui.svg, colored by wiki/stylesheets/logo.css.
+icon.logo = "bbui"
 features = [
   "content.action.edit",
   "content.code.copy",
