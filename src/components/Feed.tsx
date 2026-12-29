@@ -5,7 +5,7 @@ import type { ClusterEvent, SourceId } from '../data/model';
 import { fold } from '../data/nodeset';
 import { EVENT_LOOKS, kindLabel } from './eventLooks';
 import { NoDataYet } from './NoDataYet';
-import { groupEvents, type GroupedEvent } from './groupEvents';
+import { groupEvents, type GroupedEvent } from '../data/groupEvents';
 
 const SOURCES: Record<SourceId, string> = {
   supervision: 'Supervision',

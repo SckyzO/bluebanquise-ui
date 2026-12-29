@@ -70,7 +70,7 @@ describe('Feed', () => {
     const drain = (hosts: string[]): ClusterEvent => ({
       ...{ id: 'a1', ts: 90_000, host: null, src: 'slurm', kind: 'AUDIT', user: 'jdoe' },
       text: 'drain: DIMM',
-      audit: { action: 'drain', accepted: true, hosts },
+      audit: { action: 'drain', accepted: true, hosts, message: 'DIMM', jobId: null },
     });
     const row = (hosts: string[]) => {
       render(<Feed events={[drain(hosts)]} now={100_000} waiting={null} />);

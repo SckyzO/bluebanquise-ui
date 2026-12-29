@@ -664,8 +664,17 @@ export interface ClusterEvent {
   text: string;
   /** Who did it; the pack or the tool for an automatic event. */
   user: string;
-  /** Of an AUDIT line alone. `hosts`: those of the site, none for a request a pack refused outright. */
-  audit?: { action: string; accepted: boolean; hosts: string[] };
+  /** Of an AUDIT line alone. */
+  audit?: {
+    action: string;
+    accepted: boolean;
+    /** Those of the site, none for a request a pack refused outright. */
+    hosts: string[];
+    /** The words of the pack. */
+    message: string;
+    /** The job that the request started, as the message begins with it: an `ActionJob.id`. */
+    jobId: string | null;
+  };
 }
 
 /**

@@ -10,6 +10,9 @@ const QUOTED = String.raw`("(?:[^"\\]|\\.)*")`;
 const AUDIT_LINE = new RegExp(
   `^AUDIT user=${QUOTED} pack=${QUOTED} action=${QUOTED} hosts=${QUOTED} result=${QUOTED} job=${QUOTED} message=${QUOTED}$`
 );
+// The job that a pack started, at the start of its message only: the rest is what someone typed.
+const JOB_ID =
+  /^(?:Job|Probe requested, job) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])/;
 const AUDIT_PACKS: readonly string[] = ['supervision', 'operation', 'slurm'];
 
 // The fields of an AUDIT line, or null for a line that is not one (cut at 8000 characters, another
@@ -73,6 +76,8 @@ function eventsOf({ stream, values }: Stream, known: ReadonlySet<string>): Clust
         action: audit.action,
         accepted,
         hosts: [...new Set(names.filter((name) => known.has(name)))],
+        message: audit.message,
+        jobId: JOB_ID.exec(audit.message)?.[1] ?? null,
       },
     };
   });

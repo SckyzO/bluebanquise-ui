@@ -8,7 +8,6 @@ import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
 import type {
   Board,
-  ClusterEvent,
   HostRead,
   InventoryHost,
   PackId,
@@ -26,7 +25,6 @@ import {
 import { addressesOf } from '../data/normalize/federator';
 import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
-import { byNewest } from '../data/normalize/supervision';
 import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
 import { isSilent } from '../data/packs';
 import type { GroupPrefixes } from '../data/racks';
@@ -436,8 +434,6 @@ export function createLiveSource({
 
   const feed = createFeed(FEED_CAPS);
   const arrivals = createArrivals(rules);
-  /** All of the packs' actions, of which the feed keeps the newest. */
-  let actions: readonly ClusterEvent[] = [];
   function build(): Snapshot {
     const at = now();
     const inventory = inventoryPart();
@@ -467,7 +463,6 @@ export function createLiveSource({
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
-    actions = read.events;
     return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 
@@ -764,18 +759,6 @@ export function createLiveSource({
     const refuses = !isSilence(failure.kind) || failure.refusedLogin;
     return refuses && failure.kind !== 'absent' ? { asOf: null, failure } : own;
   }
-  /** The packs' actions by host, made when a page first asks for one. */
-  function byHost(): ReadonlyMap<string, readonly ClusterEvent[]> {
-    const map = new Map<string, ClusterEvent[]>();
-    for (const event of actions) {
-      for (const name of event.audit?.hosts ?? []) {
-        const mine = map.get(name);
-        if (mine === undefined) map.set(name, [event]);
-        else mine.push(event);
-      }
-    }
-    return map;
-  }
   function readHost(name: string, own: OwnParts, record: OwnRecord): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
     const host = snapshot.hosts.find((h) => h.name === name);
@@ -790,7 +773,7 @@ export function createLiveSource({
       host: withLatched(host, own, snapshot.reads),
       inventory: interfaces === null ? inventory : { ...inventory, ...addressesOf(interfaces) },
       supervision,
-      events: [...events, ...(details.actions.get(name) ?? [])].sort(byNewest),
+      events,
       store: { notes, logbook, claim: claim ? { by: claim.by, since: claim.since } : null },
       reads: {
         ...reads,
@@ -806,7 +789,6 @@ export function createLiveSource({
    */
   let details = {
     of: snapshot,
-    actions: byHost(),
     byName: new Map<string, { own: OwnParts; record: OwnRecord; read: HostRead }>(),
   };
 
@@ -819,7 +801,7 @@ export function createLiveSource({
     },
     getSnapshot: () => snapshot,
     hostDetail(name) {
-      if (details.of !== snapshot) details = { of: snapshot, actions: byHost(), byName: new Map() };
+      if (details.of !== snapshot) details = { of: snapshot, byName: new Map() };
       const own = hostReads.detail(name);
       const record = records.detail(name, isOnPage(name) ? 'page' : 'maintenance');
       let last = details.byName.get(name);

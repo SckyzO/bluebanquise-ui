@@ -8,6 +8,7 @@ import type { Role } from '../app/role';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
+import { hostEvents } from '../data/hostEvents';
 import { noDataText } from '../data/noData';
 import { outagesOf, outageText } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
@@ -2062,7 +2063,8 @@ describe("the packs' actions", () => {
   type Source = ReturnType<typeof openedBy>['source'];
   const eventsOf = (source: Source, host: string) => {
     const read = source.hostDetail(host);
-    return read?.status === 'ready' ? read.events.map((e) => e.text) : null;
+    if (read?.status !== 'ready') return null;
+    return hostEvents(source.getSnapshot().events, read).map((e) => e.text);
   };
 
   it('are in the feed, by who did them, and asked for every 30 s', async () => {
@@ -2082,14 +2084,13 @@ describe("the packs' actions", () => {
     expect(times(asked, AUDIT_LINES)).toBe(3);
   });
 
-  it('are on the page of each host they were on, whatever the feed keeps', async () => {
+  it('are on the page of each host they were on, after 400 newer ones', async () => {
     const newer = Array.from({ length: 500 }, (_, i) => ({ ...powerOn, at: START - 500 + i }));
     const { source, snapshot } = openedBy('operator', {
       [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: START - HOUR }, ...newer)),
     });
     await pass(SECOND);
-    expect(snapshot().events).toHaveLength(400);
-    expect(snapshot().events.map((e) => e.text)).not.toContain(DRAINED);
+    expect(snapshot().events).toHaveLength(501);
     expect(eventsOf(source, 'c017')).toHaveLength(501);
     expect(eventsOf(source, 'c017')!.at(-1)).toBe(DRAINED);
     expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
