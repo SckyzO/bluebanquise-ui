@@ -64,7 +64,15 @@ afterEach(() => {
 });
 
 const main = () => screen.getByRole('main');
-const activity = () => screen.getByRole('region', { name: /^Activity/ });
+const HAPPENED = 'What happened';
+/** The rows of What happened, and what stands in their place. */
+const happened = () => screen.getByRole('region', { name: `${HAPPENED}, scrollable` });
+const happenedTitle = () => screen.queryByRole('heading', { name: HAPPENED });
+/** The whole card, its line under the title too. */
+const happenedCard = () => happened().parentElement!.parentElement!;
+/** The packs, with no job in their lists. */
+const noJobs = () => json({ jobs: [] });
+const NO_JOBS = { [OPERATION_JOBS]: noJobs, [SLURM_JOBS]: noJobs };
 const ISSUES = 'Issues, nobody on it';
 const COMPUTE = 'Compute nodes in production';
 const INFRASTRUCTURE = 'Infrastructure nodes OK';
@@ -95,7 +103,7 @@ const sourceTile = (name: string) =>
     .find((li) => li.textContent.startsWith(name))!;
 /** What only an answer can say. */
 const NONE =
-  /(?<![\d.])0 |no issue|Nothing needs anyone|No new issue|Nothing new|No event yet|No action yet/;
+  /(?<![\d.])0 |no issue|Nothing needs anyone|No new issue|Nothing new|Nothing happened|No action (yet|in)/;
 
 /** The shell around the page too, for its sidebar. */
 const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
@@ -119,23 +127,23 @@ describe('the overview of a live site', () => {
     expect(needing()).toEqual(['c018', 'c017', 'c330', 'c212']);
     expect(alertsLink()).toHaveTextContent('3 alerts fire, 1 of them about no host');
     expect(main()).toHaveTextContent('532.0 kW');
-    expect(activity()).toHaveTextContent('Audit linec[017-018]2 hosts Slurm by jdoedrain: DIMM');
+    expect(happened()).toHaveTextContent('Drain c[017-018] Slurm by jdoe');
     expect(sourceTile('Loki')).toHaveTextContent('1 pack event in 24 h');
     expectNoNone();
   });
 
-  describe('the activity', () => {
+  describe('what happened', () => {
     it('waits for Loki, under the events of the alerts it has', OUTAGE, async () => {
-      const { answers } = await openLive('/', { [AUDIT_LINES]: hang });
-      expect(activity()).toHaveTextContent('No data yetNo answer yet from Loki.');
+      const { answers } = await openLive('/', { ...NO_JOBS, [AUDIT_LINES]: hang });
+      expect(happened()).toHaveTextContent('No data yetNo answer yet from Loki.');
       expectNoNone();
       answers[ALERTS] = () => json([amAlert('NodeDown', { host: 'c017' })]);
       await pass(30 * SECOND);
-      expect(within(activity()).getByRole('list')).toHaveTextContent('NodeDown');
-      expect(activity()).toHaveTextContent(/No answer yet from Loki\.$/);
+      expect(within(happened()).getByRole('list')).toHaveTextContent('NodeDown');
+      expect(happened()).toHaveTextContent(/No answer yet from Loki\.$/);
       answers[AUDIT_LINES] = down;
       await pass(2 * 60 * SECOND);
-      expect(activity()).toHaveTextContent(/The tool does not answer$/);
+      expect(happened()).toHaveTextContent(/The tool does not answer$/);
       expect(document.body).toHaveTextContent('Loki has not answered');
     });
 
@@ -143,11 +151,12 @@ describe('the overview of a live site', () => {
       const at = Date.now() - 60_000;
       const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c017', message: 'DIMM' };
       const { answers } = await openLive('/', { [AUDIT_LINES]: () => json(auditAnswer(drain)) });
-      expect(activity()).not.toHaveTextContent('Could not refresh');
+      expect(happenedCard()).not.toHaveTextContent('Could not refresh');
       answers[AUDIT_LINES] = forbidden;
       await pass(60 * SECOND);
-      expect(activity()).toHaveTextContent(
-        /drain: DIMM.*Could not refresh: Your account cannot read Loki\.$/
+      expect(happened()).toHaveTextContent('DIMM');
+      expect(happenedCard()).toHaveTextContent(
+        /Could not refresh: Your account cannot read Loki\.$/
       );
     });
 
@@ -155,26 +164,29 @@ describe('the overview of a live site', () => {
       const { answers } = await openLive('/');
       answers[AUDIT_LINES] = down;
       await pass(2 * 60 * SECOND);
-      expect(activity()).not.toHaveTextContent('Could not refresh');
+      expect(happenedCard()).not.toHaveTextContent('Could not refresh');
       expect(document.body).toHaveTextContent('Loki has not answered');
     });
 
     it('waits for Alertmanager too, whose alerts write events', async () => {
-      await openLive('/', { [ALERTS]: hang });
-      expect(activity()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
+      await openLive('/', { ...NO_JOBS, [ALERTS]: hang });
+      expect(happened()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
     });
 
-    it('says that there is no event once both have answered', async () => {
-      await openLive('/');
-      expect(activity()).toHaveTextContent('No event yet');
+    it('says that nothing happened once all have answered', async () => {
+      await openLive('/', { ...NO_JOBS, [ALERTS]: () => json([]) });
+      expect(happened()).toHaveTextContent('Nothing happened in 24 hours');
       expect(sourceTile('Loki')).toHaveTextContent('No pack event in 24 h');
     });
 
-    it('is not configured on a site without Loki, and nor is its tile', async () => {
+    it('lists the jobs alone on a site without Loki, whose tile is not configured', async () => {
       const { urls } = await openLive('/', {}, 'operator', LIVE_DEFAULTS, []);
-      expect(activity()).toHaveTextContent(
-        'Not configuredThis card needs Loki, which is not configured on this site.'
+      expect(happened()).toHaveTextContent('c[211-212]');
+      expect(happened()).not.toHaveTextContent('NodeDown');
+      expect(happenedCard()).toHaveTextContent(
+        'Actions of the Operation and Slurm packs. The events need Loki.'
       );
+      expect(screen.queryByRole('radio', { name: 'Everything' })).toBeNull();
       expect(sourceTile('Loki')).toHaveTextContent('Not configured');
       expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
     });
@@ -222,8 +234,7 @@ describe('the overview of a live site', () => {
     await openLive('/', {}, 'viewer');
     expect(tile(COMPUTE)).toBeVisible();
     expect(needs()).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Recent actions' })).toBeNull();
+    expect(happenedTitle()).toBeNull();
   });
 
   it('states nothing before any answer', async () => {
@@ -273,7 +284,8 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toBeNull();
     expect(main()).toHaveTextContent('No data yet from Alertmanager');
     expect(tile('CPU allocated')).toHaveTextContent('50.0 %');
-    expect(activity()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
+    // Under the jobs.
+    expect(happened()).toHaveTextContent(/c\[211-212\].*No answer yet from Alertmanager\.$/);
     expectNoNone();
   });
 
@@ -284,7 +296,7 @@ describe('the overview of a live site', () => {
     await openLive('/', { [ALERTS]: answer });
     expect(tile(ISSUES)).toHaveTextContent(new RegExp(`2of 2 issues.*\\)${sentence}$`));
     expect(alertsLink()).toBeNull();
-    expect(activity()).toHaveTextContent(`No data yet${sentence}`);
+    expect(happened()).toHaveTextContent(new RegExp(`${sentence}$`));
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(sentence);
     expect(screen.queryByText(/No answer yet from Alertmanager/)).toBeNull();
@@ -522,7 +534,6 @@ const layers = () =>
     .map((o) => o.textContent);
 const map = () => screen.getByRole('region', { name: 'Cluster map' });
 const host = (name: string) => within(map()).getByRole('button', { name: new RegExp(`^${name},`) });
-const recent = () => screen.queryByRole('heading', { name: 'Recent actions' });
 const pressKeys = (...keys: string[]) => {
   for (const key of keys) fireEvent.keyDown(document.body, { key });
 };
@@ -549,12 +560,9 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(host('c330')).toHaveAccessibleName('c330, Error');
     expect(screen.getByText('Watch list')).toBeInTheDocument();
     expect(screen.getByText('See all 3')).toBeInTheDocument();
-    if (!operates) return expect(recent()).toBeNull();
-    const card = recent()!.parentElement!;
-    expect(card).toHaveTextContent(
-      'Jobs of the Operation and Slurm packs, with who asked for them'
-    );
-    expect(screen.getByRole('table', { name: 'Recent actions' })).toHaveTextContent('c[211-212]');
+    if (!operates) return expect(happenedTitle()).toBeNull();
+    expect(happenedCard()).toHaveTextContent('The last 24 hours');
+    expect(happened()).toHaveTextContent('c[211-212]');
   });
 
   it('shows a site with Supervision only as that', async () => {
@@ -570,7 +578,10 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(tile('Hosts OK')).toHaveTextContent('Hosts OK3 / 62 in error: c017, c330');
     expect(main()).toHaveTextContent('532.0 kW');
     expect(layers()).toEqual(['Federated', 'Supervision', 'Alerts']);
-    expect(recent()).toBeNull();
+    // Loki has the events of Supervision: there is a card, with nothing to pick.
+    if (operates) expect(happenedTitle()).toBeVisible();
+    else expect(happenedTitle()).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Everything' })).toBeNull();
     expect(sidebarLink('Slurm')).toBeNull();
   });
 
@@ -600,8 +611,8 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
       expect(within(main()).queryByText(text)).toBeNull();
     }
     expect(main()).not.toHaveTextContent(/Never probed|all OK|No action yet/);
-    if (!operates) return expect(recent()).toBeNull();
-    expect(screen.getByText('No data yet from Operation')).toBeVisible();
+    if (!operates) return expect(happenedTitle()).toBeNull();
+    expect(happened()).toHaveTextContent(/The tool does not answer$/);
   });
 
   // A pack that has just started: its summary names no host yet.
@@ -641,46 +652,44 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
   });
 });
 
-describe('the recent actions of a live site', () => {
-  const none = () => json({ jobs: [] });
+describe('the jobs in what happened, on a live site without Loki', () => {
+  const open = (answers: Record<string, Answer>) =>
+    openLive('/', answers, 'operator', LIVE_DEFAULTS, []);
 
-  it.each([
-    [
-      'both job lists',
-      { [OPERATION_JOBS]: none, [SLURM_JOBS]: none },
-      'No action yetJobs of the Operation and Slurm packs show up here once someone runs one.',
-    ],
+  it.each<[string, Record<string, Answer>, string]>([
+    ['both job lists', NO_JOBS, 'Operation and Slurm packs'],
     [
       'the one pack that is installed',
-      { [SUMMARIES.slurm]: absent, [OPERATION_JOBS]: none },
-      'No action yetJobs of the Operation pack show up here once someone runs one.',
+      { [SUMMARIES.slurm]: absent, [OPERATION_JOBS]: noJobs },
+      'Operation pack',
     ],
-  ])('says that there is no action once it has heard from %s', async (_, answers, text) => {
-    await openLive('/', answers);
-    expect(main()).toHaveTextContent(text);
+  ])('says that there is no action once it has heard from %s', async (_, answers, packs) => {
+    await open(answers);
+    expect(happenedCard()).toHaveTextContent(`Actions of the ${packs}. The events need Loki.`);
+    expect(happened()).toHaveTextContent('No action yet');
   });
 
-  it.each([
-    ['the list of Slurm', { [OPERATION_JOBS]: none, [SLURM_JOBS]: down }, 'Slurm'],
-    ['Slurm, alone', { [SUMMARIES.operation]: absent, [SUMMARIES.slurm]: down }, 'Slurm'],
-  ])('waits for %s', async (_, answers, pack) => {
-    await openLive('/', answers);
-    expect(screen.getByText(`No data yet from ${pack}`)).toBeVisible();
+  it.each<[string, Record<string, Answer>]>([
+    ['the list of Slurm', { [OPERATION_JOBS]: noJobs, [SLURM_JOBS]: down }],
+    ['Slurm, alone', { [SUMMARIES.operation]: absent, [SUMMARIES.slurm]: down }],
+  ])('waits for %s', async (_, answers) => {
+    await open(answers);
+    expect(happened()).toHaveTextContent('No data yetNo answer yet from Slurm.');
     expect(screen.queryByText('No action yet')).toBeNull();
   });
 
   it('says that the jobs are refused while the summary of Slurm names no host', async () => {
-    await openLive('/', {
+    await open({
       [SUMMARIES.slurm]: () => json({ ...summaryNow('slurm'), hosts: {} }),
-      [OPERATION_JOBS]: none,
+      [OPERATION_JOBS]: noJobs,
       [SLURM_JOBS]: forbidden,
     });
-    expect(main()).toHaveTextContent('No data yet from SlurmYour account cannot read Slurm.');
+    expect(happened()).toHaveTextContent('No data yetYour account cannot read Slurm.');
   });
 
-  it('shows the jobs of the pack that answered', async () => {
-    await openLive('/', { [SLURM_JOBS]: down });
-    expect(screen.getByRole('table', { name: 'Recent actions' })).toHaveTextContent('c212');
+  it('shows the jobs of the pack that answered, and waits for the other', async () => {
+    await open({ [SLURM_JOBS]: down });
+    expect(happened()).toHaveTextContent(/c212.*No answer yet from Slurm\.$/);
   });
 });
 
@@ -842,16 +851,16 @@ it('leaves a silence of the packs that answered to the banner', OUTAGE, async ()
   for (const label of COUNTS) expect(tile(label).textContent).toBe(SAID[label]);
 });
 
-describe('the recent actions of a pack that gives no summary', () => {
+describe('what happened, for a pack that gives no summary', () => {
   it.each([
     ['refuses the account', forbidden, 'Your account cannot read Operation.'],
     ['is down', down, 'The tool does not answer'],
   ])('say why when it %s', async (_, answer, reason) => {
-    // With no job of Slurm either, the table is empty.
-    const none = () => json({ jobs: [] });
-    await openLive('/', { [SUMMARIES.operation]: answer, [SLURM_JOBS]: none });
+    // With no job of Slurm and no alert either, the list is empty.
+    const none = { [SLURM_JOBS]: noJobs, [ALERTS]: () => json([]) };
+    await openLive('/', { ...none, [SUMMARIES.operation]: answer });
     await pass(40 * SECOND);
-    expect(main()).toHaveTextContent(`No data yet from Operation${reason}`);
+    expect(happened()).toHaveTextContent(`No data yet${reason}`);
   });
 });
 
@@ -1019,8 +1028,8 @@ describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
     // mg1 is not a Slurm node, so nothing says how it is.
     expect(tile(INFRASTRUCTURE).textContent).toBe(`${INFRASTRUCTURE}0 / 11 in an unknown state`);
     expect(seeAll()).toHaveAccessibleName('See all 3');
-    if (role === 'viewer') return expect(recent()).toBeNull();
-    expect(main()).toHaveTextContent('Jobs of the Slurm pack, with who asked for them');
+    if (role === 'viewer') return expect(happenedTitle()).toBeNull();
+    expect(happened()).toHaveTextContent('c[211-212]');
   });
 });
 

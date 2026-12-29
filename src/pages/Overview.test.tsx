@@ -182,18 +182,16 @@ function withoutOperation(): DataSource {
   }));
 }
 
-// The simulator, with the events taken away.
+// The simulator, with the events and the jobs taken away.
 function withoutEvents(): DataSource {
-  return reshaped(createSimulatorSource(), (s) => ({ ...s, events: [] }));
+  return reshaped(createSimulatorSource(), (s) => ({ ...s, events: [], actions: [] }));
 }
+const happenedTitle = () => screen.queryByRole('heading', { name: 'What happened' });
 
 describe('Overview', () => {
-  it('says why the activity is empty', () => {
+  it('says that nothing happened', () => {
     renderOverview('operator', withoutEvents());
-    expect(screen.getByText('No event yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('The packs and the audit trail write their events here.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Nothing happened in 24 hours')).toBeInTheDocument();
   });
 
   it('draws the six source tiles', () => {
@@ -244,26 +242,22 @@ describe('Overview', () => {
     expect(tile('Infrastructure nodes OK').querySelector('[class*="amber"]')).toBeNull();
   });
 
-  it('shows a viewer no Activity and no Recent actions, and no padlock', () => {
+  it('shows a viewer nothing of what happened, and no padlock', () => {
     renderOverview('operator');
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();
+    expect(happenedTitle()).toBeInTheDocument();
     cleanup();
     renderOverview('viewer');
-    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Recent actions' })).toBeNull();
-    expect(screen.queryByRole('table', { name: 'Recent actions' })).toBeNull();
+    expect(happenedTitle()).toBeNull();
     expect(screen.queryByText(/need the operator level/)).toBeNull();
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
   });
 
-  it('shows an operator Activity and Recent actions on a source with no action', () => {
+  it('shows an operator what happened on a source with no action', () => {
     renderOverview('operator', { ...createSimulatorSource(), can: CAN_NOTHING });
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();
+    expect(happenedTitle()).toBeInTheDocument();
   });
 
-  it('has the visit, the tiles, the list and the map first, then the charts, Activity and the sources', () => {
+  it('has the visit, the tiles, the list and the map first, then the charts, what happened and the sources', () => {
     renderOverview();
     const parts = [
       screen.getByRole('region', { name: 'Since your visit' }),
@@ -271,9 +265,8 @@ describe('Overview', () => {
       needs(),
       screen.getByRole('region', { name: 'Cluster map' }),
       screen.getByRole('region', { name: 'Load and power' }),
-      screen.getByRole('heading', { name: 'Activity' }),
+      happenedTitle()!,
       screen.getByRole('list', { name: 'Data sources' }),
-      screen.getByRole('table', { name: 'Recent actions' }),
     ];
     const inPage = [...parts].sort((a, b) =>
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
@@ -300,21 +293,18 @@ describe('Overview', () => {
     );
   });
 
-  it('brings Activity back at once when the role goes back to operator', () => {
+  it('brings what happened back at once when the role goes back to operator', () => {
     const switchRole = renderSwitchable('viewer');
-    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+    expect(happenedTitle()).toBeNull();
     act(() => switchRole('operator'));
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+    expect(happenedTitle()).toBeInTheDocument();
   });
 
-  it('takes Activity and Recent actions away at once when the role goes to viewer', () => {
+  it('takes what happened away at once when the role goes to viewer', () => {
     const switchRole = renderSwitchable('operator');
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
+    expect(happenedTitle()).toBeInTheDocument();
     act(() => switchRole('viewer'));
-    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Recent actions' })).toBeNull();
+    expect(happenedTitle()).toBeNull();
     expect(screen.queryByText(/need the operator level/)).toBeNull();
   });
 
@@ -690,33 +680,33 @@ describe('Overview', () => {
     expect(screen.getByText(/^Landed on \/operations\?issue=[a-z0-9]+$/)).toBeInTheDocument();
   });
 
-  it('links the host of an Activity row to its page, for an operator', () => {
+  it('links the hosts of what happened to their pages, for an operator', () => {
     renderOverview();
-    const feed = screen.getByRole('list', { name: 'Activity' });
+    const feed = screen.getByRole('list', { name: 'What happened' });
     const links = within(feed)
       .getAllByRole('link')
       .map((l) => l.getAttribute('href'));
     expect(links.length).toBeGreaterThan(0);
-    for (const href of links) expect(href).toMatch(/^\/hosts\/[a-z0-9]+$/);
+    for (const href of links) expect(href).toMatch(/^\/hosts(\/[a-z0-9]+|\?nodes=.+)$/);
   });
 
-  it('puts Activity in a scroll region', () => {
+  it('puts what happened in a scroll region', () => {
     renderOverview();
-    const panel = screen.getByRole('region', { name: 'Activity, scrollable' });
-    expect(panel).toContainElement(screen.getByRole('list', { name: 'Activity' }));
+    const panel = screen.getByRole('region', { name: 'What happened, scrollable' });
+    expect(panel).toContainElement(screen.getByRole('list', { name: 'What happened' }));
   });
 
-  it('lists the activity, grouped, at most 30 rows', () => {
+  it('lists what happened, grouped, at most 30 rows', () => {
     renderOverview();
-    const rows = within(screen.getByRole('list', { name: 'Activity' })).getAllByRole('listitem');
+    const list = screen.getByRole('list', { name: 'What happened' });
+    const rows = within(list).getAllByRole('listitem');
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThanOrEqual(30);
   });
 
-  it('draws the charts and the recent actions', () => {
+  it('draws the charts', () => {
     renderOverview();
     expect(loadCard()).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Recent actions' })).toBeInTheDocument();
   });
 
   it('opens a host page when an operator clicks the map', () => {
