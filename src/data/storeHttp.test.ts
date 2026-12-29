@@ -482,32 +482,60 @@ describe('what is sent', () => {
     expect(bodyOf(sent[0])).toMatchObject({ keys: fit });
   });
 
-  it('sends the keys that ended in the room that the others leave', async () => {
-    const { store, sent } = over({ status: 204 }, { status: 204 });
-    const many = Array.from({ length: 5000 }, (_, index) => `k${index}`.padEnd(150, 'x'));
-    const ended = [...many, 'x'.repeat(1001)].map((key) => ({ key, at: TODAY }));
-    await store.reportFirstSeen(TODAY, [], ended);
-    await store.reportFirstSeen(TODAY, many, ended);
-    const [alone, both] = sent.map((s) => bodyOf(s) as { keys: string[]; ended: unknown[] });
-    expect(alone!.ended).toHaveLength(5000);
-    expect(both!.keys).toEqual(many);
-    expect(both!.ended.length).toBeGreaterThan(0);
-    expect(both!.ended.length).toBeLessThan(5000);
-    expect(new TextEncoder().encode(sent[1]?.body).length).toBeLessThan(1_048_576);
+  const reportsOf = (sent: Sent[]) =>
+    sent.map((s) => bodyOf(s) as { keys: string[]; ended: { key: string }[] });
+  const bytesOf = (sent: Sent[]) => sent.map((s) => new TextEncoder().encode(s.body).length);
+  const numbered = (length: number) => Array.from({ length }, (_, index) => `k${index}`);
+  const NO_CONTENT = { status: 204 };
+
+  it('sends the keys past 5000 in a second report', async () => {
+    const { store, sent } = over(NO_CONTENT, NO_CONTENT);
+    const many = numbered(5001);
+    await store.reportFirstSeen(TODAY, many, [], true);
+    expect(sent.map(bodyOf)).toEqual(
+      [many.slice(0, 5000), many.slice(5000)].map((keys) => ({
+        at: '2026-12-24T00:00:00.000Z',
+        keys,
+        ended: [],
+        held_only: true,
+      }))
+    );
   });
 
-  it('reports 5000 keys at most, in less than 1 MiB', async () => {
-    const { store, sent } = over({ status: 204 }, { status: 204 });
-    const many = Array.from({ length: 5001 }, (_, index) => `k${index}`);
+  it('sends every key in bodies of less than 1 MiB', async () => {
+    const { store, sent } = over(...Array.from({ length: 5 }, () => NO_CONTENT));
+    const many = numbered(5000).map((key) => key.padEnd(900, 'x'));
     await store.reportFirstSeen(TODAY, many);
-    await store.reportFirstSeen(
-      TODAY,
-      many.map((key) => key.padEnd(900, 'x'))
-    );
-    const keysOf = (at: number) => (bodyOf(sent[at]) as { keys: string[] }).keys;
-    expect(keysOf(0)).toEqual(many.slice(0, 5000));
-    expect(keysOf(1).length).toBeGreaterThan(1000);
-    expect(new TextEncoder().encode(sent[1]?.body).length).toBeLessThan(1_048_576);
+    expect(sent).toHaveLength(5);
+    expect(reportsOf(sent).flatMap(({ keys }) => keys)).toEqual(many);
+    expect(Math.max(...bytesOf(sent))).toBeLessThan(1_048_576);
+  });
+
+  it('sends the keys that ended in the room that the others leave, then in more reports', async () => {
+    const { store, sent } = over(NO_CONTENT, NO_CONTENT);
+    const many = numbered(5000).map((key) => key.padEnd(150, 'x'));
+    const over5000 = numbered(5000).map((key) => key.padEnd(150, 'y'));
+    const ended = [...over5000, 'x'.repeat(1001)].map((key) => ({ key, at: TODAY }));
+    await store.reportFirstSeen(TODAY, many, ended);
+    const [first, second] = reportsOf(sent);
+    expect([first!.keys, second!.keys]).toEqual([many, []]);
+    expect(first!.ended.length).toBeGreaterThan(0);
+    expect([...first!.ended, ...second!.ended].map(({ key }) => key)).toEqual(over5000);
+    expect(Math.max(...bytesOf(sent))).toBeLessThan(1_048_576);
+  });
+
+  // The store tells by the report, and the two may be in two.
+  it('does not say that a key ended when it is shown', async () => {
+    const { store, sent } = over(NO_CONTENT, NO_CONTENT);
+    const many = numbered(5001);
+    await store.reportFirstSeen(TODAY, many, [{ key: 'k0', at: TODAY }]);
+    expect(reportsOf(sent).map(({ ended }) => ended)).toEqual([[], []]);
+  });
+
+  it('sends a report once the one before is answered, and no more after a failure', async () => {
+    const { store, sent } = over(NO_CONTENT, { status: 503, body: { error: 'Database away' } });
+    await expect(store.reportFirstSeen(TODAY, numbered(10_001))).rejects.toThrow('Database away');
+    expect(sent).toHaveLength(2);
   });
 });
 

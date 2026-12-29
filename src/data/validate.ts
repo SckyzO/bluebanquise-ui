@@ -23,7 +23,7 @@ export const LOGBOOK_FIELD_MAX = 100;
 
 /**
  * The most keys a first-seen report has: the server refuses the whole of one with more, or with one
- * key that does not fit.
+ * key that does not fit. A larger set goes in several reports.
  */
 export const FIRST_SEEN_MAX_KEYS = 5000;
 export const FIRST_SEEN_KEY_MAX = 1000;

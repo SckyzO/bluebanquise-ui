@@ -465,6 +465,22 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect((await boardOf(op)).first_seen[key]).toBe(iso(now - 5 * MINUTE));
     });
 
+    // Over HTTP a report has 5,000 at most: the last ones of a large outage count too.
+    it('keeps the time of every signal, however many', async () => {
+      const now = h.now();
+      const keys = Array.from({ length: 5001 }, (_, i) => `${a}|slurm:drain:fan ${i}`);
+      await op.reportFirstSeen(now - HOUR, keys);
+      const before = await revision();
+      await op.reportFirstSeen(now, keys);
+      const seen = (await boardOf(op)).first_seen;
+      expect(keys.filter((key) => seen[key] !== iso(now - HOUR))).toEqual([]);
+      expect(await revision()).toBe(before);
+      const ended = keys.map((key) => ({ key, at: now }));
+      await op.reportFirstSeen(now, [], ended);
+      const left = (await boardOf(op)).first_seen;
+      expect(keys.filter((key) => key in left)).toEqual([]);
+    });
+
     it('a signal that ended is seen anew the next time it comes', async () => {
       const now = h.now();
       const key = `${a}|check:ssh`;

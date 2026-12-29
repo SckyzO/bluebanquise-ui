@@ -54,13 +54,15 @@ it('takes a first-seen report at the limits, without the keys over them', async 
   // 1000 characters, and 2000 bytes too for the second.
   const atLimit = ['x'.repeat(1000), 'é'.repeat(1000)];
   const short = Array.from({ length: 4998 }, (_, index) => `c001|reason ${index}`);
-  await op.reportFirstSeen(h.now(), [...over, ...atLimit, ...short, 'one too many']);
-  const now = h.now();
-  const seen = Object.keys((await op.board(now - (now % 86_400_000))).first_seen);
-  expect(seen.sort()).toEqual([...atLimit, ...short].sort());
-  // More than a body holds: what is sent fits in one.
-  await op.reportFirstSeen(
-    h.now(),
-    short.map((key) => key.padEnd(900, 'x'))
-  );
+  const seen = async () => {
+    const now = h.now();
+    return Object.keys((await op.board(now - (now % 86_400_000))).first_seen).sort();
+  };
+  await op.reportFirstSeen(h.now(), [...over, ...atLimit, ...short, 'one more']);
+  const all = [...atLimit, ...short, 'one more'];
+  expect(await seen()).toEqual([...all].sort());
+  // More than a body holds: what each has fits in one.
+  const long = short.map((key) => key.padEnd(900, 'x'));
+  await op.reportFirstSeen(h.now(), long);
+  expect(await seen()).toEqual([...all, ...long].sort());
 });
