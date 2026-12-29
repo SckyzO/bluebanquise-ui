@@ -19,6 +19,12 @@ const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level
 const at = (url: string) => (page: Page) => page.goto(url);
 const director = (page: Page) => page.getByRole('region', { name: 'Director' });
 const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
+/**
+ * The Overview at that size. The clock moves on before the change: the charts know a cluster by the
+ * time it starts, and at the same one they would keep the numbers of the 488 hosts.
+ */
+const atSize = (page: Page, size: 'Small' | 'Large') =>
+  openAtSize(page, size, '/', () => freeze(page, SECOND));
 /** At the top, less the space between two cards: the ones above are out of the picture. */
 const scrollToTop = (card: Locator) =>
   card.evaluate((el) => {
@@ -122,7 +128,7 @@ const VIEWS: Record<string, View> = {
   },
   'shots/map-hosts': {
     open: async (page) => {
-      await openAtSize(page, 'Small');
+      await atSize(page, 'Small');
       await scrollToTop(page.getByRole('region', { name: 'Hosts', exact: true }));
     },
     shows: (page) => {
@@ -136,7 +142,7 @@ const VIEWS: Record<string, View> = {
   },
   'shots/map-racks': {
     open: async (page) => {
-      await openAtSize(page, 'Large');
+      await atSize(page, 'Large');
       await scrollToTop(clusterMap(page));
     },
     shows: (page) => [
