@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Host, Snapshot } from '../../src/data/model';
-import { CommitUnknown, openDatabase, type Database } from '../db/database';
+import { CommitUnknown, openDatabase, Outage, type Database } from '../db/database';
 import { createRepository, type Repository } from '../db/repository';
 import { createClaimStep } from './claims';
 import { createLease, LeaseLost, type Lease } from './lease';
@@ -203,6 +203,52 @@ describe('createClaimStep', () => {
     expect(audits).toEqual([]);
   });
 
+  it('starts them again when the claims could not be read', async () => {
+    await take(['c017']);
+    const seen = () => seenNow({ c017: OK });
+    await rounds(1.5 * MINUTE, seen);
+    // An alert that nobody looked at: it is over by the next round.
+    const { claims } = repository;
+    repository.claims = () => Promise.reject(new Outage('gone'));
+    await expect(step(seenNow({ c017: OK }, { alerting: ['c017'] }))).rejects.toThrow('gone');
+    repository.claims = claims;
+    at += MINUTE / 2;
+    await rounds(2 * MINUTE, seen);
+    expect(await held()).toEqual(['c-1']);
+    await step(seen());
+    expect(await held()).toEqual([]);
+  });
+
+  it('starts them again after another server had the lease, however short', async () => {
+    await take(['c017']);
+    const seen = () => seenNow({ c017: OK });
+    await rounds(1.5 * MINUTE, seen);
+    const other = createLease({ repository, holder: 'b', now: () => at + MINUTE });
+    expect(await other.hold()).toBe(true);
+    await other.release();
+    expect(await lease.hold()).toBe(true);
+    await rounds(2 * MINUTE, seen);
+    expect(await held()).toEqual(['c-1']);
+    await step(seen());
+    expect(await held()).toEqual([]);
+  });
+
+  it('ends nothing on a round that has grown old, as after a machine that slept', async () => {
+    await take(['c017']);
+    const seen = () => seenNow({ c017: OK });
+    await rounds(2 * MINUTE, seen);
+    const { claims } = repository;
+    repository.claims = async () => {
+      const found = await claims();
+      at += 1.5 * MINUTE + 1;
+      return found;
+    };
+    await step(seen());
+    repository.claims = claims;
+    expect(await held()).toEqual(['c-1']);
+    expect(audits).toEqual([]);
+  });
+
   it('writes nothing without the lease', async () => {
     await take(['c017']);
     const seen = () => seenNow({ c017: OK });
@@ -296,6 +342,15 @@ describe('createClaimStep', () => {
       ['Prometheus', (answers) => (answers.prometheus = down as never)],
       ['Supervision with 404s', (answers) => (answers.supervision = () => NOT_FOUND)],
       ['Slurm with 404s', (answers) => (answers.slurm = () => NOT_FOUND)],
+      [
+        'a controller that the Slurm pack can read',
+        (answers) => {
+          const last = answers.slurm() as { status: number; body: object };
+          const cluster = { state: 'error', text: 'Slurm not read: sinfo failed' };
+          // The pack goes on with the states it read last.
+          answers.slurm = () => ({ ...last, body: { ...last.body, cluster } });
+        },
+      ],
     ];
 
     it.each(silences)('no claim ends while %s is silent', async (_, silence) => {

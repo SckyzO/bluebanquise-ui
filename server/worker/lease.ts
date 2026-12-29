@@ -19,6 +19,8 @@ export type Lease = {
   asLeader<T>(work: (rows: Reads & Writes) => Promise<T>): Promise<T>;
   /** Gives it back for good: the next server takes it at once. The heartbeat stays, for the gap. */
   release(): Promise<void>;
+  /** Changes each time this server takes the lease, and not when it renews it. */
+  term(): number;
 };
 
 type Deps = {
@@ -33,6 +35,7 @@ type Deps = {
 export function createLease({ repository, holder, now }: Deps): Lease {
   /** From then on this server writes nothing more, though the database may not have heard of it. */
   let released = false;
+  let term = 0;
   return {
     hold: () =>
       repository.write(async (rows) => {
@@ -47,6 +50,7 @@ export function createLease({ repository, holder, now }: Deps): Lease {
           if (last.holder !== null && last.holder !== holder && alive) return false;
           if (age > GAP_MS) await rows.addGap({ from: last.heartbeatAt, to: at });
         }
+        if (last.holder !== holder) term += 1;
         await rows.setWorker(holder, at);
         return true;
       }),
@@ -63,5 +67,6 @@ export function createLease({ repository, holder, now }: Deps): Lease {
         if (last.holder === holder) await rows.setWorker(null, last.heartbeatAt);
       });
     },
+    term: () => term,
   };
 }

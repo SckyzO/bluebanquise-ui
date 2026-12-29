@@ -21,6 +21,7 @@ function setup(steps?: WorkerStep[]) {
     }),
     asLeader: vi.fn(),
     release: vi.fn(async () => {}),
+    term: () => 1,
   };
   const read = vi.fn(() => site.read());
   const worker = createWorker({

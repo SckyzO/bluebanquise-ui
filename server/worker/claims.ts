@@ -15,7 +15,10 @@ import type { WorkerStep } from './worker';
  * And a Prometheus that has just restarted has no alert until it has judged its rules.
  */
 export const CLAIM_SETTLE_MS = 120_000;
-/** Between two rounds in a row, at most: a round every 30 s, which may take 30 s and a tick more. */
+/**
+ * Between two rounds in a row, at most: a round every 30 s, which may take 30 s and a tick more. A
+ * round older than this ends nothing: the machine has slept.
+ */
 const IN_A_ROW_MS = 90_000;
 
 type Deps = {
@@ -30,6 +33,7 @@ export function createClaimStep({ lease, repository, now, audit }: Deps): Worker
   /** By claim, the first of the rounds in a row that found all its nodes clear. */
   let clearSince = new Map<string, number>();
   let lastRound = 0;
+  let lastTerm = 0;
 
   function say({ hosts }: StoreClaim, result: 'ok' | 'failed', message: string): void {
     const line = { user: PLAN_USER, pack: 'bbui', action: 'claim.end', job: '' };
@@ -37,8 +41,9 @@ export function createClaimStep({ lease, repository, now, audit }: Deps): Worker
   }
 
   /** Ends the claims that are still there as they were, and gives them. */
-  const end = (due: readonly StoreClaim[]): Promise<StoreClaim[]> =>
+  const end = (due: readonly StoreClaim[], startedAt: number): Promise<StoreClaim[]> =>
     lease.asLeader(async (rows) => {
+      if (now() - startedAt > IN_A_ROW_MS) return [];
       const ids = new Set(due.map(({ id }) => id));
       const ended = (await rows.claims()).filter(({ id }) => ids.has(id));
       if (ended.length === 0) return [];
@@ -63,15 +68,21 @@ export function createClaimStep({ lease, repository, now, audit }: Deps): Worker
     const { startedAt } = seen;
     // The ticks between two rounds bring nothing new.
     if (startedAt === lastRound) return;
-    if (Math.abs(startedAt - lastRound) > IN_A_ROW_MS) clearSince = new Map();
+    const term = lease.term();
+    // Another server may have seen, in between, a node that is not clear.
+    const isInARow = term === lastTerm && Math.abs(startedAt - lastRound) <= IN_A_ROW_MS;
+    const before = isInARow ? clearSince : new Map<string, number>();
+    lastTerm = term;
     lastRound = startedAt;
+    // Until the claims are read, nobody has looked at them in this round.
+    clearSince = new Map();
 
     const factsOf = clearFactsOf(seen);
     const clear = endedClaims(await repository.claims(), (host) => {
       const facts = factsOf(host);
       return facts !== null && isClear(facts);
     });
-    clearSince = new Map(clear.map(({ id }) => [id, clearSince.get(id) ?? startedAt]));
+    clearSince = new Map(clear.map(({ id }) => [id, before.get(id) ?? startedAt]));
     const due = clear.filter(
       ({ id, hosts, since }) =>
         startedAt - clearSince.get(id)! >= CLAIM_SETTLE_MS &&
@@ -79,7 +90,7 @@ export function createClaimStep({ lease, repository, now, audit }: Deps): Worker
     );
     if (due.length === 0) return;
     try {
-      for (const claim of await end(due)) say(claim, 'ok', claim.id);
+      for (const claim of await end(due, startedAt)) say(claim, 'ok', claim.id);
     } catch (error) {
       if (error instanceof CommitUnknown) {
         for (const claim of due) {
