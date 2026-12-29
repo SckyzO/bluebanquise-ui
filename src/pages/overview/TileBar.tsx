@@ -27,7 +27,13 @@ function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
       />
     );
   }
-  return <StateMark look={{ intent: INTENT[tone], ...LOOK[shape] }} className="size-2.5" />;
+  return (
+    <StateMark
+      look={{ intent: INTENT[tone], ...LOOK[shape] }}
+      // A diamond fills less of its box: in this one it would pass for a dot.
+      className={shape === 'diamond' ? '-m-0.5 size-3.5' : 'size-2.5'}
+    />
+  );
 }
 
 const TRACK =

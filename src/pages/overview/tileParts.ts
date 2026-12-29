@@ -54,15 +54,23 @@ export function alertParts(firing: readonly Alert[]): TilePart[] {
   );
 }
 
-/** What the number of the alerts does not say: "1 about no host, 1 silenced". */
-export function alertsLine(alerts: readonly Alert[]): string {
-  const nowhere = alerts.filter((a) => a.state === 'firing' && a.host === null).length;
+/**
+ * What the number of the alerts does not say: "1 about no host, 1 silenced". `hostless` fire about
+ * no host (`NowData`): the alerts do not say it while the host list has not answered.
+ */
+export function alertsLine(alerts: readonly Alert[], hostless: number): string {
   const silenced = alerts.filter((a) => a.state === 'silenced').length;
   const said = [
-    ...(nowhere > 0 ? [`${countText(nowhere)} about no host`] : []),
+    ...(hostless > 0 ? [`${countText(hostless)} about no host`] : []),
     ...(silenced > 0 ? [`${countText(silenced)} silenced`] : []),
   ];
   return said.join(', ') || 'none silenced';
+}
+
+/** The line of a phone, where the bar has no legend: "5 critical". */
+export function criticalLine(firing: readonly Alert[]): string {
+  const count = firing.filter((a) => a.severity === 'critical').length;
+  return count === 0 ? 'none critical' : `${countText(count)} critical`;
 }
 
 /**

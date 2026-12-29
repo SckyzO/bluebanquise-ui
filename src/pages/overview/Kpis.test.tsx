@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -16,6 +16,7 @@ import {
   MINUTE,
   NOW,
   makeAlert,
+  makeBoard,
   makeHost,
   makeHosts,
   makeSnapshot,
@@ -23,6 +24,7 @@ import {
 } from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
 import { AllocatedProvider } from './allocated';
+import { said, spokenOf, tile, tiles } from './fixtures/tiles';
 import { Kpis } from './Kpis';
 import { NowDataProvider } from './nowData';
 
@@ -67,29 +69,61 @@ function renderKpis(
 }
 
 const ISSUES = 'Issues, nobody on it';
-const COMPUTE = 'Compute nodes in production';
-const INFRASTRUCTURE = 'Infrastructure nodes OK';
-const LABELS = [ISSUES, COMPUTE, INFRASTRUCTURE, 'Jobs', 'CPU allocated', 'GPU allocated'];
+const ALERTS = 'Firing alerts';
+const INFRASTRUCTURE = 'Infrastructure OK';
+const COMPUTE = 'Compute in production';
+const JOBS = 'Jobs running';
+const ALLOCATED = 'CPU and GPU allocated';
+const LABELS = [ISSUES, ALERTS, INFRASTRUCTURE, COMPUTE, JOBS, ALLOCATED];
+const PHONE = ['Issues', ALERTS, 'Infra OK', 'Compute', JOBS, 'Allocated'];
 
-const grid = () => document.querySelector<HTMLElement>('[style*="--kpi-grid-cols-"]')!;
-const cells = () => [...grid().children] as HTMLElement[];
-const labels = () =>
-  cells().map((cell) =>
-    [...LABELS, 'Hosts OK'].find((label) => cell.textContent.startsWith(label))
-  );
-const tile = (label: string) => cells().find((cell) => cell.textContent.startsWith(label))!;
+/** The label of a tile is the first text of its card. */
+const labels = () => {
+  const known = [...LABELS, 'CPU, GPU allocated', 'CPU allocated', 'Hosts OK', ...PHONE];
+  return tiles().map((cell) => known.find((label) => cell.textContent.startsWith(label)));
+};
 const href = (label: string) => tile(label).querySelector('a')?.getAttribute('href') ?? null;
+const number = (label: string) => tile(label).querySelector<HTMLElement>('.text-3xl')!;
 /** The intent of a tile shows on its number. */
-const tone = (label: string) =>
-  /\btext-(red|amber)-/.exec(tile(label).querySelector('.text-3xl')!.className)?.[1] ?? null;
+const tone = (label: string) => /\btext-(red|amber)-/.exec(number(label).className)?.[1] ?? null;
+const arrows = () => screen.queryAllByRole('button', { name: /^Numbers of / });
+/** The parts of a bar, none for an empty track; null with no chart. */
+const parts = (label: string) =>
+  tile(label).querySelector('[data-track]')?.childElementCount ?? null;
 
-/** The grid where it is not Cosmos'. */
-const ownGrid = () => screen.getByText(ISSUES).closest('.min-w-0.grid')!.parentElement!;
-/** What each tile takes of the six columns of its row. */
-const rowsOf = () =>
-  [...ownGrid().children].map((cell) => /\bcol-span-(\d)/.exec(cell.className)![1]);
-/** How many tiles are in the only row. */
-const inOneRow = () => Number(/^repeat\((\d), /.exec(ownGrid().style.gridTemplateColumns)![1]);
+/** How many tiles are in each row. */
+const rows = () => {
+  const row = tiles()[0]!.parentElement!;
+  const columns = Number(/^repeat\((\d), /.exec(row.style.gridTemplateColumns)![1]);
+  const counts: number[] = [];
+  let left = 0;
+  for (const cell of tiles()) {
+    if (left === 0) {
+      counts.push(0);
+      left = columns;
+    }
+    counts[counts.length - 1]! += 1;
+    left -= Number(/span (\d)/.exec(cell.style.gridColumn)![1]);
+  }
+  // The last row is full: it shares its width.
+  expect(left).toBe(0);
+  return counts;
+};
+const isNarrow = (label: string) => tile(label).querySelector('[class*="p-3.5"]') !== null;
+const isSmall = (label: string) => tile(label).querySelector('[class*="text-2xl!"]') !== null;
+
+/** Prometheus gives these shares, or says why not: null for a series that does not exist. */
+const allocated = (cpu: number | null | Error, gpu: number | null | Error) =>
+  ((q) => {
+    const share = q.metric === 'cpuAllocRatio' ? cpu : gpu;
+    if (share instanceof Error) return Promise.reject(share);
+    const points = share === null ? [] : [{ t: q.end, v: share }];
+    return Promise.resolve({ name: '', points });
+  }) as DataSource['queryRange'];
+const withShares = (...shares: Parameters<typeof allocated>): DataSource => ({
+  ...seeded(),
+  queryRange: allocated(...shares),
+});
 
 const NEVER: ReadState = { asOf: null, failure: null };
 /** The reads and the sources of a snapshot by hand, with one bent. */
@@ -114,15 +148,20 @@ const bend = (bent: Record<string, Partial<Host>>) =>
   SITE.map((host) => ({ ...host, ...bent[host.name] }));
 
 describe('the tiles of the Overview', () => {
-  it('are six on the demo, in order, each where it leads', () => {
+  it.each([
+    [2560, LABELS],
+    [1440, [...LABELS.slice(0, 5), 'CPU, GPU allocated']],
+    [390, PHONE],
+  ])('are six on the demo at %i px, in order, each where it leads', (width, expected) => {
+    setWindowWidth(width);
     renderKpis();
-    expect(labels()).toEqual(LABELS);
-    expect(LABELS.map(href)).toEqual([
+    expect(labels()).toEqual(expected);
+    expect(expected.map(href)).toEqual([
       '/operations?stage=detected',
-      '/slurm',
+      '/alerts',
       '/hosts?nodes=io07',
       '/slurm',
-      null,
+      '/slurm',
       null,
     ]);
   });
@@ -131,40 +170,38 @@ describe('the tiles of the Overview', () => {
     renderKpis(seeded('viewer'), 'viewer');
     expect(labels()).toEqual(LABELS);
     expect(href(COMPUTE)).toBe('/hosts');
-    expect(href('Jobs')).toBeNull();
+    expect(href(JOBS)).toBeNull();
   });
 
-  it('say the state of the demo', async () => {
+  it('say the state of the demo, each with its bar', () => {
     renderKpis();
     // svc4's NodeClockSkew is the oldest nobody is on.
-    expect(tile(ISSUES)).toHaveTextContent(
-      /^Issues, nobody on it5of 8 issues\. 5 nodes, oldest 3 h \(svc4\)$/
-    );
+    expect(said(ISSUES)).toBe(`${ISSUES}55 nodes, oldest 3 h (svc4)`);
     expect(tone(ISSUES)).toBe('amber');
-    expect(tile(COMPUTE)).toHaveTextContent(`${COMPUTE}442 / 4486 out of production`);
-    expect(tone(COMPUTE)).toBeNull();
-    expect(tile(INFRASTRUCTURE)).toHaveTextContent(
-      `${INFRASTRUCTURE}39 / 40io07 in error (fn_storage)`
-    );
+    expect(spokenOf(ISSUES)).toBe('Nobody 5, Taken 3, Maint. 2');
+    expect(said(ALERTS)).toBe(`${ALERTS}91 about no host, 1 silenced`);
+    // Five are critical: no color all the same.
+    expect(spokenOf(ALERTS)).toBe('Critical 5, Warning 3, Info 1');
+    expect(tone(ALERTS)).toBeNull();
+    expect(said(INFRASTRUCTURE)).toBe(`${INFRASTRUCTURE}39 / 40io07 in error (fn_storage)`);
     expect(tone(INFRASTRUCTURE)).toBe('red');
-    expect(tile('Jobs')).toHaveTextContent(/^Jobs\d+ running\d+ pending$/);
-    expect(tone('Jobs')).toBeNull();
-    await waitFor(() =>
-      expect(tile('CPU allocated')).toHaveTextContent(/\d+\.\d %of the Slurm CPUs$/)
-    );
-    await waitFor(() =>
-      expect(tile('GPU allocated')).toHaveTextContent(/\d+\.\d %of the Slurm GPUs$/)
-    );
+    expect(spokenOf(INFRASTRUCTURE)).toBe('OK 39, Error 1');
+    expect(said(COMPUTE)).toBe(`${COMPUTE}442 / 4486 out of production`);
+    expect(tone(COMPUTE)).toBeNull();
+    expect(spokenOf(COMPUTE)).toMatch(/^Working \d+, Idle \d+, Drained 5, Down 1$/);
+    expect(said(JOBS)).toMatch(/^Jobs running\d+ pending$/);
+    expect(spokenOf(JOBS)).toMatch(/^Running \d+, Pending \d+$/);
+    expect(tone(JOBS)).toBeNull();
     // The curves are in the charts of the page.
     expect(screen.queryByRole('img')).toBeNull();
+    // The legends are there.
+    expect(arrows()).toEqual([]);
   });
 
   it('have the first line in one element, in a tile that is one link', () => {
     renderKpis();
     const link = within(tile(ISSUES)).getByRole('link');
-    expect(
-      within(link).getByText('of 8 issues. 5 nodes, oldest 3 h (svc4)', { exact: true })
-    ).toBeInTheDocument();
+    expect(within(link).getByText('5 nodes, oldest 3 h (svc4)')).toBeInTheDocument();
     expect(link.textContent).toBe(tile(ISSUES).textContent);
   });
 
@@ -177,7 +214,7 @@ describe('the tiles of the Overview', () => {
     expect(tile(COMPUTE)).toHaveTextContent('rack r05 is down');
     expect(tone(COMPUTE)).toBe('red');
     // c145, an issue before, is in the rack and joins its row.
-    expect(tile(ISSUES)).toHaveTextContent(`${ISSUES}5of 8 issues. 36 nodes, oldest `);
+    expect(tile(ISSUES)).toHaveTextContent(`${ISSUES}536 nodes, oldest `);
     play.unsubscribe();
   });
 
@@ -241,8 +278,8 @@ describe('the tiles of a site', () => {
   it('without Slurm are the issues and the hosts', () => {
     const hosts = SITE.map((h) => ({ ...h, slurm: null }));
     renderKpis(sourceOf({ hosts, sources: slurmTile(ABSENT) }));
-    expect(labels()).toEqual([ISSUES, 'Hosts OK']);
-    expect(tile('Hosts OK')).toHaveTextContent('Hosts OK44 / 44all OK');
+    expect(labels()).toEqual([ISSUES, ALERTS, 'Hosts OK']);
+    expect(said('Hosts OK')).toBe('Hosts OK44 / 44all OK');
   });
 
   it('with nodes of Slurm alone have none on the infrastructure', () => {
@@ -257,39 +294,141 @@ describe('the tiles of a site', () => {
     expect(queryRange).not.toHaveBeenCalled();
   });
 
-  it('with no pack are the issues alone', () => {
+  it('with no pack are the issues and the alerts', () => {
     const sources = { ...base.sources };
     for (const pack of ['supervision', 'operation', 'slurm'] as const) {
       sources[pack] = { ...sources[pack], ...ABSENT };
     }
     renderKpis(sourceOf({ hosts: SITE, sources }));
-    expect(labels()).toEqual([ISSUES]);
+    expect(labels()).toEqual([ISSUES, ALERTS]);
   });
 
-  it('with no GPU are five', async () => {
-    const real = seeded();
-    const source: DataSource = {
-      ...real,
-      queryRange: (q) =>
-        q.metric === 'gpuAllocRatio'
-          ? Promise.resolve({ name: '', points: [] })
-          : real.queryRange(q),
-    };
-    renderKpis(source);
-    await waitFor(() => expect(labels()).toEqual(LABELS.slice(0, 5)));
+  it('with no GPU have the CPUs alone in the last', async () => {
+    renderKpis(withShares(0.807, null));
+    await waitFor(() => expect(labels()).toEqual([...LABELS.slice(0, 5), 'CPU allocated']));
+    expect(said('CPU allocated')).toBe('CPU allocated81 %given to jobs by Slurm');
+    expect(spokenOf('CPU allocated')).toBe('Allocated 81, Free 19');
+    expect(tile('CPU allocated')).toHaveTextContent('Free19');
+    expect(href('CPU allocated')).toBeNull();
+  });
+});
+
+describe('the CPUs and the GPUs', () => {
+  const GIVEN = 'given to jobs by Slurm';
+  const SPOKEN = 'CPU 81 %, GPU 68 %';
+  const loading = () => tile(ALLOCATED).querySelector('[aria-busy="true"]') !== null;
+
+  it('are two numbers in whole percents, each with its bar and what is free', async () => {
+    renderKpis(withShares(0.807, 0.684));
+    await waitFor(() => expect(said(ALLOCATED)).toBe(`${ALLOCATED}81 %CPU68 %GPU${GIVEN}`));
+    // The sign never leaves its number.
+    expect(within(tile(ALLOCATED)).getByText('CPU').parentElement!.textContent).toBe(
+      '81\u00a0%CPU'
+    );
+    expect(tile(ALLOCATED)).toHaveTextContent(/19 % free32 % free$/);
+    expect(tile(ALLOCATED).querySelectorAll('[data-track]')).toHaveLength(2);
+    // Read together with its name, and once.
+    expect(within(tile(ALLOCATED)).getByText(SPOKEN)).toHaveClass('sr-only');
+    expect(tile(ALLOCATED).querySelectorAll('.sr-only')).toHaveLength(1);
+    // The help is beside the curves.
+    expect(within(tile(ALLOCATED)).queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    [1440, 'CPU, GPU allocated', true],
+    [390, 'Allocated', false],
+  ])('have their names under the numbers at %i px', async (width, label, free) => {
+    setWindowWidth(width);
+    renderKpis(withShares(0.807, 0.684));
+    await waitFor(() => expect(said(label)).toBe(`${label}81 %68 %CPUGPU`));
+    expect(tile(label).textContent.includes('% free')).toBe(free);
+    expect(within(tile(label)).getByText(SPOKEN)).toHaveClass('sr-only');
+  });
+
+  it('are one number and one bar when a query fails', async () => {
+    renderKpis(withShares(new Error('Prometheus said no'), 0.684));
+    await waitFor(() =>
+      expect(said(ALLOCATED)).toBe(
+        `${ALLOCATED}No dataCPU68 %GPU${GIVEN}The query failedPrometheus said no`
+      )
+    );
+    expect(tile(ALLOCATED).querySelectorAll('[data-track]')).toHaveLength(1);
+    expect(within(tile(ALLOCATED)).getByText('CPU No data, GPU 68 %')).toHaveClass('sr-only');
+  });
+
+  it('say once why both fail', async () => {
+    const no = new Error('Prometheus said no');
+    renderKpis(withShares(no, no));
+    await waitFor(() =>
+      expect(said(ALLOCATED)).toBe(
+        `${ALLOCATED}No dataCPUNo dataGPUThe query failedPrometheus said no`
+      )
+    );
+    expect(parts(ALLOCATED)).toBeNull();
+  });
+
+  it('load until each has answered or failed', async () => {
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const shares = allocated(0.807, new Error('no'));
+    const source = seeded();
+    renderKpis({
+      ...source,
+      queryRange: async (q) => {
+        if (q.metric === 'gpuAllocRatio') await gate;
+        return shares(q);
+      },
+    });
+    await act(async () => {});
+    expect(loading()).toBe(true);
+    await act(async () => answer());
+    await waitFor(() => expect(loading()).toBe(false));
+    expect(said(ALLOCATED)).toContain('81 %CPUNo dataGPU');
+  });
+});
+
+describe('the alerts', () => {
+  it('wait for Alertmanager', () => {
+    renderKpis(sourceOf({ hosts: SITE, reads: reads({ alerts: NEVER }) }));
+    expect(said(ALERTS)).toBe(`${ALERTS}No data yetNo answer yet from Alertmanager.`);
+    expect(parts(ALERTS)).toBeNull();
+  });
+
+  it('are zero with an empty bar when none fires', () => {
+    renderKpis(sourceOf({ hosts: SITE, alerts: [] }));
+    expect(said(ALERTS)).toBe(`${ALERTS}0none silenced`);
+    expect(parts(ALERTS)).toBe(0);
+    expect(href(ALERTS)).toBe('/alerts');
   });
 });
 
 describe('the issues', () => {
   it('are none', () => {
     renderKpis(sourceOf({ hosts: SITE }));
-    expect(tile(ISSUES)).toHaveTextContent(/^Issues, nobody on it0no issue$/);
+    expect(said(ISSUES)).toBe(`${ISSUES}0no issue`);
+    expect(parts(ISSUES)).toBe(0);
     expect(tone(ISSUES)).toBeNull();
+  });
+
+  it('are all taken when somebody is on each', () => {
+    const names = ['c001', 'c002', 'c003'];
+    const hosts = names.map((name) => makeHost(name));
+    const alerts = names.map((host, i) =>
+      makeAlert({ name: `Fault${i}`, host, since: NOW - HOUR })
+    );
+    const board = makeBoard({
+      claims: [{ id: 'k1', hosts: names, by: 'jdoe', since: NOW - MINUTE }],
+    });
+    renderKpis(sourceOf({ hosts, alerts, board }));
+    expect(said(ISSUES)).toBe(`${ISSUES}0all taken`);
+    expect(tone(ISSUES)).toBeNull();
+    expect(spokenOf(ISSUES)).toMatch(/^Taken \d$/);
   });
 
   it('are no zero with an old Slurm', () => {
     renderKpis(sourceOf({ hosts: SITE, sources: slurmTile({ asOf: NOW - HOUR }) }));
-    expect(tile(ISSUES)).toHaveTextContent(/^Issues, nobody on itStaleSlurm data is stale$/);
+    expect(said(ISSUES)).toBe(`${ISSUES}StaleSlurm data is stale`);
+    expect(parts(ISSUES)).toBeNull();
     expect(tone(ISSUES)).toBe('amber');
   });
 
@@ -299,6 +438,7 @@ describe('the issues', () => {
     expect(tile(ISSUES)).toHaveTextContent(
       /^Issues, nobody on itNo data yet8 issues\. 8 nodes, oldest .+No answer yet from BBUI's store\.$/
     );
+    expect(parts(ISSUES)).toBeNull();
     expect(tone(ISSUES)).toBeNull();
   });
 
@@ -316,7 +456,7 @@ describe('the issues', () => {
       makeAlert({ name: 'NodeHighLoad', host, since: NOW - 3 * HOUR })
     );
     renderKpis(sourceOf({ hosts, alerts }));
-    expect(tile(ISSUES)).toHaveTextContent(`${ISSUES}1of 1 issue. 12 nodes, oldest 3 h (12 nodes)`);
+    expect(tile(ISSUES)).toHaveTextContent(`${ISSUES}112 nodes, oldest 3 h (12 nodes)`);
   });
 });
 
@@ -325,9 +465,10 @@ describe('Slurm', () => {
     renderKpis(
       sourceOf({ hosts: bend({ io01: { fed: 'error' } }), reads: reads({ slurmSummary: NEVER }) })
     );
-    for (const label of [COMPUTE, INFRASTRUCTURE, 'Jobs']) {
+    for (const label of [COMPUTE, INFRASTRUCTURE, JOBS]) {
       expect(tile(label)).toHaveTextContent(`${label}No data yetNo answer yet from Slurm.`);
       expect(tone(label)).toBeNull();
+      expect(parts(label)).toBeNull();
     }
     expect(href(INFRASTRUCTURE)).toBe('/hosts');
   });
@@ -335,9 +476,10 @@ describe('Slurm', () => {
   it('whose data is old is stale, but for the hosts that it does not know', () => {
     const sources = slurmTile({ asOf: NOW - 10 * MINUTE });
     renderKpis(sourceOf({ hosts: bend({ io01: { fed: 'error' } }), sources }));
-    for (const label of [COMPUTE, 'Jobs']) {
+    for (const label of [COMPUTE, JOBS]) {
       expect(tile(label)).toHaveTextContent(`${label}StaleSlurm data is stale`);
       expect(tone(label)).toBe('amber');
+      expect(parts(label)).toBeNull();
     }
     expect(tile(INFRASTRUCTURE)).toHaveTextContent('3 / 4io01 in error (fn_storage)');
     expect(tone(INFRASTRUCTURE)).toBe('red');
@@ -356,8 +498,8 @@ describe('Slurm', () => {
         sources: slurmTile({ text: NOT_READ }),
       })
     );
-    expect(tile('Jobs')).toHaveTextContent(`JobsStale${NOT_READ}`);
-    expect(tone('Jobs')).toBe('amber');
+    expect(tile(JOBS)).toHaveTextContent(`${JOBS}Stale${NOT_READ}`);
+    expect(tone(JOBS)).toBe('amber');
     expect(tile(COMPUTE)).toHaveTextContent(compute);
   });
 
@@ -391,7 +533,7 @@ describe('Slurm', () => {
 
   it('that says nothing of its jobs has no count of them', () => {
     renderKpis(sourceOf({ hosts: SITE, jobCounts: null }));
-    expect(tile('Jobs')).toHaveTextContent('JobsNo dataSlurm does not count its jobs');
+    expect(tile(JOBS)).toHaveTextContent(`${JOBS}No dataSlurm does not count its jobs`);
   });
 });
 
@@ -408,15 +550,15 @@ describe('the tiles of a large cluster', () => {
   ];
   const large = (over: Partial<Snapshot> = {}) => sourceOf({ hosts, inventory, ...over });
 
-  it('have a space between the thousands, and are three in a row under 1700 px', () => {
-    setWindowWidth(1699);
+  it('have a space between the thousands, and are three in a row under 1880 px', () => {
+    setWindowWidth(1879);
     renderKpis(large());
     expect(document.body).toHaveTextContent(/9.447 \/ 9.856/);
     expect(document.body).toHaveTextContent('409 out of production');
-    // Of six columns.
-    expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
-    act(() => setWindowWidth(1700));
-    expect(inOneRow()).toBe(6);
+    expect(rows()).toEqual([3, 3]);
+    expect(isNarrow(COMPUTE)).toBe(false);
+    act(() => setWindowWidth(1880));
+    expect(rows()).toEqual([6]);
   });
 
   it('are three in a row in the boxed container, whatever the window', () => {
@@ -430,44 +572,79 @@ describe('the tiles of a large cluster', () => {
       </PreferencesContext>,
       { wrapper: nowWrapper(large() as DataSource, 'operator') }
     );
-    expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
+    expect(rows()).toEqual([3, 3]);
   });
 
-  it('share the width of their last row', async () => {
-    setWindowWidth(1699);
-    const none = Promise.resolve({ name: '', points: [] });
-    renderKpis({ ...large(), queryRange: () => none });
-    await waitFor(() => expect(rowsOf()).toEqual(['2', '2', '2', '3', '3']));
+  it.each([
+    [1000, 1440, { rows: [6], narrow: true, small: true }],
+    [1001, 1440, { rows: [3, 3], narrow: false, small: false }],
+    [1000, 1920, { rows: [6], narrow: false, small: false }],
+    [1001, 1920, { rows: [6], narrow: false, small: true }],
+    [1001, 2200, { rows: [6], narrow: false, small: false }],
+  ])('start past 1,000 hosts: %i at %i px', (count, width, expected) => {
+    setWindowWidth(width);
+    renderKpis(large({ inventory: inventory.slice(0, count) }));
+    expect({ rows: rows(), narrow: isNarrow(COMPUTE), small: isSmall(COMPUTE) }).toEqual(expected);
   });
 
-  it('are two that share the only row without Slurm', () => {
+  it('share the width of their last row', () => {
+    setWindowWidth(1879);
+    renderKpis(large({ hosts: hosts.filter((h) => h.slurm !== null) }));
+    expect(rows()).toEqual([3, 2]);
+  });
+
+  it('are three that share the only row without Slurm', () => {
     renderKpis(large({ sources: slurmTile(ABSENT) }));
-    expect(inOneRow()).toBe(2);
-    act(() => setWindowWidth(1699));
-    expect(rowsOf()).toEqual(['3', '3']);
+    expect(rows()).toEqual([3]);
+    act(() => setWindowWidth(1879));
+    expect(rows()).toEqual([3]);
   });
 
   it('are two by two on a phone, as at any size', () => {
     setWindowWidth(390);
     renderKpis(large());
-    expect(rowsOf()).toEqual(['3', '3', '3', '3', '3', '3']);
+    expect(rows()).toEqual([2, 2, 2]);
   });
 });
 
 describe('the tiles on a phone', () => {
   beforeEach(() => setWindowWidth(390));
 
-  it('are two by two, with no icon', () => {
+  it('are two by two, with no icon, and a short line', () => {
     renderKpis();
-    expect(rowsOf()).toEqual(['3', '3', '3', '3', '3', '3']);
-    // The help of the two expressions is all that has one.
+    expect(rows()).toEqual([2, 2, 2]);
+    expect(said('Issues')).toBe('Issues5nobody on it, 3 h');
+    expect(said(ALERTS)).toBe(`${ALERTS}95 critical`);
+    expect(said('Infra OK')).toBe('Infra OK39 / 40io07 in error');
     const drawn = [...document.querySelectorAll('svg')].filter((svg) => !svg.closest('button'));
     expect(drawn).toEqual([]);
   });
 
-  it('leave the fifth a row of its own', async () => {
-    const none = Promise.resolve({ name: '', points: [] });
-    renderKpis({ ...sourceOf({ hosts: SITE }), queryRange: () => none });
-    await waitFor(() => expect(rowsOf()).toEqual(['3', '3', '3', '3', '6']));
+  it('say that no alert is critical', () => {
+    const alerts = [makeAlert({ name: 'NodeHighLoad', severity: 'warning', host: 'c001' })];
+    renderKpis(sourceOf({ hosts: SITE, alerts }));
+    expect(said(ALERTS)).toBe(`${ALERTS}1none critical`);
+  });
+
+  it('have an arrow each for their numbers, but the last', () => {
+    renderKpis();
+    expect(arrows().map((arrow) => arrow.getAttribute('aria-label'))).toEqual(
+      LABELS.slice(0, 5).map((label) => `Numbers of ${label}`)
+    );
+    expect(screen.queryByText('Critical')).toBeNull();
+    fireEvent.click(arrows()[1]!);
+    expect(screen.getByText('Critical')).toBeInTheDocument();
+    // That tile alone.
+    expect(screen.queryByText('Nobody')).toBeNull();
+  });
+
+  it('have no arrow with nothing to open', () => {
+    renderKpis(sourceOf({ hosts: SITE, reads: reads({ slurmSummary: NEVER, alerts: NEVER }) }));
+    expect(arrows()).toEqual([]);
+  });
+
+  it('leave the fifth a row of its own', () => {
+    renderKpis(sourceOf({ hosts: SITE.filter((h) => h.slurm !== null) }));
+    expect(rows()).toEqual([2, 2, 1]);
   });
 });

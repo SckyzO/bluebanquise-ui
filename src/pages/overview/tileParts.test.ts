@@ -79,16 +79,13 @@ describe('the parts of the alerts', () => {
 
   const silenced = (n: number) => alertsOf(n, { state: 'silenced' });
   const inhibited = alertsOf(1, { state: 'inhibited', host: null });
-  const nowhere = alertsOf(1, { host: null });
-  it.each<[string, Alert[]]>([
-    ['2 silenced', [...firing, ...silenced(2), ...inhibited]],
-    ['1 about no host, 1 silenced', [...firing, ...nowhere, ...silenced(1)]],
-    ['1 about no host', [...firing, ...nowhere]],
-    ['none silenced', [...firing, ...inhibited]],
-    // A silenced alert is not counted, so nothing is said of its host.
-    ['1 silenced', alertsOf(1, { state: 'silenced', host: null })],
-  ])('come with a line: %s', (line, alerts) => {
-    expect(alertsLine(alerts)).toBe(line);
+  it.each<[string, Alert[], number]>([
+    ['2 silenced', [...firing, ...silenced(2), ...inhibited], 0],
+    ['1 about no host, 1 silenced', [...firing, ...silenced(1)], 1],
+    ['1 about no host', firing, 1],
+    ['none silenced', [...firing, ...inhibited], 0],
+  ])('come with a line: %s', (line, alerts, hostless) => {
+    expect(alertsLine(alerts, hostless)).toBe(line);
   });
 });
 

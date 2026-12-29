@@ -111,8 +111,11 @@ export interface InfrastructureCounts {
   notOk: string[];
 }
 
-function errorsLine(errors: readonly Host[], units: readonly Unit[]): string {
-  if (errors.length === 1) return `${errors[0]!.name} in error (${errors[0]!.group})`;
+function errorsLine(errors: readonly Host[], units: readonly Unit[], short: boolean): string {
+  if (errors.length === 1) {
+    const [{ name, group }] = errors as [Host];
+    return `${name} in error${short ? '' : ` (${group})`}`;
+  }
   const count = `${countText(errors.length)} in error`;
   if (units.length > 0) return `${subjectOf(units)} in error. ${count}`;
   const names = errors.slice(0, NAMED).map((h) => h.name);
@@ -123,11 +126,13 @@ function errorsLine(errors: readonly Host[], units: readonly Unit[]): string {
 /**
  * The hosts that Slurm does not know, red from the first in error. On a site without Slurm
  * (`slurm` false) nothing tells the compute nodes from the others: it takes every host, and `rule`.
+ * `short`: the line without the group, for a phone.
  */
 export function infrastructureOf(
   hosts: readonly Host[],
   slurm: boolean,
-  rule: RedRule
+  rule: RedRule,
+  short = false
 ): InfrastructureCounts {
   const counted = slurm ? hosts.filter((h) => h.slurm === null) : hosts;
   const notOk = counted.filter((h) => h.fed !== 'ok');
@@ -141,7 +146,7 @@ export function infrastructureOf(
     ...(unknown > 0 ? [`${countText(unknown)} in an unknown state`] : []),
   ].join(', ');
   // The number counts them all: an error does not hide why the others are not OK.
-  const parts = [errors.length === 0 ? '' : errorsLine(errors, units), others].filter(
+  const parts = [errors.length === 0 ? '' : errorsLine(errors, units, short), others].filter(
     (part) => part !== ''
   );
   return {

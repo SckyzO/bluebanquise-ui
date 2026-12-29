@@ -13,12 +13,8 @@ import { alignSeries } from '../../data/alignSeries';
 import { hasSlurm } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { useAllocated } from './allocated';
+import { TONE_COLOR } from './tileParts';
 import { useTile, type Pause, type Tile } from './useTile';
-
-// The first two colours of Cosmos's charts, given to them: a line drawn alone keeps the colour of
-// its key.
-const CPU_COLOR = 'var(--color-brand-500, #465fff)';
-const GPU_COLOR = 'var(--color-chart-2, #06b6d4)';
 
 type Lines = {
   times: number[];
@@ -56,8 +52,9 @@ const Plot = memo(function Plot({
       series={lines.series}
       {...axis}
       colors={lines.colors}
-      variant="line"
-      height={186}
+      variant="area"
+      // The page is whole in a window of 2560x1440, to the pixel.
+      height={158}
       showLegend={false}
       max={max}
       formatValue={whole}
@@ -143,8 +140,8 @@ function AllocatedChart() {
   const hasGpu = gpu.curveError === null && !gpu.absent;
   const lines = useMemo(() => {
     const drawn = [
-      ...(hasCpu ? [{ name: 'CPU (%)', color: CPU_COLOR, points: cpu.points }] : []),
-      ...(hasGpu ? [{ name: 'GPU (%)', color: GPU_COLOR, points: gpu.points }] : []),
+      ...(hasCpu ? [{ name: 'CPU (%)', color: TONE_COLOR.cpu, points: cpu.points }] : []),
+      ...(hasGpu ? [{ name: 'GPU (%)', color: TONE_COLOR.gpu, points: gpu.points }] : []),
     ];
     // The older of two answers has times that the range has left: the axis would put them right
     // beside the newer ones, with no gap.
@@ -164,11 +161,11 @@ function AllocatedChart() {
       title="Allocated by Slurm"
       end={
         <>
-          <Key color={CPU_COLOR} text={`CPU ${valueOf(cpu, '%')}`}>
+          <Key color={TONE_COLOR.cpu} text={`CPU ${valueOf(cpu, '%')}`}>
             <ExpressionNote kpi="cpuAllocated" start={cpu.start} since={cpu.since} />
           </Key>
           {!gpu.absent && (
-            <Key color={GPU_COLOR} text={`GPU ${valueOf(gpu, '%')}`}>
+            <Key color={TONE_COLOR.gpu} text={`GPU ${valueOf(gpu, '%')}`}>
               <ExpressionNote kpi="gpuAllocated" start={gpu.start} since={gpu.since} />
             </Key>
           )}

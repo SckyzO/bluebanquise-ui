@@ -29,7 +29,8 @@ export function Overview() {
   return (
     <NowDataProvider>
       <AllocatedProvider>
-        <div className="flex flex-col gap-6">
+        {/* 20 px between the rows, 24 on the other pages: the page is whole in a window of 2560x1440. */}
+        <div className="flex flex-col gap-5">
           {/* The sources go under the title, whole, where they do not fit beside it. */}
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <PageHeader
@@ -43,11 +44,11 @@ export function Overview() {
           </div>
           <VisitLine />
           <Kpis />
-          <div className={`grid gap-6 ${columns}`}>
+          <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
             <NeedsCard />
             <MapCard />
           </div>
-          <div className={`grid gap-6 ${hasHappened ? columns : 'grid-cols-1'}`}>
+          <div className={`grid gap-x-6 gap-y-5 ${hasHappened ? columns : 'grid-cols-1'}`}>
             <LoadCard />
             {hasHappened && (
               // Beside the charts, which set the height of the row, it scrolls inside its card.

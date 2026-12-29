@@ -16,6 +16,7 @@ import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { AllocatedProvider } from './allocated';
 import { LoadCard } from './LoadCard';
+import { TONE_COLOR } from './tileParts';
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sckyzo/cosmos-charts')>();
@@ -146,7 +147,8 @@ describe('Load and power', () => {
     expect(await within(slurm()).findByText('GPU 68.4 %')).toBeInTheDocument();
     expect(await within(power()).findByText('535.8 kW')).toBeInTheDocument();
     // From 0, where the chart starts by itself.
-    expect(drawn(SLURM)).toMatchObject({ max: 100 });
+    expect(drawn(SLURM)).toMatchObject({ max: 100, variant: 'area', height: 158 });
+    expect(drawn(POWER)).toMatchObject({ variant: 'area', height: 158 });
     expect(drawn(SLURM).min).toBeUndefined();
     expect(drawn(SLURM).series.map(({ data }) => data[0]!.toFixed(1))).toEqual(['80.7', '68.4']);
     expect(drawn(POWER).series.map(({ data }) => data[0]!.toFixed(1))).toEqual(['535.8']);
@@ -162,7 +164,8 @@ describe('Load and power', () => {
     for (const name of [SLURM, POWER]) {
       const { xTicks, formatXTick, xTitle } = drawn(name);
       const labels = xTicks!.map((t) => formatXTick!(t));
-      expect(labels.length).toBeGreaterThanOrEqual(6);
+      // Six, or five in the seconds before a round time.
+      expect(labels.length).toBeGreaterThanOrEqual(5);
       for (const label of labels) expect(label).toMatch(/^\d\d:\d[05]$/);
       expect(xTitle).toBe('Time (UTC)');
     }
@@ -261,7 +264,9 @@ describe('Load and power', () => {
     const all = mount(fixed().source);
     await findChart(SLURM);
     await vi.waitFor(() => expect(drawn(SLURM).series).toHaveLength(2));
-    const [, gpu] = drawn(SLURM).colors!;
+    const [cpu, gpu] = drawn(SLURM).colors!;
+    // Those of the tile.
+    expect([cpu, gpu]).toEqual([TONE_COLOR.cpu, TONE_COLOR.gpu]);
     all.unmount();
     vi.mocked(LineAreaChart).mockClear();
     mount(fixed(fails((q) => q.metric === 'cpuAllocRatio', 'down')).source);

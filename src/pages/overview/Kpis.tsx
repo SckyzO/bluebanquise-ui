@@ -1,12 +1,12 @@
-import { KpiCard, KpiGrid } from '@sckyzo/cosmos-react';
-import { Activity, Bell, CircleCheck, Cpu, Gpu, Server, type LucideIcon } from 'lucide-react';
-import { useMemo, type ReactElement } from 'react';
+import { Activity, Bell, CircleCheck, Cpu, Server, Siren } from 'lucide-react';
+import { useMemo, type ComponentType, type ReactNode } from 'react';
 import { usePageAccess } from '../../app/pages';
 import { freshness } from '../../components/freshness';
 import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
-import { useLongRow, useWindow } from '../../components/table/widths';
+import { useWindow } from '../../components/table/widths';
 import { useConfig } from '../../config';
+import { formatDuration } from '../../data/age';
 import { countText, isLarge } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -21,16 +21,32 @@ import {
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { missingLine } from '../operations/missing';
-import { nodesOf, oldestAge } from '../operations/stages';
+import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import { notReadText, STALE } from '../slurm/selectors';
 import { useAllocated } from './allocated';
-import { MetricKpi } from './MetricKpi';
+import { ChartTile } from './ChartTile';
+import { Failure } from './MetricKpi';
 import { useNowData } from './nowData';
+import { firingAlerts } from './stats';
+import { TileMeter } from './TileBar';
 import { computeOf, infrastructureOf, type RedRule } from './tileCounts';
+import {
+  alertParts,
+  alertsLine,
+  computeParts,
+  cpuParts,
+  criticalLine,
+  infrastructureParts,
+  issueParts,
+  jobParts,
+} from './tileParts';
+import { rowsOf, type TileShape } from './tileRows';
+import type { Tile } from './useTile';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
+const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobCounts = (s: Snapshot) => s.jobCounts;
 const selectSize = (s: Snapshot) => s.inventory.length;
 /** Every host is a node of Slurm: there is no infrastructure to count. */
@@ -87,7 +103,11 @@ function useRedRule(): RedRule {
   };
 }
 
-/** A tile with no number: amber is for a source that answered and went quiet. */
+/** Why the page cannot say which alerts fire yet; null once it can. */
+const waitingForAlerts = ({ reads: { alerts } }: Snapshot): string | null =>
+  alerts.asOf === null ? noDataText({ read: alerts, source: 'Alertmanager' }) : null;
+
+/** A tile with no number, and no chart: amber is for a source that answered and went quiet. */
 const missing = (waiting: string | null, old: string | null) =>
   waiting !== null
     ? { value: 'No data yet', sub: waiting }
@@ -95,12 +115,15 @@ const missing = (waiting: string | null, old: string | null) =>
       ? { value: 'Stale', intent: 'warning' as const, sub: old }
       : null;
 
+type TileProps = { shape: TileShape };
+
 /**
  * The issues that nobody is on, as Now counts them: its Detected stage, where the tile leads. While a
  * source of the count has no fresh data, none is no zero, and any other number is without what the
  * source would add: the line says so.
  */
-function IssuesKpi() {
+function IssuesTile({ shape }: TileProps) {
+  const { phone } = useWindow();
   const { stages, waiting } = useNowData();
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
@@ -115,31 +138,69 @@ function IssuesKpi() {
   const source = waiting.detected ?? null;
   const isNone = source !== null && count === 0;
   const isOld = isNone && source.since !== null;
-  const all = `${countText(issues)} ${issues === 1 ? 'issue' : 'issues'}`;
+  const nodes = `${nodesOf(detected)}${oldestAge(detected, now)}`;
+  const oldest = oldestOf(detected);
   const line =
     issues === 0
       ? 'no issue'
-      : (awaited ? all : `of ${all}`) +
-        (detected.length === 0 ? '' : `. ${nodesOf(detected)}${oldestAge(detected, now)}`);
+      : awaited
+        ? `${countText(issues)} ${issues === 1 ? 'issue' : 'issues'}. ${nodes}`
+        : count === 0
+          ? 'all taken'
+          : phone
+            ? `nobody on it${oldest === null ? '' : `, ${formatDuration(now - oldest.at)}`}`
+            : nodes;
+  const hasNumber = !isNone && !awaited;
   return (
-    <KpiCard
-      label="Issues, nobody on it"
-      icon={useIcon(Bell)}
+    <ChartTile
+      label={phone ? 'Issues' : 'Issues, nobody on it'}
+      name="Issues, nobody on it"
+      icon={Bell}
       href="/operations?stage=detected"
-      value={isOld ? 'Stale' : isNone || awaited ? 'No data yet' : countText(count)}
-      intent={isOld || (!isNone && !awaited && count > 0) ? 'warning' : 'neutral'}
+      value={isOld ? 'Stale' : hasNumber ? countText(count) : 'No data yet'}
+      intent={isOld || (hasNumber && count > 0) ? 'warning' : 'neutral'}
       sub={
         <>
-          {/* A long host name has no space to break at: it breaks anywhere rather than leave the card. */}
-          {!isNone && <span className="block wrap-anywhere">{line}</span>}
+          {!isNone && <span className="block">{line}</span>}
           {source !== null && <span className="block">{missingLine(source)}</span>}
         </>
       }
+      parts={hasNumber ? issueParts(rows) : undefined}
+      shape={shape}
     />
   );
 }
 
-function ComputeKpi() {
+/** Those that fire, silenced and inhibited ones left out. No color: some always do. */
+function AlertsTile({ shape }: TileProps) {
+  const alerts = useSnapshot(selectAlerts);
+  const reads = useSnapshot(selectReads);
+  const { phone } = useWindow();
+  const { hostless } = useNowData();
+  const none = missing(useSnapshot(waitingForAlerts), null);
+  const firing = useMemo(() => firingAlerts(alerts), [alerts]);
+  return (
+    <ChartTile
+      label="Firing alerts"
+      icon={Siren}
+      href="/alerts"
+      value={none?.value ?? countText(firing.length)}
+      sub={
+        none?.sub ?? (
+          <>
+            {phone ? criticalLine(firing) : alertsLine(alerts, hostless)}
+            <RefreshError error={readRefreshError(reads.alerts, 'Alertmanager')} />
+          </>
+        )
+      }
+      parts={none === null ? alertParts(firing) : undefined}
+      shape={shape}
+    />
+  );
+}
+
+function ComputeTile({ shape }: TileProps) {
+  const { phone } = useWindow();
   const hosts = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
   const none = missing(useSnapshot(waitingForDown), useSnapshot(oldSlurm));
@@ -150,59 +211,68 @@ function ComputeKpi() {
   );
   const canOpen = usePageAccess()('/slurm') === 'open';
   return (
-    <KpiCard
-      label="Compute nodes in production"
-      icon={useIcon(CircleCheck)}
+    <ChartTile
+      label={phone ? 'Compute' : 'Compute in production'}
+      name="Compute in production"
+      icon={CircleCheck}
       href={canOpen ? '/slurm' : '/hosts'}
       value={none?.value ?? `${countText(counts.production)} / ${countText(counts.total)}`}
       intent={none === null ? (counts.red ? 'danger' : 'neutral') : none.intent}
       sub={
         <>
-          <span className="block wrap-anywhere">{none?.sub ?? counts.line}</span>
+          {none?.sub ?? counts.line}
           {none === null && <RefreshError error={readRefreshError(reads.slurmSummary, 'Slurm')} />}
         </>
       }
+      parts={none === null ? computeParts(counts) : undefined}
+      shape={shape}
     />
   );
 }
 
 /** The hosts that are no node of Slurm; every host of a site without Slurm. */
-function InfrastructureKpi({ slurm }: { slurm: boolean }) {
+function InfrastructureTile({ shape }: TileProps) {
+  const { phone } = useWindow();
+  const slurm = useSnapshot(hasSlurm);
   const hosts = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
   const none = missing(useSnapshot(waitingForInfrastructure), null);
   const { percent, rack, whole } = useRedRule();
   const counts = useMemo(
-    () => infrastructureOf(hosts, slurm, { percent, rack, whole }),
-    [hosts, slurm, percent, rack, whole]
+    () => infrastructureOf(hosts, slurm, { percent, rack, whole }, phone),
+    [hosts, slurm, percent, rack, whole, phone]
   );
   const { notOk } = counts;
   const href =
     none !== null || notOk.length === 0
       ? '/hosts'
       : (listOf(fold(notOk)) ?? '/hosts?state=error,maintenance,unknown');
+  const name = slurm ? 'Infrastructure OK' : 'Hosts OK';
   return (
-    <KpiCard
-      label={slurm ? 'Infrastructure nodes OK' : 'Hosts OK'}
-      icon={useIcon(Server)}
+    <ChartTile
+      label={slurm && phone ? 'Infra OK' : name}
+      name={name}
+      icon={Server}
       href={href}
       value={none?.value ?? `${countText(counts.ok)} / ${countText(counts.total)}`}
       intent={none === null && counts.red ? 'danger' : 'neutral'}
       sub={
         <>
-          <span className="block wrap-anywhere">{none?.sub ?? counts.line}</span>
+          {none?.sub ?? counts.line}
           {none === null &&
             SUMMARY_READS.map(({ key, source }) => (
               <RefreshError key={key} error={readRefreshError(reads[key], source)} />
             ))}
         </>
       }
+      parts={none === null ? infrastructureParts(counts) : undefined}
+      shape={shape}
     />
   );
 }
 
 /** From the text of Slurm's summary, which every role reads: the jobs themselves are an operator's. */
-function JobsKpi() {
+function JobsTile({ shape }: TileProps) {
   const jobs = useSnapshot(selectJobCounts);
   const reads = useSnapshot(selectReads);
   const waiting = useSnapshot(waitingForNodes);
@@ -211,11 +281,11 @@ function JobsKpi() {
   // The pack that says why it cannot read Slurm did answer.
   const none = missing(old === null ? waiting : null, old);
   return (
-    <KpiCard
-      label="Jobs"
-      icon={useIcon(Activity)}
+    <ChartTile
+      label="Jobs running"
+      icon={Activity}
       href={canOpen ? '/slurm' : undefined}
-      value={none?.value ?? (jobs === null ? 'No data' : `${countText(jobs.running)} running`)}
+      value={none?.value ?? (jobs === null ? 'No data' : countText(jobs.running))}
       intent={none?.intent}
       sub={
         none?.sub ?? (
@@ -225,122 +295,167 @@ function JobsKpi() {
           </>
         )
       }
+      parts={none === null && jobs !== null ? jobParts(jobs) : undefined}
+      shape={shape}
     />
+  );
+}
+
+/** What a tile says for the CPUs or the GPUs: whole percents, "No data" after a failure, or a dash. */
+const numberOf = ({ valueError, last }: Tile): string =>
+  valueError !== null ? 'No data' : last === undefined ? '—' : `${Math.round(last)}\u00a0%`;
+
+/** `sub`, while there is a number, then why one is missing or old, once for the same reason. */
+function AllocatedNotes({ tiles, sub }: { tiles: readonly Tile[]; sub: string | null }) {
+  const once = (texts: (string | null)[]) => [...new Set(texts.filter((text) => text !== null))];
+  const silent = tiles.find((tile) => tile.silent && tile.valueError === null);
+  return (
+    <>
+      {sub !== null && tiles.some((tile) => tile.last !== undefined) && (
+        <span className="block">{sub}</span>
+      )}
+      {silent && <span className="block">{silent.refused ? 'No sample' : 'No sample now'}</span>}
+      {once(tiles.map((tile) => tile.valueError)).map((message) => (
+        <Failure key={message} title="The query failed" message={message} />
+      ))}
+      {once(tiles.map((tile) => tile.refreshError)).map((error) => (
+        <RefreshError key={error} error={error} />
+      ))}
+    </>
+  );
+}
+
+/** Two halves of a tile: a drawing, whose words are said together elsewhere. */
+function Halves({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className="grid grid-cols-2 gap-4 [&>*]:min-w-0">
+      {children}
+    </span>
   );
 }
 
 /**
- * Rows of `perRow` tiles, where the last row shares its width. `KpiGrid` counts by the width of a
- * card: it gives one a row on a phone, and more than three to a large cluster, whose numbers are
- * longer.
+ * The CPUs and the GPUs that Slurm has given to jobs, two numbers in one tile. It leads nowhere, and
+ * the expressions are beside the curves of Load and power.
  */
-function RowsOf({ perRow, tiles }: { perRow: 2 | 3; tiles: ReactElement[] }) {
-  const last = tiles.length % perRow || perRow;
-  const spanOf = (index: number) => SPANS[index < tiles.length - last ? perRow : last]!;
-  return (
-    <div
-      className={
-        perRow === 2
-          ? // A narrow tile keeps its number on one line.
-            'grid grid-cols-6 gap-2.5 [&_.text-3xl]:text-2xl! [&>*>*]:p-3.5!'
-          : 'grid grid-cols-6 gap-4'
-      }
-    >
-      {tiles.map((tile, index) => (
-        <div key={tile.key} className={`grid min-w-0 grid-cols-1 ${spanOf(index)}`}>
-          {tile}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** All the tiles in one row. */
-function OneRow({ tiles }: { tiles: ReactElement[] }) {
-  return (
-    <div
-      className="grid gap-4"
-      style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }}
-    >
-      {tiles.map((tile) => (
-        <div key={tile.key} className="grid min-w-0 grid-cols-1">
-          {tile}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Of six columns, for one, two or three tiles in the row. */
-const SPANS: Record<number, string> = { 1: 'col-span-6', 2: 'col-span-3', 3: 'col-span-2' };
-
-/** The icon of a tile: a narrow one on a phone has none. */
-const useIcon = (icon: LucideIcon) => (useWindow().phone ? undefined : icon);
-
-function Tiles({ tiles }: { tiles: ReactElement[] }) {
-  const large = isLarge(useSnapshot(selectSize));
+function AllocatedTile({ shape }: TileProps) {
   const { phone } = useWindow();
-  const longRow = useLongRow();
-  if (phone) return <RowsOf perRow={2} tiles={tiles} />;
-  if (!large) return <KpiGrid>{tiles}</KpiGrid>;
-  return longRow ? <OneRow tiles={tiles} /> : <RowsOf perRow={3} tiles={tiles} />;
-}
-
-/** The six numbers of a site with Slurm, five without a GPU or without a host that is no node. */
-function SlurmKpis() {
-  const noInfrastructure = useSnapshot(hasNodesAlone);
-  const cpuIcon = useIcon(Cpu);
-  const gpuIcon = useIcon(Gpu);
   const allocated = useAllocated();
   const cpu = allocated.cpu.now;
-  // Hidden once neither the headline of the GPU tile nor the range of the page has a point: a
-  // cluster with no GPU has no series. Shown while the first answers are pending and after a
-  // failure, so that the row does not shift on load, and a range change does not touch it.
   const gpu = allocated.gpu.now;
-  // A list, not children that draw nothing: a grid keeps a cell for each.
-  const tiles = [
-    <IssuesKpi key="issues" />,
-    <ComputeKpi key="compute" />,
-    ...(noInfrastructure ? [] : [<InfrastructureKpi key="infrastructure" slurm />]),
-    <JobsKpi key="jobs" />,
-    <MetricKpi
-      key="cpu"
-      label="CPU allocated"
-      icon={cpuIcon}
-      kpi="cpuAllocated"
-      tile={cpu}
-      unit="%"
-      sub="of the Slurm CPUs"
-    />,
-    ...(gpu.absent
-      ? []
-      : [
-          <MetricKpi
-            key="gpu"
-            label="GPU allocated"
-            icon={gpuIcon}
-            kpi="gpuAllocated"
-            tile={gpu}
-            unit="%"
-            sub="of the Slurm GPUs"
-          />,
-        ]),
-  ];
-  return <Tiles tiles={tiles} />;
+  const base = { icon: Cpu, loading: cpu.pending || (gpu.pending && !gpu.absent), shape };
+  const sub = 'given to jobs by Slurm';
+  // Neither the number of the GPUs nor the range of the page has a point: a cluster without any has
+  // no series. Both numbers while the first answers are pending and after a failure.
+  if (gpu.absent) {
+    return (
+      <ChartTile
+        {...base}
+        label={phone ? 'Allocated' : 'CPU allocated'}
+        name="CPU allocated"
+        value={numberOf(cpu)}
+        sub={<AllocatedNotes tiles={[cpu]} sub={sub} />}
+        parts={cpu.last === undefined ? undefined : cpuParts(cpu.last)}
+      />
+    );
+  }
+  const both = [
+    { name: 'CPU', tone: 'cpu', tile: cpu },
+    { name: 'GPU', tone: 'gpu', tile: gpu },
+  ] as const;
+  return (
+    <ChartTile
+      {...base}
+      label={phone ? 'Allocated' : shape.narrow ? 'CPU, GPU allocated' : 'CPU and GPU allocated'}
+      value={
+        <>
+          <Halves>
+            {both.map(({ name, tile }) => (
+              // Under its number where a third of the page has no room beside it.
+              <span key={name} className="flex flex-wrap items-baseline gap-x-1.5">
+                <span>{numberOf(tile)}</span>
+                {!shape.narrow && (
+                  <span className="text-sm font-medium tracking-normal text-(--color-text-secondary)">
+                    {name}
+                  </span>
+                )}
+              </span>
+            ))}
+          </Halves>
+          <span className="sr-only">
+            {both.map(({ name, tile }) => `${name} ${numberOf(tile)}`).join(', ')}
+          </span>
+        </>
+      }
+      sub={
+        <>
+          {shape.narrow && (
+            <Halves>
+              {both.map(({ name }) => (
+                <span key={name}>{name}</span>
+              ))}
+            </Halves>
+          )}
+          <AllocatedNotes tiles={[cpu, gpu]} sub={shape.narrow ? null : sub} />
+        </>
+      }
+      chart={
+        both.some(({ tile }) => tile.last !== undefined) && (
+          <Halves>
+            {both.map(({ name, tone, tile }) => (
+              <span key={name}>
+                {tile.last !== undefined && (
+                  <TileMeter value={Math.round(tile.last)} tone={tone} free={shape.legend} />
+                )}
+              </span>
+            ))}
+          </Halves>
+        )
+      }
+    />
+  );
 }
+
+/** What each tile needs of the site, in the order of the page: what calls for someone comes first. */
+const TILES: readonly { key: string; Tile: ComponentType<TileProps>; needs?: 'hosts' | 'slurm' }[] =
+  [
+    { key: 'issues', Tile: IssuesTile },
+    { key: 'alerts', Tile: AlertsTile },
+    { key: 'infrastructure', Tile: InfrastructureTile, needs: 'hosts' },
+    { key: 'compute', Tile: ComputeTile, needs: 'slurm' },
+    { key: 'jobs', Tile: JobsTile, needs: 'slurm' },
+    { key: 'allocated', Tile: AllocatedTile, needs: 'slurm' },
+  ];
 
 /** The state of the cluster in six numbers, fewer on a site that lacks a source of one. */
 export function Kpis() {
-  const slurm = useSnapshot(hasSlurm);
+  const large = isLarge(useSnapshot(selectSize));
   // With no pack, nothing will ever say that a host is OK.
   const noPack = useSnapshot(hasNoPack);
-  if (slurm && !noPack) return <SlurmKpis />;
+  const slurm = useSnapshot(hasSlurm) && !noPack;
+  const hosts = !useSnapshot(hasNodesAlone) && !noPack;
+  const has = { hosts, slurm };
+  const tiles = TILES.filter(({ needs }) => needs === undefined || has[needs]);
+  const count = tiles.length;
+  const { perRow, shape } = rowsOf({ count, large, ...useWindow() });
+  // Two or three a row, of six columns, so that the last row shares its width.
+  const columns = perRow > 3 ? perRow : 6;
+  const last = count % perRow || perRow;
   return (
-    <Tiles
-      tiles={[
-        <IssuesKpi key="issues" />,
-        ...(noPack ? [] : [<InfrastructureKpi key="infrastructure" slurm={false} />]),
-      ]}
-    />
+    <div
+      data-tiles
+      className={`grid ${shape.narrow ? 'gap-2.5' : 'gap-4'}`}
+      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+    >
+      {tiles.map(({ key, Tile }, index) => (
+        <div
+          key={key}
+          className="grid min-w-0 grid-cols-1"
+          style={{ gridColumn: `span ${columns / (index < count - last ? perRow : last)}` }}
+        >
+          <Tile shape={shape} />
+        </div>
+      ))}
+    </div>
   );
 }
