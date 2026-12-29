@@ -470,13 +470,18 @@ describe('Overview', () => {
       );
       renderTiles({ source });
       await act(async () => {});
-      const value = said(ALLOCATED);
-      expect(value).toMatch(BOTH_SAID);
+      expect(said(ALLOCATED)).toMatch(BOTH_SAID);
+      const [cpu] = /\d+ %CPU/.exec(said(ALLOCATED))!;
       broken = true;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5000);
       });
-      expect(said(ALLOCATED)).toBe(`${value}Could not refresh: Prometheus does not answer.`);
+      // The GPUs are still answered, so their number may move.
+      expect(said(ALLOCATED)).toMatch(
+        new RegExp(
+          `^${ALLOCATED}${cpu}\\d+ %GPU${GIVEN}Could not refresh: Prometheus does not answer\\.$`
+        )
+      );
       // The jobs are not Prometheus': what is said of them stays.
       expect(said('Jobs running')).toMatch(/^Jobs running\d+ pending$/);
     } finally {
