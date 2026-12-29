@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { NODESET_TEXT_MAX } from '../../data/nodeset';
-import { Cut, Duration, Moment, NodeSet, Nothing, Person } from './cells';
+import { Cut, Duration, Moment, NodeSet, Nothing, Person, SetInText } from './cells';
 
 const renderAs = (role: Role, ui: ReactNode) =>
   render(
@@ -64,6 +64,47 @@ describe('Moment', () => {
   it('says when nobody knows it', () => {
     render(<Moment at={null} now={at} />);
     expect(screen.getByText('unknown')).toHaveClass('sr-only');
+  });
+});
+
+describe('SetInText', () => {
+  const said = () => screen.getByTestId('said');
+  const show = (hosts: string[], href?: string) =>
+    renderAs(
+      'operator',
+      <p data-testid="said">
+        <SetInText hosts={hosts} href={href} />
+      </p>
+    );
+
+  it('says a short set whole, with no count', () => {
+    show(['c001', 'c002'], '/hosts?nodes=c[001-002]');
+    expect(said()).toHaveTextContent(/^c\[001-002\]$/);
+    expect(screen.getByRole('link', { name: 'c[001-002]' })).not.toHaveAttribute('title');
+  });
+
+  it('cuts a long one, whole in its title, and counts it', () => {
+    const hosts = ['c001', 'c003', 'c005', 'c007', 'c009', 'c011'];
+    const set = 'c[001,003,005,007,009,011]';
+    const { unmount } = show(hosts, '/hosts');
+    expect(said()).toHaveTextContent(`${set} (6)`);
+    expect(screen.getByRole('link', { name: set })).toHaveAttribute('title', set);
+    unmount();
+    // With no address of its own, it leads to its nodes: a title is for a mouse alone.
+    show(hosts);
+    expect(said()).toHaveTextContent(`${set} (6)`);
+    expect(screen.getByRole('link', { name: set })).toHaveAttribute(
+      'href',
+      `/hosts?nodes=${encodeURIComponent(set)}`
+    );
+  });
+
+  it('does not count one host with a long name', () => {
+    const name = 'compute-gpu-island2-rack014-node0031';
+    show([name]);
+    expect(said().textContent).toBe(name);
+    expect(screen.getByTitle(name)).toHaveClass('truncate');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
 

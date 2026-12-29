@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
+import { expand } from '../../data/nodeset';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import type { Director } from '../../sim/director';
@@ -193,6 +194,16 @@ describe('OperationsTiles', () => {
       renderDemo(fakeSource(snapshot, read).source);
       expectTile('In maintenance', '2', '2 nodes, oldest since 08:00 UTC (c220)');
     });
+  });
+
+  it('says how many nodes the oldest maintenance has when their names are long', () => {
+    const nodes = expand('c[201,203,205,207,209,211,213]').map((name) =>
+      maintenanceNode(name, { since: NOW - HOUR, by: 'jdoe', reason: 'BIOS' })
+    );
+    const snapshot = makeSnapshot({ hosts: nodes.map((n) => n.host) });
+    const read = (name: string) => nodes.find((n) => n.host.name === name)!.detail;
+    renderDemo(fakeSource(snapshot, read).source);
+    expectTile('In maintenance', '1', '7 nodes, oldest since 08:00 UTC (7 nodes)');
   });
 
   it('says that the store has not answered in place of how many nobody is on, with no line', () => {

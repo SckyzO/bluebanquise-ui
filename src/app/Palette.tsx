@@ -18,6 +18,7 @@ import { menuLabel, type NodeActionKey } from '../components/actionAsks';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../components/actions/NodeActionDialogs';
 import { useNodeAction } from '../components/actions/useNodeAction';
+import { breakable } from '../components/breakable';
 import type { Snapshot } from '../data/model';
 import { HOST_LIST, noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
@@ -221,7 +222,9 @@ export function Palette({
               heading={
                 <>
                   {`${set.length} node${set.length > 1 ? 's' : ''}: `}
-                  <span className="font-mono normal-case">{fold(set)}</span>
+                  <span className="font-mono wrap-anywhere normal-case">
+                    {breakable(fold(set))}
+                  </span>
                 </>
               }
             >

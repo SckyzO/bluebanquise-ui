@@ -3,7 +3,6 @@ import {
   Button,
   EmptyState,
   Input,
-  Link,
   SearchInput,
   SegmentedControl,
   Select,
@@ -18,7 +17,7 @@ import { useHasTool } from '../../app/site';
 import { formatDayTime, formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
-import { Moment, Person } from '../../components/table/cells';
+import { Moment, Person, SetInText } from '../../components/table/cells';
 import { useRemoveText } from '../../components/useRemoveText';
 import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
@@ -368,15 +367,13 @@ function nodeHref(entry: JournalEntry): string | null {
 
 function What({ entry }: { entry: JournalEntry }) {
   const timeZone = useTimeZone();
-  const set = fold(entry.hosts);
   const href = nodeHref(entry);
   return (
-    <span className="break-words">
+    // `max-w-full` for the compact table, where it is as wide as its text.
+    <span className="max-w-full break-words">
       {href !== null && (
         <>
-          <Link href={href} className="font-mono">
-            {set}
-          </Link>{' '}
+          <SetInText hosts={entry.hosts} href={href} />{' '}
         </>
       )}
       <EntryWords entry={entry} when={(at) => formatDayTime(at, timeZone)} />
