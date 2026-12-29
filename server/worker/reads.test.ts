@@ -392,4 +392,26 @@ describe('createReads', () => {
     await reads.read();
     expect(fetch.mock.calls.map(([, init]) => init?.redirect)).toEqual(['manual', 'manual']);
   });
+
+  it.each([
+    ['another pack', { pack: 'slurm' }],
+    ['another version of the contract', { contract: 2 }],
+  ])('the summary of %s is a failure', async (_, other) => {
+    const { site, reads, next } = setup();
+    site.answers.supervision = ok({ ...supervision, refresh: 60_000, ...other });
+    expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([['supervision', 1]]);
+    expect(site.lines).toEqual(['the worker cannot read supervision: the answer makes no sense']);
+  });
+
+  it('a Slurm pack that cannot read Slurm is a failure, then answers 404s as one that is there', async () => {
+    const { site, reads, next } = setup();
+    const text = 'Slurm not read: sinfo failed: Unable to contact slurm controller';
+    site.answers.slurm = ok({ ...slurm, cluster: { state: 'error', text } });
+    expect(await next('c001')).toBeNull();
+    expect(site.lines).toEqual(['the worker cannot read slurm: the pack does not read Slurm']);
+    site.answers.slurm = NOT_INSTALLED;
+    for (let round = 0; round < 3; round++) expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([['slurm', 4]]);
+  });
 });

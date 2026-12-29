@@ -85,11 +85,11 @@ All the nodes of the claim must be in production for 2 minutes in a row:
 - Slurm has the node up and hears from it. This is for the nodes of Slurm alone.
 - No alert is on the node, in Alertmanager or in Prometheus. A silence mutes an alert, and does not end it. An alert that is still pending counts too.
 
-What the packs say must also be 2 minutes newer than the claim, which leaves the time to drain a node after you take it. A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
+BBUI also waits until 2 minutes after you took the node, which leaves the time to drain it. For a node of Slurm, the data of the Slurm pack must be that recent too. A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
 
 BBUI writes the end in the Journal: "Back in production", by `bbui`.
 
-BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, and the 2 minutes start again after that. A few cases to know:
+BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, or while the Slurm pack cannot read Slurm. The 2 minutes start again after that. A few cases to know:
 
 - **You remove a pack from the site.** Restart BBUI, or it waits for that pack and no claim ends.
 - **BBUI starts while a pack answers 404.** A pack that has never answered BBUI, and gives a 404 twice in a row, counts as not installed. Its nodes are then judged without it, and a claim on a node that only this pack held can end. The log says `the worker takes slurm as not installed: it answers 404`.

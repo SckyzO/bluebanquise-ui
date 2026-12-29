@@ -61,6 +61,13 @@ export function powerOf(text: string | undefined): PowerState {
   return 'unknown';
 }
 
+// What the summary of the Slurm pack says when its worker cannot read Slurm: a 200 with the states it
+// read last (bluebanquise_slurm).
+const SLURM_NOT_READ = 'Slurm not read: ';
+
+/** Whether the text of the Slurm pack says that it cannot read Slurm. */
+export const isSlurmNotRead = (text: string): boolean => text.startsWith(SLURM_NOT_READ);
+
 // Slurm gives the state of a node first in its text, its flags right after it: "mixed",
 // "drained: [jdoe] DIMM swap", "down* (not responding): …" (bluebanquise_slurm, lib/common.py
 // node_state, whose error and maintenance states are these).

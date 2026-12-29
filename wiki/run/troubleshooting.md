@@ -81,7 +81,7 @@ Look at `fault` in the answer of [`/status`](watch.md#version). When `worker` is
 - `The packs refused the login of bbui.` The account is missing in the packs' `users.yml`, or the password of the file is not its own. BBUI tries again after 5 minutes, or as soon as the file changes.
 - `bbui needs the operator level.` Give the account the role `operator`.
 
-Without a fault, the log has a line for a source that does not answer, such as `the worker cannot read slurm: …`. One silent source keeps every claim, even on nodes it says nothing of. For a pack or the host list (`cluster`), the reasons are those of [the packs](../install/packs.md#check-it), and BBUI waits 30 seconds for an answer. For Alertmanager and Prometheus:
+Without a fault, the log has a line for a source that does not answer, such as `the worker cannot read slurm: …`. One silent source keeps every claim, even on nodes it says nothing of. For a pack or the host list (`cluster`), the reasons are those of [the packs](../install/packs.md#check-it), and BBUI waits 30 seconds for an answer. With `the pack does not read Slurm`, look at the Slurm controller: the Slurm page has the error. For Alertmanager and Prometheus:
 
 - `it does not answer: ECONNREFUSED`: nothing listens at `BBUI_ALERTMANAGER_API` or `BBUI_PROMETHEUS_API`.
 - `no answer in 10 seconds`: it is too slow.

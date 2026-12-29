@@ -2,16 +2,16 @@ import { freshness } from '../../components/freshness';
 import type { Snapshot } from '../../data/model';
 import { noDataText, reasonOf, waitingForHosts } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
+import { isSlurmNotRead } from '../../data/normalize/summaries';
 import { unchanged } from '../../data/unchanged';
 import { partitionRows, type PartitionRow } from './partitions';
 import { slurmGroups } from './stats';
 
-// What the summary says when the pack's worker cannot read Slurm: a 200 whose data only ages.
-const NOT_READ = 'Slurm not read: ';
-
-/** That sentence, with the reason; null while the pack reads Slurm. */
+/**
+ * What the summary says when the pack cannot read Slurm, with the reason; null while it reads it.
+ */
 export const notReadText = ({ sources }: Pick<Snapshot, 'sources'>): string | null =>
-  sources.slurm.text.startsWith(NOT_READ) ? sources.slurm.text : null;
+  isSlurmNotRead(sources.slurm.text) ? sources.slurm.text : null;
 
 export const STALE = 'Slurm data is stale';
 

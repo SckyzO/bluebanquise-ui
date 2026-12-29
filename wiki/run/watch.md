@@ -106,7 +106,7 @@ The last two rules are for a site where BBUI has [an account on the packs](../in
 | `Too many failed logins from …`                     | This address is [refused for now](logins.md)                                                                            |
 | `a removed text may still be in …`                  | A [removal](remove-a-secret.md) is not finished                                                                         |
 | `the worker cannot use the account of the packs: …` | [Claims do not end](troubleshooting.md#claims-do-not-end-by-themselves)                                                 |
-| `the worker cannot read …`                          | A pack, the host list, Alertmanager or Prometheus does not answer. No claim ends until it does                          |
+| `the worker cannot read …`                          | A pack, its Slurm, the host list, Alertmanager or Prometheus does not answer. No claim ends until it does               |
 | `the worker takes … as not installed: …`            | This pack has never answered, and gives 404s. BBUI judges the nodes [without it](../install/packs.md#when-a-claim-ends) |
 | `the worker reads … again`                          | It is over                                                                                                              |
 | `AUDIT …`                                           | Someone changed something, or was refused                                                                               |

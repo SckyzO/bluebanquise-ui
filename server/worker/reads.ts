@@ -5,6 +5,7 @@ import type { Snapshot } from '../../src/data/model';
 import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromWire } from '../../src/data/normalize';
 import { fromFederator } from '../../src/data/normalize/federator';
 import { NO_PARTS, type Part } from '../../src/data/normalize/parts';
+import { isSlurmNotRead } from '../../src/data/normalize/summaries';
 import { isInstalled } from '../../src/data/packs';
 import type { AmAlertV2, FederatorHosts, PromAlertsResponse, SummaryV1 } from '../../src/data/wire';
 import type { ClearFacts } from '../../src/store/claims';
@@ -85,14 +86,19 @@ const ABSENT: Part<never> = {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-function isSummary(body: unknown): body is SummaryV1 {
-  const { hosts, refresh, as_of: asOf, cluster } = (body ?? {}) as Partial<SummaryV1>;
-  if (!isObject(hosts) || !isObject(cluster)) return false;
-  if (typeof refresh !== 'number' || typeof asOf !== 'number') return false;
-  return Object.values(hosts).every(
-    (host) => isObject(host) && typeof host.text === 'string' && typeof host.as_of === 'number'
-  );
-}
+/** The summary of this pack: another one may answer at its address. */
+const isSummaryOf =
+  (name: WorkerPack) =>
+  (body: unknown): body is SummaryV1 => {
+    const answer = (body ?? {}) as Partial<SummaryV1>;
+    const { contract, pack, hosts, refresh, as_of: asOf, cluster } = answer;
+    if (contract !== 1 || pack !== name || !isObject(hosts)) return false;
+    if (!isObject(cluster) || typeof cluster.text !== 'string') return false;
+    if (typeof refresh !== 'number' || typeof asOf !== 'number') return false;
+    return Object.values(hosts).every(
+      (host) => isObject(host) && typeof host.text === 'string' && typeof host.as_of === 'number'
+    );
+  };
 
 export function createReads(deps: Deps): Reads {
   const { packs, alertmanager, prometheus, fetch, rules, now, log, stop } = deps;
@@ -138,7 +144,9 @@ export function createReads(deps: Deps): Reads {
   async function readPack<T>(
     pack: WorkerPack,
     path: string,
-    isAnswer: (body: unknown) => body is T
+    isAnswer: (body: unknown) => body is T,
+    /** Why an answer of the pack is of no use, null when it is. */
+    faultOf: (body: T) => string | null = () => null
   ): Promise<Got<T>> {
     const answer: Answer<unknown> = await packs.get(pack, path);
     const isMissing = 'silent' in answer ? answer.notFound === true : answer.status === 404;
@@ -149,7 +157,8 @@ export function createReads(deps: Deps): Reads {
     if (answer.status !== 200) return failed(pack, `the packs answered ${answer.status}`);
     if (!isAnswer(answer.body)) return failed(pack, NO_SENSE);
     known.add(pack);
-    return answered(pack, answer.body);
+    const fault = faultOf(answer.body);
+    return fault === null ? answered(pack, answer.body) : failed(pack, fault);
   }
 
   /** `check` throws on an answer that the normalizer cannot read. */
@@ -196,8 +205,11 @@ export function createReads(deps: Deps): Reads {
       const startedAt = now();
       const [cluster, supervision, slurm, alerts, waiting] = await Promise.all([
         readPack('cluster', 'api/hosts', (body): body is FederatorHosts => isHostList(body)),
-        readPack('supervision', 'api/summary', isSummary),
-        readPack('slurm', 'api/summary', isSummary),
+        readPack('supervision', 'api/summary', isSummaryOf('supervision')),
+        // It answers with the states it read last, which nobody vouches for any more.
+        readPack('slurm', 'api/summary', isSummaryOf('slurm'), ({ cluster: { text } }) =>
+          isSlurmNotRead(text) ? 'the pack does not read Slurm' : null
+        ),
         readTool<AmAlertV2[]>('alertmanager', `${alertmanager}/api/v2/alerts`, (body) =>
           fromAmAlerts(body, rules, null)
         ),
