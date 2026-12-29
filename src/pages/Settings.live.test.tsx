@@ -50,6 +50,7 @@ const FILE = {
     labels: { host: 'hostname', unit: 'service', level: 'severity', group: 'fn' },
     datasource: 'P8E80F9AEF21F6940',
   },
+  overview: { downRedPercent: 10, downRedRack: false },
   operations: {
     stormWindowMin: 6,
     stormRackPercent: 80,
@@ -120,6 +121,8 @@ describe('the settings of a live site', () => {
     );
     expect(others).toEqual([]);
     expect(rows('Pages')).toEqual([
+      ['Overview turns red at', '10 % of the nodes down'],
+      ['A whole rack down turns it red', 'No'],
       ['Partitions layout', 'Table'],
       ['Cards limit', '7, with Auto'],
       ['Slurm time zone', 'Europe/Paris'],
@@ -180,6 +183,8 @@ describe('the settings of a live site', () => {
       ['Custom links', 'None'],
     ]);
     expect(rows('Pages')).toEqual([
+      ['Overview turns red at', '5 % of the nodes down'],
+      ['A whole rack down turns it red', 'Yes'],
       ['Partitions layout', 'Auto'],
       ['Cards limit', '4, with Auto'],
       ['Slurm time zone', "Not set, the browser's own"],
@@ -248,15 +253,10 @@ describe('the settings of a live site', () => {
     expect(rows('Operations')).toContainEqual(['A rack counts as whole past', '75 %']);
   });
 
-  it('leaves the rack threshold out when no host has a rack', async () => {
+  it('keeps it when no host has a rack: it says when a slice of the nodes is whole', async () => {
     const hosts = [{ host: 'c017', group: 'fn_compute', groups: ['fn_compute'] }];
     await openLive('/settings', { [HOSTS]: () => json({ hosts }) }, 'admin');
-    expect(rows('Operations').map(([label]) => label)).toEqual([
-      'Group the same cause within',
-      'Age turns amber at',
-      'Age turns red at',
-      'No update after',
-    ]);
+    expect(rows('Operations')).toContainEqual(['A rack counts as whole past', '75 %']);
   });
 
   it('opens for an admin from an old link to a tab of the form', async () => {

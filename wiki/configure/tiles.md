@@ -1,11 +1,14 @@
 # Tiles and Operations thresholds
 
-Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, and when the Operations page groups or flags a problem:
+Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, and when the Operations page groups or flags a problem:
 
 ```json
 {
   "kpis": {
     "gpuAllocated": "sum(slurm_gpus_alloc{cluster=\"zephyr\"}) / sum(slurm_gpus_total{cluster=\"zephyr\"})"
+  },
+  "overview": {
+    "downRedPercent": 10
   },
   "operations": {
     "stormWindowMin": 10,
@@ -36,6 +39,23 @@ An expression that Prometheus refuses gives no banner. The tile says "The query 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
 The help icon of a tile shows its expression. The demo draws its own data whatever the expression, and marks the tile "Simulated" when it is not the default.
+
+## When the Overview turns red
+
+| Key              | Default | Range         | What it sets                                                                                                        |
+| ---------------- | ------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `downRedPercent` | `5`     | 1 to 100      | The share of the compute nodes that are down, in percent, from which their tile turns red. One node down never does |
+| `downRedRack`    | `true`  | true or false | Whether the tile also turns red when a whole rack is down, whatever its share of the cluster                        |
+
+Write a whole number for the first, such as `10` or `"10"`, and `true` or `false` for the second.
+
+A node is down when Slurm says that it is down, or when Slurm drains it and no longer hears it. A node in maintenance is not counted as down for that second reason.
+
+[`stormRackPercent`](#operations-thresholds) says from which share of its nodes a rack is whole. Nodes that have no rack are taken by slices of 32, in the order of their names.
+
+A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it follows both keys, on the hosts in error. The tile of the infrastructure nodes follows neither: it turns red from the first host in error.
+
+In the demo, an admin can try other values in Settings, Pages.
 
 ## Operations thresholds
 

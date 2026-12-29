@@ -160,6 +160,23 @@ describe('useConfigDraft', () => {
     expect(result.current.dirty).toBe(false);
   });
 
+  describe('overview', () => {
+    it('holds both values as text, and saves a number and a boolean', () => {
+      const { result } = draft();
+      expect(result.current.draft['overview.downRedPercent']).toBe('5');
+      expect(result.current.draft['overview.downRedRack']).toBe('true');
+      act(() => {
+        result.current.set('overview.downRedPercent', '10');
+        result.current.set('overview.downRedRack', 'false');
+      });
+      expect(result.current.changed).toEqual(['overview.downRedPercent', 'overview.downRedRack']);
+      act(() => void result.current.save());
+      expect(stored('bbui.config')).toEqual({
+        overview: { downRedPercent: 10, downRedRack: false },
+      });
+    });
+  });
+
   describe('operations', () => {
     it('starts from the applied thresholds', () => {
       const { result } = draft();
