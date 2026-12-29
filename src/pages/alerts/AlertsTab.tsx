@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { focusIfLost, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { withParams } from '../../app/withParams';
 import { NoDataYet } from '../../components/NoDataYet';
@@ -102,12 +103,19 @@ export function AlertsTab() {
   const lastFp = useRef<string | null>(null);
   useEffect(() => {
     if (openFp !== null) {
+      // The button of a notification changes the alert under an open drawer: like a related one, it
+      // starts again when what had the focus went with the last alert.
+      if (lastFp.current !== null && lastFp.current !== openFp && focusIsLost()) {
+        setInstance((n) => n + 1);
+      }
       lastFp.current = openFp;
       return;
     }
     if (lastFp.current === null) return;
     document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
     lastFp.current = null;
+    // Its row is not in the page when its group is folded, or the filters leave it out.
+    focusIfLost();
   }, [openFp]);
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);

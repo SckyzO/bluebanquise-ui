@@ -1,7 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
 import { expand, fold } from '../data/nodeset';
@@ -21,9 +21,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   toast: Object.assign(vi.fn(), {
     success: vi.fn(),
-    error: vi.fn(),
+    error: vi.fn(() => 'the toast'),
     warning: vi.fn(),
     info: vi.fn(),
+    dismiss: vi.fn(),
   }),
 }));
 
@@ -40,9 +41,29 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
   tone,
   title: `NodeDown ${n}`,
   body: `body ${n}`,
-  href: '/alerts',
+  count: 1,
+  href: `/alerts?alert=fp${n}`,
   job: null,
 });
+
+const Where = () => {
+  const { pathname, search } = useLocation();
+  return <output aria-label="location">{pathname + search}</output>;
+};
+const where = () => screen.getByLabelText('location').textContent;
+
+/** The button of the newest toast, which sonner calls with the event of the click. */
+const button = (show: unknown) => {
+  const { duration, action } = vi.mocked(show as typeof toast.error).mock.lastCall![1] as {
+    duration: number;
+    action: { label: string; onClick: (event: { currentTarget: HTMLElement }) => void };
+  };
+  const currentTarget = document.createElement('button');
+  return {
+    duration,
+    action: { label: action.label, onClick: () => action.onClick({ currentTarget }) },
+  };
+};
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
 function bell(
@@ -81,6 +102,7 @@ function bell(
         <RoleContext value={roleValue({ user: 'jdoe', role: as }, can, () => {})}>
           <MemoryRouter>
             <Notifications />
+            <Where />
           </MemoryRouter>
         </RoleContext>
       </PreferencesContext>
@@ -136,11 +158,46 @@ describe('the notifications bell', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     push(note(2, 'warn'));
     expect(toast.warning).toHaveBeenCalledTimes(1);
-    expect(toast.warning).toHaveBeenCalledWith('NodeDown 2', { description: 'body 2' });
+    expect(toastsOf(toast.warning)).toEqual([['NodeDown 2', 'body 2']]);
     expect(trigger()).toHaveTextContent('1');
     push(note(3, 'ok'));
     expect(toast.warning).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<Role>(['operator', 'viewer'])(
+    'opens the alert from the toast as from the bell, for a %s',
+    (role) => {
+      const { push } = bell([note(1)], role);
+      push(note(2));
+      const { action, duration } = button(toast.error);
+      expect(action.label).toBe('See alert');
+      // Long enough to reach a button, and longer than Cosmos' 4 s.
+      expect(duration).toBe(10_000);
+      act(() => action.onClick());
+      expect(where()).toBe('/alerts?alert=fp2');
+      fireEvent.click(trigger());
+      fireEvent.click(screen.getByRole('button', { name: /NodeDown 1/ }));
+      expect(where()).toBe('/alerts?alert=fp1');
+    }
+  );
+
+  it('says that the button opens several alerts', () => {
+    const { push } = bell([]);
+    push({ ...note(2), count: 32, href: '/alerts?q=NodeDown' });
+    const { action } = button(toast.error);
+    expect(action.label).toBe('See alerts');
+    act(() => action.onClick());
+    expect(where()).toBe('/alerts?q=NodeDown');
+  });
+
+  it('leaves the focus on the heading when the list was the page already', () => {
+    const heading = document.body.appendChild(document.createElement('h1'));
+    const { push } = bell([]);
+    push({ ...note(2), count: 32, href: '/alerts?q=NodeDown' });
+    act(() => button(toast.error).action.onClick());
+    expect(heading).toHaveFocus();
+    heading.remove();
   });
 
   it('keeps the alerts and drops the job results for a viewer, in the bell and in the toasts', () => {
@@ -252,6 +309,7 @@ describe('the notifications bell', () => {
       kind: 'job',
       title: 'Slurm: Resume failed',
       body: '44 of 147 nodes failed',
+      count: 0,
       href: null,
       job: jobOf('4f2a1c', hosts, Object.fromEntries(hosts.map((h) => [h, result(h)])), {
         action: 'resume',
@@ -273,6 +331,32 @@ describe('the notifications bell', () => {
       fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
       await waitFor(() => expect(result147()).toBeNull());
       expect(trigger()).toHaveFocus();
+    });
+
+    it('opens its result from the toast too', () => {
+      const { push } = bell([]);
+      push(ended);
+      const { action } = button(toast.error);
+      expect(action.label).toBe('See result');
+      // What had the focus gets it back, a window under this one for example, and not the bell.
+      const before = document.body.appendChild(document.createElement('button'));
+      before.focus();
+      act(() => action.onClick());
+      expect(result147()).toBeInTheDocument();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByText(failed[0]!)).toBeNull();
+      expect(before).toHaveFocus();
+      before.remove();
+    });
+
+    it('starts the result of another action afresh, over the one that is open', () => {
+      const { push } = bell([ended]);
+      openResult();
+      fireEvent.click(screen.getByRole('button', { name: /^Show the/ }));
+      push({ ...ended, id: 'notification/9', job: { ...ended.job!, id: 'another-job' } });
+      act(() => button(toast.error).action.onClick());
+      expect(screen.getByRole('button', { name: /^Show the/ })).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     });
 
     it('closes its result for a reader who becomes a viewer, and keeps it closed', () => {
@@ -313,7 +397,9 @@ describe('the notifications bell', () => {
     expect(source.getSnapshot().notifications.map((n) => n.title)).toContain(title);
     vi.mocked(toast.error).mockClear();
     vi.mocked(toast.warning).mockClear();
+    vi.mocked(toast.dismiss).mockClear();
     act(() => director.previous());
+    expect(toast.dismiss).toHaveBeenCalledWith('the toast');
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
     expect(trigger()).not.toHaveTextContent(/\d/);
