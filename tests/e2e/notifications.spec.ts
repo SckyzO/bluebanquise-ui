@@ -59,19 +59,18 @@ test('the button of a group opens the list with these alerts only', async ({ pag
     .getByRole('button', { name: 'See alerts' })
     .click({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/alerts\?q=NodeDown&rack=r05$/);
+  // The demo has a NodeDown on another rack too.
+  await expect(page.getByText(/^32 alerts in 1 group\b/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Alerts', level: 1 })).toBeFocused();
 });
 
-test('the button of an action opens its result, with the focus in it, then on the bell', async ({
+test('the button of an action opens its result, with the focus in it, then on what had it', async ({
   page,
 }) => {
   await page.goto('/hosts');
   await bootFromNetwork(page, 'c[328-330]');
-  await page.getByRole('heading', { name: 'Hosts', level: 1 }).click();
-  await page
-    .getByRole('button', { name: /^Search/ })
-    .first()
-    .focus();
+  const search = page.getByRole('button', { name: /^Search/ }).first();
+  await search.focus();
   await toast(page, 'Next boot: network (PXE)')
     .getByRole('button', { name: 'See result' })
     .click({ timeout: 20_000 });
@@ -83,5 +82,5 @@ test('the button of an action opens its result, with the focus in it, then on th
   await expect(result.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(result).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Notifications/ })).toBeFocused();
+  await expect(search).toBeFocused();
 });

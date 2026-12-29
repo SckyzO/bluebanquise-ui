@@ -38,7 +38,7 @@ The map, closer:
 
 The bell, at the top right, lists the alerts that fire. For [operators](roles.md), it also lists the actions that ended, whoever sent them. The line of an action says how many nodes failed.
 
-A new line also shows for ten seconds at the bottom right, with a button. For an alert, the line and the button open its detail on the Alerts page, or the list when several alerts came together. An alert that has ended since says so.
+A new line also shows for ten seconds at the bottom right, with a button. For an alert, the line and the button open its detail on the Alerts page, or the list when several alerts came together. The detail of an alert that has ended since says so.
 
 Click the line of an action to see every node that failed, under the reason its pack gave. You can open a node, copy the names, or open them all in Hosts. The nodes that are done are counted, and "Show" gives their names. The red text of "What happened" on the Overview opens the same window, and so does the red badge, such as "44 failed", in the tables of actions of Slurm and of a host's page.
 

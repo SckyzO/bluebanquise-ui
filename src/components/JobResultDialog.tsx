@@ -171,7 +171,8 @@ export function JobResultDialog({
   onClose,
 }: {
   job: ActionJob;
-  returnFocus: RefObject<HTMLElement | null>;
+  /** What takes the focus back; without it, what had it before. */
+  returnFocus?: RefObject<HTMLElement | null>;
   onClose(): void;
 }) {
   const now = useSnapshot(selectNow);

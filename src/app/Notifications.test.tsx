@@ -21,9 +21,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   toast: Object.assign(vi.fn(), {
     success: vi.fn(),
-    error: vi.fn(),
+    error: vi.fn(() => 'the toast'),
     warning: vi.fn(),
     info: vi.fn(),
+    dismiss: vi.fn(),
   }),
 }));
 
@@ -190,6 +191,15 @@ describe('the notifications bell', () => {
     expect(where()).toBe('/alerts?q=NodeDown');
   });
 
+  it('leaves the focus on the heading when the list was the page already', () => {
+    const heading = document.body.appendChild(document.createElement('h1'));
+    const { push } = bell([]);
+    push({ ...note(2), count: 32, href: '/alerts?q=NodeDown' });
+    act(() => button(toast.error).action.onClick());
+    expect(heading).toHaveFocus();
+    heading.remove();
+  });
+
   it('keeps the alerts and drops the job results for a viewer, in the bell and in the toasts', () => {
     const job: Notification = {
       ...note(2, 'ok'),
@@ -328,8 +338,25 @@ describe('the notifications bell', () => {
       push(ended);
       const { action } = button(toast.error);
       expect(action.label).toBe('See result');
+      // What had the focus gets it back, a window under this one for example, and not the bell.
+      const before = document.body.appendChild(document.createElement('button'));
+      before.focus();
       act(() => action.onClick());
       expect(result147()).toBeInTheDocument();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByText(failed[0]!)).toBeNull();
+      expect(before).toHaveFocus();
+      before.remove();
+    });
+
+    it('starts the result of another action afresh, over the one that is open', () => {
+      const { push } = bell([ended]);
+      openResult();
+      fireEvent.click(screen.getByRole('button', { name: /^Show the/ }));
+      push({ ...ended, id: 'notification/9', job: { ...ended.job!, id: 'another-job' } });
+      act(() => button(toast.error).action.onClick());
+      expect(screen.getByRole('button', { name: /^Show the/ })).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     });
 
     it('closes its result for a reader who becomes a viewer, and keeps it closed', () => {
@@ -370,7 +397,9 @@ describe('the notifications bell', () => {
     expect(source.getSnapshot().notifications.map((n) => n.title)).toContain(title);
     vi.mocked(toast.error).mockClear();
     vi.mocked(toast.warning).mockClear();
+    vi.mocked(toast.dismiss).mockClear();
     act(() => director.previous());
+    expect(toast.dismiss).toHaveBeenCalledWith('the toast');
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
     expect(trigger()).not.toHaveTextContent(/\d/);

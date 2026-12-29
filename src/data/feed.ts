@@ -166,6 +166,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const [a] = firing;
     const places = placesOf(firing);
     const many = firing.length > 1;
+    const label = firing.every((b) => b.labels.rack === a.labels.rack) ? a.labels.rack : undefined;
     for (const one of firing) toldAt.set(alertKey(one), now);
     push(
       alertEvents,
@@ -191,7 +192,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         tone: TONES[a.severity],
         title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
-          ? `Grouped by Alertmanager${a.labels.rack !== undefined ? ` (rack="${a.labels.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
+          ? `Grouped by Alertmanager${label !== undefined ? ` (rack="${label}")` : ''}${places !== '' ? `: ${places}` : ''}`
           : a.summary,
         job: null,
         count: firing.length,

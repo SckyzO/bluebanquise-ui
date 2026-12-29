@@ -132,6 +132,19 @@ describe('createFeed notifications', () => {
     expect(out.events[0].text).toBe('NodeDown × 2, one notification');
   });
 
+  it('names no rack for a group on several', () => {
+    const feed = createFeed(CAPS);
+    const group = downs(2).map((a, i): Alert => ({
+      ...a,
+      labels: { ...a.labels, rack: `r0${i}` },
+    }));
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, group));
+    expect(feed.observe(snap(5, group)).notifications[0].body).toBe(
+      'Grouped by Alertmanager: c[001-002]'
+    );
+  });
+
   it('never notifies for an alert that was silenced, inhibited or resolved during the wait', () => {
     const feed = createFeed(CAPS);
     feed.observe(snap(0, []));

@@ -7,6 +7,7 @@ import { JobResultDialog } from '../components/JobResultDialog';
 import { noDataText } from '../data/noData';
 import { shortSets } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
+import { focusIfLost } from './focus';
 import { useRun } from './directorContext';
 import { useRole } from './role';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
@@ -51,11 +52,11 @@ export function Notifications() {
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [shown, setShown] = useState<ActionJob | null>(null);
+  const [shown, setShown] = useState<{ job: ActionJob; fromBell: boolean } | null>(null);
   if (shown !== null && !canRead) setShown(null);
   const follow = useCallback(
-    ({ job, href }: Notification) => {
-      if (job !== null) setShown(job);
+    ({ job, href }: Notification, fromBell: boolean) => {
+      if (job !== null) setShown({ job, fromBell });
       else if (href !== null) void navigate(href);
     },
     [navigate]
@@ -71,12 +72,16 @@ export function Notifications() {
   // What was said, or was there at the start: of the whole feed, so that a role that reads less of it
   // for a while forgets nothing.
   const toasted = useRef<{ run: number; keys: Set<string> } | null>(null);
+  const toasts = useRef<(string | number)[]>([]);
 
   useEffect(() => {
     const before = toasted.current;
     const keys = all.map(keyOf);
     if (before === null || before.run !== run) {
       toasted.current = { run, keys: new Set(keys) };
+      // The button of a toast of the last run would open what this one does not have.
+      for (const id of toasts.current) toast.dismiss(id);
+      toasts.current = [];
       return;
     }
     const said = before.keys;
@@ -89,7 +94,7 @@ export function Notifications() {
       ];
       // Cut here only: the bell has the whole set, all the nodes that failed included.
       const body = shortSets(n.body);
-      show(n.title, {
+      const id = show(n.title, {
         description:
           n.job === null ? (
             body
@@ -105,10 +110,14 @@ export function Notifications() {
             // The toast gives the focus back to what had it when its button loses it: here, before the
             // detail or the result opens, or it would take the focus out of it.
             event.currentTarget.blur();
-            follow(n);
+            // Nothing had it, and nothing takes it when the list is the page already.
+            if (n.count > 1) focusIfLost();
+            follow(n, false);
           },
         },
       });
+      // Three show at once at most.
+      toasts.current = [...toasts.current, id].slice(-3);
     }
     // The feed is bounded, and so is what is kept of it.
     toasted.current = { run, keys: new Set(keys.filter((key) => said.has(key))) };
@@ -158,7 +167,7 @@ export function Notifications() {
                   caption={n.job === null ? undefined : `Job ${n.job.id}`}
                   time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
                   unread={fresh.has(keyOf(n))}
-                  onClick={() => follow(n)}
+                  onClick={() => follow(n, true)}
                 />
               ))
             )}
@@ -166,7 +175,12 @@ export function Notifications() {
         </NotificationsPanel.Content>
       </NotificationsPanel>
       {shown !== null && canRead && (
-        <JobResultDialog job={shown} returnFocus={trigger} onClose={() => setShown(null)} />
+        <JobResultDialog
+          key={shown.job.id}
+          job={shown.job}
+          returnFocus={shown.fromBell ? trigger : undefined}
+          onClose={() => setShown(null)}
+        />
       )}
     </>
   );
