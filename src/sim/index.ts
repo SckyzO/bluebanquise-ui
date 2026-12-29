@@ -40,7 +40,6 @@ import type { DataSource, Identity } from '../data/source';
 import type { OperationConsole, PromAlertsResponse } from '../data/wire';
 import { readsText } from '../store/roles';
 import { expireSilence, silence } from './alerts';
-import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { amAlerts, promAlerts } from './serialize/alerts';
 import { consoleWire } from './serialize/console';
@@ -70,7 +69,6 @@ const REFRESH: Refresh = {
   prometheus: TICK_MS / 1000,
   loki: TICK_MS / 1000,
 };
-const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 const PROMETHEUS_DOWN = 'Prometheus does not answer';
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
@@ -133,7 +131,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     const wire = serialize(w, w.now);
     // As the relay of a live site gives them.
     if (!readsText(identity.role)) wire.silences = wire.silences.map(unsignedSilence);
-    const parts = partsOf(wire, INVENTORY, w.now);
+    const parts = partsOf(wire, w.site.inventory, w.now);
     const seen = feed.observe({ ...fromWire(parts, w.now, REFRESH), board: boardFor(w) });
     const last = silentOf(w);
     if (last === null) return seen;
@@ -168,13 +166,14 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
   function noteUnread() {
     const read: ReadState = { asOf: world.now, failure: null };
+    const { byName } = world.site;
     feed.note({
       now: world.now,
       reads: { inventory: read, alerts: read, operationJobs: read, slurmJobs: read },
       alerts: [
         // The rules and the hosts of `fromWire`: a moment nobody reads has the hosts of one read.
-        ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, BY_NAME),
-        ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, BY_NAME),
+        ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, byName),
+        ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, byName),
       ],
       actions: fromPackJobs(packJobs(world, true)),
     });
@@ -462,7 +461,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     subscribe,
     getSnapshot: current,
     hostDetail(name) {
-      const inventory = BY_NAME.get(name);
+      const inventory = world.site.byName.get(name);
       const host = current().hosts.find((h) => h.name === name);
       if (inventory === undefined || host === undefined) return null;
       const read: ReadState = { asOf: world.now, failure: null };
@@ -494,7 +493,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       };
     },
     tailConsole(host, onChange) {
-      if (!BY_NAME.has(host)) return () => {};
+      if (!world.site.byName.has(host)) return () => {};
       const tail: ConsoleTail = { host, onChange, last: undefined, text: NO_CONSOLE };
       consoles.add(tail);
       if (interval === undefined) start();
