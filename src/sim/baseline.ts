@@ -37,8 +37,8 @@ export interface Day {
   /** The nodes that the alert SlurmNodesDrainedLong counts. */
   drainedLong: number;
   /**
-   * What else is out of production, put before the jobs take their nodes: since when the alerts of
-   * each host fire.
+   * What else is out of production, put before the jobs take their nodes: since when something is
+   * wrong with each host that has alerts.
    */
   others?(w: World, now: number): ReadonlyMap<string, number>;
 }
@@ -241,9 +241,10 @@ function baselineAlerts(
       [c(145), now - 41 * MINUTE],
       [c(330), now - 2.2 * HOUR],
       [c(212), now - 2 * HOUR + 90e3],
-      ...others,
-    ])
+    ]),
+    () => 0
   );
+  dateAlerts(w, others, forMs);
   w.silences.push({
     id: uuid(w.rand),
     matchers: { alertname: 'NodeClockSkew', hosts: ['svc4'] },

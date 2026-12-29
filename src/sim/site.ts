@@ -22,6 +22,8 @@ export interface SlurmLoad {
   end: number;
   /** The jobs users keep waiting in each partition. */
   backlog: { cpu: number; gpu: number };
+  /** Once these all wait, a job more is submitted with this probability at each tick. */
+  arrival: number;
   /** The jobs that wait at the start. */
   pending: number;
   /** The numbers of nodes that jobs ask for, one drawn for each job. */
@@ -50,6 +52,8 @@ const SITES: Record<ClusterSize, () => Omit<Site, 'size' | 'byName'>> = {
       load: {
         end: 0.004,
         backlog: { cpu: 4, gpu: 1 },
+        // Few jobs run, so few end: at the rate of the others the queue would grow without end.
+        arrival: 0.01,
         pending: 5,
         cpuNodes: [1, 1, 2, 4],
         gpuNodes: [1, 1, 2],
@@ -66,6 +70,7 @@ const SITES: Record<ClusterSize, () => Omit<Site, 'size' | 'byName'>> = {
     load: {
       end: 0.004,
       backlog: { cpu: 24, gpu: 6 },
+      arrival: 0.1,
       pending: 46,
       cpuNodes: [1, 1, 1, 1, 2, 2, 2, 4, 4, 8, 16],
       gpuNodes: [1, 1, 1, 2, 2, 4],
@@ -80,7 +85,8 @@ const SITES: Record<ClusterSize, () => Omit<Site, 'size' | 'byName'>> = {
       checks: checksOf(site.inventory, LARGE_CHECKS),
       load: {
         end: 0.0004,
-        backlog: { cpu: 24, gpu: 6 },
+        backlog: { cpu: 1680, gpu: 720 },
+        arrival: 0.1,
         pending: 2400,
         cpuNodes: [1, 1, 1, 1, 1, 1, 2, 2, 4, 8, 16, 32],
         gpuNodes: [1, 1, 1, 2, 2, 4],

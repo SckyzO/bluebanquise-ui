@@ -306,11 +306,13 @@ The small one has no island. The checks of a site are the groups of `GROUP_CHECK
 
 The loads:
 
-| | end | backlog, cpu and gpu | pending | CPU jobs, nodes | GPU jobs, nodes | tries |
-|---|---|---|---|---|---|---|
-| Small | 0.004 | 4 and 1 | 5 | 1, 1, 2, 4 | 1, 1, 2 | 900 |
-| Medium | 0.004 | 24 and 6 | 46 | As today | As today | 900 |
-| Large | 0.0004 | 24 and 6 | 2,400 | 1, 1, 1, 1, 1, 1, 2, 2, 4, 8, 16, 32 | 1, 1, 1, 2, 2, 4 | 6,000 |
+| | end | backlog, cpu and gpu | arrival | pending | CPU jobs, nodes | GPU jobs, nodes | tries |
+|---|---|---|---|---|---|---|---|
+| Small | 0.004 | 4 and 1 | 0.01 | 5 | 1, 1, 2, 4 | 1, 1, 2 | 900 |
+| Medium | 0.004 | 24 and 6 | 0.1 | 46 | As today | As today | 900 |
+| Large | 0.0004 | 1,680 and 720 | 0.1 | 2,400 | 1, 1, 1, 1, 1, 1, 2, 2, 4, 8, 16, 32 | 1, 1, 1, 2, 2, 4 | 6,000 |
+
+The arrival is the probability, at each tick, that one more job is submitted when the backlog of both partitions waits. At 0.1 the queue of the small one would grow without end, since few of its jobs end: 443 jobs after two hours. The backlog of the large one is its 2,400 waiting jobs, 70 % of them for the CPU nodes, or the queue would melt to 256 in an hour.
 
 The partitions of the large one overlap and pass 20, so that their search shows: `cpu`, one per iceberg, `debug`, `interactive`, `cpu_long`, 14 projects of 256 nodes, `bigmem`, `viz`, `gpu`, `gpu_debug`, `gpu_long`, `preempt`: 31 in all. `cpu` has the large-memory nodes too, since its jobs run on them. The small one has `cpu` and `gpu`.
 

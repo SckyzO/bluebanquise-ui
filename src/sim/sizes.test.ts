@@ -4,6 +4,7 @@ import { expand } from '../data/nodeset';
 import { createSimulatorSource } from './index';
 import { serialize } from './serialize';
 import { supervisionGroups } from './serialize/supervision';
+import { RULES } from './rules';
 import { siteOf, type ClusterSize } from './site';
 import { slurmState } from './slurm';
 import { STEPS } from './steps';
@@ -13,6 +14,8 @@ import { createWorld, DEFAULT_SEED, tick, type World } from './world';
 const MAKE_TIMEOUT = 60_000;
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const HOUR = 3600e3;
+// An hour of the large cluster is 3,600 ticks over 10,000 hosts.
+const LARGE_HOUR_TIMEOUT = 180_000;
 
 const addresses = (h: InventoryHost) =>
   [h.ip, h.ibIp, h.bmcIp].filter((address) => address !== null);
@@ -102,6 +105,37 @@ describe('the small cluster', () => {
     expect(source.hostDetail('c01')).toMatchObject({ status: 'ready' });
   });
 
+  it('always has a few jobs waiting, and never a queue that grows', () => {
+    const busy = createWorld(NOW, DEFAULT_SEED, 'small');
+    const waiting = [busy.pending.length];
+    for (let i = 1; i <= 7200; i++) {
+      tick(busy, NOW + i * 1000, STEPS);
+      waiting.push(busy.pending.length);
+    }
+    expect(Math.min(...waiting)).toBeGreaterThan(0);
+    expect(Math.max(...waiting)).toBeLessThanOrEqual(10);
+  }, 30_000);
+
+  it('names its own nodes in the lines of slurmctld', () => {
+    const busy = createWorld(NOW, DEFAULT_SEED, 'small');
+    for (let i = 1; i <= 600; i++) tick(busy, NOW + i * 1000, STEPS);
+    const named = busy.logs.flatMap(({ text }) => /NodeList=(\S+)/.exec(text)?.[1] ?? []);
+    expect(named.length).toBeGreaterThan(5);
+    expect(named.filter((name) => !busy.byName.get(name)?.slurm)).toEqual([]);
+  });
+
+  it('has a partition of CPU nodes and one of GPU nodes, and mg1 in none', () => {
+    const { partitionsOf } = w.site;
+    const of = (name: string) => partitionsOf(name, host(name).group);
+    expect([of('c01'), of('g01'), of('mg1')]).toEqual([['cpu'], ['gpu'], []]);
+  });
+
+  it('has the last two minutes of the journals', () => {
+    const times = w.logs.map((l) => l.ts);
+    expect(Math.min(...times)).toBeLessThan(NOW - 110_000);
+    expect(Math.max(...times)).toBeGreaterThan(NOW - 10_000);
+  });
+
   it('fires the alert of c03 a minute after its probe failed', () => {
     expect(alertsOf(w, 'c03').map((a) => [a.name, a.since])).toEqual([
       ['BlueBanquiseHostError', NOW - 3 * HOUR + 60_000],
@@ -180,12 +214,29 @@ describe('the large cluster', () => {
 
   it('dates the alerts of the hosts from what is wrong with them', () => {
     expect(w.alerts.filter((a) => a.derived && a.since > NOW - 30 * 60_000)).toEqual([]);
-    expect(alertsOf(w, 'c0033').map((a) => [a.name, a.since])).toEqual(
-      ['NodeDown', 'BlueBanquiseHostError', 'NodeBMCUnreachable'].map((name) => [
-        name,
-        NOW - 39 * 60_000,
-      ])
-    );
+    // The rack lost its power 40 minutes ago: each alert waits as long as its rule says.
+    const lost = NOW - 40 * 60_000;
+    expect(alertsOf(w, 'c0033').map((a) => [a.name, a.since])).toEqual([
+      ['NodeDown', lost + 15_000],
+      ['BlueBanquiseHostError', lost + 60_000],
+      ['NodeBMCUnreachable', lost + 5 * 60_000],
+    ]);
+  });
+
+  it('lost nodes for want of power and for a slurmd that failed', () => {
+    const lost = nodes(w).filter((h) => h.slurm!.down && h.inv.rack !== 'r202');
+    expect(lost.filter((h) => h.power.state !== 'on').length).toBeGreaterThan(10);
+    expect(
+      lost.filter((h) => h.faults.ssh_check_services?.startsWith('slurmd inactive')).length
+    ).toBeGreaterThan(10);
+  });
+
+  it('checks a large-memory node as a compute node, and spares both the memory alert', () => {
+    expect(w.site.checks.get('fn_bigmem')).toEqual(w.site.checks.get('fn_compute'));
+    const memory = RULES.find((r) => r.name === 'HostOutOfMemory')!.query;
+    const batch = new RegExp(`^(?:${/job!~"([^"]+)"/.exec(memory)![1]})$`);
+    const spared = w.site.groups.filter((g) => batch.test(`${g.id}_node_exporter`));
+    expect(spared.map((g) => g.id)).toEqual(['fn_compute', 'fn_bigmem', 'fn_gpu']);
   });
 
   it('leaves no fault on a host whose power alone is gone', () => {
@@ -205,15 +256,33 @@ describe('the large cluster', () => {
     const having = (p: string) => compute.hosts.filter((n) => partitionsOf(n, compute).includes(p));
     expect(having('climate')).toEqual(expand('c[2561-2816]'));
     expect(having('energy')).toEqual(expand('c[5889-6144]'));
+    expect(having('cpu_long')).toHaveLength(1280);
+    const gpu = host('g001').group;
+    expect(gpu.hosts.filter((n) => partitionsOf(n, gpu).includes('gpu_long'))).toHaveLength(128);
   });
 
-  it('is four fifths busy, with more than 2,000 jobs waiting', () => {
+  it('is four fifths busy, with 2,400 jobs waiting', () => {
     const sum = (of: 'alloc' | 'cpus') => nodes(w).reduce((n, h) => n + h.slurm![of], 0);
     const busy = sum('alloc') / sum('cpus');
     expect(busy).toBeGreaterThanOrEqual(0.78);
     expect(busy).toBeLessThanOrEqual(0.82);
-    expect(w.pending.length).toBeGreaterThan(2000);
+    expect(w.pending).toHaveLength(2400);
   });
+
+  it(
+    'keeps its queue and its load for an hour',
+    () => {
+      const { backlog, pending } = w.site.load;
+      expect(backlog.cpu + backlog.gpu).toBe(pending);
+      const later = createWorld(NOW, DEFAULT_SEED, 'large');
+      for (let i = 1; i <= 3600; i++) tick(later, NOW + i * 1000, STEPS);
+      expect(later.pending.length).toBeGreaterThan(2300);
+      expect(later.pending.length).toBeLessThan(2500);
+      const sum = (of: 'alloc' | 'cpus') => nodes(later).reduce((n, h) => n + h.slurm![of], 0);
+      expect(sum('alloc') / sum('cpus')).toBeGreaterThanOrEqual(0.78);
+    },
+    LARGE_HOUR_TIMEOUT
+  );
 });
 
 describe.each(['small', 'large'] as const)('the %s cluster', (size) => {

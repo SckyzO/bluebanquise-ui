@@ -7,10 +7,10 @@ import { addNote, claimHosts, markRead } from './bbui';
 import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { createPlan } from './planner';
+import { forMs } from './rules';
 import { fillCluster } from './slurm';
 import type { World } from './world';
 
-const MINUTE = 60e3;
 const DAY = 24 * HOUR;
 
 /** Puts a new world in the state the small cluster starts from. */
@@ -75,7 +75,7 @@ export function baselineSmall(w: World, now: number): void {
   } as const;
   w.alerts.push(staticAlert(spaceLow, now));
   computeAlerts(w, now);
-  dateAlerts(w, new Map([['c03', failed + MINUTE]]));
+  dateAlerts(w, new Map([['c03', failed]]), forMs);
 
   // The last two minutes of the journals.
   for (let i = 120; i > 0; i--) genLogs(w, now - i * 1000);

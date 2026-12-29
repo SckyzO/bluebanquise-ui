@@ -86,9 +86,9 @@ export const GROUPS: readonly Group[] = [
 ];
 
 /**
- * The Slurm partitions of a node of the medium cluster, as the site's slurm.conf would list them. They overlap: `cpu`
- * and `gpu` follow the group, `debug`, `interactive` and `bigmem` are slices of the compute
- * nodes, `preempt` takes every Slurm node. Hosts that are not Slurm nodes are in none.
+ * The Slurm partitions of a node of the medium cluster, as the site's slurm.conf would list them.
+ * They overlap: `cpu` and `gpu` follow the group, `debug`, `interactive` and `bigmem` are slices of
+ * the compute nodes, `preempt` takes every Slurm node. Hosts that are not Slurm nodes are in none.
  */
 export function partitionsOf(name: string, g: Group): string[] {
   if (g.partition === null) return [];

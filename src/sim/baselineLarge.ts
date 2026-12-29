@@ -55,9 +55,9 @@ function hash(i: number): number {
   return (x >>> 0) / 2 ** 32;
 }
 
-// Puts the nodes out of production, and gives the time the alerts of each fire: a minute after.
+// Puts the nodes out of production, and gives the time each of those with alerts failed.
 function outOfProduction(w: World, now: number): ReadonlyMap<string, number> {
-  const fired = new Map<string, number>();
+  const failed = new Map<string, number>();
   const taken = new Set(TAKEN);
   let k = 0;
   const take = (nodes: number, name = c, last = 8960): string[] => {
@@ -89,20 +89,20 @@ function outOfProduction(w: World, now: number): ReadonlyMap<string, number> {
     if (hash(k + 100 + i) < 0.6) latchPower(w, name, { state: 'off', detail: '' }, at);
     else latch(w, name, { ssh_check_services: 'slurmd inactive (failed), sshd active' }, at);
     Object.assign(host(w, name).slurm!, { down: true, reason: 'Not responding', reasonAt: at });
-    fired.set(name, at + MINUTE);
+    failed.set(name, at);
   });
   for (const [probe, output, nodes] of FAILED_PROBES) {
     take(nodes).forEach((name, i) => {
       const at = hoursAgo(1, 30, i);
       latch(w, name, { [probe]: output }, at);
       drain(w, name, `supervision: ${probe}`, at + 2000);
-      fired.set(name, at + MINUTE);
+      failed.set(name, at);
     });
   }
   take(34).forEach((name, i) => {
     const at = hoursAgo(2, 60, i);
     latchPower(w, name, { state: 'bmc', detail: NO_BMC }, at);
-    fired.set(name, at + MINUTE);
+    failed.set(name, at);
   });
 
   const repair = (name: string, why: string, by: string, since: number) => {
@@ -120,10 +120,10 @@ function outOfProduction(w: World, now: number): ReadonlyMap<string, number> {
     latchPower(w, name, { state: 'bmc', detail: NO_BMC, lost: true }, lost);
     const reasonAt = lost + 2 * MINUTE;
     Object.assign(host(w, name).slurm!, { down: true, reason: 'Not responding', reasonAt });
-    fired.set(name, lost + MINUTE);
+    failed.set(name, lost);
   }
   for (const name of NEW_RACK) host(w, name).sup.probed = false;
-  return fired;
+  return failed;
 }
 
 /** Puts a new world in the state the large cluster starts from. */

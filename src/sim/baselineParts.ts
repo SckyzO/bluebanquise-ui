@@ -89,10 +89,14 @@ export const staticAlert = (
   now: number
 ): SimAlert => ({ since: now, state: 'firing', derived: false, ...a });
 
-/** Since when the alerts that follow these hosts have fired. */
-export function dateAlerts(w: World, fired: ReadonlyMap<string, number>): void {
+/** Dates the alerts that follow these hosts: each fired `held` ms after the time of its host. */
+export function dateAlerts(
+  w: World,
+  times: ReadonlyMap<string, number>,
+  held: (a: SimAlert) => number
+): void {
   for (const a of w.alerts) {
-    const since = a.derived && a.host !== null ? fired.get(a.host) : undefined;
-    if (since !== undefined) a.since = since;
+    const time = a.derived && a.host !== null ? times.get(a.host) : undefined;
+    if (time !== undefined) a.since = time + held(a);
   }
 }
