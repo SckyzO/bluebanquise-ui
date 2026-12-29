@@ -7,12 +7,14 @@ import {
 } from '@sckyzo/cosmos-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from '../../components/Panel';
+import { formatWhen, useTimeZone } from '../../app/time';
 import { AddProbeButton } from '../../components/probes/AddProbeButton';
 import { RefreshError } from '../../components/RefreshError';
 import type { Host, HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { causeOf } from '../../data/probeOutput';
 import { allPassed } from '../../data/checks';
 import { heldError } from '../../data/refreshError';
+import { lastCheckedText } from './lastChecked';
 import { NeverProbed, NoHostData } from './NoHostData';
 import { ProbeSources } from './ProbeSources';
 import { groupBlocks } from './probeSources';
@@ -27,6 +29,16 @@ const rank = (probe: ProbeResult) => ORDER.indexOf(statusOf(probe));
 
 // The other statuses keep the words of Cosmos.
 const LABELS = { healthStatus: { WARN: 'Not checked' } };
+
+/** One line for the list, whose `message` is a text: what the last pass found of the probe. */
+function messageOf(probe: ProbeResult, when: (t: number) => string): string {
+  const { ok, notChecked, output } = probe;
+  if (ok) return 'passed';
+  if (ok === null && !notChecked) return 'not run yet';
+  const last = lastCheckedText(probe, when);
+  const cause = causeOf(output);
+  return last === null ? cause : [cause.replace(/\.$/, ''), last].filter(Boolean).join('. ');
+}
 
 /** Before Supervision has given anything of the host, or once it has nothing of it any more. */
 const NOTHING = { config: null, lastProbe: null, probes: [], maintenance: null };
@@ -49,23 +61,24 @@ export function Probes({
   now: number;
 }) {
   const { config, lastProbe, probes, maintenance } = supervision ?? NOTHING;
+  const timeZone = useTimeZone();
   const checks = useMemo<HealthCheck[]>(
     () =>
       [...probes]
         .sort((a, b) => rank(a) - rank(b))
         .map((probe) => {
-          const { id, label, args, ok, notChecked, output } = probe;
+          const { id, label, args, ok, output } = probe;
           return {
             id,
             name: label,
             status: statusOf(probe),
             target: args === '' ? id : `${id} ${args}`,
-            message: ok ? 'passed' : ok === null && !notChecked ? 'not run yet' : causeOf(output),
+            message: messageOf(probe, (t) => formatWhen(t, now, timeZone)),
             checkedAt: lastProbe ?? undefined,
             output: ok !== true && output !== '' ? output : undefined,
           };
         }),
-    [probes, lastProbe]
+    [probes, lastProbe, now, timeZone]
   );
   const [litGroup, setLitGroup] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);

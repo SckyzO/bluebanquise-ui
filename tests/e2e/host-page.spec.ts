@@ -1269,6 +1269,7 @@ for (const theme of ['deep-blue', 'light']) {
       .filter({ hasText: 'Node temperature' });
     await expect(row.getByText('Not checked', { exact: true })).toBeVisible();
     await expect(row).toContainText('Prometheus did not answer (http://mg1:9090');
+    await expect(row).toContainText(/\. Passed when last checked, .*\d\d:\d\d/);
     expect(await axeViolations(page)).toEqual([]);
 
     // The query is one long word to a browser: it wraps, here and in "Where the probes come from".

@@ -13,7 +13,7 @@ export function hostSeen(h: SimHost, proposed: boolean): SimHost {
   return {
     ...h,
     checks: { ...h.checks, probes: h.checks.probes.filter(({ id }) => !isOnQuery(id)) },
-    sup: { ...h.sup, failed: others(h.sup.failed), notChecked: {} },
+    sup: { ...h.sup, failed: others(h.sup.failed), notChecked: {}, lastChecked: {} },
   };
 }
 

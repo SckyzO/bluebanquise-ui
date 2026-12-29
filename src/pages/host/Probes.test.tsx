@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
@@ -170,6 +170,24 @@ describe('Probes', () => {
       expect(within(row!).getByText(SILENT)).toBeInTheDocument();
       fireEvent.click(within(row!).getByRole('button', { name: 'BMC answers' }));
       expect(row).toHaveTextContent('http 503');
+    });
+
+    it('says what it found when it was last checked', () => {
+      const at = supervisionOf('g042').lastProbe! - 12 * 60_000;
+      const textWith = (lastChecked: ProbeResult['lastChecked']) => {
+        const [row] = rowsOf(bent({ check_bmc: { ...skipped, lastChecked } }));
+        const text = row!.textContent;
+        cleanup();
+        return text;
+      };
+      expect(textWith({ ok: false, at })).toMatch(
+        /timeout after 10 s\)\. Failed when last checked, \d\d:\d\d/
+      );
+      expect(textWith({ ok: true, at })).toMatch(
+        /timeout after 10 s\)\. Passed when last checked, \d\d:\d\d/
+      );
+      expect(textWith({ ok: false, at: null })).toMatch(/\. Failed when last checked(?!,)/);
+      expect(textWith(undefined)).not.toMatch(/when last checked/);
     });
 
     it('counts it in the header, beside the failed ones, and never says "All passed"', () => {
