@@ -1,4 +1,9 @@
-# BlueBanquise UI
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/logo/dark.svg">
+    <img alt="BlueBanquise UI" src=".github/logo/light.svg" width="430">
+  </picture>
+</h1>
 
 BlueBanquise UI (BBUI) is a web page for the people who look after a cluster managed with [BlueBanquise](https://github.com/bluebanquise/bluebanquise). It shows which hosts are in trouble and why, and who is already working on them. For that, it reads Prometheus, Alertmanager, Loki, and BlueBanquise's own web services: Supervision (health checks), Operation (power and consoles) and Slurm. It does not replace Grafana, Alertmanager or Loki.
 

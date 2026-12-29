@@ -40,7 +40,8 @@ describe('App', () => {
 
   it('renders the product name', () => {
     renderAt('/');
-    expect(screen.getByText('BlueBanquise')).toBeInTheDocument();
+    // The logo is decorative: the link is named by its text alone.
+    expect(screen.getByRole('link', { name: /^BlueBanquise UI/ })).toHaveAttribute('href', '/');
   });
 
   it('starts with a skip link that moves the focus to the content', () => {

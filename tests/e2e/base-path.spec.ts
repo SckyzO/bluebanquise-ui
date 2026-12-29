@@ -17,6 +17,16 @@ test('a host page loads, links and reloads under the base path', async ({ page }
   await expect(page.getByRole('heading', { level: 1, name: 'Hosts' })).toBeVisible();
 });
 
+test('the icon of the tab loads under the base path', async ({ page, request }) => {
+  test.skip(baseUrl === undefined, 'BASE_PATH_URL is only set by make test-e2e-image');
+  await page.goto(`${baseUrl}hosts/c017`);
+  const href = await page.locator('link[rel="icon"]').getAttribute('href');
+  expect(href).toMatch(/^\/webui\/bbui\/assets\//);
+  const res = await request.get(new URL(href!, baseUrl).href);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toMatch(/^image\/svg\+xml/);
+});
+
 test('a host section loads, links and reloads under the base path', async ({ page }) => {
   test.skip(baseUrl === undefined, 'BASE_PATH_URL is only set by make test-e2e-image');
   await page.goto(`${baseUrl}hosts/c017/logs`);
