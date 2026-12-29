@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Runs the Playwright suite against the runtime image, on a private docker network: no host port
-# is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner, a third
-# runs under a base path, and two more read a mounted template, at the new and the legacy path. The
-# image must carry the licenses of what it holds.
+# Checks the runtime image, then runs the Playwright suite against it, on a private docker network: no
+# host port is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner, a
+# third runs under a base path, and two more read a mounted template, at the new and the legacy path.
+# The image must carry the licenses of what it holds.
 # Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image> [part]
-# A part, 1/2 for the first half, runs that part of the Playwright tests, and all the other checks.
+# A part, 1/4 for the first quarter, runs that part of the Playwright tests, then stops the server they
+# used, and leaves the other checks out. `check` runs every check and no Playwright test.
 set -euo pipefail
 
 . "$(dirname "$0")/../tests/teardown.sh"
@@ -60,73 +61,78 @@ fi
 
 docker network create --label "$E2E_LABEL" "$network" > /dev/null
 start "$good" -e BBUI_CLUSTER_NAME=zephyr
-start "$bad" -e BBUI_CLUSTER_NAME='a"b'
 start "$base" -e BBUI_BASE_PATH=/webui/bbui/ -e BBUI_CLUSTER_NAME=quartz
 
-# The licenses travel with the copies: this repository's, Node's, and those of the packages in the
-# two bundles (tests/build/licenses.sh reads what they say). The page's are served too, since the
-# browser gets a copy of its code and fonts.
-for path in /app/LICENSE /usr/local/LICENSE /app/dist/licenses.txt /app/dist-server/licenses.txt; do
-  if ! docker exec "$good" test -s "$path"; then
-    echo "the image has no $path" >&2
+check_served() {
+  # The licenses travel with the copies: this repository's, Node's, and those of the packages in the
+  # two bundles (tests/build/licenses.sh reads what they say). The page's are served too, since the
+  # browser gets a copy of its code and fonts.
+  for path in /app/LICENSE /usr/local/LICENSE /app/dist/licenses.txt /app/dist-server/licenses.txt; do
+    if ! docker exec "$good" test -s "$path"; then
+      echo "the image has no $path" >&2
+      exit 1
+    fi
+  done
+  if ! fetch_in "$base" http://127.0.0.1:8080/webui/bbui/licenses.txt | grep -c 'OFL-1\.1' > /dev/null; then
+    echo "licenses.txt is not served with the fonts' licenses" >&2
     exit 1
   fi
-done
-if ! fetch_in "$base" http://127.0.0.1:8080/webui/bbui/licenses.txt | grep -c 'OFL-1\.1' > /dev/null; then
-  echo "licenses.txt is not served with the fonts' licenses" >&2
-  exit 1
-fi
 
-# The recipe of wiki/configure/index.md, for `kpis`: a template mounted at /etc/bluebanquise-ui, quotes escaped as \".
-# The expression must come back intact from /config.json, from the new path and from the legacy
-# one, which logs that it stops being read.
-expression='avg(gpu_util{job="dcgm"})'
-printf '%s' '{"clusterName":"${BBUI_CLUSTER_NAME}","kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' \
-  > "$template_dir/config.json.template"
-chmod 644 "$template_dir/config.json.template"
-check_kpi() { # container
-  local served got
-  served=$(fetch_in "$1" http://127.0.0.1:8080/config.json)
-  got=$(printf '%s' "$served" | sed -n 's/.*"gpuAllocated":"\(.*\)"}}$/\1/p' | sed 's/\\"/"/g')
-  if [ "$got" != "$expression" ]; then
-    echo "a mounted template did not give back the expression in $1: $served" >&2
+  # The recipe of wiki/configure/index.md, for `kpis`: a template mounted at /etc/bluebanquise-ui, quotes escaped as \".
+  # The expression must come back intact from /config.json, from the new path and from the legacy
+  # one, which logs that it stops being read.
+  expression='avg(gpu_util{job="dcgm"})'
+  printf '%s' '{"clusterName":"${BBUI_CLUSTER_NAME}","kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' \
+    > "$template_dir/config.json.template"
+  chmod 644 "$template_dir/config.json.template"
+  check_kpi() { # container
+    local served got
+    served=$(fetch_in "$1" http://127.0.0.1:8080/config.json)
+    got=$(printf '%s' "$served" | sed -n 's/.*"gpuAllocated":"\(.*\)"}}$/\1/p' | sed 's/\\"/"/g')
+    if [ "$got" != "$expression" ]; then
+      echo "a mounted template did not give back the expression in $1: $served" >&2
+      exit 1
+    fi
+  }
+  start "$mounted" -v "$template_dir/config.json.template:/etc/bluebanquise-ui/config.json.template:ro"
+  check_kpi "$mounted"
+  logs=$(docker logs "$mounted" 2>&1)
+  if grep -q 'stops being read' <<< "$logs"; then
+    echo "the new template path logged the legacy warning" >&2
     exit 1
   fi
+  start "$kpi" -v "$template_dir/config.json.template:/etc/nginx/templates/config.json.template:ro"
+  check_kpi "$kpi"
+  logs=$(docker logs "$kpi" 2>&1)
+  if ! grep -q 'stops being read two releases from now' <<< "$logs"; then
+    echo "the legacy template path did not log its warning" >&2
+    exit 1
+  fi
+
+  # The preset the image ships: the template's nodeMapStyle key, rendered from BBUI_NODE_MAP_PRESET.
+  served=$(fetch_in "$good" http://127.0.0.1:8080/config.json)
+  case "$served" in
+    *'"nodeMapStyle":{"preset":"bluebanquise"}'*) ;;
+    *)
+      echo "config.json does not carry the default node map style: $served" >&2
+      exit 1
+      ;;
+  esac
 }
-start "$mounted" -v "$template_dir/config.json.template:/etc/bluebanquise-ui/config.json.template:ro"
-check_kpi "$mounted"
-logs=$(docker logs "$mounted" 2>&1)
-if grep -q 'stops being read' <<< "$logs"; then
-  echo "the new template path logged the legacy warning" >&2
-  exit 1
-fi
-start "$kpi" -v "$template_dir/config.json.template:/etc/nginx/templates/config.json.template:ro"
-check_kpi "$kpi"
-logs=$(docker logs "$kpi" 2>&1)
-if ! grep -q 'stops being read two releases from now' <<< "$logs"; then
-  echo "the legacy template path did not log its warning" >&2
-  exit 1
-fi
+[[ "$part" == */* ]] || check_served
 
-# The preset the image ships: the template's nodeMapStyle key, rendered from BBUI_NODE_MAP_PRESET.
-served=$(fetch_in "$good" http://127.0.0.1:8080/config.json)
-case "$served" in
-  *'"nodeMapStyle":{"preset":"bluebanquise"}'*) ;;
-  *)
-    echo "config.json does not carry the default node map style: $served" >&2
-    exit 1
-    ;;
-esac
-
-spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "$E2E_LABEL" \
-  -u "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
-  -e PLAYWRIGHT_BASE_URL="http://$good:8080" \
-  -e BASE_PATH_URL="http://$base:8080/webui/bbui/" \
-  -e BAD_CONFIG_URL="http://$bad:8080" \
-  -e EXPECT_CLUSTER_NAME=zephyr \
-  -e E2E_IMAGE=1 \
-  "$playwright" node_modules/.bin/playwright test ${part:+"--shard=$part"}
+if [ "$part" != check ]; then
+  start "$bad" -e BBUI_CLUSTER_NAME='a"b'
+  spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "$E2E_LABEL" \
+    -u "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
+    -e PLAYWRIGHT_BASE_URL="http://$good:8080" \
+    -e BASE_PATH_URL="http://$base:8080/webui/bbui/" \
+    -e BAD_CONFIG_URL="http://$bad:8080" \
+    -e EXPECT_CLUSTER_NAME=zephyr \
+    -e E2E_IMAGE=1 \
+    "$playwright" node_modules/.bin/playwright test ${part:+"--shard=$part"}
+fi
 
 # `docker stop` sends SIGTERM. The grace period is raised to 10 s so that a server which ignores
 # the signal fails here (exit 137, or a slow stop) instead of passing on a short default grace.
@@ -143,26 +149,29 @@ check_stop() { # container, label
 }
 check_stop "$good" "a running server"
 
-# A SIGTERM while the server starts, before it listens, must stop it too. Its template is a pipe, so
-# that the start stops at a known point: `main` reads the template once server/bbui.ts has its
-# listeners up. /proc cannot tell that moment: Node catches SIGTERM itself before it runs any code,
-# and as PID 1 it then drops the signal.
-early="$run_id-early"
-pipe="$template_dir/pipe"
-mkfifo -m 644 "$pipe"
-docker run -d --name "$early" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp \
-  -v "$pipe:/etc/bluebanquise-ui/config.json.template:ro" "$image" > /dev/null
-# The pipe opens for writing once the server has it open for reading. The signal goes first, then
-# the template, which lets the start go on.
-# shellcheck disable=SC2016 # Expanded by the inner bash.
-if ! spawn timeout 30 bash -c 'exec 3> "$1" && docker kill -s TERM "$2" > /dev/null && cat "$3" >&3' \
-  _ "$pipe" "$early" docker/config.json.template; then
-  docker logs "$early" >&2
-  echo "a starting server: it did not get as far as its template in 30 s, or SIGTERM broke its read" >&2
-  exit 1
-fi
-if ! code=$(timeout 5 docker wait "$early") || [ "$code" != 0 ]; then
-  docker logs "$early" >&2
-  echo "a starting server: exit code ${code:-none after 5 s}: it must exit 0 on SIGTERM, in under 5 s" >&2
-  exit 1
-fi
+check_early_stop() {
+  # A SIGTERM while the server starts, before it listens, must stop it too. Its template is a pipe, so
+  # that the start stops at a known point: `main` reads the template once server/bbui.ts has its
+  # listeners up. /proc cannot tell that moment: Node catches SIGTERM itself before it runs any code,
+  # and as PID 1 it then drops the signal.
+  early="$run_id-early"
+  pipe="$template_dir/pipe"
+  mkfifo -m 644 "$pipe"
+  docker run -d --name "$early" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp \
+    -v "$pipe:/etc/bluebanquise-ui/config.json.template:ro" "$image" > /dev/null
+  # The pipe opens for writing once the server has it open for reading. The signal goes first, then
+  # the template, which lets the start go on.
+  # shellcheck disable=SC2016 # Expanded by the inner bash.
+  if ! spawn timeout 30 bash -c 'exec 3> "$1" && docker kill -s TERM "$2" > /dev/null && cat "$3" >&3' \
+    _ "$pipe" "$early" docker/config.json.template; then
+    docker logs "$early" >&2
+    echo "a starting server: it did not get as far as its template in 30 s, or SIGTERM broke its read" >&2
+    exit 1
+  fi
+  if ! code=$(timeout 5 docker wait "$early") || [ "$code" != 0 ]; then
+    docker logs "$early" >&2
+    echo "a starting server: exit code ${code:-none after 5 s}: it must exit 0 on SIGTERM, in under 5 s" >&2
+    exit 1
+  fi
+}
+[[ "$part" == */* ]] || check_early_stop

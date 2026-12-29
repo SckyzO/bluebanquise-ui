@@ -173,7 +173,7 @@ const PRESET_TABLE: Record<PublicLayer, Record<string, Row>> = {
       m('neutral', 'hollow', 'square'),
       m('neutral', 'hollow', 'square'),
     ],
-    // For the host page's tile alone: the map does not draw it, so its legend leaves it out.
+    // For the host page's tile and the map's tooltip: no cell is drawn so, and the legend leaves it out.
     unknown: PACK_ROWS.unknown,
   },
 };

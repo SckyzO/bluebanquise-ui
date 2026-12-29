@@ -4,7 +4,7 @@ import {
   type NodeGridLabels,
   type NodeGridNode,
 } from '@sckyzo/cosmos-react';
-import { Fragment, memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useNodeMapStyle } from '../app/useNodeMapStyle';
 import { useRole } from '../app/role';
@@ -22,6 +22,7 @@ import {
 } from './mapLayers';
 import { warnOperatorNeeded } from './operatorNeeded';
 import { layerStates } from './nodeMapStyle';
+import { TipRows } from './TipRows';
 
 const wholeSnapshot = (s: Snapshot) => s;
 
@@ -57,13 +58,8 @@ function HostTip({ name }: { name: string }) {
   if (host === undefined) return null;
   return (
     <>
-      <span className="mt-1 grid grid-cols-[auto_auto] gap-x-4">
-        {hostRows(host, snapshot).map((r) => (
-          <Fragment key={r.source}>
-            <span>{r.source}</span>
-            <span className="text-white">{r.text}</span>
-          </Fragment>
-        ))}
+      <span className="mt-1 block">
+        <TipRows rows={hostRows(host, snapshot)} />
       </span>
       <span className="mt-1 block">
         {host.group}

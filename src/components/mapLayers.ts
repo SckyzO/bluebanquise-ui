@@ -264,57 +264,79 @@ export function mapGroups(
 const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unknown: 'Unknown' };
 export const POWER_LABEL = { on: 'On', off: 'Off', bmc: 'BMC error', unknown: 'Unknown' };
 
-/** The tooltip of a host: what each source says about it. */
-export function hostRows(host: Host, snapshot: Snapshot): { source: string; text: string }[] {
+/** A few words of an answer, and the state they say. */
+export interface TipWord {
+  text: string;
+  state: StateKey;
+}
+
+/** What one source says of a host: `state`, on `layer`, is the mark of the answer. */
+export interface TipRow {
+  source: string;
+  layer: Layer;
+  state: StateKey;
+  /** In the order they read, a comma between two. */
+  words: TipWord[];
+}
+
+const ALERT_STATE = { critical: 'error', warning: 'warning', info: 'none' } as const;
+
+/** The tooltip of a host: what each source says about it, always in the same order. */
+export function hostRows(host: Host, snapshot: Snapshot): TipRow[] {
   const { reads } = snapshot;
-  // Before a pack's first answer the tooltip says so: "Unknown", or no row, would state something.
-  const supervision =
-    reads.supervisionSummary.asOf === null
-      ? 'No data yet'
-      : PACK_LABEL[host.packs.supervision ?? 'unknown'];
-  // The host's state does without a pack that does not answer: its row must not contradict it.
-  const said = (pack: 'operation' | 'slurm', text: string) =>
-    isLeftOut(pack, reads[`${pack}Summary`]) ? `${text}, last known` : text;
-  const firing = snapshot.alerts.filter((a) => a.state === 'firing' && a.host === host.name);
-  const rows: { source: string; text: string }[] = [];
+  const rows: TipRow[] = [];
+  const add = (source: string, layer: Layer, text: string, state: StateKey, more: TipWord[] = []) =>
+    rows.push({ source, layer, state, words: [{ text, state }, ...more] });
+  // The host's state does without a pack that does not answer: its row must not contradict it, and
+  // what the pack said last is no state to trust.
+  const addSaid = (pack: 'operation' | 'slurm', source: string, layer: Layer, text: string) =>
+    isLeftOut(pack, reads[`${pack}Summary`])
+      ? add(source, layer, `${text}, last known`, 'unknown')
+      : add(source, layer, text, cellState(host, layer, snapshot));
+  // Before a source's first answer the tooltip says so: "Unknown", or no row, would state something.
+  const addNothing = (source: string, layer: Layer) => add(source, layer, 'No data yet', 'unknown');
+  // No data is "Unknown or old data", the same verdict as the cell, not a state of the pack.
+  const isOld = (layer: Layer) => cellState(host, layer, snapshot) === 'unknown';
+  const addOld = (source: string, layer: Layer) =>
+    add(source, layer, 'Unknown or old data', 'unknown');
+
   if (hasSupervision(snapshot)) {
-    rows.push({
-      source: 'Supervision',
-      text: host.latched ? `${supervision}, error not acknowledged` : supervision,
-    });
+    if (reads.supervisionSummary.asOf === null) addNothing('Supervision', 'sup');
+    else
+      add(
+        'Supervision',
+        'sup',
+        PACK_LABEL[host.packs.supervision ?? 'unknown'],
+        cellState(host, 'sup', snapshot),
+        host.latched ? [{ text: 'error not acknowledged', state: 'error' }] : []
+      );
   }
   if (hasOperation(snapshot)) {
-    rows.push({
-      // The same verdict as the cell: no data is "Unknown or old data", not a power state.
-      source: 'Operation',
-      text:
-        reads.operationSummary.asOf === null
-          ? 'No data yet'
-          : cellState(host, 'power', snapshot) === 'unknown'
-            ? 'Unknown or old data'
-            : said('operation', POWER_LABEL[host.power]),
-    });
+    if (reads.operationSummary.asOf === null) addNothing('Operation', 'power');
+    else if (isOld('power')) addOld('Operation', 'power');
+    else addSaid('operation', 'Operation', 'power', POWER_LABEL[host.power]);
   }
-  if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) {
-    rows.push({ source: 'Slurm', text: 'No data yet' });
-  } else if (host.slurm !== null) {
+  if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) addNothing('Slurm', 'slurm');
+  else if (host.slurm !== null) {
     const { label } = SLURM_LOOKS[host.slurm];
-    rows.push({
-      source: 'Slurm',
-      text:
-        cellState(host, 'slurm', snapshot) === 'unknown'
-          ? 'Unknown or old data'
-          : said('slurm', host.notResponding ? `${label}, ${NOT_RESPONDING}` : label),
-    });
+    if (isOld('slurm')) addOld('Slurm', 'slurm');
+    else
+      addSaid(
+        'slurm',
+        'Slurm',
+        'slurm',
+        host.notResponding ? `${label}, ${NOT_RESPONDING}` : label
+      );
   }
-  rows.push({
-    source: 'Alerts',
-    text:
-      reads.alerts.asOf === null
-        ? 'No data yet'
-        : firing.length === 0
-          ? 'None'
-          : firing.map((a) => a.name).join(', '),
-  });
+  const firing = snapshot.alerts.filter((a) => a.state === 'firing' && a.host === host.name);
+  if (reads.alerts.asOf === null) addNothing('Alerts', 'alerts');
+  else if (firing.length === 0) add('Alerts', 'alerts', 'None', 'none');
+  else
+    rows.push({
+      source: 'Alerts',
+      layer: 'alerts',
+      state: cellState(host, 'alerts', snapshot),
+      words: firing.map((a) => ({ text: a.name, state: ALERT_STATE[a.severity] })),
+    });
   return rows;
 }
