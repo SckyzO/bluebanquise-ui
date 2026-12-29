@@ -39,8 +39,10 @@ export function createLokiDown(clock: Pick<Clock, 'now'>, periodMs: number) {
           // Nobody knows for how long Loki was down before a first question that fails. Nor since the
           // last answer when the reads stopped in between, as in a hidden tab.
           const from = answeredAt === null ? -Infinity : Math.max(answeredAt, failedAt - periodMs);
-          // The lines of an outage just before may still have been on their way.
-          const before = down !== null && failedAt < down.lateUntil ? down : null;
+          // The lines of an outage just before may still have been on their way at the last answer: no
+          // page was told of it then, nor could be since.
+          const isOpen = down !== null && answeredAt !== null && answeredAt < down.lateUntil;
+          const before = isOpen ? down : null;
           down = {
             from: Math.min(from, before?.from ?? Infinity),
             to: now,

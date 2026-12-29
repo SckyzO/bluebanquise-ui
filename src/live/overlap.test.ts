@@ -437,7 +437,8 @@ describe('the outage whose lines are not all asked for', () => {
     expect(told).toEqual([]);
   });
 
-  it.each([1, 2])('is none when %i questions fail as the late lines have come', (failures) => {
+  /** An outage of 2 min whose late lines have come, then `failures` questions with no answer. */
+  function afterLateLines(failures: number) {
     const { told, overlap, pass, answer } = watched();
     answer(HOUR);
     for (let i = 0; i < 4; i++) {
@@ -453,6 +454,39 @@ describe('the outage whose lines are not all asked for', () => {
     }
     pass(15 * SECOND);
     answer(HOUR);
+    return told;
+  }
+
+  it('is none when one question fails as the late lines have come', () => {
+    expect(afterLateLines(1)).toEqual([]);
+  });
+
+  it('is told for a second outage that no longer question goes back over', () => {
+    const told = afterLateLines(2);
+    expect(told).toHaveLength(1);
+    // Once its own late lines have come, so that reading again has them.
+    const [{ at, to }] = told as [(typeof told)[number]];
+    expect(at - to).toBeGreaterThanOrEqual(330 * SECOND);
+    expect(at - to).toBeLessThan(340 * SECOND);
+  });
+
+  it('is none for two failures with a night hidden between them', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(30 * SECOND);
+    pass(8 * HOUR);
+    fail(30 * SECOND);
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('is forgotten once the clock was set back', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(2 * MINUTE);
+    answer(MINUTE);
+    pass(-HOUR);
+    answer(3 * HOUR);
     expect(told).toEqual([]);
   });
 

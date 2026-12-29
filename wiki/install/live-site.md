@@ -71,6 +71,6 @@ The state of the hosts then depends on the pack:
 - The Journal of Operations has nothing of a command run in a shell.
 - The packs' actions are the newest 1000 of the last 24 hours.
 - After an outage of Loki of more than about an hour, a page of logs left open lacks some lines. A page opened during an outage, or in the minutes after it, can lack those that reach Loki late. The page then says "Lines from … to … may be missing", and "Read again" gets those of the time range you picked. After a long outage the message can come back once, about 6 minutes after Loki is back, for the late lines.
-- BBUI does not know of an outage that ended before you opened it, or that passed while its tab was hidden. If lines seem to be missing, reload the page.
+- BBUI does not know of an outage that ended before you opened it, or that passed while its tab was hidden. It can also miss one of a minute or two, since a single question without an answer does not count as an outage. If lines seem to be missing, reload the page.
 - "Open in Explore", for a list of about 1000 hosts, makes an address of more than 8 KB, which a proxy in front of Grafana may refuse.
 - I have not tested Safari, nor Log out with a Grafana that Apache protects with the packs' login.

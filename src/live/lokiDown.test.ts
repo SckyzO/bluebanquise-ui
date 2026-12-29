@@ -65,6 +65,12 @@ describe('the last outage of Loki', () => {
     await fail();
     await answer();
     expect(down.last()).toBeNull();
+    // Nor two failures with the answer of the next day.
+    await fail();
+    await fail();
+    pass(8 * HOUR);
+    await answer();
+    expect(down.last()).toBeNull();
     // Nor one that was out all night with the next.
     await fail(8 * HOUR);
     await fail();
@@ -91,6 +97,27 @@ describe('the last outage of Loki', () => {
     await answer();
     await outage();
     expect(down.last()!.from).toBe(63 * MINUTE);
+  });
+
+  it('is one with an outage that nothing answered after its last lines had come', async () => {
+    const { down, pass, answer, fail } = setup();
+    await answer();
+    pass(30 * SECOND);
+    await fail();
+    await fail();
+    pass(30 * SECOND);
+    await answer();
+    const { lateUntil } = down.last()!;
+    pass(lateUntil - MINUTE - 5 * SECOND);
+    await answer();
+    // The next question leaves after `lateUntil`, and has no answer.
+    pass(30 * SECOND);
+    await fail();
+    await fail();
+    pass(30 * SECOND);
+    await answer();
+    expect(down.last()).toMatchObject({ from: 0, failedAt: 30 * SECOND });
+    expect(down.last()!.lateUntil).toBeGreaterThan(lateUntil);
   });
 
   it('is forgotten once the clock was set back to before its end', async () => {

@@ -40,8 +40,11 @@ const streams = (host: string, ...values: [string, string][]): LokiQueryResponse
 
 type Asked = { path: string; query: Record<string, string> };
 
-/** Loki as `answer` plays it, for an operator; `asked` is each question that left. */
-function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = []) {
+/**
+ * Loki as `answer` plays it, for an operator; `asked` is each question that left. The site's clock is
+ * `aheadMs` ahead of the browser's.
+ */
+function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [], aheadMs = 0) {
   const asked: Asked[] = [];
   const http: HttpReader = {
     async json(name, url, check, signal) {
@@ -65,7 +68,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [])
     http,
     gate,
     clock: browserClock,
-    now: browserClock.now,
+    now: () => browserClock.now() + aheadMs,
     basePath: '/bbui/',
     logs: DEFAULT_CONFIG.logs,
     hostsOf: () => hosts,
@@ -383,12 +386,21 @@ describe('a login that is not an operator', () => {
 
 describe('tail', () => {
   /** Follows `q` on this Loki; what the page was told, and when each question left. */
-  function followed(answer: (asked: Asked) => unknown, q: LogQuery = ALL, hosts: string[] = []) {
+  function followed(
+    answer: (asked: Asked) => unknown,
+    q: LogQuery = ALL,
+    hosts: string[] = [],
+    aheadMs = 0
+  ) {
     const at: number[] = [];
-    const site = setup((asked) => {
-      at.push(Date.now() - START);
-      return answer(asked);
-    }, hosts);
+    const site = setup(
+      (asked) => {
+        at.push(Date.now() - START);
+        return answer(asked);
+      },
+      hosts,
+      aheadMs
+    );
     const deliveries: { texts: string[]; more: boolean }[] = [];
     const errors: (string | null)[] = [];
     /** What each delivery of `onMissing` said, in ms from START, and when. */
@@ -592,10 +604,10 @@ describe('tail', () => {
 
   describe('says which lines may be missing', () => {
     /** A page that follows a Loki, whose read of the packs' actions goes on every 30 s. */
-    function watched() {
+    function watched(q = ALL, aheadMs = 0) {
       const { write, answer } = store();
       let loki: (asked: Asked) => unknown = answer;
-      const site = followed((q) => loki(q));
+      const site = followed((asked) => loki(asked), q, [], aheadMs);
       const timer = setInterval(() => void site.loki.audit(NEVER).catch(() => {}), 30 * SECOND);
       return {
         ...site,
@@ -673,6 +685,50 @@ describe('tail', () => {
       await pass(20 * MINUTE);
       end();
       expect(missing).toEqual([]);
+    });
+
+    it('by the clock of the site, as the lines are', async () => {
+      const { follow, fail, missing, end } = watched(ALL, 60 * MINUTE);
+      follow();
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(120 * MINUTE);
+      fail(false);
+      await pass(10 * MINUTE);
+      end();
+      expect(missing).toHaveLength(1);
+      const { at, from, to } = missing[0]!;
+      expect(to).toBe(at + 60 * MINUTE);
+      expect(Math.abs(from - 70 * MINUTE)).toBeLessThanOrEqual(10 * SECOND);
+    });
+
+    it('not after an outage that ended before the lines it asked for', async () => {
+      const { follow, fail, missing, end } = watched({ ...ALL, windowMs: 2 * MINUTE });
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(5 * MINUTE);
+      fail(false);
+      await pass(4 * MINUTE);
+      follow();
+      await pass(20 * MINUTE);
+      end();
+      expect(missing).toEqual([]);
+    });
+
+    it('not to a page that has left as it took the lines', async () => {
+      const { loki, write, fail, end } = watched();
+      const onMissing = vi.fn();
+      const onLines = vi.fn(() => stop());
+      const stop = loki.tail(ALL, { onLines, onError() {}, onMissing });
+      await pass(10 * MINUTE);
+      fail(true);
+      await pass(120 * MINUTE);
+      write('while it was down');
+      fail(false);
+      await pass(10 * MINUTE);
+      end();
+      expect(onLines).toHaveBeenCalledTimes(1);
+      expect(onMissing).not.toHaveBeenCalled();
     });
 
     it('from the start of the lines it asked for, when Loki was down before BBUI read it', async () => {

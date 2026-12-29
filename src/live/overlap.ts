@@ -144,9 +144,8 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           // answer has all that Loki was sent since.
           if (row > 1 && startedAt - failedAt <= GAP_MS) {
             const since = Math.min(owed?.from ?? Infinity, downFrom);
-            // One that does not open the wide time again takes nothing from what was reached.
-            const reachedAt = isTooWide ? (owed?.reachedAt ?? -Infinity) : -Infinity;
-            owed = { from: since, to: now, until: wideUntil, reachedAt };
+            // Its own late lines are still to come, even when it does not open the wide time again.
+            owed = { from: since, to: now, until: now + WIDE_MS, reachedAt: -Infinity };
           }
           if (isBack) {
             wideUntil = -Infinity;
@@ -156,7 +155,7 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           }
           let missed: Gap | null = null;
           if (owed !== null) {
-            if (!isCut && from <= owed.from) owed.reachedAt = startedAt;
+            if (from <= owed.from) owed.reachedAt = startedAt;
             // Until then the next round goes back `wideMs` from the start of this one, the ones after
             // it from later still.
             const isOver = now >= owed.until;
