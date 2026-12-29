@@ -15,6 +15,7 @@ import { createSimulatorSource } from '../sim';
 import { advance, createWorld, DEFAULT_SEED, freezeOperation } from '../sim/world';
 import type { ClusterSize } from '../sim/site';
 import { Overview } from './Overview';
+import { said, tile, tiles } from './overview/fixtures/tiles';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -95,16 +96,12 @@ function withRangeAnswer(
 
 const empty = (): Promise<Series> => Promise.resolve({ name: '', points: [] });
 
-// The tile of a label: a cell of their grid.
-const tile = (label: string) =>
-  screen.getByText(label).closest<HTMLElement>('[style*="--kpi-grid-cols-"] > *')!;
+const ALLOCATED = 'CPU and GPU allocated';
+const GIVEN = 'given to jobs by Slurm';
+const BOTH_SAID = new RegExp(`^${ALLOCATED}\\d+ %CPU\\d+ %GPU${GIVEN}$`);
 
-// A tile once Prometheus has answered its headline.
-const findAnswered = (label: string) =>
-  waitFor(() => {
-    expect(tile(label)).toHaveTextContent(/\d+\.\d %/);
-    return tile(label);
-  });
+// The tile of the CPUs and the GPUs once Prometheus has answered both.
+const findAllocated = () => waitFor(() => expect(said(ALLOCATED)).toMatch(BOTH_SAID));
 
 // The chart of the power once its curve is there.
 const findPower = (phrase = 'last 30 minutes') =>
@@ -114,11 +111,11 @@ const loadCard = () => screen.getByRole('region', { name: 'Load and power' });
 
 const TILES = [
   'Issues, nobody on it',
-  'Compute nodes in production',
-  'Infrastructure nodes OK',
-  'Jobs',
-  'CPU allocated',
-  'GPU allocated',
+  'Firing alerts',
+  'Infrastructure OK',
+  'Compute in production',
+  'Jobs running',
+  ALLOCATED,
 ];
 
 const needs = () => screen.getByRole('table', { name: 'What needs someone' });
@@ -216,19 +213,19 @@ describe('Overview', () => {
 
   it('counts no host OK on the word of a stale Operation, and says how many it does not know', () => {
     renderOverview();
-    expect(tile('Infrastructure nodes OK')).toHaveTextContent('39 / 40');
+    expect(tile('Infrastructure OK')).toHaveTextContent('39 / 40');
     expect(screen.getByRole('link', { name: /^3 nodes in an unknown state/ })).toBeInTheDocument();
     cleanup();
     renderOverview('operator', withStaleOperation());
-    expect(tile('Infrastructure nodes OK')).toHaveTextContent('0 / 40');
-    expect(tile('Infrastructure nodes OK')).toHaveTextContent(
+    expect(tile('Infrastructure OK')).toHaveTextContent('0 / 40');
+    expect(tile('Infrastructure OK')).toHaveTextContent(
       'io07 in error (fn_storage). 39 in an unknown state'
     );
     expect(
       screen.getByRole('link', { name: /^4\d\d nodes in an unknown state$/ })
     ).toBeInTheDocument();
     // Slurm has fresh data of its nodes.
-    expect(tile('Compute nodes in production')).toHaveTextContent(/4\d\d \/ 448/);
+    expect(tile('Compute in production')).toHaveTextContent(/4\d\d \/ 448/);
   });
 
   it('says no data, not stale, when Operation never answered', () => {
@@ -238,8 +235,8 @@ describe('Overview', () => {
     expect(sources()[1]!.querySelector('[class*="amber"]')).toBeNull();
     expect(document.body).not.toHaveTextContent(/stale/i);
     // The packs that answered still say which hosts are OK.
-    expect(tile('Infrastructure nodes OK')).toHaveTextContent('39 / 40');
-    expect(tile('Infrastructure nodes OK').querySelector('[class*="amber"]')).toBeNull();
+    expect(tile('Infrastructure OK')).toHaveTextContent('39 / 40');
+    expect(tile('Infrastructure OK').querySelector('[class*="amber"]')).toBeNull();
   });
 
   it('shows a viewer nothing of what happened, and no padlock', () => {
@@ -311,9 +308,8 @@ describe('Overview', () => {
   it('draws the power over the range, and says it in words; the tiles have no curve', async () => {
     renderTiles({ url: '/?range=6h' });
     expect(await findPower('last 6 hours')).toBeInTheDocument();
-    for (const label of ['CPU allocated', 'GPU allocated']) {
-      expect(within(await findAnswered(label)).queryByRole('img')).toBeNull();
-    }
+    await findAllocated();
+    expect(within(tile(ALLOCATED)).queryByRole('img')).toBeNull();
   });
 
   it('has the range and Pause on the card they change, and none at the top of the page', () => {
@@ -382,17 +378,18 @@ describe('Overview', () => {
       Promise.resolve(fromPromRange(nan)[0] ?? { name: '', points: [] })
     );
     renderTiles({ source });
-    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('GPU allocated')).toBeNull());
-    expect(await findAnswered('CPU allocated')).toBeInTheDocument();
+    expect(tile(ALLOCATED)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(said('CPU allocated')).toMatch(new RegExp(`^CPU allocated\\d+ %${GIVEN}$`))
+    );
   });
 
   it('shows a tile as loading while its first answer is pending', () => {
     renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
-    expect(screen.getByText('GPU allocated').closest('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.getByText(ALLOCATED).closest('[aria-busy="true"]')).not.toBeNull();
   });
 
-  it('keeps the GPU tile while the answer to a new range loads', async () => {
+  it('keeps the number of the GPUs while the answer to a new range loads', async () => {
     // The range queries wait for the gate; the headline, over 30 s, answers at once.
     let open: () => void = () => {};
     const gate = new Promise<void>((resolve) => (open = resolve));
@@ -402,17 +399,18 @@ describe('Overview', () => {
       return real.queryRange(q);
     });
     renderTiles({ source });
-    const value = (await findAnswered('GPU allocated')).textContent;
+    await findAllocated();
+    const value = said(ALLOCATED);
     fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
       target: { value: '6h' },
     });
     await findPower('last 6 hours');
-    expect(tile('GPU allocated')).toHaveTextContent(value);
+    expect(said(ALLOCATED)).toBe(value);
     await act(async () => open());
-    expect(tile('GPU allocated')).toHaveTextContent(value);
+    expect(said(ALLOCATED)).toBe(value);
   });
 
-  it('does not bring a GPU tile back while a new range loads on a cluster with no GPU', async () => {
+  it('does not bring the GPUs back while a new range loads on a cluster with no GPU', async () => {
     let asked = 0;
     const source = withRangeAnswer('gpuAllocRatio', (q) => {
       if (q.end - q.start !== 6 * 3_600_000) return empty();
@@ -420,48 +418,36 @@ describe('Overview', () => {
       return new Promise<Series>(() => {});
     });
     renderTiles({ source });
-    await waitFor(() => expect(screen.queryByText('GPU allocated')).toBeNull());
+    await waitFor(() => expect(tile('CPU allocated')).toBeInTheDocument());
     fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
       target: { value: '6h' },
     });
     await findPower('last 6 hours');
-    // For the tile, and for the line of the chart.
-    expect(asked).toBe(2);
-    expect(screen.queryByText('GPU allocated')).toBeNull();
+    // Once for the tile and the line of the chart.
+    expect(asked).toBe(1);
+    expect(tile('CPU allocated')).toBeInTheDocument();
     expect(loadCard()).not.toHaveTextContent('GPU');
   });
 
-  it('shows the GPU tile while its first answer is pending', () => {
-    renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
-    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
-  });
-
-  it('keeps the GPU tile when its query fails, and says so', async () => {
-    renderTiles({
-      source: withRangeAnswer('gpuAllocRatio', () =>
-        Promise.reject(new Error('Prometheus said no'))
-      ),
-    });
-    await waitFor(() => expect(screen.getByText('The query failed')).toBeInTheDocument());
-    expect(screen.getByText('GPU allocated')).toBeInTheDocument();
-    expect(screen.getByText('No data')).toBeInTheDocument();
-  });
-
-  it('asks for the value of the GPUs once for the tile and once for the chart', async () => {
+  it('asks for the value of the GPUs once for the tile and the chart', async () => {
     const real = createSimulatorSource();
     const asked = vi.fn(real.queryRange);
     renderTiles({ source: { ...real, queryRange: asked } });
-    await findAnswered('GPU allocated');
+    await findAllocated();
     const headlines = asked.mock.calls.filter(
       ([q]) => q.metric === 'gpuAllocRatio' && q.end - q.start === 30_000
     );
-    expect(headlines).toHaveLength(2);
+    expect(headlines).toHaveLength(1);
   });
 
   it.each([
-    ['headline', true, /^CPU allocated.*No dataThe query failedPrometheus said no$/],
+    [
+      'headline',
+      true,
+      /No dataCPU\d+ %GPUgiven to jobs by SlurmThe query failedPrometheus said no$/,
+    ],
     // The tile draws no curve: the range says nothing that it shows.
-    ['range', false, /^CPU allocated.*\d+\.\d %of the Slurm CPUs$/],
+    ['range', false, BOTH_SAID],
   ])('says what is left of a tile whose %s query fails', async (_, headline, text) => {
     const real = createSimulatorSource();
     const failed = vi.fn(() => Promise.reject(new Error('Prometheus said no')));
@@ -469,7 +455,7 @@ describe('Overview', () => {
       (q.end - q.start === 30_000) === headline ? failed() : real.queryRange(q)
     );
     renderTiles({ source });
-    await waitFor(() => expect(tile('CPU allocated')).toHaveTextContent(text));
+    await waitFor(() => expect(said(ALLOCATED)).toMatch(text));
     expect(failed).toHaveBeenCalled();
   });
 
@@ -485,39 +471,40 @@ describe('Overview', () => {
       );
       renderTiles({ source });
       await act(async () => {});
-      const cpu = () => within(tile('CPU allocated'));
-      const value = cpu().getByText(/^[\d.]+ %$/).textContent!;
+      expect(said(ALLOCATED)).toMatch(BOTH_SAID);
+      const [cpu] = /\d+ %CPU/.exec(said(ALLOCATED))!;
       broken = true;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5000);
       });
-      expect(cpu().getByText('Could not refresh: Prometheus does not answer.')).toBeInTheDocument();
-      expect(cpu().getByText(value)).toBeInTheDocument();
+      // The GPUs are still answered, so their number may move.
+      expect(said(ALLOCATED)).toMatch(
+        new RegExp(
+          `^${ALLOCATED}${cpu}\\d+ %GPU${GIVEN}Could not refresh: Prometheus does not answer\\.$`
+        )
+      );
       // The jobs are not Prometheus': what is said of them stays.
-      expect(tile('Jobs')).toHaveTextContent(/^Jobs\d+ running\d+ pending$/);
-      expect(within(tile('GPU allocated')).queryByText(/Could not refresh/)).toBeNull();
+      expect(said('Jobs running')).toMatch(/^Jobs running\d+ pending$/);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('badges a tile whose expression is not the default, with the expression in its tooltip', async () => {
+  it('badges the key of a line whose expression is not the default, with the expression in its tooltip', async () => {
     const expr = 'sum(gpu_alloc) / sum(gpu_total)';
     renderTiles({ kpis: { gpuAllocated: expr } });
-    const gpu = within(await findAnswered('GPU allocated'));
+    const gpu = within(await screen.findByText(/^GPU \d/).then((text) => text.parentElement!));
     expect(gpu.getByText('Simulated')).toBeInTheDocument();
     expect(
       gpu.getByRole('button', { name: new RegExp(`would run: ${expr.replace(/[()/]/g, '\\$&')}`) })
     ).toBeInTheDocument();
-    // The others are on their defaults.
-    expect(within(await findAnswered('CPU allocated')).queryByText('Simulated')).toBeNull();
-    // The tile, and the key of the chart.
-    expect(screen.getAllByText('Simulated')).toHaveLength(2);
+    // The others are on their defaults, and the tile has no help.
+    expect(screen.getAllByText('Simulated')).toHaveLength(1);
   });
 
   it('shows the default expression in the help tooltip, with no badge', async () => {
     renderTiles();
-    const gpu = within(await findAnswered('GPU allocated'));
+    const gpu = within(await screen.findByText(/^GPU \d/).then((text) => text.parentElement!));
     expect(screen.queryByText('Simulated')).toBeNull();
     expect(
       gpu.getByRole('button', { name: /sum\(slurm_gpus_alloc\) \/ sum\(slurm_gpus_total\)/ })
@@ -526,37 +513,20 @@ describe('Overview', () => {
 
   it('shows no badge without a Director: the data would be real', async () => {
     renderTiles({ director: false, kpis: { gpuAllocated: 'x' } });
-    await screen.findByText('GPU allocated');
+    await screen.findByText(/^GPU \d/);
     expect(screen.queryByText('Simulated')).toBeNull();
   });
 
-  it('gives each tile one help, its expression, and the charts the generated history too', async () => {
+  it('has the help of the expressions on the charts alone, with the generated history', async () => {
     renderTiles({ url: '/?range=6h' });
     await findPower('last 6 hours');
-    for (const label of ['CPU allocated', 'GPU allocated']) {
-      const help = within(await findAnswered(label)).getAllByRole('button');
-      expect(help).toHaveLength(1);
-      // Its number is of now: no history to speak of.
-      expect(help[0]).toHaveAccessibleName(/^Prometheus expression: sum\([^.]*\) \/ sum\([^.]*\)$/);
-    }
+    for (const cell of tiles()) expect(within(cell).queryByRole('button')).toBeNull();
     // The CPUs, the GPUs and the power.
     expect(
       within(loadCard()).getAllByRole('button', {
         name: /^Prometheus expression: sum\(.*\)\. Before \d\d:\d\d: generated history \(demo\)$/,
       })
     ).toHaveLength(3);
-  });
-
-  it("a tile's help and Simulated badge sit right after its label", async () => {
-    renderTiles({ kpis: { gpuAllocated: 'sum(gpu_alloc)' } });
-    for (const label of ['CPU allocated', 'GPU allocated']) {
-      const title = within(await findAnswered(label)).getByText(label);
-      const trailing = title.parentElement!.nextElementSibling as HTMLElement;
-      expect(
-        within(trailing).getByRole('button', { name: /Prometheus expression|would run/ })
-      ).toBeInTheDocument();
-      if (label === 'GPU allocated') expect(within(trailing).getByText('Simulated')).toBeVisible();
-    }
   });
 
   it('draws the map with a layer switch', () => {

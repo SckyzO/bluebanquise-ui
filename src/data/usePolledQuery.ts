@@ -54,10 +54,11 @@ type Answer<T> = AtRun & {
  *
  * `key` names the question; the core adds the range and the Director's run to it, and an answer
  * to another question is not given. `ask` and `since` are read through a ref, at the time they are
- * needed: a new closure at each render asks nothing new.
+ * needed: a new closure at each render asks nothing new. A null `key` is no question: nothing is
+ * asked, what is in flight is given up, and the last answer and the instant of a freeze are forgotten.
  */
 export function usePolledQuery<T>(
-  key: string,
+  key: string | null,
   rangeMs: number,
   paused: boolean,
   pausedEnd: number | null,
@@ -70,8 +71,10 @@ export function usePolledQuery<T>(
   const run = useRun();
   // Only a pause uses it: a live query does not ask again each time the chart answers.
   const freezeAt = paused ? pausedEnd : null;
-  const question = `${key}/${rangeMs}/${run}`;
+  const question = key === null ? null : `${key}/${rangeMs}/${run}`;
   const [answer, setAnswer] = useState<Answer<T> | null>(null);
+  // Or the same question, asked again later, would first show it.
+  if (question === null && answer !== null) setAnswer(null);
   const frozenEnd = useRef<AtRun | null>(null);
   // The answer on screen: a pause freezes at its end, and a failure keeps its value.
   const shown = useRef<Answer<T> | null>(null);
@@ -83,6 +86,11 @@ export function usePolledQuery<T>(
   });
 
   useEffect(() => {
+    if (question === null) {
+      shown.current = null;
+      frozenEnd.current = null;
+      return;
+    }
     /** The question in flight. */
     let asking: AbortController | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -177,7 +185,7 @@ export function usePolledQuery<T>(
   }, [source, question, run, rangeMs, paused, freezeAt, refreshMs]);
 
   // An answer to another question (an older range) is not this query's data.
-  return answer?.key === question
+  return answer !== null && answer.key === question
     ? {
         value: answer.value,
         error: answer.error,

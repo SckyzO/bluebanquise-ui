@@ -62,59 +62,81 @@ describe('computeOf', () => {
   ])('%s: red %s', (_, hosts, rule, red) => {
     const counts = computeOf(hosts, { ...RULE, ...rule });
     expect(counts.red).toBe(red);
-    expect(counts.line).toBe(`${counts.down} down, 0 drained`);
+    expect(counts.line).toBe(`${counts.down} out of production`);
     expect(counts.production).toBe(counts.total - counts.down);
   });
 
-  it.each<[string, (i: number) => Partial<Host>, Partial<RedRule>, boolean, string]>([
-    ['24 of r05 down', inRack(5, 24, DOWN), {}, false, '24 down, 0 drained'],
-    ['25 of r05 down', inRack(5, 25, DOWN), {}, true, 'rack r05 is down. 25 down, 0 drained'],
+  it.each<
+    [
+      string,
+      (i: number) => Partial<Host>,
+      Partial<RedRule>,
+      boolean,
+      string,
+      [down: number, drained: number, resuming: number],
+    ]
+  >([
+    ['24 of r05 down', inRack(5, 24, DOWN), {}, false, '24 out of production', [24, 0, 0]],
+    ['25 of r05 down', inRack(5, 25, DOWN), {}, true, 'rack r05 is down', [25, 0, 0]],
     [
       '25 of r05 down, with the percentage alone',
       inRack(5, 25, DOWN),
       { rack: false },
       false,
-      '25 down, 0 drained',
+      '25 out of production',
+      [25, 0, 0],
     ],
     [
       'r05 and r06 down',
       first(inRack(5, 32, DOWN), inRack(6, 32, DOWN)),
       {},
       true,
-      'racks r05, r06 are down. 64 down, 0 drained',
+      'racks r05, r06 are down',
+      [64, 0, 0],
     ],
     [
       'five racks down',
       first(...[5, 6, 7, 8, 9].map((r) => inRack(r, 32, DOWN))),
       {},
       true,
-      'racks r05, r06, r07 and 2 more are down. 160 down, 0 drained',
+      'racks r05, r06, r07 and 2 more are down',
+      [160, 0, 0],
     ],
     [
       'r05 drained by on_fail and silent, 5 others drained that answer',
       first(inRack(5, 32, SILENT), five(DRAINED)),
       {},
       true,
-      'rack r05 is down. 32 down, 5 drained',
+      'rack r05 is down',
+      [32, 5, 0],
     ],
     [
       'r05 drained and silent, in maintenance',
       inRack(5, 32, { ...SILENT, packs: { supervision: 'maintenance' } }),
       {},
       false,
-      '0 down, 32 drained',
+      '32 out of production',
+      [0, 32, 0],
     ],
     [
       'r05 resuming, 5 others drained',
       first(inRack(5, 32, RESUMING), five(DRAINED)),
       {},
       false,
-      '0 down, 5 drained, 32 resuming',
+      '37 out of production',
+      [0, 5, 32],
     ],
-    ['1,200 drained', spread(1200, DRAINED, 308), {}, false, '0 down, 1\u00a0200 drained'],
-  ])('of 9,856 nodes, %s', (_, over, rule, red, line) => {
+    [
+      '1,200 drained',
+      spread(1200, DRAINED, 308),
+      {},
+      false,
+      '1\u00a0200 out of production',
+      [0, 1200, 0],
+    ],
+  ])('of 9,856 nodes, %s', (_, over, rule, red, line, [down, drained, resuming]) => {
     const counts = computeOf(cluster(9856, over), { ...RULE, ...rule });
-    expect(counts).toMatchObject({ total: 9856, red, line });
+    expect(counts).toMatchObject({ total: 9856, red, line, down, drained, resuming });
   });
 
   describe('of nodes that have no rack', () => {
@@ -124,21 +146,19 @@ describe('computeOf', () => {
     it('names the slice that is down, and calls it no rack', () => {
       expect(computeOf(cluster(9856, slice), RULE)).toMatchObject({
         red: true,
-        line: 'c[1313-1344] is down. 32 down, 0 drained',
+        line: 'c[1313-1344] is down',
       });
     });
 
     it('names the racks before it', () => {
       const over = first(slice, inRack(5, 32, DOWN));
-      expect(computeOf(cluster(9856, over), RULE).line).toBe(
-        'rack r05 and c[1313-1344] are down. 64 down, 0 drained'
-      );
+      expect(computeOf(cluster(9856, over), RULE).line).toBe('rack r05 and c[1313-1344] are down');
     });
   });
 
   it('is not red for a rack of one host', () => {
     const hosts = [...cluster(447), makeHost('x1', { rack: 'r99', ...DOWN })];
-    expect(computeOf(hosts, RULE)).toMatchObject({ red: false, line: '1 down, 0 drained' });
+    expect(computeOf(hosts, RULE)).toMatchObject({ red: false, line: '1 out of production' });
   });
 
   it('counts every host of a rack, those that Slurm does not know too', () => {
@@ -147,7 +167,7 @@ describe('computeOf', () => {
     expect(computeOf([...cluster(446), ...nodes, ...io], RULE)).toMatchObject({
       total: 448,
       red: false,
-      line: '2 down, 0 drained',
+      line: '2 out of production',
     });
   });
 
@@ -156,7 +176,17 @@ describe('computeOf', () => {
       production: 418,
       drained: 30,
       red: false,
-      line: '0 down, 30 drained',
+      line: '30 out of production',
+    });
+  });
+
+  it('splits the nodes in production in those that work and the idle ones', () => {
+    const hosts = cluster(448, (i) => ({ slurm: i < 300 ? 'alloc' : i < 363 ? 'mix' : 'idle' }));
+    expect(computeOf(hosts, RULE)).toMatchObject({
+      production: 448,
+      working: 363,
+      idle: 85,
+      line: 'all in production',
     });
   });
 
@@ -243,7 +273,18 @@ describe('infrastructureOf', () => {
     ],
   ])('%s', (_, bent, rule, ok, red, line) => {
     const counts = infrastructureOf(site(bent), true, { ...RULE, ...rule });
-    expect(counts).toEqual({ total: 40, ok, red, line, notOk: Object.keys(bent) });
+    const states = Object.values(bent).map((host) => host.fed);
+    const of = (state: Host['fed']) => states.filter((s) => s === state).length;
+    expect(counts).toEqual({
+      total: 40,
+      ok,
+      error: of('error'),
+      maintenance: of('maintenance'),
+      unknown: of('unknown'),
+      red,
+      line,
+      notOk: Object.keys(bent),
+    });
   });
 
   describe('without Slurm, of every host', () => {
