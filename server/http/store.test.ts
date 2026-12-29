@@ -61,7 +61,7 @@ it('takes a first-seen report at the limits, without the keys over them', async 
   await op.reportFirstSeen(h.now(), [...over, ...atLimit, ...short, 'one more']);
   const all = [...atLimit, ...short, 'one more'];
   expect(await seen()).toEqual([...all].sort());
-  // More than a body holds: what each has fits in one.
+  // More than one body holds: they go in several, each within the limit.
   const long = short.map((key) => key.padEnd(900, 'x'));
   await op.reportFirstSeen(h.now(), long);
   expect(await seen()).toEqual([...all, ...long].sort());

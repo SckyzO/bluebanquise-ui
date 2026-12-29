@@ -525,7 +525,7 @@ describe('what is sent', () => {
     expect(Math.max(...bytesOf(sent))).toBeLessThan(1_048_576);
   });
 
-  // The store tells by the report, and the two may be in two.
+  // The store compares the two lists of one report, and the key may be in another.
   it('does not say that a key ended when it is shown', async () => {
     const { store, sent } = over(NO_CONTENT, NO_CONTENT);
     const many = numbered(5001);
