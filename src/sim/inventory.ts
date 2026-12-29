@@ -105,10 +105,11 @@ export function partitionsOf(name: string, g: Group): string[] {
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
-function inventoryHost(name: string, g: Group): InventoryHost {
+/** `place` is the host's in its group, from 1: names of two kinds can carry the same number. */
+function inventoryHost(name: string, place: number, g: Group): InventoryHost {
   const num = Number(/\d+$/.exec(name)?.[0] ?? 1);
-  const subnet = g.net * 2 + Math.floor((num - 1) / 250);
-  const address = (first: number) => `10.${first}.${subnet}.${((num - 1) % 250) + 1}`;
+  const subnet = g.net * 2 + Math.floor((place - 1) / 250);
+  const address = (first: number) => `10.${first}.${subnet}.${((place - 1) % 250) + 1}`;
   const rack =
     g.id === 'fn_compute'
       ? `r${pad(Math.floor((num - 1) / 32) + 1)}`
@@ -132,5 +133,5 @@ function inventoryHost(name: string, g: Group): InventoryHost {
 
 /** Every host of the inventory, group by group. */
 export const INVENTORY: readonly InventoryHost[] = GROUPS.flatMap((g) =>
-  g.hosts.map((name) => inventoryHost(name, g))
+  g.hosts.map((name, i) => inventoryHost(name, i + 1, g))
 );
