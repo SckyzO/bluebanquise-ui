@@ -194,6 +194,11 @@ describe('Feed', () => {
         { state: 'running', reason: '', done: 3, hosts: expand('c[001-017]') },
         '3 of 17 done',
       ],
+      [
+        'that runs on more than a thousand nodes',
+        { state: 'running', reason: '', done: 0, hosts: expand('c[0001-1200]') },
+        'Running on 1\u00a0200 nodes',
+      ],
     ])('%s', (_, over, text) => {
       expect(drawn([], [job(over)])).toMatchObject({ text, red: false });
     });

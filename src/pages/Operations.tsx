@@ -7,6 +7,7 @@ import { DemoBadge } from '../components/DemoBadge';
 import { NoteDialog } from '../components/NoteDialog';
 import { OperatorButton } from '../components/OperatorButton';
 import { useConfig } from '../config';
+import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
 import { useSnapshot, useSource } from '../data/source';
 import { HandoverBand } from './operations/HandoverBand';
@@ -70,7 +71,7 @@ export function Operations() {
   const cluster =
     snapshot.reads.inventory.asOf === null
       ? clusterName
-      : `${clusterName}, ${snapshot.hosts.length} hosts`;
+      : `${clusterName}, ${countText(snapshot.hosts.length)} hosts`;
 
   return (
     <div className="flex flex-col gap-6">

@@ -9,6 +9,7 @@ import { ReadError } from '../data/readError';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import { createWorld, DEFAULT_SEED } from '../sim/world';
 import { heldAnswer } from '../test-answer';
 import { setWindowWidth } from '../test-window';
 import { LinkProvider, nodeGridStateClass } from '@sckyzo/cosmos-react';
@@ -137,6 +138,13 @@ describe('Hosts', () => {
       expect(chip(state)).toHaveAttribute('aria-pressed', 'false');
     }
   });
+
+  it('writes a count of thousands with a space', async () => {
+    const large = createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, 'large'));
+    renderHosts('/hosts?group=fn_compute', 'operator', large);
+    expect(screen.getByText(/^10 000 hosts, /)).toBeInTheDocument();
+    expect(await screen.findByText(/^8 960 of 10 000 hosts$/)).toBeInTheDocument();
+  }, 20_000);
 
   it('opens on the states of the URL, the hosts that need a look first', () => {
     renderHosts('/hosts?state=error,unknown,maintenance');
