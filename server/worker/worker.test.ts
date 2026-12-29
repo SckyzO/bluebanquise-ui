@@ -236,4 +236,46 @@ describe('createWorker', () => {
     await seconds(0);
     await worker.stop();
   });
+
+  it('a round that throws after a good one gives the steps nothing', async () => {
+    const { site, worker } = setup();
+    worker.start();
+    await seconds(20);
+    site.read = async () => {
+      throw new TypeError('no labels');
+    };
+    await seconds(10);
+    expect(site.seen.map((seen) => seen === null)).toEqual([false, false, false, true]);
+    await worker.stop();
+  });
+
+  it('a step that fails again after it worked has its line again', async () => {
+    let error: Error | null = new Error('no');
+    const { site, worker } = setup([
+      async () => {
+        if (error) throw error;
+      },
+    ]);
+    worker.start();
+    await seconds(0);
+    error = null;
+    await seconds(10);
+    error = new Error('no');
+    await seconds(10);
+    expect(site.lines).toEqual(Array(2).fill('the worker failed: Error: no'));
+    await worker.stop();
+  });
+
+  it('stopped while it asks for the lease, it reads nothing and asks no more', async () => {
+    const { lease, read, worker } = setup();
+    let hold = (_: boolean) => {};
+    lease.hold.mockImplementationOnce(() => new Promise((resolve) => (hold = resolve)));
+    worker.start();
+    const stopping = worker.stop();
+    hold(true);
+    await seconds(60);
+    await stopping;
+    expect(read).not.toHaveBeenCalled();
+    expect(lease.hold).toHaveBeenCalledTimes(1);
+  });
 });

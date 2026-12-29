@@ -358,4 +358,38 @@ describe('createReads', () => {
     expect(site.lines).toEqual([]);
     expect([...reads.errors()]).toEqual([]);
   });
+
+  it('the 404s of the federator are failures, though it never answered', async () => {
+    const { site, reads, next } = setup();
+    site.answers.cluster = NOT_INSTALLED;
+    for (let round = 0; round < 3; round++) expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([['cluster', 3]]);
+    expect(site.lines).toEqual([expect.stringContaining('the worker cannot read cluster: ')]);
+  });
+
+  it('a pack taken as not installed that then fails has its line', async () => {
+    const { site, reads } = setup();
+    site.answers.slurm = NOT_INSTALLED;
+    await reads.read();
+    await reads.read();
+    site.answers.slurm = SILENT;
+    await reads.read();
+    expect(site.lines.slice(1)).toEqual([`the worker cannot read slurm: ${SILENT.silent}`]);
+  });
+
+  it('an alert of Prometheus is on the host that the inventory knows by this name', async () => {
+    const { site, next } = setup();
+    const hosts = [...HOSTS.hosts, { host: 'c001-bmc', group: 'compute' }];
+    site.answers.cluster = ok({ hosts });
+    site.prometheus = () =>
+      promAnswer([inProm('firing', { alertname: 'NodeDown', instance: 'c001-bmc:9100' })]);
+    expect(await next('c001')).toMatchObject({ alerting: false });
+    expect(await next('c001-bmc')).toMatchObject({ alerting: true });
+  });
+
+  it('follows no redirect of the tools', async () => {
+    const { reads, fetch } = setup();
+    await reads.read();
+    expect(fetch.mock.calls.map(([, init]) => init?.redirect)).toEqual(['manual', 'manual']);
+  });
 });

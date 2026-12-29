@@ -615,6 +615,9 @@ describe('under /webui/bbui/', () => {
       // The worker may be what somebody looks for when the database is down.
       gapsSince.mockRejectedValue(new Outage('gone'));
       expect(await worker()).toMatchObject({ gaps_7d: null, fault: 'why' });
+      // A fault of BBUI is not an outage.
+      gapsSince.mockRejectedValue(new Error('no such table'));
+      expect((await as('akim', '/webui/bbui/api/v1/status')).status).toBe(500);
     });
 
     it.each([
