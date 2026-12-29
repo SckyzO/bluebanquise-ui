@@ -62,7 +62,9 @@ A change of schema is done whole or not at all. If it fails, BBUI does not start
 
 If the start line did not say `moved from schema`, the database has not changed. Remove the container, then give the `docker run` command with the old image.
 
-Otherwise the old version refuses to start. With SQLite, it says:
+There is one exception: **a note, a repair or an action on more than 10,000 hosts**. v0.3.0 and the versions before it start without a word, then cannot read that entry: the board, the journal and the page of each of its hosts fail. BBUI copies the database only before it changes the schema, so it has no copy here. You have to [restore your own backup](backup.md#restore), and you lose what was written since.
+
+If the line did say it, the old version refuses to start. With SQLite, it says:
 
 ```text
 bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.0

@@ -6,7 +6,7 @@ import { openDatabase, type Database } from '../database';
 import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
 import { createRepository, type Repository } from '../repository';
-import { ADD_NOTE, OLD_NOTE, testRemovedText } from '../testing';
+import { ADD_NOTE, MANY_HOSTS_TIMEOUT, OLD_NOTE, testManyHosts, testRemovedText } from '../testing';
 
 // The repository's SQL where PostgreSQL may differ from SQLite: many rows in one statement, the
 // numbers of BIGINT, ON CONFLICT, and two connections that write at once.
@@ -90,6 +90,15 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       await testRemovedText(repository);
       expect(logs).toEqual([]);
     });
+
+    it(
+      'takes 20,000 hosts in one entry and one claim',
+      async () => {
+        await testManyHosts(repository);
+        expect(logs).toEqual([]);
+      },
+      MANY_HOSTS_TIMEOUT
+    );
 
     it('a database at schema 2 keeps its notes', async () => {
       const old = `${name}_old`;

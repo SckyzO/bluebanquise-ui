@@ -134,6 +134,8 @@ function expandBody(text: string): string[] {
     }
   }
   const names = expand(text);
+  // Before anything reads a name: until then V8 only links the parts of a long one, and a body of
+  // 1 MiB holds 30 MB at most. Read, its names take 110 MB.
   if (names.reduce((sum, name) => sum + name.length, 0) > MAX_NAMES_CHARS) {
     throw new NodesetError(
       `The names of a node set are at most ${MAX_NAMES_CHARS} characters in all`

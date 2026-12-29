@@ -4,17 +4,17 @@ import { ENTRY_ID, ENTRY_PREFIX, type StoreEntry } from '../../src/store/entries
 import { Outage, type Database, type Row, type Statements, type Value } from './database';
 
 /**
- * The rows of one statement: the most keys a page reports. SQLite takes 32,766 parameters, but its
- * driver looks for each by name, among them all: 5000 cost 50 ms, and 30,000 cost 1.8 s.
+ * The rows of one statement. SQLite takes 32,766 parameters, but its driver looks for each by name,
+ * among them all, and the whole server waits: the threads of 20,000 hosts take 1.4 s in one query,
+ * 0.12 s in parts of 1000.
  */
-const MAX_ROWS = 5000;
+const MAX_ROWS = 1000;
 
 const CLAIM_PREFIX = 'c-';
 
 const ENTRY_COLUMNS =
   'kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at';
 const READ_COLUMNS = `id, ${ENTRY_COLUMNS}, redacted_by, redacted_at, redacted_reason`;
-const NEWEST_FIRST = 'ORDER BY created_at DESC, id DESC';
 
 /** What a page reports of an issue, ms: when it was first seen, and when it was last sent. */
 export type FirstSeen = Map<string, { at: number; lastSent: number }>;
@@ -66,15 +66,17 @@ export type Repository = Reads & {
 const places = (values: readonly unknown[], first = 1) =>
   values.map((_, index) => `$${index + first}`).join(', ');
 
-/** Runs `statement` on the values, each once, in as few parts as a statement can take. */
-async function inParts(
-  values: readonly string[],
-  statement: (part: string[]) => Promise<unknown>
-): Promise<void> {
+/** Runs `statement` on the values, each once, in parts of `MAX_ROWS`. Gives one result per part. */
+async function inParts<V extends string | number, T>(
+  values: readonly V[],
+  statement: (part: V[]) => Promise<T>
+): Promise<T[]> {
   const once = [...new Set(values)];
+  const results: T[] = [];
   for (let from = 0; from < once.length; from += MAX_ROWS) {
-    await statement(once.slice(from, from + MAX_ROWS));
+    results.push(await statement(once.slice(from, from + MAX_ROWS)));
   }
+  return results;
 }
 
 type EntryRow = Pick<StoreEntry, 'kind' | 'action' | 'text' | 'part' | 'serial' | 'ticket'> & {
@@ -125,23 +127,31 @@ function reads(query: Statements['query']): Reads {
     async entriesSince(from, to = Number.MAX_SAFE_INTEGER) {
       const rows = await query(
         `SELECT ${READ_COLUMNS} FROM entries
-         WHERE created_at >= $1 AND created_at < $2 ${NEWEST_FIRST}`,
+         WHERE created_at >= $1 AND created_at < $2
+         ORDER BY created_at DESC, id DESC`,
         [from, to]
       );
       return rows.map(toEntry);
     },
     async entriesOn(hosts, from = Number.MIN_SAFE_INTEGER) {
       // No row holds a null character, and PostgreSQL refuses a value with one.
-      const once = [...new Set(hosts)].filter((host) => !host.includes('\0'));
-      if (once.length === 0) return [];
-      const rows = await query(
-        `SELECT ${READ_COLUMNS} FROM entries
-         WHERE created_at >= $1
-           AND id IN (SELECT entry_id FROM entry_hosts WHERE host IN (${places(once, 2)}))
-         ${NEWEST_FIRST}`,
-        [from, ...once]
+      const askable = hosts.filter((host) => !host.includes('\0'));
+      const parts = await inParts(askable, (part) =>
+        query(
+          `SELECT ${READ_COLUMNS} FROM entries
+           WHERE created_at >= $1
+             AND id IN (SELECT entry_id FROM entry_hosts WHERE host IN (${places(part, 2)}))`,
+          [from, ...part]
+        )
       );
-      return rows.map(toEntry);
+      // Several parts may find an entry. The row read last stays: its text may have been removed
+      // since the first.
+      const rows = new Map(parts.flat().map((row) => [row.id as number, row]));
+      return [...rows]
+        .sort(
+          ([idA, a], [idB, b]) => (b.created_at as number) - (a.created_at as number) || idB - idA
+        )
+        .map(([, row]) => toEntry(row));
     },
     async entry(id) {
       const number = ENTRY_ID.exec(id)?.[1];
@@ -254,9 +264,8 @@ function writes(query: Statements['query']): Writes {
       await inParts(hosts, (part) =>
         query(`DELETE FROM claim_hosts WHERE host IN (${places(part)})`, part)
       );
-      if (ended.length === 0) return;
       const ids = ended.map(({ id }) => Number(id.slice(CLAIM_PREFIX.length)));
-      await query(`DELETE FROM claims WHERE id IN (${places(ids)})`, ids);
+      await inParts(ids, (part) => query(`DELETE FROM claims WHERE id IN (${places(part)})`, part));
     },
     async sendFirstSeen(keys, at, now) {
       await inParts(keys, (part) =>

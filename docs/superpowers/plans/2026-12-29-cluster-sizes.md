@@ -196,7 +196,7 @@ Review Focus of S1b:
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/nodeset.test.ts server/http/api.test.ts`. Expected: the sets above 10,000 and the messages FAIL.
 - [ ] **Step 3: Change the two constants,** the comments and the wiki.
 - [ ] **Step 4: Run** `./devctl run pnpm vitest run src/data src/pages server`. Expected: PASS. The tests that use `[1-10000]` as a set that is allowed stay as they are.
-- [ ] **Step 5: Measure** what a body of 1 MiB full of ranges makes the API hold before it refuses it: `expandBody` counts the names once `expand` has built them, about 110 MB by calculation where it is 45 today. The writer is logged in. If the measure confirms it, `expandBody` counts before it builds.
+- [ ] **Step 5: Measure** what a body of 1 MiB full of ranges makes the API hold before it refuses it: `expandBody` counts the names once `expand` has built them, about 110 MB by calculation where it is 45 today. The writer is logged in. If the measure confirms it, `expandBody` counts before it builds. **Measured: it does not.** V8 only links the parts of a long name until something reads it, so the body holds 30 MB at most when it is refused, and the process peaks 5 to 20 MB above `main`. `expandBody` stays as it is.
 - [ ] **Step 6: Commit** `feat(data): take node sets of 30,000 hosts`.
 
 ### Task 5: the database in parts
