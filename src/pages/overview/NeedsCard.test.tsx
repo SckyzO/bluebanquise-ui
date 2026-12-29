@@ -1,0 +1,265 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { createElement } from 'react';
+import { useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Role } from '../../app/role';
+import type { Alert, Host, ReadState, Snapshot } from '../../data/model';
+import type { DataSource } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
+import { createWorld } from '../../sim/world';
+import { setWindowWidth } from '../../test-window';
+import {
+  HOUR,
+  MINUTE,
+  NOW,
+  makeAlert,
+  makeHost,
+  makeHosts,
+  makeSnapshot,
+} from '../operations/fixtures/ops';
+import { fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
+import { NeedsCard } from './NeedsCard';
+import { NowDataProvider } from './nowData';
+
+// The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  setWindowWidth(2560);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const seeded = (role: Role = 'operator') => {
+  const source = createSimulatorSource(createWorld(NOW));
+  source.director.setIdentity({ user: 'jdoe', role });
+  return source;
+};
+
+function Address() {
+  const { pathname, search } = useLocation();
+  return <output>{pathname + search}</output>;
+}
+const address = () => screen.getByRole('status').textContent;
+
+const renderCard = (source: DataSource = seeded(), role: Role = 'operator') =>
+  render(
+    <NowDataProvider>
+      <NeedsCard />
+      {createElement(Address)}
+    </NowDataProvider>,
+    { wrapper: nowWrapper(source, role) }
+  );
+const renderOf = (over: Partial<Snapshot>, role?: Role) =>
+  renderCard(fakeSource(makeSnapshot(over)).source, role);
+
+/** `n` nodes, each with an alert of its own name: as many rows. */
+function causes(n: number): { hosts: Host[]; alerts: Alert[] } {
+  const hosts = makeHosts(`c[001-${String(n).padStart(3, '0')}]`);
+  const alerts = hosts.map(({ name }, i) =>
+    makeAlert({ name: `Alert${i}`, host: name, since: NOW - (n - i) * MINUTE })
+  );
+  return { hosts, alerts };
+}
+
+const table = () => screen.getByRole('table', { name: 'What needs someone' });
+const headers = () =>
+  within(table())
+    .getAllByRole('columnheader')
+    .map((th) => th.textContent);
+const bodyRows = () => within(table()).getAllByRole('row').slice(1);
+const rowOf = (text: string) => bodyRows().find((row) => row.textContent.includes(text))!;
+/** The cell of a row under a header. */
+const cell = (row: HTMLElement, header: string) =>
+  within(row).getAllByRole('cell')[headers().indexOf(header)]!;
+/** The cards that a phone shows in place of the rows. */
+const cards = () =>
+  within(screen.getByRole('list', { name: 'What needs someone' })).getAllByRole('listitem');
+
+const COLUMNS = ['Stage', 'Nodes', 'Age', 'What', 'Who'];
+
+describe('NeedsCard', () => {
+  it.each([
+    [2560, [...COLUMNS, 'Last update']],
+    [1920, COLUMNS],
+    [1440, [...COLUMNS, 'Last update']],
+    [1280, COLUMNS],
+  ])('at %i px has the columns %j', (px, expected) => {
+    setWindowWidth(px);
+    renderCard();
+    expect(headers()).toEqual(expected);
+  });
+
+  it('gives ten rows, how many more there are, and how many in all', () => {
+    renderOf(causes(12));
+    expect(bodyRows()).toHaveLength(10);
+    expect(screen.getByRole('link', { name: '2 more in Operations' })).toHaveAttribute(
+      'href',
+      '/operations'
+    );
+    expect(screen.getByRole('link', { name: 'All 12 in Operations' })).toHaveAttribute(
+      'href',
+      '/operations'
+    );
+  });
+
+  it('says of no more rows when ten are all there are', () => {
+    renderOf(causes(10));
+    expect(bodyRows()).toHaveLength(10);
+    expect(screen.queryByText(/more in Operations/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'All 10 in Operations' })).toBeInTheDocument();
+  });
+
+  it('gives six cards on a phone', () => {
+    setWindowWidth(390);
+    renderOf(causes(12));
+    expect(cards()).toHaveLength(6);
+    expect(screen.getByRole('link', { name: '6 more in Operations' })).toBeInTheDocument();
+  });
+
+  it('says a row in the two lines of its card on a phone', () => {
+    setWindowWidth(390);
+    renderCard();
+    expect(cards()[0]).toHaveTextContent(
+      /^Error\s*BMC answers \(bmc\)\s*Detected · c330 · 2 h 12 · nobody/
+    );
+  });
+
+  it('counts a long set, a link to its nodes, on one line', () => {
+    // Every other node, so that the set does not fold: 29 nodes in each of two racks.
+    const hosts = [
+      ...makeHosts('c[001-100]', { rack: 'r01' }),
+      ...makeHosts('c[101-200]', { rack: 'r02' }),
+    ];
+    const down = hosts.filter((_, i) => i % 100 < 58 && i % 2 === 0).map((h) => h.name);
+    const alerts = down.map((host) => makeAlert({ name: 'NodeHighLoad', host }));
+    renderOf({ hosts, alerts });
+    const nodes = cell(rowOf('NodeHighLoad'), 'Nodes');
+    expect(nodes).toHaveTextContent('58 nodes in 2 racks');
+    const link = within(nodes).getByRole('link', { name: '58 nodes' });
+    expect(link.getAttribute('href')).toMatch(/^\/hosts\?nodes=c%5B001%2C003/);
+    expect(link.closest('.truncate')).not.toBeNull();
+  });
+
+  it('opens the issue of a row in Operations on a click', () => {
+    renderCard();
+    fireEvent.click(rowOf('c330'));
+    expect(address()).toBe('/operations?issue=c330');
+  });
+
+  it('opens it on Enter too', () => {
+    renderCard();
+    fireEvent.keyDown(rowOf('c330'), { key: 'Enter' });
+    expect(address()).toBe('/operations?issue=c330');
+  });
+
+  it("goes to the nodes' own page from their link, and nowhere else", () => {
+    renderCard();
+    fireEvent.click(within(rowOf('c330')).getByRole('link', { name: 'c330' }));
+    expect(address()).toBe('/hosts/c330');
+  });
+
+  it("goes to the list of Hosts for a viewer, who has no host's page", () => {
+    renderCard(seeded('viewer'), 'viewer');
+    // One node leads a viewer nowhere, a set to its list.
+    expect(within(rowOf('c330')).queryByRole('link')).toBeNull();
+    fireEvent.click(within(rowOf('c[211-212]')).getByRole('link', { name: 'c[211-212]' }));
+    expect(address()).toBe('/hosts?nodes=c%5B211-212%5D');
+  });
+
+  it('has nothing to sort, and no button in a row', () => {
+    renderCard();
+    expect(within(table()).queryAllByRole('button')).toEqual([]);
+  });
+
+  it('cuts a long cause on its line, whole in its title', () => {
+    const reason = 'x'.repeat(173);
+    const host = makeHost('c001', {
+      slurm: 'drain',
+      slurmReason: `[jdoe] ${reason}`,
+      slurmReasonAt: NOW - HOUR,
+    });
+    renderOf({ hosts: [host] });
+    const title = screen.getByTitle(`Slurm: drained, ${reason}`);
+    expect(title).toHaveClass('truncate');
+    expect(title.closest('td')).toBe(cell(rowOf('c001'), 'What'));
+  });
+
+  it('gives a viewer no reason', () => {
+    const { container } = renderCard(seeded('viewer'), 'viewer');
+    expect(cell(rowOf('c098'), 'What')).toHaveTextContent(/Slurm: drained$/);
+    expect(container.innerHTML).not.toContain('IB link flapping');
+    expect(container.innerHTML).not.toContain('rack r02 firmware');
+  });
+
+  it('says nobody only once the store has answered', () => {
+    const { unmount } = renderCard();
+    expect(cell(rowOf('c330'), 'Who')).toHaveTextContent('nobody');
+    unmount();
+    renderCard(storeSource(seeded()));
+    expect(bodyRows().length).toBeGreaterThan(0);
+    expect(screen.queryByText('nobody')).toBeNull();
+  });
+
+  describe('with no row', () => {
+    const never: ReadState = { asOf: null, failure: null };
+
+    it('says that nothing needs anyone', () => {
+      renderOf({ hosts: [makeHost('c001')] });
+      expect(screen.getByText('Nothing needs anyone')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Operations' })).toBeInTheDocument();
+    });
+
+    it('names a source that is old instead', () => {
+      const { sources } = makeSnapshot();
+      const slurm = { ...sources.slurm, asOf: NOW - 10 * MINUTE };
+      renderOf({ hosts: [makeHost('c001')], sources: { ...sources, slurm } });
+      expect(screen.getByText('Slurm has no fresh data since 08:50 UTC')).toBeInTheDocument();
+      expect(screen.queryByText('Nothing needs anyone')).toBeNull();
+    });
+
+    it('names the host list before any answer, and Supervision when it alone is missing', () => {
+      const { reads, sources } = makeSnapshot();
+      const { source, publish } = fakeSource(
+        makeSnapshot({ reads: { ...reads, inventory: never, supervisionSummary: never } })
+      );
+      renderCard(source);
+      expect(screen.getByText('No data yet from the host list')).toBeInTheDocument();
+      act(() =>
+        publish(
+          makeSnapshot({
+            hosts: [makeHost('c001')],
+            reads: { ...reads, supervisionSummary: never },
+            sources: { ...sources, supervision: { ...sources.supervision, asOf: 0 } },
+          })
+        )
+      );
+      expect(screen.getByText('No data yet from Supervision')).toBeInTheDocument();
+      expect(screen.queryByText('Nothing needs anyone')).toBeNull();
+    });
+  });
+
+  it('has the links under the list, each with why it is old', () => {
+    const { source, publish } = fakeSource(seeded().getSnapshot());
+    renderCard(source);
+    const names = [
+      '9 alerts fire, 1 of them about no host',
+      '3 nodes with no fresh data: c[301-303]',
+      'Next plan: Sat 08:00 UTC, rack r02 firmware (32 nodes)',
+    ];
+    for (const name of names) expect(screen.getByRole('link', { name })).toBeInTheDocument();
+    const first = source.getSnapshot();
+    const failure = {
+      kind: 'refused',
+      message: 'Forbidden',
+      since: NOW,
+      count: 3,
+      refusedLogin: false,
+    } as const;
+    act(() => publish({ ...first, reads: { ...first.reads, alerts: { asOf: NOW, failure } } }));
+    expect(screen.getByRole('link', { name: names[0] }).closest('li')).toHaveTextContent(
+      'Could not refresh: Your account cannot read Alertmanager.'
+    );
+  });
+});

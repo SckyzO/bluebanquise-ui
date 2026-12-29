@@ -1,0 +1,154 @@
+// What needs someone: the first rows of Now, one line each, and what no row says, in links under
+// them. Its actions, its filters and its details are in Operations, where a click on a row leads.
+import { Link, type ColumnDef } from '@sckyzo/cosmos-react';
+import { useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router';
+import { useRole } from '../../app/role';
+import { useTimeZone } from '../../app/time';
+import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
+import { AppTable } from '../../components/table/AppTable';
+import { useWindow } from '../../components/table/widths';
+import { isLarge } from '../../data/clusterSize';
+import { noDataText } from '../../data/noData';
+import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
+import { cardLines } from '../operations/cardLines';
+import { Age, LastUpdateCell, Nodes, StageCell, What, Who } from '../operations/itemCells';
+import { NODES_COLUMN_WIDEST } from '../operations/itemText';
+import { missingTitle } from '../operations/missing';
+import { rowKeyOf } from '../operations/rowFocus';
+import type { Row } from '../operations/stages';
+import { needsLinks, needsRows } from './needs';
+import { useNowData } from './nowData';
+
+const ROWS_MAX = 10;
+const PHONE_ROWS_MAX = 6;
+
+const TITLE = 'What needs someone';
+
+export function NeedsCard() {
+  const { canRead } = useRole();
+  const { can } = useSource();
+  const timeZone = useTimeZone();
+  const navigate = useNavigate();
+  const snapshot = useSnapshot(selectSnapshot);
+  const ops = useNowData();
+  const { phone: onPhone, roomy, split, spacious } = useWindow();
+  const hasUpdate = split ? spacious : roomy;
+  const { now } = snapshot;
+
+  const large = isLarge(snapshot.inventory.length);
+  const all = useMemo(() => needsRows(ops.stages, large), [ops.stages, large]);
+  const max = onPhone ? PHONE_ROWS_MAX : ROWS_MAX;
+  const rows = useMemo(() => all.slice(0, max), [all, max]);
+  const links = needsLinks({ snapshot, ops, canPlan: can.plans, canRead, timeZone });
+
+  const columns = useMemo<ColumnDef<Row>[]>(
+    () => [
+      { key: 'stage', label: 'Stage', width: '8rem', render: (row) => <StageCell row={row} /> },
+      {
+        key: 'nodes',
+        label: 'Nodes',
+        width: NODES_COLUMN_WIDEST.width,
+        // Every cell has one line: a count of nodes and its racks are cut, not wrapped.
+        render: (row) => (
+          <div className="truncate">
+            <Nodes row={row} setMax={NODES_COLUMN_WIDEST.setMax} oneLine />
+          </div>
+        ),
+      },
+      {
+        key: 'age',
+        label: 'Age',
+        width: '6.5rem',
+        align: 'end',
+        render: (row) => <Age row={row} now={now} timeZone={timeZone} />,
+      },
+      {
+        key: 'what',
+        label: 'What',
+        minWidth: '10rem',
+        render: (row) => <What row={row} brief canRead={canRead} />,
+      },
+      {
+        key: 'who',
+        label: 'Who',
+        width: '8rem',
+        render: (row) => <Who row={row} oneLine />,
+      },
+      ...(hasUpdate
+        ? [
+            {
+              key: 'update',
+              label: 'Last update',
+              width: '16rem',
+              render: (row: Row) => <LastUpdateCell row={row} now={now} />,
+            },
+          ]
+        : []),
+    ],
+    [canRead, now, timeZone, hasUpdate]
+  );
+  const phone = useCallback(
+    (row: Row) => cardLines({ row, now, canRead, isNew: false }),
+    [now, canRead]
+  );
+  // The panel of Operations opens on a node of the row, and finds the whole row from it.
+  const open = useCallback(
+    (row: Row) => navigate(`/operations?issue=${encodeURIComponent(row.hosts[0]!)}`),
+    [navigate]
+  );
+
+  // An empty list says that nothing needs anyone only while all it reads has fresh data.
+  const waiting = ops.waiting.detected ?? null;
+  return (
+    <Panel
+      title={TITLE}
+      flush
+      fill
+      action={
+        <Link href="/operations">
+          {all.length > 0 && `All ${all.length} in `}Operations <span aria-hidden="true">→</span>
+        </Link>
+      }
+    >
+      <AppTable
+        place="card"
+        aria-label={TITLE}
+        rows={rows}
+        columns={columns}
+        phone={phone}
+        rowKey={rowKeyOf}
+        onRowClick={open}
+        // My rows have an edge; their Stage cell says it in words.
+        rowIntent={(row) => (row.who.mine ? 'brand' : undefined)}
+        pagination={false}
+        emptyTitle={
+          waiting === null ? 'Nothing needs anyone' : missingTitle(waiting, now, timeZone)
+        }
+        emptyDescription={
+          waiting !== null && waiting.since === null ? noDataText(waiting) : undefined
+        }
+      />
+      {(all.length > rows.length || links.length > 0) && (
+        <ul className="flex flex-col gap-x-5 gap-y-2 px-4 py-3 sm:flex-row sm:flex-wrap">
+          {all.length > rows.length && (
+            <li>
+              <Link href="/operations" className="text-xs">
+                {all.length - rows.length} more in Operations
+              </Link>
+            </li>
+          )}
+          {links.map(({ key, text, href, old }) => (
+            <li key={key} className="min-w-0 wrap-anywhere">
+              <Link href={href} className="text-xs">
+                {text}
+              </Link>
+              <RefreshError error={old} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}

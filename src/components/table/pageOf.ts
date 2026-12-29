@@ -6,9 +6,12 @@ import { NODESET_TEXT_MAX } from '../../data/nodeset';
  */
 export function pageOf(hosts: readonly string[], set: string, canRead: boolean): string | null {
   if (hosts.length === 1) return canRead ? `/hosts/${set}` : null;
-  // Hosts reads no longer set from its address.
-  return set.length > NODESET_TEXT_MAX ? null : `/hosts?nodes=${encodeURIComponent(set)}`;
+  return listOf(set);
 }
+
+/** Hosts on this folded set; null for one that is too long for it to read from its address. */
+export const listOf = (set: string): string | null =>
+  set.length > NODESET_TEXT_MAX ? null : `/hosts?nodes=${encodeURIComponent(set)}`;
 
 /**
  * Whether several nodes take more than `max` characters, folded: their place then says how many
