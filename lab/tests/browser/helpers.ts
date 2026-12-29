@@ -135,20 +135,29 @@ export const outage = {
 export const addNote = (host: string, text: string) =>
   send('bbui/api/v1/notes', { hosts: host, text });
 
-/** Takes a host in BBUI's store, as jdoe. */
-export const claim = (host: string) =>
-  send('bbui/api/v1/claims', { hosts: host, take_over: true }, 'PUT');
+type Account = { username: string; password: string };
+const storeAs = (
+  { username: user, password }: Account,
+  path: string,
+  method: string,
+  json: object
+) => call(`${HTTP}/webui/bbui/api/v1/${path}`, { user, password, method, json });
 
-/** Lets go of it. A host that jdoe does not hold is left as it is. */
-export async function release(host: string): Promise<void> {
-  const path = 'bbui/api/v1/claims/release';
-  const res = await call(`${HTTP}/webui/${path}`, {
-    ...jdoe,
-    method: 'POST',
-    json: { hosts: host },
-  });
-  if (!res.ok && res.status !== 409) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+/** Takes hosts in BBUI's store, from whoever has them. */
+export async function claimAs(who: Account, hosts: string[]): Promise<void> {
+  const res = await storeAs(who, 'claims', 'PUT', { hosts: fold(hosts), take_over: true });
+  if (!res.ok) throw new Error(`claims: ${res.status} ${await res.text()}`);
 }
+
+/** Lets go of them. Hosts that the account does not hold are left as they are. */
+export async function releaseAs(who: Account, hosts: string[]): Promise<void> {
+  const res = await storeAs(who, 'claims/release', 'POST', { hosts: fold(hosts) });
+  if (!res.ok && res.status !== 409) throw new Error(`release: ${res.status} ${await res.text()}`);
+}
+
+/** The same of one host, as jdoe. */
+export const claim = (host: string) => claimAs(JDOE, [host]);
+export const release = (host: string) => releaseAs(JDOE, [host]);
 
 /** The rows of Now: `?q=` keeps those that hold a host, whose name a node set may fold. */
 export const rowsOfNow = (page: Page) =>

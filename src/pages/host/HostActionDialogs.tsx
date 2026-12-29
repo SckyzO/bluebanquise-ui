@@ -234,7 +234,7 @@ export function HostActionDialogs({
       open
       intent="warning"
       layout="horizontal"
-      title={`Take over ${name}`}
+      title={`Take over ${name}?`}
       message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
       cancelLabel="Cancel"
       labels={{ confirm: 'Take over' }}

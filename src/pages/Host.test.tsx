@@ -1434,7 +1434,7 @@ describe('the host page', () => {
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     const ask = within(screen.getByRole('alertdialog'));
-    expect(ask.getByText('Take over c017')).toBeInTheDocument();
+    expect(ask.getByText('Take over c017?')).toBeInTheDocument();
     expect(ask.getByText(`mlefevre is on c017 since ${at}. Take over?`)).toBeInTheDocument();
     expect(store.claim).not.toHaveBeenCalled();
     fireEvent.click(ask.getByRole('button', { name: 'Cancel' }));

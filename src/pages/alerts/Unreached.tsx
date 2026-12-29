@@ -1,4 +1,5 @@
 import { AlertBanner } from '@sckyzo/cosmos-react';
+import { breakable } from '../../components/breakable';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { joinNames } from '../../data/joinNames';
@@ -31,7 +32,7 @@ export function Unreached({ unreached }: { unreached: Snapshot['unreached'] }) {
       {unreached.length === 1
         ? '1 alert fires in Prometheus and has not reached Alertmanager: '
         : `${unreached.length} alerts fire in Prometheus and have not reached Alertmanager: `}
-      <span className="font-normal">{namesOf(unreached)}</span>
+      <span className="font-normal wrap-anywhere">{breakable(namesOf(unreached))}</span>
     </AlertBanner>
   );
 }
