@@ -221,6 +221,16 @@ describe('the rules of the site', () => {
     expect(rackOf({ host: 'c11', rack: '1' })).toBe('1');
     expect(rackOf({ rack: '1' })).toBe('1');
   });
+
+  it('leaves a label that names another rack than the host is in', () => {
+    const racks = new Map([
+      ['c1', inRack('rack_a1', 'rack_a1')],
+      ['c2', inRack('rack-a1', 'rack-a1')],
+      ['c3', inRack('1', 'rack1')],
+    ]);
+    const alert = am({ alertname: 'X', host: 'c1', rack: '1' });
+    expect(fromAmAlerts([alert], DEFAULT_ALERT_RULES, racks)[0].rack).toBe('1');
+  });
 });
 
 describe('fromSilences', () => {

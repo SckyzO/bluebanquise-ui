@@ -61,7 +61,7 @@ After the prefix, the group's name must go on with `_`, `-` or a digit:
 | `rack1`                    | The rack 1                                                                 |
 | `racks_storage`            | No rack                                                                    |
 | `island_2`, `iceberg2`     | Island 2 and Iceberg 2, two islands                                        |
-| `r101`                     | No rack. Write `"rackPrefix": "r"`, which does not take `rocky` for a rack |
+| `r101`                     | No rack. With `"rackPrefix": "r"`, the rack 101, and `rocky` is still none |
 | `rack1` and `rack_1`, both | Two racks, which BBUI calls by these full names                            |
 
 A prefix that ends with `_` or `-` takes all that follows it: `rack_` reads `rack_r05`, and not `rack1`.
@@ -73,7 +73,7 @@ When a host is in several of these groups:
 
 The two keys cannot have a prefix in common, `rack` and `rack_` being the same one: BBUI then takes both defaults, and a banner says so.
 
-The `rack` label of an alert can be the name that BBUI shows, `r05`, or the whole group, `rack_r05`.
+The `rack` label of an alert can be the name that BBUI shows, `r05`, or the whole group, `rack_r05`. BBUI shows any other text as it is, as a rack of its own.
 
 A live site has racks and islands only if its federator gives the groups of each host, which [today's packs do not](../install/live-site.md). No page shows the islands yet.
 

@@ -28,13 +28,14 @@ export const severityOf = ({ severity }: Record<string, string>): Alert['severit
  */
 function rackReader(known: Known) {
   const byGroup = new Map([...(known?.values() ?? [])].map((h) => [h.rackGroup, h.rack]));
+  const shown = new Set(byGroup.values());
   return (label: string, host: string | null): string => {
+    const named = byGroup.get(label) ?? (shown.has(label) ? label : null);
+    if (named !== null) return named;
     const own = host === null ? undefined : known?.get(host);
     // Shown by its full name, a rack shares its short one with another: the host says which it is.
-    if (own?.rackGroup && own.rack === own.rackGroup && isShortFor(own.rackGroup, label)) {
-      return own.rackGroup;
-    }
-    return byGroup.get(label) ?? label;
+    const isOwn = own?.rackGroup && own.rack === own.rackGroup && isShortFor(own.rackGroup, label);
+    return isOwn ? own.rackGroup! : label;
   };
 }
 
