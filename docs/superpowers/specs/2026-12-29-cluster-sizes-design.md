@@ -42,14 +42,13 @@ Everything below needs to know which hosts share a rack, and which racks share a
 
 | Key of `config.json` | Default | Reads |
 |---|---|---|
-| `hosts.rackPrefix` | `rack` | `rack_r05` as `r05`, `rack-12` as `12`, `rack1` as `1` |
+| `hosts.rackPrefix` | `rack` | `rack_r05` as `r05`, `rack-12` as `12`, `rack1` as `1`. Written `rack_`, it reads `rack_r05` as `r05` too |
 | `hosts.islandPrefix` | `island` | `island_2` as `2`, `island2` as `2` |
 
-- After the prefix comes `_`, `-` or a digit. So `rack` does not take `racks_storage`, and a site whose groups are `r101` and `r102` writes `r` without taking `rocky`.
-- A prefix is 1 to 40 letters, digits, `_` or `-`. Anything else is refused, the default is used, and the banner names the key.
-- A host in several racks is in the first one, as today.
-- `rack_r05` still reads `r05`: no site loses a rack. A site with `rack1` gains its racks.
-- The host keeps the full name of its rack's group. "Add a probe" writes that name in the lines it gives to copy, where it now puts `rack_` back by hand.
+- After the prefix comes `_`, `-` or a digit. So `rack` does not take `racks_storage`, and a site whose groups are `r101` and `r102` writes `r` without taking `rocky`. A prefix that ends with `_` or `-` takes all that follows, so a site that writes `rack_` keeps its racks.
+- A prefix is 1 to 40 letters, digits, `_` or `-`. Anything else is refused, the default is used, and the banner names the key. The same prefix for both is refused too: both keys go back to their defaults.
+- A host in several groups that match is in the first with `_` after the prefix, else in the first of the others. With the defaults, each host that has a rack today keeps it: one in `rack-servers` and `rack_r05` still reads `r05`. A site with `rack1` gains its racks.
+- The host keeps the full name of its rack's group, and two racks are the same when these names are. A site with both `rack1` and `rack_1` has two racks, shown by their full names. "Add a probe" writes that name in the lines it gives to copy, where it now puts `rack_` back by hand.
 - BlueBanquise has icebergs, `iceberg1`, for clusters with several management domains. Where they are also the islands, the site writes `"islandPrefix": "iceberg"`. BBUI does not assume it.
 
 **Names are never guessed.** BBUI does not read an island in the first digit of `r101`.
@@ -117,7 +116,7 @@ With `auto`, up to 60 hosts it is Hosts, up to 1,000 Marks, and Racks above.
 - The two numbers replace 60 and 1,000 everywhere in this document, the sidebar and the lists included.
 - A value that is refused leaves the default and is named in the banner, as every key today. A layout that the size does not offer is not an error: the view does as `auto`.
 - Numbers are also read as text. None has a `BBUI_*` variable, as the thresholds of Operations: a site mounts its template.
-- On a live site Settings shows them, read only. In the demo an admin changes them in Settings: the prefixes in a new line of the Hosts part, the rest in Pages.
+- On a live site Settings shows them, read only. In the demo an admin changes them in Settings, Pages, but for the two prefixes: the simulator gives its racks ready-made, so a change would do nothing. They are read from `config.json` alone, as `hosts.labels`.
 
 ## 3. The map by rack
 
@@ -137,7 +136,7 @@ A tile has one of three looks, always with a sign beside the color:
 - The marks and their colors are those of the Node map style.
 - Forty tiles in a line from 1880 px or in a card of full width, twelve on a phone.
 
-**A click** opens the rack in a side panel: its node set, its bar, a tile per node with its state, "What is wrong" in words, and three actions for who may act: See in Hosts, Drain, Start maintenance. The last two open the dialogs of today on the nodes of the rack. On Slurm the click adds the rack to the form, as a click on a node does today, and a second click removes it.
+**A click** opens the rack in a side panel: its node set, its bar, a tile per node with its state, "What is wrong" in words, and three actions for who may act: See in Hosts, Drain, Start maintenance. The last two open the dialogs of today on the nodes of the rack. A viewer has See in Hosts alone. "What is wrong" gives them the causes in the public words of Operations, "Node down, 32 nodes", with no reason, no note and no name of a person; their tiles have the name and the state. On Slurm the click adds the rack to the form, as a click on a node does today, and a second click removes it.
 
 **Keyboard.** The tiles of a line are one stop, with the arrows inside, as the marks of today.
 
@@ -204,7 +203,10 @@ The groups stay by alert name, and what they do follows the number of their aler
 - **Hosts, Racks tab.** One row per rack: its island, its nodes, a bar by state, the counts, and how many are not OK, the most touched first, with a search. A click opens the hosts of the rack. The tab is there when the inventory gives racks.
 - **Logs.** A rack filter beside the group's. Loki knows no rack, so BBUI asks for the hosts of the rack by name, as it does for a group with no label.
 - **Search.** A rack is found by its name and leads to its hosts.
-- **20,000 hosts.** I opened five pages of the mockups with 20,000 simulated hosts, with no error. One limit refuses that size: a node set holds 10,000 hosts at most, typed in a field or sent to BBUI's API. It goes to 30,000, and the characters of one element's names from 200,000 to 400,000. A body still holds 1,000,000. A reader of `MAINTENANCE_MAX` still learns who and why for the first 100 hosts in maintenance, and the page says so.
+- **20,000 hosts.** I opened five pages of the mockups with 20,000 simulated hosts, with no error. One limit refuses that size: a node set holds 10,000 hosts at most, on the pages and in BBUI's API. It goes to 30,000, and the characters of one element's names from 200,000 to 400,000. A body still holds 1,000,000. A set in a link, or typed in the filter of Hosts, of the Journal or of Logs, keeps its 2,048 characters: `c[00001-20000]` fits, a scattered set of that size does not.
+- **The database at that size.** On SQLite a query stops the whole server while it runs. Reading the threads or the records of 20,000 hosts takes 1.4 s with the code of today, and taking them 1.1 s. `entriesOn` asks for all its hosts in one query: it goes through `inParts`, with no entry twice, the newest first and `id` for a tie. `MAX_ROWS` goes from 5,000 to 1,000. In parts of 1,000, the same requests take 0.12 s and 0.3 s.
+- **Going back to an older image.** It cannot read an entry of more than 10,000 hosts, and its board fails. No migration stops it from starting, so the release notes say it.
+- **Who and why** are still read for the first 100 hosts in maintenance, and the page says so.
 
 ## 9. What changes at 488 hosts
 
@@ -229,10 +231,11 @@ Its list, its charts, "What happened" and its sources stay as they are.
 
 ## 11. Tests
 
-- **Sizes.** The simulator can make a cluster of 20 hosts, of 488 and of 10,000. The demo's Director offers the three, so that anyone can look at them. A change of size makes a new world. The scenarios play at 488 only, and the Director says so. The lab stays at 488.
-- **Unit:** each row of the table of section 1, a prefix that is refused, a rack in two islands; each mode at 60, 61, 200, 201, 1,000 and 1,001 hosts, with and without racks; a choice kept, ignored, removed; each look of a tile at 9, 10, 75 and 76 %, with one node and with two; Compute on a rack of 32 at 24 and 25 nodes down, on 16 nodes with one and two down, with `downRedRack` false; an issue that splits in two, with its ages and its claims; the reasons that share a row; 20,000 and 30,000 names, and 30,001 refused.
-- **End to end:** at 10,000, the Overview at 2560x1440 has no scroll, and the rack without power is reached and opened with the keyboard; at 20, every host's name is on the Overview; the button changes the view, and a reload keeps it. The pages of 10,000 run in one file, so that the CI makes that cluster once.
-- **axe** at the three sizes, in both themes, on desktop and phone, for both roles.
+- **The demo at three sizes.** The Director offers 20, 488 and 10,000 hosts, so that anyone can look at them. A change of size makes a new world: at 10,000 the tab stops for about 2 s, and the Director says so before. Reset and Previous keep the size. The scenarios play at 488 only.
+- **The simulator** has one inventory, a constant. It gets one per world, 488 by default, with the same random draws as today, so that the demo and the lab do not change. The 10,000 have islands, and addresses that do not overlap: those of today run into the GPU nodes' past 500 compute nodes. The lab stays at 488.
+- **Unit,** the thresholds on plain lists of hosts, not on worlds of 10,000: each row of the table of section 1, a prefix with and without `_`, one that is refused, the same one twice, `rack1` beside `rack_1`, a host in `rack-servers` and `rack_r05`, a rack in two islands; each mode at 60, 61, 200, 201, 1,000 and 1,001 hosts, with and without racks; a choice kept, ignored, removed; each look of a tile at 9, 10, 75 and 76 %, with one node and with two; Compute on a rack of 32 at 24 and 25 nodes down, on 16 nodes with one and two down, with `downRedRack` false; an issue that splits in two, with its ages and its claims; the reasons that share a row; 20,000 and 30,000 names, and 30,001 refused; the entries of 20,000 hosts, each once and in order, on both databases.
+- **End to end:** at 10,000, the Overview at 2560x1440 has no scroll, and the rack without power is reached and opened with the keyboard; at 20, every host's name is on the Overview; the button changes the view, and a reload keeps it. Each page that opens makes its cluster again, so the tests at 10,000 are few and share one page.
+- **axe** at 488 as today. At 20 and at 10,000, only the pages that differ there: the Overview, Slurm, and Alerts at 10,000.
 - **Pixels:** `make test-screens` shows no change at 488 beyond section 9.
 - **Wiki:** each pull request that changes a screen takes its pictures again and corrects its page. The new keys go in `configure/`, with the rule of the rack names.
 
@@ -242,17 +245,19 @@ Each line is one pull request that leaves every page whole. #438 and #123 altern
 
 | | Pull request | Waits on |
 |---|---|---|
-| S1 | The racks and islands of the inventory, with their two keys; the demo at three sizes; the node set of 30,000 hosts | Nothing |
-| S2 | A whole rack in its own row, and the long node sets, in Operations | S1 |
+| S1a | The racks and islands of the inventory, with their two keys | Nothing |
+| S1b | Node sets of 30,000 hosts, and the database's parts | Nothing |
+| S1c | The demo at three sizes | #445, which edits `src/sim/index.ts` |
+| S2 | A whole rack in its own row, and the long node sets, in Operations | S1a, #449 |
 | O1 | #123's list and tiles, with section 10 | S2 |
-| S3 | The map: its modes, its button, its keys, the opened rack; on the Overview and on Slurm | O1 |
+| S3 | The map: its modes, its button, its keys, the opened rack; on the Overview and on Slurm | O1, S1c |
 | O2, O3 | #123's charts, then "What happened" and the sources | O1; beside S4 to S7 |
 | S4 | Slurm above 1,000 hosts: by reason, the partitions, why jobs wait | S3 |
 | S5 | Slurm up to 60 hosts: the table and the tiles | S4 |
 | S6 | Alerts | S2 |
-| S7 | The sidebar, the Racks tab, the rack in Logs and in the search | S1 |
+| S7 | The sidebar, the Racks tab, the rack in Logs and in the search | S1a, S1c |
 
-S6 and S7 touch no file of S3 to S5. S2 comes before O1 because O1 moves the cells of Now's table to a file of their own.
+S1a, S1b and S1c share no large file and are read apart. A pull request with tests at 10,000 hosts waits for S1c. S6 and S7 touch no file of S3 to S5. S2 comes before O1 because O1 moves the cells of Now's table to a file of their own.
 
 ## 13. Cosmos
 
