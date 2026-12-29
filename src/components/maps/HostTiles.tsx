@@ -47,7 +47,8 @@ const HostTile = memo(function HostTile({
   canRead: boolean;
 }) {
   const [focused, setFocused] = useState(false);
-  const words = [name, label, marker, now].filter(Boolean).join(', ');
+  // In the order of the tile, whose words the name has to hold.
+  const words = [name, label, now, marker].filter(Boolean).join(', ');
   const tile = {
     'aria-label': words,
     className: fine ? TILE : `${TILE} bg-gray-100 dark:bg-white/5`,
@@ -58,9 +59,9 @@ const HostTile = memo(function HostTile({
     <>
       <span className="flex flex-wrap items-center gap-x-2">
         <NodeMark look={mark} dot={marker !== null} />
-        <span className="min-w-0 font-mono text-sm font-semibold break-all">{name}</span>
+        <span className="min-w-0 font-mono text-sm font-semibold break-all">{name}</span>{' '}
         <span className="ml-auto text-xs text-(--color-text-secondary)">{label}</span>
-      </span>
+      </span>{' '}
       {now !== '' && (
         <span title={now} className="block truncate text-xs text-(--color-text-secondary)">
           {now}

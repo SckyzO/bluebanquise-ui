@@ -68,7 +68,7 @@ function lineOf(
       state: look.state,
       out: look.out,
       words: unitWords(unit.name, look, layer, unit.hosts.length),
-      size: sizeWords(unit.name, unit.hosts.length),
+      size: sizeWords(unit.name, look, layer, unit.hosts.length),
       said: stateWords(look, layer),
       pressed: known && known.length > 0 && known.every((h) => picked.has(h.name)),
     });

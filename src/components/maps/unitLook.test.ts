@@ -107,8 +107,12 @@ describe('unitWords', () => {
 
   it('names the tile, its nodes and what is not fine on it', () => {
     expect(words(rack(32, [32, error]), 'fed')).toBe('r202, 32 nodes, 32 error');
+    // The tile shows the sum of the states out, which no count of a state gives.
     expect(words(rack(32, [3, drained], [29, down]), 'slurm')).toBe(
-      'r202, 32 nodes, 3 drained, 29 down'
+      'r202, 32 nodes, 32 out, 3 drained, 29 down'
+    );
+    expect(words(rack(32, [3, error], [2, { fed: 'maintenance' }]), 'fed')).toBe(
+      'r202, 32 nodes, 3 error, 2 maintenance'
     );
     expect(words(rack(1, [1, { power: 'bmc' }]), 'power')).toBe('r202, 1 node, 1 BMC error');
     const alerts = [makeAlert({ name: 'NodeDown', host: 'c1', severity: 'critical' })];

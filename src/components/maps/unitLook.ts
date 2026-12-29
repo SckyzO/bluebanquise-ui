@@ -101,9 +101,15 @@ export function stateWords(look: Pick<UnitLook, 'counts'>, layer: Layer): StateW
   });
 }
 
-/** "r202, 32 nodes" */
-export const sizeWords = (name: string, nodes: number): string =>
-  `${name}, ${countText(nodes)} ${nodes === 1 ? 'node' : 'nodes'}`;
+/**
+ * "r202, 32 nodes", and "3 out" where several states add up to the number that the tile shows: the
+ * words of the states do not have it.
+ */
+export function sizeWords(name: string, look: UnitLook, layer: Layer, nodes: number): string {
+  const size = `${name}, ${countText(nodes)} ${nodes === 1 ? 'node' : 'nodes'}`;
+  const several = OUT_STATES[layer].filter((state) => look.counts[state]).length > 1;
+  return several ? `${size}, ${countText(look.out)} out` : size;
+}
 
 /** All a tile says, for its accessible name: "r202, 32 nodes, 32 error". */
 export function unitWords(name: string, look: UnitLook, layer: Layer, nodes: number): string {
@@ -111,5 +117,5 @@ export function unitWords(name: string, look: UnitLook, layer: Layer, nodes: num
     .map((word) => word.text)
     .join(', ');
   const states = look.kind === 'waiting' ? 'no data yet' : said || ALL_WELL[layer];
-  return `${sizeWords(name, nodes)}, ${states}`;
+  return `${sizeWords(name, look, layer, nodes)}, ${states}`;
 }

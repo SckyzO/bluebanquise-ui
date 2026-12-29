@@ -80,7 +80,8 @@ describe('HostTiles', () => {
     expect(screen.getAllByRole('link')).toHaveLength(20);
     const drained = link('c01');
     expect(drained).toHaveAccessibleName('c01, Maintenance, DIMM B2 swap');
-    expect(drained).toHaveTextContent('c01MaintenanceDIMM B2 swap');
+    // As a reader says it: the words of the tile, apart, are in its name.
+    expect(drained.textContent).toBe('c01 Maintenance DIMM B2 swap');
     const why = within(drained).getByText('DIMM B2 swap');
     expect(why).toHaveAttribute('title', 'DIMM B2 swap');
     expect(why).toHaveClass('truncate');
@@ -125,7 +126,7 @@ describe('HostTiles', () => {
       }),
     });
     expect(link('c01')).toHaveAccessibleName(
-      'c01, Maintenance, error under maintenance, DIMM B2 swap'
+      'c01, Maintenance, DIMM B2 swap, error under maintenance'
     );
   });
 
@@ -144,7 +145,7 @@ describe('HostTiles', () => {
     draw({ role: 'viewer' });
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     const tile = screen.getByRole('button', { name: 'c01, Maintenance' });
-    expect(tile).toHaveTextContent(/^c01Maintenance$/);
+    expect(tile).toHaveTextContent(/^c01 Maintenance$/);
     expect(document.body.innerHTML).not.toContain('DIMM');
     expect(document.body.innerHTML).not.toContain('train_llm');
     fireEvent.focus(tile);
