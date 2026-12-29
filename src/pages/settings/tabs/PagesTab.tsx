@@ -1,14 +1,29 @@
 import { FormRow, NumberInput, SegmentedControl } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
-import { DOWN_RED_RANGE, type PartitionsLayoutSetting } from '../../../config';
+import {
+  DOWN_RED_RANGE,
+  MAPS_RANGES,
+  type MapLayoutSetting,
+  type PartitionsLayoutSetting,
+} from '../../../config';
 import type { VerdictColor } from '../../../data/verdict';
 import type { SettingsFields } from '../fields';
-import { LAYOUTS, OVERVIEW, VERDICT_COLOR_OPTIONS, YES_NO } from '../labels';
+import {
+  LAYOUTS,
+  MAP_LAYOUT_OPTIONS,
+  MAPS,
+  OVERVIEW,
+  VERDICT_COLOR_OPTIONS,
+  YES_NO,
+} from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import {
   CARDS_MAX,
   DOWN_RED_PERCENT,
   DOWN_RED_RACK,
+  HOSTS_MAX,
+  MAP_LAYOUT,
+  MARKS_MAX,
   PARTITIONS_LAYOUT,
   VERDICT_COLOR,
 } from '../useConfigDraft';
@@ -20,8 +35,24 @@ const VERDICT_COLOR_DESCRIPTION =
 const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More than that, a table.';
 
 const { min, max } = DOWN_RED_RANGE;
+const { hostsMax, marksMax } = MAPS_RANGES;
 
-/** How the Overview, the Slurm page and the host page lay out and colour what they show. */
+const MAP_NUMBERS = [
+  {
+    field: HOSTS_MAX,
+    label: MAPS.hostsMax,
+    range: hostsMax,
+    description: `From ${hostsMax.min} to ${hostsMax.max} hosts, 0 for never`,
+  },
+  {
+    field: MARKS_MAX,
+    label: MAPS.marksMax,
+    range: marksMax,
+    description: `From ${marksMax.min} to ${marksMax.max} hosts`,
+  },
+];
+
+/** How the Overview, the cluster map, the Slurm page and the host page lay out and colour it all. */
 export function PagesTab({
   fields,
   headingRef,
@@ -63,6 +94,33 @@ export function PagesTab({
             onChange={(value) => pick(DOWN_RED_RACK, value)}
           />
         </FormRow>
+      </SettingsSection>
+      <SettingsSection
+        id="maps"
+        title="Cluster map"
+        description="How the map of the cluster starts, by its number of hosts"
+      >
+        <FormRow label={MAPS.layout}>
+          <SegmentedControl
+            options={MAP_LAYOUT_OPTIONS}
+            value={draft[MAP_LAYOUT] as MapLayoutSetting}
+            onChange={(layout) => pick(MAP_LAYOUT, layout)}
+          />
+        </FormRow>
+        {MAP_NUMBERS.map(({ field, label, range, description }) => (
+          <FormRow key={field} label={label} description={description}>
+            <NumberInput
+              id={inputId(field)}
+              value={Number(draft[field])}
+              min={range.min}
+              max={range.max}
+              integer
+              unit="hosts"
+              controlWidth="w-44"
+              onChange={(v) => edit(field, String(v))}
+            />
+          </FormRow>
+        ))}
       </SettingsSection>
       <SettingsSection
         id="slurm"

@@ -26,6 +26,7 @@ import {
   type Config,
   type CustomLink,
   type KpiKey,
+  type MapLayoutSetting,
   type OperationsConfig,
   type PartitionsLayoutSetting,
 } from '../../config';
@@ -38,6 +39,9 @@ export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const VERDICT_COLOR = 'hosts.verdictColor';
 export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
+export const MAP_LAYOUT = 'maps.layout';
+export const HOSTS_MAX = 'maps.hostsMax';
+export const MARKS_MAX = 'maps.marksMax';
 export const CUSTOM_LINKS = 'customLinks';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
@@ -144,7 +148,7 @@ const isUrlField = (field: string) =>
   field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
 
 // A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of an
-// Overview or Operations threshold is the input's, only the amber-below-red rule is checked here.
+// Overview, cluster map or Operations threshold is the input's, only the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
   field === CUSTOM_LINKS
     ? trimmedCustomLinks(text)
@@ -152,6 +156,8 @@ const normalize = (field: string, text: string) =>
       ? text.trim()
       : (field === CARDS_MAX && check(field, text) === null) ||
           field === DOWN_RED_PERCENT ||
+          field === HOSTS_MAX ||
+          field === MARKS_MAX ||
           field.startsWith(OPERATIONS_PREFIX)
         ? String(Number(text))
         : text;
@@ -195,6 +201,9 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
   values[DOWN_RED_RACK] = String(config.overview.downRedRack);
+  values[MAP_LAYOUT] = config.maps.layout;
+  values[HOSTS_MAX] = String(config.maps.hostsMax);
+  values[MARKS_MAX] = String(config.maps.marksMax);
   values[CUSTOM_LINKS] = trimmedCustomLinks(customLinksText(config.customLinks));
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key] ?? '';
@@ -210,8 +219,8 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
 }
 
 /**
- * The admin configuration as a draft: the cluster, Slurm, link, tile expression, Overview and Operations
- * threshold overrides of
+ * The admin configuration as a draft: the cluster, Slurm, link, tile expression, Overview, cluster map
+ * and Operations threshold overrides of
  * `bbui.config` and the data sources of `bbui.sources`, edited as text and applied together by `save`. A field the
  * admin has not touched follows what is applied, also when another tab saves; one typed in
  * keeps its text.
@@ -322,6 +331,21 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           overview: { ...nextOverrides.overview, downRedRack: value === 'true' },
+        };
+      } else if (field === MAP_LAYOUT) {
+        nextOverrides = {
+          ...nextOverrides,
+          maps: { ...nextOverrides.maps, layout: value as MapLayoutSetting },
+        };
+      } else if (field === HOSTS_MAX) {
+        nextOverrides = {
+          ...nextOverrides,
+          maps: { ...nextOverrides.maps, hostsMax: Number(value) },
+        };
+      } else if (field === MARKS_MAX) {
+        nextOverrides = {
+          ...nextOverrides,
+          maps: { ...nextOverrides.maps, marksMax: Number(value) },
         };
       } else if (field.startsWith(OPERATIONS_PREFIX)) {
         nextOverrides = {

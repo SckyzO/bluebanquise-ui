@@ -5,6 +5,7 @@ import {
   type Config,
   type CustomLink,
   type KpiKey,
+  type MapsConfig,
   type OperationsConfig,
   type OverviewConfig,
 } from '../config';
@@ -21,6 +22,7 @@ export type ConfigOverrides = {
   hosts?: Partial<Pick<Config['hosts'], 'verdictColor'>>;
   kpis?: Partial<Record<KpiKey, string>>;
   overview?: Partial<OverviewConfig>;
+  maps?: Partial<MapsConfig>;
   operations?: Partial<OperationsConfig>;
   // The whole style the admin saved, preset and edits: it replaces the deployed one.
   nodeMapStyle?: NodeMapStyle;
@@ -49,6 +51,7 @@ export function loadOverrides(): ConfigOverrides {
   if (isRecord(stored.hosts)) out.hosts = stored.hosts as ConfigOverrides['hosts'];
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
   if (isRecord(stored.overview)) out.overview = stored.overview as ConfigOverrides['overview'];
+  if (isRecord(stored.maps)) out.maps = stored.maps as ConfigOverrides['maps'];
   if (isRecord(stored.operations)) {
     out.operations = stored.operations as ConfigOverrides['operations'];
   }
@@ -85,6 +88,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     hosts: { ...config.hosts, ...o.hosts },
     kpis: { ...config.kpis, ...o.kpis },
     overview: { ...config.overview, ...o.overview },
+    maps: { ...config.maps, ...o.maps },
     operations: { ...config.operations, ...o.operations },
   };
   // Over the deployed config, not the built-in one: no default of the demo can come in.
@@ -142,6 +146,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     logs: config.logs,
     // An invalid value has already taken the deployed one, which was the base.
     overview: valid.overview,
+    maps: valid.maps,
     operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
     // wrong takes the preset's, as for a deployed style.
@@ -152,8 +157,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `logs`, `overview`, `operations`, four of `hosts` and one of `slurm`): the file drops into
-// a deployment as is. A link that is not set is empty there, as the template writes it.
+// `alerts`, `logs`, `overview`, `maps`, `operations`, four of `hosts` and one of `slurm`): the file
+// drops into a deployment as is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {
@@ -175,6 +180,7 @@ export function configFile(config: Config): string {
       },
       logs: { ...config.logs, selector: selectorText(config.logs) },
       overview: config.overview,
+      maps: config.maps,
       operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,
     },

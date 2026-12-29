@@ -45,6 +45,24 @@ Give two states of a layer different looks. If they are the same, the map draws 
 
 Everyone can also pick a style of their own in Profile, Node map. It stays in their browser, and your changes to the site's style no longer reach them until they go back to "Site style".
 
+## The map of the cluster
+
+`maps` says how the map of the cluster starts, by the number of hosts of the inventory. There is no variable for it: write it in your template.
+
+```json
+{
+  "maps": { "layout": "auto", "hostsMax": 60, "marksMax": 1000 }
+}
+```
+
+| Key        | Default | Values                                      | What it sets                                           |
+| ---------- | ------- | ------------------------------------------- | ------------------------------------------------------ |
+| `layout`   | `auto`  | `auto`, `hosts`, `marks`, `racks` or `bars` | How the map starts. With `auto`, the size decides      |
+| `hostsMax` | 60      | 0 to 200                                    | The most hosts shown as a tile each. 0 is never        |
+| `marksMax` | 1000    | 100 to 20000                                | The most hosts shown as a mark each. Above it, by rack |
+
+With `auto`, the map has a tile per host up to `hostsMax`, a mark per host up to `marksMax`, and a tile per rack above. Above `marksMax`, the Overview also reads the cluster by rack: "What needs someone" puts the whole racks first in each stage, and on a window too narrow for one row of figures, they are three to a row.
+
 ## Partitions
 
 `BBUI_SLURM_PARTITIONS_LAYOUT` says how the Slurm page shows the partitions: `cards`, `table`, or `auto`. With `auto`, they are cards up to `BBUI_SLURM_PARTITIONS_CARDS_MAX` partitions, 4 by default, and a table past that.

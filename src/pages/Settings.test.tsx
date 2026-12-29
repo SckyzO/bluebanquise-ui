@@ -224,7 +224,7 @@ const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.te
 
 const TABS: [key: string, label: string, cards: string[]][] = [
   ['general', 'General', ['Cluster', 'Services', 'Custom links']],
-  ['pages', 'Pages', ['Overview', 'Slurm', 'Host page']],
+  ['pages', 'Pages', ['Overview', 'Cluster map', 'Slurm', 'Host page']],
   ['node-map', 'Node map', ['Node map style']],
   ['operations', 'Operations', ['Grouping', 'Age colours']],
   ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
@@ -1253,6 +1253,75 @@ describe('when the Overview turns red', () => {
     open('Pages');
     expect(percent()).toHaveValue(5);
     expect(rack('Yes')).toBeChecked();
+  });
+});
+
+describe('the cluster map', () => {
+  const PAGES = '/settings?tab=pages';
+  const layout = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Layout' })).getByRole('radio', { name });
+  const number = (name: string) => screen.getByRole('spinbutton', { name }) as HTMLInputElement;
+  const HOSTS = 'A tile per host up to';
+  const MARKS = 'A mark per host up to';
+  const saved = () =>
+    (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { maps?: object }).maps;
+
+  it('is a section of Pages, with its layouts, its ranges and its defaults', () => {
+    show('admin', PAGES);
+    expect(number(HOSTS).closest('section')!.querySelector('h2')).toHaveTextContent('Cluster map');
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Layout' }))
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent)
+    ).toEqual(['Auto', 'Hosts', 'Marks', 'Racks', 'Bars']);
+    expect(layout('Auto')).toBeChecked();
+    for (const [label, min, max, value, description] of [
+      [HOSTS, '0', '200', '60', 'From 0 to 200 hosts, 0 for never'],
+      [MARKS, '100', '20000', '1000', 'From 100 to 20000 hosts'],
+    ] as const) {
+      const input = number(label);
+      expect([input.min, input.max, input.value]).toEqual([min, max, value]);
+      expect(input).toHaveAccessibleDescription(description);
+    }
+  });
+
+  it('clamps a number out of its range when the field is left', () => {
+    show('admin', PAGES);
+    for (const [label, typed, kept] of [
+      [HOSTS, '201', 200],
+      [MARKS, '99', 100],
+    ] as const) {
+      fireEvent.change(number(label), { target: { value: typed } });
+      fireEvent.blur(number(label));
+      expect(number(label)).toHaveValue(kept);
+    }
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ hostsMax: 200, marksMax: 100 });
+  });
+
+  it('keeps the three through a reload, and gives back the deployed ones on Reset', () => {
+    const first = show('admin', PAGES);
+    fireEvent.click(layout('Bars'));
+    fireEvent.change(number(HOSTS), { target: { value: '20' } });
+    fireEvent.change(number(MARKS), { target: { value: '500' } });
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ layout: 'bars', hostsMax: 20, marksMax: 500 });
+    first.unmount();
+    show('admin', PAGES);
+    expect(layout('Bars')).toBeChecked();
+    expect(number(HOSTS)).toHaveValue(20);
+    expect(number(MARKS)).toHaveValue(500);
+    open('Data & deployment');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    open('Pages');
+    expect(layout('Auto')).toBeChecked();
+    expect(number(HOSTS)).toHaveValue(60);
+    expect(number(MARKS)).toHaveValue(1000);
   });
 });
 

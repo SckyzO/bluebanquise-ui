@@ -7,7 +7,7 @@ import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
 import { useLongRow, useWindow } from '../../components/table/widths';
 import { useConfig } from '../../config';
-import { countText, isLarge } from '../../data/clusterSize';
+import { countText, useSizeClass } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
@@ -32,7 +32,6 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 const selectJobCounts = (s: Snapshot) => s.jobCounts;
-const selectSize = (s: Snapshot) => s.inventory.length;
 /** Every host is a node of Slurm: there is no infrastructure to count. */
 const hasNodesAlone = (s: Snapshot): boolean =>
   waitingForInfrastructure(s) === null &&
@@ -278,7 +277,7 @@ const SPANS: Record<number, string> = { 1: 'col-span-6', 2: 'col-span-3', 3: 'co
 const useIcon = (icon: LucideIcon) => (useWindow().phone ? undefined : icon);
 
 function Tiles({ tiles }: { tiles: ReactElement[] }) {
-  const large = isLarge(useSnapshot(selectSize));
+  const large = useSizeClass() === 'large';
   const { phone } = useWindow();
   const longRow = useLongRow();
   if (phone) return <RowsOf perRow={2} tiles={tiles} />;

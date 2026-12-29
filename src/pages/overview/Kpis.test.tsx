@@ -428,6 +428,25 @@ describe('the tiles of a large cluster', () => {
     expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
   });
 
+  it('are so from the number of hosts that the site sets', () => {
+    render(
+      <ConfigContext
+        value={{
+          config: { ...DEFAULT_CONFIG, maps: { ...DEFAULT_CONFIG.maps, marksMax: 100 } },
+          warning: null,
+        }}
+      >
+        <PreferencesContext value={boxed}>
+          <NowDataProvider>
+            <Kpis />
+          </NowDataProvider>
+        </PreferencesContext>
+      </ConfigContext>,
+      { wrapper: nowWrapper(seeded(), 'operator') }
+    );
+    expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
+  });
+
   it('share the width of their last row', async () => {
     setWindowWidth(1699);
     const none = Promise.resolve({ name: '', points: [] });

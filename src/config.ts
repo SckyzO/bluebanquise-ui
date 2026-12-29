@@ -63,6 +63,25 @@ export const DEFAULT_OVERVIEW: OverviewConfig = { downRedPercent: 5, downRedRack
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
 
+const MAP_LAYOUTS = ['auto', 'hosts', 'marks', 'racks', 'bars'] as const;
+export type MapLayoutSetting = (typeof MAP_LAYOUTS)[number];
+
+/** How the map of the cluster starts, by its number of hosts. */
+export type MapsConfig = {
+  layout: MapLayoutSetting;
+  /** The most hosts drawn as a tile each. 0: never. */
+  hostsMax: number;
+  /** The most hosts drawn as a mark each. */
+  marksMax: number;
+};
+
+export const DEFAULT_MAPS: MapsConfig = { layout: 'auto', hostsMax: 60, marksMax: 1000 };
+
+export const MAPS_RANGES: Record<'hostsMax' | 'marksMax', { min: number; max: number }> = {
+  hostsMax: { min: 0, max: 200 },
+  marksMax: { min: 100, max: 20000 },
+};
+
 /** How a site ships its logs to Loki: what every LogQL query of BBUI is written from. */
 export type LogsConfig = {
   /** The matchers of every log query, without the braces. */
@@ -121,6 +140,7 @@ export type Config = {
   alerts: { hostDown: AlertMatcher[]; ignore: AlertMatcher[] | null; clusterWide: string[] };
   logs: LogsConfig;
   overview: OverviewConfig;
+  maps: MapsConfig;
   operations: OperationsConfig;
   nodeMapStyle: NodeMapStyle;
 };
@@ -158,6 +178,7 @@ export const DEFAULT_CONFIG: Config = {
     datasource: 'loki',
   },
   overview: DEFAULT_OVERVIEW,
+  maps: DEFAULT_MAPS,
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
@@ -195,6 +216,9 @@ export const isHttpUrl = (value: unknown): value is string => {
 
 const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
   PARTITIONS_LAYOUTS.some((layout) => layout === value);
+
+const isMapLayout = (value: unknown): value is MapLayoutSetting =>
+  MAP_LAYOUTS.some((layout) => layout === value);
 
 const isVerdictColor = (value: unknown): value is VerdictColor =>
   VERDICT_COLORS.some((color) => color === value);
@@ -512,6 +536,25 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     }
   }
 
+  const rawMaps = parsed.maps ?? {};
+  if (!isRecord(rawMaps)) {
+    problems.push('maps must be an object');
+  }
+  const maps = { ...base.maps };
+  if (isRecord(rawMaps)) {
+    if (rawMaps.layout !== undefined) {
+      if (isMapLayout(rawMaps.layout)) maps.layout = rawMaps.layout;
+      else problems.push('maps.layout must be auto, hosts, marks, racks or bars');
+    }
+    for (const key of ['hostsMax', 'marksMax'] as const) {
+      if (rawMaps[key] === undefined) continue;
+      const { min, max } = MAPS_RANGES[key];
+      const value = toIntInRange(rawMaps[key], min, max);
+      if (value !== null) maps[key] = value;
+      else problems.push(`maps.${key} must be a whole number from ${min} to ${max}`);
+    }
+  }
+
   const rawOperations = parsed.operations ?? {};
   if (!isRecord(rawOperations)) {
     problems.push('operations must be an object');
@@ -544,7 +587,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the nine objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the ten objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
@@ -555,6 +598,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     ['logs', rawLogs, logs],
     ['logs.labels', rawLogLabels, logs.labels],
     ['overview', rawOverview, overview],
+    ['maps', rawMaps, maps],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>
     isRecord(raw) && isRecord(known)
@@ -606,6 +650,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       alerts,
       logs,
       overview,
+      maps,
       operations,
       nodeMapStyle,
     },
