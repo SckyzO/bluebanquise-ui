@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { asRuleAlert, readsAt } from './fixtures/snapshot';
 import type { ActionJob, Alert, ClusterEvent, Snapshot } from './model';
 import { createFeed, GROUP_WAIT_MS } from './feed';
+import { fold } from './nodeset';
 
 const T0 = Date.UTC(2026, 11, 11, 9, 0, 0);
 const CAPS = { events: 400, notifications: 40 };
@@ -26,6 +27,7 @@ const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
   by: 'jdoe',
   reason: '',
   state,
+  message: '',
   started: T0,
   ended: state === 'running' ? null : T0 + 1000,
   done: state === 'running' ? 0 : 2,
@@ -157,6 +159,29 @@ describe('createFeed notifications', () => {
     expect(out.notifications[0]?.body).not.toContain('b2');
   });
 
+  /** What the bell says of a job on `hosts` that ends with these results. */
+  const bodyOf = (hosts: string[], results: ActionJob['results']) => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    const ended: ActionJob = { ...job('b2', 'failed'), hosts, results };
+    return feed.observe(snap(1, [], { actions: [ended] })).notifications[0]?.body;
+  };
+
+  it('gives how many nodes failed before their names, and of one node the name alone', () => {
+    const odd = Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`);
+    const results = (failed: number) =>
+      Object.fromEntries(odd.map((h, i) => [h, { ok: i >= failed, detail: '' }]));
+    expect(bodyOf(odd, results(44))).toBe(`44 of 147 nodes failed: ${fold(odd.slice(0, 44))}`);
+    expect(bodyOf(odd, results(147))).toBe(`all 147 nodes failed: ${fold(odd)}`);
+    expect(bodyOf(['c017'], { c017: { ok: false, detail: 'no' } })).toBe('failed on c017');
+    expect(bodyOf(['c017'], { c017: { ok: true, detail: '' } })).toBe('c017');
+  });
+
+  it('says that a job ended with no result, never "failed on" and nothing', () => {
+    expect(bodyOf(['c001', 'c002'], {})).toBe('no result for the 2 nodes');
+    expect(bodyOf(['c017'], {})).toBe('no result for c017');
+  });
+
   it('notifies for a job that finishes, once, and not for the jobs of the first read', () => {
     const feed = createFeed(CAPS);
     expect(
@@ -171,7 +196,7 @@ describe('createFeed notifications', () => {
       kind: 'job',
       tone: 'ok',
       title: 'Operation: Power off done',
-      body: 'c[001-002]',
+      body: '2 nodes done: c[001-002]',
       job: 'b2',
     });
     expect(
@@ -182,7 +207,7 @@ describe('createFeed notifications', () => {
     expect(failed.notifications[0]).toMatchObject({
       tone: 'err',
       title: 'Operation: Power off failed',
-      body: 'failed on c001',
+      body: '1 of 2 nodes failed: c001',
       job: 'c3',
     });
   });

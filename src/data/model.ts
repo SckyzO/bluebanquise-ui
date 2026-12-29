@@ -671,6 +671,8 @@ export interface ActionJob {
   by: string;
   reason: string;
   state: 'running' | 'success' | 'failed';
+  /** The pack's words on the whole job: why, when it ended with no result per host. */
+  message: string;
   started: number;
   ended: number | null;
   /** Hosts with a result: 0 until the job ends, for a job of a real pack. */
