@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The CI cuts `make check` in jobs (.github/workflows/ci.yml): together they must run every step of
 # check-steps, and every part of the unit tests. A step added to the Makefile alone, or a part taken
-# out of the matrix, fails here. `make test SHARD=<n>/<count>` runs one part, and `make check` always
-# runs them all. Reads files and `make -n`: nothing is run, docker is not needed.
+# out of the matrix, fails here, and so does a job or a part that is there without counting (skipped, or
+# its failure dropped). `make test SHARD=<n>/<count>` runs one part, and `make check` always runs them
+# all. Reads files and `make -n`: nothing is run, docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -18,15 +19,17 @@ fail() {
 
 # deps is left out: it stands for make install, which every job runs.
 steps=$(sed -n 's/^check-steps: deps //p' Makefile)
-if [ -z "$steps" ]; then
-  echo "FAIL: no 'check-steps: deps …' line in the Makefile" >&2
+if [ -z "$steps" ] || [ "$(grep -c '^check-steps:' Makefile)" -ne 1 ]; then
+  echo "FAIL: the Makefile needs one 'check-steps: deps …' line, with every step on it" >&2
   exit 1
 fi
 
-# What <workflow> leaves out of make check, one line each.
+# What <workflow> leaves out of make check, or runs without counting it, one line each.
 missing() { # <workflow>
   local step made parts count n
   made=$(sed -nE 's/^ *- run: make (.*)$/ \1 /p' "$1")
+  # What is there and does not count: a job or a part that is skipped, or whose failure is dropped.
+  grep -E '^ *(- )?(if|continue-on-error|exclude|include):|- run: .*[|&;]' "$1" || true
   for step in $steps; do
     grep -qF " $step " <<< "$made" || echo "the step $step"
   done
@@ -45,7 +48,7 @@ missing() { # <workflow>
 
 # 1. The workflow leaves nothing out.
 left=$(missing .github/workflows/ci.yml)
-[ -z "$left" ] || fail "ci.yml does not run all of make check, it lacks: $left"
+[ -z "$left" ] || fail "ci.yml does not run all of make check. Missing, or there without counting: $left"
 
 # 2. The reading above sees what is taken out: each step, each part, and a count that changes.
 sees() { # <what it must say> <sed expression>
@@ -62,6 +65,10 @@ sees 'the part 1/3' 's,\[1/3\, ,[,'
 sees 'the part 3/3' 's,\, 3/3\],],'
 sees 'the part 4/4' 's,\[1/3\, 2/3\, 3/3\],[1/4\, 2/4\, 3/4],'
 sees 'one count of parts' 's,\[1/3\, 2/3\, 3/3\],[1/3\, 2/3\, 3/3\, 1/4],'
+sees 'if: false' 's/^  unit:$/&\n    if: false/'
+sees 'continue-on-error: true' 's/^  unit:$/&\n    continue-on-error: true/'
+sees 'exclude: ' 's,^( *)shard: .*,&\n\1exclude: [{ shard: 3/3 }],'
+sees '|| true' 's,- run: make .* test SHARD=.*,& || true,'
 
 # 3. SHARD reaches Vitest, and make check runs every test even when the caller has set it. A lock of
 #    this check's own: make -n check runs check's own line, which takes it.
