@@ -25,7 +25,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
     setPreference('notifications', DEFAULT_PREFERENCES.notifications);
     setPreference('keyboard', DEFAULT_PREFERENCES.keyboard);
     setPreference('charts', DEFAULT_PREFERENCES.charts);
-    setPreference('recentActions', DEFAULT_PREFERENCES.recentActions);
+    setPreference('whatHappened', DEFAULT_PREFERENCES.whatHappened);
     setPreference('nodeMapStyle', DEFAULT_PREFERENCES.nodeMapStyle);
     setAppearance(DEFAULT_APPEARANCE);
     onReset();
@@ -52,7 +52,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
     >
       <FormRow
         label="Preferences"
-        description="Times, notifications, keyboard, charts, recent actions, appearance and node map style go back to their defaults. Saved filters and your photo stay."
+        description="Times, notifications, keyboard, charts, what the Overview lists, appearance and node map style go back to their defaults. Saved filters and your photo stay."
       >
         <Button variant="secondary" onClick={() => setAsking('reset')}>
           Reset my preferences

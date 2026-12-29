@@ -27,9 +27,9 @@ export interface ChartsPrefs {
   defaultRange: string;
 }
 
-/** The row counts the Recent actions table of the Overview offers. */
-export const RECENT_ROWS = [5, 10, 20] as const;
-export type RecentRows = (typeof RECENT_ROWS)[number];
+/** What the Overview's "What happened" lists: every event, or what people did. */
+export const WHAT_HAPPENED = ['all', 'actions'] as const;
+export type WhatHappened = (typeof WHAT_HAPPENED)[number];
 
 // Later slices join this record one by one; `version` stays 1 while a missing field only means
 // "use its default".
@@ -41,8 +41,7 @@ export interface Preferences {
   charts: ChartsPrefs;
   /** Filters of Alerts, Hosts and Logs saved under a name: 50 per page at most. */
   savedFilters: readonly SavedFilter[];
-  /** How many rows the Overview's Recent actions show per page. */
-  recentActions: RecentRows;
+  whatHappened: WhatHappened;
   /** A personal node map style; null follows the site's. */
   nodeMapStyle: NodeMapStyle | null;
 }
@@ -55,7 +54,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   keyboard: Object.freeze({ single: true }),
   charts: Object.freeze({ defaultRange: DEFAULT_RANGE }),
   savedFilters: Object.freeze<SavedFilter[]>([]),
-  recentActions: 10,
+  whatHappened: 'all',
   nodeMapStyle: null,
 });
 
@@ -145,9 +144,9 @@ export function loadPreferences(): Preferences {
     keyboard: loadKeyboard(stored.keyboard),
     charts: loadCharts(stored.charts),
     savedFilters: loadSavedFilters(stored.savedFilters),
-    recentActions:
-      RECENT_ROWS.find((rows) => rows === stored.recentActions) ??
-      DEFAULT_PREFERENCES.recentActions,
+    whatHappened:
+      WHAT_HAPPENED.find((only) => only === stored.whatHappened) ??
+      DEFAULT_PREFERENCES.whatHappened,
     nodeMapStyle: loadNodeMapStyle(stored.nodeMapStyle),
   };
 }

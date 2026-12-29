@@ -191,7 +191,6 @@ describe('fromWire', () => {
 
   it('gives one tile per source', () => {
     expect(snapshot.sources.slurm).toEqual({
-      state: 'ok',
       text: 'slurm text',
       version: '1.0.0',
       asOf: T * 1000,
@@ -199,7 +198,6 @@ describe('fromWire', () => {
       failure: null,
     });
     expect(snapshot.sources.alertmanager).toEqual({
-      state: 'ok',
       text: '0 firing',
       version: null,
       asOf: T * 1000,
@@ -208,10 +206,9 @@ describe('fromWire', () => {
     });
   });
 
-  it('gives a pack that did not answer an unknown tile, with no refresh period', () => {
+  it('gives a pack that did not answer no text, no age and no refresh period', () => {
     const empty = read({ ...wire, summaries: [] });
     expect(empty.sources.operation).toEqual({
-      state: 'unknown',
       text: '',
       version: null,
       asOf: 0,
@@ -344,7 +341,7 @@ describe('fromWire', () => {
         prometheus: 15,
         loki: 30,
       });
-      const tile = { state: 'ok', version: null, asOf: NOW, failure: null };
+      const tile = { version: null, asOf: NOW, failure: null };
       expect(sources.alertmanager).toEqual({ ...tile, text: '2 firing', refresh: 10 });
       expect(sources.prometheus).toEqual({ ...tile, text: '1 pending', refresh: 15 });
       expect(sources.loki).toEqual({ ...tile, text: '1 pack event in 24 h', refresh: 30 });
@@ -450,7 +447,7 @@ describe('fromWire', () => {
       });
       expect(Object.values(sources)).toHaveLength(6);
       for (const tile of Object.values(sources)) {
-        expect(tile).toMatchObject({ state: 'unknown', asOf: 0, text: '', version: null });
+        expect(tile).toMatchObject({ asOf: 0, text: '', version: null });
       }
     });
 
@@ -499,7 +496,7 @@ describe('fromWire', () => {
       ['loki', { audit: NO_PART }],
     ] as const)('%s has no age and no count when it never answered', (tool, parts) => {
       const { sources } = snap(parts);
-      expect(sources[tool]).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+      expect(sources[tool]).toMatchObject({ asOf: 0, text: '' });
       const others = { ...sources, [tool]: null };
       expect(others).toEqual({ ...snap({}).sources, [tool]: null });
     });
@@ -513,7 +510,7 @@ describe('fromWire', () => {
       const fresh = snap({});
       expect(late.alerts).toEqual(fresh.alerts);
       expect(late.alerts).toHaveLength(4);
-      expect(late.sources[tool]).toMatchObject({ state: 'unknown', asOf: LATE, text, failure });
+      expect(late.sources[tool]).toMatchObject({ asOf: LATE, text, failure });
     });
 
     it('one read without an answer changes nothing on the tile', () => {
@@ -525,7 +522,6 @@ describe('fromWire', () => {
       const refused: ReadFailure = { ...once, kind: 'refused' };
       const { sources } = snap({ pending: but(whole().pending, { failure: refused }) });
       expect(sources.prometheus).toMatchObject({
-        state: 'unknown',
         asOf: NOW,
         text: '1 pending',
         failure: refused,
@@ -604,18 +600,17 @@ describe('fromWire', () => {
       'Alertmanager is as old as its %s when they are the older read',
       (key) => {
         const { sources } = snap({ [key]: but<unknown>(whole()[key], { at: LATE }) });
-        expect(sources.alertmanager).toMatchObject({ state: 'ok', asOf: LATE, text: '2 firing' });
+        expect(sources.alertmanager).toMatchObject({ asOf: LATE, text: '2 firing' });
       }
     );
 
     it('Alertmanager is unknown when its silences fail or never came', () => {
       const failed = snap({ silences: but(whole().silences, { failure }) });
-      expect(failed.sources.alertmanager).toMatchObject({ state: 'unknown', asOf: NOW });
+      expect(failed.sources.alertmanager).toMatchObject({ asOf: NOW, failure });
       expect(failed.silences).toHaveLength(1);
       const never = snap({ silences: NO_PART });
       // As old as the read that answered.
       expect(never.sources.alertmanager).toMatchObject({
-        state: 'unknown',
         asOf: NOW,
         text: '2 firing',
         failure: null,
@@ -638,7 +633,6 @@ describe('fromWire', () => {
         const slurm = { ...NO_PART, failure: absent(1) };
         const s = snap({ summaries: { ...whole().summaries, slurm } });
         expect(s.sources.slurm).toEqual({
-          state: 'unknown',
           text: '',
           version: null,
           asOf: 0,
@@ -652,7 +646,7 @@ describe('fromWire', () => {
 
       it('leaves nothing of Slurm once confirmed, when it had answered', () => {
         const s = snap(summaryBut('slurm', { failure: absent(2) }));
-        expect(s.sources.slurm).toMatchObject({ state: 'unknown', asOf: 0, failure: absent(2) });
+        expect(s.sources.slurm).toMatchObject({ asOf: 0, failure: absent(2) });
         expect(isInstalled(s.sources.slurm)).toBe(false);
         for (const host of s.hosts) {
           expect(host.packs).not.toHaveProperty('slurm');
@@ -917,10 +911,10 @@ describe('fromWire', () => {
           'slurm',
           { packJobs: { ...whole().packJobs, slurm: but(whole().packJobs.slurm, { failure }) } },
         ],
-      ] as const)('of %s is unknown when a list of it fails', (id, parts) => {
+      ] as const)('of %s has the failure of its lists', (id, parts) => {
         const { sources } = snap(parts);
         const fresh = snap({}).sources;
-        expect(sources).toEqual({ ...fresh, [id]: { ...fresh[id], state: 'unknown', failure } });
+        expect(sources).toEqual({ ...fresh, [id]: { ...fresh[id], failure } });
       });
 
       it('has the failure that began first', () => {
@@ -946,7 +940,7 @@ describe('fromWire', () => {
       it('does not take the 404 of a list for a pack that is not installed', () => {
         const slurmHosts = { ...NO_PART, failure: absent(3) };
         const answered = snap({ slurmHosts }).sources.slurm;
-        expect(answered).toMatchObject({ state: 'unknown', failure: absent(3) });
+        expect(answered).toMatchObject({ failure: absent(3) });
         expect(isInstalled(answered)).toBe(true);
         const summaries = { ...whole().summaries, slurm: { ...NO_PART, failure: once } };
         expect(isInstalled(snap({ summaries, slurmHosts }).sources.slurm)).toBe(true);
@@ -957,24 +951,23 @@ describe('fromWire', () => {
       const s = snap({ summaries: { ...whole().summaries, slurm: NO_PART } });
       expect(s.hosts).toHaveLength(4);
       expect(s.hosts.every((h) => !('slurm' in h.packs) && h.slurm === null)).toBe(true);
-      expect(s.sources.slurm).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+      expect(s.sources.slurm).toMatchObject({ asOf: 0, text: '' });
       // Its list of nodes is another read: what it says stays.
       expect(s.hosts[0].partitions).toEqual(['cpu', 'debug']);
     });
 
-    it('a pack that stopped answering has an unknown tile, as old as its data', () => {
+    it('a pack that stopped answering keeps its text and its age', () => {
       const { summaries } = whole();
       const slurm = but(summaries.slurm, { at: NOW + 20_000, failure });
       const s = snap({ summaries: { ...summaries, slurm } }, NOW + 25_000);
       expect(s.sources.slurm).toEqual({
-        state: 'unknown',
         text: 'slurm text',
         version: '1.0.0',
         asOf: NOW,
         refresh: 30,
         failure,
       });
-      expect(s.sources.operation.state).toBe('ok');
+      expect(s.sources.operation.failure).toBeNull();
     });
 
     it('a pack that missed one read keeps its tile', () => {

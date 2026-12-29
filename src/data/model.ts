@@ -74,15 +74,14 @@ export type ReadId =
  */
 export type ReadState = { asOf: number | null; failure: ReadFailure | null };
 
-/** One source tile: see `Snapshot.sources`. */
+/** One source: see `Snapshot.sources`. */
 export type SourceTile = {
-  state: PackState;
   text: string;
   version: string | null;
   asOf: number;
   /** null for a pack that never answered: its summary gives it. */
   refresh: number | null;
-  /** The failure that makes the tile unknown, null when there is none. */
+  /** The failure that holds and began first, null when there is none. */
   failure: ReadFailure | null;
   /**
    * The time that the states of a pack's hosts are judged at, when it is not the snapshot's: what
@@ -664,8 +663,17 @@ export interface ClusterEvent {
   text: string;
   /** Who did it; the pack or the tool for an automatic event. */
   user: string;
-  /** Of an AUDIT line alone. `hosts`: those of the site, none for a request a pack refused outright. */
-  audit?: { action: string; accepted: boolean; hosts: string[] };
+  /** Of an AUDIT line alone. */
+  audit?: {
+    action: string;
+    accepted: boolean;
+    /** Those of the site, none for a request a pack refused outright. */
+    hosts: string[];
+    /** The words of the pack. */
+    message: string;
+    /** The job that the request started, as the message begins with it: an `ActionJob.id`. */
+    jobId: string | null;
+  };
 }
 
 /**

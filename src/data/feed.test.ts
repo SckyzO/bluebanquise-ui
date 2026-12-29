@@ -491,6 +491,39 @@ describe('createFeed events', () => {
     expect(b.events.map((e) => e.id)).toEqual(a.events.map((e) => e.id));
     expect(new Set(b.events.map((e) => e.id)).size).toBe(2);
   });
+
+  describe('keeps the audit lines apart', () => {
+    const one = (id: string, ts: number): ClusterEvent => ({
+      ...{ id, ts, host: 'c001', src: 'supervision', kind: 'Error', text: id, user: 'jdoe' },
+    });
+    const lines = (n: number) =>
+      Array.from({ length: n }, (_, i): ClusterEvent => ({
+        ...one(`line ${i}`, T0 - i),
+        kind: 'AUDIT',
+        audit: { action: 'note', accepted: true, hosts: ['c001'], message: '', jobId: null },
+      }));
+    const seen = (events: ClusterEvent[], over: Partial<Snapshot> = {}) =>
+      createFeed(CAPS).observe({ ...snap(0, [], { events }), auditCut: false, ...over });
+
+    it('beside 400 newer events', () => {
+      const newer = Array.from({ length: 401 }, (_, i) => one(`error ${i}`, T0 + 401 - i));
+      const { events, auditCut } = seen([...newer, ...lines(488)]);
+      expect(events).toHaveLength(888);
+      expect(events.at(-1)!.id).toBe('line 487');
+      expect(auditCut).toBe(false);
+    });
+
+    it('up to the 1000 newest, and says that some are left out', () => {
+      const { events, auditCut } = seen(lines(1200));
+      expect(events).toHaveLength(1000);
+      expect(events.at(-1)!.id).toBe('line 999');
+      expect(auditCut).toBe(true);
+    });
+
+    it('and says what Loki left out', () => {
+      expect(seen(lines(3), { auditCut: true }).auditCut).toBe(true);
+    });
+  });
 });
 
 /**
