@@ -16,6 +16,16 @@ Lower on the page, the map:
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)](../images/shots/map-light.png)
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)](../images/shots/map-dark.png)
 
+## What an action did
+
+The bell, at the top right, lists the alerts that fire. For [operators](roles.md), it also lists the actions that ended, whoever sent them. The line of an action says how many nodes failed.
+
+Click that line to see every node that failed, under the reason its pack gave. You can open a node, copy the names, or open them all in Hosts. The nodes that are done are counted, and "Show" gives their names. In the tables of actions, on Overview, Slurm and a host's page, the red badge, such as "44 failed", opens the same window.
+
+Some actions end with no result for any node, for example when the pack restarted in the middle. The window then gives the message of the pack. Some of the nodes may have been done: check their state before you ask again.
+
+The bell keeps its last 40 lines, until you load the page again. On a live site, the tables keep what the packs still list.
+
 ## Operations
 
 What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it, or "Take over…" when somebody already is. The Journal tab keeps what the team did and wrote, for operators.

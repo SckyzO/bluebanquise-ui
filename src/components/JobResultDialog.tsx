@@ -88,7 +88,7 @@ function Nodes({
           }}
         >
           {hosts.map((host) => (
-            <li key={host} className="flex min-w-0">
+            <li key={host} className="min-w-0">
               <Tag
                 size="sm"
                 className="font-mono [&_a]:no-underline"
