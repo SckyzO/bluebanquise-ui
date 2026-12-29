@@ -721,7 +721,7 @@ describe('a body', () => {
   ])('%s takes a node set that can be read, and no more', async (route, whole) => {
     const refused = async (hosts: string) => call(route, { body: { ...whole, hosts } });
     expect(await refused('c[1-9999999]')).toEqual(
-      invalid('The range 1-9999999 has more than 10000 hosts')
+      invalid('The range 1-9999999 has more than 30000 hosts')
     );
     expect(await refused('c[1')).toEqual(invalid('"[" not closed in "c[1"'));
     // As long as a body may be: told in a sentence, not in a page.
@@ -737,7 +737,7 @@ describe('a body', () => {
       .join(',');
     expect(await refused(heavy)).toEqual(tooMany);
     expect(await refused('c,'.repeat(long / 2))).toEqual(
-      invalid('The node set has more than 10000 hosts')
+      invalid('The node set has more than 30000 hosts')
     );
     for (const hosts of [','.repeat(long), `c[1-${'9'.repeat(long)}]`]) {
       const { status, body } = await refused(hosts);

@@ -365,3 +365,37 @@ export async function testRemovedText(repository: Repository): Promise<void> {
   expect(await repository.entriesOn(['c017'])).toEqual([gone]);
   expect(await repository.hasRemovedText()).toBe(true);
 }
+
+/** For `testManyHosts`, about 7 s on SQLite when a statement takes all the hosts at once. */
+export const MANY_HOSTS_TIMEOUT = 60_000;
+
+/** What the repository, on an empty database, does with more hosts than a statement takes. */
+export async function testManyHosts(repository: Repository): Promise<void> {
+  const nodes = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, at) => `c${String(from + at).padStart(5, '0')}`);
+  const hosts = nodes(1, 20_000);
+  const at = 1_766_000_000_000;
+  const note = { ...OLD_NOTE, kind: 'note', at } as const;
+  const [a, b, c] = await repository.write(async (rows) => {
+    // As text, "n-10" comes before "n-9".
+    for (let id = 1; id < 9; id += 1) await rows.addEntry({ ...note, hosts: ['login1'] });
+    return [
+      await rows.addEntry({ ...note, hosts, text: 'A' }),
+      await rows.addEntry({ ...note, hosts: hosts.filter((_, i) => i % 500 === 0), text: 'B' }),
+      await rows.addEntry({ ...note, hosts: ['c20000'], text: 'C', at: at - 1000 }),
+    ];
+  });
+  expect([a!.id, b!.id, c!.id]).toEqual(['n-9', 'n-10', 'n-11']);
+  expect(await repository.entriesOn(hosts)).toEqual([b, a, c]);
+  expect(await repository.entriesOn([...hosts].reverse())).toEqual([b, a, c]);
+  expect(await repository.entriesOn(hosts, at)).toEqual([b, a]);
+  // PostgreSQL refuses a null character in a value.
+  expect(await repository.entriesOn([...hosts, 'c\0'])).toEqual([b, a, c]);
+
+  const claim = { hosts, by: 'jdoe', since: at };
+  const first = await repository.write((rows) => rows.addClaim(claim));
+  // The host that jdoe has comes last, in a part of its own.
+  const second = { hosts: [...nodes(20_001, 21_500), 'c20000'], by: 'alice', since: at };
+  await expect(repository.write((rows) => rows.addClaim(second))).rejects.toThrow(/unique/i);
+  expect(await repository.claims()).toEqual([first]);
+}

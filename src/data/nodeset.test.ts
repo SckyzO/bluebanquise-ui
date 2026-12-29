@@ -110,6 +110,26 @@ describe('the size of what expand builds', () => {
   });
 });
 
+describe('the most hosts of a set', () => {
+  it.each([
+    ['c[00001-20000]', 20_000],
+    ['compute-[00001-20000]', 20_000],
+    ['c[00001-30000]', 30_000],
+  ])('takes %s', (text, count) => {
+    const names = expand(text);
+    expect(names).toHaveLength(count);
+    expect(fold(names)).toBe(text);
+  });
+
+  it.each([
+    ['c[00001-30001]', 'The range 00001-30001 has more than 30000 hosts'],
+    ['c[00001-15000],d[00001-15001]', 'The node set has more than 30000 hosts'],
+    ['node-of-rack-[00001-30000]', 'The node set has names that are too long'],
+  ])('refuses %s', (text, message) => {
+    expect(() => expand(text)).toThrow(new NodesetError(message));
+  });
+});
+
 describe('readNodeset', () => {
   it('gives the hosts of a set, and none for a text with nothing in it', () => {
     expect(readNodeset('c[001-003]')).toEqual({ hosts: ['c001', 'c002', 'c003'] });

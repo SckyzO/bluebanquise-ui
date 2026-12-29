@@ -6,12 +6,12 @@ export class NodesetError extends Error {
 }
 
 // ClusterShell keeps every name of a range in memory: c[1-100000000] would take gigabytes. The
-// packs count a node set before they expand it; this cluster has 488 hosts.
-const MAX_HOSTS = 10_000;
+// packs count a node set before they expand it; the largest cluster BBUI is made for has 20,000 hosts.
+const MAX_HOSTS = 30_000;
 
-// Nor may the names be long: c[1-10000] followed by 1000 digits is 1012 characters of text and
-// 10 MB of names. This cluster's names are a dozen characters.
-const MAX_NAME_CHARS = 200_000;
+// Nor may the names be long: c[1-30000] followed by 1000 digits is 1010 characters of text and
+// 30 MB of names. 30,000 names of a dozen characters fit.
+const MAX_NAME_CHARS = 400_000;
 
 /** The longest text a link may hand to `expandBounded`: no real node set comes near it. */
 export const NODESET_TEXT_MAX = 2048;
@@ -42,7 +42,7 @@ function elements(text: string): string[] {
 function numbers(inner: string, element: string): string[] {
   if (inner === '') throw new NodesetError(`Empty brackets in "${element}"`);
   const out: string[] = [];
-  // The bracket's total is checked before a range is built: [1-10000,1-10000,…] must not fill the
+  // The bracket's total is checked before a range is built: [1-30000,1-30000,…] must not fill the
   // memory with names that the product check of expand() would refuse afterwards.
   const tooMany = () => new NodesetError(`The bracket has more than ${MAX_HOSTS} hosts`);
   for (const part of inner.split(',')) {
@@ -168,7 +168,7 @@ export function fold(names: string[]): string {
     .join(',');
 }
 
-/** The most characters of a set that a sentence says: a link can hold 2048, and name 10,000 hosts. */
+/** The most characters of a set that a sentence says: a link can hold 2048, and name 30,000 hosts. */
 export const SAID_MAX = 60;
 /** The names it says when it cannot say them all. */
 const NAMED = 3;
