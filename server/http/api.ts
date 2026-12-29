@@ -576,13 +576,23 @@ export function createApi(deps: Deps): {
     return { status: 204 };
   }
 
+  /** null when the database does not answer: the rest of the status says what it can. */
+  async function countGaps(): Promise<number | null> {
+    try {
+      return (await deps.gapsSince(now() - GAPS_SHOWN_MS)).length;
+    } catch (error) {
+      if (error instanceof Outage) return null;
+      throw error;
+    }
+  }
+
   async function workerStatus() {
     if (worker === null) return null;
     const { leader, lastTick, fault } = worker();
     return {
       leader,
       last_tick: lastTick === null ? null : iso(lastTick),
-      gaps_7d: (await deps.gapsSince(now() - GAPS_SHOWN_MS)).length,
+      gaps_7d: await countGaps(),
       fault,
     };
   }

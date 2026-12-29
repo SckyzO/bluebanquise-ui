@@ -942,6 +942,7 @@ describe('main in live mode', () => {
         env = {
           ...env,
           BBUI_ALERTMANAGER_API: env.BBUI_PACKS_URL,
+          BBUI_PROMETHEUS_API: env.BBUI_PACKS_URL,
           BBUI_SERVICE_PASSWORD_FILE: file,
         };
       });
@@ -949,8 +950,9 @@ describe('main in live mode', () => {
       it('reads the packs as bbui, and serves while they say nothing', async () => {
         const asBbui = login('bbui').Authorization;
         await serving(env, async (get) => {
-          await expect.poll(() => asked.length).toBe(4);
+          await expect.poll(() => asked.length).toBe(5);
           expect(asked.toSorted()).toEqual([
+            ['/api/v1/alerts', undefined],
             ['/api/v2/alerts', undefined],
             ['/cluster/api/hosts', asBbui],
             ['/slurm/api/summary', asBbui],
@@ -993,16 +995,23 @@ describe('main in live mode', () => {
           expect(metrics).toContain('\nbbui_pack_read_errors_total{pack="slurm"} 1\n');
           expect(metrics).toMatch(/\nbbui_worker_last_tick_timestamp_seconds \d+/);
         });
-        expect(err).toEqual([
-          'the worker cannot use the account of the packs: The packs refused the login of bbui.',
+        expect(err.toSorted()).toEqual([
           'the worker cannot read alertmanager: it answered 401',
+          'the worker cannot read prometheus: it answered 401',
+          'the worker cannot use the account of the packs: The packs refused the login of bbui.',
         ]);
         expect(err.join()).not.toContain('bbui-pw');
       });
 
-      it('takes the rules of config.json, and says what is wrong in them', async () => {
+      it.each([
+        [
+          '{"alerts":{"ignore":"nothing"}}',
+          'config.json: alerts.ignore must be Prometheus matchers, such as alertname="Watchdog"',
+        ],
+        ['{', 'config.json is not valid JSON'],
+      ])('takes the rules of config.json, and says what is wrong in %s', async (text, line) => {
         const template = join(appDir, 'worker.json.template');
-        writeFileSync(template, '{"alerts":{"ignore":"nothing"}}');
+        writeFileSync(template, text);
         const mounted = paths.mountedTemplate;
         paths.mountedTemplate = template;
         try {
@@ -1010,9 +1019,7 @@ describe('main in live mode', () => {
         } finally {
           paths.mountedTemplate = mounted;
         }
-        expect(err).toEqual([
-          'config.json: alerts.ignore must be Prometheus matchers, such as alertname="Watchdog"',
-        ]);
+        expect(err).toEqual([line]);
       });
     });
 

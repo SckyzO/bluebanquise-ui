@@ -83,13 +83,19 @@ All the nodes of the claim must be in production for 2 minutes in a row:
 
 - Supervision finds no error on the node, and it is not in maintenance.
 - Slurm has the node up and hears from it. This is for the nodes of Slurm alone.
-- No alert is on the node in Alertmanager. A silence mutes an alert, and does not end it.
+- No alert is on the node, in Alertmanager or in Prometheus. A silence mutes an alert, and does not end it. An alert that is still pending counts too.
 
 What the packs say must also be 2 minutes newer than the claim, which leaves the time to drain a node after you take it. A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
 
 BBUI writes the end in the Journal: "Back in production", by `bbui`.
 
-BBUI ends nothing while a pack or Alertmanager does not answer. But when Prometheus is stopped for long, its alerts leave Alertmanager as if they were over. A claim that an alert alone was holding then ends.
+BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, and the 2 minutes start again after that. A few cases to know:
+
+- **You remove a pack from the site.** Restart BBUI, or it waits for that pack and no claim ends.
+- **BBUI starts while a pack answers 404.** A pack that has never answered BBUI, and gives a 404 twice in a row, counts as not installed. Its nodes are then judged without it, and a claim on a node that only this pack held can end. The log says `the worker takes slurm as not installed: it answers 404`.
+- **Prometheus restarts.** Its alerts come back once its rules have run again. The 2 minutes are enough when it collects and runs its rules every minute or more often. A rule that runs less often, or that needs several values, may come too late.
+- **`BBUI_PROMETHEUS_API` leads to a Thanos that has no rules.** It gives no list of alerts, so no claim ends by itself.
+- **A node has left the inventory, or Supervision does not list it.** Release its claim by hand.
 
 ## Check it
 

@@ -29,7 +29,10 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
   const { settings, config, repository, holder, audit, log, stop } = deps;
   const now = () => Date.now();
   const { rules, problems } = alertRulesOf(config);
-  for (const problem of problems) log(`config.json: ${problem}`);
+  for (const problem of problems) {
+    // Some name the file itself.
+    log(problem.startsWith('config.json') ? problem : `config.json: ${problem}`);
+  }
   const packs = createPackClient({
     packsUrl: settings.packsUrl,
     service: settings.service,
@@ -40,8 +43,8 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
     log,
     stop,
   });
-  const { alertmanager } = settings.tools;
-  const reads = createReads({ packs, alertmanager, fetch, rules, now, log, stop });
+  const { alertmanager, prometheus } = settings.tools;
+  const reads = createReads({ packs, alertmanager, prometheus, fetch, rules, now, log, stop });
   const lease = createLease({ repository, holder, now });
   const worker = createWorker({
     lease,

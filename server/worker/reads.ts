@@ -2,12 +2,11 @@
 // hosts, and the alerts on them.
 import type { SiteRules } from '../../src/data/alertRules';
 import type { Snapshot } from '../../src/data/model';
-import { fromWire } from '../../src/data/normalize';
+import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromWire } from '../../src/data/normalize';
 import { fromFederator } from '../../src/data/normalize/federator';
-import { NO_PART, NO_PARTS, type Part } from '../../src/data/normalize/parts';
+import { NO_PARTS, type Part } from '../../src/data/normalize/parts';
 import { isInstalled } from '../../src/data/packs';
-import { holdsClaim } from '../../src/data/production';
-import type { AmAlertV2, FederatorHosts, SummaryV1 } from '../../src/data/wire';
+import type { AmAlertV2, FederatorHosts, PromAlertsResponse, SummaryV1 } from '../../src/data/wire';
 import type { ClearFacts } from '../../src/store/claims';
 import { errorCode } from '../relay/relay';
 import { isHostList } from '../store/inventory';
@@ -15,35 +14,46 @@ import type { Answer, PackClient, WorkerPack } from './packs';
 
 /** How often the worker reads, s. */
 const ROUND_S = 30;
-const ALERTMANAGER_TIMEOUT_MS = 10_000;
+const TOOL_TIMEOUT_MS = 10_000;
 
-type Source = WorkerPack | 'alertmanager';
-export const SOURCES: readonly Source[] = ['cluster', 'supervision', 'slurm', 'alertmanager'];
+type Source = WorkerPack | 'alertmanager' | 'prometheus';
+export const SOURCES: readonly Source[] = [
+  'cluster',
+  'supervision',
+  'slurm',
+  'alertmanager',
+  'prometheus',
+];
 
+/** A round in which every source answered. */
 export type Seen = {
   snapshot: Omit<Snapshot, 'board'>;
   /** When the round began, ms. */
   startedAt: number;
-  /** False when Alertmanager did not answer in this round. */
-  alerts: boolean;
   /**
-   * The time of what the packs say of a host, ms, null when they say nothing. A Slurm node has the
-   * one of its own line: the pack does not read Slurm again during a job.
+   * The hosts with an alert on them, silenced or not. Those that wait in Prometheus count: when it
+   * has just restarted, an alert that fired for days waits again.
    */
-  dataAt(host: string): number | null;
+  alerting: ReadonlySet<string>;
+  /**
+   * The time of what the packs say of a host, ms. A Slurm node has the one of its own line: the
+   * pack does not read Slurm again during a job.
+   */
+  dataAt(host: string): number;
 };
 
 export type Reads = {
-  /** One round. It never rejects. */
-  read(): Promise<Seen>;
+  /** One round, null when a source did not answer. It never rejects. */
+  read(): Promise<Seen | null>;
   /** The reads that gave nothing since the start, by source. */
   errors(): ReadonlyMap<Source, number>;
 };
 
 type Deps = {
   packs: PackClient;
-  /** Alertmanager's address, with no slash at its end. */
+  /** The addresses of the tools, with no slash at their end. */
   alertmanager: string;
+  prometheus: string;
   fetch: typeof globalThis.fetch;
   rules: SiteRules;
   /** The time of day, ms. */
@@ -51,6 +61,25 @@ type Deps = {
   log(line: string): void;
   /** Gives up the calls under way. */
   stop: AbortSignal;
+};
+
+/** What a read gave: its answer, that the site has no such pack, or no answer. */
+type Got<T> = { data: T } | 'absent' | null;
+
+const NOT_JSON = 'it did not answer in JSON';
+const NO_SENSE = 'the answer makes no sense';
+
+/** What the pages have for a pack that the site does without. */
+const ABSENT: Part<never> = {
+  data: null,
+  at: null,
+  failure: {
+    kind: 'absent',
+    message: 'The pack is not installed.',
+    since: 0,
+    count: 2,
+    refusedLogin: false,
+  },
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -65,82 +94,74 @@ function isSummary(body: unknown): body is SummaryV1 {
   );
 }
 
-/** The last answer of a read. */
-function createKept<T>(isAnswer: (body: unknown) => body is T) {
-  let part: Part<T> = NO_PART;
-  /** The 404s in a row. */
-  let missing = 0;
-
-  return {
-    part: () => part,
-    /** Notes an answer of the round that began at `at`, and gives why it is none, else null. */
-    take(answer: Answer<unknown>, at: number): string | null {
-      const isMissing = 'silent' in answer ? answer.notFound === true : answer.status === 404;
-      missing = isMissing ? missing + 1 : 0;
-      if ('silent' in answer) return answer.silent;
-      if (answer.status !== 200) return `the packs answered ${answer.status}`;
-      if (!isAnswer(answer.body)) return 'the answer makes no sense';
-      part = { data: answer.body, at, failure: null };
-      return null;
-    },
-    /**
-     * For a summary, whether its pack is not installed. Apache may give a lone 404 while it
-     * reloads, so that takes two in a row. What the pack said before is dropped.
-     */
-    checkAbsent(at: number): boolean {
-      if (missing < 2) {
-        if (missing === 0 && part.failure !== null) part = NO_PART;
-        return missing > 0;
-      }
-      const message = 'The pack is not installed.';
-      part = {
-        data: null,
-        at: null,
-        failure: { kind: 'absent', message, since: at, count: 2, refusedLogin: false },
-      };
-      return true;
-    },
-  };
-}
-
 export function createReads(deps: Deps): Reads {
-  const { packs, alertmanager, fetch, rules, now, log, stop } = deps;
-  const inventory = createKept((body): body is FederatorHosts => isHostList(body));
-  const summaries = { supervision: createKept(isSummary), slurm: createKept(isSummary) };
-  let alerts: Part<AmAlertV2[]> = NO_PART;
+  const { packs, alertmanager, prometheus, fetch, rules, now, log, stop } = deps;
   const errors = new Map<Source, number>();
-  /** The sources whose failure has its line. */
-  const logged = new Set<Source>();
+  /** The sources that do not answer or are not there, which have their line. */
+  const logged = new Map<Source, 'failed' | 'absent'>();
+  /** The packs that have answered since the start. */
+  const known = new Set<WorkerPack>();
+  /** The 404s in a row of the others. */
+  const missing = new Map<WorkerPack, number>();
 
-  function note(source: Source, failure: string | null): void {
-    if (stop.aborted) return;
-    if (failure === null) {
-      if (logged.delete(source)) log(`the worker reads ${source} again`);
-      return;
-    }
+  function answered<T>(source: Source, data: T): { data: T } {
+    if (logged.delete(source)) log(`the worker reads ${source} again`);
+    return { data };
+  }
+
+  function failed(source: Source, failure: string): null {
+    if (stop.aborted) return null;
     errors.set(source, (errors.get(source) ?? 0) + 1);
     // The client of the packs has a line for the account.
-    if (logged.has(source) || failure === packs.fault()) return;
-    logged.add(source);
+    if (logged.get(source) === 'failed' || failure === packs.fault()) return null;
+    logged.set(source, 'failed');
     log(`the worker cannot read ${source}: ${failure}`);
+    return null;
   }
 
-  async function readInventory(at: number): Promise<void> {
-    note('cluster', inventory.take(await packs.get('cluster', 'api/hosts'), at));
+  /**
+   * A site may do without a pack: one that has never answered is not installed at its second 404 in
+   * a row, since Apache may give a lone one while it reloads. The 404 of a pack that has answered is
+   * a failure: its nodes may still be out.
+   */
+  function notFound(pack: WorkerPack): Got<never> {
+    const count = (missing.get(pack) ?? 0) + 1;
+    missing.set(pack, count);
+    if (count < 2) return null;
+    if (logged.get(pack) !== 'absent' && !stop.aborted) {
+      logged.set(pack, 'absent');
+      log(`the worker takes ${pack} as not installed: it answers 404`);
+    }
+    return 'absent';
   }
 
-  async function readSummary(pack: 'supervision' | 'slurm', at: number): Promise<void> {
-    const kept = summaries[pack];
-    const failure = kept.take(await packs.get(pack, 'api/summary'), at);
-    // A site may do without the pack: its 404 is no failure.
-    note(pack, kept.checkAbsent(at) ? null : failure);
+  async function readPack<T>(
+    pack: WorkerPack,
+    path: string,
+    isAnswer: (body: unknown) => body is T
+  ): Promise<Got<T>> {
+    const answer: Answer<unknown> = await packs.get(pack, path);
+    const isMissing = 'silent' in answer ? answer.notFound === true : answer.status === 404;
+    // No site does without the federator.
+    if (isMissing && pack !== 'cluster' && !known.has(pack)) return notFound(pack);
+    missing.delete(pack);
+    if ('silent' in answer) return failed(pack, answer.silent);
+    if (answer.status !== 200) return failed(pack, `the packs answered ${answer.status}`);
+    if (!isAnswer(answer.body)) return failed(pack, NO_SENSE);
+    known.add(pack);
+    return answered(pack, answer.body);
   }
 
-  /** The alerts, or why there are none. */
-  async function askAlerts(): Promise<AmAlertV2[] | string> {
-    const timeout = AbortSignal.timeout(ALERTMANAGER_TIMEOUT_MS);
+  /** `check` throws on an answer that the normalizer cannot read. */
+  async function readTool<T>(
+    tool: 'alertmanager' | 'prometheus',
+    url: string,
+    check: (body: T) => unknown
+  ): Promise<{ data: T } | null> {
+    const timeout = AbortSignal.timeout(TOOL_TIMEOUT_MS);
+    let body: T;
     try {
-      const response = await fetch(`${alertmanager}/api/v2/alerts`, {
+      const response = await fetch(url, {
         redirect: 'manual',
         headers: { Accept: 'application/json' },
         signal: AbortSignal.any([timeout, stop]),
@@ -148,80 +169,83 @@ export function createReads(deps: Deps): Reads {
       if (response.status !== 200) {
         // Left unread, the body would hold its connection.
         response.body?.cancel().catch(() => {});
-        return `it answered ${response.status}`;
+        return failed(tool, `it answered ${response.status}`);
       }
-      const body: unknown = await response.json();
-      return Array.isArray(body) ? (body as AmAlertV2[]) : 'the answer makes no sense';
+      body = (await response.json()) as T;
     } catch (error) {
-      if (timeout.aborted) return `no answer in ${ALERTMANAGER_TIMEOUT_MS / 1000} seconds`;
-      if (error instanceof SyntaxError) return 'it did not answer in JSON';
-      return `it does not answer: ${errorCode(error)}`;
+      if (timeout.aborted) return failed(tool, `no answer in ${TOOL_TIMEOUT_MS / 1000} seconds`);
+      if (error instanceof SyntaxError) return failed(tool, NOT_JSON);
+      return failed(tool, `it does not answer: ${errorCode(error)}`);
     }
+    try {
+      check(body);
+    } catch {
+      return failed(tool, NO_SENSE);
+    }
+    return answered(tool, body);
   }
 
-  async function readAlerts(at: number): Promise<boolean> {
-    const answer = await askAlerts();
-    const isAnswer = typeof answer !== 'string';
-    if (isAnswer) alerts = { data: answer, at, failure: null };
-    note('alertmanager', isAnswer ? null : answer);
-    return isAnswer;
-  }
+  const inPrometheus = (body: PromAlertsResponse, hosts: Parameters<typeof fromPromAlerts>[2]) => [
+    ...fromPromAlerts(body, rules, hosts),
+    ...fromPromFiring(body, rules, hosts),
+  ];
 
   return {
     errors: () => errors,
     async read() {
       const startedAt = now();
-      const [, , , answered] = await Promise.all([
-        readInventory(startedAt),
-        readSummary('supervision', startedAt),
-        readSummary('slurm', startedAt),
-        readAlerts(startedAt),
+      const [cluster, supervision, slurm, alerts, waiting] = await Promise.all([
+        readPack('cluster', 'api/hosts', (body): body is FederatorHosts => isHostList(body)),
+        readPack('supervision', 'api/summary', isSummary),
+        readPack('slurm', 'api/summary', isSummary),
+        readTool<AmAlertV2[]>('alertmanager', `${alertmanager}/api/v2/alerts`, (body) =>
+          fromAmAlerts(body, rules, null)
+        ),
+        readTool<PromAlertsResponse>('prometheus', `${prometheus}/api/v1/alerts`, (body) =>
+          inPrometheus(body, null)
+        ),
       ]);
-      const hosts = inventory.part();
-      const supervision = summaries.supervision.part();
-      const slurm = summaries.slurm.part();
+      if (cluster === null || cluster === 'absent') return null;
+      if (supervision === null || slurm === null || alerts === null || waiting === null)
+        return null;
+
+      const partOf = <T>(got: { data: T } | 'absent'): Part<T> =>
+        got === 'absent' ? ABSENT : { data: got.data, at: startedAt, failure: null };
+      const { rackPrefix: rack, islandPrefix: island } = rules;
+      const inventory = fromFederator(cluster.data, { rack, island });
       const snapshot = fromWire(
         {
           ...NO_PARTS,
-          inventory: hosts.data
-            ? {
-                ...hosts,
-                data: fromFederator(hosts.data, {
-                  rack: rules.rackPrefix,
-                  island: rules.islandPrefix,
-                }),
-              }
-            : NO_PART,
-          summaries: { ...NO_PARTS.summaries, supervision, slurm },
-          alerts,
+          inventory: partOf({ data: inventory }),
+          summaries: {
+            ...NO_PARTS.summaries,
+            supervision: partOf(supervision),
+            slurm: partOf(slurm),
+          },
+          alerts: partOf(alerts),
         },
         now(),
         // Only packs turn stale here, by the period in their summary.
         { alertmanager: ROUND_S, prometheus: ROUND_S, loki: ROUND_S },
         rules
       );
+      const byName = new Map(inventory.map((host) => [host.name, host]));
+      const holding = [...snapshot.alerts, ...inPrometheus(waiting.data, byName)];
+      const nodes = slurm === 'absent' ? {} : slurm.data.hosts;
       return {
         snapshot,
         startedAt,
-        alerts: answered,
-        dataAt(host) {
-          const node = slurm.data?.hosts[host];
-          const times = [
-            ...(supervision.at === null ? [] : [supervision.at]),
-            ...(node === undefined ? [] : [node.as_of * 1000]),
-          ];
-          return times.length === 0 ? null : Math.min(...times);
-        },
+        alerting: new Set(holding.flatMap(({ host }) => (host === null ? [] : [host]))),
+        dataAt: (host) => Math.min(startedAt, (nodes[host]?.as_of ?? Infinity) * 1000),
       };
     },
   };
 }
 
 /** The facts of `isClear` on a host, or null for one that the federator does not list. */
-export function clearFactsOf({ snapshot }: Seen): (host: string) => ClearFacts | null {
+export function clearFactsOf({ snapshot, alerting }: Seen): (host: string) => ClearFacts | null {
   const { sources, reads } = snapshot;
   const hosts = new Map(snapshot.hosts.map((host) => [host.name, host]));
-  const alerting = new Set(snapshot.alerts.filter(holdsClaim).map(({ host }) => host));
   const supervised = isInstalled(sources.supervision);
   // Until Slurm has listed its nodes, any host may be one.
   const slurmUnread = reads.slurmSummary.asOf === null && isInstalled(sources.slurm);

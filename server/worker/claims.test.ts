@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Host, Snapshot } from '../../src/data/model';
-import { openDatabase, type Database } from '../db/database';
+import { CommitUnknown, openDatabase, type Database } from '../db/database';
 import { createRepository, type Repository } from '../db/repository';
 import { createClaimStep } from './claims';
 import { createLease, LeaseLost, type Lease } from './lease';
-import type { Seen } from './reads';
+import { DEFAULT_ALERTS, DEFAULT_HOST_RULES } from '../../src/data/alertRules';
+import type { Answer, WorkerPack } from './packs';
+import { createReads, type Seen } from './reads';
 
 const T0 = 1_766_000_000_000;
 const MINUTE = 60_000;
@@ -51,16 +53,21 @@ describe('createClaimStep', () => {
     repository.write((rows) => rows.addClaim({ hosts, by, since: at }));
 
   /** What a round that begins now has seen. */
-  function seenNow(hosts: Said, more: Partial<Seen> & { alerting?: string[] } = {}): Seen {
+  function seenNow(hosts: Said, more: { dataAt?: Seen['dataAt']; alerting?: string[] } = {}): Seen {
     const { alerting = [], ...rest } = more;
     const snapshot = {
       hosts: Object.entries(hosts).map(([name, host]) => ({ name, ...host })),
-      alerts: alerting.map((host) => ({ host, state: 'firing' })),
       sources: { supervision: { asOf: at }, slurm: { asOf: at } },
       reads: { slurmSummary: { asOf: at, failure: null } },
     } as unknown as Snapshot;
     const startedAt = at;
-    return { snapshot, startedAt, alerts: true, dataAt: () => startedAt, ...rest };
+    return {
+      snapshot,
+      startedAt,
+      alerting: new Set(alerting),
+      dataAt: () => startedAt,
+      ...rest,
+    };
   }
 
   /** Rounds every 30 s, from now, for as long. The time is then the one of the next round. */
@@ -111,17 +118,17 @@ describe('createClaimStep', () => {
     expect(await held()).toEqual(['c-1']);
   });
 
-  it.each<[string, (seen: () => Seen) => Seen | null]>([
+  it.each<[string, () => Seen | null]>([
     ['one node of two is not clear', () => seenNow({ c017: OK, c018: FAILED })],
     ['a node is unknown', () => seenNow({ c017: OK, c018: { ...OK, packs: {} } })],
     ['a node has left the inventory', () => seenNow({ c017: OK })],
     ['an alert is on a node', () => seenNow({ c017: OK, c018: OK }, { alerting: ['c018'] })],
-    ['Alertmanager does not answer', (seen) => ({ ...seen(), alerts: false })],
+    ['a source does not answer', () => null],
   ])('starts the 2 minutes again when %s', async (_, broken) => {
     await take(['c017', 'c018']);
     const seen = () => seenNow({ c017: OK, c018: OK });
     await rounds(1.5 * MINUTE, seen);
-    await step(broken(seen));
+    await step(broken());
     at += MINUTE / 2;
     await rounds(2 * MINUTE, seen);
     expect(await held()).toEqual(['c-1']);
@@ -157,14 +164,13 @@ describe('createClaimStep', () => {
 
   it('waits for data from 2 minutes after the claim', async () => {
     await take(['c017']);
-    let dataAt: number | null = null;
+    let dataAt = T0 + 2 * MINUTE - 1;
     const seen = () => seenNow({ c017: NODE }, { dataAt: () => dataAt });
     await rounds(3 * MINUTE, seen);
-    dataAt = T0 + 2 * MINUTE - 1;
     await rounds(MINUTE / 2, seen);
     expect(await held()).toEqual(['c-1']);
     dataAt += 1;
-    await rounds(MINUTE / 2, seen);
+    await step(seen());
     expect(await held()).toEqual([]);
   });
 
@@ -205,5 +211,165 @@ describe('createClaimStep', () => {
     await expect(step(seen())).rejects.toBeInstanceOf(LeaseLost);
     expect(await held()).toEqual(['c-1']);
     expect(audits).toEqual([]);
+  });
+
+  it('has an audit line for an end that the database did not confirm', async () => {
+    const error = new CommitUnknown('gone');
+    await take(['c017', 'c018']);
+    const seen = () => seenNow({ c017: OK, c018: OK });
+    await rounds(2 * MINUTE, seen);
+    lease.asLeader = () => Promise.reject(error);
+    await expect(step(seen())).rejects.toBe(error);
+    expect(audits).toEqual([
+      'AUDIT user="bbui" pack="bbui" action="claim.end" hosts="c[017-018]" result="failed" job="" message="c-1, not confirmed, it may have been saved"',
+    ]);
+  });
+
+  describe('on the real reads', () => {
+    const NOT_FOUND: Answer<unknown> = { silent: 'the packs answered 404', notFound: true };
+    const SILENT: Answer<unknown> = { silent: 'the packs do not answer: ECONNREFUSED' };
+    const down = () => new Response('', { status: 503 });
+    const FIRING = {
+      labels: { alertname: 'NodeDown', host: 'c017' },
+      annotations: {},
+      state: 'firing',
+      activeAt: '2025-12-17T00:00:00Z',
+      value: '1',
+    };
+
+    /** What each source answers now. The packs' data is of now. */
+    function site() {
+      const summary = (pack: string, text: string): Answer<unknown> => {
+        const as_of = at / 1000;
+        const host = { state: 'ok', text, url: 'hosts/c017', as_of };
+        const cluster = { state: 'ok', text: '1 ok' };
+        // Supervision answers every 30 minutes at most, as on a site.
+        const refresh = pack === 'supervision' ? 1800 : 30;
+        const body = {
+          contract: 1,
+          pack,
+          version: '1',
+          as_of,
+          refresh,
+          cluster,
+          hosts: { c017: host },
+        };
+        return { status: 200, body };
+      };
+      const answers = {
+        cluster: (): Answer<unknown> => ({
+          status: 200,
+          body: { hosts: [{ host: 'c017', group: 'compute' }] },
+        }),
+        supervision: () => summary('supervision', 'ok'),
+        slurm: () => summary('slurm', 'idle'),
+        alertmanager: () => Response.json([]),
+        prometheus: () => Response.json({ status: 'success', data: { alerts: [] as unknown[] } }),
+      };
+      const reads = createReads({
+        packs: {
+          get: async (pack: WorkerPack) => answers[pack]() as Answer<never>,
+          fault: () => null,
+        },
+        alertmanager: 'http://am:9093',
+        prometheus: 'http://prom:9090',
+        fetch: async (url) =>
+          String(url).startsWith('http://am') ? answers.alertmanager() : answers.prometheus(),
+        rules: { ...DEFAULT_HOST_RULES, ...DEFAULT_ALERTS },
+        now: () => at,
+        log: () => {},
+        stop: new AbortController().signal,
+      });
+      /** Rounds every 30 s, from now, for as long. */
+      const run = async (ms: number) => {
+        for (const end = at + ms; at < end; at += MINUTE / 2) await step(await reads.read());
+      };
+      return { answers, run };
+    }
+    type Site = ReturnType<typeof site>;
+
+    const silences: [string, (answers: Site['answers']) => void][] = [
+      ['the federator', (answers) => (answers.cluster = () => SILENT)],
+      ['Supervision', (answers) => (answers.supervision = () => SILENT)],
+      ['Slurm', (answers) => (answers.slurm = () => SILENT)],
+      ['Alertmanager', (answers) => (answers.alertmanager = down)],
+      ['Prometheus', (answers) => (answers.prometheus = down as never)],
+      ['Supervision with 404s', (answers) => (answers.supervision = () => NOT_FOUND)],
+      ['Slurm with 404s', (answers) => (answers.slurm = () => NOT_FOUND)],
+    ];
+
+    it.each(silences)('no claim ends while %s is silent', async (_, silence) => {
+      const { answers, run } = site();
+      await take(['c017']);
+      await run(MINUTE);
+      silence(answers);
+      await run(10 * MINUTE);
+      expect(await held()).toEqual(['c-1']);
+    });
+
+    it.each(silences)('one round without %s starts the 2 minutes again', async (_, silence) => {
+      const { answers, run } = site();
+      const before = { ...answers };
+      await take(['c017']);
+      await run(1.5 * MINUTE);
+      silence(answers);
+      await run(MINUTE / 2);
+      Object.assign(answers, before);
+      await run(2 * MINUTE);
+      expect(await held()).toEqual(['c-1']);
+      await run(MINUTE / 2);
+      expect(await held()).toEqual([]);
+    });
+
+    it.each(['slurm', 'supervision'] as const)(
+      'a site without %s ends its claims',
+      async (pack) => {
+        const { answers, run } = site();
+        answers[pack] = () => NOT_FOUND;
+        await take(['c017']);
+        // The first 404 may be an accident: that round does not count.
+        await run(2.5 * MINUTE);
+        expect(await held()).toEqual(['c-1']);
+        await run(MINUTE / 2);
+        expect(await held()).toEqual([]);
+      }
+    );
+
+    it('Prometheus stops: a claim that an alert alone holds does not end', async () => {
+      const { answers, run } = site();
+      const up = answers.prometheus;
+      const labels = FIRING.labels;
+      answers.prometheus = () =>
+        Response.json({ status: 'success', data: { alerts: [FIRING] as unknown[] } });
+      answers.alertmanager = () =>
+        Response.json([
+          {
+            fingerprint: 'f1',
+            labels,
+            annotations: {},
+            startsAt: FIRING.activeAt,
+            status: { state: 'active', silencedBy: [], inhibitedBy: [] },
+          },
+        ] as never[]);
+      await take(['c017']);
+      await run(5 * MINUTE);
+      answers.prometheus = down as never;
+      await run(5 * MINUTE);
+      // Nobody sends the alert any more: Alertmanager lets it go.
+      answers.alertmanager = () => Response.json([]);
+      await run(20 * MINUTE);
+      expect(await held()).toEqual(['c-1']);
+      // It starts again, and its rule waits for its `for` before the alert fires.
+      answers.prometheus = () =>
+        Response.json({
+          status: 'success',
+          data: { alerts: [{ ...FIRING, state: 'pending' }] as unknown[] },
+        });
+      await run(10 * MINUTE);
+      expect(await held()).toEqual(['c-1']);
+      answers.prometheus = up;
+      await run(2.5 * MINUTE);
+      expect(await held()).toEqual([]);
+    });
   });
 });

@@ -16,7 +16,7 @@ export type PackClient = {
   fault(): string | null;
 };
 
-/** For the whole answer. A pack takes more than 10 s to read tens of thousands of hosts. */
+/** For the whole answer, which is long on a large cluster. */
 const TIMEOUT_MS = 30_000;
 /** The packs count the failed logins of an address, which the pages' writes may share. */
 const REFUSED_WAIT_MS = 5 * 60_000;
@@ -115,7 +115,8 @@ export function createPackClient(deps: Deps): PackClient {
       return { silent: LOGIN_REFUSED };
     }
     const isOfPack = body !== undefined && (status === 403 || ANSWERS.includes(status));
-    if (isCurrent && isOfPack) refused.delete(pack);
+    // A pack that is gone refuses nobody.
+    if (isCurrent && (isOfPack || status === 404)) refused.delete(pack);
     if (isOfPack && status === 403) {
       if (isCurrent) forbidden.add(url);
       return { silent: LEVEL_TOO_LOW };

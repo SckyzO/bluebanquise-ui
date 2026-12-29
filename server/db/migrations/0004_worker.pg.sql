@@ -9,7 +9,7 @@ CREATE TABLE worker (
 );
 INSERT INTO worker (id) VALUES (1);
 
--- Each time without a worker, from the last heartbeat to the next.
+-- Each time without a worker for more than 30 s, from the last heartbeat to the next.
 CREATE TABLE gaps (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   started_at BIGINT NOT NULL,

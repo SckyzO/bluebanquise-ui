@@ -104,7 +104,7 @@ export interface ClearFacts {
   supervision: PackState | null;
   /** `up`: idle, mixed or allocated, and it answers. null for a host that is not a Slurm node. */
   slurm: 'up' | 'out' | 'unknown' | null;
-  /** An alert that `holdsClaim` is on it. */
+  /** An alert is on it: `holdsClaim` for the simulator, a pending one too for the server. */
   alerting: boolean;
 }
 
@@ -112,10 +112,9 @@ export interface ClearFacts {
  * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
  * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated
  * and responds (no `*`), from a Slurm read that is not stale; and no alert fires on it, silenced,
- * inhibited or neither: a silence mutes the alert, not the problem, and Now keeps its item. A
- * pending alert does not fire yet. A stale Slurm holds its own nodes only. Operation does not count,
- * as for the host page's production state: a host powered off fails its SSH check, so Supervision
- * says it.
+ * inhibited or neither: a silence mutes the alert, not the problem, and Now keeps its item. A stale
+ * Slurm holds its own nodes only. Operation does not count, as for the host page's production state:
+ * a host powered off fails its SSH check, so Supervision says it.
  * The worker's rule of the store design, section 7.
  */
 export function isClear({ supervision, slurm, alerting }: ClearFacts): boolean {

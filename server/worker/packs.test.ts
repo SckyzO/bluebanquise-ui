@@ -162,6 +162,18 @@ describe('createPackClient', () => {
     expect(site.lines).toHaveLength(1);
   });
 
+  it.each([
+    ['of Apache', page(404)],
+    ['of the pack', json({ error: 'no' }, 404)],
+  ])('a refused login: a 404 %s ends it', async (_, gone) => {
+    const { site, packs } = setup(page(401));
+    await packs.get('slurm', 'api/summary');
+    site.at = 5 * MINUTE;
+    site.answer = gone;
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()).toBeNull();
+  });
+
   it('a late 401 to the old password says nothing of the new one', async () => {
     const answers: ((response: Response) => void)[] = [];
     const { site, packs } = setup(() => new Promise((resolve) => answers.push(resolve)));

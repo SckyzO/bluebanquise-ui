@@ -67,7 +67,11 @@ groups:
         annotations:
           summary: 'BBUI gets no good answer from {{ $labels.tool }}'
       - alert: BbuiWorkerStopped
-        expr: time() - max(bbui_worker_last_tick_timestamp_seconds) > 180
+        expr: |
+          time() - max(bbui_worker_last_tick_timestamp_seconds) > 180
+          or
+          max(bbui_worker_leader) == 0
+        for: 2m
         annotations:
           summary: BBUI no longer ends the claims
       - alert: BbuiWorkerReadsFail
@@ -84,27 +88,28 @@ The counters start again at zero with BBUI. They only move when somebody asks: w
 
 The last two rules are for a site where BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). These metrics are absent without it:
 
-| Metric                                    | What it says                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `bbui_worker_leader`                      | 1 on the server that ends the claims. With several BBUI on one database, the others have 0  |
-| `bbui_worker_last_tick_timestamp_seconds` | When it last went over them. It does so every 10 seconds, later when a pack is slow         |
-| `bbui_pack_read_errors_total`             | The reads that gave nothing, by `pack`: `cluster`, `supervision`, `slurm` or `alertmanager` |
+| Metric                                    | What it says                                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `bbui_worker_leader`                      | 1 on the server that ends the claims. With several BBUI on one database, the others have 0                |
+| `bbui_worker_last_tick_timestamp_seconds` | When it last went over them. It does so every 10 seconds, later when a pack is slow                       |
+| `bbui_pack_read_errors_total`             | The reads that gave nothing, by `pack`: `cluster`, `supervision`, `slurm`, `alertmanager` or `prometheus` |
 
 ## The log
 
 `docker logs bbui` has a line for each of these:
 
-| Line                                                | Meaning                                                                 |
-| --------------------------------------------------- | ----------------------------------------------------------------------- |
-| `the database does not answer: …`                   | The pages work, but not the notes, the claims and the journal           |
-| `the database answers again`                        | It is over                                                              |
-| `Can not read WebUI users file …`                   | The accounts of this file no longer work                                |
-| `Too many failed logins from …`                     | This address is [refused for now](logins.md)                            |
-| `a removed text may still be in …`                  | A [removal](remove-a-secret.md) is not finished                         |
-| `the worker cannot use the account of the packs: …` | [Claims do not end](troubleshooting.md#claims-do-not-end-by-themselves) |
-| `the worker cannot read …`                          | A pack or Alertmanager does not answer. No claim ends until it does     |
-| `the worker reads … again`                          | It is over                                                              |
-| `AUDIT …`                                           | Someone changed something, or was refused                               |
+| Line                                                | Meaning                                                                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `the database does not answer: …`                   | The pages work, but not the notes, the claims and the journal                                                           |
+| `the database answers again`                        | It is over                                                                                                              |
+| `Can not read WebUI users file …`                   | The accounts of this file no longer work                                                                                |
+| `Too many failed logins from …`                     | This address is [refused for now](logins.md)                                                                            |
+| `a removed text may still be in …`                  | A [removal](remove-a-secret.md) is not finished                                                                         |
+| `the worker cannot use the account of the packs: …` | [Claims do not end](troubleshooting.md#claims-do-not-end-by-themselves)                                                 |
+| `the worker cannot read …`                          | A pack, the host list, Alertmanager or Prometheus does not answer. No claim ends until it does                          |
+| `the worker takes … as not installed: …`            | This pack has never answered, and gives 404s. BBUI judges the nodes [without it](../install/packs.md#when-a-claim-ends) |
+| `the worker reads … again`                          | It is over                                                                                                              |
+| `AUDIT …`                                           | Someone changed something, or was refused                                                                               |
 
 An `AUDIT` line says who did what, and never holds the text of a note:
 
@@ -130,7 +135,7 @@ curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
 
 `worker` is `null` when BBUI has [no account on the packs](../install/packs.md#let-bbui-end-the-claims). Else it has:
 
-- `leader`: whether this server is the one that ends the claims. When several BBUI share a database, one of them does. If it stops without a word, another takes over after a minute.
+- `leader`: whether this server is the one that ends the claims. When several BBUI share a database, one of them does. If it stops without a word, another takes over after a minute. Their machines must have the same time.
 - `last_tick`: when it last went over them, `null` before the first time.
-- `gaps_7d`: how many times in the last 7 days no server did it for more than 30 seconds, such as during an upgrade.
+- `gaps_7d`: how many times in the last 7 days no server did it for more than 30 seconds, such as during an upgrade. It is `null` when the database does not answer.
 - `fault`: why the account cannot be used, else `null`.

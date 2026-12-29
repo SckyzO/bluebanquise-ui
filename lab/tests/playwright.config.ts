@@ -10,6 +10,7 @@ if (baseURL === undefined) {
 // A tool stops during each: alone, after the others, and by its name only (lab/lab.sh).
 const OUTAGE = '**/outage.spec.ts';
 const OUTAGE_LOKI = '**/outage-loki.spec.ts';
+const OUTAGE_CLAIMS = '**/outage-claims.spec.ts';
 
 export default defineConfig({
   testDir: './browser',
@@ -25,7 +26,11 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
-    { name: 'chromium', testIgnore: [OUTAGE, OUTAGE_LOKI], use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      testIgnore: [OUTAGE, OUTAGE_LOKI, OUTAGE_CLAIMS],
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'outage',
       default: false,
@@ -47,6 +52,15 @@ export default defineConfig({
       // about 10 min, and 14 on a loaded machine.
       timeout: 900_000,
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // After it. It opens no page.
+      name: 'outage-claims',
+      default: false,
+      testMatch: OUTAGE_CLAIMS,
+      outputDir: '../../test-results/lab-browser-outage-claims',
+      // 4 min without Prometheus, then its restart and the 2 min of the claim.
+      timeout: 600_000,
     },
   ],
 });

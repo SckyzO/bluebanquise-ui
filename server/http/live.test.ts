@@ -5,6 +5,7 @@ import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Outage } from '../db/database';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { createFailures } from '../auth/failures';
@@ -611,6 +612,9 @@ describe('under /webui/bbui/', () => {
         gaps_7d: 1,
         fault: 'why',
       });
+      // The worker may be what somebody looks for when the database is down.
+      gapsSince.mockRejectedValue(new Outage('gone'));
+      expect(await worker()).toMatchObject({ gaps_7d: null, fault: 'why' });
     });
 
     it.each([
