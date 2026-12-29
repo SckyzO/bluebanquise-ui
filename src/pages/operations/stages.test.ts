@@ -208,6 +208,13 @@ describe('a whole rack and the nodes elsewhere, down for the same cause', () => 
       ['c[161-163]', 'taken', ['jdoe'], 3],
     ]);
   });
+
+  it('taken as one row before the last nodes of the rack fell, both stay Taken', () => {
+    expect(rowsWith([makeClaim('c-1', expand('c[129-152,161-163]'), 'jdoe')])).toEqual([
+      ['c[129-160]', 'taken', ['jdoe'], 32],
+      ['c[161-163]', 'taken', ['jdoe'], 3],
+    ]);
+  });
 });
 
 describe('before the board of the store has answered', () => {

@@ -61,13 +61,13 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## Operations thresholds
 
-| Key                | Default | Range      | What it sets                                                                                                                         |
-| ------------------ | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `stormWindowMin`   | `5`     | 1 to 60    | Nodes with the same cause are grouped within this many minutes of the first one. The window does not slide                           |
-| `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which the rack has a row of its own, under its name. A rack of one node never counts as whole |
-| `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which an item turns amber                                                                                    |
-| `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which an item turns red                                                                                      |
-| `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an item that somebody took is flagged                                                          |
+| Key                | Default | Range      | What it sets                                                                                                                                                                         |
+| ------------------ | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stormWindowMin`   | `5`     | 1 to 60    | Nodes with the same cause are grouped within this many minutes of the first one. The window does not slide. A rack has a window of its own, so it is named whatever fell just before |
+| `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which the rack has a row of its own, under its name. A rack of one node never counts as whole                                                 |
+| `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which an item turns amber                                                                                                                                    |
+| `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which an item turns red                                                                                                                                      |
+| `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an item that somebody took is flagged                                                                                                          |
 
 Write whole numbers, such as `10` or `"10"`.
 

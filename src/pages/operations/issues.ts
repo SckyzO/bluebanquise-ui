@@ -1,6 +1,6 @@
 // The items of the Now tab (spec §3): the signals the packs and Alertmanager give on each node, one
-// cause per node, the nodes of a cause grouped by the storm rule, and a whole rack of a group in an
-// item of its own, named by it. Computed, never typed: an item exists while the packs say so.
+// cause per node, the whole racks of a cause in items of their own, named by them, and its other
+// nodes grouped by the storm rule. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
 import { checkLabel, checkShort, checksOfError } from '../../data/checks';
 import { hostEvents } from '../../data/hostEvents';
@@ -309,23 +309,55 @@ interface Node {
   maintenance: Item['maintenance'];
 }
 
+/** `nodes` in groups, by a window of `span` on the first of each: it does not slide. By time. */
+function windowsOf<T>(nodes: readonly T[], at: (node: T) => number, span: number): T[][] {
+  const groups: T[][] = [];
+  for (const node of nodes) {
+    const group = groups.at(-1);
+    if (group === undefined || at(node) - at(group[0]) > span) groups.push([node]);
+    else group.push(node);
+  }
+  return groups;
+}
+
+const timeOf = (n: Node) => n.signal.at;
+
+/** The most nodes that one window of `span` holds, the earliest such window on a tie. By time. */
+function fullestWindow(nodes: readonly Node[], span: number): readonly Node[] {
+  let from = 0;
+  let best = { from: 0, to: 0 };
+  nodes.forEach((node, i) => {
+    while (timeOf(node) - timeOf(nodes[from]) > span) from++;
+    if (i + 1 - from > best.to - best.from) best = { from, to: i + 1 };
+  });
+  return nodes.slice(best.from, best.to);
+}
+
 /**
- * The racks that are whole in a group: the share of every inventory host of the rack, whatever its
- * type, in the group, past `percent` (`isWhole`). In the order the nodes meet them.
+ * The racks that fall whole among the nodes of a cause, by time: each with the nodes that fell in
+ * its own window, whatever fell before them. Whole: their share of every inventory host of the rack,
+ * whatever its type, is past `stormRackPercent` (`isWhole`). In the order they start to fall.
  */
-function namingRacks(
+function wholeRacks(
   nodes: readonly Node[],
   rackSize: ReadonlyMap<string, number>,
-  percent: number
-): string[] {
-  const inGroup = new Map<string, number>();
-  for (const { host } of nodes) {
+  { stormRackPercent }: OperationsConfig,
+  span: number
+): (readonly Node[])[] {
+  const byRack = new Map<string, Node[]>();
+  for (const node of nodes) {
+    const { rack } = node.host;
     // A host with no rack is in none.
-    if (host.rack !== null) inGroup.set(host.rack, (inGroup.get(host.rack) ?? 0) + 1);
+    if (rack === null) continue;
+    const list = byRack.get(rack);
+    if (list === undefined) byRack.set(rack, [node]);
+    else list.push(node);
   }
-  return [...inGroup]
-    .filter(([rack, count]) => isWhole(count, rackSize.get(rack)!, percent))
-    .map(([rack]) => rack);
+  return [...byRack]
+    .map(([rack, list]) => ({ size: rackSize.get(rack)!, fell: fullestWindow(list, span) }))
+    .filter(({ size, fell }) => isWhole(fell.length, size, stormRackPercent))
+    .map(({ fell }) => fell)
+    .sort((a, b) => byTime(a[0], b[0]));
 }
 
 function titlesOf(s: Signal, racks: string[]): [title: string, publicTitle: string] {
@@ -401,14 +433,21 @@ function issueStart(nodes: readonly Node[]): number | null {
 
 const inInventoryOrder = (nodes: readonly Node[]) => [...nodes].sort((a, b) => a.index - b.index);
 
+// On a tie, a node with a time of its own goes first: it starts the group.
+const byTime = (a: Node, b: Node) =>
+  a.signal.at - b.signal.at ||
+  Number(a.signal.atIsFallback) - Number(b.signal.atIsFallback) ||
+  a.index - b.index;
+
 /**
- * One item from nodes of one cause, the earliest first. `racks`: the ones that name it, when all its
- * nodes are in them. `held`: the held plans.
+ * One item from nodes of one cause, the earliest first. `isRack`: they are whole racks, which name
+ * it. `held`: the held plans.
  */
-function itemOf(group: readonly Node[], racks: string[], held: readonly Plan[]): Item {
+function itemOf(group: readonly Node[], isRack: boolean, held: readonly Plan[]): Item {
   const first = group[0];
   const nodes = inInventoryOrder(group);
   const hosts = nodes.map((n) => n.host.name);
+  const racks = isRack ? [...new Set(nodes.map((n) => n.host.rack!))] : [];
   const maintenance = first.maintenance;
   // A maintenance is as old as itself, whatever else is wrong on its nodes.
   const known = first.signal.atIsFallback ? null : first.signal.at;
@@ -438,27 +477,35 @@ function itemOf(group: readonly Node[], racks: string[], held: readonly Plan[]):
 }
 
 /**
- * The items of a group of nodes of one cause, the earliest first: one, or two when it holds whole
- * racks and other nodes. A rack that falls and the nodes that fail elsewhere are two faults, for two
- * people. The racks that fall together stay one.
+ * The items of the nodes of one cause: the storm rule. A window is anchored on its first node, not
+ * chained, so a slow cascade does not become one row. By the signals that name the nodes, never by
+ * their age: an old drain would take its node out of the group.
+ *
+ * The whole racks come first, then the nodes that are left: a rack that falls and the nodes that
+ * fail elsewhere are two faults, for two people, and the ones must not hide the other. The racks
+ * that start to fall in one window share an item.
  */
-function itemsOfGroup(
+function itemsOfCause(
   group: readonly Node[],
   rackSize: ReadonlyMap<string, number>,
   config: OperationsConfig,
   held: readonly Plan[]
 ): Item[] {
-  // Planned work is never a storm: the rule names issues only, taken or not.
-  const racks =
-    group[0].maintenance === null
-      ? namingRacks(inInventoryOrder(group), rackSize, config.stormRackPercent)
-      : [];
-  const named = new Set(racks);
-  const isIn = ({ host }: Node) => host.rack !== null && named.has(host.rack);
-  // Each part keeps the order of the group: its first node starts it.
-  const elsewhere = group.filter((n) => !isIn(n));
-  if (racks.length === 0 || elsewhere.length === 0) return [itemOf(group, racks, held)];
-  return [itemOf(group.filter(isIn), racks, held), itemOf(elsewhere, [], held)];
+  const span = config.stormWindowMin * MINUTE;
+  const nodes = [...group].sort(byTime);
+  // Planned work is never a storm: the rack rule is for issues only, taken or not.
+  const racks = nodes[0].maintenance === null ? wholeRacks(nodes, rackSize, config, span) : [];
+  const named = new Set(racks.flat());
+  return [
+    ...windowsOf(racks, (rack) => timeOf(rack[0]), span).map((together) =>
+      itemOf(together.flat().sort(byTime), true, held)
+    ),
+    ...windowsOf(
+      nodes.filter((n) => !named.has(n)),
+      timeOf,
+      span
+    ).map((elsewhere) => itemOf(elsewhere, false, held)),
+  ];
 }
 
 /**
@@ -522,30 +569,10 @@ export function itemsOf(
     else nodes.push(node);
   });
 
-  // The storm rule: the window is anchored on the group's first node, not chained, so a slow
-  // cascade does not become one row. By the signals that name the nodes, never by their age: an old
-  // drain would take its node out of the group.
-  const span = config.stormWindowMin * MINUTE;
   const held = board.plans.filter((p) => p.state === 'held');
-  const items: Item[] = [];
-  for (const nodes of byCause.values()) {
-    // On a tie, a node with a time of its own goes first: it starts the group.
-    nodes.sort(
-      (a, b) =>
-        a.signal.at - b.signal.at ||
-        Number(a.signal.atIsFallback) - Number(b.signal.atIsFallback) ||
-        a.index - b.index
-    );
-    let group: Node[] = [];
-    for (const node of nodes) {
-      if (group.length > 0 && node.signal.at - group[0].signal.at > span) {
-        items.push(...itemsOfGroup(group, rackSize, config, held));
-        group = [];
-      }
-      group.push(node);
-    }
-    items.push(...itemsOfGroup(group, rackSize, config, held));
-  }
+  const items = [...byCause.values()].flatMap((nodes) =>
+    itemsOfCause(nodes, rackSize, config, held)
+  );
   return items.sort((a, b) => a.rank - b.rank || a.start - b.start);
 }
 

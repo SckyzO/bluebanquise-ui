@@ -1001,6 +1001,58 @@ describe('the rack rule', () => {
     ]);
   });
 
+  // Each node set down so many minutes after the first one.
+  const fell = (times: Record<string, number>) =>
+    Object.entries(times).flatMap(([ns, min]) =>
+      expand(ns).map((name) => nodeDown(name, NOW - HOUR + min * MINUTE))
+    );
+  const rows = (items: Item[]) =>
+    items.map((i) => [i.title, fold(i.hosts), (i.start - NOW + HOUR) / MINUTE]);
+
+  it('a rack is named whatever fell just before it', () => {
+    const elsewhere = { 'c[161-163]': 0, 'c[129-152]': 4, 'c[153-160]': 6 };
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: fell(elsewhere) }))).toEqual([
+      ['Node down', 'c[161-163]', 0],
+      ['Rack r05 is down', R05, 4],
+    ]);
+    // Its own node too, which then stays out of its window.
+    const itsOwn = { c129: 0, 'c[130-152]': 4, 'c[153-160]': 6 };
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: fell(itsOwn) }))).toEqual([
+      ['Node down', 'c129', 0],
+      ['Rack r05 is down', 'c[130-160]', 4],
+    ]);
+  });
+
+  it('a rack that falls slowly is not named', () => {
+    // A node every 30 s: 11 of 32 at most in 5 min.
+    const slow = Object.fromEntries(expand(R05).map((name, i) => [name, i / 2]));
+    expect(named(itemsOfCase({ hosts: threeRacks(), alerts: fell(slow) }))).toEqual([
+      ['Node down', 'Node down', [], 11],
+      ['Node down', 'Node down', [], 11],
+      ['Node down', 'Node down', [], 10],
+    ]);
+  });
+
+  it('racks share a row when they start to fall within the window of the first, not chained', () => {
+    const together = { [R05]: 0, 'c[161-184]': 4, 'c[185-192]': 6 };
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: fell(together) }))).toEqual([
+      ['Racks r05, r06 are down', 'c[129-192]', 0],
+    ]);
+    const cascade = { [R05]: 0, 'c[161-192]': 4, 'c[193-224]': 8 };
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts: fell(cascade) }))).toEqual([
+      ['Racks r05, r06 are down', 'c[129-192]', 0],
+      ['Rack r07 is down', 'c[193-224]', 8],
+    ]);
+  });
+
+  it('a rack does not start the window of the nodes elsewhere', () => {
+    const alerts = fell({ [R05]: 0, c161: 4, c193: 7 });
+    expect(rows(itemsOfCase({ hosts: threeRacks(), alerts }))).toEqual([
+      ['Rack r05 is down', R05, 0],
+      ['Node down', 'c[161,193]', 4],
+    ]);
+  });
+
   it('a rack is not silenced with the nodes elsewhere', () => {
     const endsAt = NOW + HOUR;
     const silenced = expand('c[161-163]').map((name) => ({
