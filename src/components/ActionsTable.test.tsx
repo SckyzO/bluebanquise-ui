@@ -1,17 +1,23 @@
-import { render as renderBare, screen, within } from '@testing-library/react';
+import { fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { RoleContext, roleValue } from '../app/role';
 import { CAN_ALL } from '../data/fixtures/can';
 import type { ActionJob } from '../data/model';
+import { DataSourceProvider } from '../data/source';
+import { createSimulatorSource } from '../sim';
 import { setWindowWidth } from '../test-window';
 import { ActionsTable } from './ActionsTable';
+import { jobOf, names } from './actions/fixtures/dialog';
 
+const source = createSimulatorSource();
 const Page = ({ children }: { children: ReactNode }) => (
-  <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
-    <MemoryRouter>{children}</MemoryRouter>
-  </RoleContext>
+  <DataSourceProvider source={source}>
+    <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </RoleContext>
+  </DataSourceProvider>
 );
 const render = (ui: ReactElement) => renderBare(ui, { wrapper: Page });
 
@@ -89,6 +95,55 @@ describe('ActionsTable', () => {
       />
     );
     expect(within(screen.getByRole('list')).getByRole('listitem')).toHaveTextContent(text);
+  });
+
+  describe('of an action that failed', () => {
+    const table = (rows: ActionJob[]) => (
+      <ActionsTable rows={rows} now={NOW} label="Recent actions" />
+    );
+    const failed = (id: string, count: number, of: number) => {
+      const hosts = names(of);
+      const results = hosts.map((h, i) => [h, { ok: i >= count, detail: 'refused' }]);
+      return jobOf(id, hosts, Object.fromEntries(results), { action: 'resume' });
+    };
+    // On a phone, the styles hide the table that is under the list.
+    const badges = () =>
+      within(screen.queryByRole('list') ?? screen.getByRole('table'))
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+
+    it.each([1440, 390])('counts the nodes that did, at %i px', (width) => {
+      setWindowWidth(width);
+      render(table([failed('a', 44, 147), failed('b', 147, 147), failed('c', 1, 1)]));
+      expect(badges()).toEqual(['44 failed', '147 failed', 'Failed']);
+      expect(
+        screen.getAllByRole('button', { name: '44 failed, open the result of Slurm: Resume' })
+      ).not.toEqual([]);
+    });
+
+    it('does not count as failed the nodes a job gave no result for', () => {
+      render(table([jobOf('a', names(60), {}, { state: 'failed' })]));
+      expect(badges()).toEqual(['Failed']);
+    });
+
+    it('opens its result, which stays when the job leaves the table', () => {
+      const job = failed('a', 44, 147);
+      const { rerender } = render(table([job]));
+      const result = () => screen.queryByRole('dialog', { name: 'Resume: 44 of 147 nodes failed' });
+      fireEvent.click(screen.getByRole('button', { name: /^44 failed/ }));
+      expect(result()).toBeInTheDocument();
+      rerender(table([]));
+      expect(result()).toBeInTheDocument();
+    });
+
+    it('gives the focus back to its badge', async () => {
+      render(table([failed('a', 44, 147)]));
+      const badge = screen.getByRole('button', { name: /^44 failed/ });
+      fireEvent.click(badge);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(badge).toHaveFocus();
+    });
   });
 
   it('draws no pagination when the rows fit one page', () => {
