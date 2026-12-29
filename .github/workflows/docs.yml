@@ -1,7 +1,7 @@
 name: Docs
 
 # The wiki, on https://sckyzo.github.io/bluebanquise-ui/, after each merge. A pull request builds the
-# same site in ci.yml, and publishes nothing.
+# same site in wiki.yml, and publishes nothing.
 on:
   push:
     branches: [main]

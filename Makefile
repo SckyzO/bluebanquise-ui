@@ -34,7 +34,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -129,11 +129,17 @@ BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
 	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
-# The build, the tests, then the checks with a database: the lock taken three times in a row, never
-# one inside the other.
-test-e2e-image: ## Playwright e2e against this worktree's own image tag, then the image with a database (private docker network, no host port; SHARD=<n>/<count> runs one part of the Playwright tests)
+# The build, the image alone and the tests, then the image with a database: the lock taken three times
+# in a row, never one inside the other. A part runs its tests alone: the CI checks the image once,
+# with make test-image.
+test-e2e-image: ## Playwright e2e against this worktree's own image tag, and the checks of make test-image (private docker network, no host port; SHARD=<n>/<count> runs one part of the Playwright tests, without the checks)
 	tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE)$(if $(SHARD), $(SHARD))
+	$(if $(SHARD),,tests/e2e-lock.sh docker/db-image.sh $(E2E_IMAGE))
+
+test-image: ## The checks of this worktree's own image tag that need no browser: what it carries, serves and logs, how it stops, then with a database (private docker network, no host port)
+	tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
+	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE) check
 	tests/e2e-lock.sh docker/db-image.sh $(E2E_IMAGE)
 
 clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not exist)
