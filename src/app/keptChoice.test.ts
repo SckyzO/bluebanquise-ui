@@ -91,5 +91,6 @@ it('names the key of each view', () => {
     'bbui.slurm.partitionsLayout',
     'bbui.map.overview',
     'bbui.map.slurm',
+    'bbui.slurm.outOfProduction',
   ]);
 });

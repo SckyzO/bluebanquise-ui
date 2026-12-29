@@ -6,7 +6,12 @@ const KEY = 'bbui.slurm.partitionsLayout';
 const site = (
   partitionsLayout: Config['slurm']['partitionsLayout'],
   partitionsCardsMax = 4
-): Config['slurm'] => ({ partitionsLayout, partitionsCardsMax, timeZone: null });
+): Config['slurm'] => ({
+  partitionsLayout,
+  partitionsCardsMax,
+  timeZone: null,
+  outOfProduction: 'auto',
+});
 
 describe('resolveLayout', () => {
   it('auto shows cards up to the maximum and a table beyond', () => {
