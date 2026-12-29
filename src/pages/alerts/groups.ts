@@ -85,7 +85,9 @@ export function groupAlerts(alerts: Alert[]): AlertGroup[] {
       severity,
       alerts: list,
       firing: list.filter((a) => a.state === 'firing').length,
-      racks: [...new Set(list.flatMap((a) => (a.rack === undefined ? [] : [a.rack])))].sort(),
+      racks: [...new Set(list.flatMap((a) => (a.rack === undefined ? [] : [a.rack])))].sort(
+        (a, b) => a.localeCompare(b, undefined, { numeric: true })
+      ),
       hosts: fold(list.flatMap((a) => (a.host === null ? [] : [a.host]))),
     };
   });

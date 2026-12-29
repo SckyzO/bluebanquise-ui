@@ -86,6 +86,14 @@ describe('the alerts of one rack, on a site with rack1', () => {
     expect(alerts.map((a) => a.labels.rack)).toEqual(['rack1', '1', undefined, 'rack1']);
   });
 
+  it('name their racks in the order of the numbers', () => {
+    const { alerts } = site(
+      { c1: 'rack1', c2: 'rack2', c10: 'rack10' },
+      ['10', '2', '1'].map((n) => ({ host: `c${n}`, rack: `rack${n}`, alertname: 'NodeDown' }))
+    );
+    expect(groupAlerts(alerts)[0]!.racks).toEqual(['1', '2', '10']);
+  });
+
   it('are not those of rack_1, which is another one', () => {
     const { alerts, hosts } = site({ c1: 'rack1', c2: 'rack_1' }, [
       { host: 'c1', rack: '1' },
