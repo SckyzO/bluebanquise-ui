@@ -130,7 +130,8 @@ export function NeedsCard() {
         }
       />
       {(all.length > rows.length || links.length > 0) && (
-        <ul className="flex flex-col gap-x-5 gap-y-2 px-4 py-3 sm:flex-row sm:flex-wrap">
+        // At the end of the card, which the map beside it can make taller than its rows.
+        <ul className="mt-auto flex flex-col gap-x-5 gap-y-2 px-4 py-3 sm:flex-row sm:flex-wrap">
           {all.length > rows.length && (
             <li>
               <Link href="/operations" className="text-xs">

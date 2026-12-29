@@ -66,6 +66,13 @@ for (const [width, height] of [
       await expect(activity).toBeVisible();
       await sideBySide(list, map);
       await sideBySide(power, activity);
+      // The links end the card, whatever room its rows leave.
+      const links = list
+        .getByRole('listitem')
+        .filter({ hasText: /alerts fire/ })
+        .locator('..');
+      const [card, last] = await boxes(page, list, links);
+      expect(card.y + card.height - last.y - last.height).toBeLessThanOrEqual(2);
 
       // With no Activity, the power has the width of the two.
       await switchRole(page, 'Viewer');
