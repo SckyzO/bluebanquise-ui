@@ -1,11 +1,13 @@
-// The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes, a
-// host whose row is its link, a person.
+// The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes or
+// how many they are, a host whose row is its link, a person.
 import { Avatar, Link as TextLink } from '@sckyzo/cosmos-react';
 import { Link } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { formatDuration } from '../../data/age';
 import { fold } from '../../data/nodeset';
+import { rackOf, rackWords } from '../../data/rackWords';
+import { useSnapshot } from '../../data/source';
 import { pageOf } from './pageOf';
 
 /** A dash, which a screen reader reads as a word. */
@@ -66,6 +68,40 @@ export function NodeSet({ hosts }: { hosts: readonly string[] }) {
     >
       {set}
     </Link>
+  );
+}
+
+/**
+ * "58 nodes in 53 racks": a set too long for its place. The count opens the list of the nodes, unless
+ * `link` is false; the set is the title of the whole. The racks go under it when short of room.
+ */
+export function CountedSet({ hosts, link = true }: { hosts: readonly string[]; link?: boolean }) {
+  const { canRead } = useRole();
+  const where = useSnapshot((s) => rackWords(hosts, rackOf(s.hosts)));
+  const set = fold([...hosts]);
+  const to = link ? pageOf(hosts, set, canRead) : null;
+  const count = `${hosts.length} ${hosts.length === 1 ? 'node' : 'nodes'}`;
+  return (
+    <span title={set}>
+      {to === null ? (
+        count
+      ) : (
+        <Link
+          to={to}
+          className="text-brand-600 dark:text-brand-400 whitespace-nowrap underline-offset-2 hover:underline"
+        >
+          {count}
+        </Link>
+      )}
+      {where !== null && (
+        <>
+          {' '}
+          <span className="inline-block max-w-full wrap-anywhere text-(--color-text-secondary)">
+            {where}
+          </span>
+        </>
+      )}
+    </span>
   );
 }
 

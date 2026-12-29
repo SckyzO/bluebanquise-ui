@@ -934,38 +934,95 @@ describe('the rack rule', () => {
     );
   };
   const named = (items: Item[]) =>
-    items.map((i) => [i.title, i.publicTitle, i.racks, i.outside, i.hosts.length]);
+    items.map((i) => [i.title, i.publicTitle, i.racks, i.hosts.length]);
 
   it('24 of 32 is not named, 25 is', () => {
     const hosts = rack(R05, 'r05');
     expect(named(itemsOfCase({ hosts, alerts: downOn('c[129-152]') }))).toEqual([
-      ['Node down', 'Node down', [], 0, 24],
+      ['Node down', 'Node down', [], 24],
     ]);
     expect(named(itemsOfCase({ hosts, alerts: downOn('c[129-153]') }))).toEqual([
-      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 0, 25],
+      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 25],
     ]);
     expect(named(itemsOfCase({ hosts: dmesgOn(hosts, 'c[129-153]') }))).toEqual([
-      ['Kernel errors (dmesg) in rack r05', 'Kernel errors (dmesg) in rack r05', ['r05'], 0, 25],
+      ['Kernel errors (dmesg) in rack r05', 'Kernel errors (dmesg) in rack r05', ['r05'], 25],
     ]);
     // The share is a setting.
     expect(
       named(itemsOfCase({ hosts, alerts: downOn('c[129-153]'), config: { stormRackPercent: 80 } }))
-    ).toEqual([['Node down', 'Node down', [], 0, 25]]);
+    ).toEqual([['Node down', 'Node down', [], 25]]);
   });
 
-  it('two racks read "Racks r05, r06 are down", with "+ 3 nodes" outside', () => {
-    const hosts = [...rack(R05, 'r05'), ...rack('c[161-192]', 'r06'), ...rack('c[193-224]', 'r07')];
-    expect(named(itemsOfCase({ hosts, alerts: downOn('c[129-195]') }))).toEqual([
-      ['Racks r05, r06 are down', 'Racks r05, r06 are down', ['r05', 'r06'], 3, 67],
+  // Three racks of 32: r05, r06 and r07.
+  const threeRacks = () => [
+    ...rack(R05, 'r05'),
+    ...rack('c[161-192]', 'r06'),
+    ...rack('c[193-224]', 'r07'),
+  ];
+
+  it('two racks share a row, "Racks r05, r06 are down", and the 3 nodes elsewhere have theirs', () => {
+    const hosts = threeRacks();
+    const down = itemsOfCase({ hosts, alerts: downOn('c[129-195]') });
+    expect(named(down)).toEqual([
+      ['Racks r05, r06 are down', 'Racks r05, r06 are down', ['r05', 'r06'], 64],
+      ['Node down', 'Node down', [], 3],
     ]);
+    expect(down.map((i) => fold(i.hosts))).toEqual(['c[129-192]', 'c[193-195]']);
     expect(named(itemsOfCase({ hosts: dmesgOn(hosts, 'c[129-195]') }))).toEqual([
       [
         'Kernel errors (dmesg) in racks r05, r06',
         'Kernel errors (dmesg) in racks r05, r06',
         ['r05', 'r06'],
-        3,
-        67,
+        64,
       ],
+      ['Kernel errors (dmesg)', 'Kernel errors (dmesg)', [], 3],
+    ]);
+  });
+
+  it('names its racks in the order of the inventory, not of their times', () => {
+    const alerts = [
+      ...expand('c[161-192]').map((name) => nodeDown(name, NOW - 11 * MINUTE)),
+      ...downOn(R05),
+    ];
+    expect(named(itemsOfCase({ hosts: threeRacks(), alerts }))).toEqual([
+      ['Racks r05, r06 are down', 'Racks r05, r06 are down', ['r05', 'r06'], 64],
+    ]);
+  });
+
+  it('a rack and the nodes elsewhere have each their own age', () => {
+    const alerts = [
+      ...expand(R05).map((name) => nodeDown(name, NOW - 8 * MINUTE)),
+      ...downOn('c[161-163]'),
+    ];
+    const items = itemsOfCase({ hosts: threeRacks(), alerts });
+    expect(items.map((i) => [i.title, fold(i.hosts), i.start])).toEqual([
+      ['Node down', 'c[161-163]', NOW - 10 * MINUTE],
+      ['Rack r05 is down', R05, NOW - 8 * MINUTE],
+    ]);
+  });
+
+  it('a rack is not silenced with the nodes elsewhere', () => {
+    const endsAt = NOW + HOUR;
+    const silenced = expand('c[161-163]').map((name) => ({
+      ...nodeDown(name),
+      state: 'silenced' as const,
+      silencedBy: ['s-1'],
+    }));
+    const items = itemsOfCase({
+      hosts: threeRacks(),
+      alerts: [...downOn(R05), ...silenced],
+      silences: [silence({ id: 's-1', endsAt })],
+    });
+    expect(items.map((i) => [i.title, i.silencedUntil])).toEqual([
+      ['Rack r05 is down', null],
+      ['Node down', endsAt],
+    ]);
+  });
+
+  it('a rack of one host is never whole', () => {
+    const hosts = [makeHost('c001', { rack: 'r01' }), makeHost('c002', { rack: 'r02' })];
+    expect(named(itemsOfCase({ hosts, alerts: downOn('c[001-002]') }))).toEqual([
+      ['Node down', 'Node down', [], 2],
     ]);
   });
 
@@ -978,34 +1035,39 @@ describe('the rack rule', () => {
     ];
     // Every storage host, but 26 of the 40 hosts of the rack.
     expect(named(itemsOfCase({ hosts: r00, alerts: downOn('mds[1-2],io[01-24]') }))).toEqual([
-      ['Node down', 'Node down', [], 0, 26],
+      ['Node down', 'Node down', [], 26],
     ]);
     expect(
       named(itemsOfCase({ hosts: r00, alerts: downOn('mds[1-2],io[01-24],login[1-4],svc1') }))
-    ).toEqual([['Rack r00 is down', 'Rack r00 is down', ['r00'], 0, 31]]);
+    ).toEqual([['Rack r00 is down', 'Rack r00 is down', ['r00'], 31]]);
   });
 
-  it('hosts with no rack are no storm, and count outside the rack that names the others', () => {
+  it('hosts with no rack are no storm, and have their row beside the rack', () => {
     const none = makeHosts(R05, { rack: null });
     expect(named(itemsOfCase({ hosts: none, alerts: downOn(R05) }))).toEqual([
-      ['Node down', 'Node down', [], 0, 32],
+      ['Node down', 'Node down', [], 32],
     ]);
     expect(named(itemsOfCase({ hosts: dmesgOn(none, R05) }))).toEqual([
-      ['Kernel errors (dmesg)', 'Kernel errors (dmesg)', [], 0, 32],
+      ['Kernel errors (dmesg)', 'Kernel errors (dmesg)', [], 32],
     ]);
     const some = [...rack(R05, 'r05'), ...makeHosts('c[161-163]', { rack: null })];
-    expect(named(itemsOfCase({ hosts: some, alerts: downOn('c[129-163]') }))).toEqual([
-      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 3, 35],
+    const items = itemsOfCase({ hosts: some, alerts: downOn('c[129-163]') });
+    expect(named(items)).toEqual([
+      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 32],
+      ['Node down', 'Node down', [], 3],
     ]);
+    // A link to a node, made before the split, opens the row that has it now.
+    expect(itemOfHost(items, 'c129')).toBe(items[0]);
+    expect(itemOfHost(items, 'c161')).toBe(items[1]);
   });
 
-  it('a maintenance item is never named by its rack', () => {
-    const hosts = rack(R05, 'r05');
+  it('a maintenance item is never named by its rack, nor split by it', () => {
+    const hosts = [...rack(R05, 'r05'), ...makeHosts('c[161-163]', { rack: null })];
     const maintenance = Object.fromEntries(
-      expand(R05).map((name) => [name, { since: NOW - HOUR, by: 'jdoe', reason: 'PDU swap' }])
+      hosts.map((h) => [h.name, { since: NOW - HOUR, by: 'jdoe', reason: 'PDU swap' }])
     );
     expect(named(itemsOfCase({ hosts, maintenance }))).toEqual([
-      ['PDU swap', 'In maintenance', [], 0, 32],
+      ['PDU swap', 'In maintenance', [], 35],
     ]);
   });
 
@@ -1014,7 +1076,7 @@ describe('the rack rule', () => {
       claims: [{ id: 'c-1', hosts: expand('c[129-140]'), by: 'jdoe', since: NOW - MINUTE }],
     });
     expect(named(itemsOfCase({ hosts: rack(R05, 'r05'), alerts: downOn(R05), board }))).toEqual([
-      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 0, 32],
+      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 32],
     ]);
   });
 });

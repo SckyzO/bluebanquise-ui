@@ -396,6 +396,27 @@ describe('factsOf', () => {
     ]);
   });
 
+  it('a whole rack and the nodes elsewhere each name the other', () => {
+    const hosts = [
+      ...makeHosts('c[129-160]', { rack: 'r05' }),
+      ...makeHosts('c[161-163]', { rack: null }),
+    ];
+    const down = (h: Host) =>
+      makeAlert({
+        name: 'NodeDown',
+        severity: 'critical',
+        host: h.name,
+        since: NOW - 10 * MINUTE,
+      });
+    const c: Case = { hosts, alerts: hosts.map(down) };
+    expect(ofKind(factsOn('c129', c), 'elsewhere')).toEqual([
+      'Node down also on c[161-163], for 10 min, nobody on it',
+    ]);
+    expect(ofKind(factsOn('c161', c), 'elsewhere')).toEqual([
+      'Node down also on c[129-160], for 10 min, nobody on it',
+    ]);
+  });
+
   it('does not say that nobody is on a node before the store has answered', () => {
     const c: Case = {
       hosts: bend(makeHosts('c[016-017]'), 'c[016-017]', KERNEL),

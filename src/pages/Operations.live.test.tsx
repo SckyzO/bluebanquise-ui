@@ -165,8 +165,8 @@ describe.each([
     expect(rowOf('c017')!.What).toBe(
       'ErrorKernel errors (dmesg)Also: HostSystemLoadHigh (1), Slurm drained (1)'
     );
-    // The one host of its rack, where the site gives the racks.
-    expect(rowOf('c330')!.What).toBe(`ErrorBMC answers (bmc)${proposed ? ' in rack r11' : ''}`);
+    // The one host of its rack, where the site gives the racks: no whole rack.
+    expect(rowOf('c330')!.What).toBe('ErrorBMC answers (bmc)');
     // A failed check has no time of its own.
     expect(rowOf('c330')!.Age).toBe('—unknown');
     expect(stages().map((s) => s.textContent)).toEqual([

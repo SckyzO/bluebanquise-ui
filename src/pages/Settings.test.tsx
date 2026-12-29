@@ -1023,7 +1023,7 @@ describe('the Operations thresholds', () => {
     ][] = [
       [GROUP, 'Grouping', 'min', '1', '60', '5', 'From 1 to 60 minutes'],
       [
-        'Name a group by its rack past',
+        'A rack counts as whole past',
         'Grouping',
         '%',
         '50',
