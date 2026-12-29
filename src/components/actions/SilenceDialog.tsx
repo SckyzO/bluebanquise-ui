@@ -32,6 +32,7 @@ import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
+import { breakable } from '../breakable';
 import { useFormWrite } from '../useStoreWrite';
 import { ConfirmCount, DialogContext, ImpactList, NodeTags, Refusal } from './ActionDialog';
 import { ALERTMANAGER, nodesText, shortId } from './actionText';
@@ -153,10 +154,12 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
         description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${made.by}`}
         onClose={onClose}
       />
-      <Modal.Body className="space-y-3">
+      <Modal.Body className="space-y-3 wrap-anywhere">
         <p role="status" className="text-sm font-medium">
           {made.until && made.linked
-            ? `${created}. It ends with the maintenance of ${fold(made.hosts)}, on ${ends} at the latest.`
+            ? breakable(
+                `${created}. It ends with the maintenance of ${fold(made.hosts)}, on ${ends} at the latest.`
+              )
             : `${created}, ends ${ends}.`}
         </p>
         {made.until && !made.linked && (
@@ -175,7 +178,7 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
             </p>
             <ul aria-labelledby={mutedId} className="space-y-0.5 text-sm">
               {made.muted.map((text) => (
-                <li key={text}>{text}</li>
+                <li key={text}>{breakable(text)}</li>
               ))}
             </ul>
           </div>
@@ -184,15 +187,19 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
           <p className="text-sm">
             {made.alertname === null
               ? `No alert fired on ${where}: the silence mutes them once they do.`
-              : `${made.alertname} did not fire on ${fold(made.hosts)}: the silence mutes it once it does.`}
+              : breakable(
+                  `${made.alertname} did not fire on ${fold(made.hosts)}: the silence mutes it once it does.`
+                )}
           </p>
         )}
         <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
           Journal:{' '}
           <strong className="font-semibold">
-            {made.alertname === null
-              ? `${made.by} silenced every alert of ${fold(made.hosts)}`
-              : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`}
+            {breakable(
+              made.alertname === null
+                ? `${made.by} silenced every alert of ${fold(made.hosts)}`
+                : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`
+            )}
           </strong>
           , {`"${made.comment}"`}
         </p>

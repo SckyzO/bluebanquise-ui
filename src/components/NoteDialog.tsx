@@ -1,13 +1,11 @@
 import { Button, Input, Modal, Textarea } from '@sckyzo/cosmos-react';
 import {
-  Fragment,
   useEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode,
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../app/focus';
@@ -18,23 +16,11 @@ import { useSnapshot, useSource } from '../data/source';
 import { parseNodeset, validateNote } from '../data/validate';
 import { NOTE_ASK } from './actionAsks';
 import { nodesText } from './actions/actionText';
+import { breakable } from './breakable';
 import { ScrollRegion } from './ScrollRegion';
 import { useFormWrite } from './useStoreWrite';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-
-/** A set that goes on to the next line after a comma, inside brackets too. */
-const breakable = (set: string): ReactNode =>
-  set.split(',').map((part, i) => (
-    <Fragment key={i}>
-      {i > 0 && (
-        <>
-          ,<wbr />
-        </>
-      )}
-      {part}
-    </Fragment>
-  ));
 
 /**
  * The keys of a comment, as Cosmos's `CommentComposer` has them with `submitOnEnter`: Enter sends

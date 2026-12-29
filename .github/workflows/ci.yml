@@ -16,15 +16,32 @@ concurrency:
 # Every job builds what it tests: nothing is passed from one job to another. The toolchain runs
 # in the dev image, as the runner's user, exactly like `make` does on a workstation.
 jobs:
+  # make check in four jobs side by side: its unit tests take most of its time. A new step of
+  # check-steps (Makefile) goes in the first one: tests/make/ci-steps.sh fails when one is missing.
   check:
-    name: make check
+    name: make check, all but the unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make build-image install check
+      - run: make build-image install lint format-check typecheck test-make test-docs build test-build
+
+  unit:
+    name: make check, unit tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # The other parts still say what fails in them.
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make build-image install test SHARD=${{ matrix.shard }}
 
   image:
     name: make image

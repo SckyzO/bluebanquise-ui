@@ -15,6 +15,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatWhen, pickerDay, useTimeZone, zoneSuffix } from '../../app/time';
+import { breakable } from '../../components/breakable';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
@@ -206,7 +207,7 @@ function NextDays({
             <li key={p.id}>
               {/* Not `interactive`: the name is the one thing that opens the panel. */}
               <Card padding="sm">
-                <div className="flex flex-col items-start gap-1">
+                <div className="flex flex-col items-start gap-1 wrap-anywhere">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge intent={PLAN_KIND_INTENTS[p.kind]}>{PLAN_KIND_LABELS[p.kind]}</Badge>
                     {p.state === 'running' && (
@@ -218,14 +219,14 @@ function NextDays({
                     className="focus-visible:focus-indicator rounded text-start font-medium"
                     onClick={() => onOpen(p.id)}
                   >
-                    {planName(p)}
+                    {breakable(planName(p))}
                   </button>
                   <p className="text-sm text-(--color-text-secondary)">
                     {windowOf(p, now, timeZone)}:{' '}
                     {/* A viewer's name is the kind and the set: the line does not say it again. */}
                     {p.reason !== null && (
                       <>
-                        <span className="font-mono">{fold(p.hosts)}</span>,{' '}
+                        <span className="font-mono">{breakable(fold(p.hosts))}</span>,{' '}
                       </>
                     )}
                     {nodeCount(p.hosts.length)}, {p.assignee}

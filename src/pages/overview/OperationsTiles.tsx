@@ -6,14 +6,13 @@ import { useRole } from '../../app/role';
 import { formatWhen, formatWithinWeek, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
 import { waitingForStore } from '../../data/noData';
-import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { handoverOf, type HandoverCount } from '../operations/handover';
 import { HandoverLine } from '../operations/HandoverBand';
 import { missingLine, type Missing } from '../operations/missing';
 import { hasBack } from '../operations/params';
 import { nodeCount, upcomingPlans } from '../operations/planned';
-import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
+import { nodesOf, oldestAge, oldestNodes, oldestOf } from '../operations/stages';
 import type { Stage } from '../operations/types';
 import { useOperations, type NowData } from '../operations/useOperations';
 
@@ -73,6 +72,8 @@ function StageTile({
   const isNone = missing !== null && count === 0;
   // Amber is for a source that answered and went quiet, as on the Power state tile.
   const isOld = isNone && missing.since !== null;
+  // A long host name has no space to break at: it breaks anywhere rather than leave the card.
+  const line = sub && <span className="wrap-anywhere">{sub}</span>;
   return (
     <KpiCard
       {...rest}
@@ -81,10 +82,10 @@ function StageTile({
       intent={isOld ? 'warning' : isNone || unknown ? 'neutral' : intent}
       sub={
         missing === null ? (
-          sub
+          line
         ) : (
           <>
-            {!isNone && sub}
+            {!isNone && line}
             <span className="block">{missingLine(missing)}</span>
           </>
         )
@@ -112,7 +113,7 @@ function MaintenanceTile({ ops }: { ops: NowData }) {
   const since =
     oldest === null
       ? undefined
-      : `oldest since ${formatWhen(oldest.at, now, timeZone)} (${fold(oldest.hosts)})`;
+      : `oldest since ${formatWhen(oldest.at, now, timeZone)} (${oldestNodes(oldest)})`;
   const nodes = nodesOf(maintenance);
   return (
     <StageTile

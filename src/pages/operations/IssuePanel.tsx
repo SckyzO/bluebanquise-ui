@@ -17,6 +17,7 @@ import {
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { breakable } from '../../components/breakable';
 import { cellState, shownSlurmState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
@@ -532,7 +533,7 @@ export function IssuePanel({
   const note =
     yours.request !== request || yours.hosts.length === 0
       ? undefined
-      : `${fold(yours.hosts)} ${yours.hosts.length === 1 ? 'is' : 'are'} now yours.`;
+      : breakable(`${fold(yours.hosts)} ${yours.hosts.length === 1 ? 'is' : 'are'} now yours.`);
 
   // Take it, Take over… and I'm done. A claim takes its button with it: the button now in its
   // place takes the focus, from the panel or from the question Take over… asked. `from` had the
@@ -662,8 +663,8 @@ export function IssuePanel({
                     {/* The claim button is the panel's one primary action (A2). */}
                     <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
                   </div>
-                  <p className="text-sm text-(--color-text-secondary)">
-                    {checkedLine(checked.map((h) => h.name))}
+                  <p className="text-sm wrap-anywhere text-(--color-text-secondary)">
+                    {breakable(checkedLine(checked.map((h) => h.name)))}
                   </p>
                 </div>
                 <IssueNodes
