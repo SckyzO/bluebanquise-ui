@@ -479,6 +479,18 @@ export function nodesOf(rows: readonly Row[]): string {
   return nodeCount(rows.reduce((n, r) => n + r.hosts.length, 0));
 }
 
+/** The most characters of a folded set that a card's line holds, on Now and on the Overview. */
+const CARD_SET_MAX = 24;
+
+/**
+ * The nodes of the oldest row, for a card's line: "c[211-212]", or "19 nodes" when the set is too
+ * long for the card, whose rows have it whole. One node keeps its name.
+ */
+export function oldestNodes({ hosts }: Row): string {
+  const set = fold(hosts);
+  return hosts.length === 1 || set.length <= CARD_SET_MAX ? set : nodeCount(hosts.length);
+}
+
 /**
  * ", oldest 3 h (svc4)": the age and the nodes of the oldest row (`oldestOf`), after Detected's
  * count and the Overview's Issues tile; empty with none.
@@ -487,7 +499,7 @@ export function oldestAge(rows: readonly Row[], now: number): string {
   const oldest = oldestOf(rows);
   return oldest === null
     ? ''
-    : `, oldest ${formatDuration(now - oldest.at)} (${fold(oldest.hosts)})`;
+    : `, oldest ${formatDuration(now - oldest.at)} (${oldestNodes(oldest)})`;
 }
 
 function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {

@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// What a long set of nodes that does not fold leaves of the page: the note dialog, and the notices.
+// What a long set of nodes that does not fold leaves of the page: the note dialog, the notices, and
+// the cards that name the oldest issue.
 // Every other node of 293: 147, whose folded set has 590 characters.
 const ODD = Array.from({ length: 147 }, (_, i) => String(2 * i + 1).padStart(3, '0'));
 const DESKTOP = { width: 1440, height: 900 };
@@ -60,5 +61,69 @@ for (const size of [DESKTOP, { width: 390, height: 844 }]) {
       );
       await expectSmall(page, /Supervision: Start maintenance done.*and \d+ more, job/);
     });
+  });
+}
+
+// 24 nodes that do not fold, drained together: one issue, "c[151,153,155,…,197]".
+const DRAINED = `c[${Array.from({ length: 24 }, (_, i) => 151 + 2 * i).join(',')}]`;
+
+/** How far a card's text goes past its padding, in px: 0 when it stays inside. */
+const overrun = (card: Locator) =>
+  card.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const { right } = el.getBoundingClientRect();
+    const end = right - parseFloat(getComputedStyle(el).paddingRight);
+    return Math.max(0, ...[...text.getClientRects()].map((r) => Math.round(r.right - end)));
+  });
+
+for (const size of [DESKTOP, { width: 390, height: 844 }]) {
+  test(`the oldest issue, on 24 nodes that do not fold, stays in its card at ${size.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.goto('/slurm');
+    await page.getByLabel('Nodes').fill(DRAINED);
+    await page.getByLabel('Reason').fill('disk swap');
+    await page.getByRole('button', { name: 'Drain', exact: true }).click();
+    // A load would build the world again: the pages are reached in the app.
+    const open = (name: string) =>
+      page
+        .getByRole('navigation', { name: 'Main navigation' })
+        .getByRole('link', { name, exact: true })
+        .click();
+    await open('Operations');
+    const items = page.getByRole('table', { name: 'Items' });
+    const drained = items.getByRole('link', { name: DRAINED, exact: true });
+    await expect(drained).toBeVisible();
+    // The other issues are older: once taken, they leave Detected to this one.
+    for (const node of ['c330', 'io07', 'c145', 'svc4', 'login3']) {
+      await items.getByRole('button', { name: `Take it ${node}`, exact: true }).click();
+      await expect(items.getByRole('button', { name: `Take it ${node}` })).toHaveCount(0);
+    }
+
+    await page.setViewportSize(size);
+    const detected = page
+      .getByRole('group', { name: 'Stages' })
+      .getByRole('button', { name: /^Detected/ });
+    await expect(detected).toContainText(/24 nodes, oldest .+ \(24 nodes\)$/);
+    expect(await overrun(detected)).toBe(0);
+
+    await page.setViewportSize(DESKTOP);
+    await open('Overview');
+    await page.setViewportSize(size);
+    const tile = page
+      .locator('a')
+      .filter({ has: page.getByText('Issues, nobody on it', { exact: true }) });
+    await expect(tile).toContainText(/oldest .+ \(24 nodes\)$/);
+    expect(await overrun(tile)).toBe(0);
+
+    // The tile leads to the whole set, by keyboard: the row, then the nodes it lists.
+    await page.setViewportSize(DESKTOP);
+    await tile.press('Enter');
+    await expect(page).toHaveURL(/stage=detected/);
+    await drained.press('Enter');
+    await expect(page).toHaveURL(/\/hosts\?nodes=/);
+    await expect(page.getByRole('textbox', { name: 'Nodes' })).toHaveValue(DRAINED);
   });
 }
