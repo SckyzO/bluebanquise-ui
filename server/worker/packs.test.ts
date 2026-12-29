@@ -1,0 +1,235 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createPackClient } from './packs';
+
+const PASSWORD = 's3cr:et ü';
+const BASE64 = Buffer.from(`bbui:${PASSWORD}`).toString('base64');
+const MINUTE = 60_000;
+
+type Reply = () => Response | Promise<Response>;
+const json =
+  (body: unknown, status = 200): Reply =>
+  () =>
+    Response.json(body, { status });
+const page =
+  (status: number): Reply =>
+  () =>
+    new Response('<html>no</html>', { status, headers: { 'Content-Type': 'text/html' } });
+
+/** A client on a fake clock, a fake password file and fake packs. */
+function setup(answer: Reply = json({ hosts: [] })) {
+  const site = { at: 0, answer, file: () => `${PASSWORD}\n`, lines: [] as string[] };
+  const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => site.answer());
+  const stop = new AbortController();
+  const readFile = vi.fn((_path: string) => site.file());
+  const packs = createPackClient({
+    packsUrl: 'http://packs/webui',
+    service: { passwordFile: '/run/secret' },
+    fetch,
+    readFile,
+    now: () => site.at,
+    log: (line) => site.lines.push(line),
+    stop: stop.signal,
+  });
+  return { site, fetch, readFile, packs, stop };
+}
+
+const errno = (code: string, message = 'no') => Object.assign(new Error(message), { code });
+
+describe('createPackClient', () => {
+  it('asks a pack as bbui, and follows no redirect', async () => {
+    const { fetch, readFile, packs } = setup(json({ as_of: 5 }));
+    expect(await packs.get('slurm', 'api/hosts')).toEqual({ status: 200, body: { as_of: 5 } });
+    expect(readFile).toHaveBeenCalledWith('/run/secret');
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('http://packs/webui/slurm/api/hosts');
+    expect(init).toMatchObject({
+      redirect: 'manual',
+      headers: { Accept: 'application/json', Authorization: `Basic ${BASE64}` },
+    });
+  });
+
+  it.each([200, 202, 400, 404, 409])('gives a %i in JSON as the answer', async (status) => {
+    const { packs } = setup(json({ error: 'why' }, status));
+    expect(await packs.get('slurm', 'api/x')).toEqual({ status, body: { error: 'why' } });
+    expect(packs.fault()).toBeNull();
+  });
+
+  it.each([
+    ['a redirect', page(302), 'the packs answered 302: check BBUI_PACKS_URL'],
+    ['a limit', json({ error: 'wait' }, 429), 'the packs answered 429: check BBUI_PACKS_URL'],
+    ['an error', json({}, 503), 'the packs answered 503: check BBUI_PACKS_URL'],
+    ['a 403 of Apache', page(403), 'the packs answered 403: check BBUI_PACKS_URL'],
+    ['a page', page(200), 'the packs did not answer in JSON: check BBUI_PACKS_URL'],
+  ])('takes %s for no answer', async (_name, answer, silent) => {
+    const { packs } = setup(answer);
+    expect(await packs.get('slurm', 'api/summary')).toEqual({ silent });
+    expect(packs.fault()).toBeNull();
+  });
+
+  it('tells the 404 of Apache from the one of a pack', async () => {
+    const { packs } = setup(page(404));
+    expect(await packs.get('slurm', 'api/summary')).toEqual({
+      silent: 'the packs answered 404: check BBUI_PACKS_URL',
+      notFound: true,
+    });
+  });
+
+  it('says why a pack does not answer, without the login', async () => {
+    const { site, packs } = setup(() =>
+      Promise.reject(new TypeError(BASE64, { cause: errno('ECONNREFUSED', PASSWORD) }))
+    );
+    const refused = 'the packs do not answer: ECONNREFUSED: check BBUI_PACKS_URL';
+    expect(await packs.get('slurm', 'api/summary')).toEqual({ silent: refused });
+    expect(site.lines).toEqual([]);
+  });
+
+  it('gives a pack 30 seconds, its body included', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetch, packs } = setup();
+      const abort = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const late = new AbortController();
+        setTimeout(() => late.abort(), ms);
+        return late.signal;
+      });
+      fetch.mockImplementation(async (_url, init) => {
+        const body = new ReadableStream({
+          start: (out) =>
+            init!.signal!.addEventListener('abort', () => out.error(new Error(PASSWORD))),
+        });
+        return new Response(body);
+      });
+      const asked = packs.get('slurm', 'api/summary');
+      let over = false;
+      void asked.then(() => (over = true));
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(over).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const silent = 'the packs did not answer in 30 seconds: check BBUI_PACKS_URL';
+      expect(await asked).toEqual({ silent });
+      abort.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a refused login: waits 5 minutes, or for another password', async () => {
+    const { site, fetch, packs } = setup(json({ error: 'no' }, 401));
+    const silent = 'The packs refused the login of bbui.';
+    // Side by side, as a round asks them.
+    const asked = [packs.get('slurm', 'api/summary'), packs.get('supervision', 'api/summary')];
+    expect(await Promise.all(asked)).toEqual([{ silent }, { silent }]);
+    expect(packs.fault()).toBe(silent);
+    const began = [`the worker cannot use the account of the packs: ${silent}`];
+    expect(site.lines).toEqual(began);
+
+    site.at = 5 * MINUTE - 1;
+    expect(await packs.get('cluster', 'api/hosts')).toEqual({ silent });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    site.at = 5 * MINUTE;
+    expect(await packs.get('cluster', 'api/hosts')).toEqual({ silent });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(site.lines).toEqual(began);
+
+    site.file = () => 'another';
+    site.answer = json([]);
+    expect(await packs.get('cluster', 'api/hosts')).toEqual({ status: 200, body: [] });
+    expect(packs.fault()).toBeNull();
+    expect(site.lines).toEqual([...began, 'the worker can use the account of the packs again']);
+  });
+
+  it('a refused login: one pack that refuses holds them all, whatever the others answer', async () => {
+    const { site, fetch, packs } = setup();
+    const answers = { cluster: page(502), supervision: json({}), slurm: json({}, 401) };
+    fetch.mockImplementation(async (url) => {
+      const [, pack] = /webui\/(\w+)\//.exec(String(url))!;
+      return answers[pack as keyof typeof answers]();
+    });
+    const round = () =>
+      Promise.all([
+        packs.get('slurm', 'api/summary'),
+        packs.get('cluster', 'api/hosts'),
+        packs.get('supervision', 'api/summary'),
+      ]);
+    await round();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await round();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    site.at = 5 * MINUTE;
+    await round();
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(packs.fault()).toBe('The packs refused the login of bbui.');
+    expect(site.lines).toHaveLength(1);
+  });
+
+  it('a late 401 to the old password says nothing of the new one', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const { site, packs } = setup(() => new Promise((resolve) => answers.push(resolve)));
+    const old = packs.get('slurm', 'api/summary');
+    site.file = () => 'another';
+    const recent = packs.get('slurm', 'api/summary');
+    answers[1]!(Response.json({}));
+    await recent;
+    answers[0]!(Response.json({}, { status: 401 }));
+    await old;
+    expect(packs.fault()).toBeNull();
+    expect(site.lines).toEqual([]);
+  });
+
+  it('says that the level is too low until the same question passes', async () => {
+    const { site, fetch, packs } = setup(json({ error: 'operator level needed' }, 403));
+    const silent = 'bbui needs the operator level.';
+    expect(await packs.get('slurm', 'api/hosts')).toEqual({ silent });
+    site.answer = json({});
+    // What a viewer may read.
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()).toBe(silent);
+    // No login has failed: nothing waits.
+    await packs.get('slurm', 'api/hosts');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(packs.fault()).toBeNull();
+    expect(site.lines).toEqual([
+      `the worker cannot use the account of the packs: ${silent}`,
+      'the worker can use the account of the packs again',
+    ]);
+  });
+
+  it.each([
+    [
+      'cannot be read',
+      () => {
+        throw errno('ENOENT', '/run/secret');
+      },
+      'BBUI_SERVICE_PASSWORD_FILE cannot be read: ENOENT.',
+    ],
+    ['is empty', () => '\n', 'BBUI_SERVICE_PASSWORD_FILE is empty.'],
+  ])('asks nothing while the password file %s', async (_name, file, silent) => {
+    const { site, fetch, packs } = setup();
+    site.file = file;
+    expect(await packs.get('slurm', 'api/summary')).toEqual({ silent });
+    expect(await packs.get('slurm', 'api/summary')).toEqual({ silent });
+    expect(packs.fault()).toBe(silent);
+    expect(fetch).not.toHaveBeenCalled();
+    site.file = () => PASSWORD;
+    expect(await packs.get('slurm', 'api/summary')).toMatchObject({ status: 200 });
+    expect(packs.fault()).toBeNull();
+    expect(site.lines).toEqual([
+      `the worker cannot use the account of the packs: ${silent}`,
+      'the worker can use the account of the packs again',
+    ]);
+  });
+
+  it('stops the call under way with the worker, and logs nothing', async () => {
+    const { site, fetch, packs, stop } = setup();
+    fetch.mockImplementation(
+      (_url, init) =>
+        new Promise((_, reject) =>
+          init!.signal!.addEventListener('abort', () => reject(errno('x')))
+        )
+    );
+    const asked = packs.get('slurm', 'api/summary');
+    stop.abort();
+    expect(await asked).toEqual({ silent: 'the worker stops' });
+    expect(site.lines).toEqual([]);
+  });
+});
