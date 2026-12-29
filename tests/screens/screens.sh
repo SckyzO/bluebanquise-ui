@@ -43,7 +43,7 @@ git archive "$sha" | tar -x -C "$src"
 spawn docker build -t "$base_image" "$src"
 spawn docker build -t "$head_image" .
 
-docker network create "$network" > /dev/null
+docker network create --label "$E2E_LABEL" "$network" > /dev/null
 start "$run_id-base" "$base_image"
 start "$run_id-head" "$head_image"
 

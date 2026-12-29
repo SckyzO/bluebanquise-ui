@@ -18,7 +18,8 @@ cat > "$dir/bin/docker" << 'FAKE'
 #!/usr/bin/env bash
 # Logs each call with the state of the lock (held or free). The Playwright run writes the pictures
 # that FAKE_PICTURES names, where the script tells it to, and ends with FAKE_STATUS.
-if [ "$1" = ps ]; then exit 0; fi
+# The lock's look for what a killed run left: none, not logged.
+if [ "$1" = ps ] || [ "$1 ${2:-}" = 'network ls' ]; then exit 0; fi
 if flock -n "$E2E_LOCK" true; then state=free; else state=held; fi
 printf '%s | %s\n' "$state" "$*" >> "$FAKE_LOG"
 [ "$1" = inspect ] && echo healthy

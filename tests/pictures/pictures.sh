@@ -31,7 +31,7 @@ cleanup() {
 trap cleanup EXIT
 
 spawn docker build -t "$image" .
-docker network create "$network" > /dev/null
+docker network create --label "$E2E_LABEL" "$network" > /dev/null
 start "$run_id-demo" "$image"
 
 rm -rf "$results"
