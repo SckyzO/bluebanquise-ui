@@ -244,4 +244,42 @@ describe('createPackClient', () => {
     expect(await asked).toEqual({ silent: 'the worker stops' });
     expect(site.lines).toEqual([]);
   });
+
+  it('a refused login: a pack in trouble does not end it', async () => {
+    const { site, packs } = setup(page(401));
+    await packs.get('slurm', 'api/summary');
+    site.at = 5 * MINUTE;
+    site.answer = page(502);
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()).toBe('The packs refused the login of bbui.');
+    expect(site.lines).toHaveLength(1);
+  });
+
+  it('a refused login: another password that is refused too is not a login that works', async () => {
+    const { site, packs } = setup(page(401));
+    await packs.get('slurm', 'api/summary');
+    site.file = () => 'another';
+    await packs.get('slurm', 'api/summary');
+    expect(site.lines).toEqual([
+      'the worker cannot use the account of the packs: The packs refused the login of bbui.',
+    ]);
+  });
+
+  it('a refused login that waits is said again once the file is back', async () => {
+    const { site, packs } = setup(page(401));
+    await packs.get('slurm', 'api/summary');
+    const { file } = site;
+    site.file = () => {
+      throw errno('ENOENT');
+    };
+    await packs.get('slurm', 'api/summary');
+    site.file = file;
+    await packs.get('slurm', 'api/summary');
+    const line = 'the worker cannot use the account of the packs: ';
+    expect(site.lines).toEqual([
+      `${line}The packs refused the login of bbui.`,
+      `${line}BBUI_SERVICE_PASSWORD_FILE cannot be read: ENOENT.`,
+      `${line}The packs refused the login of bbui.`,
+    ]);
+  });
 });

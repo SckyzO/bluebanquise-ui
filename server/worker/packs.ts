@@ -84,7 +84,6 @@ export function createPackClient(deps: Deps): PackClient {
     if (text === password) return;
     password = text;
     refused.clear();
-    forbidden.clear();
   }
 
   async function ask<T>(pack: WorkerPack, path: string): Promise<Answer<T>> {
@@ -133,11 +132,12 @@ export function createPackClient(deps: Deps): PackClient {
   return {
     async get(pack, path) {
       readPassword();
-      logChange();
-      if (fileFault !== null) return { silent: fileFault };
       // One refusal holds them all: they read the same users.
-      if ([...refused.values()].some((at) => now() - at < REFUSED_WAIT_MS)) {
-        return { silent: LOGIN_REFUSED };
+      const isHeld = [...refused.values()].some((at) => now() - at < REFUSED_WAIT_MS);
+      const silent = fileFault ?? (isHeld ? LOGIN_REFUSED : null);
+      if (silent !== null) {
+        logChange();
+        return { silent };
       }
       const answer = await ask<never>(pack, path);
       logChange();
