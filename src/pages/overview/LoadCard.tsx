@@ -29,7 +29,7 @@ type Lines = {
 
 const whole = (v: number) => v.toFixed(0);
 const valueOf = (tile: Tile, unit: string) =>
-  `${tile.last === undefined ? '—' : tile.last.toFixed(1)} ${unit}`;
+  tile.last === undefined ? '—' : `${tile.last.toFixed(1)} ${unit}`;
 
 /**
  * The lines on one time axis. Drawn again only when its own inputs change: the card renders at each

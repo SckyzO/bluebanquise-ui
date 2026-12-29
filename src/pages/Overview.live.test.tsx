@@ -249,7 +249,8 @@ describe('the overview of a live site', () => {
     // No count in the link either.
     expect(within(needs()).getByRole('link', { name: 'Operations' })).toBeVisible();
     expect(alertsLink()).toBeNull();
-    expect(main()).toHaveTextContent('— kW');
+    expect(main()).toHaveTextContent('CPU —GPU —');
+    expect(main()).toHaveTextContent('Power—');
     expectNoNone();
   });
 
@@ -365,7 +366,7 @@ describe('the overview of a live site', () => {
         }
       };
       expectNoSample();
-      expect(main()).not.toHaveTextContent('— kW');
+      expect(main()).not.toHaveTextContent('Power—');
       // The pause holds the charts, not the tiles: they still say "now".
       fireEvent.click(screen.getByRole('button', { name: /pause/i }));
       await pass(SECOND);
@@ -413,7 +414,8 @@ describe('the overview of a live site', () => {
           expect(tile(label)).toHaveTextContent('—');
           expect(tile(label)).not.toHaveTextContent(/\d/);
         }
-        expect(main()).toHaveTextContent('— kW');
+        expect(main()).toHaveTextContent('CPU —GPU —');
+        expect(main()).toHaveTextContent('Power—');
         // The refusal stops the reads before the host list has answered.
         for (const label of [ISSUES, ...COUNTS]) {
           expect(tile(label)).toHaveTextContent('No data yetNo answer yet from the host list.');

@@ -242,6 +242,8 @@ describe('Load and power', () => {
     ).toBeInTheDocument();
     expect(drawn(SLURM).series.map((s) => s.name)).toEqual(['CPU (%)']);
     expect(screen.getAllByText(/Prometheus is down/)).toHaveLength(1);
+    // A dash has no unit.
+    expect(within(slurm()).getByText('GPU —')).toBeInTheDocument();
     expect(await within(slurm()).findByText('CPU 80.7 %')).toBeInTheDocument();
   });
 
