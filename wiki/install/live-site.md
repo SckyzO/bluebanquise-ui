@@ -26,7 +26,8 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 
 ## What depends on your site
 
-- The rack, the hardware and the OS of the hosts show when the cluster's host list gives the groups of each host. Operators and admins have a Groups tab on Hosts when Supervision gives its groups.
+- Today's packs give neither the groups of each host nor the configuration of the probes. So a site has no rack, hardware or OS of its hosts, and no Groups tab on Hosts, and a host's page does not say which group set each probe. "Add a probe" still works, but cannot see which groups set the probe already.
+- Today's packs say only that a probe passes or fails: no page of a site says ["Not checked"](../use/states.md#not-checked-is-neither-passed-nor-failed).
 - Without [slurmrestd](slurmrestd.md) or Loki, the cards that need it say "Not configured", and the Logs page is not there.
 - A pack that is not installed takes its columns and its page with it.
 
