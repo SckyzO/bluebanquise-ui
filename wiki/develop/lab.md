@@ -71,7 +71,7 @@ Or switch them off while it runs, and back on with `true`:
 curl -H 'Content-Type: application/json' -d '{"on": false}' http://127.0.0.1:18080/lab/api/proposed
 ```
 
-Check a change to a page both ways: a site may not have them.
+Today's packs give none of them, so check a change to a page both ways. [The lab's reference](https://github.com/SckyzO/bluebanquise-ui/blob/main/lab/reference/README.md) describes each one.
 
 ## Memory
 

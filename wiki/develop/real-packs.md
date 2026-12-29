@@ -68,6 +68,25 @@ make format
 
 `make lab-packs-up` starts the real packs on http://127.0.0.1:18180/webui/cluster/, with [the accounts of the lab](lab.md#accounts). It prints the other addresses, and the commands that break a node, stop its BMC or start a job. `make lab-packs-down` stops them.
 
+Each fault is a file in `/faults/` of the packs' container. A host is `c001`, `c002` or `g001`, and most faults end when their file goes. Make the folder of the host first, with `mkdir -p /faults/c001`:
+
+| File                 | What it holds                                           | What it does                                                                                 |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `<host>/dmesg`       | One line of the log per line, its level first, as below | Adds these lines to the kernel log of the node                                               |
+| `<host>/gpus`        | One temperature per line, on `g001`                     | Gives the node one GPU per line. Without the file, it has four at 52 °C                      |
+| `<host>/stopped`     | One service per line                                    | Makes `systemctl` say that these services are inactive                                       |
+| `<host>/no-ssh`      | Nothing                                                 | Makes the node refuse the key of the packs                                                   |
+| `<host>/bmc`         | `dead` or `slow`                                        | `dead`: the BMC closes the connection. `slow`: it holds each request until the file goes     |
+| `<host>/slurm`       | `job` or `down`, one per line                           | `job`: a job runs on the node. `down`: Slurm loses the node, which stays down until a resume |
+| `slurm-ctld`         | `slow` or `dead`                                        | `slow`: Slurm's commands wait until the file goes. `dead`: they fail                         |
+| `console/<host>.log` | The lines of the console                                | Operation serves them. Without the file, the host has no console log                         |
+
+A line of `dmesg` is the level, a vertical bar, then the text:
+
+```text
+crit|EXT4-fs error
+```
+
 To try a change to a pack or to a probe, build from your own clone of either repository:
 
 ```bash

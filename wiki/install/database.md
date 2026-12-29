@@ -63,7 +63,7 @@ You no longer need the mount of `/var/lib/bluebanquise-ui`. An address without a
 
 ### Encryption
 
-`sslmode=verify-full` encrypts the connection and checks the certificate of the server. **With no `sslmode`, nothing is encrypted,** neither the notes nor the login: leave it out only when PostgreSQL is on the same machine.
+`sslmode=verify-full` encrypts the connection and checks the certificate of the server. `require`, `prefer` and `verify-ca` do the same, with a warning at the start. **With no `sslmode`, nothing is encrypted,** neither the notes nor the login: leave it out only when PostgreSQL is on the same machine.
 
 If a private authority signed the certificate, put the authority's own in `/etc/bluebanquise-ui` and name it at the end of the address:
 

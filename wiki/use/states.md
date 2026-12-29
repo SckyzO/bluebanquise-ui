@@ -55,11 +55,11 @@ For example `[alice] DIMM swap`. When Supervision drained the node, the reason n
 
 ## A host adds up the checks of its groups
 
-The inventory puts hosts in groups, and a group can set probes. A host gets those of all its groups, in the order of the inventory. When two groups set the same probe, the later one wins. The host's page shows which, in Probes.
+The inventory puts hosts in groups, and a group can set probes. A host gets those of all its groups, in the order of the inventory. When two groups set the same probe, the later one wins. The host's page shows which, in Probes, in the demo alone: [today's packs](../install/live-site.md#what-depends-on-your-site) do not say it.
 
 ## Not checked is neither passed nor failed
 
-A probe is "Not checked" when it could not be made, for example because Prometheus does not answer. It raises no error, drains nothing, and clears no error.
+A probe is "Not checked" when it could not be made, for example because Prometheus does not answer. It raises no error, drains nothing, and clears no error. You see this state in the demo alone: today's packs do not have it.
 
 The host's page says what the probe found when it was last checked, for example "Failed when last checked, 09:46".
 
