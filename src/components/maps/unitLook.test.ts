@@ -59,6 +59,24 @@ describe('unitLook', () => {
     });
   });
 
+  it('counts as out what each layer calls out', () => {
+    const supervision = (state: 'error' | 'maintenance'): Partial<Host> => ({
+      packs: { supervision: state },
+    });
+    const power = (state: Host['power']): Partial<Host> => ({
+      power: state,
+      packs: { operation: 'ok' },
+    });
+    const alerts = [
+      makeAlert({ name: 'NodeDown', host: 'c1', severity: 'critical' }),
+      makeAlert({ name: 'DiskFull', host: 'c2', severity: 'warning' }),
+    ];
+    const sup = rack(20, [1, supervision('error')], [2, supervision('maintenance')]);
+    expect(look(sup, 'sup').out).toBe(1);
+    expect(look(rack(20, [2, power('off')], [1, power('bmc')]), 'power').out).toBe(3);
+    expect(look(rack(20), 'alerts', 20, { ...snapshot, alerts }).out).toBe(2);
+  });
+
   it('counts the hosts of each state, a silent one as down', () => {
     expect(look(rack(4, [1, down], [2, silent]), 'slurm').counts).toEqual({ down: 3, idle: 1 });
   });

@@ -137,6 +137,17 @@ describe('zonesOf', () => {
     expect(result.marks).toEqual([]);
   });
 
+  it.each([
+    ['last', (known: Host[], other: Host[]) => [...known, ...other]],
+    ['first', (known: Host[], other: Host[]) => [...other, ...known]],
+  ])('draws a group whole on a line, its host out of Slurm %s', (_, inOrder) => {
+    const group = 'fn_login';
+    const hosts = inOrder(makeHosts('login[1-3]', { group }), unknownToSlurm('login4', group));
+    const { zones, marks } = zonesOf(hosts);
+    expect(zones.map((z) => [z.label, z.hosts])).toEqual([[group, 4]]);
+    expect(marks).toEqual([]);
+  });
+
   it('narrows to the groups asked, and leaves the size of a rack alone', () => {
     const hosts = [
       ...racked('c[001-016]', 'r01'),
