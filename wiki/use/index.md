@@ -2,16 +2,28 @@
 
 This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
 
-A live site cannot send actions or plan maintenances yet. It lacks some buttons of these pictures, the Planned tab of Operations, and the tiles "Back in production today" and "Planned, next 7 days". See [what works on a live site](../install/live-site.md).
+A live site cannot send actions or plan maintenances yet. It lacks some buttons of these pictures, the Planned tab of Operations, and the link to the next plan on the Overview. See [what works on a live site](../install/live-site.md).
 
 ## Overview
 
-The whole cluster at a glance: how many hosts are OK, what is firing, and a map with one mark per host. The switch above the map shows it by Supervision, power, Slurm or alerts. Operators also see the latest activity.
+What needs someone comes first. The line at the top says what is new since your last visit. Under it, the tiles:
 
-[![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
-[![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+- **Issues, nobody on it**: the issues that nobody took, out of all of them, and the oldest one.
+- **Compute nodes in production**: the nodes that Slurm can give to jobs, then those that are down or drained. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
+- **Infrastructure nodes OK**: the hosts that are no node of Slurm. It turns red from the first one in error.
+- **Jobs**: those that run and those that wait. An array of jobs that waits counts as one.
+- **CPU allocated** and **GPU allocated**: the share of the cluster that jobs use.
 
-Lower on the page, the map:
+A site without Slurm has "Hosts OK" in place of the nodes, and no tile on the jobs.
+
+"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to what is in no row: the alerts that fire, the nodes with no fresh data, and the next plan.
+
+The map has one mark per host. The switch above it shows the hosts by Supervision, power, Slurm or alerts. Operators also see the latest activity.
+
+[![The Overview: the issues that nobody is on, the nodes in production, the list of what needs someone, and the cluster map](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
+[![The Overview: the issues that nobody is on, the nodes in production, the list of what needs someone, and the cluster map](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+
+The map, closer:
 
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)](../images/shots/map-light.png)
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)](../images/shots/map-dark.png)

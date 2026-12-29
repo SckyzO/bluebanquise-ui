@@ -21,11 +21,11 @@ A key that you leave out keeps its default. None has a variable.
 
 ## Tile expressions
 
-| Key            | Where                                                                                                                                     | Default                                         |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `cpuAllocated` | CPU allocated on the Overview, CPUs allocated on the Slurm page                                                                           | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
-| `gpuAllocated` | GPU allocated on the Overview, GPUs allocated on the Slurm page                                                                           | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
-| `clusterPower` | The Cluster power chart of the Overview, and the curve of its Power state tile, called Cluster power on a site without the Operation pack | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| Key            | Where                                                           | Default                                         |
+| -------------- | --------------------------------------------------------------- | ----------------------------------------------- |
+| `cpuAllocated` | CPU allocated on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
+| `gpuAllocated` | GPU allocated on the Overview, GPUs allocated on the Slurm page | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
+| `clusterPower` | The Cluster power chart of the Overview                         | `sum(ipmi_dcmi_power_consumption_watts)`        |
 
 Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
@@ -34,7 +34,7 @@ Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 If an expression gives several series, BBUI takes the first. If it gives none, a GPU tile is not shown.
 
-An expression that Prometheus refuses gives no banner. The tile says "The query failed", or "The power query failed" for the Power state tile, with the answer of Prometheus.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", and the chart "Could not read the cluster power", with the answer of Prometheus.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 

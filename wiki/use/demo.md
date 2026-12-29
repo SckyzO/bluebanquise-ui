@@ -37,7 +37,7 @@ Look at the page of `g042`: the GPU's temperature, the alerts, and "Back to prod
 
 The 32 nodes `c[129-160]` go dark together, then come back.
 
-Look at the map on the Overview, then at Alerts, where the alerts of the rack are grouped. One node, `c145`, stays in error at the end: it had another problem before the scenario.
+Look at the Overview: "Rack r05 is down" comes first in "What needs someone", the tile of the compute nodes turns red, and the map shows the rack. Then look at Alerts, where the alerts of the rack are grouped. One node, `c145`, stays in error at the end: it had another problem before the scenario.
 
 ### Planned maintenance on c[065-068]
 
