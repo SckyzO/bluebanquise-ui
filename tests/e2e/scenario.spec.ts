@@ -228,3 +228,23 @@ for (const { width, name } of [
     await expect(page).toHaveURL(/\/hosts\/c017$/);
   });
 }
+
+test.describe('with a finger', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the badge opens and closes the Director, and leaves no tooltip over the page', async ({
+    page,
+  }) => {
+    await page.goto('/hosts/c017');
+    const badge = page.getByRole('button', { name: /Simulated cluster$/ });
+    const director = page.getByRole('region', { name: 'Director' });
+    const tooltip = page.locator('[role="tooltip"].opacity-100');
+    await badge.tap();
+    await expect(director).toBeVisible();
+    await expect(badge).toBeFocused();
+    await expect(tooltip).toHaveCount(0);
+    await badge.tap();
+    await expect(director).toHaveCount(0);
+    await expect(tooltip).toHaveCount(0);
+  });
+});

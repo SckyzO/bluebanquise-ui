@@ -1,5 +1,5 @@
 import { Badge, Tooltip } from '@sckyzo/cosmos-react';
-import type { Ref } from 'react';
+import { useRef, useState, type Ref } from 'react';
 
 /**
  * Says that the cluster is simulated, and shows or hides the Director. As high as a finger needs on
@@ -14,8 +14,14 @@ export function DirectorBadge({
   shown: boolean;
   onToggle: () => void;
 }) {
+  // A tap also sends the hover and the focus that open the tooltip, before its click: it would stay
+  // over the page, with a shortcut that a phone has no use for.
+  const [tip, setTip] = useState(false);
+  const tapping = useRef(false);
   return (
     <Tooltip
+      open={tip}
+      onOpenChange={(open) => setTip(open && !tapping.current)}
       position="bottom"
       content={shown ? 'Hide the Director' : 'Show the Director'}
       shortcut={['Shift', 'D']}
@@ -24,7 +30,16 @@ export function DirectorBadge({
         ref={ref}
         type="button"
         aria-expanded={shown}
-        onClick={onToggle}
+        onPointerDown={(e) => {
+          tapping.current = e.pointerType === 'touch';
+        }}
+        onPointerCancel={() => {
+          tapping.current = false;
+        }}
+        onClick={() => {
+          tapping.current = false;
+          onToggle();
+        }}
         className="group focus-visible:focus-indicator flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg"
       >
         <Badge
