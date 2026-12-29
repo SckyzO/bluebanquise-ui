@@ -40,6 +40,7 @@ Each one writes "Refs #438" and leaves the issue open. The last one ends it.
 - No fixed sleep in a browser test. Pictures use `reducedMotion: 'reduce'`.
 - English everywhere in the repository. No dead code.
 - A pull request that changes a screen runs `make docs-pictures` and corrects the page of the wiki that describes it.
+- Base BBUI reviews what changes in `src/sim/`, `server/` and `src/store/` before the merge: S1b and S1c.
 - Compare with the pictures of the mockup before the merge, at the same width. They are in `.superpowers/sdd/2026-12-28-438-sizes/ideas/` of the `../bluebanquise-ui-batch` worktree.
 
 ## Review Focus of S2
@@ -175,7 +176,7 @@ Review Focus of S1b:
 ### Task 4: a node set of 30,000
 
 **Files:**
-- Modify: `src/data/nodeset.ts` (`MAX_HOSTS`, `MAX_NAME_CHARS`, the comments that speak of 10,000 and of this cluster's 488), `src/components/table/cells.tsx` (the comment on "(10000)"), `wiki/scripts/api.md` (the table of the limits and the sentence under it)
+- Modify: `src/data/nodeset.ts` (`MAX_HOSTS`, `MAX_NAME_CHARS`, the comments that speak of 10,000 and of this cluster's 488), `src/components/table/cells.tsx` and `lab/site/http/nodeset.ts` (their comments on 10,000), `wiki/scripts/api.md` (the table of the limits and the sentence under it)
 - Test: `src/data/nodeset.test.ts`, `server/http/api.test.ts` (its two messages say 30000)
 
 **Interfaces:**
@@ -195,7 +196,8 @@ Review Focus of S1b:
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/nodeset.test.ts server/http/api.test.ts`. Expected: the sets above 10,000 and the messages FAIL.
 - [ ] **Step 3: Change the two constants,** the comments and the wiki.
 - [ ] **Step 4: Run** `./devctl run pnpm vitest run src/data src/pages server`. Expected: PASS. The tests that use `[1-10000]` as a set that is allowed stay as they are.
-- [ ] **Step 5: Commit** `feat(data): take node sets of 30,000 hosts`.
+- [ ] **Step 5: Measure** what a body of 1 MiB full of ranges makes the API hold before it refuses it: `expandBody` counts the names once `expand` has built them, about 110 MB by calculation where it is 45 today. The writer is logged in. If the measure confirms it, `expandBody` counts before it builds.
+- [ ] **Step 6: Commit** `feat(data): take node sets of 30,000 hosts`.
 
 ### Task 5: the database in parts
 
@@ -214,10 +216,10 @@ Review Focus of S1b:
   - A name with a null character among the 20,000 changes nothing.
   - A claim on the 20,000, then a claim of someone else on 1,500 free hosts and `c20000`, named last so that it falls in the second part: it rejects with `/unique/i`, and `claims()` has the first one alone.
 - [ ] **Step 2: Write a second test,** on SQLite only: with a `Database` that counts, no statement has more than 1,002 parameters, in `entriesOn`, `addEntry`, `addClaim`, `leaveClaims`, `sendFirstSeen` and `dropFirstSeen`. `leaveClaims` gets 1,500 claims that end, of one host each: it deletes them in one statement today, outside `inParts`.
-- [ ] **Step 3: Run** `./devctl run pnpm vitest run server/db`, then `make test-pg`. Expected: the second one FAILS, on `entriesOn` first, which sends its hosts in one query. The first passes on `main`: it guards the order that the parts could break.
-- [ ] **Step 4: Implement.** `entriesOn` merges the rows of the parts by `id` before `toEntry`, so that no entry has its hosts read twice, then sorts by `created_at` and `id`, both descending. `leaveClaims` deletes the claims that end through `inParts`, by their numbers. The comment on `MAX_ROWS` gives the times of the spec: 1.4 s for the threads of 20,000 hosts in one query, 0.12 s in parts of 1,000.
+- [ ] **Step 3: Run** `./devctl run pnpm vitest run server/db`, then `make test-pg`. Expected: the second one FAILS, on `entriesOn` first, which sends its hosts in one query. The first passes on `main`, in about 7 s on SQLite, so it has a timeout of its own: it guards the order that the parts could break.
+- [ ] **Step 4: Implement.** `entriesOn` merges the rows of the parts by `id` before `toEntry`, so that no entry has its hosts read twice, then sorts by `created_at` and by the number of the row, not by the text "n-12", both descending. An entry that comes back in two parts keeps the row read last: its text can have been removed between the two. `leaveClaims` deletes the claims that end through `inParts`, by their numbers. The comment on `MAX_ROWS` gives the times of the spec: 1.4 s for the threads of 20,000 hosts in one query, 0.12 s in parts of 1,000.
 - [ ] **Step 5: Run** the same. Expected: PASS, on SQLite and on both PostgreSQL.
-- [ ] **Step 6: Correct** `wiki/run/upgrade.md`, "Go back". Its first paragraph says that a database whose schema did not move takes the old image as it is. Add the one exception: once an entry on more than 10,000 hosts is written, an image older than this one fails to read the board, and the copy made before the upgrade has to come back. `CHANGELOG.md` waits for the release, whose pull request writes its part: `make test-docs` refuses a first part that is not the version of `package.json`.
+- [ ] **Step 6: Correct** `wiki/run/upgrade.md`, "Go back". Its first paragraph says that a database whose schema did not move takes the old image as it is. Add the one exception. Once an entry on more than 10,000 hosts is written, an older image starts without a word, then fails to read that entry: the board, the journal, and the page of each of its hosts. BBUI made no copy, since it copies the database only before a migration: what comes back is the site's own backup (link to `backup.md`, "Restore"), and what was written since is lost. `CHANGELOG.md` waits for the release, whose pull request writes its part: `make test-docs` refuses a first part that is not the version of `package.json`.
 - [ ] **Step 7: Run** `make check`, `make docs`, `make test-pg`, `make test-e2e-image`, `make lab-test`. Expected: PASS.
 - [ ] **Step 8: Commit** `perf(server): read and write the entries of many hosts in parts`, then open the pull request, "Refs #438".
 
@@ -238,7 +240,7 @@ The prototype of the mockups has the two states, written fast: `src/sim/baseline
 
 Review Focus of S1c:
 
-1. **The medium cluster draws the same numbers as today:** every picture, every test and the lab stay as they are. Task 6.
+1. **The medium cluster draws the same numbers as today:** every picture, every test and the lab stay as they are, but for the addresses of `io[01-24]`, which Task 7 corrects. Task 6.
 2. **A host page open on `c300` when the cluster becomes small:** the page says that the host is not in the inventory, and nothing throws, its console and its charts included. `readOn` in `src/sim/index.ts` takes the host for granted today. Task 8.
 3. **A size changed during autoplay, or on a world with something done by hand:** the script stops, the world is new. Task 8.
 4. **Previous after a change of size** cannot go back to the other cluster: there is no step to go back to. Task 8.
@@ -248,25 +250,25 @@ Review Focus of S1c:
 
 **Files:**
 - Create: `src/sim/site.ts`
-- Modify: `src/sim/inventory.ts`, `src/sim/world.ts`, `src/sim/slurm.ts`, `src/sim/logs.ts`, `src/sim/index.ts`, `src/sim/serialize/{exporters,slurm}.ts`
+- Modify: `src/sim/inventory.ts`, `src/sim/world.ts`, `src/sim/slurm.ts`, `src/sim/logs.ts`, `src/sim/index.ts`, `src/sim/serialize/{exporters,slurm,supervision}.ts`
 - Test: `src/sim/inventory.test.ts`, `src/sim/world.test.ts`, `src/sim/index.test.ts`
 
 **Interfaces:**
 - Consumes: `InventoryHost.island`, the name shown, and `rackGroup`, as S1a leaves them
 - Produces:
   - `type ClusterSize = 'small' | 'medium' | 'large'`
-  - `interface Site { size: ClusterSize; groups: readonly Group[]; inventory: readonly InventoryHost[]; byName: ReadonlyMap<string, InventoryHost>; partitionsOf(name: string, group: Group): string[]; load: SlurmLoad; baseline(w: World, now: number): void }`
+  - `interface Site { size: ClusterSize; groups: readonly Group[]; inventory: readonly InventoryHost[]; byName: ReadonlyMap<string, InventoryHost>; partitionsOf(name: string, group: Group): string[]; checks: ReadonlyMap<string, GroupChecks>; load: SlurmLoad; baseline(w: World, now: number): void }`
   - `interface SlurmLoad { end: number; backlog: { cpu: number; gpu: number }; pending: number; cpuNodes: readonly number[]; gpuNodes: readonly number[]; fillTries: number }`
   - `siteOf(size: ClusterSize): Site`, built once for each size, when it is first asked: a page that stays on 488 hosts never builds the 10,000
   - `createWorld(now: number, seed = DEFAULT_SEED, size: ClusterSize = 'medium'): World`, and `World.site: Site`
   - `GROUPS`, `INVENTORY` and `partitionsOf` stay, for the medium site. `lab/render/` and the tests read them; in `src/sim/`, only `site.ts` does
 
 - [ ] **Step 1: Write the failing tests.**
-  - `createWorld(NOW).site.size` is `'medium'`, and `createWorld(NOW)` equals `createWorld(NOW, DEFAULT_SEED, 'medium')`, their `rand` left apart.
-  - The guard, written first and run on `main` before anything else: `JSON.stringify` of `serialize(w, w.now)` at the start and after 300 ticks, hashed, for the medium world. The two hashes go in the test as they come out of `main`.
+  - `createWorld(NOW).site.size` is `'medium'`, and `createWorld(NOW)` equals `createWorld(NOW, DEFAULT_SEED, 'medium')`, their `rand` and their `timers`, which hold functions, left apart.
+  - The guard, written first and run on `main` with S1a merged, before anything else: at the start and after 300 ticks of the medium world, the hash of one text. It has `serialize(w, w.now)`, and what that leaves out and the lab or a page reads: `w.logs`, `supervisionGroups(w)`, and each exporter of `serialize/exporters.ts` on every host. A draw too many would move `serialize` alone; a text or a partition changed with the same draws would not. The two hashes go in the test as they come out of `main`.
   - `source.getSnapshot().hosts` of `createSimulatorSource(createWorld(NOW, DEFAULT_SEED, 'small'))` has the names of the small inventory (Task 7 gives them), and `hostDetail('c001')` is null there.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/world.test.ts src/sim/index.test.ts`. Expected: the hashes PASS, the rest FAILS.
-- [ ] **Step 3: Implement.** The constants `END`, `BACKLOG`, `INITIAL_PENDING`, the two lists of node counts in `request` and the 900 tries of `fillCluster` become the medium `load`, read from `w.site.load`. In `index.ts`, `BY_NAME` goes: the normalizers of the alerts, `hostDetail` and `tailConsole` read `world.site.byName`, the inventory's hosts, where `world.byName` has the simulated ones. In `logs.ts`, the line of slurmctld that names a node draws `c` or `g` and a number from 1 to 64: it takes the Slurm nodes of the site instead, with the same draws on the medium one, or the hashes change.
+- [ ] **Step 3: Implement.** The constants `END`, `BACKLOG`, `INITIAL_PENDING`, the two lists of node counts in `request` and the 900 tries of `fillCluster` become the medium `load`, read from `w.site.load`. In `index.ts`, `BY_NAME` goes: the normalizers of the alerts, `hostDetail` and `tailConsole` read `world.site.byName`, the inventory's hosts, where `world.byName` has the simulated ones. In `logs.ts`, the line of slurmctld that names a node draws `c` or `g`, then a number from 1 to 64: both draws stay, and the second is brought back to the number of CPU or GPU nodes of the site, 12 and 4 in the small one. `world.ts` and `supervisionGroups` read `w.site.checks` in place of `GROUP_CHECKS`, which stays for the medium site.
 - [ ] **Step 4: Run** `./devctl run pnpm vitest run src/sim lab`. Expected: PASS, with no value changed in a test that exists.
 - [ ] **Step 5: Commit** `refactor(sim): give each world its own inventory`.
 
@@ -274,7 +276,7 @@ Review Focus of S1c:
 
 **Files:**
 - Create: `src/sim/baselineParts.ts`, `src/sim/baselineLarge.ts`, `src/sim/baselineSmall.ts`
-- Modify: `src/sim/inventory.ts`, `src/sim/checks.ts` (`fn_bigmem` in `GROUP_CHECKS`), `src/sim/baseline.ts`, `src/sim/metrics.ts` (the comment on the memory its rings take, which counts about 450 hosts)
+- Modify: `src/sim/inventory.ts`, `src/sim/checks.ts` (the checks of each site), `src/sim/baseline.ts`, `src/sim/metrics.ts` (the comment on the memory its rings take, which counts about 450 hosts)
 - Test: `src/sim/sizes.test.ts` (new)
 
 **Interfaces:**
@@ -300,7 +302,9 @@ The two inventories. A rack holds 32 hosts at most, one of GPU nodes 16. `r101` 
 | `fn_management`, `fn_login` | `mg1`, `login1` | `r01` | No |
 | `fn_storage` | `io[1-2]` | `r01` | No |
 
-The small one has no island. The loads:
+The small one has no island. The checks of a site are the groups of `GROUP_CHECKS` that it has. The large one adds `fn_bigmem`, with those of `fn_compute`, in its own map: in the constant, an empty group would come into the medium cluster and into the lab's `GET api/groups`.
+
+The loads:
 
 | | end | backlog, cpu and gpu | pending | CPU jobs, nodes | GPU jobs, nodes | tries |
 |---|---|---|---|---|---|---|
@@ -312,16 +316,19 @@ The partitions of the large one overlap and pass 20, so that their search shows:
 
 - [ ] **Step 1: Write the failing tests.** Two worlds are made once for the file, with a timeout of their own.
   - Small has 20 hosts, 16 of them in Slurm; large 10,000, 9,856 in Slurm.
-  - In small and in large, no address is given twice, over `ip`, `ibIp` and `bmcIp` together, and each byte is under 256. They number a host by its place in its group. The medium one numbers it by the digits of its name, so `mds1` and `io01` share their addresses today, `mds2` and `io02` too: it stays as it is here, with its hashes.
+  - In each of the three, no address is given twice, over `ip`, `ibIp` and `bmcIp` together, and each byte is under 256. On the medium one this FAILS today: a host is numbered by the digits of its name, so `mds1` and `io01` share their three addresses, and so do `mds2` and `io02`.
+  - The hosts of the medium one whose addresses change are `io[01-24]` exactly, each two further: `io01` goes from 10.10.10.1 to 10.10.10.3, and its InfiniBand and BMC addresses with it. The test has the old rule written out, and compares the 488 hosts with it: everywhere else the place in the group is the number in the name.
   - Large: `c0033` is in rack `r202` and in "Iceberg 2", `c1313` in `r302` and in "Iceberg 3"; `mg1` in "Iceberg 1"; `g001` and `l001` in none, so that the map has racks with no island too. No host of Iceberg 1 is in Slurm.
   - Large at the start: 91 nodes down and 318 drained, 32 of the 91 being `r202`, all of it, `c[0033-0064]`; two whole racks in maintenance, `r701` and `r702`, `c[6401-6464]`; `c[8929-8960]` never probed; 31 partitions; more than 2,000 jobs pending; 78 to 82 % of the CPUs of Slurm allocated.
   - Small at the start: `c03` drained by a failed probe, `c07` drained by mlefevre, `g02` in maintenance, a plan on `c[09-12]`, one job running at least, and the alert LustreOSTSpaceLow on `io2`.
+  - `supervisionGroups` of small and of large gives no group without a host, and that of large gives `fn_bigmem`. The medium one keeps its 12 groups.
   - 60 ticks of each: no throw, and the caps of `world.caps` hold.
   - The same size and the same seed give the same world twice.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/sizes.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The helpers that the three states share move to `baselineParts.ts` first, with the hashes of Task 6 still passing. The numbers of the network of each group are far enough apart: 0 management, 1 login, 2 service, 3 storage, 4 large memory, 8 GPU, 16 compute, for a third byte of twice that and one more every 250 hosts. The nodes out of production in the large state come from the hash of the prototype and not from `w.rand`.
-- [ ] **Step 4: Run** `./devctl run pnpm vitest run src/sim`. Expected: PASS. On two CPUs, `sizes.test.ts` takes under 30 s; it is the only file that makes the large world.
-- [ ] **Step 5: Commit** `feat(sim): simulate a cluster of 20 hosts and one of 10,000`.
+- [ ] **Step 3: Give each host its own address,** in a commit of its own, `fix(sim): give each storage host its own address`: one rule for the three sizes, the place of the host in its group in place of the digits of its name. The rack keeps its own rule. No text of the repository has an address of a storage host, neither a test of the lab nor a page that is pictured. What shows the change is the Identity card and the Inventory section of `io01` to `io24`, the same hosts in the list of the lab's federator, and the line of `check_bmc` when the BMC of one of them is silent. So `make lab-test`, `make test-screens` and `make docs-pictures` pass with no value and no pixel changed. If a hash of Task 6 moves, compare the two texts first: these addresses alone may differ, and the hash is then taken again in this commit.
+- [ ] **Step 4: Implement the two clusters.** The helpers that the three states share move to `baselineParts.ts` first, with the hashes of Task 6 still passing. The numbers of the network of each group are far enough apart: 0 management, 1 login, 2 service, 3 storage, 4 large memory, 8 GPU, 16 compute, for a third byte of twice that and one more every 250 hosts. The nodes out of production in the large state come from the hash of the prototype and not from `w.rand`.
+- [ ] **Step 5: Run** `./devctl run pnpm vitest run src/sim`. Expected: PASS. On two CPUs, `sizes.test.ts` takes under 30 s; it is the only file that makes the large world.
+- [ ] **Step 6: Commit** `feat(sim): simulate a cluster of 20 hosts and one of 10,000`.
 
 ### Task 8: the Director changes the size
 
@@ -332,12 +339,12 @@ The partitions of the large one overlap and pass 20, so that their search shows:
 **Interfaces:**
 - Consumes: Tasks 6 and 7
 - Produces:
-  - `DirectorState.size: ClusterSize`, and `Director.setSize(size: ClusterSize): void`
+  - `DirectorState.size: ClusterSize`, read from `world().site.size` and not kept in the state, which `reset()` starts again from `INITIAL`; and `Director.setSize(size: ClusterSize): void`
   - `DirectorEnv.resize?(size: ClusterSize): void`, absent in the lab as `replay` is: there `setSize` throws "This demo keeps its size."
   - `openAtSize(page: Page, size: 'Small' | 'Medium' | 'Large', path = '/'): Promise<void>` in `tests/e2e/helpers.ts`: it opens the page with `?director=1`, presses the button, waits for its `aria-pressed`, then closes the Director
 
 - [ ] **Step 1: Write the failing tests.**
-  - `setSize('small')`: 20 hosts, no scenario, step -1, autoplay off, the Operation data not frozen, Prometheus started, `follow` as it was. `reset()` after it: still 20 hosts. The same size again does nothing.
+  - `setSize('small')`: 20 hosts, no scenario, step -1, autoplay off, the Operation data not frozen, Prometheus started, `follow` as it was. `reset()` after it: still 20 hosts, and `getState().size` is still `'small'`. The same size again does nothing.
   - During autoplay: no step runs after it. `previous()` after it does nothing.
   - `select('gpu')` on the small cluster does nothing: the scenarios are for the medium one.
   - `setIdentity` of a viewer, then `setSize`: the board is still the viewer's.
@@ -346,10 +353,10 @@ The partitions of the large one overlap and pass 20, so that their search shows:
   - In the panel: a group of buttons "Cluster" with Small, Medium and Large, the current one pressed. Under them: "Small has 20 hosts, Medium 488, Large 10,000. Large stops the page for about 2 seconds. What you did by hand is lost." Out of Medium, the scenarios and the steps are disabled, and the panel says "The scenarios play on the medium cluster."
   - The focus stays on the button pressed.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/director.test.ts src/sim/index.test.ts src/app/DirectorHost.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `renew` keeps the size of the world it replaces. The button pressed takes `loading` first, and the world is made in the next frame, so that something shows during the 2 s. `aria-pressed` moves only once the world is there: it is what `openAtSize` waits for. `readOn` follows no console of a host the world does not have.
-- [ ] **Step 4: Write the browser test.** `openAtSize(page, 'Small')`: the Hosts page counts 20 hosts; Reset cluster keeps them; a reload gives 488. At `/hosts/c300`, Small shows "It is not in the inventory.", and no error is logged. One test opens Large and reads "10000 hosts" in the header of Hosts; the count is written there as today.
+- [ ] **Step 3: Implement.** `renew` keeps the size of the world it replaces. The panel first says "Making the cluster…" in a line with `role="status"`, and the world is made in a `setTimeout` that the next `requestAnimationFrame` starts: in the frame itself, the 2 s would come before anything is drawn. The buttons are not disabled meanwhile, nor `loading`, which disables a Cosmos button and drops its focus: a press during that time is ignored. `aria-pressed` moves only once the world is there: it is what `openAtSize` waits for. `readOn` follows no console of a host the world does not have.
+- [ ] **Step 4: Write the browser test.** `openAtSize(page, 'Small')`: the Hosts page counts 20 hosts; Reset cluster keeps them; a reload gives 488. At `/hosts/c300`, Small shows "It is not in the inventory.", and no error is logged. One test opens Large, sees "Making the cluster…" before the page stops, finds the focus still on the button, and reads "10000 hosts" in the header of Hosts; the count is written there as today.
 - [ ] **Step 5: Correct** `wiki/use/demo.md`: its first line, "a simulated cluster of 488 hosts", and a paragraph on the three sizes, beside the one on Reset cluster.
-- [ ] **Step 6: Run** `make check`, `make docs`, `make test-e2e`, `make test-e2e-image`, `make lab-test`, `make test-screens`. Expected: PASS, and no pixel that differs.
+- [ ] **Step 6: Run** `make check`, `make docs-pictures` (`shots/director` shows the panel), `make docs`, `make test-e2e`, `make test-e2e-image`, `make lab-test`, `make test-screens`. Expected: PASS, and no pixel that differs.
 - [ ] **Step 7: Commit** `feat(app): choose the size of the demo's cluster in the Director`, then open the pull request, "Refs #438".
 
 ---
