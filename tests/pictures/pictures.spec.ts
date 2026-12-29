@@ -19,9 +19,8 @@ const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level
 const at = (url: string) => (page: Page) => page.goto(url);
 const director = (page: Page) => page.getByRole('region', { name: 'Director' });
 const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
-/** Under each of the three charts of the Overview's tiles, once it has its line. */
-const tileCharts = (page: Page) =>
-  [0, 1, 2].map((chart) => page.getByText('30 min ago', { exact: true }).nth(chart));
+/** What the Overview's list has first, once it has its rows. */
+const firstNeed = (page: Page) => inTable(page, 'What needs someone', 'c330');
 const inTable = (page: Page, name: string, text: string) =>
   page.getByRole('table', { name }).getByText(text, { exact: true }).first();
 
@@ -70,10 +69,10 @@ const VIEWS: Record<string, View> = {
     open: at('/'),
     shows: (page) => [
       h1(page, 'Overview'),
-      page.getByText('Hosts OK', { exact: true }),
-      page.getByText('Firing alerts', { exact: true }).first(),
-      ...tileCharts(page),
       page.getByText('Issues, nobody on it', { exact: true }),
+      page.getByText('Compute nodes in production', { exact: true }),
+      firstNeed(page),
+      clusterMap(page),
     ],
   },
   'readme/host': {
@@ -104,8 +103,8 @@ const VIEWS: Record<string, View> = {
   'shots/map': {
     open: async (page) => {
       await page.goto('/');
-      // The tiles above have their height: the card stays where the scroll leaves it.
-      for (const chart of tileCharts(page)) await expect(chart).toBeVisible();
+      // The list above has its height: the card stays where the scroll leaves it.
+      await expect(firstNeed(page)).toBeVisible();
       // At the top, less the space between two cards: the ones above are out of the picture.
       await clusterMap(page).evaluate((card) => {
         card.style.scrollMarginTop = '24px';

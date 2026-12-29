@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxes, scrollWidths, switchRole } from './helpers';
 
 // Layout checks, shared by the pages that fill or balance their columns. The reference width is
-// 1 600 px; the two-column fills apply from `xl` (1 280 px) up.
+// 1 600 px; the two-column fills apply from `xl` (1 280 px) up, on the Overview from 1 880 px.
 
 // A panel is the card holding the heading `name`. Cosmos `Card` takes no aria props, so its root
 // is found from the heading as the nearest ancestor with the `rounded-2xl` outline: this helper
@@ -44,20 +44,60 @@ function textBelow(l: Locator) {
   });
 }
 
+for (const [width, height] of [
+  [1880, 1000],
+  [2560, 1440],
+] as const) {
+  test.describe(`overview at ${width} px`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('the cards of a row start and end together, operator and viewer', async ({ page }) => {
+      const list = panel(page, 'What needs someone');
+      const map = panel(page, 'Cluster map');
+      const power = panel(page, 'Cluster power');
+      const activity = panel(page, 'Activity');
+      const sideBySide = async (left: Locator, right: Locator) => {
+        const [l, r] = await boxes(page, left, right);
+        expect(r.x).toBeGreaterThan(l.x + l.width);
+        expect(Math.abs(l.y - r.y)).toBeLessThanOrEqual(1);
+        expect(Math.abs(l.y + l.height - r.y - r.height)).toBeLessThanOrEqual(1);
+      };
+      await page.goto('/');
+      await expect(activity).toBeVisible();
+      await sideBySide(list, map);
+      await sideBySide(power, activity);
+
+      // With no Activity, the power has the width of the two.
+      await switchRole(page, 'Viewer');
+      await expect(activity).toHaveCount(0);
+      await sideBySide(list, map);
+      const [l, m, p] = await boxes(page, list, map, power);
+      expect(Math.abs(p.x - l.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(p.x + p.width - m.x - m.width)).toBeLessThanOrEqual(1);
+    });
+  });
+}
+
+test.describe('overview at 1 440 px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('what needs someone first is in view without a scroll, on rows of one line', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const rows = page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr');
+    await expect(rows).toHaveCount(10);
+    await expect(rows.first()).toBeInViewport({ ratio: 1 });
+    for (const { height } of await boxes(page, ...(await rows.all()))) {
+      // An avatar gives its row a fraction of a pixel more.
+      expect(Math.round(height)).toBeGreaterThanOrEqual(49);
+      expect(Math.round(height)).toBeLessThanOrEqual(51);
+    }
+  });
+});
+
 test.describe('overview at 1 600 px', () => {
   test.use({ viewport: { width: 1600, height: 1000 } });
-
-  test('overview columns end together, operator and viewer', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
-    const [power, activity] = await bottoms(page, ['Cluster power', 'Activity']);
-    expect(Math.abs(power - activity)).toBeLessThanOrEqual(1);
-
-    await switchRole(page, 'Viewer');
-    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
-    const [powerViewer, alerts] = await bottoms(page, ['Cluster power', 'Firing alerts']);
-    expect(Math.abs(powerViewer - alerts)).toBeLessThanOrEqual(1);
-  });
 
   test('small map groups share one line', async ({ page }) => {
     await page.goto('/');
@@ -87,58 +127,49 @@ test.describe('overview at 1 600 px', () => {
   });
 });
 
-// Tailwind's xl is 1 280 px: 1 279 is the edge where the columns are most likely to overlap.
-test('just below xl the overview flows, with no overlap and nothing clipped', async ({ page }) => {
-  await page.setViewportSize({ width: 1279, height: 900 });
+// 1 879 is the edge where the columns are most likely to overlap.
+test('just below 1 880 px the overview is one column, with nothing clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
-  const names = ['Cluster map', 'Cluster power', 'Firing alerts', 'Activity'];
+  const names = ['What needs someone', 'Cluster map', 'Cluster power', 'Activity'];
   const cards = names.map((n) => panel(page, n));
   for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
 
   const places = await boxes(page, ...cards);
-  for (const [i, a] of places.entries()) {
-    for (const [j, b] of places.slice(i + 1).entries()) {
-      const apart =
-        a.y + a.height <= b.y + 1 ||
-        b.y + b.height <= a.y + 1 ||
-        a.x + a.width <= b.x + 1 ||
-        b.x + b.width <= a.x + 1;
-      expect(apart, `"${names[i]}" and "${names[i + 1 + j]}" must not overlap`).toBe(true);
-    }
+  for (const [i, below] of places.slice(1).entries()) {
+    const above = places[i];
+    expect(below.y, `"${names[i + 1]}" under "${names[i]}"`).toBeGreaterThan(
+      above.y + above.height
+    );
+    expect(below.x).toBe(above.x);
+    expect(below.width).toBe(above.width);
   }
 
   // A card clips, and a region scrolls, what falls under its bottom edge. `scrollHeight` is not
   // the test: the feed lists keep an empty 32 px under their last item (`pb-8` and a `-mb-8` that
   // does not cancel it), so look at the text itself: the lowest line of text must sit inside the
-  // box. Below xl the regions grow with the page, so none has a row to scroll to.
+  // box. In one column the region grows with the page, so it has no row to scroll to.
   for (const [i, c] of cards.entries()) {
     expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
   }
-  const regionFits = async (label: string) => {
-    const region = page.getByRole('region', { name: label, exact: true });
-    await expect(region).toHaveCount(1);
-    expect(await textBelow(region), `${label}: px of text under the region`).toBeLessThanOrEqual(1);
-  };
-  await regionFits('Activity, scrollable');
-
-  // The viewer's Firing alerts card is the filled one: its list grows with the page too.
-  await switchRole(page, 'Viewer');
-  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
-  await regionFits('Firing alerts, scrollable');
+  const region = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
+  expect(await textBelow(region), 'px of text under the region').toBeLessThanOrEqual(1);
 });
 
 // A scroll region is a tab stop only while it has something to scroll, so the keyboard can scroll
-// it. Below xl it grows with the page and scrolls nothing; from xl it holds its column's height.
+// it. In one column it grows with the page and scrolls nothing; beside the power it has its height.
 test('a scroll region is a tab stop only where it scrolls', async ({ page }) => {
-  await page.setViewportSize({ width: 1279, height: 900 });
+  await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
   const activity = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
   await expect(activity).toBeVisible();
   await expect(activity).not.toHaveAttribute('tabindex');
 
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  expect(await textBelow(activity), 'px of Activity text under the region').toBeGreaterThan(1);
+  await page.setViewportSize({ width: 1880, height: 1000 });
+  await expect
+    .poll(() => textBelow(activity), 'px of Activity text under the region')
+    .toBeGreaterThan(1);
   await expect(activity).toHaveAttribute('tabindex', '0');
 });
 
@@ -289,16 +320,14 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   await page.goto('/');
   await page.getByLabel('Time range').selectOption('6h');
   await expect(page.getByText(/Sum of the BMC readings in Prometheus, last 6 hours/)).toBeVisible();
-  // The three tiles carry the note too: the chart's is the last one on the page.
-  const note = page
-    .getByRole('button', { name: /Before \d\d:\d\d: generated history \(demo\)$/ })
-    .last();
+  const note = page.getByRole('button', {
+    name: /Before \d\d:\d\d: generated history \(demo\)$/,
+  });
   await expect(note).toBeVisible();
   // The map leads to the host page in the same session: the pick comes along, and the page writes it into its URL.
   await page.getByRole('button', { name: /^c017,/ }).click();
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Time range')).toHaveValue('6h');
-  // The charts with axes are the Metrics page's: the Overview's tiles have none.
   await page
     .getByRole('navigation', { name: 'Host sections' })
     .getByRole('link', { name: 'Metrics' })
@@ -354,11 +383,11 @@ for (const width of [390, 360]) {
 // The KPI tiles: those of the Overview and of the Slurm page. The grid is the parent of the cell
 // of the first tile; the tiles are the children of the cells.
 const KPI_PAGES = [
-  { path: '/', label: 'GPU allocated', first: 'Hosts OK' },
-  { path: '/slurm', label: 'GPUs allocated', first: 'In production' },
+  { path: '/', label: 'GPU allocated', first: 'Issues, nobody on it', count: 6 },
+  { path: '/slurm', label: 'GPUs allocated', first: 'In production', count: 5 },
 ] as const;
 
-async function kpiGrid(page: Page, path: string, label: string, first: string) {
+async function kpiGrid(page: Page, { path, label, first, count }: (typeof KPI_PAGES)[number]) {
   await page.goto(path);
   await expect(page.getByText(label, { exact: true })).toBeVisible();
   const cell = page
@@ -367,7 +396,7 @@ async function kpiGrid(page: Page, path: string, label: string, first: string) {
     .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]');
   const grid = cell.locator('xpath=..');
   const cards = grid.locator(':scope > *');
-  expect(await cards.count()).toBe(5);
+  await expect(cards).toHaveCount(count);
   return { grid, cards };
 }
 
@@ -395,9 +424,9 @@ function valueTops(cards: Locator) {
 for (const width of [1280, 1536, 1600]) {
   test.describe(`the KPI tiles at ${width} px`, () => {
     test.use({ viewport: { width, height: 1000 } });
-    for (const { path, label, first } of KPI_PAGES) {
-      test(`${path}: every row of tiles is full`, async ({ page }) => {
-        const { grid, cards } = await kpiGrid(page, path, label, first);
+    for (const kpis of KPI_PAGES) {
+      test(`${kpis.path}: every row of tiles is full`, async ({ page }) => {
+        const { grid, cards } = await kpiGrid(page, kpis);
         const [g, ...places] = await boxes(page, grid, ...(await cards.all()));
         const tiles = places.map((b) => ({
           top: Math.round(b.y),
@@ -417,8 +446,8 @@ for (const width of [1280, 1536, 1600]) {
         }
       });
 
-      test(`${path}: the values of a row share one top`, async ({ page }) => {
-        const { cards } = await kpiGrid(page, path, label, first);
+      test(`${kpis.path}: the values of a row share one top`, async ({ page }) => {
+        const { cards } = await kpiGrid(page, kpis);
         const tops = await valueTops(cards);
         for (const line of new Set(tops.map((t) => t.card))) {
           const values = tops.filter((t) => t.card === line).map((t) => t.value);
@@ -432,9 +461,9 @@ for (const width of [1280, 1536, 1600]) {
   });
 }
 
-// The help of a tile follows its label, on the label's line: nothing is left under the sparkline.
+// The help of a tile follows its label, on the label's line: nothing is left under the value.
 for (const { path, labels } of [
-  { path: '/', labels: ['CPU allocated', 'GPU allocated', 'Power state'] },
+  { path: '/', labels: ['CPU allocated', 'GPU allocated'] },
   { path: '/slurm', labels: ['CPUs allocated', 'GPUs allocated'] },
 ]) {
   for (const width of [1280, 1600]) {
@@ -463,9 +492,9 @@ for (const { path, labels } of [
 
 test.describe('the KPI tiles at 1 280 px', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
-  for (const { path, label, first } of KPI_PAGES) {
-    test(`${path}: no card overlaps another, and none clips its content`, async ({ page }) => {
-      const { cards } = await kpiGrid(page, path, label, first);
+  for (const kpis of KPI_PAGES) {
+    test(`${kpis.path}: no card overlaps another, and none clips its content`, async ({ page }) => {
+      const { cards } = await kpiGrid(page, kpis);
       const places = await cards.evaluateAll((els) =>
         els.map((el) => {
           const b = el.getBoundingClientRect();
