@@ -16,6 +16,7 @@ import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
 import { Logs } from './Logs';
+import { MAX_LINES } from './logs/lines';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -77,6 +78,11 @@ function controlled(initial: LogLine[] = []) {
     fail: (message: string | null) =>
       act(() => {
         for (const { on } of tails) on.onError(message);
+      }),
+    /** The source says that lines written between these times may be missing. */
+    miss: (from: number, to: number) =>
+      act(() => {
+        for (const { on } of tails) on.onMissing?.({ from, to });
       }),
     /** How the read of the packs' actions, by which the banner judges Loki, last failed. */
     actionsFail: (failure: ReadFailure | null) =>
@@ -370,6 +376,68 @@ describe('the logs page', () => {
     expect(screen.getByRole('log', { name: 'Host logs' })).toHaveTextContent('test line 1');
     c.fail(null);
     expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+  });
+
+  describe('says when lines may be missing', () => {
+    const line = (n: number, ts: number): LogLine => ({
+      id: `m${n}`,
+      ts,
+      host: 'c001',
+      unit: 'sshd',
+      level: 'info',
+      text: `line ${n}`,
+    });
+    const message = () => screen.queryByText(/may be missing/);
+
+    it('with its times, until the reader reads again, which gives them', async () => {
+      const { source, feed, miss } = controlled([line(1, NOW - 600_000)]);
+      mountLogs(source, 'utc');
+      await screen.findByText(/line 1$/);
+      expect(message()).toBeNull();
+      miss(NOW - 500_000, NOW - 300_000);
+      // NOW is 00:16:40.
+      expect(message()).toHaveTextContent(
+        'Lines from 00:08 UTC to 00:12 UTC may be missing. BBUI could not read Loki then.'
+      );
+      await feed([line(3, NOW)]);
+      expect(message()).toBeInTheDocument();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read again' })));
+      expect(message()).toBeNull();
+      expect(screen.getByRole('heading', { level: 1, name: 'Logs' })).toHaveFocus();
+      expect(await screen.findByText(/line 3$/)).toBeInTheDocument();
+    });
+
+    it('with the day of a time that is not today', async () => {
+      const { source, miss } = controlled([line(1, NOW - 600_000)]);
+      mountLogs(source, 'utc');
+      await screen.findByText(/line 1$/);
+      miss(NOW - 7_200_000, NOW - 300_000);
+      expect(message()).toHaveTextContent(
+        /^Lines from 31 Dec 22:16 UTC to 00:12 UTC may be missing\./
+      );
+    });
+
+    it('until it follows again too, and while no line matches', async () => {
+      const { source, miss } = controlled();
+      mountLogs(source);
+      await screen.findByText('No line matches these filters');
+      miss(NOW - 500_000, NOW - 300_000);
+      expect(message()).toBeInTheDocument();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pause' })));
+      expect(message()).toBeInTheDocument();
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Resume' })));
+      expect(message()).toBeNull();
+    });
+
+    it('not when the page shows its newest lines alone, all written after', async () => {
+      const { source, feed, miss } = controlled([line(0, NOW - 400_000)]);
+      mountLogs(source);
+      await screen.findByText(/line 0$/);
+      miss(NOW - 500_000, NOW - 300_000);
+      expect(message()).toBeInTheDocument();
+      await feed(Array.from({ length: MAX_LINES }, (_, i) => line(i + 1, NOW - 1_000 + i)));
+      expect(message()).toBeNull();
+    });
   });
 
   it('says that the following fails when no line matches too, and not that it follows', async () => {

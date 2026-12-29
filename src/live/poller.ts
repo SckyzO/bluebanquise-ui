@@ -35,7 +35,7 @@ const NEXT_MS = RETRY_MS + 5_000;
  * time: the tab was hidden, or the machine slept. In minutes, since a hidden tab can slow the
  * timers to one a minute, that of the question and that of its time limit.
  */
-const GAP_MS = 180_000;
+export const GAP_MS = 180_000;
 
 /**
  * The failures that make one row. A 404 is apart from the other refusals: two in a row say that a
