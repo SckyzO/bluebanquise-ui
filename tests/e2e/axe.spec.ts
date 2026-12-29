@@ -92,6 +92,23 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
+      if (viewport.width === 390) {
+        test(`axe finds nothing on a tile with its numbers open in the ${theme} theme`, async ({
+          page,
+        }) => {
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await page.goto('/');
+          await expect(needs(page)).toBeVisible();
+          const arrow = page.getByRole('button', { name: 'Numbers of Compute in production' });
+          await arrow.click();
+          await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
       // The bar with all it can hold: the search hides one of the two hosts.
       test(`axe finds nothing on /hosts with hosts selected in the ${theme} theme`, async ({
         page,

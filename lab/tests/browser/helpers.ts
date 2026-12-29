@@ -202,7 +202,7 @@ const PAGES = [
   { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
   { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
   { name: 'Logs', shows: /^[1-9]\d* newest lines of the last .+ shown/ },
-  { name: 'Overview', shows: /^of \d+ issues?\. \d+ nodes?, oldest .+ \(.+\)$/ },
+  { name: 'Overview', shows: /^\d+ nodes?, oldest .+ \(.+\)$/ },
 ];
 
 /** Opens every page of the sidebar as jdoe, and waits for what each shows. `then` runs on each. */

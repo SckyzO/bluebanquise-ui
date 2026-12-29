@@ -327,10 +327,11 @@ for (const size of [DESKTOP, PHONE]) {
     await page.setViewportSize(DESKTOP);
     await openPage(page, 'Overview');
     await page.setViewportSize(size);
-    const tile = page
-      .locator('a')
-      .filter({ has: page.getByText('Issues, nobody on it', { exact: true }) });
-    await expect(tile).toContainText(/oldest .+ \(24 nodes\)$/);
+    const tile = page.locator('a').filter({ has: page.getByText(/^Issues(, nobody on it)?$/) });
+    // On a phone its line names no node.
+    await expect(tile).toContainText(
+      size.width < 640 ? /nobody on it, / : /24 nodes, oldest .+ \(24 nodes\)/
+    );
     expect(await overrun(tile)).toBe(0);
     expect(await overrunOfLongName(tile)).toBe(0);
 

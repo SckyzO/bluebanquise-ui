@@ -103,7 +103,7 @@ test.describe('overview at 1 440 px', () => {
     await page.goto('/');
     const rows = page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr');
     await expect(rows).toHaveCount(10);
-    await expect(rows.first()).toBeInViewport({ ratio: 1 });
+    for (let i = 0; i < 6; i++) await expect(rows.nth(i)).toBeInViewport({ ratio: 1 });
     for (const { height } of await boxes(page, ...(await rows.all()))) {
       // An avatar gives its row a fraction of a pixel more.
       expect(Math.round(height)).toBeGreaterThanOrEqual(49);
@@ -428,7 +428,7 @@ for (const width of [390, 360]) {
 // The KPI tiles: those of the Overview and of the Slurm page. The grid is the parent of the cell
 // of the first tile; the tiles are the children of the cells.
 const KPI_PAGES = [
-  { path: '/', label: 'GPU allocated', first: 'Issues, nobody on it', count: 6 },
+  { path: '/', label: 'Firing alerts', first: 'Issues, nobody on it', count: 6 },
   { path: '/slurm', label: 'GPUs allocated', first: 'In production', count: 5 },
 ] as const;
 
@@ -507,32 +507,24 @@ for (const width of [1280, 1536, 1600]) {
 }
 
 // The help of a tile follows its label, on the label's line: nothing is left under the value.
-for (const { path, labels } of [
-  { path: '/', labels: ['CPU allocated', 'GPU allocated'] },
-  { path: '/slurm', labels: ['CPUs allocated', 'GPUs allocated'] },
-]) {
-  for (const width of [1280, 1600]) {
-    test(`${path} at ${width} px: the help of a tile sits on its label's line`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 1000 });
-      await page.goto(path);
-      for (const name of labels) {
-        const label = page.getByText(name, { exact: true });
-        await expect(label).toBeVisible();
-        const help = label.locator('xpath=../following-sibling::span//button');
-        const [l, h] = await boxes(page, label, help);
-        expect(h.x, `${name}: help starts after the label`).toBeGreaterThanOrEqual(l.x);
-        expect(
-          h.y + h.height / 2,
-          `${name}: help center against label line`
-        ).toBeGreaterThanOrEqual(l.y);
-        expect(h.y + h.height / 2, `${name}: help center against label line`).toBeLessThanOrEqual(
-          l.y + l.height
-        );
-      }
-    });
-  }
+for (const width of [1280, 1600]) {
+  test(`/slurm at ${width} px: the help of a tile sits on its label's line`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/slurm');
+    for (const name of ['CPUs allocated', 'GPUs allocated']) {
+      const label = page.getByText(name, { exact: true });
+      await expect(label).toBeVisible();
+      const help = label.locator('xpath=../following-sibling::span//button');
+      const [l, h] = await boxes(page, label, help);
+      expect(h.x, `${name}: help starts after the label`).toBeGreaterThanOrEqual(l.x);
+      expect(h.y + h.height / 2, `${name}: help center against label line`).toBeGreaterThanOrEqual(
+        l.y
+      );
+      expect(h.y + h.height / 2, `${name}: help center against label line`).toBeLessThanOrEqual(
+        l.y + l.height
+      );
+    }
+  });
 }
 
 test.describe('the KPI tiles at 1 280 px', () => {

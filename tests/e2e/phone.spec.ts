@@ -202,7 +202,7 @@ test('the Overview has two tiles in a row at 390 px, then its list on cards', as
   await page.goto('/');
   // The parent of a tile's cell.
   const cells = page
-    .getByText('Issues, nobody on it', { exact: true })
+    .getByText('Issues', { exact: true })
     .locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " grid ")][1]/..')
     .locator(':scope > *');
   await expect(cells).toHaveCount(6);
