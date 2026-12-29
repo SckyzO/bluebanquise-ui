@@ -10,6 +10,7 @@ import { RackLegend } from './RackLegend';
 import { RackTile } from './RackTile';
 import type { Tone } from './TileFace';
 import { tileAfter } from './tileKeys';
+import { WAITING } from './unitLook';
 import {
   useLayerMarks,
   useMarkGroups,
@@ -26,8 +27,6 @@ const GOOD: Record<Layer, StateKey> = {
   slurm: 'alloc',
   alerts: 'none',
 };
-
-const WAITING = { intent: 'neutral', fill: 'solid', shape: 'circle' } as const;
 
 const tileOf = (target: EventTarget) =>
   (target as Element).closest<HTMLElement>('button[data-unit]');

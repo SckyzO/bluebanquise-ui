@@ -19,12 +19,12 @@ import { useOperations } from '../../pages/operations/useOperations';
 import { backToOpener } from '../actions/backToOpener';
 import { menuItems, type MenuItem } from '../actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../actions/NodeActionDialogs';
-import { hostLook, LAYER_MARKERS, stateLabel, type Layer, type StateKey } from '../mapLayers';
+import { hostLook, LAYER_MARKERS, stateLabel, type Layer } from '../mapLayers';
 import { OperatorButton } from '../OperatorButton';
-import { StateMark } from '../StateMark';
 import { NodeSet } from '../table/cells';
 import { listOf } from '../table/pageOf';
-import { inSentence, unitLook } from './unitLook';
+import { NodeMark } from './NodeMark';
+import { inSentence, stateOn, unitLook, WAITING } from './unitLook';
 import { useLayerMarks } from './useRackLines';
 
 const selectSnapshot = (s: Snapshot) => s;
@@ -49,14 +49,11 @@ function NodeTiles({
 }) {
   const { canRead } = useRole();
   const { marks, waiting } = useLayerMarks(layer);
-  const whole = useConfig().operations.stormRackPercent;
   return (
     <ul aria-label="Nodes" className="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-1.5">
       {hosts.map((host) => {
-        const { state: cell, marker } = hostLook(host, layer, snapshot);
-        // As the tiles of the map count it: a node may be down where its cell says drained.
-        const { counts } = unitLook({ hosts: [host], size: 1 }, layer, snapshot, whole);
-        const state = (Object.keys(counts)[0] as StateKey | undefined) ?? cell;
+        const { marker } = hostLook(host, layer, snapshot);
+        const state = stateOn(host, layer, snapshot);
         const dot = LAYER_MARKERS[layer].find((m) => m.id === marker);
         const words = [
           waiting ? 'No data yet' : stateLabel(layer, state),
@@ -64,12 +61,7 @@ function NodeTiles({
         ].join(', ');
         const face = (
           <>
-            <span className="relative inline-flex">
-              <StateMark look={marks[state]} />
-              {dot && (
-                <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-red-500 forced-color-adjust-none" />
-              )}
-            </span>
+            <NodeMark look={waiting ? WAITING : marks[state]} dot={dot !== undefined} />
             <span className="truncate font-mono text-sm">{host.name}</span>
             <span className="sr-only">, {words}</span>
           </>
@@ -111,7 +103,6 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
   const navigate = useNavigate();
   const whole = useConfig().operations.stormRackPercent;
   const { states } = useLayerMarks(layer);
-  const { stages, waiting } = useOperations('today', 'cause', { watch: false });
   const [request, setRequest] = useState<NodeActionRequest | null>(null);
   const closeRequest = useCallback(() => setRequest(null), []);
   const see = useRef<HTMLButtonElement>(null);
@@ -121,14 +112,17 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
   const rack = unit.kind === 'rack' ? unit.name : null;
   const opened = new Set(unit.hosts.map((h) => h.name));
   const hosts = snapshot.hosts.filter((h) => opened.has(h.name) && h.rack === rack);
+  const names = hosts.map((h) => h.name);
+  const held = new Set(names);
+  // While it is open, the records of its maintenances and the events of its errors are read, as Now
+  // reads those of the cluster: they say why, and which check.
+  const { stages, waiting } = useOperations('today', 'cause', { watch: held });
   const gone = hosts.length === 0;
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);
   if (gone) return null;
 
-  const names = hosts.map((h) => h.name);
-  const held = new Set(names);
   const set = fold(names);
   const to = listOf(set);
   const groups = [...new Set(hosts.map((h) => h.group))].join(', ');

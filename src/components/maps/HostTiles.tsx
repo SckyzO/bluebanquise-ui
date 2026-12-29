@@ -19,9 +19,9 @@ import {
   type Layer,
 } from '../mapLayers';
 import { warnOperatorNeeded } from '../operatorNeeded';
-import { StateMark } from '../StateMark';
+import { NodeMark } from './NodeMark';
 import type { Mark } from './TileFace';
-import { inSentence } from './unitLook';
+import { inSentence, WAITING } from './unitLook';
 import { useLayerMarks } from './useRackLines';
 
 const TILE =
@@ -57,12 +57,7 @@ const HostTile = memo(function HostTile({
   const face = (
     <>
       <span className="flex flex-wrap items-center gap-x-2">
-        <span className="relative inline-flex">
-          <StateMark look={mark} />
-          {marker !== null && (
-            <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-red-500 forced-color-adjust-none" />
-          )}
-        </span>
+        <NodeMark look={mark} dot={marker !== null} />
         <span className="min-w-0 font-mono text-sm font-semibold break-all">{name}</span>
         <span className="ml-auto text-xs text-(--color-text-secondary)">{label}</span>
       </span>
@@ -152,7 +147,7 @@ export function HostTiles({ layer, groups }: HostTilesProps) {
                     key={name}
                     name={name}
                     label={waiting ? 'No data yet' : stateLabel(layer, state)}
-                    mark={marks[state]}
+                    mark={waiting ? WAITING : marks[state]}
                     marker={dot ? inSentence(dot.label) : null}
                     fine={STATE_STATUS[state] === 'OK'}
                     now={now}

@@ -135,6 +135,9 @@ describe('HostTiles', () => {
       change: (s) => ({ ...s, reads: { ...s.reads, alerts: { ...s.reads.alerts, asOf: null } } }),
     });
     expect(link('c02')).toHaveAccessibleName('c02, No data yet, train_llm');
+    const disc = link('c02').querySelector('[aria-hidden] > span')!;
+    expect(disc.className).toContain('rounded-full');
+    expect(disc.className).toContain(nodeGridStateClass({ intent: 'neutral', fill: 'solid' }));
   });
 
   it('gives a viewer the name and the state alone, and says why a host does not open', () => {

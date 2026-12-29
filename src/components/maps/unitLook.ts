@@ -29,7 +29,11 @@ const SOME_MIN = 2;
 // Between two states that tie, the worse.
 const WORSE = { OK: 0, UNKNOWN: 1, INFO: 2, WARN: 3, CRIT: 4 } as const;
 
-function stateOn(host: Host, layer: Layer, snapshot: Snapshot): StateKey {
+/** The mark of what waits for its layer's first answer: it has no state to show. */
+export const WAITING = { intent: 'neutral', fill: 'solid', shape: 'circle' } as const;
+
+/** The state of a host as the maps by rack and their panel count it. */
+export function stateOn(host: Host, layer: Layer, snapshot: Snapshot): StateKey {
   const state = cellState(host, layer, snapshot);
   // A node that Slurm drains and hears nothing from is down, whatever it is called.
   return layer === 'slurm' && state === 'drain' && isNodeDown(host) ? 'down' : state;

@@ -28,10 +28,11 @@ const selectSnapshot = (s: Snapshot) => s;
 
 /**
  * Whether the hosts in maintenance and those in error are read, two requests and one each on a live
- * site: not for who only counts them, who then has the details that something else has read.
+ * site: not for who only counts them, who then has the details that something else has read. A set
+ * of names reads those among them alone.
  */
 interface Watching {
-  watch: boolean;
+  watch: boolean | ReadonlySet<string>;
 }
 const WATCH: Watching = { watch: true };
 
@@ -49,15 +50,17 @@ function useDetails(
   // One string: a snapshot with the same hosts asks for nothing again.
   const names = useMemo(
     () =>
-      snapshot.hosts
-        .filter(isRead)
-        .map((h) => h.name)
-        .join(' '),
-    [snapshot.hosts, isRead]
+      watch === false
+        ? ''
+        : snapshot.hosts
+            .filter((h) => isRead(h) && (watch === true || watch.has(h.name)))
+            .map((h) => h.name)
+            .join(' '),
+    [snapshot.hosts, isRead, watch]
   );
   useEffect(() => {
-    if (watch && names !== '') return source.watchHosts(names.split(' '), depth);
-  }, [source, names, depth, watch]);
+    if (names !== '') return source.watchHosts(names.split(' '), depth);
+  }, [source, names, depth]);
   return useMemo(() => {
     const details = new Map<string, HostDetail>();
     for (const host of snapshot.hosts) {

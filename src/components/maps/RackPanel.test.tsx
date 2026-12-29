@@ -1,3 +1,4 @@
+import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -6,14 +7,15 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../app/role';
-import type { Host, Snapshot } from '../../data/model';
-import { DataSourceProvider } from '../../data/source';
+import type { Host, HostDetail, Snapshot } from '../../data/model';
+import { DataSourceProvider, type DataSource } from '../../data/source';
 import { unitsOf, type Unit } from '../../data/units';
 import {
   makeAlert,
   makeBoard,
   makeHosts,
   makeSnapshot,
+  maintenanceDetail,
   NOW,
 } from '../../pages/operations/fixtures/ops';
 import { createSimulatorSource } from '../../sim';
@@ -45,6 +47,15 @@ const drained: Partial<Host> = {
   slurmReason: 'IB link flapping [alice]',
   slurmReasonAt: NOW - 3_600_000,
 };
+
+const inMaintenance: Partial<Host> = {
+  packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' },
+  fed: 'maintenance',
+};
+
+/** What a site gives of the maintenance of each host, once it is watched. */
+const records = (hosts: readonly Host[], by: string, reason: string): [string, HostDetail][] =>
+  hosts.map((h) => [h.name, maintenanceDetail(h, { by, reason, since: NOW - 3_600_000 })]);
 
 const down = (hosts: readonly Host[]) =>
   hosts.map((h) => makeAlert({ name: 'NodeDown', host: h.name, severity: 'critical' }));
@@ -80,9 +91,24 @@ function open(
     role = 'operator',
     layer = 'fed',
     over = {},
-  }: { role?: Role; layer?: Layer; over?: Partial<Snapshot> } = {}
+    details = [],
+  }: {
+    role?: Role;
+    layer?: Layer;
+    over?: Partial<Snapshot>;
+    details?: [string, HostDetail][];
+  } = {}
 ) {
-  const { source, tick } = handTicked(createSimulatorSource(createWorld(NOW)));
+  const ticked = handTicked(createSimulatorSource(createWorld(NOW)));
+  const stop = vi.fn();
+  const watchHosts = vi.fn<DataSource['watchHosts']>(() => stop);
+  const read = new Map(details);
+  const source: DataSource = {
+    ...ticked.source,
+    watchHosts,
+    hostDetail: (name) => read.get(name) ?? ticked.source.hostDetail(name),
+  };
+  const { tick } = ticked;
   const snapshotOf = (next: Host[]) => makeSnapshot({ hosts: next, ...over });
   tick(() => snapshotOf(hosts));
   const onClose = vi.fn();
@@ -103,7 +129,13 @@ function open(
   const tile = screen.getByRole('button', { name: 'Tile' });
   act(() => tile.focus());
   fireEvent.click(tile);
-  return { tile, onClose, change: (next: Host[]) => act(() => tick(() => snapshotOf(next))) };
+  return {
+    tile,
+    onClose,
+    watchHosts,
+    stop,
+    change: (next: Host[]) => act(() => tick(() => snapshotOf(next))),
+  };
 }
 
 const panel = () => screen.getByRole('dialog', { name: /^(Rack |c\[)/ });
@@ -142,6 +174,19 @@ describe('RackPanel', () => {
     open(inRack('c[0033-0034]', failing), { role: 'viewer' });
     expect(nodes().queryByRole('link')).not.toBeInTheDocument();
     expect(nodes().getAllByRole('listitem')[0]).toHaveTextContent('c0033, Error');
+  });
+
+  it('draws a gray disc while the layer waits', () => {
+    const reads = makeSnapshot().reads;
+    open(inRack('c[0033-0034]'), {
+      layer: 'alerts',
+      over: { reads: { ...reads, alerts: { asOf: null, failure: null } } },
+    });
+    const disc = nodes()
+      .getByRole('link', { name: 'c0033, No data yet' })
+      .querySelector('[aria-hidden] > span')!;
+    expect(disc.className).toContain('rounded-full');
+    expect(disc.className).toContain(nodeGridStateClass({ intent: 'neutral', fill: 'solid' }));
   });
 
   it('says the state is not there while the layer waits', () => {
@@ -197,14 +242,69 @@ describe('RackPanel', () => {
   it('gives a viewer the public words alone: no reason, no note, no name', () => {
     const hosts = [...inRack('c[0033-0034]', drained), ...inRack('c[0035-0064]')];
     const board = makeBoard({
-      claims: [{ id: '1', hosts: ['c0033'], user: 'alice', since: NOW } as never],
+      claims: [{ id: '1', hosts: ['c0033'], by: 'alice', since: NOW }],
       lastUpdates: {
-        c0033: { kind: 'note', at: NOW, by: 'alice', text: 'swap the cable' } as never,
+        c0033: {
+          id: '2',
+          kind: 'note',
+          hosts: ['c0033'],
+          action: null,
+          by: 'alice',
+          at: NOW,
+          text: 'swap the cable',
+          outSince: null,
+        },
       },
     });
-    open(hosts, { role: 'viewer', over: { board } });
-    expect(wrongLines()).toEqual([expect.stringMatching(/Slurm: drained, 2 nodes$/)]);
-    expect(panel().innerHTML).not.toMatch(/flapping|alice|cable/);
+    const serviced = inRack('c0035', inMaintenance);
+    open([...hosts.slice(0, 2), ...serviced], {
+      role: 'viewer',
+      over: { board },
+      details: records(serviced, 'bob', 'replace the fan'),
+    });
+    expect(wrongLines()).toEqual([
+      expect.stringMatching(/Slurm: drained, 2 nodes$/),
+      expect.stringMatching(/In maintenance, 1 node$/),
+    ]);
+    expect(panel().innerHTML).not.toMatch(/flapping|alice|cable|bob|fan/);
+  });
+
+  it('says each maintenance by its reason, as Now does', () => {
+    const fan = inRack('c[0033-0034]', inMaintenance);
+    const disk = inRack('c0035', inMaintenance);
+    open([...fan, ...disk], {
+      details: [...records(fan, 'bob', 'replace the fan'), ...records(disk, 'eve', 'new disk')],
+    });
+    expect(wrongLines()).toEqual([
+      expect.stringMatching(/replace the fan, 2 nodes$/),
+      expect.stringMatching(/new disk, 1 node$/),
+    ]);
+  });
+
+  it('watches the maintenances and the errors of these nodes alone, until it closes', () => {
+    const here = [
+      ...inRack('c[0033-0034]', inMaintenance),
+      ...inRack('c0035', failing),
+      ...inRack('c0036'),
+    ];
+    const there = makeHosts('c0065', { rack: 'r203', ...inMaintenance });
+    const { watchHosts, stop, change } = open([...here, ...there]);
+    const asked = [
+      [['c0033', 'c0034'], 'maintenance'],
+      [['c0035'], 'error'],
+    ];
+    expect(watchHosts.mock.calls).toEqual(asked);
+    change([...here, ...there]);
+    expect(watchHosts.mock.calls).toEqual(asked);
+    expect(stop).not.toHaveBeenCalled();
+    fireEvent.click(button('Close drawer')!);
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('watches nothing for a rack with no maintenance nor error', () => {
+    const there = makeHosts('c0065', { rack: 'r203', ...inMaintenance });
+    const { watchHosts } = open([...inRack('c[0033-0034]'), ...there]);
+    expect(watchHosts).not.toHaveBeenCalled();
   });
 
   it('gives a viewer See in Hosts alone', () => {
@@ -214,13 +314,14 @@ describe('RackPanel', () => {
     expect(button('Start maintenance…')).not.toBeInTheDocument();
   });
 
-  it('goes to the list of these nodes', () => {
+  it('goes to the list of these nodes, and leaves', () => {
     const { onClose } = open(inRack('c[0033-0064]'));
     fireEvent.click(button('See in Hosts')!);
     expect(screen.getByTestId('location')).toHaveTextContent(
       `/hosts?nodes=${encodeURIComponent('c[0033-0064]')}`
     );
     expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it.each(['Drain…', 'Start maintenance…'])(

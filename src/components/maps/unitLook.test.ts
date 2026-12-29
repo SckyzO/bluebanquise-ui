@@ -3,7 +3,7 @@ import { readsAt } from '../../data/fixtures/snapshot';
 import type { Host, Snapshot } from '../../data/model';
 import { makeAlert, makeHost, NOW, seededOps } from '../../pages/operations/fixtures/ops';
 import type { Layer } from '../mapLayers';
-import { stateWords, unitLook, unitWords } from './unitLook';
+import { stateOn, stateWords, unitLook, unitWords } from './unitLook';
 
 const WHOLE = 75;
 const snapshot: Snapshot = { ...seededOps().snapshot, reads: readsAt(NOW), alerts: [] };
@@ -89,6 +89,15 @@ describe('unitLook', () => {
       out: 0,
       counts: {},
     });
+  });
+});
+
+describe('stateOn', () => {
+  it('calls a node down where Slurm drains it and hears nothing from it, on Slurm alone', () => {
+    const [heard, unheard] = rack(2, [1, drained], [1, silent]);
+    expect(stateOn(heard!, 'slurm', snapshot)).toBe('drain');
+    expect(stateOn(unheard!, 'slurm', snapshot)).toBe('down');
+    expect(stateOn(unheard!, 'fed', snapshot)).toBe('ok');
   });
 });
 
