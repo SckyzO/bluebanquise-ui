@@ -1,6 +1,6 @@
 import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
@@ -37,10 +37,11 @@ function Layers({ onChange }: { onChange: (value: string) => void }) {
 /** The host with the badge, which share one state, as in the Shell. */
 function Host({ director }: { director: DirectorModel }) {
   const [shown, toggle] = useDirectorShown();
+  const badge = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <DirectorBadge shown={shown} onToggle={toggle} />
-      <DirectorHost director={director} shown={shown} onToggle={toggle} />
+      <DirectorBadge ref={badge} shown={shown} onToggle={toggle} />
+      <DirectorHost director={director} shown={shown} onToggle={toggle} badge={badge} />
     </>
   );
 }
@@ -99,6 +100,34 @@ describe('the Director', () => {
     expect(badge).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(badge);
     expect(panel()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['its close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Escape', () => press('Escape', {}, document.activeElement!)],
+  ])('gives the focus back when %s closes it', (_, close) => {
+    show('/?director=1');
+    const focusClose = () => act(() => screen.getByRole('button', { name: 'Close' }).focus());
+    // Open from the start: nothing had the focus before, so the badge takes it.
+    focusClose();
+    close();
+    expect(panel()).toBeNull();
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    expect(badge).toHaveFocus();
+    // Shift + D from elsewhere: the focus goes back there.
+    const cell = screen.getByRole('button', { name: 'Cell' });
+    act(() => cell.focus());
+    press('D', { shiftKey: true });
+    focusClose();
+    close();
+    expect(cell).toHaveFocus();
+  });
+
+  it('leaves the focus alone when Shift + D hides it from the page', () => {
+    show('/?director=1');
+    press('D', { shiftKey: true });
+    expect(panel()).toBeNull();
+    expect(document.body).toHaveFocus();
   });
 
   it('keeps the step of the scenario that runs when the badge hides it and shows it again', () => {

@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Director as DirectorModel } from '../sim/director';
 import { Director } from './Director';
@@ -33,10 +33,12 @@ export function DirectorHost({
   director,
   shown,
   onToggle,
+  badge,
 }: {
   director: DirectorModel;
   shown: boolean;
   onToggle: () => void;
+  badge: RefObject<HTMLButtonElement | null>;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
@@ -70,6 +72,7 @@ export function DirectorHost({
       collapsed={collapsed}
       onCollapse={setCollapsed}
       onClose={onToggle}
+      badge={badge}
     />
   ) : null;
 }

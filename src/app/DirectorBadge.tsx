@@ -1,10 +1,19 @@
 import { Badge, Tooltip } from '@sckyzo/cosmos-react';
+import type { Ref } from 'react';
 
 /**
  * Says that the cluster is simulated, and shows or hides the Director. As high as a finger needs on
  * a phone, which the top bar has room for.
  */
-export function DirectorBadge({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+export function DirectorBadge({
+  ref,
+  shown,
+  onToggle,
+}: {
+  ref: Ref<HTMLButtonElement>;
+  shown: boolean;
+  onToggle: () => void;
+}) {
   return (
     <Tooltip
       position="bottom"
@@ -12,6 +21,7 @@ export function DirectorBadge({ shown, onToggle }: { shown: boolean; onToggle: (
       shortcut={['Shift', 'D']}
     >
       <button
+        ref={ref}
         type="button"
         aria-expanded={shown}
         onClick={onToggle}

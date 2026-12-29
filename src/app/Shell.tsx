@@ -26,7 +26,7 @@ import {
   BellRing,
   type LucideIcon,
 } from 'lucide-react';
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config, type CustomLink } from '../config';
@@ -141,6 +141,7 @@ export function Shell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const director = useDirector();
   const [directorShown, toggleDirector] = useDirectorShown();
+  const directorBadge = useRef<HTMLButtonElement>(null);
   const openLink = useOpenLink();
   useIdentify();
   useGlobalShortcuts(() => setHelpOpen(true));
@@ -183,7 +184,11 @@ export function Shell() {
             endActions={
               <>
                 {director !== null && (
-                  <DirectorBadge shown={directorShown} onToggle={toggleDirector} />
+                  <DirectorBadge
+                    ref={directorBadge}
+                    shown={directorShown}
+                    onToggle={toggleDirector}
+                  />
                 )}
                 <IconButton
                   variant="outline"
@@ -314,7 +319,12 @@ export function Shell() {
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <FirstSeenReporter />
       {director !== null && (
-        <DirectorHost director={director} shown={directorShown} onToggle={toggleDirector} />
+        <DirectorHost
+          director={director}
+          shown={directorShown}
+          onToggle={toggleDirector}
+          badge={directorBadge}
+        />
       )}
       <Toaster />
     </BatchRunner>

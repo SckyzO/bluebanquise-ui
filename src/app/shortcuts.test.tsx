@@ -1,6 +1,6 @@
 import { Drawer, Modal, useShortcut } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider } from '../data/source';
@@ -31,7 +31,8 @@ function Where() {
 
 function Host({ director }: { director: Director }) {
   const [shown, toggle] = useDirectorShown();
-  return <DirectorHost director={director} shown={shown} onToggle={toggle} />;
+  const badge = useRef<HTMLButtonElement>(null);
+  return <DirectorHost director={director} shown={shown} onToggle={toggle} badge={badge} />;
 }
 
 function show(

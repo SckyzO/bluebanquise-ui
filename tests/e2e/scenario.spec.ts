@@ -220,6 +220,11 @@ for (const { width, name } of [
     await expect(director).toBeVisible();
     await director.getByRole('button', { name: 'Close' }).click();
     await expect(badge).toHaveAttribute('aria-expanded', 'false');
+    await expect(badge).toBeFocused();
+    await badge.press('Enter');
+    await director.getByRole('button', { name: 'Close' }).press('Escape');
+    await expect(director).toHaveCount(0);
+    await expect(badge).toBeFocused();
     await expect(page).toHaveURL(/\/hosts\/c017$/);
   });
 }

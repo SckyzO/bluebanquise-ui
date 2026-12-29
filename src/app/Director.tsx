@@ -14,7 +14,7 @@ import {
   Unplug,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Director as DirectorModel, DirectorState } from '../sim/director';
 import { useDirectorState } from './directorContext';
 
@@ -36,12 +36,27 @@ export function Director({
   collapsed,
   onCollapse,
   onClose,
+  badge,
 }: {
   director: DirectorModel;
   collapsed: boolean;
   onCollapse: (collapsed: boolean) => void;
   onClose: () => void;
+  /** The button that opens the Director: it takes the focus when what had it is gone. */
+  badge: RefObject<HTMLElement | null>;
 }) {
+  // Closed with the focus inside, the Director gives it back to what had it before. A layout effect:
+  // its cleanup runs while the button that closes the card is still in the page.
+  useLayoutEffect(() => {
+    const before = document.activeElement;
+    const opener = badge.current;
+    return () => {
+      if (!document.activeElement?.closest('[data-director]')) return;
+      const kept = before instanceof HTMLElement && before !== document.body && before.isConnected;
+      (kept ? before : opener)?.focus();
+    };
+  }, [badge]);
+
   const { size, scenario, step, auto, follow, frozen, prometheusDown } = useDirectorState(director);
   const last = scenario === null ? -1 : scenario.steps.length - 1;
   const done = scenario === null || step >= last;
@@ -90,6 +105,7 @@ export function Director({
         role="group"
         aria-label="Director controls"
         data-keep-focus
+        data-director
         className={`${FLOAT} flex gap-1.5`}
       >
         {scenario !== null && (
@@ -130,6 +146,7 @@ export function Director({
     <section
       aria-label="Director"
       data-keep-focus
+      data-director
       className={`${FLOAT} w-[380px] max-w-[calc(100vw-2rem)]`}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
