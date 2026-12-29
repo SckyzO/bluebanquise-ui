@@ -36,7 +36,7 @@ const KINDS: Partial<Record<number, RefusalKind>> = {
 // only in place of passing the write on.
 const OTHER_REFUSALS = [413, 415, 429, 503];
 
-// A body is 1 MiB at most: the keys of a first-seen report stop short of it.
+// A body is 1 MiB at most: the keys of one first-seen report stop short of it.
 const MAX_KEYS_BYTES = 1_000_000;
 
 // A time that no ISO string can write goes as it is: the server refuses it, after the level.
@@ -54,17 +54,35 @@ const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 /** An ended key as the body writes it. */
 type WireEnded = { key: string; at: string };
 
-/** The keys to send of a list, `room` being the bytes that its body has left. */
-function keysToSend<T extends string | WireEnded>(list: T[], room: { bytes: number }): T[] {
-  const sent: T[] = [];
-  for (const one of list) {
-    if (!isFirstSeenKey(typeof one === 'string' ? one : one.key)) continue;
+/**
+ * The reports that hold all these keys, each within what the server takes: one at least, as an empty
+ * set is told too. A key that does not fit is left out.
+ */
+function reportsOf(keys: readonly string[], ended: readonly WireEnded[]) {
+  let report = { keys: [] as string[], ended: [] as WireEnded[] };
+  const reports = [report];
+  let bytes = 0;
+  /** The report with room for one more in `list`. */
+  function roomFor(list: keyof typeof report, one: string | WireEnded) {
     // As the body writes it, with its comma.
-    room.bytes -= bytesOf(JSON.stringify(one)) + 1;
-    if (sent.length === FIRST_SEEN_MAX_KEYS || room.bytes < 0) break;
-    sent.push(one);
+    const size = bytesOf(JSON.stringify(one)) + 1;
+    if (report[list].length === FIRST_SEEN_MAX_KEYS || bytes + size > MAX_KEYS_BYTES) {
+      report = { keys: [], ended: [] };
+      reports.push(report);
+      bytes = 0;
+    }
+    bytes += size;
+    return report;
   }
-  return sent;
+  for (const key of keys) {
+    if (isFirstSeenKey(key)) roomFor('keys', key).keys.push(key);
+  }
+  // One that is shown has not ended: the store knows it only when the same report says both.
+  const shown = new Set(keys);
+  for (const one of ended) {
+    if (isFirstSeenKey(one.key) && !shown.has(one.key)) roomFor('ended', one).ended.push(one);
+  }
+  return reports;
 }
 
 /** An answer that is neither the success expected nor a refusal of the store. */
@@ -254,18 +272,13 @@ export function createStoreHttp(send: Send): StoreHttp {
         return at;
       }),
 
-    reportFirstSeen(at, keys, ended = [], heldOnly = false) {
-      const room = { bytes: MAX_KEYS_BYTES };
-      return done('PUT', 'first-seen', {
-        at: time(at),
-        // First: a key shown that is left out loses its time, one that ended goes with the next report.
-        keys: keysToSend(keys, room),
-        ended: keysToSend(
-          ended.map((one) => ({ key: one.key, at: time(one.at) })),
-          room
-        ),
-        held_only: heldOnly,
-      });
+    async reportFirstSeen(at, keys, ended = [], heldOnly = false) {
+      const over = ended.map((one) => ({ key: one.key, at: time(one.at) }));
+      // In turn, not at once: the store takes one write at a time. One that fails ends them, as the
+      // next report sends the whole set again.
+      for (const report of reportsOf(keys, over)) {
+        await done('PUT', 'first-seen', { at: time(at), ...report, held_only: heldOnly });
+      }
     },
   };
 }
