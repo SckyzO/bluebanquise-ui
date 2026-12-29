@@ -1,8 +1,7 @@
+import { keepChoice, PARTITIONS_LAYOUT_KEY, readChoice } from '../../app/keptChoice';
 import type { Config } from '../../config';
 
 export type PartitionsLayout = 'cards' | 'table';
-
-export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 
 const isPartitionsLayout = (value: unknown): value is PartitionsLayout =>
   value === 'cards' || value === 'table';
@@ -13,26 +12,12 @@ function siteKey(slurm: Config['slurm']): string {
 }
 
 export function loadLayoutChoice(slurm: Config['slurm']): PartitionsLayout | null {
-  let stored: unknown;
-  try {
-    const raw = localStorage.getItem(PARTITIONS_LAYOUT_KEY);
-    if (raw === null) return null;
-    stored = JSON.parse(raw);
-  } catch {
-    // Unreadable storage or corrupt JSON: the choice is a preference, fall back to the site setting.
-    return null;
-  }
-  if (typeof stored !== 'object' || stored === null) return null;
-  const { layout, site } = stored as { layout?: unknown; site?: unknown };
-  return isPartitionsLayout(layout) && site === siteKey(slurm) ? layout : null;
+  const layout = readChoice(PARTITIONS_LAYOUT_KEY, siteKey(slurm));
+  return isPartitionsLayout(layout) ? layout : null;
 }
 
 export function saveLayoutChoice(layout: PartitionsLayout, slurm: Config['slurm']): void {
-  try {
-    localStorage.setItem(PARTITIONS_LAYOUT_KEY, JSON.stringify({ layout, site: siteKey(slurm) }));
-  } catch {
-    // Blocked or full storage only costs the persistence; it must not break the UI.
-  }
+  keepChoice(PARTITIONS_LAYOUT_KEY, layout, siteKey(slurm));
 }
 
 export function resolveLayout(
