@@ -18,7 +18,8 @@ export default defineConfig({
   outputDir: '../../test-results/lab-browser',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  // One browser: its container has 1 GB, where tests/workers.ts allows up to 8.
+  // One browser: the memory limit of its container is measured for one (lab/compose.test.yml), where
+  // tests/workers.ts allows up to 8.
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
@@ -41,8 +42,10 @@ export default defineConfig({
       default: false,
       testMatch: OUTAGE_LOKI,
       outputDir: '../../test-results/lab-browser-outage-loki',
-      // Four failed reads 30 s apart, then up to 5 min before Alloy sends again what it kept.
-      timeout: 600_000,
+      // Four failed reads 30 s apart, then up to 5 min before Alloy sends again what it kept, and
+      // 6 min from the restart before the page that opened meanwhile says that lines may be missing:
+      // about 10 min, and 14 on a loaded machine.
+      timeout: 900_000,
       use: { ...devices['Desktop Chrome'] },
     },
   ],

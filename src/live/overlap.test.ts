@@ -313,6 +313,213 @@ describe('after a failure', () => {
   });
 });
 
+describe('the outage whose lines are not all asked for', () => {
+  /** A site whose rounds are answered every 5 s, and what each outage told, in ms from AT. */
+  function watched() {
+    const site = setup();
+    let ms = 0;
+    const told: { at: number; from: number; to: number }[] = [];
+    const pass = (by: number) => {
+      site.pass(by);
+      ms += by;
+    };
+    function answer(forMs: number, tripMs = 0) {
+      for (let passed = 0; passed < forMs; passed += 5 * SECOND + tripMs) {
+        pass(5 * SECOND);
+        const round = site.overlap.round();
+        round.since();
+        pass(tripMs);
+        round.answered([]);
+        const { missed } = round.end();
+        if (missed) told.push({ at: ms, from: missed.from - AT, to: missed.to - AT });
+      }
+    }
+    function fail(forMs: number) {
+      for (let passed = 0; passed < forMs; passed += 30 * SECOND) {
+        pass(30 * SECOND);
+        site.overlap.round().since();
+        site.overlap.failed();
+      }
+    }
+    return { overlap: site.overlap, told, pass, answer, fail };
+  }
+
+  it.each([30 * SECOND, 2 * MINUTE, 25 * MINUTE, 65 * MINUTE])(
+    'is none after %i ms of failures that the next rounds go back over',
+    (downMs) => {
+      const { told, answer, fail } = watched();
+      answer(HOUR);
+      fail(downMs);
+      answer(HOUR);
+      expect(told).toEqual([]);
+    }
+  );
+
+  it.each([80 * MINUTE, 8 * HOUR])('is told at once, and once, after %i ms', (downMs) => {
+    const { told, answer, fail } = watched();
+    answer(HOUR);
+    fail(downMs);
+    answer(HOUR);
+    const to = HOUR + downMs + 5 * SECOND;
+    // The question that failed first left 30 s after the last answer.
+    expect(told).toEqual([{ at: to, from: HOUR + 20 * SECOND, to }]);
+  });
+
+  it('is told as soon as the late lines of its beginning are out of reach', () => {
+    const { told, answer, fail } = watched();
+    answer(HOUR);
+    fail(72 * MINUTE);
+    answer(HOUR);
+    expect(told).toHaveLength(1);
+    const { at, to } = told[0]!;
+    expect(at - to).toBeGreaterThan(2 * MINUTE);
+    expect(at - to).toBeLessThan(4 * MINUTE);
+  });
+
+  it('is told when no long question is answered in the time its lines may come', () => {
+    const { told, overlap, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(25 * MINUTE);
+    // Only the last minute, then two failures at each longer question.
+    answer(5 * SECOND);
+    for (let i = 0; i < 8; i++) {
+      for (let failures = 0; failures < 2; failures++) {
+        pass(20 * SECOND);
+        overlap.round().since();
+        overlap.failed();
+      }
+      answer(5 * SECOND);
+    }
+    answer(HOUR);
+    expect(told).toHaveLength(1);
+    expect(told[0]!.from).toBe(HOUR + 20 * SECOND);
+  });
+
+  it('is told when the tab was hidden while its late lines came', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(2 * MINUTE);
+    answer(MINUTE);
+    pass(HOUR);
+    answer(5 * SECOND);
+    expect(told).toHaveLength(1);
+    answer(HOUR);
+    expect(told).toHaveLength(1);
+  });
+
+  it.each([1, 2])('is none for a night hidden after %i failures', (failures) => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(failures * 30 * SECOND);
+    pass(8 * HOUR);
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('is none for a night asleep on a question, though the next one fails too', () => {
+    const { told, overlap, pass, answer, fail } = watched();
+    answer(HOUR);
+    overlap.round().since();
+    pass(8 * HOUR);
+    overlap.failed();
+    fail(30 * SECOND);
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('is none for a question that fails now and then', () => {
+    const { told, answer, fail } = watched();
+    for (let i = 0; i < 24; i++) {
+      answer(5 * MINUTE);
+      fail(30 * SECOND);
+    }
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  /** An outage of 2 min whose late lines have come, then `failures` questions with no answer. */
+  function afterLateLines(failures: number) {
+    const { told, overlap, pass, answer } = watched();
+    answer(HOUR);
+    for (let i = 0; i < 4; i++) {
+      pass(30 * SECOND);
+      overlap.round().since();
+      overlap.failed();
+    }
+    answer(5 * MINUTE + 20 * SECOND);
+    for (let i = 0; i < failures; i++) {
+      pass(5 * SECOND);
+      overlap.round().since();
+      overlap.failed();
+    }
+    pass(15 * SECOND);
+    answer(HOUR);
+    return told;
+  }
+
+  it('is none when one question fails as the late lines have come', () => {
+    expect(afterLateLines(1)).toEqual([]);
+  });
+
+  it('is told for a second outage that no longer question goes back over', () => {
+    const told = afterLateLines(2);
+    expect(told).toHaveLength(1);
+    // Once its own late lines have come, so that reading again has them.
+    const [{ at, to }] = told as [(typeof told)[number]];
+    expect(at - to).toBeGreaterThanOrEqual(330 * SECOND);
+    expect(at - to).toBeLessThan(340 * SECOND);
+  });
+
+  it('is none for two failures with a night hidden between them', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(30 * SECOND);
+    pass(8 * HOUR);
+    fail(30 * SECOND);
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('is forgotten once the clock was set back', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    fail(2 * MINUTE);
+    answer(MINUTE);
+    pass(-HOUR);
+    answer(3 * HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('is none for a night asleep, though the first question after it fails', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR);
+    pass(8 * HOUR);
+    fail(30 * SECOND);
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('is none for slow answers, nor once the clock was set back', () => {
+    const { told, pass, answer, fail } = watched();
+    answer(HOUR, 6 * SECOND);
+    fail(8 * HOUR);
+    pass(-10 * HOUR);
+    answer(HOUR);
+    expect(told).toEqual([]);
+  });
+
+  it('goes from the first of two outages close together', () => {
+    const { told, answer, fail } = watched();
+    answer(HOUR);
+    fail(50 * MINUTE);
+    answer(MINUTE);
+    fail(50 * MINUTE);
+    answer(HOUR);
+    expect(told).toHaveLength(1);
+    expect(told[0]!.from).toBe(HOUR + 20 * SECOND);
+  });
+});
+
 describe('the new lines', () => {
   it('are those not given yet, one that comes late included', () => {
     const { round } = setup();

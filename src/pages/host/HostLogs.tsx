@@ -10,6 +10,7 @@ import { useConfig } from '../../config';
 import { hostQuery } from '../../data/logql';
 import { linesOfHost, LOG_QUERY_LIMIT } from '../../data/logQuery';
 import { toViewerLevel } from '../logs/levels';
+import { MissingLines } from '../logs/MissingLines';
 import { useLogs } from '../logs/useLogs';
 import { logHeight } from './logHeight';
 
@@ -23,7 +24,7 @@ export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
   const { links, logs } = useConfig();
   const timeZone = useTimeZone();
   const { range, rangeMs } = useTimeRange();
-  const { lines, loading, error, stale } = useLogs(
+  const { lines, loading, error, stale, missing, again } = useLogs(
     { ...linesOfHost(host), windowMs: rangeMs, limit: LOG_QUERY_LIMIT },
     paused
   );
@@ -49,6 +50,7 @@ export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
           url={exploreUrl(links, logs, hostQuery(host, logs), range)}
         />
       </div>
+      <MissingLines missing={missing} lines={lines} most={SHOWN} onAgain={again} />
       {error !== null ? (
         <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
       ) : loading ? (

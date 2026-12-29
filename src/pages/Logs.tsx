@@ -28,6 +28,7 @@ import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
 import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
 import { LogFilters } from './logs/LogFilters';
+import { MissingLines } from './logs/MissingLines';
 import { useLogs } from './logs/useLogs';
 import { useLogUnits } from './logs/useLogUnits';
 import { useSettled } from './logs/useSettled';
@@ -109,7 +110,7 @@ export function Logs() {
   const waiting =
     filters.group !== '' && logs.labels.group === null ? waitingForHosts(reads) : null;
   const isAsked = parts.length > 0 && waiting === null;
-  const { lines, fresh, over, oldest, loading, error, stale, run } = useLogs(
+  const { lines, fresh, over, oldest, loading, error, stale, missing, again, run } = useLogs(
     isAsked ? asked : null,
     paused
   );
@@ -186,6 +187,7 @@ export function Logs() {
             </p>
           )}
           <RefreshError error={stale} />
+          <MissingLines missing={missing} lines={lines} most={MAX_LINES} onAgain={again} />
           {waiting !== null ? (
             <NoDataYet waiting={waiting} />
           ) : tooMany !== null ? (
