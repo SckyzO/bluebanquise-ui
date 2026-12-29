@@ -140,14 +140,30 @@ function runOnFail(w: World, h: SimHost, probes: string[]): void {
   });
 }
 
+// What the probes that a new pass could not check found when they last were: in the pass before it,
+// or, for one that this pass could not check either, what it had kept.
+function lastChecked(
+  { sup }: SimHost,
+  notChecked: Record<string, string>
+): SimHost['sup']['lastChecked'] {
+  if (!sup.probed) return {};
+  const kept: SimHost['sup']['lastChecked'] = {};
+  for (const id of Object.keys(notChecked)) {
+    if (!(id in sup.notChecked)) kept[id] = { error: id in sup.failed, at: sup.last };
+    else if (sup.lastChecked[id] !== undefined) kept[id] = sup.lastChecked[id];
+  }
+  return kept;
+}
+
 /** Runs `run` in `ms` of world time; the world's own scheduler unless a scenario step owns it. */
 export type Defer = (ms: number, run: (w: World) => void) => void;
 
 /**
  * Probes a host at `now`; true when no probe failed. One that could not check is no failure: it
- * writes nothing, and leaves an error as it was. A failure on a host in maintenance changes nothing
- * but the probe results. Otherwise a failure writes an Error event, only when the error is
- * not latched yet: it stays latched, whatever the next passes say, until someone acknowledges it.
+ * writes no event, leaves an error as it was, and keeps what its last check found. A failure on a
+ * host in maintenance changes nothing but the probe results. Otherwise a failure writes an Error
+ * event, only when the error is not latched yet: it stays latched, whatever the next passes say,
+ * until someone acknowledges it.
  * The on_fail it starts is a world timer, or `defer`'s when a scenario step owns the effect.
  */
 export function probePass(
@@ -158,6 +174,7 @@ export function probePass(
 ): boolean {
   const { failed, notChecked } = results(w, h, now);
   const probes = Object.keys(failed);
+  h.sup.lastChecked = lastChecked(h, notChecked);
   h.sup.failed = failed;
   h.sup.notChecked = notChecked;
   h.sup.last = now;

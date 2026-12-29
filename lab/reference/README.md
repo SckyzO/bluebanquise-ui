@@ -680,6 +680,8 @@ For any other script 3 stays an error: `systemctl status` ends with 3 for a stop
 
 A probe not checked is no error: it writes no event, runs no action, and does not end an error that is not acknowledged. The host's state counts the rest of its pass. A host with nothing else, not even the SSH gate or the drift check, is `unknown`: nobody looked at it.
 
+It keeps what the probe last found, in `last_checked`: whether that was an error, and the end of that pass. No event says it of a fault seen in a maintenance, or while the host was already in error, and the next pass overwrites `probes.yml`. Without it, a probe that failed, then could not be checked, would look like one that never failed, and its host could go back to production.
+
 - **`files/bluebanquise-supervision-probe`.** `run_probe` reads the script for the line, `probe_host` returns the results it has written instead of the names that failed, and `probe_job` ends the job with a line about them:
 
   ```python
@@ -700,16 +702,32 @@ A probe not checked is no error: it writes no event, runs no action, and does no
   # at the end of probe_host, the line of the whole pass
   logging.info('[%s] Done: %s', hostname, common.verdict(data))
 
+  # in probe_host, before the probes run
+  previous = common.read_probes(settings, hostname)
+  # and after each of them
+  if common.is_not_checked(results[probe_name]):
+      results[probe_name]['last_checked'] = common.last_checked(previous, probe_name)
+
   # in probe_job
   state = 'failed' if data['failed'] else 'success'
   common.update_job(settings, job_id, state, '{}: {}'.format(hostname, common.verdict(data)))
   ```
 
-- **`files/lib/common.py`.** `probes.yml` keeps its format: `exit_code: 3` with `error: false` is a probe not checked. A file written before the upgrade has `error: true` there, and reads as it did.
+- **`files/lib/common.py`.** `probes.yml` keeps its format: `exit_code: 3` with `error: false` is a probe not checked. A file written before the upgrade has `error: true` there, and reads as it did. `last_checked` is on a probe not checked alone: the result of the pass before when that one could check, else what that pass had kept, and null when no pass could. Any error counts, one with no exit code too (a timeout, a probe skipped without SSH).
 
   ```python
   def is_not_checked(result):
       return result['exit_code'] == 3 and not result['error']
+
+
+  def last_checked(previous, probe_name):
+      """What the last pass that could check a probe found, None when none could."""
+      if previous is None or probe_name not in previous['probes']:
+          return None
+      result = previous['probes'][probe_name]
+      if is_not_checked(result):
+          return result.get('last_checked')
+      return {'time': previous['finished'], 'error': result['error']}
 
 
   def not_checked_probes(data):
@@ -735,13 +753,13 @@ A probe not checked is no error: it writes no event, runs no action, and does no
 
   `host_summary` gives `'not_checked': not_checked_probes(probes)` beside `failed`, an empty list for a host never probed, and its test for `unknown` becomes `probes is None or nothing_checked(probes)`.
 
-- **`files/bluebanquise-supervision-api`.** `GET /api/hosts` and `GET /api/hosts/<host>` have the list from `host_summary`, and `GET /api/hosts/<host>/summary` gets it beside `failed`. In `contract_host`, the text of an `unknown` host with a last probe is `1 not checked`, and no longer `never probed`.
-- **`files/bluebanquise-supervision`.** `show` writes `[NOT CHECKED]` where it would write `[OK]`, and `status` adds `not checked: <probes>` to its last column. Its last line counts `unknown` hosts, not `never probed` ones. `probe` ends with 3 when no probe failed and one was not checked: 0 still means that every probe passed, for a script that waits for it before it ends a maintenance.
+- **`files/bluebanquise-supervision-api`.** `GET /api/hosts` and `GET /api/hosts/<host>` have the list from `host_summary`, and `GET /api/hosts/<host>/summary` gets it beside `failed`. `GET /api/hosts/<host>` gives the results of `probes.yml` as they are, `last_checked` among them. In `contract_host`, the text of an `unknown` host with a last probe is `1 not checked`, and no longer `never probed`.
+- **`files/bluebanquise-supervision`.** `show` writes `[NOT CHECKED]` where it would write `[OK]`, with `failed when last checked, <time>` after a failure, and `status` adds `not checked: <probes>` to its last column. Its last line counts `unknown` hosts, not `never probed` ones. `probe` ends with 3 when no probe failed and one was not checked: 0 still means that every probe passed, for a script that waits for it before it ends a maintenance.
 - **`files/bluebanquise-supervision-exporter`.** A probe not checked has no `bluebanquise_supervision_probe_ok`, which could only be wrong, and has `bluebanquise_supervision_probe_not_checked` at 1, with the same labels. The others do not have that metric.
-- **`files/webui/templates/`.** `host.html` reads `error` alone, and would show a green `OK`: it gets a `NOT CHECKED` tag. In `index.html`, `Never probed` becomes `Unknown`, and the text of a host names its probes not checked.
-- **The pack's README:** the exit codes under "Adding a probe", those of `probe` under "Command line tool", the grey hosts under "WebUI" and the states under "Summary, for the federator", where `unknown` is "never probed" alone, `success` under "Probe jobs", which no longer means that every probe passed, and the metric. In `user_interface`, `files/openapi.yaml` too, which says the same of `success` and of `unknown`: `HostState` there and the answer of `/api/hosts/{hostname}/summary` get `not_checked` beside `failed`.
+- **`files/webui/templates/`.** `host.html` reads `error` alone, and would show a green `OK`: it gets a `NOT CHECKED` tag, with the same words as `show`. In `index.html`, `Never probed` becomes `Unknown`, and the text of a host names its probes not checked.
+- **The pack's README:** the exit codes under "Adding a probe", those of `probe` under "Command line tool", the grey hosts under "WebUI" and the states under "Summary, for the federator", where `unknown` is "never probed" alone, `success` under "Probe jobs", which no longer means that every probe passed, and the metric. In `user_interface`, `files/openapi.yaml` too, which says the same of `success` and of `unknown`: `HostState` there and the answer of `/api/hosts/{hostname}/summary` get `not_checked` beside `failed`, and the result of a probe gets `last_checked`.
 
-**An example,** g001 while Prometheus is down. `GET /api/hosts/g001`, cut to what changes:
+**An example,** g001 while Prometheus is down, after a maintenance in which its last check found it too hot. `GET /api/hosts/g001`, cut to what changes:
 
 ```json
 {
@@ -758,7 +776,8 @@ A probe not checked is no error: it writes no event, runs no action, and does no
       "check_prometheus@node_temperature": {
         "exit_code": 3,
         "error": false,
-        "stdout": "Prometheus did not answer (http://mg1:9090, timeout after 10 s)\n"
+        "stdout": "Prometheus did not answer (http://mg1:9090, timeout after 10 s)\n",
+        "last_checked": { "time": "2026-12-11T09:46:12+00:00", "error": true }
       }
     }
   }
@@ -771,13 +790,13 @@ The job of its probe ends with `g001: 10 of 11 passed, 1 not checked`, and the e
 bluebanquise_supervision_probe_not_checked{host="g001",group="fn_gpu",probe="check_prometheus@node_temperature"} 1
 ```
 
-**Tried** on the same copy as proposal 9, with small scripts: one that ends with 3 and has the line, one that ends with 3 without it, and `check_prometheus` over its threshold, then with no value. The second alone is an error with its event and its action. The error of the last one stays, with one event and one action. The daemon, its jobs, the exporter's text, the API's text for a host, `status`, `show` and the exit code of `probe` give what is said here. Not tried: the two pages in a browser.
+**Tried** on the same copy as proposal 9, with small scripts: one that ends with 3 and has the line, one that ends with 3 without it, and `check_prometheus` over its threshold, then with no value. The second alone is an error with its event and its action. The error of the last one stays, with one event and one action. The daemon, its jobs, the exporter's text, the API's text for a host, `status`, `show` and the exit code of `probe` give what is said here. `last_checked` was tried on its own, on a copy of the pack's daemon: after a pass, after a failure in maintenance and one beside a latched error, neither of which has an event, over several passes not checked, on a host never probed, with a probe taken out of the inventory then put back, and from a file without the field. Not tried: the two pages in a browser, and the words `show` adds for it.
 
-**The simulator and the lab already do it.** `probePass` and `supervisionState` (`src/sim/supervision.ts`) hold the rules, and the serializers write the answers and the exporter's text. There, the text of a probe is in `stderr`, where the script writes on `stdout`: BBUI reads both. With the proposals off (proposal 7), the site leaves out the probe on a query, `not_checked` and the metric, as a site that never had them (`src/sim/serialize/proposed.ts`, `lab/tests/config.test.ts`). One thing stays: an error or a job that names the probe on a query alone still names it, and so does the reason of a drain.
+**The simulator and the lab already do it.** `probePass`, `lastChecked` and `supervisionState` (`src/sim/supervision.ts`) hold the rules, and the serializers write the answers and the exporter's text. There, the text of a probe is in `stderr`, where the script writes on `stdout`: BBUI reads both. With the proposals off (proposal 7), the site leaves out the probe on a query, `not_checked` and the metric, as a site that never had them (`src/sim/serialize/proposed.ts`, `lab/tests/config.test.ts`). One thing stays: an error or a job that names the probe on a query alone still names it, and so does the reason of a drain.
 
 **What changes for a site.**
 
-- No script of the pack has the line today, so no result moves by itself. The `not_checked` list is new in the answers, empty until then.
+- No script of the pack has the line today, so no result moves by itself, and none has `last_checked`. The `not_checked` list is new in the answers, empty until then.
 - **An alert on `bluebanquise_supervision_probe_ok == 0` ends when the probe is no longer checked:** the series goes away, and Prometheus resolves the alert though nobody saw the fault end. `bluebanquise_supervision_host_state{state="error"}`, which proposal 3 uses, does not: the host stays in error until someone acknowledges it. A site with rules on `probe_ok` adds one on `bluebanquise_supervision_probe_not_checked == 1`, with a `for` longer than a pass. No rule of this reference reads `probe_ok`.
 - **A job of a probe ends `success` when nothing failed, and no longer only when every probe passed.** Its message then says `g001: 10 of 11 passed, 1 not checked`. A client of the API that waits for `success` before it brings a node back has to read that message, or `not_checked` of the host.
 - A client that reads `unknown` as "never probed" now meets it for a host that has a `last_probe`. When Prometheus stops, a host with nothing but a probe on a query is `unknown`, and so is the state of the whole cluster in `/api/summary`, unless a host is in error.

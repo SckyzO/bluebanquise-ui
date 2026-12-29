@@ -35,6 +35,11 @@ interface SupervisionProbeResult {
   duration: number;
   stdout: string;
   stderr: string;
+  /**
+   * On a probe that could not check alone, as BBUI proposes to the pack: the last result that was
+   * one, passed or failed, with the end of its pass. null when no pass had one.
+   */
+  last_checked?: { time: string; error: boolean } | null;
 }
 
 /** `GET /webui/supervision/api/hosts/<host>`. Times are ISO 8601 with the UTC offset. */

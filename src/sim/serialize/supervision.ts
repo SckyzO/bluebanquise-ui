@@ -71,6 +71,7 @@ export function supervisionHost(w: World, name: string, proposed: boolean): Supe
   const result = (probe: string, args: string) => {
     const failed = h.sup.failed[probe];
     const notChecked = h.sup.notChecked[probe];
+    const last = h.sup.lastChecked[probe];
     return {
       args,
       exit_code: failed !== undefined ? 1 : notChecked !== undefined ? 3 : 0,
@@ -78,6 +79,9 @@ export function supervisionHost(w: World, name: string, proposed: boolean): Supe
       duration: 0,
       stdout: '',
       stderr: failed ?? notChecked ?? '',
+      ...(notChecked !== undefined && {
+        last_checked: last === undefined ? null : { time: iso(last.at), error: last.error },
+      }),
     };
   };
   // The SSH gate and the drift check have a field of their own.

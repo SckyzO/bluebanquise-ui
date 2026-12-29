@@ -305,6 +305,59 @@ describe('a probe on a Prometheus query', () => {
     }
   });
 
+  describe('not checked, keeps what the last pass that could check it found', () => {
+    const last = (w: World) => host(w, 'g001').sup.lastChecked;
+
+    it('a failure in maintenance, which no event says', () => {
+      const w = createWorld(NOW);
+      const h = above(w, 20);
+      h.sup.maintenance = { since: NOW, by: 'jdoe', reason: 'x' };
+      probePass(w, h, NOW);
+      expect(kinds(w, 'g001')).toEqual([]);
+      expect(last(w)).toEqual({});
+      stopPrometheus(w, true);
+      probePass(w, h, NOW + 1000);
+      expect(last(w)).toEqual({ [ID]: { error: true, at: NOW } });
+      probePass(w, h, NOW + 2000);
+      expect(last(w)).toEqual({ [ID]: { error: true, at: NOW } });
+    });
+
+    it('a failure beside the latched error of another probe, which no event says', () => {
+      const w = createWorld(NOW);
+      host(w, 'g001').faults = { ssh_check_dmesg_errors: 'EXT4-fs error' };
+      probePass(w, host(w, 'g001'), NOW);
+      const h = above(w, 20);
+      probePass(w, h, NOW + 1000);
+      stopPrometheus(w, true);
+      probePass(w, h, NOW + 2000);
+      expect(w.events.filter((e) => e.host === 'g001' && e.text.includes(ID))).toEqual([]);
+      expect(last(w)).toEqual({ [ID]: { error: true, at: NOW + 1000 } });
+    });
+
+    it('a pass, until it is checked again', () => {
+      const w = createWorld(NOW);
+      const h = host(w, 'g001');
+      probePass(w, h, NOW);
+      stopPrometheus(w, true);
+      probePass(w, h, NOW + 1000);
+      expect(last(w)).toEqual({ [ID]: { error: false, at: NOW } });
+      stopPrometheus(w, false);
+      probePass(w, h, NOW + 2000);
+      expect(last(w)).toEqual({});
+    });
+
+    it('nothing on a host never probed before', () => {
+      const w = createWorld(NOW);
+      const h = host(w, 'g001');
+      h.sup.probed = false;
+      stopPrometheus(w, true);
+      probePass(w, h, NOW);
+      probePass(w, h, NOW + 1000);
+      expect(h.sup.notChecked).toHaveProperty(ID);
+      expect(last(w)).toEqual({});
+    });
+  });
+
   it('is not checked while the node boots', () => {
     const w = createWorld(NOW);
     const h = host(w, 'g013');

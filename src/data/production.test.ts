@@ -742,6 +742,93 @@ describe('productionSteps', () => {
       ]);
     });
 
+    describe('that failed when it was last checked', () => {
+      const LAST =
+        'Kernel errors failed when it was last checked, and the last pass did not check it.';
+      /** The same input, `ids` last checked an hour before that pass, with that result. */
+      const lastChecked = (input: WholeInput, ids: string[], ok: boolean): WholeInput => {
+        const { supervision } = input.detail;
+        const at = supervision.lastProbe! - HOUR;
+        const probes = supervision.probes.map((p) =>
+          ids.includes(p.id) ? { ...p, lastChecked: { ok, at } } : p
+        );
+        return { ...input, detail: { ...input.detail, supervision: { ...supervision, probes } } };
+      };
+
+      it('waits in a maintenance, whose passes write no event', () => {
+        const { host, supervision } = c017.detail;
+        const packs = { ...host.packs, supervision: 'maintenance' as const };
+        const input = skipping([DMESG], {
+          events: [],
+          host: { ...acknowledged, packs, slurm: 'idle', slurmReason: '', slurmReasonAt: null },
+        });
+        const maintenance = { since: c017.now - DAY, by: 'jdoe', reason: 'planned' };
+        const kept = {
+          ...input,
+          detail: { ...input.detail, supervision: { ...input.detail.supervision, maintenance } },
+        };
+        expect(supervision.maintenance).toBeNull();
+        expect(probe(kept)).toBe('done');
+        expect(probe(lastChecked(kept, [DMESG], true))).toBe('done');
+        const failed = lastChecked(kept, [DMESG], false);
+        expect(probe(failed)).toEqual(['todo', LAST]);
+        expect(stepOf(failed, 'endMaint')?.state).toBe('blocked');
+      });
+
+      it('waits beside the error of another probe, latched or not', () => {
+        const events = [failedAt(SERVICES)];
+        const input = skipping([DMESG], { events, host: { slurmReason: BY_JDOE } });
+        expect(probe(input)).toBe('done');
+        expect(probe(lastChecked(input, [DMESG], false))).toEqual(['todo', LAST]);
+        expect(stepOf(lastChecked(input, [DMESG], false), 'ack')).toEqual({
+          id: 'ack',
+          state: 'blocked',
+          blockedBy: 'Once the probe is checked.',
+        });
+        const acked = skipping([DMESG], {
+          events: [event('Acknowledge', errorAt + 1), ...events],
+          host: { ...acknowledged, slurmReason: BY_JDOE },
+        });
+        expect(probe(acked)).toBe('done');
+        expect(probe(lastChecked(acked, [DMESG], false))).toEqual(['todo', LAST]);
+        expect(stepOf(lastChecked(acked, [DMESG], false), 'resume')?.state).toBe('blocked');
+      });
+
+      it('names the one that stopped the host first, and all that failed otherwise', () => {
+        const stopped = skipping([DMESG, SERVICES], { events: [failedAt(DMESG)] });
+        expect(probe(lastChecked(stopped, [SERVICES], false))).toEqual(['todo', HINT_DMESG]);
+        const host = { ...acknowledged, slurmReason: BY_JDOE };
+        const both = skipping([DMESG, SERVICES], { events: [], host });
+        expect(probe(lastChecked(both, [DMESG, SERVICES], false))).toEqual([
+          'todo',
+          'Kernel errors and Services running failed when they were last checked, and the last pass did not check them.',
+        ]);
+      });
+
+      it('waits for it with no event read, and not for the events', () => {
+        const host = { ...acknowledged, slurmReason: BY_JDOE };
+        const input = skipping([DMESG], { events: [], host });
+        const reads = { ...input.detail.reads, events: { asOf: null, failure: null } };
+        const unread = { ...input, detail: { ...input.detail, reads } };
+        const step = stepOf(lastChecked(unread, [DMESG], false), 'probe');
+        expect(step).toMatchObject({ state: 'todo', hint: LAST });
+        expect(step?.notChecked).not.toHaveProperty('eventsUnread');
+      });
+
+      it('releases nothing that an error holds, when it passed since', () => {
+        const input = skipping([DMESG], { events: [failedAt(DMESG)] });
+        expect(probe(lastChecked(input, [DMESG], true))).toEqual(['todo', HINT_DMESG]);
+      });
+
+      it('holds no host that is in production', () => {
+        const input = skipping([DMESG], {
+          events: [],
+          host: { ...acknowledged, slurm: 'idle', slurmReason: '', slurmReasonAt: null },
+        });
+        expect(probe(lastChecked(input, [DMESG], false))).toBe('done');
+      });
+    });
+
     it('names those of the error alone', () => {
       expect(probe(skipping([DMESG, SERVICES], { events: [failedAt(DMESG)] }))).toEqual([
         'todo',

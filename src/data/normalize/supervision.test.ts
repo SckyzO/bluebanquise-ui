@@ -335,6 +335,19 @@ describe('fromSupervisionHost', () => {
       expect(resultOf({ exit_code: 3, error: false, stdout: SILENT })).toMatchObject(found);
     });
 
+    it('code 3 and no error says what it last found, when the pack does', () => {
+      const lastOf = (last_checked?: unknown) =>
+        resultOf({ exit_code: 3, error: false, stderr: SILENT, last_checked } as never);
+      const time = '2026-12-11T09:58:00+01:00';
+      const at = Date.parse(time);
+      expect(lastOf({ time, error: true }).lastChecked).toEqual({ ok: false, at });
+      expect(lastOf({ time, error: false }).lastChecked).toEqual({ ok: true, at });
+      // A failure stays one with a time that cannot be read.
+      expect(lastOf({ time: 'x', error: true }).lastChecked).toEqual({ ok: false, at: null });
+      expect(lastOf(null)).not.toHaveProperty('lastChecked');
+      expect(lastOf()).not.toHaveProperty('lastChecked');
+    });
+
     // Today's pack calls any code but 0 an error.
     it.each([3, null])('code %s and an error failed', (exit_code) => {
       expect(resultOf({ exit_code, error: true, stderr: 'inactive' } as never)).toMatchObject({

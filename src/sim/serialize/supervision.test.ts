@@ -147,7 +147,8 @@ describe('a probe that could not check', () => {
     supervisionSummary(w, supervisionHosts(w, true), w.now).hosts.g001;
 
   it('ends with 3 and no error, and is in the lists of the host', () => {
-    const { w, pass } = silent();
+    const { w, h, pass } = silent();
+    const lastPass = new Date(h.sup.last).toISOString();
     pass();
     const { summary, probes } = supervisionHost(w, 'g001', true);
     expect(probes!.probes[ID]).toEqual({
@@ -157,11 +158,35 @@ describe('a probe that could not check', () => {
       duration: 0,
       stdout: '',
       stderr: 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)',
+      last_checked: { time: lastPass, error: false },
     });
     expect(probes!.failed).toEqual([]);
     expect(summary).toMatchObject({ state: 'ok', failed: [], not_checked: [ID] });
     expect(listed(w)).toEqual(summary);
     expect(textOf(w)).toMatchObject({ state: 'ok', text: 'ok' });
+  });
+
+  it('says what it last found, and that nobody knows on a host never probed before', () => {
+    const lastChecked = (w: ReturnType<typeof createWorld>) =>
+      supervisionHost(w, 'g001', true).probes!.probes[ID].last_checked;
+    const failed = silent();
+    failed.h.sup.failed = { [ID]: 'Value too high (97.4, threshold 95)' };
+    const time = new Date(failed.h.sup.last).toISOString();
+    failed.pass();
+    expect(lastChecked(failed.w)).toEqual({ time, error: true });
+
+    const first = silent();
+    first.h.sup.probed = false;
+    first.pass();
+    expect(lastChecked(first.w)).toBeNull();
+  });
+
+  it('is on the probes not checked alone', () => {
+    const { w, pass } = silent();
+    pass();
+    const { probes } = supervisionHost(w, 'g001', true).probes!;
+    const having = Object.keys(probes).filter((id) => 'last_checked' in probes[id]);
+    expect(having).toEqual([ID]);
   });
 
   it('gives an empty list where every probe was checked', () => {
@@ -203,7 +228,7 @@ describe("today's pack, for a host with a probe on a query", () => {
   it('has neither the probe nor a list of what was not checked, and is ok', () => {
     const { w, h } = silent();
     probePass(w, h, w.now);
-    expect(everything(w)).not.toMatch(/check_prometheus|not.checked/);
+    expect(everything(w)).not.toMatch(/check_prometheus|not.checked|last_checked/);
     const { summary, probes } = supervisionHost(w, NAME, false);
     expect(summary).toMatchObject({ state: 'ok', failed: [] });
     expect(Object.keys(probes!.probes)).toHaveLength(h.checks.probes.length - 3);
