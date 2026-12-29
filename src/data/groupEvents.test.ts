@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClusterEvent } from '../data/model';
+import type { ClusterEvent } from './model';
 import { groupEvents } from './groupEvents';
 
 const event = (
@@ -57,7 +57,7 @@ describe('groupEvents', () => {
     const drain = (id: number, host: string | null, hosts: string[]): ClusterEvent => ({
       ...event(id, 2000 - id, host, 'AUDIT', 'slurm'),
       text: 'drain: DIMM',
-      audit: { action: 'drain', accepted: true, hosts },
+      audit: { action: 'drain', accepted: true, hosts, message: 'DIMM', jobId: null },
     });
     const events = [
       drain(1, 'c001', ['c001']),
@@ -109,5 +109,65 @@ describe('groupEvents', () => {
       { ...event(2, 1000, 'y', 'Resolved', 'alertmanager'), text: 'Resolved: A on y' },
     ]);
     expect(rows.map((r) => r.hosts)).toEqual([['x', 'y']]);
+  });
+
+  describe('of audit lines', () => {
+    const line = (
+      id: number,
+      host: string,
+      message: string,
+      over: Partial<ClusterEvent> = {},
+      audit: Partial<NonNullable<ClusterEvent['audit']>> = {}
+    ): ClusterEvent => ({
+      ...event(id, 2000 - id, host, 'AUDIT'),
+      text: `probe: ${message}`,
+      user: 'jdoe',
+      audit: { action: 'probe', accepted: true, hosts: [host], message, jobId: null, ...audit },
+      ...over,
+    });
+    const rowsOf = (...lines: ClusterEvent[]) => groupEvents(lines).map((r) => r.hosts);
+
+    it('merges one action on many hosts, each with a job of its own', () => {
+      const probe = (id: number, host: string) => {
+        const jobId = `d405bbf2-6230-45c3-a4ec-4645d23761${id}`;
+        return line(id, host, `Probe requested, job ${jobId}`, {}, { jobId });
+      };
+      expect(rowsOf(probe(10, 'c001'), probe(11, 'c002'))).toEqual([['c001', 'c002']]);
+    });
+
+    it('merges messages that differ by their host alone', () => {
+      expect(rowsOf(line(1, 'c001', 'c001 is back'), line(2, 'c002', 'c002 is back'))).toEqual([
+        ['c001', 'c002'],
+      ]);
+    });
+
+    it.each([
+      ['two people', { user: 'bob' }, {}],
+      ['two actions', {}, { action: 'note' }],
+      ['one refused and one not', {}, { accepted: false }],
+    ])('keeps apart those of %s', (_, over, audit) => {
+      expect(rowsOf(line(1, 'c001', 'fan'), line(2, 'c002', 'fan', over, audit))).toHaveLength(2);
+    });
+
+    it('names the host of a line, and groups by it, while the site has no host list', () => {
+      const none = { hosts: [] };
+      expect(rowsOf(line(1, 'c001', 'fan', {}, none), line(2, 'c002', 'fan', {}, none))).toEqual([
+        ['c001', 'c002'],
+      ]);
+    });
+
+    it('names none of a line on several hosts that the site does not have', () => {
+      const several = { ...line(1, 'x001', 'fan', {}, { hosts: [] }), host: null };
+      expect(rowsOf(several)).toEqual([[]]);
+    });
+  });
+
+  it('keeps apart the same event by two people', () => {
+    const ack = (id: number, host: string, user: string): ClusterEvent => ({
+      ...event(id, 2000 - id, host, 'Acknowledge'),
+      text: 'fan',
+      user,
+    });
+    expect(groupEvents([ack(1, 'c001', 'alice'), ack(2, 'c002', 'bob')])).toHaveLength(2);
   });
 });

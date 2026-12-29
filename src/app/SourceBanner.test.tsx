@@ -17,7 +17,7 @@ import {
   type Answer,
 } from '../live/fixtures/site';
 import { LoadCard } from '../pages/overview/LoadCard';
-import { SourceTiles } from '../pages/overview/SourceTiles';
+import { SourcesLine } from '../pages/overview/SourcesLine';
 import { createSimulatorSource } from '../sim';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
@@ -47,7 +47,7 @@ function mount(source: DataSource, session: Session | null) {
             <div data-testid="banner">
               <SourceBanner />
             </div>
-            <SourceTiles />
+            <SourcesLine />
             <LoadCard />
           </MemoryRouter>
         </RoleProvider>
@@ -66,10 +66,10 @@ async function opened(first: Record<string, Answer> = {}) {
 }
 
 const banner = () => screen.getByTestId('banner');
-const tile = (name: string) =>
-  within(screen.getByRole('list', { name: 'Data sources' }))
-    .getAllByRole('listitem')
-    .find((li) => li.textContent?.startsWith(name))!;
+const source = (name: string) =>
+  within(screen.getByRole('list', { name: 'Data sources' })).getByRole('button', {
+    name: new RegExp(`^${name}`),
+  });
 
 describe('the banner of the sources', () => {
   it('takes no place while the sources answer', async () => {
@@ -83,16 +83,16 @@ describe('the banner of the sources', () => {
     expect(banner()).toBeEmptyDOMElement();
   });
 
-  it('comes with the second failure, together with the unknown of the tile, and not before', async () => {
+  it('comes with the second failure, together with the words of the source, and not before', async () => {
     const { answers } = await opened();
-    expect(tile('Prometheus')).toHaveTextContent('2 pending');
-    expect(tile('Prometheus')).toHaveTextContent('OK');
+    expect(source('Prometheus')).toHaveAccessibleDescription(/^2 pending\. Updated/);
+    expect(source('Prometheus')).toHaveAccessibleName('Prometheus');
     answers[PENDING] = down;
     // Its first failure is 15 s after its first answer.
     await pass(16 * SECOND);
     expect(banner()).toBeEmptyDOMElement();
-    expect(tile('Prometheus')).toHaveTextContent(/OK.*2 pending/);
-    const unknown = () => !tile('Prometheus').textContent!.includes('OK');
+    expect(source('Prometheus')).toHaveAccessibleName('Prometheus');
+    const unknown = () => source('Prometheus').textContent === 'Prometheus, no answer';
     for (let s = 0; s < 20; s++) {
       await pass(SECOND);
       expect(unknown()).toBe(banner().childElementCount > 0);
@@ -100,7 +100,7 @@ describe('the banner of the sources', () => {
     expect(banner()).toHaveTextContent(
       /^Prometheus has not answered for \d\d seconds\. Showing its last data\.$/
     );
-    expect(tile('Prometheus')).toHaveTextContent('2 pending');
+    expect(source('Prometheus')).toHaveAccessibleDescription(/2 pending/);
     answers[PENDING] = () => json({ status: 'success', data: { alerts: [] } });
     await pass(16 * SECOND);
     expect(banner()).toBeEmptyDOMElement();
@@ -113,17 +113,17 @@ describe('the banner of the sources', () => {
     expect(banner()).toHaveTextContent(
       /^The cluster's host list and Alertmanager have not answered for (39|40) seconds\.$/
     );
-    expect(within(tile('Alertmanager')).getByText('No data yet')).toBeInTheDocument();
+    expect(source('Alertmanager')).toHaveAccessibleName('Alertmanager, no answer');
   });
 
-  it('does not call silent a source whose answers cannot be read, as its tile says', async () => {
+  it('does not call silent a source whose answers cannot be read, as its tooltip says', async () => {
     const { answers } = await opened();
     answers[PENDING] = () => new Response('<!doctype html><title>Sign in</title>');
     await pass(40 * SECOND);
     expect(banner()).toHaveTextContent(
       /^Prometheus has given no answer BBUI can read for \d\d seconds\. Showing its last data\.$/
     );
-    expect(tile('Prometheus')).toHaveTextContent(
+    expect(source('Prometheus')).toHaveAccessibleDescription(
       /2 pending, \d\d seconds ago\. Prometheus answered something BBUI cannot read\./
     );
   });
@@ -180,15 +180,15 @@ describe('the banner of the sources', () => {
     );
     expect(banner().childElementCount).toBe(1);
     for (const name of ['Alertmanager', 'Prometheus', 'Slurm']) {
-      expect(tile(name)).toHaveTextContent('Too many failed logins.');
-      expect(tile(name)).not.toHaveTextContent(/No answer|not answer/);
+      expect(source(name)).toHaveAccessibleDescription(/Too many failed logins/);
+      expect(source(name)).toHaveAccessibleName(`${name}, error`);
     }
     // It ends: everything is read at once, before anyone is told that a source gave nothing.
     Object.assign(answers, good);
     act(unblock);
     await pass(SECOND);
     expect(banner()).toBeEmptyDOMElement();
-    expect(tile('Slurm')).not.toHaveTextContent('Too many failed logins');
+    expect(source('Slurm')).not.toHaveAccessibleDescription(/Too many failed logins/);
   });
 
   it('says when a block ends in the time zone of the profile', async () => {

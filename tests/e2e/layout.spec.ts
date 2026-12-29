@@ -55,7 +55,7 @@ for (const [width, height] of [
       const list = panel(page, 'What needs someone');
       const map = panel(page, 'Cluster map');
       const charts = panel(page, 'Load and power');
-      const activity = panel(page, 'Activity');
+      const happened = panel(page, 'What happened');
       const sideBySide = async (left: Locator, right: Locator) => {
         const [l, r] = await boxes(page, left, right);
         expect(r.x).toBeGreaterThan(l.x + l.width);
@@ -63,9 +63,9 @@ for (const [width, height] of [
         expect(Math.abs(l.y + l.height - r.y - r.height)).toBeLessThanOrEqual(1);
       };
       await page.goto('/');
-      await expect(activity).toBeVisible();
+      await expect(happened).toBeVisible();
       await sideBySide(list, map);
-      await sideBySide(charts, activity);
+      await sideBySide(charts, happened);
       // The links end the card, whatever room its rows leave.
       const links = list
         .getByRole('listitem')
@@ -74,9 +74,9 @@ for (const [width, height] of [
       const [card, last] = await boxes(page, list, links);
       expect(card.y + card.height - last.y - last.height).toBeLessThanOrEqual(2);
 
-      // With no Activity, the charts have the width of the two.
+      // With no What happened, the charts have the width of the two.
       await switchRole(page, 'Viewer');
-      await expect(activity).toHaveCount(0);
+      await expect(happened).toHaveCount(0);
       await sideBySide(list, map);
       const [l, m, p] = await boxes(page, list, map, charts);
       expect(Math.abs(p.x - l.x)).toBeLessThanOrEqual(1);
@@ -84,6 +84,15 @@ for (const [width, height] of [
     });
   });
 }
+
+test('the whole overview is on a screen of 2 560 by 1 440 px', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'What needs someone' })).toBeVisible();
+  const past = () => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight);
+  await expect.poll(past).toBeLessThanOrEqual(0);
+});
 
 test.describe('overview at 1 440 px', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -117,29 +126,14 @@ test.describe('overview at 1 600 px', () => {
     const tops = (await boxes(page, ...groups)).map((b) => Math.round(b.y));
     expect(new Set(tops).size).toBe(1);
   });
-
-  test('an empty tile footer is as tall as one with a button', async ({ page }) => {
-    await page.goto('/');
-    // A viewer gets no button in the Slurm tile. The footer is the last box of the tile's card.
-    await switchRole(page, 'Viewer');
-    const tiles = page.getByRole('list', { name: 'Data sources' }).getByRole('listitem');
-    const footer = (name: string) =>
-      tiles.filter({ hasText: name }).locator(':scope > * > :last-child');
-    await expect(
-      tiles.filter({ hasText: 'Slurm' }).getByRole('button', { name: 'Slurm', exact: true })
-    ).toHaveCount(0);
-    const empty = await box(footer('Slurm'), 'the Slurm footer');
-    const filled = await box(footer('Supervision'), 'the Supervision footer');
-    expect(Math.abs(empty.height - filled.height)).toBeLessThanOrEqual(0.5);
-  });
 });
 
 // 1 879 is the edge where the columns are most likely to overlap.
 test('just below 1 880 px the overview is one column, with nothing clipped', async ({ page }) => {
   await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
-  const names = ['What needs someone', 'Cluster map', 'Load and power', 'Activity'];
+  await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible();
+  const names = ['What needs someone', 'Cluster map', 'Load and power', 'What happened'];
   const cards = names.map((n) => panel(page, n));
   for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
 
@@ -156,32 +150,34 @@ test('just below 1 880 px the overview is one column, with nothing clipped', asy
   // A card clips, and a region scrolls, what falls under its bottom edge. `scrollHeight` is not
   // the test: the feed lists keep an empty 32 px under their last item (`pb-8` and a `-mb-8` that
   // does not cancel it), so look at the text itself: the lowest line of text must sit inside the
-  // box. In one column the region grows with the page, so it has no row to scroll to.
+  // box. In one column What happened grows with the page, and has no region that scrolls.
   for (const [i, c] of cards.entries()) {
     expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
   }
-  const region = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
-  expect(await textBelow(region), 'px of text under the region').toBeLessThanOrEqual(1);
+  await expect(page.getByRole('region', { name: 'What happened, scrollable' })).toHaveCount(0);
 });
 
-// A scroll region is a tab stop only while it has something to scroll, so the keyboard can scroll
-// it. In one column it grows with the page and scrolls nothing; beside the charts it has its height.
-test('a scroll region is a tab stop only where it scrolls', async ({ page }) => {
+// In one column it grows with the page; beside the charts it has their height, and is a tab stop.
+test('What happened scrolls beside the charts only, by the keyboard too', async ({ page }) => {
   await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
-  const activity = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
-  await expect(activity).toBeVisible();
-  await expect(activity).not.toHaveAttribute('tabindex');
+  const happened = page.getByRole('region', { name: 'What happened, scrollable', exact: true });
+  await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+  await expect(happened).toHaveCount(0);
 
   await page.setViewportSize({ width: 1880, height: 1000 });
   await expect
-    .poll(() => textBelow(activity), 'px of Activity text under the region')
+    .poll(() => textBelow(happened), 'px of its text under the region')
     .toBeGreaterThan(1);
-  await expect(activity).toHaveAttribute('tabindex', '0');
+  await expect(happened).toHaveAttribute('tabindex', '0');
+  await happened.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => happened.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => textBelow(happened)).toBeLessThanOrEqual(1);
 });
 
 // Many hosts that make no range, and a reason with a word longer than the card.
-test('a drain of many scattered hosts stays inside the Activity card', async ({ page }) => {
+test('a drain of many scattered hosts stays inside the What happened card', async ({ page }) => {
   // The dialog leaves out the nodes that the seed has drained or down.
   const drained = new Set([17, 145, 211]);
   const odd = Array.from({ length: 150 }, (_, i) => 2 * i + 1).filter((n) => !drained.has(n));
@@ -189,7 +185,7 @@ test('a drain of many scattered hosts stays inside the Activity card', async ({ 
   const reason = `swap ${'0123456789'.repeat(12)}`;
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const region = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
+  const region = page.getByRole('list', { name: 'What happened' });
   await expect(region).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox').fill(set);
@@ -207,15 +203,20 @@ test('a drain of many scattered hosts stays inside the Activity card', async ({ 
     await page.setViewportSize({ width, height: 900 });
     await names.scrollIntoViewIfNeeded();
     for (const part of [
-      row.getByText(`${odd.length} hosts`, { exact: true }),
-      row.getByText('Slurm by jdoe', { exact: true }),
+      row.getByText(/\(\d+\)$/),
+      row.getByText(/Slurm by jdoe$/),
       row.locator('time'),
     ]) {
       await expect(part).toBeInViewport({ ratio: 1 });
     }
-    expect(await lineCount(names), `lines of names at ${width} px`).toBeGreaterThan(2);
-    const [card, cut] = await boxes(page, region, names);
-    expect(cut.height, `height of the names at ${width} px`).toBeLessThanOrEqual(41);
+    await expect(row).toContainText(`(${odd.length})`);
+    // Cut on its line, and the reason too, which leaves the result in view.
+    const [card, cut, said] = await boxes(page, region, names, row.getByTitle(reason));
+    expect(cut.height, `height of the names at ${width} px`).toBeLessThanOrEqual(24);
+    expect(said.height, `height of the reason at ${width} px`).toBeLessThanOrEqual(24);
+    await expect(row.getByText(/^(Success|\d+ of \d+ done|Running on)/)).toBeInViewport({
+      ratio: 1,
+    });
     expect(cut.x + cut.width).toBeLessThanOrEqual(card.x + card.width);
     expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     expect(await scrollWidths(page, width)).toEqual([]);
@@ -596,7 +597,6 @@ for (const width of [1024, 1440]) {
   test(`at ${width} px a job id keeps one line in each Job column`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     for (const [url, name] of [
-      ['/', 'Recent actions'],
       ['/slurm', 'Slurm drains and resumes'],
       ['/hosts/c212/journal', 'Actions on this host'],
     ]) {

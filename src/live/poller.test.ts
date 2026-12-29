@@ -651,10 +651,10 @@ describe("createPoller, for a pack's read", () => {
         const summaries = { ...NO_PARTS.summaries, slurm: poller.part() };
         const refresh = { alertmanager: 1, prometheus: 1, loki: 1 };
         const s = fromWire({ ...NO_PARTS, summaries }, Date.now(), refresh);
-        const { state, failure } = s.sources.slurm;
+        const { asOf, failure } = s.sources.slurm;
         const outage = outagesOf(s);
         seen.push({
-          tile: failure?.kind ?? state,
+          tile: failure?.kind ?? (asOf === 0 ? 'unknown' : 'ok'),
           old: holds(s.reads.slurmSummary.failure),
           installed: isInstalled(s.sources.slurm),
           banner: outage?.names ?? null,
@@ -668,7 +668,7 @@ describe("createPoller, for a pack's read", () => {
     expect(seen).toHaveLength(statuses.length);
     return { seen, poller, read };
   }
-  const OK = { tile: SUMMARY.cluster.state, old: false, installed: true, banner: null };
+  const OK = { tile: 'ok', old: false, installed: true, banner: null };
   const SILENT = { tile: 'down', old: true, installed: true, banner: ['Slurm'], since: 0 };
   const GONE = { tile: 'absent', old: true, installed: false, banner: null };
 

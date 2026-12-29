@@ -19,6 +19,7 @@ import {
   startMaintenance,
   unnamedNodes,
 } from './helpers';
+import { lokiLines } from '../lab';
 
 // What a live site shows of the packs and the federator, against what the lab's answer.
 
@@ -140,35 +141,49 @@ test.describe('an operator', () => {
     });
 
     test('sees a drain sent to the pack, with its author and its age', async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(240_000);
       const nodes = await unnamedNodes(1);
       const [node] = nodes as [string];
+      const since = Date.now();
+      const reason = `lab once ${since}`;
       await page.goto('');
-      const actions = rowsOf(page, 'Recent actions');
-      const row = actions.filter({ hasText: node });
-      await expect(page.getByText(/^Jobs of the .*, with who asked for them$/)).toBeVisible();
-      await expect(page.getByText('No data yet from')).toHaveCount(0);
+      const card = page.getByRole('region', { name: 'What happened', exact: true });
+      const row = card
+        .getByRole('listitem')
+        .filter({ hasText: 'Drain' })
+        .filter({ has: page.getByRole('link', { name: node, exact: true }) })
+        .filter({ hasText: reason });
+      await expect(card).toBeVisible();
+      await expect(card).not.toContainText('No answer yet from');
       await expect(row).toHaveCount(0);
 
-      const reason = 'read by the lab test';
       // Before it is sent: a lost answer must not leave the node drained.
       drained = nodes;
       await drain(nodes, reason);
       // The pack's jobs are read every 30 s.
       await expect(row).toHaveCount(1, { timeout: 45_000 });
-      await expect(row).toContainText('Slurm: Drain');
-      // The test is logged in as jdoe, who sent it.
-      await expect(row.getByRole('cell', { name: 'you', exact: true })).toBeVisible();
+      await expect(row).toContainText('Slurm by jdoe');
+      await expect(row).toContainText('Success', { timeout: 45_000 });
+
+      // Loki has the line of that job too: once the page has read it, there is still one row.
+      const audited = () => lokiLines(`{app="bluebanquise-slurm-api"} |= "${reason}"`, since);
+      await expect.poll(audited, { timeout: 30_000 }).toHaveLength(1);
+      const asks = () =>
+        page.waitForRequest((r) => r.url().includes('/relay/loki/'), { timeout: 45_000 });
+      await (await (await asks()).response())!.finished();
+      // The next question comes after the page has drawn that answer.
+      await asks();
+      await expect(row).toHaveCount(1);
 
       await nav(page, 'Slurm');
       const outRow = rowsOf(page, 'Out of production').filter({
         has: page.getByRole('link', { name: node, exact: true }),
       });
       await expect(outRow).toContainText(`[jdoe] ${reason}`, { timeout: 45_000 });
-      const since = await outRow.locator('time').getAttribute('datetime');
-      const age = Date.now() - Date.parse(since!);
-      expect(age, since!).toBeLessThan(120_000);
-      expect(age, since!).toBeGreaterThan(-5_000);
+      const drainedAt = await outRow.locator('time').getAttribute('datetime');
+      const age = Date.now() - Date.parse(drainedAt!);
+      expect(age, drainedAt!).toBeLessThan(240_000);
+      expect(age, drainedAt!).toBeGreaterThan(-5_000);
     });
   });
 
@@ -249,9 +264,9 @@ test.describe('a viewer', () => {
     });
     await page.goto('');
     await expect.poll(async () => (await drawn(page)).length).toBe(488);
-    // Each tile of a source is an item of the list.
-    const loki = page.getByRole('listitem').filter({ hasText: /^Loki/ });
-    await expect(loki).toHaveText(/^LokiFor operators only$/);
+    await expect(
+      page.getByRole('button', { name: 'Loki, for operators only', exact: true })
+    ).toBeVisible();
     await nav(page, 'Hosts');
     await expect(page.getByText(/^488 hosts, \d+ need a look\./)).toBeVisible();
     await expect(column(page, 'Supervision')).toBeVisible();

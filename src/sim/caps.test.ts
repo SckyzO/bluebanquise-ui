@@ -115,7 +115,10 @@ describe('caps', () => {
 
         const s = source.getSnapshot();
         expect(s.actions).toHaveLength(60);
-        expect(s.events).toHaveLength(400);
+        const lines = s.events.filter((e) => e.audit !== undefined);
+        expect(s.events).toHaveLength(400 + lines.length);
+        expect(lines.length).toBeGreaterThan(0);
+        expect(lines.length).toBeLessThanOrEqual(1000);
         expect(s.events.some((e) => e.kind === 'Firing')).toBe(true);
         expect(s.events.some((e) => e.kind === 'Resolved')).toBe(true);
         expect(s.notifications).toHaveLength(40);

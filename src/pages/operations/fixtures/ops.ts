@@ -206,7 +206,6 @@ const SOURCES: readonly SourceId[] = [
 
 /** A source that answered at `asOf`, every 30 s. */
 const freshTile = (asOf: number): SourceTile => ({
-  state: 'ok',
   text: '',
   version: null,
   asOf,

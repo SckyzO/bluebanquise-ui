@@ -73,19 +73,17 @@ function read<T, R>({ data }: Part<T>, normalize: (data: T) => R, missing: NoInf
 }
 
 /**
- * The tile of a tool, from its reads: as old as the oldest that answered, and unknown when one
- * never answered or has a failure that holds. The failure is the one that began first.
+ * What a tool says, from its reads: as old as the oldest that answered, with the failure that holds
+ * and began first.
  */
 function toolTile(reads: Part<unknown>[], text: string, refresh: number): SourceTile {
   const answered = reads.flatMap((r) => r.at ?? []);
-  const failure = firstFailure(reads);
   return {
-    state: failure === null && answered.length === reads.length ? 'ok' : 'unknown',
     text,
     version: null,
     asOf: answered.length === 0 ? 0 : Math.min(...answered),
     refresh,
-    failure,
+    failure: firstFailure(reads),
   };
 }
 
