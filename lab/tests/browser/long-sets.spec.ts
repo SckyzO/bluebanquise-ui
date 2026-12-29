@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { fold } from '../../../src/data/nodeset';
+import { expand, fold } from '../../../src/data/nodeset';
 import type { PromAlertsResponse } from '../../../src/data/wire';
 import { ALICE, claimAs, fire, JDOE, MLEFEVRE, releaseAs, resolve } from './helpers';
 
@@ -40,8 +40,11 @@ test.describe('Take over… on 147 nodes', () => {
   });
 
   for (const { holders, says } of [
-    { holders: [JDOE], says: `jdoe is on ${MANY} since` },
-    { holders: [ALICE, JDOE], says: `alice and jdoe are on these nodes: ${MANY}. Take over?` },
+    { holders: [JDOE], says: (set: string) => `jdoe is on ${set} since` },
+    {
+      holders: [ALICE, JDOE],
+      says: (set: string) => `alice and jdoe are on these nodes: ${set}. Take over?`,
+    },
   ]) {
     test(`counts them in its title and names them under it, held by ${holders.length}`, async ({
       page,
@@ -52,12 +55,18 @@ test.describe('Take over… on 147 nodes', () => {
       await page.setViewportSize(SIZES[0]!);
       await page.goto(`operations?q=${NAME}`);
       // The alerts, then the claims, each read every 10 s.
-      await page.getByRole('button', { name: /^Take over…/ }).click({ timeout: 25_000 });
+      const takeOver = page.getByRole('button', { name: /^Take over…/ });
+      await expect(takeOver).toBeVisible({ timeout: 25_000 });
+      // A few of the 147 can have another issue, more serious: they are in its row.
+      const set = (await takeOver.getAttribute('aria-label'))!.replace('Take over… ', '');
+      const count = expand(set).length;
+      expect(count).toBeGreaterThan(100);
+      await takeOver.click();
       const ask = page.getByRole('alertdialog');
       for (const size of SIZES) {
         await page.setViewportSize(size);
-        await expect.soft(ask.getByRole('heading')).toHaveText('Take over 147 nodes?');
-        await expect.soft(ask).toContainText(says);
+        await expect.soft(ask.getByRole('heading')).toHaveText(`Take over ${count} nodes?`);
+        await expect.soft(ask).toContainText(says(set));
         expect.soft(await overrun(ask), `${size.width} px`).toBe(0);
         for (const name of ['Cancel', 'Take over']) {
           const button = ask.getByRole('button', { name, exact: true });
@@ -74,8 +83,15 @@ test.describe('the band of the alerts that have not reached Alertmanager', () =>
   test('names 147 nodes whole, in its frame', async ({ page }) => {
     test.setTimeout(90_000);
     // Prometheus says that they fire; Alertmanager, left as it is, has none of them.
-    await page.route('**/relay/prometheus/api/v1/alerts', async (route) => {
-      const answer = (await (await route.fetch()).json()) as PromAlertsResponse;
+    await page.route(/\/webui\/bbui\/(api|relay)\//, async (route) => {
+      const response = await route.fetch();
+      // The page corrects its clock by this header: without it, its time is the one this test sets.
+      const headers = response.headers();
+      delete headers.date;
+      if (!route.request().url().endsWith('/prometheus/api/v1/alerts')) {
+        return route.fulfill({ response, headers });
+      }
+      const answer = (await response.json()) as PromAlertsResponse;
       const lost = ODD.map((host) => ({
         labels: { alertname: 'LabNeverReached', severity: 'warning', host },
         annotations: {},
@@ -84,7 +100,7 @@ test.describe('the band of the alerts that have not reached Alertmanager', () =>
         value: '1e+00',
       }));
       const alerts = [...answer.data.alerts, ...lost];
-      await route.fulfill({ json: { ...answer, data: { alerts } } });
+      return route.fulfill({ response, headers, json: { ...answer, data: { alerts } } });
     });
     await page.clock.install();
     await page.goto('alerts');
@@ -99,5 +115,6 @@ test.describe('the band of the alerts that have not reached Alertmanager', () =>
       await page.setViewportSize(size);
       expect.soft(await overrun(band), `${size.width} px`).toBe(0);
     }
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 });

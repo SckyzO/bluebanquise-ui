@@ -47,7 +47,8 @@ export function TakeOverDialog({
       intent="warning"
       layout="horizontal"
       title={`Take over ${counted ? nodeCount(hosts.length) : nodes}?`}
-      message={<span className="wrap-anywhere">{breakable(message)}</span>}
+      // On a phone, this layout has no padding beside the text.
+      message={<span className="block px-4 wrap-anywhere sm:px-0">{breakable(message)}</span>}
       cancelLabel="Cancel"
       labels={{ confirm: 'Take over' }}
       onClose={onClose}
