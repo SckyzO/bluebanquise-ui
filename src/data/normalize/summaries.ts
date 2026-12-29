@@ -1,6 +1,6 @@
 // Pack summaries: the state of each host in each pack, and the texts Operation and Slurm give a
 // host.
-import type { PackId, PowerState, SlurmState, SourceTile } from '../model';
+import type { PackId, PowerState, SlurmState, Snapshot, SourceTile } from '../model';
 import { isStale } from '../rules';
 import type { PackState, SummaryV1 } from '../wire';
 import { firstFailure, type Part } from './parts';
@@ -101,6 +101,15 @@ export const isDrainSilent = (text: string): boolean =>
 /** Whether a node is down for BBUI since it does not answer, and for nothing else: "idle*". */
 export const isOnlySilent = (text: string): boolean =>
   slurmOf(text) === 'down' && !SLURM_ERROR.includes(slurmWord(text).base);
+
+/**
+ * The jobs that the text of Slurm's summary counts: "3 ok, 0/352 CPUs allocated, 1 running, 0
+ * pending jobs" (bluebanquise_slurm). null for any other text.
+ */
+export function jobCountsOf(text: string): Snapshot['jobCounts'] {
+  const match = /(\d+) running, (\d+) pending jobs$/.exec(text);
+  return match === null ? null : { running: Number(match[1]), pending: Number(match[2]) };
+}
 
 /**
  * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that

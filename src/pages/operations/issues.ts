@@ -15,6 +15,7 @@ import type {
   Snapshot,
 } from '../../data/model';
 import { inMaintenance, isStale, slurmOut, slurmReasonParts } from '../../data/production';
+import { isWhole } from '../../data/units';
 import { planSuffix } from '../../data/validate';
 import type { EndedKey } from '../../store/firstSeen';
 import type { Chip, Item, Signal } from './types';
@@ -310,8 +311,7 @@ interface Node {
 
 /**
  * The racks that are whole in a group: the share of every inventory host of the rack, whatever its
- * type, in the group, strictly above `percent`. A rack of one host never is: its node says as much.
- * In the order the nodes meet them.
+ * type, in the group, past `percent` (`isWhole`). In the order the nodes meet them.
  */
 function namingRacks(
   nodes: readonly Node[],
@@ -324,10 +324,7 @@ function namingRacks(
     if (host.rack !== null) inGroup.set(host.rack, (inGroup.get(host.rack) ?? 0) + 1);
   }
   return [...inGroup]
-    .filter(([rack, count]) => {
-      const size = rackSize.get(rack)!;
-      return size > 1 && count * 100 > percent * size;
-    })
+    .filter(([rack, count]) => isWhole(count, rackSize.get(rack)!, percent))
     .map(([rack]) => rack);
 }
 

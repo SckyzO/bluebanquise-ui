@@ -19,7 +19,7 @@ export function PowerChart({ tile }: { tile: Tile }) {
     [points, rangeMs, timeZone]
   );
   return (
-    <Card padding="none">
+    <Card padding="none" className="h-full">
       <Card.Header>
         <div className="flex w-full items-baseline justify-between gap-4">
           <div>

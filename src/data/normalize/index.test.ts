@@ -437,6 +437,7 @@ describe('fromWire', () => {
         unreached: [],
         silences: [],
         jobs: { running: [], pending: [] },
+        jobCounts: null,
         events: [],
         actions: [],
         notifications: [],

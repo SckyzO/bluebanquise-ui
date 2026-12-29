@@ -23,7 +23,15 @@ import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './par
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts, slurmChangesOf, slurmNodeOf } from './slurmNodes';
-import { failuresOf, fromSummaries, isAbsent, isNeverProbed, packTile, powerOf } from './summaries';
+import {
+  failuresOf,
+  fromSummaries,
+  isAbsent,
+  isNeverProbed,
+  jobCountsOf,
+  packTile,
+  powerOf,
+} from './summaries';
 import {
   byNewest,
   fromSupervisionConfig,
@@ -219,6 +227,7 @@ export function fromWire(
       group: h.group,
       rack: h.rack,
       rackGroup: h.rackGroup,
+      island: h.island,
       hw: h.hw,
       os: h.os,
       packs,
@@ -291,6 +300,7 @@ export function fromWire(
     unreached: NONE_LOST,
     silences: read(parts.silences, fromSilences, []),
     jobs: read(parts.jobs, fromSlurmrestd, { running: [], pending: [] }),
+    jobCounts: slurm.data === null ? null : jobCountsOf(slurm.data.cluster.text),
     events: [...read(parts.supervisionEvents, fromSupervisionEvents, []), ...audit].sort(byNewest),
     actions,
     // Client-side: the feed adds them (data/feed.ts).
