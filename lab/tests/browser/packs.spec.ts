@@ -264,9 +264,9 @@ test.describe('a viewer', () => {
     });
     await page.goto('');
     await expect.poll(async () => (await drawn(page)).length).toBe(488);
-    // Each tile of a source is an item of the list.
-    const loki = page.getByRole('listitem').filter({ hasText: /^Loki/ });
-    await expect(loki).toHaveText(/^LokiFor operators only$/);
+    await expect(
+      page.getByRole('button', { name: 'Loki, for operators only', exact: true })
+    ).toBeVisible();
     await nav(page, 'Hosts');
     await expect(page.getByText(/^488 hosts, \d+ need a look\./)).toBeVisible();
     await expect(column(page, 'Supervision')).toBeVisible();
