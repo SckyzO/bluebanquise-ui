@@ -1,0 +1,19 @@
+/* The logo of the header, overrides/.icons/bbui.svg, in the colors of the theme the reader picked. */
+.bbui-peak {
+  fill: #00a9d0;
+}
+.bbui-second {
+  fill: #1553cb;
+}
+.bbui-server {
+  fill: #0036ca;
+}
+[data-md-color-scheme='slate'] .bbui-peak {
+  fill: #32d5f5;
+}
+[data-md-color-scheme='slate'] .bbui-second {
+  fill: #7194ff;
+}
+[data-md-color-scheme='slate'] .bbui-server {
+  fill: #5583ff;
+}

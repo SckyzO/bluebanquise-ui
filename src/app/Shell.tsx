@@ -40,6 +40,7 @@ import { DirectorBadge } from './DirectorBadge';
 import { DirectorHost } from './DirectorHost';
 import { useDirectorShown } from './useDirectorShown';
 import { useLinkIcon } from './linkIcons';
+import { Logo } from './Logo';
 import { LogOutContext } from './logOutContext';
 import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
@@ -250,8 +251,9 @@ export function Shell() {
             }
           >
             <Sidebar.Brand
-              logo={<span className="text-base font-bold">B</span>}
-              title="BlueBanquise"
+              logo={<Logo />}
+              logoStyle="none"
+              title="BlueBanquise UI"
               subtitle={config.clusterName}
               href="/"
             />
