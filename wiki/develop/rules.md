@@ -20,6 +20,8 @@ The loop does not probe it, and it gets no event and no action. "Probe now" stil
 
 ## Not checked is neither passed nor failed
 
+Today's packs do not have this state. The demo and the lab play it as [the lab's reference](https://github.com/SckyzO/bluebanquise-ui/blob/main/lab/reference/README.md) describes it.
+
 BBUI reads the probes that the last pass could not check in `not_checked`, in Supervision's list of hosts. For one host, it reads the exit code of each probe: 3, with `error` false. Beside it, `last_checked` says what the probe found when it was last checked, and when. Such a probe raises no error, drains nothing, and does not clear a latched error. A host is unknown when its last pass could check none of its probes, unless it is in maintenance or an error is latched.
 
 BBUI adds a rule. A probe not checked holds back a host that is out of production only in one of these cases:

@@ -1,6 +1,7 @@
 // What the strict build of the site (make docs) cannot see:
 // - in the files of the repository outside the pages, each address of the site and each path of a
-//   page names a page that is there, and its anchor a heading of that page;
+//   page names a page that is there, and its anchor a heading of that page; an address of a picture
+//   names one that make docs-pictures takes, since git has none of them;
 // - wiki/configure/variables.md names every BBUI_* variable that the server reads, and no other;
 // - the nav of zensical.toml has every page, and no other;
 // - every json and jsonc block of the pages parses.
@@ -13,6 +14,7 @@ const root = process.argv[2] ?? process.cwd();
 const PAGES = 'wiki';
 const VARIABLES = 'wiki/configure/variables.md';
 const CONFIG = 'zensical.toml';
+const VIEWS = 'tests/pictures/pictures.spec.ts';
 const SOURCES = ['server/settings.ts', 'server/http/configJson.ts'];
 // The specs and the mockup are records, which may name a page of their time.
 const LEFT_OUT = [`${PAGES}/`, 'docs/superpowers/', 'mockup/'];
@@ -154,6 +156,14 @@ function pageAt(path) {
   return candidates.find((file) => existsSync(join(root, file))) ?? null;
 }
 
+/** The paths of the pictures on the site: a view of VIEWS gives two, light and dark. */
+function picturesTaken() {
+  const views = (read(VIEWS) ?? '').matchAll(/^ {2}'([\w-]+\/[\w-]+)': \{$/gm);
+  return new Set(
+    [...views].flatMap(([, name]) => ['light', 'dark'].map((theme) => `images/${name}-${theme}.png`))
+  );
+}
+
 function checkTarget(file, line, link, target, anchor) {
   if (target === null || read(target) === null) {
     fail(file, line, `${link} names no page of ${PAGES}/`);
@@ -164,6 +174,7 @@ function checkTarget(file, line, link, target, anchor) {
 
 function checkLinks() {
   const listed = readFileSync(0, 'utf8').split('\0').filter(Boolean);
+  const pictures = picturesTaken();
   let found = 0;
   for (const file of listed) {
     const text = read(file);
@@ -175,8 +186,13 @@ function checkLinks() {
         // The punctuation of a sentence is not part of the address.
         const link = match[0].replace(/[.,;:!?*_]+$/, '');
         const rest = link.slice(link.indexOf('/bluebanquise-ui') + '/bluebanquise-ui'.length);
-        const [path, anchor] = rest.split('#');
-        checkTarget(file, index + 1, link, pageAt(path.split('?')[0]), anchor);
+        const [address, anchor] = rest.split('#');
+        const path = address.split('?')[0].replace(/^\/+/, '');
+        if (!path.startsWith('images/')) {
+          checkTarget(file, index + 1, link, pageAt(path), anchor);
+        } else if (!pictures.has(path)) {
+          fail(file, index + 1, `${link} is not a picture that ${VIEWS} takes`);
+        }
       }
       for (const [, path, anchor] of line.matchAll(PATH)) {
         checkTarget(file, index + 1, path + (anchor ?? ''), path, anchor?.slice(1));

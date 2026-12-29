@@ -45,6 +45,12 @@ Look at the map on the Overview, then at Alerts, where the alerts of the rack ar
 
 Look at Operations: the plan in Planned, the nodes in Now while the maintenance runs, then "Back today".
 
+## What the demo does its own way
+
+- A power change on more than 8 hosts goes in batches, sent by the page. Keep its tab open and in front until the last one.
+- A silence "until the maintenance ends" stops after 7 days.
+- "Back today", in Operations, has only what was done in BBUI.
+
 ## The presenter's keys
 
 | Key                | What it does                                            |

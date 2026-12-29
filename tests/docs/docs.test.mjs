@@ -20,6 +20,7 @@ const variables = page('configure/variables.md');
 const settings = 'server/settings.ts';
 const configJson = 'server/http/configJson.ts';
 const toml = 'zensical.toml';
+const spec = 'tests/pictures/pictures.spec.ts';
 
 /** A zensical.toml whose nav has these pages, one a line from the second. */
 const nav = (...pages) =>
@@ -107,6 +108,28 @@ test('fails on a dead address', () => {
 
 test('fails on a path that does not exist', () => {
   fails({ ...guide, 'CLAUDE.md': `See ${page('nowhere.md')}.\n` }, 'CLAUDE.md:1', /nowhere/);
+});
+
+// The pictures are not in git: the views that make docs-pictures takes say which ones there are.
+const views = {
+  [spec]: "const VIEWS = {\n  'readme/overview': {\n    open: at('/hosts/c017'),\n  },\n};\n",
+};
+
+test('passes the pictures of the site that make docs-pictures takes', () => {
+  const picture = (theme) => site(`images/readme/overview-${theme}.png`);
+  const source = `<source media="(prefers-color-scheme: dark)" srcset="${picture('dark')}">`;
+  passes(tree({ ...views, 'README.md': `${source}\n<img src="${picture('light')}">\n` }));
+});
+
+for (const name of ['readme/overview.png', 'readme/overview-blue.png', 'readme/host-light.png']) {
+  test(`fails on the picture ${name}, which no view takes`, () => {
+    const files = tree({ ...views, 'README.md': site(`images/${name}`) });
+    fails(files, 'README.md:1', /pictures\.spec\.ts/);
+  });
+}
+
+test('fails on a picture when the views are gone', () => {
+  fails(tree({ 'README.md': site('images/readme/overview-light.png') }), 'README.md:1', /pictures/);
 });
 
 for (const anchor of ['nowhere', 'logs_2', 'old-name']) {

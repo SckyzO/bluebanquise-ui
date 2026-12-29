@@ -47,7 +47,7 @@ export function DataTab({
       <SettingsSection
         id="tile-expressions"
         title="Tile expressions"
-        description="Simulated: the demo draws its own data and answers the default expressions only. A deployment sets these in its config.json template (see the README)."
+        description="Simulated: the demo draws its own data and answers the default expressions only. A deployment sets these in its config.json template (see the documentation, Configure)."
         badge={PHASE_2}
         headingRef={headingRef}
       >

@@ -75,7 +75,7 @@ if ! fetch_in "$base" http://127.0.0.1:8080/webui/bbui/licenses.txt | grep -c 'O
   exit 1
 fi
 
-# The README recipe for `kpis`: a template mounted at /etc/bluebanquise-ui, quotes escaped as \".
+# The recipe of wiki/configure/index.md, for `kpis`: a template mounted at /etc/bluebanquise-ui, quotes escaped as \".
 # The expression must come back intact from /config.json, from the new path and from the legacy
 # one, which logs that it stops being read.
 expression='avg(gpu_util{job="dcgm"})'
