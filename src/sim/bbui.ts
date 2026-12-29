@@ -20,7 +20,16 @@ import {
   logbookFields,
   needUser,
 } from '../store/checks';
-import { RELEASE, claimEvent, endedClaims, leave, releaseOf, takeOf } from '../store/claims';
+import {
+  RELEASE,
+  claimEvent,
+  endedClaims,
+  isClear,
+  leave,
+  releaseOf,
+  takeOf,
+  type ClearFacts,
+} from '../store/claims';
 import { ENTRY_PREFIX, NO_FIELDS, type StoreEntry } from '../store/entries';
 import { checkRemoval, removalEvent } from '../store/removal';
 import { StoreError } from '../store/errors';
@@ -168,26 +177,21 @@ export function releaseHosts(w: World, hosts: string[], user: string): void {
   write(w, claimEvent(mine, RELEASE, '', user, w.now));
 }
 
-/**
- * A host is clear when the packs that judge it vouch for it, fresh: Supervision probed it, its last
- * pass is not stale, and it is not in error or maintenance; a Slurm node is idle, mixed or allocated
- * and responds (no `*`), from a Slurm read that is not stale; and no alert fires on it, silenced,
- * inhibited or neither: a silence mutes the alert, not the problem, and Now keeps its item. A
- * pending alert does not fire yet. A stale Slurm holds its own nodes only. Operation does not count,
- * as for the host page's production state: a host powered off fails its SSH check, so Supervision
- * says it.
- * The worker's rule of the store design, section 7.
- */
-function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
+/** What the packs and the alerts of the world say of a host, for the rule that ends a claim. */
+function clearFacts(w: World, h: SimHost, alerting: ReadonlySet<string>): ClearFacts {
   const { supervision, slurm } = w.packs;
-  // A host Supervision never probed is one no pack vouches for.
-  if (supervisionState(h) !== 'ok' || isStale(h.sup.last, supervision.refresh, w.now)) return false;
+  const isOld = isStale(h.sup.last, supervision.refresh, w.now);
+  let node: ClearFacts['slurm'] = null;
   if (h.slurm !== null) {
-    if (isStale(slurm.asOf, slurm.refresh, w.now)) return false;
+    if (isStale(slurm.asOf, slurm.refresh, w.now)) node = 'unknown';
     // A node that is down does not respond either.
-    if (h.slurm.drain || notResponding(w, h)) return false;
+    else node = h.slurm.drain || notResponding(w, h) ? 'out' : 'up';
   }
-  return !alerting.has(h.inv.name);
+  return {
+    supervision: isOld ? 'unknown' : supervisionState(h),
+    slurm: node,
+    alerting: alerting.has(h.inv.name),
+  };
 }
 
 /**
@@ -244,7 +248,9 @@ export const bbuiWorker: Step = (w) => {
   for (const alert of w.alerts) {
     if (holdsClaim(alert) && alert.host !== null) alerting.add(alert.host);
   }
-  const ended = new Set(endedClaims(w.bbui.claims, (name) => clear(w, host(w, name), alerting)));
+  const ended = new Set(
+    endedClaims(w.bbui.claims, (name) => isClear(clearFacts(w, host(w, name), alerting)))
+  );
   if (ended.size === 0) return;
   w.bbui.claims = w.bbui.claims.filter((c) => !ended.has(c));
   for (const c of ended) {
