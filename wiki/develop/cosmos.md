@@ -38,7 +38,7 @@ Cosmos has these. The UI does without them, on purpose.
 | In Cosmos                                                                     | Why the UI does without                                                                                     |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `StateMark`                                                                   | The UI's own has the proportions of the node map at every size                                              |
-| `min` and `max` of `LineAreaChart`, on Cluster power                          | BBUI does not know the rated power, so nothing says where the axis should end                               |
+| `min` and `max` of `LineAreaChart`, on the Overview's Power                   | BBUI does not know the rated power, so nothing says where the axis should end                               |
 | A disabled option in `SegmentedControl`, to choose how long a silence lasts   | Seven durations do not fit on one line, and the reason would show only in a tooltip. Radio buttons write it |
 | `intent` of `Card` and `bodyAs` of `AlertBanner`, for the next step of a host | Their amber surface stands out too much in a dark theme                                                     |
 | `unitDisplay` of `RelativeTime`                                               | Its short form is "2 hr. ago", and I wanted "2 h ago". The UI writes "2 hours ago"                          |

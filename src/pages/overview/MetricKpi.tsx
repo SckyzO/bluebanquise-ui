@@ -40,7 +40,7 @@ export function MetricKpi({
       icon={icon}
       loading={tile.pending}
       value={
-        tile.failure !== null
+        tile.valueError !== null
           ? 'No data'
           : tile.last === undefined
             ? '—'
@@ -48,14 +48,14 @@ export function MetricKpi({
       }
       sub={
         <>
-          {tile.failure !== null ? (
-            <Failure title="The query failed" message={tile.failure} />
+          {tile.valueError !== null ? (
+            <Failure title="The query failed" message={tile.valueError} />
           ) : !tile.silent ? (
             sub
-          ) : tile.pausedAt === null ? (
-            'No sample now'
-          ) : (
+          ) : tile.refused ? (
             'No sample'
+          ) : (
+            'No sample now'
           )}
           <RefreshError error={tile.refreshError} />
         </>

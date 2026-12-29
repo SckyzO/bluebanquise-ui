@@ -5,7 +5,7 @@ import { useRangeUrlSync, useTimeRange } from '../app/timeRangeContext';
 /**
  * The range shared by Overview, Host and Logs, and Pause / Resume. It also keeps the URL and the
  * session's range in step, so a page without it leaves its URL alone. The pause belongs to the page
- * that holds it: the range is the only thing that carries between pages.
+ * or the card that holds it: the range is the only thing that carries between pages.
  */
 export function TimeRangeControls({
   paused,

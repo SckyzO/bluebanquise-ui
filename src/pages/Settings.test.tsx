@@ -734,7 +734,7 @@ describe('the Settings page', () => {
     expect(card).toHaveTextContent('The file a real deployment reads');
     expect(card).toHaveTextContent('The values saved here, in the shape of the deployed file');
     expect(download).toBeEnabled();
-    type('Cluster power', 'sum(my_watts)');
+    type('Power', 'sum(my_watts)');
     expect(download).toBeDisabled();
     expect(download).toHaveAccessibleDescription(
       'Save first: the file holds the saved configuration'
@@ -756,7 +756,7 @@ describe('the Settings page', () => {
       within(clean).getAllByRole('button', { name: 'Back to the deployed config' })[0].className
     ).toContain('bg-red-600');
     fireEvent.click(within(clean).getByRole('button', { name: 'Cancel' }));
-    type('Cluster power', 'sum(my_watts)');
+    type('Power', 'sum(my_watts)');
     fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
       'This clears every change saved in this browser, and the changes not saved yet. The data sources stay.'
@@ -889,7 +889,7 @@ describe('the Tile expressions section', () => {
   const ROWS = [
     ['CPU allocated', 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)'],
     ['GPU allocated', 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)'],
-    ['Cluster power', 'sum(ipmi_dcmi_power_consumption_watts)'],
+    ['Power', 'sum(ipmi_dcmi_power_consumption_watts)'],
   ] as const;
   const stored = () => JSON.parse(localStorage.getItem('bbui.config') ?? '{}');
   const DATA = '/settings?tab=data';
@@ -908,7 +908,7 @@ describe('the Tile expressions section', () => {
 
   it('edits each expression in a monospace textarea of two rows', () => {
     show('admin', DATA);
-    for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+    for (const label of ['CPU allocated', 'GPU allocated', 'Power']) {
       const box = field(label);
       expect(box.tagName).toBe('TEXTAREA');
       expect(box).toHaveClass('font-mono');
@@ -948,10 +948,10 @@ describe('the Tile expressions section', () => {
 
   it('Save stores the override, trimmed, and the others stay unset', () => {
     show('admin', DATA);
-    type('Cluster power', '  sum(my_watts{rack="r1"})  ');
+    type('Power', '  sum(my_watts{rack="r1"})  ');
     fireEvent.click(saveButton());
     expect(stored()).toEqual({ kpis: { clusterPower: 'sum(my_watts{rack="r1"})' } });
-    expect(field('Cluster power')).toHaveValue('sum(my_watts{rack="r1"})');
+    expect(field('Power')).toHaveValue('sum(my_watts{rack="r1"})');
   });
 
   it('Back to the deployed config clears it', () => {
