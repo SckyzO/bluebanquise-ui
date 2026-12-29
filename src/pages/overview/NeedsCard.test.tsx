@@ -3,7 +3,8 @@ import { createElement } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
-import type { Alert, Host, ReadState, Snapshot } from '../../data/model';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
+import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
@@ -89,6 +90,31 @@ describe('NeedsCard', () => {
     setWindowWidth(px);
     renderCard();
     expect(headers()).toEqual(expected);
+  });
+
+  it.each([
+    [DEFAULT_CONFIG.maps.marksMax, ['c050', 'c[001-004]']],
+    [100, ['c[001-004]', 'c050']],
+  ])('with a mark per host up to %i, orders 101 hosts as %j', (marksMax, order) => {
+    const hosts = [
+      ...makeHosts('c[001-004]', { rack: 'r01', slurm: 'drain' }),
+      ...makeHosts('c[005-101]', { rack: 'r02' }),
+    ];
+    const inventory = Array.from({ length: hosts.length }, () => ({}) as InventoryHost);
+    const alerts = [makeAlert({ name: 'NodeDown', host: 'c050', severity: 'critical' })];
+    const config = { ...DEFAULT_CONFIG, maps: { ...DEFAULT_CONFIG.maps, marksMax } };
+    render(
+      <ConfigContext value={{ config, warning: null }}>
+        <NowDataProvider>
+          <NeedsCard />
+        </NowDataProvider>
+      </ConfigContext>,
+      { wrapper: nowWrapper(fakeSource(makeSnapshot({ hosts, inventory, alerts })).source) }
+    );
+    expect(bodyRows().map((row) => cell(row, 'Nodes').textContent)).toEqual([
+      expect.stringContaining(order[0]!),
+      expect.stringContaining(order[1]!),
+    ]);
   });
 
   it('gives ten rows, how many more there are, and how many in all', () => {

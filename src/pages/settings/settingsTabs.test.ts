@@ -11,6 +11,7 @@ describe('tabOfField', () => {
     ['hosts.verdictColor', 'pages'],
     ['nodeMapStyle.preset', 'node-map'],
     ['overview.downRedPercent', 'pages'],
+    ['maps.layout', 'pages'],
     ['operations.ageRedMin', 'operations'],
     ['kpis.cpuAllocated', 'data'],
     ['sources.prometheus', 'data'],

@@ -1,6 +1,7 @@
 import { ActivityFeed, RelativeTime } from '@sckyzo/cosmos-react';
 import type { ReactElement, ReactNode } from 'react';
 import { PACK_NAMES, actionName, jobTitle } from '../data/actionNames';
+import { countText } from '../data/clusterSize';
 import type { GroupedEvent } from '../data/groupEvents';
 import { OWN_EVENTS, type Happened } from '../data/happened';
 import { hasNoResult, tallyOf } from '../data/jobResult';
@@ -113,8 +114,8 @@ function eventItem(ev: GroupedEvent, now: number): ReactElement {
 
 function runningText({ done, hosts }: ActionJob): string {
   // A real pack counts none before the end.
-  if (done > 0) return `${done} of ${hosts.length} done`;
-  return hosts.length === 1 ? 'Running' : `Running on ${hosts.length} nodes`;
+  if (done > 0) return `${countText(done)} of ${countText(hosts.length)} done`;
+  return hosts.length === 1 ? 'Running' : `Running on ${countText(hosts.length)} nodes`;
 }
 
 function Result({ job, onOpen }: { job: ActionJob; onOpen: OnOpen }) {

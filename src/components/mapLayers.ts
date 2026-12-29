@@ -110,6 +110,15 @@ export const LAYER_MARKERS: Record<Layer, readonly NodeGridMarker[]> = {
   alerts: [],
 };
 
+/** The states of a layer that take a host out, as a tile of the map by rack counts them. */
+export const OUT_STATES: Record<Layer, readonly StateKey[]> = {
+  fed: ['error'],
+  sup: ['error'],
+  power: ['off', 'error'],
+  slurm: ['drain', 'down'],
+  alerts: ['error', 'warning'],
+};
+
 // Worst firing severity of each host, built once per alert list: 488 hosts must not each scan it.
 const severities = new WeakMap<Alert[], Map<string, 'error' | 'warning'>>();
 
@@ -235,7 +244,7 @@ const SHARED_MAX = 32;
  * The wide ones first, then by name, a number in it as a number.
  */
 export function mapGroups(
-  snapshot: Snapshot,
+  snapshot: { hosts: readonly Host[] },
   ids?: string[]
 ): { id: string; hosts: Host[]; wide: boolean }[] {
   const byGroup = new Map<string, Host[]>();

@@ -7,7 +7,7 @@ import { listOf } from '../../components/table/pageOf';
 import { useWindow } from '../../components/table/widths';
 import { useConfig } from '../../config';
 import { formatDuration } from '../../data/age';
-import { countText, isLarge } from '../../data/clusterSize';
+import { countText } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
@@ -20,6 +20,7 @@ import {
 } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
+import { useSizeClass } from '../../data/useSizeClass';
 import { missingLine } from '../operations/missing';
 import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import { notReadText, STALE } from '../slurm/selectors';
@@ -48,7 +49,6 @@ const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobCounts = (s: Snapshot) => s.jobCounts;
-const selectSize = (s: Snapshot) => s.inventory.length;
 /** Every host is a node of Slurm: there is no infrastructure to count. */
 const hasNodesAlone = (s: Snapshot): boolean =>
   waitingForInfrastructure(s) === null &&
@@ -429,7 +429,7 @@ const TILES: readonly { key: string; Tile: ComponentType<TileProps>; needs?: 'ho
 
 /** The state of the cluster in six numbers, fewer on a site that lacks a source of one. */
 export function Kpis() {
-  const large = isLarge(useSnapshot(selectSize));
+  const large = useSizeClass() === 'large';
   // With no pack, nothing will ever say that a host is OK.
   const noPack = useSnapshot(hasNoPack);
   const slurm = useSnapshot(hasSlurm);

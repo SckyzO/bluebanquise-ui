@@ -2,7 +2,7 @@
 // cause per node, the whole racks of a cause in items of their own, named by them, and its other
 // nodes grouped by the storm rule. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
-import { checkLabel, checkShort, checksOfError } from '../../data/checks';
+import { checkLabel, checkTitle, checksOfError } from '../../data/checks';
 import { hostEvents } from '../../data/hostEvents';
 import { matches, type AlertMatcher } from '../../data/matchers';
 import type {
@@ -194,12 +194,6 @@ const latchedOn = (check: string, errors: readonly SupervisionError[]) => {
   const newest = errors.at(0);
   return newest?.checks.includes(check) ? newest.ts : undefined;
 };
-
-/** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
-function checkTitle(id: string): string {
-  const name = checkLabel(id);
-  return name === id ? name : `${name} (${checkShort(id)})`;
-}
 
 /**
  * The first check that fails, in the pack's order; with none failing now, a latched error takes the

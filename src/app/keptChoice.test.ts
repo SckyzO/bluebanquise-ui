@@ -1,5 +1,6 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHOICE_KEYS, keepChoice, readChoice } from './keptChoice';
+import { CHOICE_KEYS, dropChoice, keepChoice, readChoice, useKeptChoice } from './keptChoice';
 
 const KEY = 'bbui.test.view';
 
@@ -30,6 +31,16 @@ describe('a kept choice', () => {
     expect(readChoice(KEY, 'auto/4')).toBeNull();
   });
 
+  it('is dropped, and a storage that throws on it is left alone', () => {
+    keepChoice(KEY, 'table', 'auto/4');
+    dropChoice(KEY);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    expect(() => dropChoice(KEY)).not.toThrow();
+  });
+
   it('is only lost when the storage throws', () => {
     keepChoice(KEY, 'table', 'auto/4');
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -43,7 +54,42 @@ describe('a kept choice', () => {
   });
 });
 
+describe('useKeptChoice', () => {
+  const offered = ['cards', 'table'] as const;
+  const show = () =>
+    renderHook(({ key, site }) => useKeptChoice({ key, site, offered, start: 'cards' }), {
+      initialProps: { key: KEY, site: 'auto/4' },
+    });
+
+  it('follows the key and the site setting it is given', () => {
+    keepChoice('bbui.test.other', 'table', 'auto/4');
+    const { result, rerender } = show();
+    expect(result.current[0]).toBe('cards');
+    rerender({ key: 'bbui.test.other', site: 'auto/4' });
+    expect(result.current[0]).toBe('table');
+    rerender({ key: 'bbui.test.other', site: 'auto/6' });
+    expect(result.current[0]).toBe('cards');
+  });
+
+  it('changes the view when the storage throws', () => {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new Error('denied');
+      });
+    }
+    const { result } = show();
+    act(() => result.current[1]('table'));
+    expect(result.current[0]).toBe('table');
+    act(() => result.current[1]('cards'));
+    expect(result.current[0]).toBe('cards');
+  });
+});
+
 // These keys are in the browsers of the people who use BBUI: a new name loses what they chose.
 it('names the key of each view', () => {
-  expect(CHOICE_KEYS).toEqual(['bbui.slurm.partitionsLayout']);
+  expect(CHOICE_KEYS).toEqual([
+    'bbui.slurm.partitionsLayout',
+    'bbui.map.overview',
+    'bbui.map.slurm',
+  ]);
 });

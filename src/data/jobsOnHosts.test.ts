@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobsOnHosts } from './jobsOnHosts';
+import { jobsByHost, jobsOnHosts } from './jobsOnHosts';
 import type { SlurmJob } from './model';
 
 const job = (id: number, user: string, nodes: string): SlurmJob => ({
@@ -35,5 +35,32 @@ describe('jobsOnHosts', () => {
 
   it('is empty for no host', () => {
     expect(jobsOnHosts([job(1, 'hroux', 'c001')], [])).toEqual({ jobs: [], users: [] });
+  });
+});
+
+describe('jobsByHost', () => {
+  const ids = (jobs: SlurmJob[] | undefined) => jobs?.map((j) => j.id);
+  const at = (id: number, nodes: string, start: number | null): SlurmJob => ({
+    ...job(id, 'alice', nodes),
+    start,
+  });
+
+  it('gives each host its jobs, the newest start first', () => {
+    const byHost = jobsByHost([
+      at(1, 'c[001-002]', 10),
+      at(2, 'c001', 30),
+      at(3, 'c[001,003]', null),
+      at(4, 'c001', 20),
+    ]);
+    expect(ids(byHost.get('c001'))).toEqual([2, 4, 1, 3]);
+    expect(ids(byHost.get('c002'))).toEqual([1]);
+    expect(ids(byHost.get('c003'))).toEqual([3]);
+    expect(byHost.get('c004')).toBeUndefined();
+  });
+
+  it('skips a job whose node set does not read', () => {
+    const byHost = jobsByHost([at(1, 'c[001', 10), at(2, 'c001', 5)]);
+    expect([...byHost.keys()]).toEqual(['c001']);
+    expect(ids(byHost.get('c001'))).toEqual([2]);
   });
 });

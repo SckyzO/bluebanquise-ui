@@ -385,6 +385,75 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('maps', () => {
+    const load = async (maps: unknown, mode: 'demo' | 'live' = 'demo') => {
+      respond(JSON.stringify({ maps }));
+      const { config, warning } = await loadConfig('/', mode);
+      return { ...config.maps, warning };
+    };
+    const DEFAULTS = { layout: 'auto', hostsMax: 60, marksMax: 1000 };
+    const LAYOUT = 'maps.layout must be auto, hosts, marks, racks or bars';
+    const HOSTS_MAX = 'maps.hostsMax must be a whole number from 0 to 200';
+    const MARKS_MAX = 'maps.marksMax must be a whole number from 100 to 20000';
+    const invalid = (problem: string) =>
+      `config.json has invalid values (${problem}): the defaults are used for them.`;
+
+    it('starts as BBUI takes it, at 60 and 1000 hosts, on both modes', async () => {
+      expect(DEFAULT_CONFIG.maps).toEqual(DEFAULTS);
+      for (const mode of ['demo', 'live'] as const) {
+        expect(await load(undefined, mode)).toEqual({ ...DEFAULTS, warning: null });
+        expect(await load({}, mode)).toEqual({ ...DEFAULTS, warning: null });
+      }
+    });
+
+    it.each(['auto', 'hosts', 'marks', 'racks', 'bars'])('takes the layout %s', async (layout) => {
+      expect(await load({ layout })).toEqual({ ...DEFAULTS, layout, warning: null });
+    });
+
+    it.each(['dots', 'Racks', 3, null])('refuses %j for the layout', async (layout) => {
+      expect(await load({ layout, hostsMax: 20 })).toEqual({
+        ...DEFAULTS,
+        hostsMax: 20,
+        warning: invalid(LAYOUT),
+      });
+    });
+
+    it.each([
+      ['hostsMax', 0, 0],
+      ['hostsMax', 200, 200],
+      ['hostsMax', '60', 60],
+      ['marksMax', 100, 100],
+      ['marksMax', 20000, 20000],
+    ])('takes for %s %j', async (key, value, expected) => {
+      expect(await load({ [key]: value })).toEqual({
+        ...DEFAULTS,
+        [key]: expected,
+        warning: null,
+      });
+    });
+
+    it.each([
+      ['hostsMax', 201, HOSTS_MAX],
+      ['hostsMax', -1, HOSTS_MAX],
+      ['hostsMax', 2.5, HOSTS_MAX],
+      ['marksMax', 99, MARKS_MAX],
+      ['marksMax', 20001, MARKS_MAX],
+    ])('refuses for %s %j', async (key, value, problem) => {
+      expect(await load({ [key]: value })).toEqual({ ...DEFAULTS, warning: invalid(problem) });
+    });
+
+    it('refuses what is not an object, and names an unknown key', async () => {
+      expect(await load([])).toEqual({
+        ...DEFAULTS,
+        warning: invalid('maps must be an object'),
+      });
+      expect(await load({ max: 5 })).toEqual({
+        ...DEFAULTS,
+        warning: 'config.json has unknown keys (maps.max): they are ignored.',
+      });
+    });
+  });
+
   describe('operations', () => {
     it('defaults to 5, 75, 30, 120 and 120', () => {
       expect(DEFAULT_OPERATIONS).toEqual({

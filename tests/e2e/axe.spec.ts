@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { bootFromNetwork, switchRole } from './helpers';
+import { bootFromNetwork, openAtSize, switchRole } from './helpers';
 
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
@@ -50,6 +50,14 @@ const PAGES = [
       page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Out of production in Slurm' }),
   },
 ];
+
+/** The two ends of the sizes, with what the map of each page draws there. */
+const SIZED = [
+  { size: 'Small', url: '/', map: 'Hosts', mark: /^c01, / },
+  { size: 'Small', url: '/slurm', map: 'Node map', mark: /^c01, / },
+  { size: 'Large', url: '/', map: 'Cluster map', mark: /^r202, / },
+  { size: 'Large', url: '/slurm', map: 'Node map', mark: /^r202, / },
+] as const;
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -104,6 +112,23 @@ for (const viewport of VIEWPORTS) {
           const arrow = page.getByRole('button', { name: 'Numbers of Compute in production' });
           await arrow.click();
           await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
+      for (const { size, url, map, mark } of SIZED) {
+        test(`axe finds nothing on ${url} at the ${size} size in the ${theme} theme`, async ({
+          page,
+        }) => {
+          // The large cluster takes a worker some seconds, and axe reads all of it.
+          test.setTimeout(90_000);
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await openAtSize(page, size, url);
+          const region = page.getByRole('region', { name: map, exact: true });
+          await expect(region.getByLabel(mark).first()).toBeVisible();
           await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
           expect(await axeViolations(page)).toEqual([]);
         });

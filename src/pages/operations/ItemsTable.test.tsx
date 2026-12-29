@@ -532,7 +532,7 @@ describe('ItemsTable', () => {
   });
 
   it.each([
-    [1920, '12rem', false],
+    [1920, '13rem', false],
     [1919, '9rem', true],
     [1600, '9rem', true],
     [1440, '9rem', true],

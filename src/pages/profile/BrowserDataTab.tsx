@@ -60,7 +60,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
       </FormRow>
       <FormRow
         label="Stored records"
-        description="Forgets the alerts already notified and the Slurm partitions layout. The site config and the data sources stay."
+        description="Forgets the alerts already notified and the views chosen for the maps and the lists. The site config and the data sources stay."
       >
         <Button variant="secondary" onClick={() => setAsking('clear')}>
           Clear browser data
@@ -80,7 +80,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
         open={asking === 'clear'}
         intent="danger"
         title="Clear the browser data?"
-        message="Forgets which alerts were already notified and the Slurm partitions layout. The site config and the data sources stay."
+        message="Forgets which alerts were already notified and the views chosen for the maps and the lists. The site config and the data sources stay."
         cancelLabel="Cancel"
         labels={{ confirm: 'Clear' }}
         onClose={close}

@@ -18,6 +18,7 @@ import { AppTable } from '../../components/table/AppTable';
 import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
+import { countText } from '../../data/clusterSize';
 import type { Host, PackId, Snapshot } from '../../data/model';
 import { HOST_LIST, noDataText, waitingForHosts } from '../../data/noData';
 import { fold, namesText } from '../../data/nodeset';
@@ -304,7 +305,7 @@ export function HostsTab({
             )}
             {group !== null && shown !== null && waitingHosts === null && (
               <span className="text-sm text-(--color-text-secondary)">
-                {shown.length} of {hosts.length} hosts
+                {countText(shown.length)} of {countText(hosts.length)} hosts
               </span>
             )}
           </div>

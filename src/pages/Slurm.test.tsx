@@ -15,6 +15,8 @@ import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import type { ClusterSize } from '../sim/site';
+import { createWorld, DEFAULT_SEED } from '../sim/world';
 import { setWindowWidth } from '../test-window';
 import { Slurm } from './Slurm';
 
@@ -31,9 +33,9 @@ function renderSlurm(
   partitionsOf: (partitions: string[]) => string[] = (p) => p,
   shape: (snapshot: Snapshot) => Snapshot = (s) => s,
   user = 'jdoe',
-  can: Can = CAN_ALL
+  can: Can = CAN_ALL,
+  sim = createSimulatorSource()
 ) {
-  const sim = createSimulatorSource();
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
   let last: { from: Snapshot; to: Snapshot } | null = null;
   const real: DataSource = {
@@ -231,6 +233,154 @@ describe('the node map', () => {
     expect(map.getByRole('list', { name: 'fn_gpu' })).toBeInTheDocument();
     expect(map.getAllByRole('list', { name: (name) => name !== 'Legend' })).toHaveLength(2);
   });
+});
+
+describe('the node map, by the size of the cluster', () => {
+  const LARGE_TIMEOUT = 30_000;
+  const renderSize = (size: ClusterSize, can: Can = CAN_ALL) =>
+    renderSlurm(
+      {},
+      undefined,
+      undefined,
+      'jdoe',
+      can,
+      createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, size))
+    );
+  // By its attribute: a search by role goes through the whole page, too long at 10,000 hosts.
+  const tile = (name: string) => document.querySelector<HTMLElement>(`[data-unit="${name}"]`)!;
+  const mapPanel = () => within(screen.getByText('Node map').closest('section')!);
+  const modeNames = () =>
+    within(mapPanel().getByRole('radiogroup', { name: 'Map view' }))
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent);
+
+  it('keeps its line and its marks at 488 hosts, with the views beside', () => {
+    renderSlurm();
+    expect(modeNames()).toEqual(['Marks', 'Racks', 'Bars']);
+    expect(
+      mapPanel().getByText('Slurm nodes, by Slurm state. Click a node to add it to the form.')
+    ).toBeInTheDocument();
+    fireEvent.click(mapPanel().getByRole('radio', { name: 'Bars' }));
+    expect(
+      mapPanel().getByText('One bar per group. Click a whole rack to add its nodes to the form.')
+    ).toBeInTheDocument();
+  });
+
+  it('has no button for its view at 20 hosts, where there is one', () => {
+    renderSize('small');
+    expect(screen.queryByRole('radiogroup', { name: 'Map view' })).toBeNull();
+  });
+
+  it(
+    'adds the nodes of a rack to the form on a click, and takes them out on a second one',
+    () => {
+      renderSize('large');
+      expect(
+        mapPanel().getByText('One tile per rack. Click a rack to add its nodes to the form.')
+      ).toBeInTheDocument();
+      expect(tile('r202')).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(tile('r202'));
+      expect(nodes().value).toBe('c[0033-0064]');
+      expect(tile('r202')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.change(nodes(), { target: { value: 'c[0001-1200]' } });
+      expect(screen.getByText(/^1\s200 nodes: c\[0001-1200\]$/)).toBeInTheDocument();
+      fireEvent.change(nodes(), { target: { value: 'c[0033-0064]' } });
+      fireEvent.click(tile('r202'));
+      expect(nodes().value).toBe('');
+      expect(tile('r202')).toHaveAttribute('aria-pressed', 'false');
+      // Typed by hand, a set that holds the whole rack presses it too.
+      type(nodes(), 'c[0001-0064]');
+      expect(tile('r202')).toHaveAttribute('aria-pressed', 'true');
+      type(nodes(), 'c[0001-0064');
+      expect(tile('r202')).toHaveAttribute('aria-pressed', 'false');
+    },
+    LARGE_TIMEOUT
+  );
+
+  it(
+    'hands the form only the nodes of a rack that Slurm knows, which press its tile',
+    () => {
+      renderSlurm(
+        {},
+        undefined,
+        (s) => ({
+          ...s,
+          hosts: s.hosts.map((h) => (h.name === 'c0033' ? { ...h, slurm: null } : h)),
+        }),
+        'jdoe',
+        CAN_ALL,
+        createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, 'large'))
+      );
+      fireEvent.click(tile('r202'));
+      expect(nodes().value).toBe('c[0034-0064]');
+      expect(screen.queryByText(/Not Slurm nodes/)).toBeNull();
+      expect(resumeButton()).toBeEnabled();
+      expect(tile('r202')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(tile('r202'));
+      expect(nodes().value).toBe('');
+    },
+    LARGE_TIMEOUT
+  );
+
+  it(
+    'presses a whole rack of the bars whose nodes are in the form',
+    () => {
+      renderSize('large');
+      fireEvent.click(mapPanel().getByRole('radio', { name: 'Bars' }));
+      const bar = () =>
+        document.querySelector<HTMLElement>('button[aria-label^="rack r202, whole"]')!;
+      expect(bar()).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(bar());
+      expect(nodes().value).toBe('c[0033-0064]');
+      expect(bar()).toHaveAttribute('aria-pressed', 'true');
+    },
+    LARGE_TIMEOUT
+  );
+
+  it('says in the form what a click on the map adds, in each view', () => {
+    renderSlurm();
+    const says = (what: string) =>
+      screen.getByText(
+        `A node or a node set, such as c[001-004]. A click on the map adds or removes ${what}.`
+      );
+    expect(says('a node')).toBeInTheDocument();
+    for (const view of ['Racks', 'Bars']) {
+      fireEvent.click(mapPanel().getByRole('radio', { name: view }));
+      expect(says('a rack')).toBeInTheDocument();
+    }
+  });
+
+  it('speaks of slices of names in the form where the inventory has no rack', () => {
+    renderSlurm({}, undefined, (s) => ({
+      ...s,
+      inventory: s.inventory.map((h) => ({ ...h, rack: null })),
+      hosts: s.hosts.map((h) => ({ ...h, rack: null })),
+    }));
+    fireEvent.click(mapPanel().getByRole('radio', { name: 'Bars' }));
+    expect(screen.getByText(/adds or removes a slice of 32 names\.$/)).toBeInTheDocument();
+  });
+
+  it('has no button for its view while the map waits for Slurm', () => {
+    renderSlurm({}, undefined, (s) => ({
+      ...s,
+      reads: { ...s.reads, slurmSummary: { asOf: null, failure: null } },
+    }));
+    expect(screen.queryByRole('radiogroup', { name: 'Map view' })).toBeNull();
+  });
+
+  it(
+    'opens the rack for who cannot act',
+    () => {
+      renderSize('large', CAN_NOTHING);
+      expect(tile('r202')).not.toHaveAttribute('aria-pressed');
+      expect(
+        mapPanel().getByText('One tile per rack. A click opens its nodes')
+      ).toBeInTheDocument();
+      fireEvent.click(tile('r202'));
+      expect(screen.getByText('Rack r202')).toBeInTheDocument();
+    },
+    LARGE_TIMEOUT
+  );
 });
 
 describe('the tables', () => {

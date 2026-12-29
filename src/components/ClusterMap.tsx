@@ -1,6 +1,5 @@
 import {
   NodeGrid,
-  toast,
   type NodeGridGroup,
   type NodeGridLabels,
   type NodeGridNode,
@@ -9,6 +8,7 @@ import { memo, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useNodeMapStyle } from '../app/useNodeMapStyle';
 import { useRole } from '../app/role';
+import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { unchanged } from '../data/unchanged';
@@ -21,13 +21,14 @@ import {
   unansweredState,
   type Layer,
 } from './mapLayers';
+import { warnOperatorNeeded } from './operatorNeeded';
 import { layerStates } from './nodeMapStyle';
 import { TipRows } from './TipRows';
 
 const wholeSnapshot = (s: Snapshot) => s;
 
 const LABELS: Partial<NodeGridLabels> = {
-  groupSize: (count) => `${count} ${count === 1 ? 'host' : 'hosts'}`,
+  groupSize: (count) => `${countText(count)} ${count === 1 ? 'host' : 'hosts'}`,
   // "c017, Maintenance, error under maintenance": the marker, a heading in the legend and the
   // tooltip, goes on in lower case in the middle of a name.
   node: (name, status, marker) =>
@@ -115,11 +116,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
     ({ id: name }: NodeGridNode) => {
       if (onHostClick) onHostClick(name);
       else if (canRead) void navigate(`/hosts/${name}`);
-      else
-        toast.warning('Operator level needed', {
-          description:
-            'Viewers see the overview and the map. Host pages need the operator level, as in the BlueBanquise packs.',
-        });
+      else warnOperatorNeeded();
     },
     [onHostClick, canRead, navigate]
   );

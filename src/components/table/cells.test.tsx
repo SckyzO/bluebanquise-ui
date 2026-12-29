@@ -174,6 +174,12 @@ describe('CountedSet', () => {
     }
   );
 
+  it('writes a long count with a space', () => {
+    const many = expand('c[0001-1200]');
+    const { container } = renderSet(<CountedSet hosts={many} />, 'operator', []);
+    expect(container.textContent).toBe('1\u00a0200 nodes');
+  });
+
   it('says the count alone when a node has no rack', () => {
     const { container } = renderSet(<CountedSet hosts={[...SPARSE, 'svc1']} />);
     expect(container).toHaveTextContent(/^25 nodes$/);

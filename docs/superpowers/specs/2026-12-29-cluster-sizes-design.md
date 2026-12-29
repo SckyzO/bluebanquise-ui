@@ -143,7 +143,7 @@ A tile has one of three looks, always with a sign beside the color:
 - The name of an island has its count under it: "1280 nodes, 40 out".
 - The tooltip and the accessible name say all of it: "r202, 32 nodes, 32 error".
 - The marks and their colors are those of the Node map style.
-- Forty tiles in a line from 1880 px or in a card of full width, twelve on a phone.
+- Twenty tiles in a line, forty in a card of 52rem or more, twelve on a phone: the width of the card decides, not the window's.
 
 **A click** opens the rack in a side panel: its node set, its bar, a tile per node with its state, "What is wrong" in words, and three actions for who may act: See in Hosts, Drain, Start maintenance. The last two open the dialogs of today on the nodes of the rack. A viewer has See in Hosts alone. "What is wrong" gives them the causes in the public words of Operations, "Node down, 32 nodes", with no reason, no note and no name of a person; their tiles have the name and the state. On Slurm the click adds the rack to the form, as a click on a node does today, and a second click removes it.
 

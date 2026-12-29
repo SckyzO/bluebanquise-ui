@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -585,6 +585,16 @@ describe('the tiles of a large cluster', () => {
     setWindowWidth(width);
     renderKpis(large({ inventory: inventory.slice(0, count) }));
     expect({ rows: rows(), narrow: isNarrow(JOBS), small: isSmall(JOBS) }).toEqual(expected);
+  });
+
+  it('are three in a row from the number of hosts that the site sets', () => {
+    const config = { ...DEFAULT_CONFIG, maps: { ...DEFAULT_CONFIG.maps, marksMax: 100 } };
+    setWindowWidth(1440);
+    renderKpis(sourceOf({ hosts: SITE, inventory: inventory.slice(0, 100) }), 'operator', config);
+    expect(rows()).toEqual([6]);
+    cleanup();
+    renderKpis(sourceOf({ hosts: SITE, inventory: inventory.slice(0, 101) }), 'operator', config);
+    expect(rows()).toEqual([3, 3]);
   });
 
   it('share the width of their last row', () => {

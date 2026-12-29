@@ -5,6 +5,7 @@ import { Button, Drawer } from '@sckyzo/cosmos-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
 import { PACK_SCRIPTS } from '../../data/checks';
+import { countText } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { joinNames } from '../../data/joinNames';
 import { noDataText, waitingForHosts } from '../../data/noData';
@@ -100,7 +101,7 @@ function hostsOf(
   return { error: `Not in the inventory: ${fold(unknown.slice(0, NAMED))}${more}.` };
 }
 
-const countOf = (hosts: number) => (hosts === 1 ? '1 host' : `${hosts} hosts`);
+const countOf = (hosts: number) => (hosts === 1 ? '1 host' : `${countText(hosts)} hosts`);
 
 const hostsHint = (count: number) =>
   `${countOf(count)}. Supervision sets probes on groups only, so the lines make a group for ${count === 1 ? 'it' : 'them'}.`;
@@ -331,7 +332,7 @@ export function AddProbePanel({
                   <TypedCount
                     count={reached.length}
                     label={`Type ${reached.length} to see the lines`}
-                    hint={`Asked because nothing was tried on these ${reached.length} hosts.`}
+                    hint={`Asked because nothing was tried on these ${countText(reached.length)} hosts.`}
                     value={form.typed}
                     onChange={(typed) => change({ typed })}
                   />
