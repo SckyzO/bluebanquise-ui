@@ -56,16 +56,22 @@ export function Notifications() {
     // The job may not have ended yet, or may never have been, in the run that starts.
     setShown(null);
   }
+  // What was said, or was there at the start: of the whole feed, so that a role that reads less of it
+  // for a while forgets nothing.
   const toasted = useRef<{ run: number; keys: Set<string> } | null>(null);
 
   useEffect(() => {
     const before = toasted.current;
-    toasted.current = { run, keys: new Set(notifications.map(keyOf)) };
-    if (before === null || before.run !== run) return;
-    const seen = before.keys;
+    const keys = all.map(keyOf);
+    if (before === null || before.run !== run) {
+      toasted.current = { run, keys: new Set(keys) };
+      return;
+    }
+    const said = before.keys;
     // Oldest first, so the toasts come in the order things happened.
     for (const n of [...notifications].reverse()) {
-      if (seen.has(keyOf(n))) continue;
+      if (said.has(keyOf(n))) continue;
+      said.add(keyOf(n));
       const show = { ok: toast.success, warn: toast.warning, err: toast.error, brand: toast.info }[
         n.tone
       ];
@@ -82,7 +88,9 @@ export function Notifications() {
           ),
       });
     }
-  }, [notifications, run]);
+    // The feed is bounded, and so is what is kept of it.
+    toasted.current = { run, keys: new Set(keys.filter((key) => said.has(key))) };
+  }, [all, notifications, run]);
 
   const unread = notifications.filter((n) => !read.has(keyOf(n)));
   const markRead = () => setRead(new Set(notifications.map(keyOf)));

@@ -11,7 +11,7 @@ import { HostActionDialogs } from './HostActionDialogs';
 const DIALOGS = {
   run: { role: 'dialog', name: 'Back to production: c017' },
   logbook: { role: 'dialog', name: 'Add a logbook entry for c017' },
-  takeOver: { role: 'alertdialog', name: 'Take over c017' },
+  takeOver: { role: 'alertdialog', name: 'Take over c017?' },
 };
 
 /** The dialogs an operator gets on c017, out of production and held by mlefevre. */
