@@ -716,6 +716,9 @@ export function createLiveSource({
     records.drop();
     store.board.forget();
     void store.board.reread();
+    // Alertmanager's silences too: the relay keeps their comment and their author from a viewer.
+    silences.forget();
+    void silences.reread();
     answered();
   }
   session.subscribe(sessionChanged);
