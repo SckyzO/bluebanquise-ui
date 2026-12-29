@@ -1083,12 +1083,26 @@ describe('what needs someone, on a live site', () => {
     const by = { c212: 'jdoe', c401: 'jdoe', c402: 'alice' };
     const { router } = await openLive('/', maintenances(by));
     expect(rowOf('c[212,401-402] (3)')).toHaveTextContent('—unknown');
+    // Now has a row for each maintenance: the list does not know how many.
+    const toNow = () => within(needs()).getByRole('link', { name: /Operations$/ });
+    expect(toNow()).toHaveAccessibleName('Operations');
     await act(() => router.navigate('/operations'));
     await pass(5 * SECOND);
     await act(() => router.navigate('/'));
     await pass(SECOND);
     expect(rowOf('c[212,401] (2)')).toHaveTextContent('30 min');
     expect(rowOf('c402')).toHaveTextContent('30 min');
+    expect(toNow()).toHaveAccessibleName(`All ${rows().length} in Operations`);
+  });
+
+  it('leads from the nodes in maintenance to all of them in Now', async () => {
+    const by = { c212: 'jdoe', c401: 'jdoe', c402: 'alice' };
+    const { router } = await openLive('/', maintenances(by));
+    fireEvent.click(rowOf('c[212,401-402] (3)')!);
+    expect(router.state.location).toMatchObject({
+      pathname: '/operations',
+      search: '?stage=maintenance',
+    });
   });
 
   it('keeps them while the worker of Supervision is stuck, and says that its data is old', async () => {

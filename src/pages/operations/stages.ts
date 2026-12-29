@@ -460,11 +460,10 @@ function backRow(back: BackRow, hosts: string[], board: Board): Row {
 }
 
 /**
- * The item row that started first: Detected's oldest issue, the Overview's oldest maintenance. A
- * start no first-seen time has settled is the snapshot's (for a maintenance, its detail is unread):
- * no age, so never the oldest. Null with none.
+ * The issue that started first. A start no first-seen time has settled is the snapshot's: no age, so
+ * never the oldest. Null with none.
  */
-export function oldestOf(rows: readonly Row[]): Row | null {
+function oldestOf(rows: readonly Row[]): Row | null {
   let oldest: Row | null = null;
   for (const r of rows) {
     if (r.item !== null && !r.item.startIsFallback && (oldest === null || r.at < oldest.at)) {
@@ -486,7 +485,7 @@ export const CARD_SET_MAX = 24;
  * The nodes of the oldest row, for a card's line: "c[211-212]", or "19 nodes" when the set is too
  * long for the card: its row in Now's table has it whole. One node keeps its name.
  */
-export function oldestNodes({ hosts }: Row): string {
+function oldestNodes({ hosts }: Row): string {
   const set = fold(hosts);
   return hosts.length === 1 || set.length <= CARD_SET_MAX ? set : nodeCount(hosts.length);
 }
@@ -553,7 +552,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
     back: {
       label: backLabel(input),
       count: back.length,
-      // Spec §10's words, the Overview tile's: one line at 1280 px.
+      // Spec §10's words: one line at 1280 px.
       line: median === null ? nodesOf(back) : `median time out ${formatDuration(median)}`,
       overdue: false,
     },

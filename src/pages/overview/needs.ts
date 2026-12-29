@@ -1,6 +1,7 @@
 // What the Overview's list says, as pure functions: its rows, and the links under them.
 import { formatWithinWeek } from '../../app/time';
 import { listOf } from '../../components/table/pageOf';
+import { countText } from '../../data/clusterSize';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { waitingForStates } from '../../data/packs';
@@ -30,6 +31,27 @@ export function needsRows({ rows }: Stages, large: boolean): Row[] {
   return large ? needs.sort(byLargeOrder) : needs;
 }
 
+/**
+ * A maintenance with a node whose detail is not read: who started it and why are not known, so the
+ * nodes of several maintenances share its row.
+ */
+export const isUnread = (row: Row, details: NowData['details']): boolean =>
+  row.stage === 'maintenance' &&
+  row.hosts.some((name) => (details.get(name)?.supervision ?? null) === null);
+
+/** How many rows Now has once it has read the maintenances; null while the list cannot say it. */
+export function countOf(rows: readonly Row[], details: NowData['details']): number | null {
+  const nodes = rows.flatMap((row) => (row.stage === 'maintenance' ? row.hosts : []));
+  return nodes.length > 1 && rows.some((row) => isUnread(row, details)) ? null : rows.length;
+}
+
+/** Where a click on a row leads: the panel of its issue, or Now on the maintenances it may mix. */
+export const hrefOf = (row: Row, details: NowData['details']): string =>
+  row.hosts.length > 1 && isUnread(row, details)
+    ? '/operations?stage=maintenance'
+    : // The panel opens on a node of the row, and finds the whole row from it.
+      `/operations?issue=${encodeURIComponent(row.hosts[0]!)}`;
+
 /** A line under the list, and where it leads. */
 export interface NeedsLink {
   key: 'alerts' | 'unknown' | 'plan';
@@ -43,8 +65,8 @@ export interface NeedsLink {
 function alertsLink({ alerts, reads }: Snapshot, hostless: number): NeedsLink | null {
   const count = firingAlerts(alerts).length;
   if (count === 0 || reads.alerts.asOf === null) return null;
-  const fire = count === 1 ? '1 alert fires' : `${count} alerts fire`;
-  const which = count === 1 ? 'about no host' : `${hostless} of them about no host`;
+  const fire = count === 1 ? '1 alert fires' : `${countText(count)} alerts fire`;
+  const which = count === 1 ? 'about no host' : `${countText(hostless)} of them about no host`;
   return {
     key: 'alerts',
     text: hostless === 0 ? fire : `${fire}, ${which}`,
@@ -97,7 +119,7 @@ function planLink(
   };
 }
 
-/** What is in no row, one link each: the alerts, the nodes that nobody knows the state of, the plan. */
+/** Under the list, one link each: every alert that fires, the nodes that no row holds, the plan. */
 export function needsLinks({
   snapshot,
   ops,

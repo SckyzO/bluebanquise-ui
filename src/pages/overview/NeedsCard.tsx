@@ -9,7 +9,7 @@ import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
 import { useWindow } from '../../components/table/widths';
-import { isLarge } from '../../data/clusterSize';
+import { countText, isLarge } from '../../data/clusterSize';
 import { noDataText } from '../../data/noData';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { cardLines } from '../operations/cardLines';
@@ -18,7 +18,7 @@ import { NODES_COLUMN_WIDEST } from '../operations/itemText';
 import { missingTitle } from '../operations/missing';
 import { rowKeyOf } from '../operations/rowFocus';
 import type { Row } from '../operations/stages';
-import { needsLinks, needsRows } from './needs';
+import { countOf, hrefOf, needsLinks, needsRows } from './needs';
 import { useNowData } from './nowData';
 
 const ROWS_MAX = 10;
@@ -39,6 +39,7 @@ export function NeedsCard() {
 
   const large = isLarge(snapshot.inventory.length);
   const all = useMemo(() => needsRows(ops.stages, large), [ops.stages, large]);
+  const count = countOf(all, ops.details);
   const max = onPhone ? PHONE_ROWS_MAX : ROWS_MAX;
   const rows = useMemo(() => all.slice(0, max), [all, max]);
   const links = needsLinks({ snapshot, ops, canPlan: can.plans, canRead, timeZone });
@@ -93,11 +94,8 @@ export function NeedsCard() {
     (row: Row) => cardLines({ row, now, canRead, isNew: false }),
     [now, canRead]
   );
-  // The panel of Operations opens on a node of the row, and finds the whole row from it.
-  const open = useCallback(
-    (row: Row) => navigate(`/operations?issue=${encodeURIComponent(row.hosts[0]!)}`),
-    [navigate]
-  );
+  const { details } = ops;
+  const open = useCallback((row: Row) => navigate(hrefOf(row, details)), [navigate, details]);
 
   // An empty list says that nothing needs anyone only while all it reads has fresh data.
   const waiting = ops.waiting.detected ?? null;
@@ -108,7 +106,8 @@ export function NeedsCard() {
       fill
       action={
         <Link href="/operations">
-          {all.length > 0 && `All ${all.length} in `}Operations <span aria-hidden="true">→</span>
+          {count !== null && count > 0 && `All ${countText(count)} in `}Operations{' '}
+          <span aria-hidden="true">→</span>
         </Link>
       }
     >
@@ -135,7 +134,7 @@ export function NeedsCard() {
           {all.length > rows.length && (
             <li>
               <Link href="/operations" className="text-xs">
-                {all.length - rows.length} more in Operations
+                {count === null ? 'More' : `${countText(count - rows.length)} more`} in Operations
               </Link>
             </li>
           )}

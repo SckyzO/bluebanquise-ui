@@ -111,6 +111,35 @@ describe('NeedsCard', () => {
     expect(screen.getByRole('link', { name: 'All 10 in Operations' })).toBeInTheDocument();
   });
 
+  describe('while the maintenances are not read', () => {
+    const inMaintenance = (n: number) =>
+      makeHosts(`g[01-${String(n).padStart(2, '0')}]`, {
+        packs: { supervision: 'maintenance' },
+        fed: 'maintenance',
+      });
+
+    it('does not count the rows of Now, which may have one for each', () => {
+      const { hosts, alerts } = causes(12);
+      renderOf({ hosts: [...hosts, ...inMaintenance(2)], alerts });
+      expect(bodyRows()).toHaveLength(10);
+      expect(screen.getByRole('link', { name: 'Operations' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'More in Operations' })).toBeInTheDocument();
+    });
+
+    it('leads to all of them in Now', () => {
+      renderOf({ hosts: inMaintenance(2) });
+      fireEvent.click(rowOf('g[01-02]'));
+      expect(address()).toBe('/operations?stage=maintenance');
+    });
+
+    it('counts and opens the one that is alone', () => {
+      renderOf({ hosts: inMaintenance(1) });
+      expect(screen.getByRole('link', { name: 'All 1 in Operations' })).toBeInTheDocument();
+      fireEvent.click(rowOf('g01'));
+      expect(address()).toBe('/operations?issue=g01');
+    });
+  });
+
   it('gives six cards on a phone', () => {
     setWindowWidth(390);
     renderOf(causes(12));
