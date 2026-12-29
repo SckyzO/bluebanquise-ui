@@ -22,6 +22,7 @@ const job: ActionJob = {
   by: 'jdoe',
   reason: '',
   state: 'success',
+  message: '',
   started: 1000,
   ended: 2000,
   done: 1,

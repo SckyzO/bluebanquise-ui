@@ -50,6 +50,7 @@ const actionJob: ActionJob = {
   by: 'jdoe',
   reason: '',
   state: 'success',
+  message: '',
   started: NOW - 1000,
   ended: NOW,
   done: 1,

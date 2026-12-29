@@ -856,7 +856,7 @@ describe('the notifications of the jobs', () => {
     answers[OPERATION_JOBS] = down;
     answers[SLURM_JOBS] = jobs('f', 'd', 'e');
     await pass(31 * SECOND);
-    expect(snapshot().notifications.map((n) => n.job)).toEqual(['f']);
+    expect(snapshot().notifications.map((n) => n.job?.id)).toEqual(['f']);
   });
 });
 

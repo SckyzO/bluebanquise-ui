@@ -46,6 +46,7 @@ export function fromPackJobs(jobs: PackJobs): ActionJob[] {
         by: j.by,
         reason: j.reason ?? '',
         state: j.state,
+        message: j.message,
         started: j.started * 1000,
         ended: j.ended === null ? null : j.ended * 1000,
         done: Object.keys(results).length,

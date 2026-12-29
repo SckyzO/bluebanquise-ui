@@ -4,7 +4,7 @@ import { auditLine, type AuditResult } from '../../server/auth/audit';
 import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
 import { uuid, uuidFromSix } from './rng';
-import { after, host, pushJournal, type SimHost, type World } from './world';
+import { after, host, pushJournal, type SimHost, type SimAction, type World } from './world';
 
 interface JobSpec {
   pack: ActionJob['pack'];
@@ -35,11 +35,11 @@ function trimJobs(w: World): void {
  * Starts a job, newest first in the world, within the jobs cap. Each batch runs `perHost` on its
  * hosts when it is due; the job ends when the last host is done: success when every host is ok.
  */
-export function startJob(w: World, spec: JobSpec): ActionJob {
+export function startJob(w: World, spec: JobSpec): SimAction {
   if (spec.hosts.length === 0 || !(spec.parallel >= 1)) {
     throw new RangeError('A job needs a host, and a batch of at least one host');
   }
-  const job: ActionJob = {
+  const job: SimAction = {
     // Every pack names its jobs with uuid.uuid4. The id of an Operation job draws 33 numbers of the
     // world, the others 6: the scenarios are written against what the world draws next.
     id: spec.pack === 'operation' ? uuid(w.rand) : uuidFromSix(w.rand),

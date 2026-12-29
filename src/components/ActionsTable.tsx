@@ -1,10 +1,11 @@
 import type { ColumnDef } from '@sckyzo/cosmos-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRole } from '../app/role';
 import { PACK_NAMES, actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { ShortJobId } from './JobId';
 import { JobResult } from './JobResult';
+import { JobResultDialog } from './JobResultDialog';
 import { AppTable } from './table/AppTable';
 import { Cut, Moment, NodeSet, Person } from './table/cells';
 
@@ -13,7 +14,7 @@ const actionText = (j: ActionJob) => `${PACK_NAMES[j.pack]}: ${actionName(j.pack
 
 /**
  * The pack jobs of `rows`, as given: when, on which nodes, who asked for them, and where they are.
- * A log, the newest first, that does not sort.
+ * A log, the newest first, that does not sort. The result of one that failed opens in a dialog.
  */
 export function ActionsTable({
   rows,
@@ -44,6 +45,13 @@ export function ActionsTable({
     [pageSizeOptions]
   );
   const { user } = useRole();
+  // Here and not in its row, which a new action can push to the next page while it is read.
+  const [shown, setShown] = useState<ActionJob | null>(null);
+  const opener = useRef<HTMLElement>(null);
+  const open = useCallback((job: ActionJob, from: HTMLElement) => {
+    opener.current = from;
+    setShown(job);
+  }, []);
   const columns: ColumnDef<ActionJob>[] = useMemo(
     () => [
       {
@@ -69,17 +77,22 @@ export function ActionsTable({
             },
           ]),
       { key: 'who', label: 'Who', width: '8.125rem', render: (j) => <Person user={j.by} /> },
-      { key: 'result', label: 'Result', width: '6.875rem', render: (j) => <JobResult job={j} /> },
+      {
+        key: 'result',
+        label: 'Result',
+        width: '8.25rem',
+        render: (j) => <JobResult job={j} onOpen={open} />,
+      },
       { key: 'id', label: 'Job', width: '7.5rem', render: (j) => <ShortJobId id={j.id} /> },
     ],
-    [now, ofHost]
+    [now, ofHost, open]
   );
   const phone = useCallback(
     (j: ActionJob) => ({
       first: (
         <>
           <Cut text={actionText(j)} className="font-medium" />
-          <JobResult job={j} />
+          <JobResult job={j} onOpen={open} />
         </>
       ),
       second: (
@@ -98,21 +111,26 @@ export function ActionsTable({
         </span>
       ),
     }),
-    [now, ofHost, user]
+    [now, ofHost, user, open]
   );
   return (
-    <AppTable
-      place="card"
-      aria-label={label}
-      rows={rows}
-      columns={columns}
-      phone={phone}
-      rowKey={idOf}
-      emptyTitle={emptyTitle}
-      emptyDescription={emptyDescription}
-      pageSize={pageSize}
-      pageSizeOptions={sizes}
-      onPageSizeChange={onPageSizeChange}
-    />
+    <>
+      <AppTable
+        place="card"
+        aria-label={label}
+        rows={rows}
+        columns={columns}
+        phone={phone}
+        rowKey={idOf}
+        emptyTitle={emptyTitle}
+        emptyDescription={emptyDescription}
+        pageSize={pageSize}
+        pageSizeOptions={sizes}
+        onPageSizeChange={onPageSizeChange}
+      />
+      {shown !== null && (
+        <JobResultDialog job={shown} returnFocus={opener} onClose={() => setShown(null)} />
+      )}
+    </>
   );
 }
