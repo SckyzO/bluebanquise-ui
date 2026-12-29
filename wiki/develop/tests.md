@@ -59,15 +59,18 @@ In a list, indent a block by 4 spaces. With less, the numbers start again at 1, 
 
 ## The CI
 
-GitHub runs these on each pull request to `main`, and again after the merge:
+GitHub runs these on each pull request to `main` that changes more than Markdown, and again after every merge:
 
 - `make check`, in four jobs: the unit tests in three parts, the rest in one
-- `make image`
-- `make test-e2e-image`, in two jobs, each with half of the browser tests
+- `make image`, then `make test-image`: the image alone, then with a database
+- `make test-e2e-image`, in four jobs, each with a quarter of the browser tests
 - `make test-pg`
-- `make docs-pictures`, then `make docs`
 
-After each merge, it also publishes this wiki. The site follows about five minutes later.
+A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add the file to the `paths` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
+
+On every pull request, Markdown alone included, it also runs the format check, `make test-docs`, `make docs-pictures`, then `make docs`.
+
+After each merge, it builds and publishes this wiki. The site follows about five minutes later.
 
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 

@@ -31,6 +31,9 @@ grep -q "e2e-image.sh $expected\$" <<< "$out" || fail "test-e2e-image does not p
 grep -q "db-image.sh $expected\$" <<< "$out" || fail "test-e2e-image does not pass $expected to docker/db-image.sh" "$out"
 grep -q 'bluebanquise-ui:latest' <<< "$out" && fail "test-e2e-image touches bluebanquise-ui:latest" "$out"
 [ "$(grep -c 'docker build' <<< "$out")" -eq 1 ] || fail "test-e2e-image builds more than one image" "$out"
+out=$(mk test-image)
+grep -q "docker build -t $expected " <<< "$out" || fail "test-image does not build $expected" "$out"
+grep -q 'bluebanquise-ui:latest' <<< "$out" && fail "test-image touches bluebanquise-ui:latest" "$out"
 
 # 2. run and image keep latest.
 out=$(mk image)
@@ -79,5 +82,5 @@ other=$(tag_for "$(cd "$copy" && pwd -P)")
 grep -q "e2e-image.sh $other\$" <<< "$out" || fail "another directory does not get its own tag $other" "$out"
 grep -q "e2e-image.sh $expected\$" <<< "$out" && fail "another directory got this worktree's tag" "$out"
 
-[ "$status" -eq 0 ] && echo "ok: test-e2e-image, test-screens and docs-pictures have tags per worktree, run and image keep latest"
+[ "$status" -eq 0 ] && echo "ok: test-e2e-image, test-image, test-screens and docs-pictures have tags per worktree, run and image keep latest"
 exit "$status"

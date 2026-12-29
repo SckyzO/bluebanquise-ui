@@ -1,0 +1,28 @@
+name: Wiki
+
+# The checks that a change of Markdown needs, on every pull request: this is all that runs when it
+# changes nothing else (ci.yml). After a merge, docs.yml builds the wiki again and publishes it, and
+# ci.yml runs the two other checks.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: make docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The pictures of the pages come from the demo: a view that no longer has what its picture must
+      # show fails here. install: the Playwright runner comes from node_modules.
+      - run: make build-image install format-check test-docs docs-pictures docs

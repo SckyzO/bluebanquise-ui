@@ -1,8 +1,17 @@
 name: CI
 
 on:
+  # Not for a pull request that changes only Markdown: wiki.yml, which runs for every pull request,
+  # checks it. One other file, and everything here runs. The last pattern that matches a file decides:
+  # a Markdown file that a test reads goes after '!**.md'. tests/make/ci-steps.sh fails when one is
+  # missing.
   pull_request:
     branches: [main]
+    paths:
+      - '**'
+      - '!**.md'
+      - 'lab/config/rules/prod/**'
+  # Everything, whatever changed.
   push:
     branches: [main]
 
@@ -14,7 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 # Every job builds what it tests: nothing is passed from one job to another. The toolchain runs
-# in the dev image, as the runner's user, exactly like `make` does on a workstation.
+# in the dev image, as the runner's user, exactly like `make` does on a workstation. The wiki
+# is built elsewhere: by wiki.yml on a pull request, by docs.yml after the merge.
 jobs:
   # make check in four jobs side by side: its unit tests take most of its time. A new step of
   # check-steps (Makefile) goes in the first one: tests/make/ci-steps.sh fails when one is missing.
@@ -43,15 +53,17 @@ jobs:
           persist-credentials: false
       - run: make build-image install test SHARD=${{ matrix.shard }}
 
+  # The image itself, alone then with a database: once, and not in each part of e2e-image.
   image:
-    name: make image
+    name: make image, and its checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make image
+      # build-image: the checks make a certificate with the dev image.
+      - run: make build-image image test-image
 
   e2e-image:
     name: e2e against the image ${{ matrix.part }}
@@ -60,13 +72,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1/2, 2/2]
+        part: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # install: the Playwright runner comes from node_modules; make test-e2e-image builds the image.
-      # Each half also checks the image itself, alone and with a database.
       - run: make build-image install test-e2e-image SHARD=${{ matrix.part }}
 
   test-pg:
@@ -78,15 +89,3 @@ jobs:
         with:
           persist-credentials: false
       - run: make build-image install test-pg
-
-  docs:
-    name: make docs
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The pictures of the pages come from the demo: a view that no longer has what its picture must
-      # show fails here. install: the Playwright runner comes from node_modules.
-      - run: make build-image install docs-pictures docs
