@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StoreError } from '../../src/store/errors';
-import { CommitUnknown, openDatabase, Outage, type Database } from './database';
+import { CommitUnknown, openDatabase, Outage, type Database, type Statements } from './database';
 import { SQLITE_MIGRATIONS } from './migrations';
 import { createRepository } from './repository';
 import { openSqlite } from './sqlite';
-import { ADD_NOTE, OLD_NOTE, testRemovedText } from './testing';
+import { ADD_NOTE, MANY_HOSTS_TIMEOUT, OLD_NOTE, testManyHosts, testRemovedText } from './testing';
 
 describe('createRepository on a SQLite file', () => {
   let dir: string;
@@ -49,6 +49,89 @@ describe('createRepository on a SQLite file', () => {
   it('an entry whose text is removed keeps the rest', async () => {
     await testRemovedText(createRepository(db, log));
     expect(logs).toEqual([]);
+    await db.close();
+  });
+
+  it(
+    'takes 20,000 hosts in one entry and one claim',
+    async () => {
+      await testManyHosts(createRepository(db, log));
+      expect(logs).toEqual([]);
+      await db.close();
+    },
+    MANY_HOSTS_TIMEOUT
+  );
+
+  // SQLite holds the whole server while a statement runs, and its driver is slow with many.
+  it('gives no statement more than 1,002 parameters', async () => {
+    let most = 0;
+    const counted =
+      (query: Statements['query']): Statements['query'] =>
+      (sql, params = []) => {
+        most = Math.max(most, params.length);
+        return query(sql, params);
+      };
+    const { entriesOn, claims, firstSeen, write } = createRepository(
+      {
+        ...db,
+        query: counted(db.query),
+        write: (work) => db.write((tx) => work({ query: counted(tx.query) })),
+      },
+      log
+    );
+    /** The parameters of the longest statement of `asked`. */
+    async function longest(asked: () => Promise<unknown>): Promise<number> {
+      most = 0;
+      await asked();
+      return most;
+    }
+    const names = Array.from({ length: 1500 }, (_, index) => `c${index + 1}`);
+    const claim = { by: 'jdoe', since: 1 };
+    const sent = {
+      addEntry: await longest(() =>
+        write((rows) => rows.addEntry({ ...OLD_NOTE, kind: 'note', hosts: names }))
+      ),
+      entriesOn: await longest(() => entriesOn(names)),
+      addClaim: await longest(() => write((rows) => rows.addClaim({ ...claim, hosts: names }))),
+      sendFirstSeen: await longest(() => write((rows) => rows.sendFirstSeen(names, 1, 1))),
+      dropFirstSeen: await longest(() => write((rows) => rows.dropFirstSeen(names))),
+    };
+    expect(await firstSeen()).toEqual(new Map());
+    await write(async (rows) => rows.leaveClaims(names, await rows.claims()));
+    await write(async (rows) => {
+      for (const host of names) await rows.addClaim({ ...claim, hosts: [host] });
+    });
+    const ended = await claims();
+    expect(ended).toHaveLength(1500);
+    const leaveClaims = await longest(() => write((rows) => rows.leaveClaims(names, ended)));
+    // The claims themselves: `claims` does not give one with no host.
+    expect(await db.query('SELECT id FROM claims')).toEqual([]);
+    expect({ ...sent, leaveClaims }).toEqual({
+      addEntry: 1001,
+      entriesOn: 1001,
+      addClaim: 1001,
+      sendFirstSeen: 1002,
+      dropFirstSeen: 1000,
+      leaveClaims: 1000,
+    });
+    await db.close();
+  });
+
+  it('gives no text that was removed while the hosts were read in parts', async () => {
+    const names = Array.from({ length: 1500 }, (_, index) => `c${index + 1}`);
+    const { write } = createRepository(db, log);
+    await write((rows) => rows.addEntry({ ...OLD_NOTE, kind: 'note', hosts: names }));
+    const removed = { by: 'alice', at: 6, reason: 'A password' };
+    let parts = 0;
+    const query: Database['query'] = async (sql, params) => {
+      parts += 1;
+      if (parts === 2) await write((rows) => rows.removeText('n-1', removed));
+      return db.query(sql, params);
+    };
+    expect(await createRepository({ ...db, query }, log).entriesOn(names)).toEqual([
+      { ...OLD_NOTE, hosts: names, text: '', removed },
+    ]);
+    expect(parts).toBe(2);
     await db.close();
   });
 

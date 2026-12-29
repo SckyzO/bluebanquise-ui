@@ -117,7 +117,7 @@ export function SetInText({ hosts, href = null }: { hosts: string[]; href?: stri
   const set = fold(hosts);
   const long = set.length > LINE_SET_MAX;
   const to = href ?? (long && hosts.length > 1 ? pageOf(hosts, set, false) : null);
-  // The count, up to "(10000)", stays on the line of the set.
+  // The count, up to "(30000)", stays on the line of the set.
   const cut = 'inline-block max-w-[calc(100%-4rem)] truncate align-bottom';
   const title = long ? set : undefined;
   return (
