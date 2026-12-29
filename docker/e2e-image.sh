@@ -56,7 +56,7 @@ if [ "$source_label" != "https://github.com/SckyzO/bluebanquise-ui" ]; then
   exit 1
 fi
 
-docker network create "$network" > /dev/null
+docker network create --label "$E2E_LABEL" "$network" > /dev/null
 start "$good" -e BBUI_CLUSTER_NAME=zephyr
 start "$bad" -e BBUI_CLUSTER_NAME='a"b'
 start "$base" -e BBUI_BASE_PATH=/webui/bbui/ -e BBUI_CLUSTER_NAME=quartz

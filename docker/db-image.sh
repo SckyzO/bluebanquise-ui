@@ -150,7 +150,7 @@ check_mode() { # container, file of the data directory
   [ "$mode" = 600 ] || fail "$2 has mode $mode, not 600: others could read people's notes"
 }
 
-docker network create "$network" > /dev/null
+docker network create --label "$E2E_LABEL" "$network" > /dev/null
 start_postgres "$postgres" /var/lib/postgresql "$POSTGRES_18" # it sets itself up during the first checks
 
 # hash-password reads a pipe. In the background, stdin would be /dev/null: the pipe is made inside.

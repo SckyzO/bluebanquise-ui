@@ -5,8 +5,10 @@ import type { FailureKind, PackId, Snapshot } from '../data/model';
 import { outagesOf } from '../data/outages';
 import { isInstalled, leftOutPacks } from '../data/packs';
 import { ReadError } from '../data/readError';
-import type { PackJob } from '../data/wire';
+import { unsignedSilence } from '../data/silences';
+import type { AmSilenceV2, PackJob } from '../data/wire';
 import { browserClock } from './clock';
+import silences from './fixtures/silences.json';
 import {
   absent,
   ALERTS,
@@ -750,6 +752,76 @@ describe('a role that changes', () => {
     await pass(30 * SECOND);
     expect(timesOf(site, ...LISTS)).toEqual([0, 0, 0, 0]);
     expect(timesOf(site, SUMMARIES.slurm)).toEqual([0, 30]);
+  });
+});
+
+describe('the silences, when the role changes', () => {
+  // As the relay gives them: no comment and no author to a viewer.
+  const given: Record<Role, Answer> = {
+    admin: () => json(silences),
+    operator: () => json(silences),
+    viewer: () => json((silences as AmSilenceV2[]).map(unsignedSilence)),
+  };
+  const texts = ({ silences }: Snapshot) => silences.map((s) => [s.createdBy, s.comment]);
+  const SIGNED = [['jdoe', 'DIMM swap']];
+  const UNSIGNED = [[null, null]];
+
+  it.each<[Role, Role, unknown, unknown]>([
+    ['operator', 'viewer', SIGNED, UNSIGNED],
+    ['viewer', 'operator', UNSIGNED, SIGNED],
+  ])('are read again at once, from %s to %s', async (from, to, before, after) => {
+    const site = openedBy(from, { [SILENCES]: given[from] });
+    await pass(2 * SECOND);
+    expect(texts(site.snapshot())).toEqual(before);
+    site.answers[SILENCES] = given[to];
+    site.become({ user: 'jdoe', role: to });
+    await pass(2 * SECOND);
+    expect(texts(site.snapshot())).toEqual(after);
+    // The alerts are the same for both.
+    expect(timesOf(site, SILENCES)).toEqual([0, 2]);
+    expect(timesOf(site, ALERTS)).toEqual([0]);
+  });
+
+  it('are gone while Alertmanager does not answer', async () => {
+    const site = openedBy('operator', { [SILENCES]: given.operator });
+    await pass(2 * SECOND);
+    site.answers[SILENCES] = down;
+    site.become({ user: 'jdoe', role: 'viewer' });
+    await pass(MINUTE);
+    expect(site.snapshot().silences).toEqual([]);
+    expect(site.snapshot().reads.silences).toMatchObject({ asOf: null, failure: { kind: 'down' } });
+    site.answers[SILENCES] = given.viewer;
+    await pass(30 * SECOND);
+    expect(texts(site.snapshot())).toEqual(UNSIGNED);
+  });
+
+  it("do not come from an operator's answer that arrives after", async () => {
+    const site = openedBy('operator', { [SILENCES]: given.operator });
+    await pass(2 * SECOND);
+    let arrive = () => {};
+    // Whatever becomes of the request: the answer had left.
+    site.answers[SILENCES] = () =>
+      new Promise((resolve) => {
+        arrive = () => resolve(json(silences));
+      });
+    await pass(10 * SECOND);
+    expect(timesOf(site, SILENCES)).toEqual([0, 10]);
+    site.answers[SILENCES] = hang;
+    site.become({ user: 'jdoe', role: 'viewer' });
+    site.snapshots.length = 0;
+    arrive();
+    await pass(5 * SECOND);
+    expect(site.snapshots).not.toEqual([]);
+    for (const s of site.snapshots) expect(s.silences).toEqual([]);
+  });
+
+  it('stay as they are from operator to admin', async () => {
+    const site = openedBy('operator', { [SILENCES]: given.operator });
+    await pass(2 * SECOND);
+    site.become({ user: 'jdoe', role: 'admin' });
+    await pass(2 * SECOND);
+    expect(texts(site.snapshot())).toEqual(SIGNED);
+    expect(timesOf(site, SILENCES)).toEqual([0]);
   });
 });
 

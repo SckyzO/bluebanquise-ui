@@ -4,6 +4,7 @@ import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { breakable } from '../breakable';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
 import type { MaintenanceStep, SentAction } from './useBatches';
 
@@ -174,11 +175,11 @@ export function ResultView({
               ) : undefined,
           }))}
         />
-        <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
-          Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
+        <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm wrap-anywhere">
+          Journal: <strong className="font-semibold">{breakable(journalLead(sent))}</strong>,{' '}
           {`"${sent.reason}"`}
         </p>
-        {resultNote ? <p className="text-sm">{resultNote}</p> : null}
+        {resultNote ? <p className="text-sm wrap-anywhere">{resultNote}</p> : null}
         {/* Read once: empty while a node is left to wait for. */}
         <p role="status" className="sr-only">
           {finished ? tally : ''}

@@ -296,6 +296,21 @@ describe('the counters', () => {
     expect(counters.back).toEqual({ label: 'Back today', count: 1, line: '1 node', ...quiet });
   });
 
+  it('names the oldest issue by its nodes while they are short, else by how many they are', () => {
+    const lineOf = (hosts: string[]) =>
+      stagesOf(stagesInput({ items: [makeItem({ hosts, start: NOW - HOUR })] })).counters.detected
+        .line;
+    expect(lineOf(expand('c[001-064]'))).toBe('64 nodes, oldest 1 h (c[001-064])');
+    // 22 characters, then 26.
+    expect(lineOf(expand('c[001,003,005,007,009]'))).toBe(
+      '5 nodes, oldest 1 h (c[001,003,005,007,009])'
+    );
+    expect(lineOf(expand('c[001,003,005,007,009,011]'))).toBe('6 nodes, oldest 1 h (6 nodes)');
+    // One node has no count to say: its name, whatever its length.
+    const long = 'compute-gpu-island2-rack014-node0031';
+    expect(lineOf([long])).toBe(`1 node, oldest 1 h (${long})`);
+  });
+
   it('with ?since=visit, a counter still counts the rows it filters to; Detected and Taken say how many are new', () => {
     const visit = NOW - 2 * HOUR;
     const items = [

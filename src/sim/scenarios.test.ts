@@ -17,11 +17,11 @@ const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const ID = 'check_prometheus@node_temperature';
 
 // For the tests that play a scenario through, or run the whole cluster (488 hosts) for minutes of
-// simulated time. CPU bound, they take up to 3 s on a workstation and over twice that on a GitHub
+// simulated time. CPU bound, they take up to 1 s on a workstation and over twice that on a GitHub
 // runner, and a short one can pass the default 5 s on a busy machine (0.6 s alone, 6.6 s once).
 const RACK_PLAY_TIMEOUT = 20_000;
 // The plan scenario played by a presenter who lets 10 or 20 minutes of the cluster run between two
-// steps: 600 to 1200 ticks of the whole cluster, a few seconds here and over twice that on a runner.
+// steps: 600 to 1200 ticks of the whole cluster, under a second here and over twice that on a runner.
 const PLAN_LATE_TIMEOUT = 30_000;
 
 beforeEach(() => {

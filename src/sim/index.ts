@@ -91,7 +91,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // The zone of the Times preference, as setTimeZone says: undefined is the browser's own.
   let timeZone: string | undefined;
   const listeners = new Set<() => void>();
-  // The alert events and the notifications are made from the snapshots, not by the world.
+  // The alert events and the notifications are made from what a client reads, not by the world.
   let feed = createFeed(world.caps);
   // The board as a client keeps it behind the store's ETag (wire.ts, BbuiBoard): the revision,
   // today, the user, the role and the minute. Read again when one of them moves, the same object
@@ -143,16 +143,52 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     const { sources, reads, alerts, ruleAlerts } = fromWire({ ...parts, pending }, w.now, REFRESH);
     return { ...seen, sources, reads, alerts, ruleAlerts };
   }
-  let snapshot = snapshotOf(world);
+  // The last snapshot built. Building one goes through every host and every wire format, so a tick
+  // that nobody reads builds none: publish says that the last one is stale, and the next read makes
+  // the new one.
+  let built = snapshotOf(world);
+  let isStale = false;
+  function current(): Snapshot {
+    if (isStale) {
+      built = snapshotOf(world);
+      // After it: when the build fails, the next read tries again rather than give the old one.
+      isStale = false;
+    }
+    return built;
+  }
+  // The world has changed. `tell` lets the listeners read it: when none does, the feed still notes
+  // what this moment had, since its events and notifications come from the changes it sees.
+  // A listener reads, or asks its questions: one that acted before anybody read would hide this
+  // moment from the feed.
+  function changed(tell?: () => void) {
+    // What a stopped Prometheus said last is taken now, before its alerts change.
+    silentOf(world);
+    isStale = true;
+    tell?.();
+    if (isStale) noteUnread();
+  }
+  function noteUnread() {
+    const read: ReadState = { asOf: world.now, failure: null };
+    feed.note({
+      now: world.now,
+      reads: { inventory: read, alerts: read, operationJobs: read, slurmJobs: read },
+      alerts: [
+        // The rules and the names of `fromWire`: a moment nobody reads has the hosts of one read.
+        ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, NAMES),
+        ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, NAMES),
+      ],
+      actions: fromPackJobs(packJobs(world, true)),
+    });
+  }
   // The rules never change here: only the time of their answer does.
   const alertRules = fromRules(rulesAnswer());
   type RulesPart = Part<AlertRule[]> & { at: number };
   const rulesReadAt = (at: number): RulesPart => ({ data: alertRules, at, failure: null });
-  let rulesPart = rulesReadAt(snapshot.now);
+  let rulesPart = rulesReadAt(current().now);
   function readRules(isDue: boolean) {
     const failure = silentOf(world)?.failure ?? null;
     if (failure === null) {
-      if (isDue || rulesPart.failure !== null) rulesPart = rulesReadAt(snapshot.now);
+      if (isDue || rulesPart.failure !== null) rulesPart = rulesReadAt(current().now);
     } else if (rulesPart.failure !== failure) {
       // A replay stops it at another time: the last answer is never after the stop.
       rulesPart = { ...rulesReadAt(Math.min(rulesPart.at, failure.since)), failure };
@@ -188,7 +224,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // The lines that came after `last`: all of the buffer when `last` was evicted from it.
   const arrivedAfter = (last: SimLog | undefined) =>
     world.logs.slice(world.logs.lastIndexOf(last as SimLog) + 1);
-  const groupOf = () => new Map(snapshot.hosts.map((h) => [h.name, h.group]));
+  const groupOf = () => new Map(current().hosts.map((h) => [h.name, h.group]));
 
   // The consoles followed, each read on from its last answer, as a client of the pack does. A new
   // world has another log: the answer then starts it again.
@@ -207,9 +243,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
 
   function publish() {
-    snapshot = snapshotOf(world);
-    if (replaying) return;
-    for (const listener of listeners) listener();
+    if (replaying) return changed();
+    changed(() => {
+      for (const listener of listeners) listener();
+    });
     for (const tail of tails) {
       const fresh = arrivedAfter(tail.last);
       if (fresh.length === 0) continue;
@@ -242,21 +279,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     silentOf(world);
     while (lastTick + TICK_MS <= to) {
       lastTick = catchUp(world, lastTick, lastTick + TICK_MS);
-      silentOf(world);
-      const read: ReadState = { asOf: world.now, failure: null };
-      feed.note({
-        now: world.now,
-        reads: { inventory: read, alerts: read, operationJobs: read, slurmJobs: read },
-        alerts: [
-          // The rules and the names of `fromWire`: a replay reads the hosts as the run did.
-          ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, NAMES),
-          ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, NAMES),
-        ],
-        actions: fromPackJobs(packJobs(world, true)),
-      });
+      changed();
     }
     if (world.now < to) advance(world, to);
-    snapshot = snapshotOf(world);
+    changed();
   }
 
   // Work scheduled between two ticks (a drain step every 160 ms…) runs when it is due.
@@ -435,10 +461,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     director,
     can: { actions: true, silences: true, plans: true, routing: true },
     subscribe,
-    getSnapshot: () => snapshot,
+    getSnapshot: current,
     hostDetail(name) {
       const inventory = BY_NAME.get(name);
-      const host = snapshot.hosts.find((h) => h.name === name);
+      const host = current().hosts.find((h) => h.name === name);
       if (inventory === undefined || host === undefined) return null;
       const read: ReadState = { asOf: world.now, failure: null };
       return {
@@ -446,7 +472,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         host,
         inventory,
         supervision: fromSupervisionHost(supervisionHost(world, name, true), configOf(name)),
-        events: snapshot.events.filter((e) => e.host === name),
+        events: current().events.filter((e) => e.host === name),
         store: fromBbuiHost(simStore(world, identity).host(name)),
         reads: { supervision: read, events: read, config: read, inventory: read, store: read },
       };
@@ -489,7 +515,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       // Told with the snapshot, as a listener of its own: the same one can listen to both.
       subscribe: (listener) => subscribe(() => listener()),
       get() {
-        readRules(snapshot.now - rulesPart.at >= RULES_EVERY_MS);
+        readRules(current().now - rulesPart.at >= RULES_EVERY_MS);
         return rulesPart;
       },
       refresh() {

@@ -8,9 +8,9 @@ import { ack, maintStart, maintStop, probe } from './supervision';
 import { createWorld, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-// Through the source, every tick, action and timer rebuilds the whole snapshot: 2280 of them over
-// the 100 rounds. CPU bound, that takes about 9 s on a workstation, 22 s with the CPU capped to a
-// GitHub runner's (--cpus=0.45), and more when make check runs it beside the other files.
+// 500 s of the whole cluster through the source, with nine calls every 5 s. CPU bound, and slower
+// when make check runs it beside the other files. Nobody reads the snapshots on the way: that none is
+// then built, and that reading them changes nothing, is in unread.test.ts.
 const SOURCE_CHURN_TIMEOUT = 60_000;
 
 // What a busy demo asks for every 5 s: c001 goes off and comes back and is acknowledged, four hosts start or

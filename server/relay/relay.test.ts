@@ -589,10 +589,30 @@ describe('the silences', () => {
     const tool = await toolInHand();
     const asked = tool.next();
     const leaving = new AbortController();
-    const waiting = relayTo(tool.url)({ ...PATH, reader: 'viewer' }, '', leaving.signal);
+    let arrived = () => {};
+    const begun = new Promise<void>((done) => (arrived = done));
+    // The start of the body has to be in: before it, only the request would be stopped.
+    const heard: typeof fetch = async (...request) => {
+      const answer = await fetch(...request);
+      const body = answer.body!.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, out) {
+            out.enqueue(chunk);
+            arrived();
+          },
+        })
+      );
+      return new Response(body, answer);
+    };
+    const waiting = relayTo(tool.url, { fetch: heard })(
+      { ...PATH, reader: 'viewer' },
+      '',
+      leaving.signal
+    );
     const res = await asked;
     const closed = once(res, 'close');
     res.write(`[${JSON.stringify(WHOLE)},`);
+    await begun;
     leaving.abort();
     await closed;
     expect(await read(await waiting)).not.toContain('DIMM');

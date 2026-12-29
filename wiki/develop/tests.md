@@ -41,7 +41,7 @@ flock /tmp/bbui-e2e.lock <command>
 
 `E2E_LOCK=<path>` moves the file: `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
-A run stopped with Ctrl-C removes its containers. After a `kill -9`, the next run removes those of the browser and database tests.
+A run stopped with Ctrl-C removes its containers and its network. After a `kill -9`, the next run removes those of the browser and database tests.
 
 ## This wiki
 
@@ -61,7 +61,7 @@ In a list, indent a block by 4 spaces. With less, the numbers start again at 1, 
 
 GitHub runs these on each pull request to `main`, and again after the merge:
 
-- `make check`
+- `make check`, in four jobs: the unit tests in three parts, the rest in one
 - `make image`
 - `make test-e2e-image`
 - `make test-pg`

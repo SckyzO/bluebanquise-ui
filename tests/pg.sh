@@ -24,7 +24,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker network create "$network" > /dev/null
+docker network create --label "$E2E_LABEL" "$network" > /dev/null
 start_postgres "$old" /var/lib/postgresql/data "$POSTGRES_15"
 start_postgres "$recent" /var/lib/postgresql "$POSTGRES_18"
 postgres_ready "$old"

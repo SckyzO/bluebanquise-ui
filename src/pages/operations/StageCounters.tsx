@@ -37,8 +37,9 @@ export function StageCounters({
     const wait = unanswered(id);
     if (wait !== null) return missingLine(wait);
     const { line, overdue } = counters[id];
-    // A line that warns takes the table's No update color.
-    return overdue ? <span className={NO_UPDATE_TONE}>{line}</span> : line;
+    // A line that warns takes the table's No update color. A long host name has no space to break at:
+    // it breaks anywhere rather than leave the card.
+    return <span className={`wrap-anywhere ${overdue ? NO_UPDATE_TONE : ''}`}>{line}</span>;
   };
   return (
     <div className="flex flex-col items-start gap-2">

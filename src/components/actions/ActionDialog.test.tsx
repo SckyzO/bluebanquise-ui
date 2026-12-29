@@ -234,7 +234,7 @@ describe('ActionDialog', () => {
         />
       )
     );
-    expect(screen.getByText(`${name} still has a latched error.`)).toHaveTextContent(
+    expect(screen.getByText(`${name} still has a latched error.`).closest('li')).toHaveTextContent(
       `Warning: ${name} still has a latched error.`
     );
     // No context: the system alone.

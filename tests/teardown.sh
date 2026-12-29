@@ -5,8 +5,8 @@
 # client that started them.
 #
 # A script runs its long docker commands through spawn, and calls end_child <removal> first thing in
-# its EXIT trap. SIGKILL runs no trap: the containers therefore carry $E2E_LABEL, and the next run
-# that takes the lock removes those of a dead one (tests/e2e-lock.sh).
+# its EXIT trap. SIGKILL runs no trap: the containers and the networks therefore carry $E2E_LABEL, and
+# the next run that takes the lock removes those of a dead one (tests/e2e-lock.sh).
 # shellcheck disable=SC2034 # Read by the scripts that source this file.
 E2E_LABEL="org.bluebanquise-ui.e2e-lock=${E2E_LOCK:-}"
 
