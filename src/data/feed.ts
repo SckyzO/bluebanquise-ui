@@ -2,6 +2,7 @@
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
 import { jobTitle } from './actionNames';
+import { alertsHref } from './alertsHref';
 import { failedHosts, hasNoResult, tallyOf } from './jobResult';
 import { createLasting, type AlertReads } from './lasting';
 import { LOG_QUERY_LIMIT } from './logQuery';
@@ -55,6 +56,7 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
     title: `${jobTitle(job)} ${ok ? 'done' : 'failed'}`,
     body: jobBody(job),
     job,
+    count: 0,
     href: null,
   };
 }
@@ -98,7 +100,7 @@ function transitionsOf(
 /** The part of a snapshot the feed reads. */
 type Observed = Pick<Snapshot, 'now' | 'actions'> &
   AlertReads & {
-    reads: Pick<Snapshot['reads'], 'inventory' | 'alerts' | 'operationJobs' | 'slurmJobs'>;
+    reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'>;
   };
 
 /**
@@ -156,7 +158,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   // The group wait ends: one event and one notification for the alerts of the group still firing.
-  function flush(name: string, group: Group, alerts: Alert[], now: number, isHostKnown: boolean) {
+  function flush(name: string, group: Group, alerts: Alert[], now: number) {
     const firing = alerts.filter(
       (a) => a.name === name && a.state === 'firing' && group.fps.has(a.fp)
     );
@@ -164,6 +166,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const [a] = firing;
     const places = placesOf(firing);
     const many = firing.length > 1;
+    const label = firing.every((b) => b.labels.rack === a.labels.rack) ? a.labels.rack : undefined;
     for (const one of firing) toldAt.set(alertKey(one), now);
     push(
       alertEvents,
@@ -189,11 +192,14 @@ export function createFeed(caps: { events: number; notifications: number }) {
         tone: TONES[a.severity],
         title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
-          ? `Grouped by Alertmanager${a.labels.rack !== undefined ? ` (rack="${a.labels.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
+          ? `Grouped by Alertmanager${label !== undefined ? ` (rack="${label}")` : ''}${places !== '' ? `: ${places}` : ''}`
           : a.summary,
         job: null,
-        // Without the host list, its page cannot open.
-        href: many || a.host === null || !isHostKnown ? '/alerts' : `/hosts/${a.host}`,
+        count: firing.length,
+        href: alertsHref(firing, {
+          q: name,
+          ...(a.rack !== undefined && firing.every((b) => b.rack === a.rack) && { rack: a.rack }),
+        }),
       },
       caps.notifications
     );
@@ -230,7 +236,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     for (const [name, group] of groups) {
       if (group.since + GROUP_WAIT_MS > now) continue;
       groups.delete(name);
-      flush(name, group, alerts, now, read.reads.inventory.asOf !== null);
+      flush(name, group, alerts, now);
     }
   }
 
