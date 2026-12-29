@@ -61,7 +61,7 @@ In a list, indent a block by 4 spaces. With less, the numbers start again at 1, 
 
 GitHub runs these on each pull request to `main`, and again after the merge:
 
-- `make check`
+- `make check`, in four jobs: the unit tests in three parts, the rest in one
 - `make image`
 - `make test-e2e-image`
 - `make test-pg`
