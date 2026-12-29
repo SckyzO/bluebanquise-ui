@@ -146,8 +146,11 @@ export async function bootFromNetwork(page: Page, nodes: string): Promise<void> 
   const typed = dialog.getByRole('textbox', { name: `Type ${count} to confirm` });
   if (await typed.isVisible()) await typed.fill(count);
   await dialog.getByRole('button', { name: /^Next boot: network \(PXE\) on / }).click();
-  // The heading counts what is done; Retry comes with the last result.
-  await expect(dialog.getByRole('button', { name: /^Retry/ }).first()).toBeVisible();
+  // Retry comes with the results, which Operation gives at the end: 16 nodes every 1.3 s, so 13 s
+  // for 147.
+  await expect(dialog.getByRole('button', { name: /^Retry/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize(size);

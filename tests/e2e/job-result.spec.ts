@@ -36,6 +36,7 @@ for (const [width, height] of [
   test(`the bell gives every node that failed, with the keyboard, at ${width} px`, async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await hostsWithoutRack(page);
     await bootFromNetwork(page, `c[${ODD.join(',')}]`);
     await page.setViewportSize({ width, height });
