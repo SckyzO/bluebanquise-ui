@@ -609,9 +609,9 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 }
 
 /**
- * An alert that holds a claim, as the store's worker keeps it: one that fires, silenced, inhibited
- * or neither. A silence or an inhibition mutes the alert, not the problem. Only a pending alert
- * does not hold one (a resolved one is gone from the list). Narrow on purpose: the simulated
- * worker reads its own alerts, whose state is `pending` or `firing`, through the same rule.
+ * An alert that holds a claim, for the host page and the demo: one that fires, silenced, inhibited or
+ * neither. A silence or an inhibition mutes the alert, not the problem. Only a pending alert does not
+ * hold one (a resolved one is gone from the list). The worker of a live site counts it too: when
+ * Prometheus restarts, its old alerts wait again (server/worker/reads.ts).
  */
 export const holdsClaim = (alert: Pick<Alert, 'state'>): boolean => alert.state !== 'pending';

@@ -57,7 +57,7 @@ BBUI works with PostgreSQL 15 or later. The server must let BBUI's machine in: `
     -e BBUI_DATABASE_URL_FILE=/etc/bluebanquise-ui/database-url \
     ```
 
-    You must see `new PostgreSQL database at schema 3` at the end of the start line.
+    You must see `new PostgreSQL database at schema 4` at the end of the start line.
 
 You no longer need the mount of `/var/lib/bluebanquise-ui`. An address without a password can go in `BBUI_DATABASE_URL`, with no file. Do not put a password there: `docker inspect` shows it.
 

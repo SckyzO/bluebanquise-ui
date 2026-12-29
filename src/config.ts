@@ -1,8 +1,14 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
-import { DEFAULT_ALERT_RULES } from './data/hostOf';
-import { matches, parseMatchers, readMatchers, type AlertMatcher } from './data/matchers';
-import { barePrefix, DEFAULT_GROUP_PREFIXES } from './data/racks';
+import {
+  DEFAULT_ALERTS,
+  DEFAULT_HOST_RULES,
+  isRecord,
+  LABEL_NAME,
+  readAlerts,
+  readHostRules,
+} from './data/alertRules';
+import { matches, readMatchers, type AlertMatcher } from './data/matchers';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -161,17 +167,10 @@ export const DEFAULT_CONFIG: Config = {
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4, timeZone: null },
   hosts: {
     verdictColor: 'risk',
-    labels: DEFAULT_ALERT_RULES.labels,
-    bmcName: DEFAULT_ALERT_RULES.bmcName,
-    rackPrefix: DEFAULT_GROUP_PREFIXES.rack,
-    islandPrefix: DEFAULT_GROUP_PREFIXES.island,
+    ...DEFAULT_HOST_RULES,
   },
   kpis: DEFAULT_KPI_EXPRESSIONS,
-  alerts: {
-    hostDown: [{ name: 'alertname', op: '=', value: 'NodeDown' }],
-    ignore: DEFAULT_ALERT_RULES.ignore,
-    clusterWide: DEFAULT_ALERT_RULES.clusterWide,
-  },
+  alerts: DEFAULT_ALERTS,
   logs: {
     selector: [{ name: 'job', op: '=', value: 'syslog' }],
     labels: { host: 'host', unit: 'app', level: 'level', group: null },
@@ -200,9 +199,6 @@ export const ConfigContext = createContext<LoadedConfig>({
 export const useConfig = (): Config => useContext(ConfigContext).config;
 
 export const useConfigWarning = (): string | null => useContext(ConfigContext).warning;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const isHttpUrl = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
@@ -247,24 +243,6 @@ export const toExpression = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return trimmed !== '' && trimmed.length <= KPI_EXPRESSION_MAX_LENGTH ? trimmed : null;
-};
-
-// A list of strings that all match. Null otherwise.
-const toStrings = (value: unknown, pattern: RegExp): string[] | null =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string' && pattern.test(item))
-    ? value
-    : null;
-
-// A Prometheus label name, as the matchers take it.
-const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-
-const GROUP_PREFIX = /^[A-Za-z0-9_-]{1,40}$/;
-const GROUP_PREFIXES_MAX = 8;
-
-// The prefixes of a kind of group: one, or a list. Null for what is neither.
-const toPrefixes = (value: unknown): string[] | null => {
-  const list = toStrings(typeof value === 'string' ? [value] : value, GROUP_PREFIX);
-  return list !== null && list.length <= GROUP_PREFIXES_MAX ? list : null;
 };
 
 /**
@@ -388,53 +366,13 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   }
 
   const rawHosts = parsed.hosts ?? {};
-  if (!isRecord(rawHosts)) {
-    problems.push('hosts must be an object');
+  const readHosts = readHostRules(rawHosts, base.hosts);
+  const hosts = { ...base.hosts, ...readHosts.rules };
+  if (isRecord(rawHosts) && isSet(rawHosts.verdictColor)) {
+    if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
+    else problems.push('hosts.verdictColor must be risk, amber or worst');
   }
-  const hosts = { ...base.hosts };
-  if (isRecord(rawHosts)) {
-    if (isSet(rawHosts.verdictColor)) {
-      if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
-      else problems.push('hosts.verdictColor must be risk, amber or worst');
-    }
-    if (rawHosts.labels !== undefined) {
-      const labels = toStrings(rawHosts.labels, LABEL_NAME);
-      if (labels !== null) hosts.labels = labels;
-      else {
-        problems.push('hosts.labels must be a list of label names, such as ["host", "node"]');
-      }
-    }
-    const { bmcName } = rawHosts;
-    if (bmcName !== undefined) {
-      // `hostOf` takes the port off `instance` only when the name before it has no colon.
-      if (
-        typeof bmcName === 'string' &&
-        bmcName.split('{host}').length === 2 &&
-        !bmcName.includes(':')
-      ) {
-        hosts.bmcName = bmcName;
-      } else {
-        problems.push('hosts.bmcName must hold {host} once and no colon, such as {host}-bmc');
-      }
-    }
-    for (const key of ['rackPrefix', 'islandPrefix'] as const) {
-      if (rawHosts[key] === undefined) continue;
-      const prefixes = toPrefixes(rawHosts[key]);
-      if (prefixes !== null) hosts[key] = prefixes;
-      else {
-        problems.push(
-          `hosts.${key} must be the start of a group's name, 1 to 40 letters, digits, _ or -, or a list of ${GROUP_PREFIXES_MAX} at most`
-        );
-      }
-    }
-    // A group would be a rack and an island at once.
-    const islands = new Set(hosts.islandPrefix.map(barePrefix));
-    if (hosts.rackPrefix.some((prefix) => islands.has(barePrefix(prefix)))) {
-      problems.push('hosts.rackPrefix and hosts.islandPrefix must not have a prefix in common');
-      hosts.rackPrefix = base.hosts.rackPrefix;
-      hosts.islandPrefix = base.hosts.islandPrefix;
-    }
-  }
+  problems.push(...readHosts.problems);
 
   const rawKpis = parsed.kpis ?? {};
   if (!isRecord(rawKpis)) {
@@ -455,29 +393,9 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   }
 
   const rawAlerts = parsed.alerts ?? {};
-  if (!isRecord(rawAlerts)) {
-    problems.push('alerts must be an object');
-  }
-  const alerts = { ...base.alerts };
-  if (isRecord(rawAlerts)) {
-    for (const [key, example] of [
-      ['hostDown', 'NodeDown'],
-      ['ignore', 'Watchdog'],
-    ] as const) {
-      const text = rawAlerts[key];
-      if (text === undefined) continue;
-      const matchers = typeof text === 'string' ? parseMatchers(text) : null;
-      if (matchers !== null) alerts[key] = matchers;
-      else {
-        problems.push(`alerts.${key} must be Prometheus matchers, such as alertname="${example}"`);
-      }
-    }
-    if (rawAlerts.clusterWide !== undefined) {
-      const names = toStrings(rawAlerts.clusterWide, /\S/);
-      if (names !== null) alerts.clusterWide = names;
-      else problems.push('alerts.clusterWide must be a list of alert names');
-    }
-  }
+  const readTheAlerts = readAlerts(rawAlerts, base.alerts);
+  const { alerts } = readTheAlerts;
+  problems.push(...readTheAlerts.problems);
 
   const rawLogs = parsed.logs ?? {};
   if (!isRecord(rawLogs)) {

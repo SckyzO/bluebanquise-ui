@@ -328,6 +328,14 @@ export function testTables(open: () => Promise<Database>): void {
     await expectRefused(db.query('INSERT INTO revision (id, value) VALUES (1, 5)'), /unique/i);
     await expectRefused(db.query('INSERT INTO revision (id, value) VALUES (2, 5)'), /check/i);
   });
+
+  it('starts with no worker, in the only row there can be', async () => {
+    const db = await open();
+    const empty = { id: 1, holder: null, heartbeat_at: null };
+    expect(await db.query('SELECT id, holder, heartbeat_at FROM worker')).toEqual([empty]);
+    await expectRefused(db.query('INSERT INTO worker (id) VALUES (1)'), /unique/i);
+    await expectRefused(db.query('INSERT INTO worker (id) VALUES (2)'), /check/i);
+  });
 }
 
 /** A note as schema 2 kept it, in the SQL of both engines, and what the repository gives of it. */

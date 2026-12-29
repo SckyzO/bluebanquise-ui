@@ -64,7 +64,7 @@ describe('BBUI behind Apache', () => {
     const res = await call(`${BBUI}api/v1/status`, akim);
     expect(res.status).toBe(200);
     const status: unknown = await res.json();
-    expect(status).toMatchObject({ schema: 3, engine: 'sqlite' });
+    expect(status).toMatchObject({ schema: 4, engine: 'sqlite' });
     expect(status).toHaveProperty('version', expect.any(String));
   });
 

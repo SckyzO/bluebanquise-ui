@@ -21,6 +21,8 @@ export type LiveSettings = Address & {
   database: DatabaseSettings;
   /** The addresses whose X-Forwarded-For names the client, or null when BBUI cannot tell. */
   trustedProxies: readonly string[] | null;
+  /** The worker's account in the packs, or null: the worker does not run. */
+  service: { passwordFile: string } | null;
 };
 export type Settings = (Address & { mode: 'demo' }) | LiveSettings;
 
@@ -199,5 +201,8 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
     packsUrl: readUrl('BBUI_PACKS_URL', env.BBUI_PACKS_URL || 'http://127.0.0.1/webui'),
     database: readDatabase(env),
     trustedProxies: readTrustedProxies(env, address.host),
+    service: env.BBUI_SERVICE_PASSWORD_FILE
+      ? { passwordFile: env.BBUI_SERVICE_PASSWORD_FILE }
+      : null,
   };
 }

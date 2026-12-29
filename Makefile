@@ -169,7 +169,7 @@ lab-check: lab-render lab-image ## Check the rendered configuration: promtool an
 lab-test: lab-image lab-render ## The lab tests: the packs and BBUI through Apache, then BBUI in a browser (no host port, under the machine lock)
 	tests/e2e-lock.sh lab/lab.sh test
 
-lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays, then an outage of Loki in a browser (no host port, under the machine lock)
+lab-test-slow: lab-image lab-render ## The slow lab tests: the scenarios that wait for the rules' delays, then an outage of Loki in a browser and one of Prometheus under a claim (no host port, under the machine lock)
 	tests/e2e-lock.sh lab/lab.sh test-slow
 
 lab-up: lab-image lab-render ## The lab on 127.0.0.1: BBUI and the packs behind Apache 18080, Grafana 18300, Prometheus 19090, Alertmanager 19093 (LAB_*_PORT move them), one per machine

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createServerStore, type Caller } from '../../store/store';
+import { testLease } from '../../testing/lease';
 import { openDatabase, type Database } from '../database';
 import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
@@ -206,6 +207,10 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       }
       expect(await repository.lastVisit('jdoe')).toBe(NOW + 1);
       expect(await repository.revision()).toBe(2);
+    });
+
+    describe('the lease of the worker', () => {
+      testLease(async () => [repository, await open()]);
     });
 
     it('two takes at once, from two BBUI, give one claim', async () => {
