@@ -104,7 +104,8 @@ describe('createRepository on a SQLite file', () => {
     const ended = await claims();
     expect(ended).toHaveLength(1500);
     const leaveClaims = await longest(() => write((rows) => rows.leaveClaims(names, ended)));
-    expect(await claims()).toEqual([]);
+    // The claims themselves: `claims` does not give one with no host.
+    expect(await db.query('SELECT id FROM claims')).toEqual([]);
     expect({ ...sent, leaveClaims }).toEqual({
       addEntry: 1001,
       entriesOn: 1001,

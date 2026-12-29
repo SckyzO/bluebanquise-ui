@@ -66,17 +66,15 @@ export type Repository = Reads & {
 const places = (values: readonly unknown[], first = 1) =>
   values.map((_, index) => `$${index + first}`).join(', ');
 
-/** Runs `statement` on the values, each once, in parts of `MAX_ROWS`. Gives one result per part. */
-async function inParts<V extends string | number, T>(
+/** Runs `statement` on the values, each once, in parts of `MAX_ROWS`. */
+async function inParts<V extends string | number>(
   values: readonly V[],
-  statement: (part: V[]) => Promise<T>
-): Promise<T[]> {
+  statement: (part: V[]) => Promise<unknown>
+): Promise<void> {
   const once = [...new Set(values)];
-  const results: T[] = [];
   for (let from = 0; from < once.length; from += MAX_ROWS) {
-    results.push(await statement(once.slice(from, from + MAX_ROWS)));
+    await statement(once.slice(from, from + MAX_ROWS));
   }
-  return results;
 }
 
 type EntryRow = Pick<StoreEntry, 'kind' | 'action' | 'text' | 'part' | 'serial' | 'ticket'> & {
@@ -136,17 +134,18 @@ function reads(query: Statements['query']): Reads {
     async entriesOn(hosts, from = Number.MIN_SAFE_INTEGER) {
       // No row holds a null character, and PostgreSQL refuses a value with one.
       const askable = hosts.filter((host) => !host.includes('\0'));
-      const parts = await inParts(askable, (part) =>
-        query(
+      // Several parts may find an entry. One copy stays, the one read last: its text may have been
+      // removed since the first.
+      const rows = new Map<number, Row>();
+      await inParts(askable, async (part) => {
+        const found = await query(
           `SELECT ${READ_COLUMNS} FROM entries
            WHERE created_at >= $1
              AND id IN (SELECT entry_id FROM entry_hosts WHERE host IN (${places(part, 2)}))`,
           [from, ...part]
-        )
-      );
-      // Several parts may find an entry. The row read last stays: its text may have been removed
-      // since the first.
-      const rows = new Map(parts.flat().map((row) => [row.id as number, row]));
+        );
+        for (const row of found) rows.set(row.id as number, row);
+      });
       return [...rows]
         .sort(
           ([idA, a], [idB, b]) => (b.created_at as number) - (a.created_at as number) || idB - idA

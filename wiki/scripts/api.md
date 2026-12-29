@@ -134,7 +134,7 @@ In v1, these calls keep what they have. A later version of BBUI may add a field 
 
 A text takes no tab and no other control character.
 
-Very long names have limits too. In a node set, the names that one element such as `c[001-004]` stands for take 400,000 characters at most. In a body, an element has 16 brackets at most, and all the names together take 1,000,000 characters.
+Very long names have limits too. In a node set, the names that one element such as `c[001-004]` stands for take 400,000 characters at most. When you write, BBUI first joins the elements that have the same prefix: `c[1-10],c[11-20]` counts as `c[1-20]`. In a body, an element has 16 brackets at most, and all the names together take 1,000,000 characters.
 
 ## Errors
 
