@@ -33,17 +33,18 @@ function entryFields(entry: NonNullable<JournalLine['entry']>): string {
 function Byline({ line }: { line: JournalLine }) {
   const { by, set, stored } = line;
   const fields = line.entry ? entryFields(line.entry) : '';
-  if (by === null && fields === '') return null;
+  if (!by && fields === '') return null;
   return (
-    <p className="text-xs text-(--color-text-secondary)">
+    // The link of a cut set is as small as the line.
+    <p className="text-xs text-(--color-text-secondary) [&_a]:text-xs">
       {by}
-      {by !== null && set !== null && stored !== null && (
+      {by && set !== null && stored !== null && (
         <>
           {' on '}
           <SetInText hosts={stored.hosts} />
         </>
       )}
-      {by !== null && fields !== '' && ' · '}
+      {by && fields !== '' && ' · '}
       {fields}
     </p>
   );

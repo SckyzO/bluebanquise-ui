@@ -90,16 +90,21 @@ describe('SetInText', () => {
     expect(said()).toHaveTextContent(`${set} (6)`);
     expect(screen.getByRole('link', { name: set })).toHaveAttribute('title', set);
     unmount();
+    // With no address of its own, it leads to its nodes: a title is for a mouse alone.
     show(hosts);
     expect(said()).toHaveTextContent(`${set} (6)`);
-    expect(screen.getByTitle(set)).toHaveClass('truncate');
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: set })).toHaveAttribute(
+      'href',
+      `/hosts?nodes=${encodeURIComponent(set)}`
+    );
   });
 
   it('does not count one host with a long name', () => {
     const name = 'compute-gpu-island2-rack014-node0031';
     show([name]);
     expect(said().textContent).toBe(name);
+    expect(screen.getByTitle(name)).toHaveClass('truncate');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
 

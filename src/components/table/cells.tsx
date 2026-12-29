@@ -80,19 +80,21 @@ const LINE_SET_MAX = 24;
 
 /**
  * One node, or a set of them, at the start or in the middle of a text. A long one is cut on its line,
- * whole in its title, with how many nodes it has: "c[001,003,00… (147)". `href` makes it a link.
+ * whole in its title, with how many nodes it has: "c[001,003,00… (147)". `href` makes it a link; a cut one always leads to its
+ * nodes, for whoever has no mouse to read its title.
  */
 export function SetInText({ hosts, href = null }: { hosts: string[]; href?: string | null }) {
   const set = fold(hosts);
   const long = set.length > LINE_SET_MAX;
+  const to = href ?? (long && hosts.length > 1 ? pageOf(hosts, set, false) : null);
   // The count, up to "(10000)", stays on the line of the set.
   const cut = 'inline-block max-w-[calc(100%-4rem)] truncate align-bottom';
   const title = long ? set : undefined;
   return (
     <>
-      {href !== null ? (
+      {to !== null ? (
         <TextLink
-          href={href}
+          href={to}
           title={title}
           className={`font-mono ${long ? 'max-w-[calc(100%-4rem)] align-bottom' : ''}`}
         >

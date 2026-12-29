@@ -369,7 +369,8 @@ function What({ entry }: { entry: JournalEntry }) {
   const timeZone = useTimeZone();
   const href = nodeHref(entry);
   return (
-    <span className="break-words">
+    // `max-w-full` for the compact table, where it is as wide as its text.
+    <span className="max-w-full break-words">
       {href !== null && (
         <>
           <SetInText hosts={entry.hosts} href={href} />{' '}

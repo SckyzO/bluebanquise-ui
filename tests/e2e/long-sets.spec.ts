@@ -22,14 +22,17 @@ const overrun = (box: Locator) =>
     return Math.max(0, ...[...text.getClientRects()].map((r) => Math.round(r.right - end)));
   });
 
-/** How far a set cut on its line goes past the block that holds it, in px: 0 when it stays inside. */
-const pastItsBlock = (set: Locator) =>
+/**
+ * How far a set cut on its line goes past the cell or the line of the list that holds it, in px: its
+ * box, or its text when nothing cuts it. 0 when it stays inside.
+ */
+const pastItsCell = (set: Locator) =>
   set.evaluate((el) => {
-    let block = el.parentElement!;
-    while (getComputedStyle(block).display.startsWith('inline')) block = block.parentElement!;
+    const cell = el.closest('td, li')!;
     const end =
-      block.getBoundingClientRect().right - parseFloat(getComputedStyle(block).paddingRight);
-    return Math.max(0, Math.round(el.getBoundingClientRect().right - end));
+      cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight);
+    const past = Math.round(el.getBoundingClientRect().right - end);
+    return Math.max(0, past, cell.scrollWidth - cell.clientWidth);
   });
 
 /** Goes to a page from the sidebar: a load would build the world again. */
@@ -143,9 +146,13 @@ for (const size of [DESKTOP, PHONE]) {
       // The Journal of one of them, on its page.
       await page.getByRole('link', { name: 'c001', exact: true }).click();
       await page.setViewportSize(size);
-      const said = page.getByRole('list', { name: / of c001$/ }).getByTitle(MANY);
+      const said = page
+        .getByRole('list', { name: / of c001$/ })
+        .getByRole('link', { name: MANY, exact: true });
       await expect(said.locator('xpath=..')).toContainText(`${MANY} (147)`);
-      expect(await pastItsBlock(said)).toBe(0);
+      expect(await pastItsCell(said)).toBe(0);
+      await said.press('Enter');
+      await expect(page.getByText(/^147 of 488 hosts/)).toBeVisible();
 
       await page.setViewportSize(DESKTOP);
       await openPage(page, 'Operations');
@@ -153,7 +160,7 @@ for (const size of [DESKTOP, PHONE]) {
       await page.setViewportSize(size);
       const nodes = page.getByRole('link', { name: MANY, exact: true });
       await expect(nodes.locator('xpath=..')).toContainText(`${MANY} (147) fan swap`);
-      expect(await pastItsBlock(nodes)).toBe(0);
+      expect(await pastItsCell(nodes)).toBe(0);
       await nodes.press('Enter');
       await expect(page.getByText(/^147 of 488 hosts/)).toBeVisible();
     });
@@ -218,6 +225,14 @@ test('on a phone, a plan on nodes that do not fold stays in its card, for a view
   const nodes = panel.getByRole('definition').filter({ hasText: FEWER });
   await expect(nodes).toBeVisible();
   expect(await overrun(nodes)).toBe(0);
+  // Its Journal, in cards then in a table.
+  const entry = panel.getByRole('link', { name: FEWER }).last();
+  await expect(entry.locator('xpath=..')).toContainText(`${FEWER} (24)`);
+  expect(await pastItsCell(entry)).toBe(0);
+  await page.setViewportSize(DESKTOP);
+  await expect(panel.getByRole('columnheader', { name: 'What' })).toBeVisible();
+  expect(await pastItsCell(entry)).toBe(0);
+  await page.setViewportSize(PHONE);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   // A viewer gets no reason: the set is in the plan's name.
