@@ -1,6 +1,5 @@
 import {
   NodeGrid,
-  toast,
   type NodeGridGroup,
   type NodeGridLabels,
   type NodeGridNode,
@@ -21,6 +20,7 @@ import {
   unansweredState,
   type Layer,
 } from './mapLayers';
+import { warnOperatorNeeded } from './operatorNeeded';
 import { layerStates } from './nodeMapStyle';
 
 const wholeSnapshot = (s: Snapshot) => s;
@@ -119,11 +119,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
     ({ id: name }: NodeGridNode) => {
       if (onHostClick) onHostClick(name);
       else if (canRead) void navigate(`/hosts/${name}`);
-      else
-        toast.warning('Operator level needed', {
-          description:
-            'Viewers see the overview and the map. Host pages need the operator level, as in the BlueBanquise packs.',
-        });
+      else warnOperatorNeeded();
     },
     [onHostClick, canRead, navigate]
   );

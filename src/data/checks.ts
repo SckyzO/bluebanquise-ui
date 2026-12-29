@@ -2,6 +2,7 @@
 
 import { joinNames } from './joinNames';
 import { runsOverSsh } from './rules';
+import { supervisionReason } from './slurmReason';
 
 type Check = readonly [
   short: string,
@@ -129,14 +130,25 @@ export function checkShort(id: string): string {
     : id;
 }
 
+/** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
+export function checkTitle(id: string): string {
+  const name = checkLabel(id);
+  return name === id ? name : `${name} (${checkShort(id)})`;
+}
+
 const FAILED = /^Failed:(.*)$/s;
 
-/** The checks that Supervision's Error event names, "Failed: ssh, drift"; none for another text. */
-export const checksOfError = (text: string): string[] =>
-  (FAILED.exec(text)?.[1] ?? '')
+const checkIds = (list: string): string[] =>
+  list
     .split(',')
     .map((id) => id.trim())
     .filter((id) => id !== '');
+
+/** The checks that Supervision's Error event names, "Failed: ssh, drift"; none for another text. */
+export const checksOfError = (text: string): string[] => checkIds(FAILED.exec(text)?.[1] ?? '');
+
+/** The checks that Slurm's reason "supervision: ssh,drift" names; none for another text. */
+export const checksOfReason = (text: string): string[] => checkIds(supervisionReason(text) ?? '');
 
 /** Whether a pass found nothing wrong: it ran one check at least, and each of them passed. */
 export const allPassed = (probes: readonly { ok: boolean | null }[]): boolean =>

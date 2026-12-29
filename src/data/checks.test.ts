@@ -4,6 +4,8 @@ import {
   checkLabel,
   checkShort,
   checksOfError,
+  checksOfReason,
+  checkTitle,
   nothingFailed,
   notCheckedText,
   notCheckedCount,
@@ -188,4 +190,25 @@ describe('whatItChecks', () => {
       expect(whatItChecks(name)).toBeNull();
     }
   );
+});
+
+describe('checkTitle', () => {
+  it('writes the label with the short form, and the id alone for one it does not know', () => {
+    expect(checkTitle('ssh_check_dmesg_errors')).toBe('Kernel errors (dmesg)');
+    expect(checkTitle('site_check')).toBe('site_check');
+  });
+});
+
+describe('checksOfReason', () => {
+  it('names the checks of the reason that Supervision gave Slurm', () => {
+    expect(checksOfReason('supervision: ssh,drift')).toEqual(['ssh', 'drift']);
+    expect(checksOfReason('supervision: ssh, drift')).toEqual(['ssh', 'drift']);
+    expect(checksOfReason('[supervision] ssh')).toEqual(['ssh']);
+  });
+
+  it('names none for another text', () => {
+    expect(checksOfReason('[jdoe] DIMM B2 swap')).toEqual([]);
+    expect(checksOfReason('Failed: ssh')).toEqual([]);
+    expect(checksOfReason('')).toEqual([]);
+  });
 });

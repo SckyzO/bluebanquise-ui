@@ -2,7 +2,13 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
-import { checkLabel, checksOfError, nothingFailed, notCheckedCount } from './checks';
+import {
+  checkLabel,
+  checksOfError,
+  checksOfReason,
+  nothingFailed,
+  notCheckedCount,
+} from './checks';
 import { hasOwnEvents } from './hostEvents';
 import { joinNames } from './joinNames';
 import type {
@@ -397,7 +403,7 @@ export function uncheckedErrors({
     ts === newest ||
     ts >= outAt ||
     !own.some((e) => e.kind === 'Acknowledge' && e.ts >= ts && e.ts < outAt);
-  const drainedFor = (supervisionReason(slurmReason) ?? '').split(',').map((id) => id.trim());
+  const drainedFor = checksOfReason(slurmReason);
   const namedIn = (list: ErrorEvent[]) => {
     const checks = new Set([...drainedFor, ...list.flatMap((e) => checksOfError(e.text))]);
     return notChecked.map((p) => p.id).filter((id) => checks.has(id));
