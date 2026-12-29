@@ -3,6 +3,7 @@ import { LIVE_DEFAULTS, validateConfig, type LoadedConfig } from '../../src/conf
 import { hostOf } from '../../src/data/hostOf';
 import { fromFederator, fromGpuInventory } from '../../src/data/normalize';
 import { GPU_INVENTORY, gpuNowQuery, hostQuery } from '../../src/data/promql';
+import { DEFAULT_GROUP_PREFIXES } from '../../src/data/racks';
 import type { HostMetric } from '../../src/data/range';
 import {
   GPU_NOW_QUERIES,
@@ -110,7 +111,9 @@ describe('the series of a host', () => {
 
   it('names the same 488 hosts as the federator', async () => {
     const res = await call(`${HTTP}/webui/cluster/api/hosts`, akim);
-    const listed = fromFederator((await res.json()) as FederatorHosts).map(({ name }) => name);
+    const listed = fromFederator((await res.json()) as FederatorHosts, DEFAULT_GROUP_PREFIXES).map(
+      ({ name }) => name
+    );
     expect(listed).toHaveLength(488);
     const up = await ask('up{host!=""}');
     const named = new Set(up.map(({ metric }) => hostOf(metric, site.config.hosts, null)));

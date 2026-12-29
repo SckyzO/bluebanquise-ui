@@ -166,7 +166,7 @@ describe('the simulated site', () => {
   });
 
   it('refuses a host with no rack, hardware or OS, naming it', () => {
-    for (const fact of ['rack', 'hw', 'os'] as const) {
+    for (const fact of ['rackGroup', 'hw', 'os'] as const) {
       expect(() => groupsOf({ ...hostNamed('c017'), [fact]: null })).toThrow(/of c017/);
     }
   });

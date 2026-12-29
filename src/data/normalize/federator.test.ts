@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_GROUP_PREFIXES } from '../racks';
 import { addressesOf, fromFederator } from './federator';
 
 describe('fromFederator', () => {
-  it('reads the rack, the hardware and the OS of a host in its groups', () => {
-    const groups = ['fn_compute', 'hw_supermicro_as2125', 'os_rocky9', 'rack_r01'];
-    const [host] = fromFederator({ hosts: [{ host: 'c017', group: 'fn_compute', groups }] });
+  it('reads the rack, the island, the hardware and the OS of a host in its groups', () => {
+    const groups = ['fn_compute', 'hw_supermicro_as2125', 'iceberg2', 'os_rocky9', 'rack_r01'];
+    const [host] = fromFederator(
+      { hosts: [{ host: 'c017', group: 'fn_compute', groups }] },
+      DEFAULT_GROUP_PREFIXES
+    );
     // The federator gives no address and no GPU: `gpus` is absent, not empty.
     expect(host).toStrictEqual({
       name: 'c017',
@@ -12,6 +16,8 @@ describe('fromFederator', () => {
       hw: 'hw_supermicro_as2125',
       os: 'os_rocky9',
       rack: 'r01',
+      rackGroup: 'rack_r01',
+      island: 'Iceberg 2',
       ip: null,
       ibIp: null,
       bmcIp: null,
@@ -20,20 +26,44 @@ describe('fromFederator', () => {
 
   it('takes the first group of a kind', () => {
     const groups = ['rack_r02', 'os_b', 'hw_b', 'rack_r01', 'os_a', 'hw_a'];
-    const [host] = fromFederator({ hosts: [{ host: 'c017', group: 'fn_compute', groups }] });
+    const [host] = fromFederator(
+      { hosts: [{ host: 'c017', group: 'fn_compute', groups }] },
+      DEFAULT_GROUP_PREFIXES
+    );
     expect(host).toMatchObject({ rack: 'r02', os: 'os_b', hw: 'hw_b' });
   });
 
-  it('knows none of the three without groups, nor with groups of no such kind', () => {
-    const hosts = fromFederator({
-      hosts: [
-        { host: 'c017', group: 'fn_compute' },
-        { host: 'c018', group: 'none', groups: [] },
-      ],
-    });
-    expect(hosts.map(({ hw, os, rack }) => [hw, os, rack])).toEqual([
-      [null, null, null],
-      [null, null, null],
+  it('goes by the prefixes of the site', () => {
+    const hosts = [{ host: 'c017', group: 'fn_compute', groups: ['bay_7', 'cell3', 'rack_r01'] }];
+    const [host] = fromFederator({ hosts }, { rack: ['bay'], island: ['cell'] });
+    expect(host).toMatchObject({ rack: '7', rackGroup: 'bay_7', island: 'Cell 3' });
+    const [none] = fromFederator({ hosts }, { rack: [], island: [] });
+    expect(none).toMatchObject({ rack: null, rackGroup: null, island: null });
+  });
+
+  it('tells rack1 and rack_1 apart, over the whole list', () => {
+    const hosts = ['rack1', 'rack_1', 'rack_2'].map((rack, i) => ({
+      host: `c${i}`,
+      group: 'fn_compute',
+      groups: [rack],
+    }));
+    const racks = fromFederator({ hosts }, DEFAULT_GROUP_PREFIXES).map((h) => h.rack);
+    expect(racks).toEqual(['rack1', 'rack_1', '2']);
+  });
+
+  it('knows none of the four without groups, nor with groups of no such kind', () => {
+    const hosts = fromFederator(
+      {
+        hosts: [
+          { host: 'c017', group: 'fn_compute' },
+          { host: 'c018', group: 'none', groups: [] },
+        ],
+      },
+      DEFAULT_GROUP_PREFIXES
+    );
+    expect(hosts.map(({ hw, os, rack, island }) => [hw, os, rack, island])).toEqual([
+      [null, null, null, null],
+      [null, null, null, null],
     ]);
     expect(hosts.map((h) => h.group)).toEqual(['fn_compute', 'none']);
   });

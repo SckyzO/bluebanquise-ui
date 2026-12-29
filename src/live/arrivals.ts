@@ -3,6 +3,7 @@
 import type { AlertRules } from '../data/hostOf';
 import type { Alert, Snapshot } from '../data/model';
 import { fromAmAlerts, fromPromAlerts, fromPromFiring } from '../data/normalize';
+import type { Known } from '../data/normalize/alerts';
 import { holds, type Part } from '../data/normalize/parts';
 import { alertKey } from '../data/transitions';
 import type { AmAlertV2, PromAlertsResponse } from '../data/wire';
@@ -109,7 +110,7 @@ export function createArrivals(rules: AlertRules) {
   return (
     prometheus: Part<PromAlertsResponse>,
     alertmanager: Part<AmAlertV2[]>,
-    known: ReadonlySet<string> | null,
+    known: Known,
     now: number
   ): { pending: Part<PromAlertsResponse>; unreached: Snapshot['unreached'] } => {
     const { data, at } = prometheus;

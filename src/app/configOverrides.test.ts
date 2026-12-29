@@ -192,7 +192,13 @@ describe('config overrides', () => {
 
   it('leaves the host and alert rules of the deployment alone, and writes them back', () => {
     const rules = {
-      hosts: { verdictColor: 'risk', labels: ['nodename'], bmcName: 'bmc-{host}' },
+      hosts: {
+        verdictColor: 'risk',
+        labels: ['nodename'],
+        bmcName: 'bmc-{host}',
+        rackPrefix: ['bay'],
+        islandPrefix: [],
+      },
       alerts: {
         hostDown: 'alertname="HostGone"',
         ignore: String.raw`alertname=~"Watch\\.dog|\"x\""`,

@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import { DEFAULT_ALERT_RULES } from './data/hostOf';
 import { matches, parseMatchers, readMatchers, type AlertMatcher } from './data/matchers';
+import { barePrefix, DEFAULT_GROUP_PREFIXES } from './data/racks';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -97,6 +98,10 @@ export type Config = {
     // `instance`; and how the name of its BMC is made, with `{host}` for the host's.
     labels: string[];
     bmcName: string;
+    // What starts the name of the groups that are racks, and islands. A text or a list in
+    // config.json, a list here; an empty one reads none.
+    rackPrefix: string[];
+    islandPrefix: string[];
   };
   kpis: Record<KpiKey, string>;
   // Which alert says that a host is down, and which ones BBUI leaves out (null: none). Text in
@@ -125,6 +130,8 @@ export const DEFAULT_CONFIG: Config = {
     verdictColor: 'risk',
     labels: DEFAULT_ALERT_RULES.labels,
     bmcName: DEFAULT_ALERT_RULES.bmcName,
+    rackPrefix: DEFAULT_GROUP_PREFIXES.rack,
+    islandPrefix: DEFAULT_GROUP_PREFIXES.island,
   },
   kpis: DEFAULT_KPI_EXPRESSIONS,
   alerts: {
@@ -206,6 +213,15 @@ const toStrings = (value: unknown, pattern: RegExp): string[] | null =>
 
 // A Prometheus label name, as the matchers take it.
 const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+const GROUP_PREFIX = /^[A-Za-z0-9_-]{1,40}$/;
+const GROUP_PREFIXES_MAX = 8;
+
+// The prefixes of a kind of group: one, or a list. Null for what is neither.
+const toPrefixes = (value: unknown): string[] | null => {
+  const list = toStrings(typeof value === 'string' ? [value] : value, GROUP_PREFIX);
+  return list !== null && list.length <= GROUP_PREFIXES_MAX ? list : null;
+};
 
 /**
  * The matchers of a Loki selector, in braces or not. Null for what Loki refuses: one matcher at
@@ -356,6 +372,23 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       } else {
         problems.push('hosts.bmcName must hold {host} once and no colon, such as {host}-bmc');
       }
+    }
+    for (const key of ['rackPrefix', 'islandPrefix'] as const) {
+      if (rawHosts[key] === undefined) continue;
+      const prefixes = toPrefixes(rawHosts[key]);
+      if (prefixes !== null) hosts[key] = prefixes;
+      else {
+        problems.push(
+          `hosts.${key} must be the start of a group's name, 1 to 40 letters, digits, _ or -, or a list of ${GROUP_PREFIXES_MAX} at most`
+        );
+      }
+    }
+    // A group would be a rack and an island at once.
+    const islands = new Set(hosts.islandPrefix.map(barePrefix));
+    if (hosts.rackPrefix.some((prefix) => islands.has(barePrefix(prefix)))) {
+      problems.push('hosts.rackPrefix and hosts.islandPrefix must not have a prefix in common');
+      hosts.rackPrefix = base.hosts.rackPrefix;
+      hosts.islandPrefix = base.hosts.islandPrefix;
     }
   }
 

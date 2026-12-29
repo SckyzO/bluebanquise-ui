@@ -109,17 +109,20 @@ function inventoryHost(name: string, g: Group): InventoryHost {
   const num = Number(/\d+$/.exec(name)?.[0] ?? 1);
   const subnet = g.net * 2 + Math.floor((num - 1) / 250);
   const address = (first: number) => `10.${first}.${subnet}.${((num - 1) % 250) + 1}`;
+  const rack =
+    g.id === 'fn_compute'
+      ? `r${pad(Math.floor((num - 1) / 32) + 1)}`
+      : g.id === 'fn_gpu'
+        ? `g${pad(Math.floor((num - 1) / 16) + 1)}`
+        : 'r00';
   return {
     name,
     group: g.id,
     hw: g.hw,
     os: g.os,
-    rack:
-      g.id === 'fn_compute'
-        ? `r${pad(Math.floor((num - 1) / 32) + 1)}`
-        : g.id === 'fn_gpu'
-          ? `g${pad(Math.floor((num - 1) / 16) + 1)}`
-          : 'r00',
+    rack,
+    rackGroup: `rack_${rack}`,
+    island: null,
     ip: address(10),
     ibIp: g.id === 'fn_management' || g.id === 'fn_service' ? null : address(20),
     bmcIp: address(30),

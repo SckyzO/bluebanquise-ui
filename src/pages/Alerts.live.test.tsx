@@ -304,6 +304,13 @@ describe('the drawer of an alert on a live site', () => {
       .getAllByRole('term')
       .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
 
+  it('shows the label rack as Alertmanager has it', async () => {
+    const racked = amAlert('NodeDown', { host: 'c017', rack: 'rack_r01' });
+    const open = `/alerts?alert=${encodeURIComponent(racked.fingerprint)}`;
+    await openLive(open, { [ALERTS]: () => json([racked]) });
+    expect(labels()).toContainEqual(['rack', 'rack_r01']);
+  });
+
   it('shows every label of one with no host, and nothing that needs a host', async () => {
     await openLive(url, { [ALERTS]: () => json([SWITCH]) });
     expect(labels()).toEqual([
@@ -507,6 +514,16 @@ describe('a filter that needs a pack, on the alerts of a live site', () => {
     expect(card('Alerts').getByText('Change the filters above.')).toBeVisible();
     expect(main()).not.toHaveTextContent('not known here');
   });
+
+  it.each(['r01', 'rack_r01'])(
+    'finds the alerts of a rack by the address rack=%s',
+    async (rack) => {
+      // The label gives the whole name of the group, and so may an address written before.
+      const racked = amAlert('NodeDown', { host: 'c017', rack: 'rack_r01' });
+      await openLive(`/alerts?rack=${rack}`, { [ALERTS]: () => json([racked]) });
+      expect(card('Alerts').getByText('NodeDown')).toBeVisible();
+    }
+  );
 
   it('only says that no alert matches where the hosts have racks', async () => {
     await openLive('/alerts?rack=r99');
