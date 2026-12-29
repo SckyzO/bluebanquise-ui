@@ -20,7 +20,7 @@ The rows marked "demo" do not exist on a live site yet: there, BBUI sends no act
 
 A viewer sees how the cluster is doing, without the notes and the reasons people wrote in Operations and on the hosts:
 
-- **Overview** has the tiles, the list of what needs someone, without the notes and reasons, the map and the power, but not the activity or the recent actions.
+- **Overview** has the tiles, the list of what needs someone, without the notes and reasons, the map, the load and the power, but not "What happened".
 - **Operations** says what needs someone and who is on it, without the notes and reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as read" works.
 - **Hosts** is the list alone. There are no boxes to select hosts, no Groups tab and no "Add a probe".
 - **Alerts** has the alerts, the silences and the rules, without the buttons to silence. A silence says what it covers and until when, not who made it nor why. The same goes for a silence in Operations.

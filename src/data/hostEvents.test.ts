@@ -40,7 +40,13 @@ describe('hostEvents', () => {
       ...event('drain', 2, null),
       src: 'slurm',
       kind: 'AUDIT',
-      audit: { action: 'drain', accepted: true, hosts: ['c001', 'c002'] },
+      audit: {
+        action: 'drain',
+        accepted: true,
+        hosts: ['c001', 'c002'],
+        message: '',
+        jobId: null,
+      },
     };
     const other = { ...drain, id: 'other', audit: { ...drain.audit!, hosts: ['c002', 'c003'] } };
     expect(merged([drain, other], [])).toEqual(['drain']);
@@ -55,7 +61,7 @@ describe('hostEvents', () => {
       ...event(action, 1),
       src,
       kind: 'AUDIT',
-      audit: { action, accepted, hosts: ['c001'] },
+      audit: { action, accepted, hosts: ['c001'], message: '', jobId: null },
     });
     const shows = (e: ClusterEvent, read: Partial<ReadState> = {}) => {
       const events = { asOf: 5, failure: null, ...read };

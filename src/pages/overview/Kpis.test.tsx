@@ -229,7 +229,7 @@ describe('the infrastructure', () => {
       })
     );
     renderKpis(sourceOf({ hosts, ...over }));
-    expect(tile(label)).toHaveTextContent(`${label}0 / 400400 with no fresh data`);
+    expect(tile(label)).toHaveTextContent(`${label}0 / 400400 in an unknown state`);
     expect(href(label)).toBe('/hosts?state=error,maintenance,unknown');
   });
 });

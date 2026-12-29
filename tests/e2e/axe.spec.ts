@@ -85,7 +85,9 @@ for (const viewport of VIEWPORTS) {
         await page.goto('/');
         await expect(needs(page)).toBeVisible();
         await switchRole(page, 'Viewer');
-        await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toHaveCount(
+          0
+        );
         await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
         expect(await axeViolations(page)).toEqual([]);
       });

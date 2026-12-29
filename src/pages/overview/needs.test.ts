@@ -86,7 +86,7 @@ describe('needsRows', () => {
     });
   });
 
-  describe('on a large cluster, puts a whole rack first', () => {
+  describe('on a large cluster, puts a whole rack first in its stage', () => {
     const rack = { racks: ['r05'], rank: 5 };
 
     it('before a cause of a lower rank', () => {
@@ -96,10 +96,11 @@ describe('needsRows', () => {
       expect(needsRows(stagesOf([critical, drained]), false)).toEqual([critical, drained]);
     });
 
-    it('though someone has taken it', () => {
+    it('after what nobody is on, once someone has taken it', () => {
       const taken = issue(expand('c[129-160]'), { stage: 'taken' }, rack);
       const detected = issue(['c001'], {}, { rank: 0 });
-      expect(needsRows(stagesOf([detected, taken]), true)).toEqual([taken, detected]);
+      const other = issue(['c002'], { stage: 'taken' }, { rank: 0 });
+      expect(needsRows(stagesOf([other, taken, detected]), true)).toEqual([detected, taken, other]);
     });
   });
 
@@ -146,7 +147,7 @@ describe('needsLinks', () => {
       },
       {
         key: 'unknown',
-        text: '3 nodes with no fresh data: c[301-303]',
+        text: '3 nodes in an unknown state: c[301-303]',
         href: '/hosts?nodes=c%5B301-303%5D',
         old: null,
       },
@@ -205,14 +206,14 @@ describe('needsLinks', () => {
     });
   });
 
-  describe('of the nodes with no fresh data', () => {
+  describe('of the nodes in an unknown state', () => {
     const unknown = { fed: 'unknown' } as const;
 
     it('leaves out the ones of a row', () => {
       const hosts = makeHosts('c[001-002]', unknown);
       const alerts = [makeAlert({ name: 'NodeHighLoad', host: 'c001' })];
       expect(linksIn({ hosts, alerts }).unknown).toMatchObject({
-        text: '1 node with no fresh data: c002',
+        text: '1 node in an unknown state: c002',
         href: '/hosts?nodes=c002',
       });
     });
@@ -220,7 +221,7 @@ describe('needsLinks', () => {
     it('counts a long set without its names', () => {
       const hosts = makeHosts('c[001,003,005,007,009,011,013]', unknown);
       expect(linksIn({ hosts }).unknown).toMatchObject({
-        text: '7 nodes with no fresh data',
+        text: '7 nodes in an unknown state',
         href: `/hosts?nodes=${encodeURIComponent('c[001,003,005,007,009,011,013]')}`,
       });
     });
@@ -229,7 +230,7 @@ describe('needsLinks', () => {
       const names = Array.from({ length: 600 }, (_, i) => `c${String(2 * i).padStart(4, '0')}`);
       const hosts = names.map((name) => makeHost(name, unknown));
       expect(linksIn({ hosts }).unknown).toMatchObject({
-        text: '600 nodes with no fresh data',
+        text: '600 nodes in an unknown state',
         href: '/hosts?state=unknown',
       });
     });

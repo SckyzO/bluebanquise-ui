@@ -110,6 +110,27 @@ describe('fromAudit', () => {
     expect(new Set(events.map((e) => e.id)).size).toBe(2);
   });
 
+  // Lines of the real packs, as `make lab-packs` records them.
+  it.each([
+    ['slurm', 'drain', 'Job d405bbf2-6230-45c3-a4ec-4645d2376199, reason: why', true],
+    ['operation', 'power.off', 'Job d405bbf2-6230-45c3-a4ec-4645d2376199', true],
+    ['supervision', 'probe', 'Probe requested, job d405bbf2-6230-45c3-a4ec-4645d2376199', true],
+    // The id is in what someone typed.
+    [
+      'supervision',
+      'acknowledge',
+      'c001 acknowledged (see job d405bbf2-6230-45c3-a4ec-4645d2376199)',
+      false,
+    ],
+    ['slurm', 'drain', 'Job d405bbf2-6230-45c3-a4ec-4645d2376199a', false],
+  ])('reads the job of a line of %s, %s', (pack, action, message, has) => {
+    const [event] = fromAudit(audit([['1', line('jdoe', pack, action, 'c001', 'ok', message)]]));
+    expect(event!.audit).toMatchObject({
+      message,
+      jobId: has ? 'd405bbf2-6230-45c3-a4ec-4645d2376199' : null,
+    });
+  });
+
   // The line comes from outside BBUI: its node set is bounded and checked.
   describe('on a node set that no pack would write', () => {
     const on = (hosts: string) =>

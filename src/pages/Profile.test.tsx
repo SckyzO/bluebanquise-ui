@@ -955,7 +955,7 @@ describe('the Browser data tab', () => {
         savedFilters: [
           { id: '1', page: 'alerts', name: 'Disk', search: 'state=firing&q=disk', createdAt: 1 },
         ],
-        recentActions: 20,
+        whatHappened: 'actions',
         nodeMapStyle: { preset: 'colorblind', states: { power: { on: { intent: 'violet' } } } },
       })
     );
@@ -985,7 +985,7 @@ describe('the Browser data tab', () => {
       '{"browser":false,"sound":false,"from":"critical","group":true}'
     );
     const stored = JSON.parse(localStorage.getItem('bbui.preferences')!);
-    expect(stored.recentActions).toBe(10);
+    expect(stored.whatHappened).toBe('all');
     expect(stored.nodeMapStyle).toBeNull();
     expect(stored.charts).toEqual(DEFAULT_PREFERENCES.charts);
     expect(localStorage.getItem('bbui.appearance')).toBe(DEFAULTS);

@@ -8,6 +8,7 @@ import type { Role } from '../app/role';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
+import { hostEvents } from '../data/hostEvents';
 import { noDataText } from '../data/noData';
 import { outagesOf, outageText } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
@@ -84,7 +85,7 @@ describe('createLiveSource', () => {
     expect(snapshot.unreached).toEqual([]);
     const tiles = Object.values(snapshot.sources);
     expect(tiles).toHaveLength(6);
-    for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
+    for (const tile of tiles) expect(tile).toMatchObject({ asOf: 0 });
     const reads = Object.values(snapshot.reads);
     expect(reads).toHaveLength(14);
     for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
@@ -130,10 +131,9 @@ describe('createLiveSource', () => {
       ['IpmiExporterDown', 'c330', 'pending'],
     ]);
     expect(silences).toHaveLength(1);
-    expect(sources.alertmanager).toMatchObject({ state: 'ok', text: '3 firing', refresh: 10 });
-    expect(sources.prometheus).toMatchObject({ state: 'ok', text: '2 pending', refresh: 15 });
-    expect(sources.supervision.state).toBe('error');
-    expect(sources.loki.state).toBe('unknown');
+    expect(sources.alertmanager).toMatchObject({ failure: null, text: '3 firing', refresh: 10 });
+    expect(sources.prometheus).toMatchObject({ failure: null, text: '2 pending', refresh: 15 });
+    expect(sources.loki.asOf).toBe(0);
     expect(reads.inventory.asOf).toBe(START);
     expect(reads.jobs.asOf).toBeNull();
     expect(inventory.find((h) => h.name === 'g042')?.gpus).toEqual(
@@ -916,7 +916,6 @@ describe('a source that fails', () => {
     await pass(44 * SECOND);
     const after = snapshot();
     expect(after.sources.prometheus).toMatchObject({
-      state: 'unknown',
       asOf: sources.prometheus.asOf,
       // The time of its tile: the banner says the same.
       failure: {
@@ -927,10 +926,10 @@ describe('a source that fails', () => {
     });
     expect(after.sources.prometheus.failure!.count).toBeGreaterThanOrEqual(2);
     expect(after.alerts).toBe(before);
-    expect(after.sources.alertmanager.state).toBe('ok');
+    expect(after.sources.alertmanager.failure).toBeNull();
     answers[PENDING] = () => json(promAlerts);
     await pass(16 * SECOND);
-    expect(snapshot().sources.prometheus).toMatchObject({ state: 'ok', failure: null });
+    expect(snapshot().sources.prometheus).toMatchObject({ failure: null });
   });
 
   it('opens on a page that moves when nothing answers', async () => {
@@ -940,7 +939,7 @@ describe('a source that fails', () => {
     expect(snapshot().now).toBeGreaterThan(START + 5 * SECOND);
     expect(snapshot().alerts).toEqual([]);
     expect(snapshot().reads.inventory.failure).toMatchObject({ count: 1 });
-    expect(snapshot().sources.alertmanager).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+    expect(snapshot().sources.alertmanager).toMatchObject({ asOf: 0, text: '' });
   });
 
   it('says at once that the host list refuses a good login', async () => {
@@ -1732,7 +1731,7 @@ describe('the alert rules', () => {
         message: 'Prometheus answered something BBUI cannot read.',
       },
     });
-    expect(snapshot().sources.prometheus).toMatchObject({ state: 'ok', failure: null });
+    expect(snapshot().sources.prometheus).toMatchObject({ failure: null });
   });
 
   it('end with the login, for good', async () => {
@@ -2062,7 +2061,8 @@ describe("the packs' actions", () => {
   type Source = ReturnType<typeof openedBy>['source'];
   const eventsOf = (source: Source, host: string) => {
     const read = source.hostDetail(host);
-    return read?.status === 'ready' ? read.events.map((e) => e.text) : null;
+    if (read?.status !== 'ready') return null;
+    return hostEvents(source.getSnapshot().events, read).map((e) => e.text);
   };
 
   it('are in the feed, by who did them, and asked for every 30 s', async () => {
@@ -2074,7 +2074,7 @@ describe("the packs' actions", () => {
       { src: 'operation', host: 'c017', user: 'jdoe', text: 'power.on: done' },
     ]);
     expect(snapshot().sources.loki).toMatchObject({
-      state: 'ok',
+      failure: null,
       text: '1 pack event in 24 h',
       refresh: 30,
     });
@@ -2082,14 +2082,13 @@ describe("the packs' actions", () => {
     expect(times(asked, AUDIT_LINES)).toBe(3);
   });
 
-  it('are on the page of each host they were on, whatever the feed keeps', async () => {
+  it('are on the page of each host they were on, after 400 newer ones', async () => {
     const newer = Array.from({ length: 500 }, (_, i) => ({ ...powerOn, at: START - 500 + i }));
     const { source, snapshot } = openedBy('operator', {
       [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: START - HOUR }, ...newer)),
     });
     await pass(SECOND);
-    expect(snapshot().events).toHaveLength(400);
-    expect(snapshot().events.map((e) => e.text)).not.toContain(DRAINED);
+    expect(snapshot().events).toHaveLength(501);
     expect(eventsOf(source, 'c017')).toHaveLength(501);
     expect(eventsOf(source, 'c017')!.at(-1)).toBe(DRAINED);
     expect(eventsOf(source, 'c018')).toEqual([DRAINED]);

@@ -112,10 +112,10 @@ export function jobCountsOf(text: string): Snapshot['jobCounts'] {
 }
 
 /**
- * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that
- * holds. A list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's
- * data, never the time of the read, which is later and would make old data look fresh. `judgedAt` is
- * the one of `fromSummaries` for this pack.
+ * What a pack says, from its summary and its lists, with the failure that holds and began first. A
+ * list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's data,
+ * never the time of the read, which is later and would make old data look fresh. `judgedAt` is the
+ * one of `fromSummaries` for this pack.
  */
 export function packTile(
   summary: Part<SummaryV1>,
@@ -127,10 +127,9 @@ export function packTile(
   const counted = lists.filter((l) => data !== null || l.failure?.kind !== 'absent');
   const failure = firstFailure([summary, ...counted]);
   if (data === null) {
-    return { state: 'unknown', text: '', version: null, asOf: 0, refresh: null, failure };
+    return { text: '', version: null, asOf: 0, refresh: null, failure };
   }
   return {
-    state: failure === null ? data.cluster.state : 'unknown',
     text: data.cluster.text,
     version: data.version,
     asOf: data.as_of * 1000,
