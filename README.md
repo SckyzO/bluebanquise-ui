@@ -357,7 +357,7 @@ A site without the probe configuration route answers it with a 404: BBUI asks ag
 
 BBUI speaks plain http and the login is Basic, so the password travels with every request. Put BBUI behind the site's TLS proxy, as the packs are, on the same origin, and let nothing but the proxy reach BBUI's own port: whoever connects to it directly sends their password in clear.
 
-This example runs it on the management host, beside Apache and the tools. v0.2.0 is the first release with live mode: an older image ignores `BBUI_MODE` and starts the demo. The commands use the name that `make image` gives, `bluebanquise-ui:latest`. To run the release instead, write `ghcr.io/sckyzo/bluebanquise-ui:v0.2.0` in its place. As root, make the directory of [the database](#the-database), then start BBUI:
+This example runs it on the management host, beside Apache and the tools. v0.2.0 is the first release with live mode: an older image ignores `BBUI_MODE` and starts the demo. The commands use the name that `make image` gives, `bluebanquise-ui:latest`. To run the release instead, write `ghcr.io/sckyzo/bluebanquise-ui:v0.3.0` in its place. As root, make the directory of [the database](#the-database), then start BBUI:
 
 ```bash
 install -d -o 1000 -g 1000 -m 0700 /var/lib/bluebanquise-ui
