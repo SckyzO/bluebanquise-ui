@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The CI cuts `make check` and `make test-e2e-image` in jobs (.github/workflows/ci.yml): together they
-# must run every step of check-steps, every part of the unit and of the end-to-end tests, the checks
-# of the image, and the database tests. A step added to the Makefile alone, or a part taken out of a matrix, fails here, and so
-# does a job or a part that is there without counting (skipped, or its failure dropped).
-# A pull request that changes only Markdown leaves ci.yml out: its filter must skip nothing else, and no
-# Markdown file that a test reads. wiki.yml checks the Markdown of every pull request, docs.yml builds the
-# wiki after each merge. SHARD=<n>/<count> runs one part of `make test` or of `make test-e2e-image`, and
-# `make check` always runs every unit test. Reads files and `make -n`: nothing is run, docker is not needed.
+# must run every step of check-steps, every part of the unit and of the end-to-end tests, the checks of
+# the image, and the database tests. A step added to the Makefile alone, or a part taken out of a
+# matrix, fails here, and so does a job or a part that is there without counting (skipped, or its
+# failure dropped). A pull request that changes only Markdown leaves ci.yml out: its filter must skip
+# nothing else, and no Markdown file that a test reads. wiki.yml checks the Markdown of every pull
+# request, docs.yml builds the wiki after each merge. SHARD=<n>/<count> runs one part of `make test` or
+# of `make test-e2e-image`, and `make check` always runs every unit test. Reads files and `make -n`:
+# nothing is run, docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."

@@ -25,6 +25,7 @@ case "$*" in
   exec*) printf '%s' '{"kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' ;;
   logs*-kpi) echo 'stops being read two releases from now' ;;
   wait*) echo 0 ;;
+  *'playwright test'*) exit "${FAKE_TESTS:-0}" ;;
   # The server that is stopped while it starts: it opens its template, a pipe.
   run*-early*) for arg; do case "$arg" in /*:*) timeout 10 cat "${arg%%:*}" > /dev/null 2>&1 & ;; esac; done ;;
 esac
@@ -56,6 +57,13 @@ for check in "${checks[@]}"; do leaves_out "$check"; done
 runs 'for the checks' check
 for check in "${checks[@]}" 'stop .*-good'; do does "$check"; done
 leaves_out 'playwright test'
+
+# A browser test that fails fails the run, whole or in parts.
+for part in '' 2/4; do
+  if FAKE_TESTS=1 docker/e2e-image.sh image ${part:+"$part"} > "$dir/out" 2>&1; then
+    fail "${part:-whole}: exits 0 when a browser test fails"
+  fi
+done
 
 [ "$status" -eq 0 ] && echo "ok: docker/e2e-image.sh runs everything, one part of the browser tests, or every check of the image"
 exit "$status"
