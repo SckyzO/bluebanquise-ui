@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, Snapshot } from '../data/model';
+import type { Alert, Host, Snapshot } from '../data/model';
 import { createSimulatorSource } from '../sim';
 import {
   cellState,
@@ -24,6 +24,13 @@ const host = (name: string): Host => {
 const LAYERS: Layer[] = ['fed', 'sup', 'power', 'slurm', 'alerts'];
 const stateOf = (layer: Layer, id: string | undefined) =>
   LAYER_STATES[layer].find((s) => s.id === id);
+
+/** What the tooltip reads, row by row. */
+const said = (h: Host, s: Snapshot) =>
+  hostRows(h, s).map(({ source, words }) => ({
+    source,
+    text: words.map((w) => w.text).join(', '),
+  }));
 
 describe('LAYER_STATES', () => {
   // [label, status]: the looks are the style's (nodeMapStyle.test.ts).
@@ -115,13 +122,13 @@ describe('cellState and hostLook', () => {
     expect(stateOf('slurm', hostLook(idle, 'slurm', snapshot).state)?.label).toBe(
       'Unknown or old data'
     );
-    expect(hostRows(idle, snapshot)).toContainEqual({
+    expect(said(idle, snapshot)).toContainEqual({
       source: 'Slurm',
       text: 'Unknown or old data',
     });
     const fresh = { ...idle, packs: { slurm: 'ok' } } satisfies Host;
     expect(cellState(fresh, 'slurm', snapshot)).toBe('idle');
-    expect(hostRows(fresh, snapshot)).toContainEqual({ source: 'Slurm', text: 'Idle' });
+    expect(said(fresh, snapshot)).toContainEqual({ source: 'Slurm', text: 'Idle' });
   });
 
   it('shows the hidden-error dot of c017 on the federated layer only', () => {
@@ -252,7 +259,7 @@ describe('mapGroups', () => {
 });
 
 describe('hostRows', () => {
-  const operation = (h: Host) => hostRows(h, snapshot).find((r) => r.source === 'Operation')?.text;
+  const operation = (h: Host) => said(h, snapshot).find((r) => r.source === 'Operation')?.text;
 
   it('says the same as the cell about Operation data gone stale or absent', () => {
     const base = host('c001');
@@ -277,11 +284,63 @@ describe('hostRows', () => {
     // Drained, then powered off for a repair.
     const c212 = host('c212');
     expect(cellState(c212, 'slurm', snapshot)).toBe('drain');
-    expect(hostRows(c212, snapshot)).toContainEqual({
+    expect(said(c212, snapshot)).toContainEqual({
       source: 'Slurm',
       text: 'Drained, not responding',
     });
-    expect(hostRows(host('c211'), snapshot)).toContainEqual({ source: 'Slurm', text: 'Drained' });
+    expect(said(host('c211'), snapshot)).toContainEqual({ source: 'Slurm', text: 'Drained' });
+  });
+
+  it('gives each answer the state the map draws for its source', () => {
+    const c001 = {
+      ...host('c001'),
+      power: 'off',
+      slurm: 'down',
+      packs: { supervision: 'error', operation: 'ok', slurm: 'error' },
+    } as const;
+    expect(hostRows(c001, snapshot).map((r) => [r.source, r.layer, r.state])).toEqual([
+      ['Supervision', 'sup', 'error'],
+      ['Operation', 'power', 'off'],
+      ['Slurm', 'slurm', 'down'],
+      ['Alerts', 'alerts', 'none'],
+    ]);
+  });
+
+  it('keeps an error to acknowledge an error, under a maintenance', () => {
+    const c017 = { ...host('c017'), packs: { supervision: 'maintenance' }, latched: true } as const;
+    expect(hostRows(c017, snapshot)[0]).toEqual({
+      source: 'Supervision',
+      layer: 'sup',
+      state: 'maintenance',
+      words: [
+        { text: 'Maintenance', state: 'maintenance' },
+        { text: 'error not acknowledged', state: 'error' },
+      ],
+    });
+  });
+
+  it('gives each alert its own severity, and the row the worst', () => {
+    const alert = (name: string, severity: Alert['severity']): Alert => ({
+      fp: name,
+      name,
+      severity,
+      host: 'c001',
+      summary: '',
+      since: 0,
+      state: 'firing',
+      labels: { alertname: name },
+    });
+    const alerts = [alert('A', 'warning'), alert('B', 'critical'), alert('C', 'info')];
+    expect(hostRows(host('c001'), { ...snapshot, alerts }).at(-1)).toEqual({
+      source: 'Alerts',
+      layer: 'alerts',
+      state: 'error',
+      words: [
+        { text: 'A', state: 'warning' },
+        { text: 'B', state: 'error' },
+        { text: 'C', state: 'none' },
+      ],
+    });
   });
 });
 
@@ -300,9 +359,13 @@ describe('a pack that does not answer', () => {
       slurm: 'drain',
       packs: { operation: 'ok', slurm: 'maintenance' },
     } as const;
-    const rows = hostRows(c001, { ...snapshot, reads });
+    const rows = said(c001, { ...snapshot, reads });
     expect(rows).toContainEqual({ source: 'Operation', text: 'On, last known' });
     expect(rows).toContainEqual({ source: 'Slurm', text: 'Drained, last known' });
+    // Neither healthy nor drained for sure: an answer that is missing.
+    const states = hostRows(c001, { ...snapshot, reads }).map((r) => [r.source, r.state]);
+    expect(states).toContainEqual(['Operation', 'unknown']);
+    expect(states).toContainEqual(['Slurm', 'unknown']);
   });
 });
 
@@ -333,18 +396,21 @@ describe('a site without every pack, before every answer', () => {
         slurmSummary: never,
       };
       const c001 = { ...host('c001'), packs: { supervision: 'unknown' }, slurm: null } as const;
-      expect(hostRows(c001, { ...snapshot, reads })).toContainEqual({
+      expect(said(c001, { ...snapshot, reads })).toContainEqual({
         source,
         text: 'No data yet',
       });
+      const row = hostRows(c001, { ...snapshot, reads }).find((r) => r.source === source);
+      expect(row?.state).toBe('unknown');
     }
   );
 
   it('says no data for the alerts, not "None", while Alertmanager has never answered', () => {
     const waiting = { ...snapshot, reads: { ...snapshot.reads, alerts: never }, alerts: [] };
-    expect(hostRows(host('c001'), waiting)).toContainEqual({
+    expect(said(host('c001'), waiting)).toContainEqual({
       source: 'Alerts',
       text: 'No data yet',
     });
+    expect(hostRows(host('c001'), waiting).at(-1)?.state).toBe('unknown');
   });
 });

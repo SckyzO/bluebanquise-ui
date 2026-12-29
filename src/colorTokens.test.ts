@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-// The theme's files, as the bundler reads them.
-const theme = (name: 'vars' | 'tailwind') =>
-  readFileSync(createRequire(import.meta.url).resolve(`@sckyzo/cosmos-theme/${name}`), 'utf8');
+// The themes' files, as the bundler reads them.
+const theme = (
+  name: '@sckyzo/cosmos-theme/vars' | '@sckyzo/cosmos-theme/tailwind' | 'tailwindcss/theme.css'
+) => readFileSync(createRequire(import.meta.url).resolve(name), 'utf8');
 
 const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}'], {
   query: '?raw',
@@ -12,14 +13,16 @@ const sources = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.{ts,t
   eager: true,
 });
 
-// A token that Cosmos does not define resolves to nothing: a border falls back to `currentColor`,
+// A token that neither Cosmos nor Tailwind defines resolves to nothing: a border falls back to `currentColor`,
 // a background to transparent. Nothing else would tell.
 describe('the color tokens of the UI', () => {
-  it('are all defined by the Cosmos theme', () => {
+  it('are all defined by the theme of Cosmos or of Tailwind', () => {
     const defined = new Set(
-      [...(theme('vars') + theme('tailwind')).matchAll(/(--color-[a-z0-9-]+)\s*:/g)].map(
-        (m) => m[1]
-      )
+      [
+        theme('@sckyzo/cosmos-theme/vars'),
+        theme('@sckyzo/cosmos-theme/tailwind'),
+        theme('tailwindcss/theme.css'),
+      ].flatMap((css) => [...css.matchAll(/(--color-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
     );
     expect(defined.size).toBeGreaterThan(50);
     const unknown: string[] = [];

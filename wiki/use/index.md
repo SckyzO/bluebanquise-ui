@@ -20,7 +20,7 @@ A site without Slurm has "Hosts OK" in place of the nodes, and no tile on the jo
 
 "What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
-The map has one mark per host. The switch above it shows the hosts by Supervision, power, Slurm or alerts.
+The map has one mark per host. The switch above it shows the hosts by Supervision, power, Slurm or alerts. Point at a mark to read what each source says of the host: a problem is in color, with the mark that the map gives it.
 
 "Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now.
 
