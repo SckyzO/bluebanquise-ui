@@ -503,10 +503,11 @@ describe('what is sent', () => {
   });
 
   it('sends every key in bodies of less than 1 MiB', async () => {
-    const { store, sent } = over(...Array.from({ length: 5 }, () => NO_CONTENT));
-    const many = numbered(5000).map((key) => key.padEnd(900, 'x'));
+    const { store, sent } = over(...Array.from({ length: 9 }, () => NO_CONTENT));
+    // Two bytes a letter: the limit is in bytes, not in characters.
+    const many = numbered(5000).map((key) => key.padEnd(900, 'é'));
     await store.reportFirstSeen(TODAY, many);
-    expect(sent).toHaveLength(5);
+    expect(sent).toHaveLength(9);
     expect(reportsOf(sent).flatMap(({ keys }) => keys)).toEqual(many);
     expect(Math.max(...bytesOf(sent))).toBeLessThan(1_048_576);
   });
