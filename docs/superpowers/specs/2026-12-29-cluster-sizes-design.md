@@ -50,11 +50,11 @@ Everything below needs to know which hosts share a rack, and which racks share a
 | `hosts.islandPrefix` | `["island", "iceberg"]` | `island_2` as `Island 2`, `iceberg2` as `Iceberg 2` |
 
 - After the prefix comes `_`, `-` or a digit. So `rack` does not take `racks_storage`, and a site whose groups are `r101` and `r102` writes `r` without taking `rocky`. A prefix that ends with `_` or `-` takes all that follows, so a site that writes `rack_` keeps its racks.
-- A prefix is 1 to 40 letters, digits, `_` or `-`, and a list has 8 at most. An empty list reads none: no island, or no rack. Anything else is refused, the default is used, and the banner names the key. The same prefix in both keys is refused too: both go back to their defaults.
+- A prefix is 1 to 40 letters, digits, `_` or `-`, and a list has 8 at most. An empty list reads none: no island, or no rack. Anything else is refused, the default is used, and the banner names the key. The same prefix in both keys is refused too, compared without a `_` or `-` at its end, as `rack` and `rack_` read the same groups: both keys go back to their defaults.
 - The first prefix of the list that matches a group of the host decides. When several of its groups match this prefix, the host is in the first with `_` after it, else in the first of the others. With the defaults, each host that has a rack today keeps it: one in `rack-servers` and `rack_r05` still reads `r05`. A site with `rack1` gains its racks.
 - The host keeps the full name of its rack's group, and two racks are the same when these names are. A site with both `rack1` and `rack_1` has two racks, shown by their full names. "Add a probe" writes that name in the lines it gives to copy, where it now puts `rack_` back by hand.
 - A host in both `iceberg2` and `island3` is in Island 3. An iceberg is a part of the cluster with its own management network; a site that has them and still writes `island3` says that its islands are something else. To have it the other way, it writes `["iceberg", "island"]`.
-- An island keeps the word of its group, and two islands are the same when their groups are. So `iceberg2` and `island2` are two islands, "Iceberg 2" and "Island 2".
+- An island keeps the word of its group, and two islands are the same when their groups are. So `iceberg2` and `island2` are two islands, "Iceberg 2" and "Island 2". A site with both `island2` and `island_2` has two as well, shown by their full names, as for the racks.
 - The top iceberg, `iceberg1`, often holds management hosts alone. An island with no rack nor slice to draw has no line: its hosts are with the other management hosts, below the racks. The management hosts of `iceberg2` are there too, and its line counts the nodes it draws.
 
 **Names are never guessed.** BBUI does not read an island in the first digit of `r101`.
@@ -62,12 +62,14 @@ Everything below needs to know which hosts share a rack, and which racks share a
 | The inventory gives | A line of the map | A tile |
 |---|---|---|
 | Racks and islands | An island: "Island 2" | A rack |
-| Racks | A function group: "fn_compute" | A rack |
-| No rack, or the federator does not give the groups | A function group | A slice of 32 names, `c[0033-0064]` |
+| Racks, no island | A function group: "fn_compute" | A rack |
+| Islands, no rack | An island: "Iceberg 2" | A slice of 32 names of this island |
+| Neither, or the federator does not give the groups | A function group | A slice of 32 names, `c[0033-0064]` |
 
 - Islands and racks are in natural order: `r9` before `r10`.
-- A rack whose hosts are in two islands goes with the first one.
-- The hosts with no rack, in a cluster that has some, get slices. The racks with no island, in a cluster that has some, are in the line of their function group, after the islands.
+- A rack whose hosts are in two islands goes whole with the first one.
+- The racks go in their lines first, then the hosts with no rack: in their island, or in their function group when they have none, after the islands. In each line these hosts are cut into slices, after its racks.
+- So a slice never crosses two lines. BlueBanquise's own example has no rack: `iceberg2` holds `c[001-100]` and `iceberg3` `c[101-200]`. Iceberg 2 ends with `c[097-100]`, and Iceberg 3 starts with `c[101-132]`.
 - A slice is never called a rack, and never named one in a sentence: "c[1313-1344] is down".
 - The hosts that Slurm does not know, storage, login or services, keep one mark each below the racks, while their function group has 200 hosts or fewer. On a site without Slurm that is every group of that size.
 
@@ -151,7 +153,7 @@ A tile has one of three looks, always with a sign beside the color:
 
 **Dots** is on trial. It shows the 10,000 nodes at once, on a page that is longer than the screen.
 
-- The lines are those of Racks. In a line, each rack is a block of dots with its nodes in order, drawn on a canvas. A dot has the color of its node's mark.
+- The lines are those of Racks. In a line, each rack is a block of dots with its nodes in order, drawn on a canvas. A dot has the color of its node's mark, when that color tells. A dot has no shape and no fill, so a style that gives a state that is out the color of one that is fine would hide it: Shapes only does on every layer, High contrast on Power, and a person's own edits may. On such a layer the dots take the colors of Colorblind-safe, which keeps them apart on all five, and the line above the map says so.
 - Over a dot, the tooltip names the host and says its state. A click does what a click on the tile of its rack does: 4 px are too few to aim at one node, and the opened rack has a tile for each.
 - A canvas has nothing for the keyboard nor for a screen reader. It is one picture with a name that says the counts: "10 000 hosts, 409 out". Above it, in words, are the counts by state and the whole racks by name, as buttons that open the panel, so the color is never alone.
 - Every node has another way to it, and a line under the map gives both: Racks, one press away on the button of the card, and the Hosts page.
@@ -248,7 +250,7 @@ Its list, its charts, "What happened" and its sources stay as they are.
 
 - **The demo at three sizes.** The Director offers three clusters: Small, 20 hosts, Medium, 488, where the demo starts, and Large, 10,000. A change of size makes a new world: at 10,000 the tab stops for about 2 s, and the Director says so before. Reset and Previous keep the size. The scenarios play on Medium only.
 - **The simulator** has one inventory, a constant. It gets one per world, 488 by default, with the same random draws as today, so that the demo and the lab do not change. The 10,000 have islands, written as icebergs with a top one that holds management hosts alone, and addresses that do not overlap: those of today run into the GPU nodes' past 500 compute nodes. The lab stays at 488.
-- **Unit,** the thresholds on plain lists of hosts, not on worlds of 10,000: each row of the table of section 1, a prefix with and without `_`, one that is refused, the same one in both keys, a text, a list, an empty list, a host in `iceberg2` and `island3`, a top iceberg with no line, `rack1` beside `rack_1`, a host in `rack-servers` and `rack_r05`, a rack in two islands; each mode at 60, 61, 200, 201, 1,000 and 1,001 hosts, with and without racks; a choice kept, ignored, removed, and one that BBUI does not know; Dots offered at 1,001 hosts and not at 1,000, and never taken by `auto`; each look of a tile at 9, 10, 75 and 76 %, with one node and with two; Compute on a rack of 32 at 24 and 25 nodes down, on 16 nodes with one and two down, with `downRedRack` false; an issue that splits in two, with its ages and its claims; the reasons that share a row; 20,000 and 30,000 names, and 30,001 refused; the entries of 20,000 hosts, each once and in order, on both databases.
+- **Unit,** the thresholds on plain lists of hosts, not on worlds of 10,000: each row of the table of section 1, a prefix with and without `_`, one that is refused, the same one in both keys, `rack` in one and `rack_` in the other, a text, a list, an empty list, a host in `iceberg2` and `island3`, a top iceberg with no line, `rack1` beside `rack_1`, a host in `rack-servers` and `rack_r05`, a rack in two islands, BlueBanquise's example of two icebergs with no rack, a host with no rack in an island that has some, a rack with no island; each mode at 60, 61, 200, 201, 1,000 and 1,001 hosts, with and without racks; a choice kept, ignored, removed, and one that BBUI does not know; Dots offered at 1,001 hosts and not at 1,000, and never taken by `auto`; on each layer, with each preset and with an edited style, a dot that is out never has the color of one that is fine; each look of a tile at 9, 10, 75 and 76 %, with one node and with two; Compute on a rack of 32 at 24 and 25 nodes down, on 16 nodes with one and two down, with `downRedRack` false; an issue that splits in two, with its ages and its claims; the reasons that share a row; 20,000 and 30,000 names, and 30,001 refused; the entries of 20,000 hosts, each once and in order, on both databases.
 - **End to end:** at 10,000, the Overview at 2560x1440 has no scroll, and the rack without power is reached and opened with the keyboard; at 20, every host's name is on the Overview; the button changes the view, and a reload keeps it. Each page that opens makes its cluster again, so the tests at 10,000 are few and share one page.
 - **axe** at 488 as today. At 20 and at 10,000, only the pages that differ there: the Overview, Slurm, and Alerts at 10,000. Dots gets its own scan of the Overview with its pull request.
 - **Pixels:** `make test-screens` shows no change at 488 beyond section 9.
@@ -262,7 +264,7 @@ Each line is one pull request that leaves every page whole. #438 and #123 altern
 |---|---|---|
 | S1a | The racks and islands of the inventory, with their two keys | Nothing |
 | S1b | Node sets of 30,000 hosts, and the database's parts | Nothing |
-| S1c | The demo at three sizes | Nothing: #455, which edited `src/sim/index.ts`, is merged |
+| S1c | The demo at three sizes | S1a |
 | S2 | A whole rack in its own row, and the long node sets, in Operations | S1a |
 | O1 | #123's list and tiles, with section 10 | S2 |
 | S3 | The map: its modes, its button, its keys, the opened rack; on the Overview and on Slurm | O1, S1c |
@@ -273,7 +275,7 @@ Each line is one pull request that leaves every page whole. #438 and #123 altern
 | S7 | The sidebar, the Racks tab, the rack in Logs and in the search | S1a, S1c |
 | S8 | Dots, on the Overview and on Slurm | S3, S1c; the last one |
 
-S1a, S1b and S1c share no large file and are read apart. A pull request with tests at 10,000 hosts waits for S1c. S6 and S7 touch no file of S3 to S5. S2 comes before O1 because O1 moves the cells of Now's table to a file of their own.
+S1a gives a host its island and the full name of its rack's group, which the simulator's inventory then writes: S1c waits for it. S1b touches neither. A pull request with tests at 10,000 hosts waits for S1c. S6 and S7 touch no file of S3 to S5. S2 comes before O1 because O1 moves the cells of Now's table to a file of their own.
 
 ## 13. Cosmos
 
