@@ -72,7 +72,7 @@ export function readHosts(
       error: `hosts must be ${words.noun} names, ranges and lists, for example c[001-004],login1`,
     };
   }
-  // The count comes before the expansion, whose own refusal past 10 000 hosts words it otherwise.
+  // The count comes before the expansion, whose own refusal past 30,000 hosts words it otherwise.
   const size = nodesetSize(text);
   if (size === null) return { error: `hosts is not a valid nodeset: ${text}` };
   if (size > known.length) {

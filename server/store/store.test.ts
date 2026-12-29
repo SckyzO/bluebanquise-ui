@@ -267,7 +267,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(entries.map((entry) => entry.text)).toEqual(['three', 'two', 'one']);
   });
 
-  it('writes its rows in one statement', async () => {
+  it('writes its rows in as few statements as they need', async () => {
     const keys = (count: number, cause: string) => nodes(count).map((host) => `${host}|${cause}`);
     const writes: [string, (hosts: string[]) => Promise<unknown>][] = [
       ['note', (hosts) => store.addNote(JDOE, hosts, 'PDU swap')],
@@ -283,10 +283,12 @@ describe('createServerStore on a SQLite file', () => {
     const report = (keys: string[]) =>
       statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys, []));
     const one = await report(keys(1, 'one'));
-    expect((await report(keys(5000, 'many'))).length).toBe(one.length);
+    expect((await report(keys(1000, 'many'))).length).toBe(one.length);
+    // Beyond the rows of one statement, one more for each 1000.
+    expect((await report(keys(5000, 'more'))).length).toBe(one.length + 4);
     // The same set again, as every open page sends it.
-    expect((await report(keys(5000, 'many'))).length).toBeLessThan(one.length);
-    expect(await count('first_seen')).toBe(5001);
+    expect((await report(keys(1000, 'many'))).length).toBeLessThan(one.length);
+    expect(await count('first_seen')).toBe(6001);
   });
 
   it('caps the values of a statement', async () => {
@@ -329,7 +331,7 @@ describe('createServerStore on a SQLite file', () => {
 
   it('refuses a node set that it could not read back, before the packs are asked', async () => {
     // Each piece passes, and the bracket that joins them has more characters than one may.
-    const hosts = expand('cluster-a-compute[0001-5000],cluster-a-compute[5001-9999]');
+    const hosts = expand('cluster-a-compute[00001-15000],cluster-a-compute[15001-29999]');
     cluster = new Set(['c001', ...hosts]);
     await store.addNote(JDOE, ['c001'], 'Fan noisy');
     asked = [];

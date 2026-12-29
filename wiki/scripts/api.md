@@ -127,14 +127,14 @@ In v1, these calls keep what they have. A later version of BBUI may add a field 
 | A note                     | 1000 characters, on one line or several. A line ends with a line feed (`\n`) alone |
 | A repair                   | 1000 characters, on one line                                                       |
 | `part`, `serial`, `ticket` | 100 characters each, on one line                                                   |
-| A node set                 | 10,000 nodes                                                                       |
+| A node set                 | 30,000 nodes                                                                       |
 | A node set in `/journal`   | 2048 characters                                                                    |
 | `limit`                    | 200 entries                                                                        |
 | The body of a request      | 1 MiB                                                                              |
 
 A text takes no tab and no other control character.
 
-Very long names have limits too. In a node set, the names that one element such as `c[001-004]` stands for take 200,000 characters at most. In a body, an element has 16 brackets at most, and all the names together take 1,000,000 characters.
+Very long names have limits too. In a node set, the names that one element such as `c[001-004]` stands for take 400,000 characters at most. When you write, BBUI first joins the elements that have the same prefix: `c[1-10],c[11-20]` counts as `c[1-20]`. In a body, an element has 16 brackets at most, and all the names together take 1,000,000 characters.
 
 ## Errors
 
