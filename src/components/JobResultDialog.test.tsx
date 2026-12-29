@@ -1,0 +1,215 @@
+import { LinkProvider } from '@sckyzo/cosmos-react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useRef } from 'react';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppLink } from '../app/AppLink';
+import { RoleContext, roleValue } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
+import type { ActionJob } from '../data/model';
+import { expand, fold } from '../data/nodeset';
+import { DataSourceProvider } from '../data/source';
+import { createSimulatorSource } from '../sim';
+import { jobOf } from './actions/fixtures/dialog';
+import { JobResultDialog } from './JobResultDialog';
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, 'clipboard');
+});
+
+const refusal = (host: string) => ({
+  ok: false,
+  detail: `scontrol update NodeName=${host} State=RESUME failed: Invalid node state transition`,
+});
+const NO_CONTROLLER = { ok: false, detail: 'Unable to contact slurm controller' };
+const DONE = { ok: true, detail: 'resumed' };
+const ODD = Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`);
+
+/** A resume of `hosts`: the first ones without a controller, the next ones refused, the rest done. */
+const resume = (
+  hosts: string[],
+  unreached: number,
+  refused: number,
+  over: Partial<ActionJob> = {}
+) =>
+  jobOf(
+    '60faed71-3b3a',
+    hosts,
+    Object.fromEntries(
+      hosts.map((h, i) => [
+        h,
+        i < unreached ? NO_CONTROLLER : i < unreached + refused ? refusal(h) : DONE,
+      ])
+    ),
+    { action: 'resume', by: 'sadams', ...over }
+  );
+
+const Path = () => {
+  const { pathname, search } = useLocation();
+  return <p data-testid="path">{pathname + search}</p>;
+};
+
+function mount(job: ActionJob, at = '/') {
+  const onClose = vi.fn();
+  const Page = () => {
+    const opener = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={opener}>Opener</button>
+        <JobResultDialog job={job} returnFocus={opener} onClose={onClose} />
+        <Path />
+      </>
+    );
+  };
+  render(
+    <DataSourceProvider source={createSimulatorSource()}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+        <MemoryRouter initialEntries={[at]}>
+          <LinkProvider component={AppLink}>
+            <Page />
+          </LinkProvider>
+        </MemoryRouter>
+      </RoleContext>
+    </DataSourceProvider>
+  );
+  return { onClose };
+}
+
+const dialog = () => screen.getByRole('dialog');
+const inDialog = () => within(dialog());
+const path = () => screen.getByTestId('path').textContent;
+const button = (name: string | RegExp) => inDialog().getByRole('button', { name });
+/** The nodes of each box, in order, under its reason. */
+const boxes = () =>
+  inDialog()
+    .getAllByRole('group')
+    .map((box) => ({
+      reason: document.getElementById(box.getAttribute('aria-labelledby')!)!.textContent,
+      nodes: within(box)
+        .queryAllByRole('link')
+        .map((a) => a.textContent),
+    }));
+
+describe('the result of a job', () => {
+  it('names every node that failed, under its reason, the most nodes first', () => {
+    mount(resume(ODD, 7, 37));
+    expect(dialog()).toHaveAccessibleName('Resume: 44 of 147 nodes failed');
+    expect(dialog()).toHaveAccessibleDescription(
+      /^Slurm · asked by sadams · .+ · job 60faed71-3b3a$/
+    );
+    expect(inDialog().getByRole('img')).toHaveAccessibleName(/44.*103/);
+    expect(boxes()).toEqual([
+      {
+        reason: 'scontrol update NodeName=node State=RESUME failed: Invalid node state transition',
+        nodes: ODD.slice(7, 44),
+      },
+      { reason: 'Unable to contact slurm controller', nodes: ODD.slice(0, 7) },
+    ]);
+    expect(button('Close')).toHaveFocus();
+    expect(inDialog().queryByRole('button', { name: /retry/i })).toBeNull();
+  });
+
+  it('says "you" for the reader', () => {
+    mount(resume(['c1', 'c2'], 1, 0, { by: 'jdoe' }));
+    expect(dialog()).toHaveAccessibleDescription(/asked by you/);
+  });
+
+  it('shows the nodes done when asked, and gives them the focus of the button that goes', () => {
+    mount(resume(ODD, 7, 37));
+    const done = fold(ODD.slice(44));
+    expect(dialog()).toHaveTextContent('103 nodes done');
+    expect(dialog()).not.toHaveTextContent(done);
+    fireEvent.click(button('Show the 103'));
+    expect(inDialog().queryByRole('button', { name: /^Show/ })).toBeNull();
+    expect(document.activeElement).toHaveTextContent(done);
+  });
+
+  it('opens a node, those of a reason, or all that failed, and closes', () => {
+    const { onClose } = mount(resume(ODD, 7, 37));
+    fireEvent.click(inDialog().getByRole('link', { name: 'c101' }));
+    expect(path()).toBe('/hosts/c101');
+    fireEvent.click(inDialog().getAllByRole('button', { name: 'Open in Hosts' })[1]!);
+    expect(path()).toBe(`/hosts?nodes=${encodeURIComponent(fold(ODD.slice(0, 7)))}`);
+    fireEvent.click(button('Open the 44 in Hosts'));
+    expect(path()).toBe(`/hosts?nodes=${encodeURIComponent(fold(ODD.slice(0, 44)))}`);
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('with one reason, leaves Hosts to its box', () => {
+    mount(resume(ODD, 0, 147));
+    expect(dialog()).toHaveAccessibleName('Resume: all 147 nodes failed');
+    expect(boxes()).toHaveLength(1);
+    expect(inDialog().queryByRole('button', { name: /^Open the/ })).toBeNull();
+    expect(dialog()).not.toHaveTextContent('done');
+  });
+
+  it('has no link to Hosts for a set too long for an address, which it still copies', () => {
+    const scattered = Array.from({ length: 700 }, (_, i) => `c${2 * i + 1001}`);
+    mount(resume(scattered, 0, 700));
+    expect(inDialog().queryByRole('button', { name: 'Open in Hosts' })).toBeNull();
+    expect(button('Copy the 700')).toBeInTheDocument();
+  });
+
+  it('of one node, gives its reason whole and its page', () => {
+    mount(resume(['c017'], 0, 1));
+    expect(dialog()).toHaveAccessibleName('Resume: c017 failed');
+    expect(boxes()).toEqual([{ reason: refusal('c017').detail, nodes: [] }]);
+    expect(inDialog().queryByRole('img')).toBeNull();
+    expect(inDialog().queryByRole('button', { name: /^Copy/ })).toBeNull();
+    fireEvent.click(button('Open c017'));
+    expect(path()).toBe('/hosts/c017');
+  });
+
+  it('does not open the page already shown', () => {
+    mount(resume(['c017'], 0, 1), '/hosts/c017/journal');
+    expect(inDialog().queryByRole('button', { name: 'Open c017' })).toBeNull();
+  });
+
+  it('that nothing failed names the nodes at once, with the reason given', () => {
+    const hosts = expand('c[101-132]');
+    mount(resume(hosts, 0, 0, { reason: 'fan swap' }));
+    expect(dialog()).toHaveAccessibleName('Resume: 32 nodes done');
+    expect(dialog()).toHaveTextContent('c[101-132]');
+    expect(dialog()).toHaveTextContent('Reason given: "fan swap"');
+    expect(inDialog().queryByRole('group')).toBeNull();
+    expect(inDialog().queryByRole('button', { name: /^Show/ })).toBeNull();
+  });
+
+  it('with no result per node, gives the message of the pack and never says they failed', () => {
+    const message = 'bluebanquise-power failed (exit code 2), see the logs of the job';
+    const hosts = ODD.slice(0, 60);
+    mount(
+      jobOf('b2', hosts, {}, { pack: 'operation', action: 'power reset', state: 'failed', message })
+    );
+    expect(dialog()).toHaveAccessibleName('Power reset: no result for the 60 nodes');
+    expect(dialog()).toHaveTextContent('The Operation pack gave no result');
+    expect(dialog()).toHaveTextContent(message);
+    expect(boxes()).toEqual([
+      {
+        reason: 'Some of these nodes may have been done. Their state now is on their page.',
+        nodes: hosts,
+      },
+    ]);
+    expect(inDialog().queryByRole('img')).toBeNull();
+    expect(dialog()).not.toHaveTextContent(/nodes failed|nodes done/);
+  });
+
+  it('with no result for its one node, says so of that node', () => {
+    mount(jobOf('b2', ['c017'], {}, { state: 'failed', message: 'Unknown action x' }));
+    expect(dialog()).toHaveAccessibleName('Drain: no result for c017');
+    expect(boxes()[0]!.reason).toBe('This node may have been done. Its state now is on its page.');
+    expect(button('Open c017')).toBeInTheDocument();
+  });
+
+  it('copies the nodes of a reason, and says when the browser refuses', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    mount(resume(ODD, 7, 37));
+    await act(async () => void fireEvent.click(button('Copy the 7')));
+    expect(writeText).toHaveBeenCalledWith(fold(ODD.slice(0, 7)));
+    expect(inDialog().getByText('Copied', { selector: '[role=status] *' })).toBeInTheDocument();
+    Reflect.deleteProperty(navigator, 'clipboard');
+    await act(async () => void fireEvent.click(button('Copy the 37')));
+    expect(inDialog().getByRole('alert')).toHaveTextContent('The browser refused the copy.');
+  });
+});
