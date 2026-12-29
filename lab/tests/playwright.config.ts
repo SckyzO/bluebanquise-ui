@@ -18,7 +18,8 @@ export default defineConfig({
   outputDir: '../../test-results/lab-browser',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  // One browser: its container has 1 GB, where tests/workers.ts allows up to 8.
+  // One browser: the memory limit of its container is measured for one (lab/compose.test.yml), where
+  // tests/workers.ts allows up to 8.
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
