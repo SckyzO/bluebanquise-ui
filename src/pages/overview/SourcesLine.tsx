@@ -35,11 +35,18 @@ function Source({ name, state, note }: { name: string; state: SourceState; note:
   // On a touch screen the browser plays a hover and a focus before the click: the click goes by how
   // the tooltip was when the finger came down.
   const before = useRef<boolean | null>(null);
+  // It then moves the mouse away again, which would close what the tap opened: while the tapped
+  // source has the focus, it closes with the focus, Escape or a second tap.
+  const tapped = useRef<HTMLElement | null>(null);
   return (
     <Tooltip
       position="bottom"
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next || tapped.current === null || tapped.current !== document.activeElement) {
+          setOpen(next);
+        }
+      }}
       // By place: the age changes each second, and its line stays the same element.
       content={note.map((line, i) => (
         <Fragment key={i}>
@@ -50,7 +57,13 @@ function Source({ name, state, note }: { name: string; state: SourceState; note:
       <button
         type="button"
         className="focus-visible:focus-indicator inline-flex min-h-6 cursor-help items-center gap-1.5 rounded-sm"
-        onPointerDown={() => (before.current = open)}
+        onPointerDown={(e) => {
+          before.current = open;
+          tapped.current = e.pointerType === 'touch' ? e.currentTarget : null;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setOpen(false);
+        }}
         onClick={() => {
           setOpen(!(before.current ?? open));
           before.current = null;
@@ -77,7 +90,7 @@ export function SourcesLine() {
   return (
     <ul
       aria-label="Data sources"
-      className="flex flex-wrap items-center gap-x-4 pt-[3px] text-xs text-(--color-text-secondary)"
+      className="flex flex-wrap items-center gap-x-4 pt-0.5 text-xs text-(--color-text-secondary)"
     >
       {SOURCE_NAMES.map(({ id, name }) => {
         const tile = sources[id];

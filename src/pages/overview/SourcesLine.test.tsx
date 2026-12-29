@@ -158,17 +158,24 @@ describe('the line of the sources', () => {
       expect(isOpen('Slurm')).toBe(false);
     });
 
-    it('stays open after a tap, whose hover and focus come before its click', () => {
+    it('stays open after a tap, whose hover and focus come before its click, and its mouse leaves', () => {
       mount();
       const tap = () => {
         fireEvent.pointerDown(source('Slurm'), { pointerType: 'touch' });
         fireEvent.mouseEnter(source('Slurm').parentElement!);
         act(() => source('Slurm').focus());
         fireEvent.click(source('Slurm'));
+        fireEvent.mouseLeave(source('Slurm').parentElement!);
       };
       tap();
       expect(isOpen('Slurm')).toBe(true);
       tap();
+      expect(isOpen('Slurm')).toBe(false);
+      tap();
+      fireEvent.keyDown(source('Slurm'), { key: 'Escape' });
+      expect(isOpen('Slurm')).toBe(false);
+      tap();
+      act(() => source('Slurm').blur());
       expect(isOpen('Slurm')).toBe(false);
     });
   });
