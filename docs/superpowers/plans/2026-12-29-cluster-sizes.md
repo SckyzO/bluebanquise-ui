@@ -420,7 +420,7 @@ Review Focus of S3:
 | 201 | 200, 100 | large |
 
   - The demo's admin has a section "Cluster map" in Settings, Pages: "Layout", and "A tile per host up to", "A mark per host up to", with their ranges. Saved, reset and refused as the other fields. A live site shows the three lines with no control. `ConfigFileCard` holds `maps`.
-  - What a site sets moves the whole page: with `marksMax` 100, the tiles of the Overview at 488 hosts are three in a row between 640 and 1699 px, and its list puts the whole racks first.
+  - What a site sets moves the whole page: with `marksMax` 100, the tiles of the Overview at 488 hosts are three in a row between 640 and 1879 px, and its list puts the whole racks first.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/config.test.ts src/app src/data/clusterSize.test.ts src/pages/settings src/pages/Settings`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `maps.` goes to the Pages tab in `settingsTabs.ts`, beside `slurm.partitionsLayout`, whose way through the draft, `configOverrides.ts` and the read-only page it follows. No `BBUI_*` variable.
 - [ ] **Step 4: Run** the same, then `./devctl run pnpm vitest run src/pages/overview`. Expected: PASS.
@@ -638,7 +638,7 @@ Review Focus of S3:
   - Slurm, for an operator: a click on r202 puts `c[0033-0064]` in the form and presses its tile, a second one takes it out; a set typed by hand that holds the rack presses it too. For who cannot act there is no form: the panel opens.
   - `toggleNodes('c[001-040]', c[033-064])` is `c[001-064]`; again, `c[001-032]`. A text that does not parse is replaced by the rack.
   - In `sizes.spec.ts`, one page for the tests at 10,000, in a `describe.serial`:
-    - At 2560x1440 the tiles, the list and the map of the Overview end inside the window, and "Rack r202 is down" is the first row of the list. That `main` does not scroll comes with O3, which takes the rows under the map away.
+    - At 2560x1440 the tiles, the list and the map of the Overview end inside the window, and "Rack r202 is down" is the first row of the list. `main` itself scrolls by 17 px with the tiles of O4a, by calculation, and does not with a compact look.
     - With the keyboard alone: Tab to the line "Iceberg 2", Right, Enter: the panel "Rack r202" opens; Escape gives the focus back to the tile.
     - Bars, then a reload, then Large again: Bars still.
     - On Slurm, a click on r202 fills the form.
@@ -646,7 +646,7 @@ Review Focus of S3:
   - At 20 hosts, on a page of its own: the 20 names are on the Overview at 1440x900, with no hover, in the order of the inventory; one of them has the name of its job.
   - axe on the Overview and on Slurm, at Small and at Large, dark and light.
 - [ ] **Step 2: Run** `make test-e2e`. Expected: these FAIL.
-- [ ] **Step 3: Implement.** The large cluster takes one of the workers for some seconds: the file has its own timeout. If O3 is merged first, the test at 2560x1440 says that `main` does not scroll; otherwise O3 adds it.
+- [ ] **Step 3: Implement.** The large cluster takes one of the workers for some seconds: the file has its own timeout. The test at 2560x1440 does not say that `main` does not scroll: O4 of the Overview says what holds there.
 - [ ] **Step 4: Write the wiki.** In `use/index.md`, what each view of the map shows, with a picture at 20 hosts and one at 10,000, taken by `pictures.spec.ts` with `openAtSize`. In `configure/look.md`, the three keys and the five rules of "What is kept" in plain words. In `develop/cosmos.md`, the tile of a rack among what BBUI has and Cosmos has not.
 - [ ] **Step 5: Run** `make check`, `make docs`, `make docs-pictures`, `make test-e2e`, `make test-e2e-image`, `make lab-test`. Expected: PASS. `make test-screens` finds the button on the two maps at 488 hosts, and no other pixel.
 - [ ] **Step 6: Compare** with `ov-big-A` and `ov-big-B-1440`, `ov-big-noracks`, `ov-small-B`, `rack-open` and the map of `sl-big-A`. The names of the lines are "Iceberg 2" where the mockup has "Island 2".
