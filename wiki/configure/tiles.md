@@ -1,11 +1,14 @@
 # Tiles and Operations thresholds
 
-Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, and when the Operations page groups or flags a problem:
+Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, and when the Operations page groups or flags a problem:
 
 ```json
 {
   "kpis": {
     "gpuAllocated": "sum(slurm_gpus_alloc{cluster=\"zephyr\"}) / sum(slurm_gpus_total{cluster=\"zephyr\"})"
+  },
+  "overview": {
+    "downRedPercent": 10
   },
   "operations": {
     "stormWindowMin": 10,
@@ -18,11 +21,11 @@ A key that you leave out keeps its default. None has a variable.
 
 ## Tile expressions
 
-| Key            | Where                                                                                                                                     | Default                                         |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `cpuAllocated` | CPU allocated on the Overview, CPUs allocated on the Slurm page                                                                           | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
-| `gpuAllocated` | GPU allocated on the Overview, GPUs allocated on the Slurm page                                                                           | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
-| `clusterPower` | The Cluster power chart of the Overview, and the curve of its Power state tile, called Cluster power on a site without the Operation pack | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| Key            | Where                                                           | Default                                         |
+| -------------- | --------------------------------------------------------------- | ----------------------------------------------- |
+| `cpuAllocated` | CPU allocated on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
+| `gpuAllocated` | GPU allocated on the Overview, GPUs allocated on the Slurm page | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
+| `clusterPower` | The Cluster power chart of the Overview                         | `sum(ipmi_dcmi_power_consumption_watts)`        |
 
 Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
@@ -31,11 +34,30 @@ Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 If an expression gives several series, BBUI takes the first. If it gives none, a GPU tile is not shown.
 
-An expression that Prometheus refuses gives no banner. The tile says "The query failed", or "The power query failed" for the Power state tile, with the answer of Prometheus.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", and the chart "Could not read the cluster power", with the answer of Prometheus.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
 The help icon of a tile shows its expression. The demo draws its own data whatever the expression, and marks the tile "Simulated" when it is not the default.
+
+## When the Overview turns red
+
+| Key              | Default | Range         | What it sets                                                                                                        |
+| ---------------- | ------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `downRedPercent` | `5`     | 1 to 100      | The share of the compute nodes that are down, in percent, from which their tile turns red. One node down never does |
+| `downRedRack`    | `true`  | true or false | Whether the tile also turns red when a whole rack is down, whatever its share of the cluster                        |
+
+Write a whole number for the first, such as `10` or `"10"`, and `true` or `false` for the second.
+
+A node is down when Slurm says that it is down, or when Slurm drains it and no longer hears it. A node in maintenance is not counted as down for that second reason. BBUI reads the maintenances from Supervision: while Supervision does not answer, a drained node that Slurm no longer hears counts as down.
+
+[`stormRackPercent`](#operations-thresholds) says from which share of its nodes a rack is whole. Nodes that have no rack are taken by slices of 32, in the order of their names. A slice never mixes two islands or two function groups.
+
+On a real cluster, a viewer cannot see that a node was just resumed: it stays down for them until it answers. After a rack is resumed, the tile can be red for a viewer and not for an operator, who reads "32 resuming".
+
+A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it follows both keys, on the hosts in error. The tile of the infrastructure nodes follows neither: it turns red from the first host in error.
+
+In the demo, an admin can try other values in Settings, Pages.
 
 ## Operations thresholds
 

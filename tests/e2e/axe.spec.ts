@@ -7,7 +7,14 @@ const probeSources = (page: Page) =>
 
 const onPhone = (page: Page) => page.viewportSize()!.width === 390;
 
+/** The list of the Overview: the table, and on a phone the cards in its place. */
+const needs = (page: Page) =>
+  page
+    .getByRole(onPhone(page) ? 'list' : 'table', { name: 'What needs someone' })
+    .getByText('svc4', { exact: true });
+
 const PAGES = [
+  { url: '/', ready: needs },
   {
     url: '/hosts',
     // The table, and on a phone the cards in its place.
@@ -68,6 +75,20 @@ for (const viewport of VIEWPORTS) {
           expect(await axeViolations(page)).toEqual([]);
         });
       }
+
+      test(`axe finds nothing on the Overview of a viewer in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/');
+        await expect(needs(page)).toBeVisible();
+        await switchRole(page, 'Viewer');
+        await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toHaveCount(0);
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
 
       // The bar with all it can hold: the search hides one of the two hosts.
       test(`axe finds nothing on /hosts with hosts selected in the ${theme} theme`, async ({

@@ -193,7 +193,8 @@ describe('the Shell of a live site', () => {
     expect(screen.queryByText('Simulated cluster')).toBeNull();
     fireEvent.keyDown(document.body, { key: 'D', shiftKey: true });
     expect(screen.queryByText(/Director/)).toBeNull();
-    expect(screen.getByText('Cluster')).toBeInTheDocument();
+    // The name of the cluster, under the one of the sidebar's logo.
+    expect(within(screen.getByRole('complementary')).getByText('Cluster')).toBeInTheDocument();
   });
 
   it('shows akim the pages of a viewer', () => {

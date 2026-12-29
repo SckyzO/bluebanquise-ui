@@ -1,5 +1,11 @@
 // What the settings are called, for the admin's form and for the read-only page of a live site.
-import type { Config, KpiKey, OperationsConfig, PartitionsLayoutSetting } from '../../config';
+import type {
+  Config,
+  KpiKey,
+  OperationsConfig,
+  OverviewConfig,
+  PartitionsLayoutSetting,
+} from '../../config';
 import type { VerdictColor } from '../../data/verdict';
 
 export const SERVICES: { key: keyof Config['links']; label: string }[] = [
@@ -20,6 +26,17 @@ export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
   { value: 'risk', label: 'By risk' },
   { value: 'amber', label: 'Always amber' },
   { value: 'worst', label: 'Worst system' },
+];
+
+export const OVERVIEW: Record<keyof OverviewConfig, string> = {
+  downRedPercent: 'Overview turns red at',
+  downRedRack: 'A whole rack down turns it red',
+};
+
+/** `overview.downRedRack` as the draft holds it. */
+export const YES_NO: { value: 'true' | 'false'; label: string }[] = [
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
 ];
 
 // `rule`: what the range alone does not say.

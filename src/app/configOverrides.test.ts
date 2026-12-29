@@ -236,6 +236,37 @@ describe('config overrides', () => {
     expect(validateConfig(none, LIVE_DEFAULTS).config.logs).toEqual(LIVE_DEFAULTS.logs);
   });
 
+  describe('of the Overview', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      overview: { downRedPercent: 10, downRedRack: false },
+    };
+
+    it('overrides one value, and the other stays the deployed one', () => {
+      saveOverrides({ overview: { downRedPercent: 20 } });
+      expect(applyOverrides(deployed, loadOverrides()).overview).toEqual({
+        downRedPercent: 20,
+        downRedRack: false,
+      });
+    });
+
+    it.each([{ downRedPercent: 0 }, { downRedRack: 'maybe' }, 'red'])(
+      'keeps the deployed values for a stored %j',
+      (overview) => {
+        localStorage.setItem('bbui.config', JSON.stringify({ overview }));
+        expect(applyOverrides(deployed, loadOverrides()).overview).toEqual(deployed.overview);
+      }
+    );
+
+    it('is in the file to download, and reads back with no warning', () => {
+      const text = configFile(deployed);
+      expect(validateConfig(JSON.parse(text))).toMatchObject({
+        config: { overview: deployed.overview },
+        warning: null,
+      });
+    });
+  });
+
   it('a stored operations value overrides the deployed one, and the others stay', () => {
     const deployed = {
       ...DEFAULT_CONFIG,

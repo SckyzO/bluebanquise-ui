@@ -18,9 +18,17 @@ import {
 import { useConfig, type CustomLink } from '../../config';
 import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
-import { useSnapshot } from '../../data/source';
 import { ConfigFileCard } from './ConfigFileCard';
-import { AGES, GROUPING, LAYOUTS, SERVICES, TILES, VERDICT_COLOR_OPTIONS } from './labels';
+import {
+  AGES,
+  GROUPING,
+  LAYOUTS,
+  OVERVIEW,
+  SERVICES,
+  TILES,
+  VERDICT_COLOR_OPTIONS,
+  YES_NO,
+} from './labels';
 import { SettingsSection } from './SettingsSection';
 
 /** The settings of a live site, for its admin: the values in use, which only the server changes. */
@@ -34,15 +42,10 @@ export function ReadOnlySettings() {
     kpis,
     alerts,
     logs,
+    overview,
     operations,
     nodeMapStyle,
   } = useConfig();
-  // Only an inventory that has answered can say that the site has no rack.
-  const noRack = useSnapshot(
-    (s) => s.reads.inventory.asOf !== null && s.hosts.every((h) => h.rack === null)
-  );
-  // With no rack, no group of alerts can take the name of one.
-  const thresholds = [...GROUPING, ...AGES].filter((t) => !noRack || t.key !== 'stormRackPercent');
   return (
     <PageContainer>
       <div className="flex flex-col gap-4">
@@ -64,6 +67,12 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
           </ValuesCard>
           <ValuesCard id="pages" title="Pages">
+            <DescriptionList.Item label={OVERVIEW.downRedPercent}>
+              {`${overview.downRedPercent} % of the nodes down`}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.downRedRack}>
+              {labelOf(YES_NO, `${overview.downRedRack}`)}
+            </DescriptionList.Item>
             <DescriptionList.Item label="Partitions layout">
               {labelOf(LAYOUTS, slurm.partitionsLayout)}
             </DescriptionList.Item>
@@ -86,7 +95,7 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
           </ValuesCard>
           <ValuesCard id="operations" title="Operations">
-            {thresholds.map(({ key, label, unit }) => (
+            {[...GROUPING, ...AGES].map(({ key, label, unit }) => (
               <DescriptionList.Item key={key} label={label}>
                 {`${operations[key]} ${unit}`}
               </DescriptionList.Item>

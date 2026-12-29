@@ -20,24 +20,24 @@ async function notified(page: Page): Promise<string[]> {
   return names;
 }
 
+const nav = (page: Page, name: string) =>
+  page.locator('aside').getByRole('link', { name, exact: true }).click();
+
 /** From the Overview and back: under the banner, the page of Hosts still ends with its table. */
 async function expectHostsInTheirFrame(page: Page) {
   const size = page.viewportSize()!;
   // From 1024 px wide, and high enough for the least frame.
   await page.setViewportSize({ width: 1440, height: 900 });
-  const nav = (name: string) =>
-    page.locator('aside').getByRole('link', { name, exact: true }).click();
-  await nav('Hosts');
+  await nav(page, 'Hosts');
   await expect(page.getByRole('region', { name: 'Hosts', exact: true })).toBeVisible();
   const hidden = await page
     .getByRole('main')
     .evaluate((main) => main.scrollHeight - main.clientHeight);
   expect(hidden).toBe(0);
-  await nav('Overview');
+  await nav(page, 'Overview');
   await page.setViewportSize(size);
 }
 
-// A viewer: the Overview lists every firing alert, where it gives an operator the first few.
 test.use({ httpCredentials: AKIM });
 
 test('keeps its data while Prometheus is down, and reads it again after', async ({ page }) => {
@@ -54,7 +54,10 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await page.goto('');
   const cpu = tile(page, 'CPU allocated');
   await expect(cpu).toContainText(/\d+\.\d %/, { timeout: 30_000 });
-  await expect(page.getByRole('main').getByText(BEFORE).first()).toBeVisible();
+  // The page has read what fired before it opened.
+  await nav(page, 'Alerts');
+  await expect(page.locator(`[data-group="${BEFORE}"]`)).toBeVisible();
+  await nav(page, 'Overview');
   const banner = page.getByRole('main').getByText('Prometheus has not answered');
   await expect(banner).toHaveCount(0);
   await fire([{ labels: { alertname: DURING, host: 'c018' }, summary: 'Fired by a test' }]);

@@ -224,7 +224,7 @@ const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.te
 
 const TABS: [key: string, label: string, cards: string[]][] = [
   ['general', 'General', ['Cluster', 'Services', 'Custom links']],
-  ['pages', 'Pages', ['Slurm', 'Host page']],
+  ['pages', 'Pages', ['Overview', 'Slurm', 'Host page']],
   ['node-map', 'Node map', ['Node map style']],
   ['operations', 'Operations', ['Grouping', 'Age colours']],
   ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
@@ -387,7 +387,7 @@ describe('the Settings page', () => {
     const save = saveButton();
     save.focus();
     fireEvent.click(save);
-    const first = screen.getByRole('heading', { name: 'Slurm' });
+    const first = screen.getByRole('heading', { name: 'Overview' });
     expect(document.activeElement).toBe(first);
     fireEvent.click(screen.getByRole('radio', { name: 'Cards' }));
     const discard = screen.getByRole('button', { name: 'Discard' });
@@ -1200,6 +1200,59 @@ describe('the Operations thresholds', () => {
     const calls = create.mock.calls as unknown as [Blob][];
     const file = JSON.parse(await calls[0][0].text()) as { operations: Record<string, number> };
     expect(file.operations.noUpdateMin).toBe(60);
+  });
+});
+
+describe('when the Overview turns red', () => {
+  const PAGES = '/settings?tab=pages';
+  const percent = () => screen.getByRole('spinbutton', { name: 'Overview turns red at' });
+  const rack = (name: 'Yes' | 'No') =>
+    within(screen.getByRole('radiogroup', { name: 'A whole rack down turns it red' })).getByRole(
+      'radio',
+      { name }
+    );
+  const saved = () =>
+    (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { overview?: object }).overview;
+
+  it('is a section of Pages, with its range and its defaults', () => {
+    show('admin', PAGES);
+    expect(cards()[0]).toBe('Overview');
+    expect(percent()).toHaveValue(5);
+    expect(percent()).toHaveAttribute('min', '1');
+    expect(percent()).toHaveAttribute('max', '100');
+    expect(percent()).toHaveAccessibleDescription('From 1 to 100 percent of the nodes down');
+    expect(rack('Yes')).toBeChecked();
+  });
+
+  it('saves 1 for Enter on 0', () => {
+    show('admin', PAGES);
+    percent().focus();
+    fireEvent.change(percent(), { target: { value: '0' } });
+    fireEvent.keyDown(percent(), { key: 'Enter' });
+    expect(saved()).toEqual({ downRedPercent: 1 });
+    expect(percent()).toHaveValue(1);
+  });
+
+  it('keeps both through a reload, and gives back the deployed ones on Reset', () => {
+    const first = show('admin', PAGES);
+    fireEvent.change(percent(), { target: { value: '20' } });
+    fireEvent.click(rack('No'));
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({ downRedPercent: 20, downRedRack: false });
+    first.unmount();
+    show('admin', PAGES);
+    expect(percent()).toHaveValue(20);
+    expect(rack('No')).toBeChecked();
+    open('Data & deployment');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    open('Pages');
+    expect(percent()).toHaveValue(5);
+    expect(rack('Yes')).toBeChecked();
   });
 });
 

@@ -32,29 +32,47 @@ function widerThan(px: number) {
 const PAST_PHONE = widerThan(640);
 const ROOMY = widerThan(1400);
 const WIDE = widerThan(1600);
+const LONG_ROW = widerThan(1700);
+const SPLIT = widerThan(1880);
 const WIDEST = widerThan(1920);
+const SPACIOUS = widerThan(2200);
 
 export function useWindow(): {
   phone: boolean;
   roomy: boolean;
   wide: boolean;
   widest: boolean;
+  /** Room for two columns of cards. */
+  split: boolean;
+  /** Room, in two columns, for every column of a table. */
+  spacious: boolean;
 } {
   // Of the paper too: a phone prints a table on A4, and cards on a paper under 640 px.
   const phone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.now);
   const fromPhone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.onScreen);
   const from1400 = useSyncExternalStore(ROOMY.subscribe, ROOMY.onScreen);
   const from1600 = useSyncExternalStore(WIDE.subscribe, WIDE.onScreen);
+  const from1880 = useSyncExternalStore(SPLIT.subscribe, SPLIT.onScreen);
   const from1920 = useSyncExternalStore(WIDEST.subscribe, WIDEST.onScreen);
+  const from2200 = useSyncExternalStore(SPACIOUS.subscribe, SPACIOUS.onScreen);
   // The boxed container of Customize caps the app at 1440 px, whatever the window.
   const boxed = usePreferences().appearance.container === 'boxed';
-  // A phone's cards have no columns to drop: every one counts, and so does its filter.
+  // A phone's cards have no columns to drop: every one counts, and so does its filter. Its page has
+  // one column of cards, though.
   return {
     phone,
     roomy: fromPhone || from1400,
     wide: fromPhone || (from1600 && !boxed),
     widest: fromPhone || (from1920 && !boxed),
+    split: from1880 && !boxed,
+    spacious: from2200 && !boxed,
   };
+}
+
+/** Room for the six long numbers of a large cluster in one row of tiles. */
+export function useLongRow(): boolean {
+  const from1700 = useSyncExternalStore(LONG_ROW.subscribe, LONG_ROW.onScreen);
+  return usePreferences().appearance.container !== 'boxed' && from1700;
 }
 
 /**

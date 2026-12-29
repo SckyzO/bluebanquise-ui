@@ -166,6 +166,12 @@ describe('fromWire', () => {
     expect(at('a')).toMatchObject({ hw: 'hw_x', os: 'os_y' });
   });
 
+  it('carries the island of the inventory', () => {
+    const inIsland = inventory.map((h) => (h.name === 'd' ? { ...h, island: 'Iceberg 2' } : h));
+    const { hosts } = fromWire(partsOf(wire, inIsland, NOW), NOW, REFRESH);
+    expect(hosts.map((h) => h.island)).toEqual([null, null, null, 'Iceberg 2']);
+  });
+
   it('flags a latched error under maintenance', () => {
     expect(at('c')).toMatchObject({ latched: true, fed: 'maintenance', hiddenError: true });
   });
@@ -437,6 +443,7 @@ describe('fromWire', () => {
         unreached: [],
         silences: [],
         jobs: { running: [], pending: [] },
+        jobCounts: null,
         events: [],
         actions: [],
         notifications: [],

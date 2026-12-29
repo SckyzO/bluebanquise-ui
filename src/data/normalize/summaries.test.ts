@@ -9,6 +9,7 @@ import {
   isDraining,
   isDrainSilent,
   isOnlySilent,
+  jobCountsOf,
   slurmOf,
 } from './summaries';
 
@@ -86,6 +87,17 @@ describe('failuresOf', () => {
 
   it.each(['ok', 'maintenance', 'never probed', ''])('gives nothing for %j', (text) => {
     expect(failuresOf(text)).toEqual({ failed: [], latched: false });
+  });
+});
+
+describe('jobCountsOf', () => {
+  it.each([
+    ['3 ok, 0/352 CPUs allocated, 0 running, 0 pending jobs', { running: 0, pending: 0 }],
+    ['1 ok, 160/384 CPUs allocated, 1160 running, 1 pending jobs', { running: 1160, pending: 1 }],
+    ['Slurm not read: timeout', null],
+    ['', null],
+  ])('reads %j', (text, counts) => {
+    expect(jobCountsOf(text)).toEqual(counts);
   });
 });
 
