@@ -102,8 +102,8 @@ export function stateWords(look: Pick<UnitLook, 'counts'>, layer: Layer): StateW
 }
 
 /**
- * "r202, 32 nodes", and "3 out" where several states add up to the number that the tile shows: the
- * words of the states do not have it.
+ * "r202, 32 nodes", and "3 out" where several states add up to the nodes out, a number that the
+ * words of the states do not have. A tile may show it, but a whole one shows a mark.
  */
 export function sizeWords(name: string, look: UnitLook, layer: Layer, nodes: number): string {
   const size = `${name}, ${countText(nodes)} ${nodes === 1 ? 'node' : 'nodes'}`;

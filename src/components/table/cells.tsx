@@ -4,6 +4,7 @@ import { Avatar, Link as TextLink } from '@sckyzo/cosmos-react';
 import { Link } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
+import { countText } from '../../data/clusterSize';
 import { formatDuration } from '../../data/age';
 import { fold } from '../../data/nodeset';
 import { rackOf, rackWords } from '../../data/rackWords';
@@ -80,7 +81,7 @@ export function CountedSet({ hosts, link = true }: { hosts: readonly string[]; l
   const where = useSnapshot((s) => rackWords(hosts, rackOf(s.hosts)));
   const set = fold([...hosts]);
   const to = link ? pageOf(hosts, set, canRead) : null;
-  const count = `${hosts.length} ${hosts.length === 1 ? 'node' : 'nodes'}`;
+  const count = `${countText(hosts.length)} ${hosts.length === 1 ? 'node' : 'nodes'}`;
   return (
     <span title={set}>
       {to === null ? (

@@ -282,6 +282,9 @@ describe('the node map, by the size of the cluster', () => {
       fireEvent.click(tile('r202'));
       expect(nodes().value).toBe('c[0033-0064]');
       expect(tile('r202')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.change(nodes(), { target: { value: 'c[0001-1200]' } });
+      expect(screen.getByText(/^1\s200 nodes: c\[0001-1200\]$/)).toBeInTheDocument();
+      fireEvent.change(nodes(), { target: { value: 'c[0033-0064]' } });
       fireEvent.click(tile('r202'));
       expect(nodes().value).toBe('');
       expect(tile('r202')).toHaveAttribute('aria-pressed', 'false');

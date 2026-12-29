@@ -8,6 +8,7 @@ import { memo, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useNodeMapStyle } from '../app/useNodeMapStyle';
 import { useRole } from '../app/role';
+import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { unchanged } from '../data/unchanged';
@@ -27,7 +28,7 @@ import { TipRows } from './TipRows';
 const wholeSnapshot = (s: Snapshot) => s;
 
 const LABELS: Partial<NodeGridLabels> = {
-  groupSize: (count) => `${count} ${count === 1 ? 'host' : 'hosts'}`,
+  groupSize: (count) => `${countText(count)} ${count === 1 ? 'host' : 'hosts'}`,
   // "c017, Maintenance, error under maintenance": the marker, a heading in the legend and the
   // tooltip, goes on in lower case in the middle of a name.
   node: (name, status, marker) =>

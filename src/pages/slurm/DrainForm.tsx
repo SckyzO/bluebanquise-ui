@@ -6,6 +6,7 @@ import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks
 import { noticeTitle } from '../../components/actions/actionText';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
+import { countText } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { drainReasonMax, parseNodeset, validateReason } from '../../data/validate';
@@ -61,7 +62,7 @@ export function DrainForm({
             description={
               set === null
                 ? 'Slurm nodes only'
-                : `${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
+                : `${countText(set.length)} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
             }
             ref={nodesField}
             error={nodesError}
