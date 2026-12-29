@@ -11,6 +11,7 @@ import { relayRoute, type Tool } from '../relay/paths';
 import { sendRelay, type createRelay } from '../relay/relay';
 import type { Inventory } from '../store/inventory';
 import type { ServerStore } from '../store/store';
+import type { WorkerState } from '../worker/worker';
 import { createApi, type ApiAnswer } from './api';
 import { drain, readJson } from './body';
 import { createFront, readTarget, type Target } from './front';
@@ -29,13 +30,15 @@ type Deps = {
   /** Whose failed logins a request counts for, or null when it is not known. */
   clientOf(req: IncomingMessage): string | null;
   relay: ReturnType<typeof createRelay>;
-  repository: Pick<Repository, 'lastVisit' | 'check'>;
+  repository: Pick<Repository, 'lastVisit' | 'check' | 'gapsSince'>;
   store: ServerStore;
   inventory: Inventory;
   /** The time of day, ms. */
   now(): number;
-  /** What `/api/v1/status` answers. */
+  /** What `/api/v1/status` answers, but for the worker. */
   status: { version: string; schema: number; engine: Database['engine'] };
+  /** The worker as it is now, or null on a site with no service account. */
+  worker: (() => WorkerState) | null;
   /** An audit line, on stdout, as the packs print theirs. */
   audit(line: string): void;
   log(line: string): void;
@@ -82,6 +85,8 @@ export function createLiveHandler(deps: Deps): {
     inventory: deps.inventory,
     lastVisit: (user) => repository.lastVisit(user),
     status: deps.status,
+    worker: deps.worker,
+    gapsSince: (at) => repository.gapsSince(at),
     now: deps.now,
   });
 

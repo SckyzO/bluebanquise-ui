@@ -33,7 +33,7 @@ The packs use this file too, so keep its owner and its mode. If a tool such as A
 
 [Roles](../use/roles.md) has the details.
 
-Accounts can also be in `.yml` files under `/etc/bluebanquise/webui/users.d/`. When a name is there twice, the first one counts: `users.yml`, then the others in alphabetical order. The name `logout` is reserved.
+Accounts can also be in `.yml` files under `/etc/bluebanquise/webui/users.d/`. When a name is there twice, the first one counts: `users.yml`, then the others in alphabetical order. The name `logout` is reserved, and `bbui` is for [BBUI's own account](../install/packs.md#let-bbui-end-the-claims).
 
 BBUI skips an entry it cannot use and says why in its log (`docker logs bbui`).
 

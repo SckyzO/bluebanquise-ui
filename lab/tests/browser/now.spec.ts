@@ -43,7 +43,7 @@ test.describe('an operator', () => {
     await page.goto(`operations?q=${HOST}`);
     await expect(rowsOfHost(page)).toHaveCount(1);
     await expect(await cell(page, 'Stage')).not.toHaveText('Maintenance');
-    // No plan and no return yet: BBUI's server has no worker, and no action goes out.
+    // No plan and no return yet: BBUI's worker ends the claims alone, and no action goes out.
     await expect(page.getByRole('tab')).toHaveText([/^Now/, 'Journal']);
     await expect(page.getByRole('group', { name: 'Stages' }).getByRole('button')).toHaveText([
       /^Detected/,

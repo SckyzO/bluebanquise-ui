@@ -5,6 +5,7 @@ import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Outage } from '../db/database';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { createFailures } from '../auth/failures';
@@ -65,6 +66,12 @@ const answerOf = (body: string, status = 200): RelayAnswer => ({
   body: Buffer.from(body),
 });
 
+const REPOSITORY: Deps['repository'] = {
+  lastVisit: async () => null,
+  check: async () => {},
+  gapsSince: async () => [],
+};
+
 /** The handler as the server builds it, over a relay that answers `{"status":"success"}`. */
 async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> {
   const log = (line: string) => void logs.push(line);
@@ -86,7 +93,8 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     // The tests that send no X-Forwarded-For have no client, hence no limit.
     clientOf: createClientOf(LOOPBACK, log),
     relay: async () => answerOf('{"status":"success"}'),
-    repository: { lastVisit: async () => null, check: async () => {} },
+    repository: REPOSITORY,
+    worker: null,
     // Each test gives the operations it calls.
     store: {} as ServerStore,
     inventory: { knows: async () => () => true },
@@ -581,7 +589,36 @@ describe('under /webui/bbui/', () => {
 
   describe('the API', () => {
     const NO_VISIT = '{"user":"akim","role":"viewer","last_visit":null}';
-    const STATUS = '{"version":"0.5.0","schema":2,"engine":"sqlite"}';
+    const STATUS = '{"version":"0.5.0","schema":2,"engine":"sqlite","worker":null}';
+
+    it('tells how the worker does, with its gaps of the last 7 days', async () => {
+      const gapsSince = vi.fn(async () => [{ from: 1, to: 2 }]);
+      const state = { leader: true, lastTick: null as number | null, fault: null as string | null };
+      await start('/webui/bbui/', {
+        repository: { ...REPOSITORY, gapsSince },
+        worker: () => state,
+      });
+      const worker = async () => {
+        const res = await as('akim', '/webui/bbui/api/v1/status');
+        return (JSON.parse(textOf(res)) as { worker: unknown }).worker;
+      };
+      const first = { leader: true, last_tick: null, gaps_7d: 1, fault: null };
+      expect(await worker()).toEqual(first);
+      expect(gapsSince).toHaveBeenCalledWith(NOW - 7 * 24 * 3_600_000);
+      Object.assign(state, { leader: false, lastTick: NOW, fault: 'why' });
+      expect(await worker()).toEqual({
+        leader: false,
+        last_tick: new Date(NOW).toISOString(),
+        gaps_7d: 1,
+        fault: 'why',
+      });
+      // The worker may be what somebody looks for when the database is down.
+      gapsSince.mockRejectedValue(new Outage('gone'));
+      expect(await worker()).toMatchObject({ gaps_7d: null, fault: 'why' });
+      // A fault of BBUI is not an outage.
+      gapsSince.mockRejectedValue(new Error('no such table'));
+      expect((await as('akim', '/webui/bbui/api/v1/status')).status).toBe(500);
+    });
 
     it.each([
       ['me', NO_VISIT],
@@ -601,7 +638,7 @@ describe('under /webui/bbui/', () => {
 
     it("says when the user's last visit was", async () => {
       const lastVisit = vi.fn(async () => 1_766_000_000_000);
-      await start('/webui/bbui/', { repository: { lastVisit, check: async () => {} } });
+      await start('/webui/bbui/', { repository: { ...REPOSITORY, lastVisit } });
       expect(textOf(await as('akim', '/webui/bbui/api/v1/me'))).toBe(
         '{"user":"akim","role":"viewer","last_visit":"2025-12-17T19:33:20.000Z"}'
       );
@@ -610,7 +647,7 @@ describe('under /webui/bbui/', () => {
 
     it('says who is logged in without the database', async () => {
       const lastVisit = () => Promise.reject(new Error('gone'));
-      await start('/webui/bbui/', { repository: { lastVisit, check: async () => {} } });
+      await start('/webui/bbui/', { repository: { ...REPOSITORY, lastVisit } });
       const res = await as('akim', '/webui/bbui/api/v1/me');
       expect(res.status).toBe(200);
       expect(textOf(res)).toBe('{"user":"akim","role":"viewer"}');
@@ -1180,7 +1217,7 @@ describe('under /webui/bbui/', () => {
   describe('/readyz without the database', () => {
     beforeEach(() => {
       const check = () => Promise.reject(new Error('gone'));
-      return start('/webui/bbui/', { repository: { lastVisit: async () => null, check } });
+      return start('/webui/bbui/', { repository: { ...REPOSITORY, check } });
     });
 
     it('is a 503', async () => {

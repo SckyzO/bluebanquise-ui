@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { endedClaims, leave, releaseOf, takeOf, type StoreClaim } from './claims';
+import {
+  endedClaims,
+  isClear,
+  leave,
+  releaseOf,
+  takeOf,
+  type ClearFacts,
+  type StoreClaim,
+} from './claims';
 
 const SINCE = Date.UTC(2026, 11, 21, 9, 0, 0);
 
@@ -57,5 +65,32 @@ describe('the claim rules', () => {
     const both = claim('c-1', 'alice', ['c1', 'c2']);
     const one = claim('c-2', 'jdoe', ['c3']);
     expect(endedClaims([both, one], (h) => h !== 'c2')).toEqual([one]);
+  });
+});
+
+describe('isClear', () => {
+  it.each<[ClearFacts['supervision'], ClearFacts['slurm'], boolean, boolean]>([
+    ['ok', 'up', false, true],
+    // Not a Slurm node.
+    ['ok', null, false, true],
+    // A site without Supervision.
+    [null, 'up', false, true],
+    // No pack vouches for it.
+    [null, null, false, false],
+    ['error', 'up', false, false],
+    ['maintenance', 'up', false, false],
+    ['unknown', 'up', false, false],
+    ['error', null, false, false],
+    ['maintenance', null, false, false],
+    ['unknown', null, false, false],
+    ['ok', 'out', false, false],
+    ['ok', 'unknown', false, false],
+    [null, 'out', false, false],
+    [null, 'unknown', false, false],
+    ['ok', 'up', true, false],
+    ['ok', null, true, false],
+    [null, 'up', true, false],
+  ])('Supervision %s, Slurm %s, an alert %s: %s', (supervision, slurm, alerting, clear) => {
+    expect(isClear({ supervision, slurm, alerting })).toBe(clear);
   });
 });

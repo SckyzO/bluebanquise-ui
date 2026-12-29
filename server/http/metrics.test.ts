@@ -65,4 +65,35 @@ describe('createMetrics', () => {
     metrics.setRevision(412);
     expect(metrics.render()).toBe(gauge(412));
   });
+
+  it('shows the worker as it is now, and nothing of it on a site without one', () => {
+    const metrics = createMetrics();
+    expect(metrics.render()).not.toContain('worker');
+    const worker = {
+      leader: false,
+      lastTick: null as number | null,
+      readErrors: [
+        ['slurm', 0],
+        ['alertmanager', 2],
+      ] as [string, number][],
+    };
+    metrics.watchWorker(() => worker);
+    const errors =
+      '# HELP bbui_pack_read_errors_total Reads of the worker that gave nothing, by source.\n' +
+      '# TYPE bbui_pack_read_errors_total counter\n' +
+      'bbui_pack_read_errors_total{pack="slurm"} 0\n' +
+      'bbui_pack_read_errors_total{pack="alertmanager"} 2\n';
+    const leader =
+      '# HELP bbui_worker_leader Whether this server does the work of the store: 1, else 0.\n' +
+      '# TYPE bbui_worker_leader gauge\n';
+    expect(metrics.render()).toBe(`${HEADER}\n${leader}bbui_worker_leader 0\n${errors}`);
+    worker.leader = true;
+    worker.lastTick = 1_766_000_000_500;
+    expect(metrics.render()).toBe(
+      `${HEADER}\n${leader}bbui_worker_leader 1\n` +
+        '# HELP bbui_worker_last_tick_timestamp_seconds When the worker last ended a tick.\n' +
+        '# TYPE bbui_worker_last_tick_timestamp_seconds gauge\n' +
+        `bbui_worker_last_tick_timestamp_seconds 1766000000.5\n${errors}`
+    );
+  });
 });

@@ -2,22 +2,22 @@
 
 These are the calls a script can count on. [Write from a script](index.md) shows how to give the login, with examples.
 
-| Call                         | Role     | What you send                            | Answer                              |
-| ---------------------------- | -------- | ---------------------------------------- | ----------------------------------- |
-| `POST /notes`                | operator | `hosts`, `text`                          | 201, the note                       |
-| `PUT /claims`                | operator | `hosts`, `take_over` (`true` or `false`) | 200, the claim, or `null`           |
-| `POST /claims/release`       | operator | `hosts`                                  | 204, nothing                        |
-| `POST /hosts/<name>/logbook` | operator | `text`, and `part`, `serial`, `ticket`   | 201, the logbook entry              |
-| `GET /journal`               | operator | [Filters](#filters-of-the-journal)       | 200, a page of the journal          |
-| `GET /hosts/<name>`          | any      | nothing                                  | 200, what BBUI keeps about one node |
-| `GET /status`                | any      | nothing                                  | 200, the version of BBUI            |
+| Call                         | Role     | What you send                            | Answer                                             |
+| ---------------------------- | -------- | ---------------------------------------- | -------------------------------------------------- |
+| `POST /notes`                | operator | `hosts`, `text`                          | 201, the note                                      |
+| `PUT /claims`                | operator | `hosts`, `take_over` (`true` or `false`) | 200, the claim, or `null`                          |
+| `POST /claims/release`       | operator | `hosts`                                  | 204, nothing                                       |
+| `POST /hosts/<name>/logbook` | operator | `text`, and `part`, `serial`, `ticket`   | 201, the logbook entry                             |
+| `GET /journal`               | operator | [Filters](#filters-of-the-journal)       | 200, a page of the journal                         |
+| `GET /hosts/<name>`          | any      | nothing                                  | 200, what BBUI keeps about one node                |
+| `GET /status`                | any      | nothing                                  | 200, the version of BBUI and how its own work goes |
 
 - The addresses start with `/webui/bbui/api/v1`, such as `https://mgmt1.example.org/webui/bbui/api/v1/notes`.
 - Each call needs a login of the packs. An `admin` can do what an `operator` can.
 - A `POST` and a `PUT` need `Content-Type: application/json`, and a JSON object as their body. Only `part`, `serial` and `ticket` are optional.
 - `hosts` is a node set: `c001`, `c[001-004,010]` or `c001,mgmt1`.
 - The times are in UTC.
-- In the answer of `GET /status`, `engine` is the database that BBUI uses, and `schema` the version of its tables.
+- In the answer of `GET /status`, `engine` is the database that BBUI uses, and `schema` the version of its tables. [Watch it](../run/watch.md#version) explains `worker`.
 
 BBUI's pages use other calls. They can change with any version, so leave them out of your scripts.
 
@@ -27,7 +27,7 @@ BBUI's pages use other calls. They can change with any version, so leave them ou
 
 **A claim** takes the nodes that nobody holds, and with `"take_over": true` those of the others too. `hosts` in the answer is what you took. `null` means that nothing was left to take: others hold the nodes, you do already, or `hosts` was empty. `GET /hosts/<name>` says who.
 
-BBUI does not end a claim when the nodes are back in production, so release what you take. Claim the nodes you work on, not healthy ones to reserve them: a later version will end a claim once all its nodes are in production with no alert. Your release then gets a 409, which means that nothing is left to release.
+Release what you take, though BBUI may do it first: on a site where it has [an account](../install/packs.md#let-bbui-end-the-claims), a claim ends once all its nodes have been in production for 2 minutes with no alert. Your release then gets a 409, which means that nothing is left to release. So a claim does not reserve healthy nodes. Drain them first, or put them in maintenance.
 
 **A release** lets go of your own nodes among `hosts` and leaves the others. When none is yours, the answer is a 409.
 

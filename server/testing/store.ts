@@ -72,6 +72,7 @@ export async function startStore(
     inventory,
     now,
     status: { version: '0.0.0', schema: database.opened.schema, engine: database.engine },
+    worker: null,
     audit: () => {},
     log,
   });

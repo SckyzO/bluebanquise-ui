@@ -1,0 +1,417 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_ALERTS, DEFAULT_HOST_RULES, type SiteRules } from '../../src/data/alertRules';
+import alerts from '../../src/data/fixtures/am-alerts.json';
+import slurm from '../../src/data/fixtures/summary-slurm.json';
+import supervision from '../../src/data/fixtures/summary-supervision.json';
+import { parseMatchers } from '../../src/data/matchers';
+import type { Answer, PackClient, WorkerPack } from './packs';
+import { clearFactsOf, createReads } from './reads';
+
+const MINUTE = 60_000;
+/** When the packs of the fixtures wrote their answers. */
+const AT = slurm.as_of * 1000;
+const RULES: SiteRules = { ...DEFAULT_HOST_RULES, ...DEFAULT_ALERTS };
+
+const NAMES = ['c001', 'c002', 'c003', 'io01', 'svc4', 'c129'];
+const HOSTS = { hosts: NAMES.map((host) => ({ host, group: 'compute' })) };
+const ok = (body: unknown): Answer<unknown> => ({ status: 200, body });
+const SILENT: Answer<unknown> = {
+  silent: 'the packs do not answer: ECONNREFUSED: check BBUI_PACKS_URL',
+};
+const NOT_INSTALLED: Answer<unknown> = { ...SILENT, notFound: true };
+
+/** An alert that fires, with these labels. */
+const firing = (labels: Record<string, string>, status: object = alerts[1]!.status) => ({
+  ...alerts[1]!,
+  labels,
+  status,
+});
+
+/** An answer of Prometheus with these alerts. */
+const promAnswer = (list: unknown) => Response.json({ status: 'success', data: { alerts: list } });
+/** One of its alerts. */
+const inProm = (state: 'pending' | 'firing', labels: Record<string, string>) => ({
+  labels,
+  annotations: {},
+  state,
+  activeAt: '2026-12-11T06:30:00Z',
+  value: '1',
+});
+
+function setup(rules: Partial<SiteRules> = {}) {
+  const site = {
+    at: AT,
+    answers: {
+      cluster: ok(HOSTS),
+      supervision: ok({ ...supervision, refresh: 60_000 }),
+      slurm: ok(slurm),
+    } as Record<WorkerPack, Answer<unknown>>,
+    alerts: () => Response.json([]) as Response | Promise<Response>,
+    prometheus: () => promAnswer([]) as Response | Promise<Response>,
+    fault: null as string | null,
+    lines: [] as string[],
+  };
+  const get = vi.fn(async (pack: WorkerPack, _path: string) => site.answers[pack]);
+  const fetch = vi.fn(async (url: string | URL | Request, _init?: RequestInit) =>
+    String(url).startsWith('http://prom') ? site.prometheus() : site.alerts()
+  );
+  const stop = new AbortController();
+  const reads = createReads({
+    packs: { get: get as PackClient['get'], fault: () => site.fault },
+    alertmanager: 'http://am:9093',
+    prometheus: 'http://prom:9090',
+    fetch,
+    rules: { ...RULES, ...rules },
+    now: () => site.at,
+    log: (line) => void site.lines.push(line),
+    stop: stop.signal,
+  });
+  /** The facts on a host after one more round, 30 s later; null for a round that does not count. */
+  const next = async (host: string) => {
+    const seen = await reads.read();
+    site.at += MINUTE / 2;
+    return seen && clearFactsOf(seen)(host);
+  };
+  return { site, get, fetch, reads, next, stop };
+}
+
+const CLEAR = { supervision: 'ok', slurm: 'up', alerting: false };
+
+describe('createReads', () => {
+  it('asks the packs, Alertmanager and Prometheus, side by side', async () => {
+    const { site, get, fetch, reads } = setup();
+    let answer = (_: Response) => {};
+    site.alerts = () => new Promise<Response>((resolve) => (answer = resolve));
+    const reading = reads.read();
+    expect(get.mock.calls).toEqual([
+      ['cluster', 'api/hosts'],
+      ['supervision', 'api/summary'],
+      ['slurm', 'api/summary'],
+    ]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'http://am:9093/api/v2/alerts',
+      'http://prom:9090/api/v1/alerts',
+    ]);
+    site.at += 5000;
+    answer(Response.json([]));
+    expect(await reading).toMatchObject({ startedAt: AT });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('says what the packs say of each host', async () => {
+    const { reads } = setup();
+    const facts = clearFactsOf((await reads.read())!);
+    expect(NAMES.map(facts)).toEqual([
+      CLEAR,
+      { supervision: 'error', slurm: 'out', alerting: false },
+      { supervision: 'maintenance', slurm: 'out', alerting: false },
+      { supervision: 'ok', slurm: null, alerting: false },
+      // Supervision answers, and has not heard of them.
+      { supervision: 'unknown', slurm: null, alerting: false },
+      { supervision: 'unknown', slurm: null, alerting: false },
+    ]);
+    expect(facts('c999')).toBeNull();
+  });
+
+  it.each([
+    ['idle', 'up'],
+    ['mixed', 'up'],
+    ['allocated', 'up'],
+    ['idle* (not responding)', 'out'],
+    ['draining: [jdoe] DIMM', 'out'],
+    ['drained: [jdoe] DIMM', 'out'],
+    ['down', 'out'],
+    ['reserved', 'up'],
+  ])('a node that Slurm calls "%s" is %s', async (text, state) => {
+    const { site, next } = setup();
+    const c001 = { ...slurm.hosts.c001, text };
+    site.answers.slurm = ok({ ...slurm, hosts: { ...slurm.hosts, c001 } });
+    expect(await next('c001')).toEqual({ ...CLEAR, slurm: state });
+  });
+
+  it('dates a node with its own line of the summary, another host with the round', async () => {
+    const { site, reads } = setup();
+    const c001 = { ...slurm.hosts.c001, as_of: slurm.as_of - 40 };
+    site.answers.slurm = ok({ ...slurm, hosts: { ...slurm.hosts, c001 } });
+    const seen = (await reads.read())!;
+    expect(seen.dataAt('c001')).toBe(AT - 40_000);
+    expect(seen.dataAt('c002')).toBe(AT);
+    expect(seen.dataAt('io01')).toBe(AT);
+  });
+
+  it('a pack that answers with old data says nothing of its nodes', async () => {
+    const { site, next } = setup();
+    // The pack reads Slurm every 30 s: three times that, and no more.
+    site.at = AT + 1.5 * MINUTE;
+    expect(await next('c001')).toEqual(CLEAR);
+    site.at = AT + 1.5 * MINUTE + 1;
+    expect(await next('c001')).toEqual({ ...CLEAR, slurm: 'unknown' });
+    expect(await next('io01')).toEqual({ supervision: 'ok', slurm: null, alerting: false });
+  });
+
+  const NOT_FOUND: [string, Answer<unknown>][] = [
+    ['in JSON', { status: 404, body: { error: 'No such page' } }],
+    ["of Apache's", NOT_INSTALLED],
+  ];
+
+  it.each(NOT_FOUND)(
+    'a pack that never answered is not installed at its second 404 in a row, %s',
+    async (_, absent) => {
+      const { site, reads, next } = setup();
+      site.answers.slurm = absent;
+      // Apache may give a lone one while it reloads.
+      expect(await next('c001')).toBeNull();
+      expect(site.lines).toEqual([]);
+      // Something else in between: the row starts again.
+      site.answers.slurm = SILENT;
+      expect(await next('c001')).toBeNull();
+      site.answers.slurm = absent;
+      expect(await next('c001')).toBeNull();
+      // No answer yet, so nothing says that it is over.
+      expect(site.lines).toEqual([`the worker cannot read slurm: ${SILENT.silent}`]);
+      expect(await next('c001')).toEqual({ ...CLEAR, slurm: null });
+      expect(await next('c001')).toEqual({ ...CLEAR, slurm: null });
+      expect(site.lines.slice(1)).toEqual([
+        'the worker takes slurm as not installed: it answers 404',
+      ]);
+      expect([...reads.errors()]).toEqual([['slurm', 1]]);
+      // It was there after all.
+      site.answers.slurm = SILENT;
+      expect(await next('c001')).toBeNull();
+      site.answers.slurm = ok(slurm);
+      site.at = AT;
+      expect(await next('c001')).toEqual(CLEAR);
+    }
+  );
+
+  it.each(
+    (['supervision', 'slurm'] as const).flatMap((pack) =>
+      NOT_FOUND.map(([how, absent]) => [pack, how, absent] as const)
+    )
+  )('%s answered once: its 404s are failures, %s', async (pack, _, absent) => {
+    const { site, reads, next } = setup();
+    expect(await next('c001')).toEqual(CLEAR);
+    site.answers[pack] = absent;
+    for (let round = 0; round < 4; round++) expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([[pack, 4]]);
+    expect(site.lines).toEqual([expect.stringContaining(`the worker cannot read ${pack}: `)]);
+  });
+
+  it('a 502, then a lone 404: the pack does not answer again', async () => {
+    const { site, reads } = setup();
+    await reads.read();
+    site.answers.slurm = SILENT;
+    await reads.read();
+    site.answers.slurm = NOT_INSTALLED;
+    await reads.read();
+    expect(site.lines).toEqual([`the worker cannot read slurm: ${SILENT.silent}`]);
+  });
+
+  it('a site without Supervision has none for its hosts', async () => {
+    const { site, reads, next } = setup();
+    site.answers.supervision = NOT_INSTALLED;
+    // One 404 says nothing yet.
+    expect(await next('c001')).toBeNull();
+    expect(await next('c001')).toEqual({ ...CLEAR, supervision: null });
+    expect((await reads.read())!.dataAt('c001')).toBe(AT);
+    expect(reads.errors().get('supervision')).toBeUndefined();
+  });
+
+  it('a Slurm that lists no node yet may have any host', async () => {
+    const { site, next } = setup();
+    site.answers.slurm = ok({ ...slurm, hosts: {} });
+    expect(await next('io01')).toEqual({ supervision: 'ok', slurm: 'unknown', alerting: false });
+  });
+
+  it.each([
+    ['fires', alerts[1]!.status],
+    ['is silenced', alerts[0]!.status],
+    ['is inhibited', { ...alerts[0]!.status, silencedBy: [], inhibitedBy: ['a4c9e2d17b3f5068'] }],
+  ])('an alert that %s holds its host', async (_, status) => {
+    const { site, next } = setup();
+    site.alerts = () => Response.json([firing({ alertname: 'NodeDown', host: 'c001' }, status)]);
+    expect(await next('c001')).toEqual({ ...CLEAR, alerting: true });
+    expect(await next('io01')).toMatchObject({ alerting: false });
+  });
+
+  it.each(['pending', 'firing'] as const)(
+    'an alert that is %s in Prometheus alone holds its host',
+    async (state) => {
+      const { site, next } = setup();
+      site.prometheus = () => promAnswer([inProm(state, { alertname: 'NodeDown', host: 'c001' })]);
+      expect(await next('c001')).toEqual({ ...CLEAR, alerting: true });
+      expect(await next('io01')).toMatchObject({ alerting: false });
+    }
+  );
+
+  it('finds the host of an alert, and the alerts to ignore, as config.json says', async () => {
+    const ignore = parseMatchers('alertname="Watchdog"');
+    const { site, next } = setup({ labels: ['node'], ignore });
+    site.alerts = () =>
+      Response.json([
+        firing({ alertname: 'NodeDown', node: 'c001' }),
+        firing({ alertname: 'Watchdog', node: 'io01' }),
+      ]);
+    expect(await next('c001')).toMatchObject({ alerting: true });
+    expect(await next('io01')).toMatchObject({ alerting: false });
+    site.alerts = () => Response.json([]);
+    site.prometheus = () =>
+      promAnswer([
+        inProm('pending', { alertname: 'NodeDown', node: 'c001' }),
+        inProm('firing', { alertname: 'Watchdog', node: 'io01' }),
+      ]);
+    expect(await next('c001')).toMatchObject({ alerting: true });
+    expect(await next('io01')).toMatchObject({ alerting: false });
+  });
+
+  const FAILURES: [string, () => Response | Promise<Response>][] = [
+    ['fails', () => Promise.reject(Object.assign(new Error('no'), { code: 'ECONNREFUSED' }))],
+    ['refuses', () => Response.json({ message: 'no' }, { status: 503 })],
+    ['gives a page', () => new Response('<html>')],
+    ['gives null', () => Response.json(null)],
+    ['gives no list', () => Response.json({ alerts: [] })],
+  ];
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ...FAILURES,
+    ['gives an alert with no labels', () => Response.json([{ ...alerts[1], labels: undefined }])],
+    ['gives an alert with no status', () => Response.json([{ ...alerts[1], status: undefined }])],
+  ])('a round does not count when Alertmanager %s', async (_, answer) => {
+    const { site, reads } = setup();
+    site.alerts = answer;
+    expect(await reads.read()).toBeNull();
+    expect([...reads.errors()]).toEqual([['alertmanager', 1]]);
+    site.alerts = () => Response.json([]);
+    expect(await reads.read()).not.toBeNull();
+    expect([...reads.errors()]).toEqual([['alertmanager', 1]]);
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ...FAILURES,
+    // As Thanos does, whose querier has no rule of its own.
+    ['gives null for its list', () => promAnswer(null)],
+    ['gives an alert with no labels', () => promAnswer([{ state: 'firing', annotations: {} }])],
+  ])('nor when Prometheus %s', async (_, answer) => {
+    const { site, reads } = setup();
+    site.prometheus = answer;
+    expect(await reads.read()).toBeNull();
+    expect([...reads.errors()]).toEqual([['prometheus', 1]]);
+    site.prometheus = () => promAnswer([]);
+    expect(await reads.read()).not.toBeNull();
+  });
+
+  it.each([
+    ['cluster', { hosts: 'none' }],
+    ['supervision', {}],
+    ['slurm', { ...slurm, hosts: { c001: null } }],
+    ['slurm', { ...slurm, refresh: undefined }],
+  ] as const)('nor on an answer of %s that makes no sense', async (pack, body) => {
+    const { site, reads, next } = setup();
+    expect(await next('c001')).toEqual(CLEAR);
+    site.answers[pack] = ok(body);
+    expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([[pack, 1]]);
+  });
+
+  it('logs when a read starts to fail and when it answers again, not at each round', async () => {
+    const { site, reads } = setup();
+    site.answers.slurm = SILENT;
+    site.alerts = () => Response.json({}, { status: 503 });
+    await reads.read();
+    await reads.read();
+    expect(site.lines).toEqual([
+      `the worker cannot read slurm: ${SILENT.silent}`,
+      'the worker cannot read alertmanager: it answered 503',
+    ]);
+    expect([...reads.errors()]).toEqual([
+      ['slurm', 2],
+      ['alertmanager', 2],
+    ]);
+    site.answers.slurm = ok(slurm);
+    site.alerts = () => Response.json([]);
+    await reads.read();
+    expect(site.lines.slice(2)).toEqual([
+      'the worker reads slurm again',
+      'the worker reads alertmanager again',
+    ]);
+  });
+
+  it('leaves the lines about the account to the client of the packs', async () => {
+    const { site, reads } = setup();
+    site.fault = 'The packs refused the login of bbui.';
+    const refused = { silent: site.fault };
+    site.answers = { cluster: refused, supervision: refused, slurm: refused };
+    await reads.read();
+    expect(site.lines).toEqual([]);
+    expect(reads.errors().get('cluster')).toBe(1);
+  });
+
+  it('says nothing when the server stops', async () => {
+    const { site, reads, stop } = setup();
+    site.alerts = () => {
+      stop.abort();
+      return Promise.reject(new Error('aborted'));
+    };
+    site.answers.slurm = { silent: 'the worker stops' };
+    await reads.read();
+    expect(site.lines).toEqual([]);
+    expect([...reads.errors()]).toEqual([]);
+  });
+
+  it('the 404s of the federator are failures, though it never answered', async () => {
+    const { site, reads, next } = setup();
+    site.answers.cluster = NOT_INSTALLED;
+    for (let round = 0; round < 3; round++) expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([['cluster', 3]]);
+    expect(site.lines).toEqual([expect.stringContaining('the worker cannot read cluster: ')]);
+  });
+
+  it('a pack taken as not installed that then fails has its line', async () => {
+    const { site, reads } = setup();
+    site.answers.slurm = NOT_INSTALLED;
+    await reads.read();
+    await reads.read();
+    site.answers.slurm = SILENT;
+    await reads.read();
+    expect(site.lines.slice(1)).toEqual([`the worker cannot read slurm: ${SILENT.silent}`]);
+  });
+
+  it('an alert of Prometheus is on the host that the inventory knows by this name', async () => {
+    const { site, next } = setup();
+    const hosts = [...HOSTS.hosts, { host: 'c001-bmc', group: 'compute' }];
+    site.answers.cluster = ok({ hosts });
+    site.prometheus = () =>
+      promAnswer([inProm('firing', { alertname: 'NodeDown', instance: 'c001-bmc:9100' })]);
+    expect(await next('c001')).toMatchObject({ alerting: false });
+    expect(await next('c001-bmc')).toMatchObject({ alerting: true });
+  });
+
+  it('follows no redirect of the tools', async () => {
+    const { reads, fetch } = setup();
+    await reads.read();
+    expect(fetch.mock.calls.map(([, init]) => init?.redirect)).toEqual(['manual', 'manual']);
+  });
+
+  it.each([
+    ['another pack', { pack: 'slurm' }],
+    ['another version of the contract', { contract: 2 }],
+  ])('the summary of %s is a failure', async (_, other) => {
+    const { site, reads, next } = setup();
+    site.answers.supervision = ok({ ...supervision, refresh: 60_000, ...other });
+    expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([['supervision', 1]]);
+    expect(site.lines).toEqual(['the worker cannot read supervision: the answer makes no sense']);
+  });
+
+  it('a Slurm pack that cannot read Slurm is a failure, then answers 404s as one that is there', async () => {
+    const { site, reads, next } = setup();
+    const text = 'Slurm not read: sinfo failed: Unable to contact slurm controller';
+    site.answers.slurm = ok({ ...slurm, cluster: { state: 'error', text } });
+    expect(await next('c001')).toBeNull();
+    expect(site.lines).toEqual(['the worker cannot read slurm: the pack does not read Slurm']);
+    site.answers.slurm = NOT_INSTALLED;
+    for (let round = 0; round < 3; round++) expect(await next('c001')).toBeNull();
+    expect([...reads.errors()]).toEqual([['slurm', 4]]);
+  });
+});

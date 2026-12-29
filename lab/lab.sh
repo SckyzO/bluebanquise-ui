@@ -8,8 +8,8 @@
 #         whatever happened. Each of the three runs even when one before it failed. The exit status
 #         is that of the first that failed.
 #   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
-#         scenarios that wait for the rules' delays, then one test in a browser: an outage as above,
-#         of Loki.
+#         scenarios that wait for the rules' delays, then two outages as above: of Loki, in a
+#         browser, then of Prometheus while an alert holds a claim.
 #   up    The demo (make lab-up): the project bbui-lab, one per machine, with BBUI and the packs
 #         behind Apache, Grafana, Prometheus and Alertmanager on 127.0.0.1 (18080, 18300, 19090 and
 #         19093, set again by LAB_HTTP_PORT, LAB_GRAFANA_PORT, LAB_PROMETHEUS_PORT and
@@ -91,7 +91,7 @@ demo=(docker compose -p bbui-lab -f lab/compose.yml -f "$render_file" -f lab/com
 demo_down=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
 # lab_test <quick|slow>: the runner's own command (the quick config), the browser tests and the outage
-# of Prometheus, or else the slow config and the outage of Loki.
+# of Prometheus, or else the slow config, the outage of Loki and one of Prometheus under a claim.
 lab_test() {
   local suite=$1 runner=()
   [ "$suite" = quick ] || runner=(pnpm vitest run --config lab/tests/vitest.slow.config.ts)
@@ -113,12 +113,14 @@ lab_test() {
     lab_outage prometheus outage || outage_status=$?
   else
     lab_outage loki outage-loki || outage_status=$?
+    [ "$status" -ne 0 ] || status=$outage_status
+    lab_outage prometheus outage-claims || outage_status=$?
   fi
   [ "$status" -ne 0 ] || status=$outage_status
   exit "$status"
 }
 
-# An outage test (outage.spec.ts and outage-loki.spec.ts of lab/tests/browser/), alone and last: the
+# An outage test (the outage*.spec.ts of lab/tests/browser/), alone and last: the
 # tools keep their data in memory here, so a restart loses all of it. The browser cannot reach docker:
 # the test and this script speak through files, which make test-make puts elsewhere than a real run's.
 outage_dir=${LAB_OUTAGE_DIR:-test-results/lab-outage}

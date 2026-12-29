@@ -57,6 +57,7 @@ const defaults = {
   packsUrl: 'http://127.0.0.1/webui',
   database: { engine: 'sqlite', path: '/var/lib/bluebanquise-ui/bbui.db' },
   trustedProxies: null,
+  service: null,
 };
 
 describe('BBUI_TRUSTED_PROXY', () => {
@@ -152,6 +153,7 @@ describe('readSettings, live mode', () => {
       BBUI_LOKI_API: '',
       BBUI_SLURMRESTD_API: '',
       BBUI_PACKS_URL: '',
+      BBUI_SERVICE_PASSWORD_FILE: '',
     };
     expect(readSettings(empty)).toEqual(defaults);
     expect(readSettings({ ...slurm, BBUI_SLURMRESTD_VERSION: '' })).toMatchObject({
@@ -186,6 +188,11 @@ describe('readSettings, live mode', () => {
   it("reads the packs' address, without its last slash", () =>
     expect(readSettings({ ...live, BBUI_PACKS_URL: 'https://mgmt/webui/' })).toMatchObject({
       packsUrl: 'https://mgmt/webui',
+    }));
+
+  it("reads where the worker's password is, and does not open it", () =>
+    expect(readSettings({ ...live, BBUI_SERVICE_PASSWORD_FILE: '/run/bbui' })).toMatchObject({
+      service: { passwordFile: '/run/bbui' },
     }));
 
   it('reads slurmrestd whole', () => {

@@ -37,6 +37,9 @@ make lab-clean   # stops it and drops its data
 | `jdoe`     | `jdoe-lab`     | operator |
 | `mlefevre` | `mlefevre-lab` | operator |
 | `akim`     | `akim-lab`     | viewer   |
+| `bbui`     | `bbui-lab`     | operator |
+
+`bbui` is [BBUI's own account](../install/packs.md#let-bbui-end-the-claims), whose password is in `lab/users/bbui.password`.
 
 These passwords are public: never use them on a site. Grafana, Prometheus, Alertmanager and the control page ask for no login. They listen on `127.0.0.1` alone, but anyone with an account on your machine can open them. Stop the lab when you no longer need it.
 
@@ -53,7 +56,7 @@ make lab-logs                    # what the simulated site logs
 
 - **Some hosts are already in error or in maintenance** after `make lab-reset`. This is the normal start.
 - **Go step by step to see every alert fire.** A rule can wait a minute, longer than a step of `AUTO=1`.
-- **The `gpu` scenario writes in BBUI,** as `jdoe`: a claim on `g042`, then a line in its logbook. `make lab-reset` leaves them. Before you play it again, log in as `jdoe` and say "I'm done" on the page of `g042`.
+- **The `gpu` scenario writes in BBUI,** as `jdoe`: a claim on `g042`, then a line in its logbook. The claim ends by itself about 13 minutes after the reboot of the node: an alert says for 10 minutes that it has just rebooted. `make lab-reset` leaves both. To play the scenario again sooner, log in as `jdoe` and say "I'm done" on the page of `g042`.
 - **The first step of `plan` shows nothing in BBUI,** which has no plans on a live site yet. From the second step, you see the nodes drain and go into maintenance.
 - **`make lab-reset` also leaves the data of the tools:** Prometheus still has the old curves.
 
