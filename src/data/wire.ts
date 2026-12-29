@@ -256,9 +256,10 @@ export interface AmSilenceV2 {
   matchers: { name: string; value: string; isRegex: boolean; isEqual?: boolean }[];
   startsAt: string;
   endsAt: string;
-  createdBy: string;
-  comment: string;
-  annotations: Record<string, string>;
+  /** These three are left out for a viewer (`unsignedSilence`). */
+  createdBy?: string;
+  comment?: string;
+  annotations?: Record<string, string>;
 }
 
 // ─── Prometheus ──────────────────────────────────────────────────────────────────

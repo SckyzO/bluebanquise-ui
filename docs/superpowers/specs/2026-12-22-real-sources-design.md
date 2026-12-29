@@ -140,7 +140,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 - **New on the list:** `api/v1/alerts`, for the pending alerts, and Loki's label values, for the unit filter of Logs. `<name>` must match `[A-Za-z_][A-Za-z0-9_]*`.
 - **Off the list:** Prometheus' `series` and `labels`, Loki's `query` and Alertmanager's `status`, which the store spec had. Nothing here reads them, and `status` would show Alertmanager's configuration to viewers. A path opens with the pull request that uses it.
 - **A redirect is never followed:** Node's `fetch` would send slurmrestd's token to the new address. It is a 502.
-- **A viewer reads the silences' comments**, as the Alerts page shows them today: they come from Alertmanager, which has no levels of its own (my call).
+- **A viewer gets the silences without their comment and their author** (changed by #434; the relay sent both at first). The relay keeps the id, the state, the matchers and the times of each one. An answer it cannot read is a 500, and nothing of it goes out. An operator gets Alertmanager's answer as it came.
 - The query string goes through as it is. The user's `Authorization` never does, and neither does a tool's `WWW-Authenticate`: it would open the browser's login window for the wrong service.
 - Answers carry the server's security headers and `Cache-Control: no-store`. Of the tool's own headers, only `Content-Type` goes through. The relay waits 30 s at most, and stops the tool's request when the browser leaves.
 

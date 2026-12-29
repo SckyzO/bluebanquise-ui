@@ -351,7 +351,7 @@ A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, pa
 3. Slurm: "Partitions cpu, preempt", when all share them; "6 running jobs, 4 users".
 4. Also on these nodes: the other signals, counted.
 5. The same cause elsewhere: other items with the same cause key. For example "Kernel errors (`dmesg`) also on c017, for 3 h, mlefevre is on it" (O3's "c017 had the same").
-6. Silences that match: "Silenced until 15:00 by akim: chrony rework on svc4", with "Expire…" for an operator.
+6. Silences that match: "Silenced until 15:00 by akim: chrony rework on svc4", with "Expire…" for an operator. A viewer reads "Silenced until 15:00" alone (#434).
 
 **Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start, or on each node since its own failure when it is earlier (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", 1000 characters at most. Since #347, Enter sends it and Shift+Enter adds a line; on a touch screen Enter adds a line and the button sends. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
 

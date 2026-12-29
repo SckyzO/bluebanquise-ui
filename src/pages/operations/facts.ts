@@ -1,7 +1,8 @@
 // What the nodes of an item have in common, the issue panel's facts (spec §6): where they are,
 // when they started, what Slurm runs on them, their other signals, the same cause on other nodes,
 // and the silences on them. Computed from the snapshot and the items, never stored. A viewer reads
-// no free text: another item's cause by its public label, a silence without its comment.
+// no free text: another item's cause by its public label, and a silence as their snapshot has it,
+// without its comment and its author.
 import { formatWhen } from '../../app/time';
 import { formatDuration } from '../../data/age';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
@@ -21,8 +22,8 @@ const MINUTE = 60_000;
 export interface Fact {
   kind: 'where' | 'when' | 'slurm' | 'also' | 'elsewhere' | 'silence';
   text: string;
-  /** The silence a `silence` fact is about. Its comment is free text: null for a viewer. */
-  silence?: Omit<Silence, 'comment'> & { comment: string | null };
+  /** The silence a `silence` fact is about. */
+  silence?: Silence;
 }
 
 /** "1 user", "4 users". */
@@ -164,23 +165,18 @@ function elsewhereOf(
 /**
  * The active silences on the item's nodes, by their host matchers (`data/silences.ts`): "Silenced
  * until 15:00 by akim: chrony rework on svc4", "on c301" when it holds some of the nodes only. Its
- * end is the silence's own, so one "until the maintenance ends" reads its 7-day end. The comment
- * is free text: a viewer reads who and until when, and the fact's silence has no comment.
+ * end is the silence's own, so one "until the maintenance ends" reads its 7-day end. A viewer's
+ * snapshot has no author and no comment: "Silenced until 15:00".
  */
-function silencesOf(
-  item: Item,
-  snapshot: Snapshot,
-  canRead: boolean,
-  timeZone: string | undefined
-): Fact[] {
+function silencesOf(item: Item, snapshot: Snapshot, timeZone: string | undefined): Fact[] {
   return silencesOn(snapshot.silences, item.hosts).map((silence): Fact => {
     const on = hostsOf(silence, item.hosts);
     const where = on.length < item.hosts.length ? ` on ${fold(on)}` : '';
     const until = formatWhen(silence.endsAt, snapshot.now, timeZone);
-    const head = `Silenced${where} until ${until} by ${silence.createdBy}`;
-    if (!canRead) return { kind: 'silence', text: head, silence: { ...silence, comment: null } };
-    const comment = silence.comment.trim();
-    return { kind: 'silence', text: comment === '' ? head : `${head}: ${comment}`, silence };
+    const by = silence.createdBy === null ? '' : ` by ${silence.createdBy}`;
+    const comment = silence.comment?.trim() ?? '';
+    const why = comment === '' ? '' : `: ${comment}`;
+    return { kind: 'silence', text: `Silenced${where} until ${until}${by}${why}`, silence };
   });
 }
 
@@ -207,6 +203,6 @@ export function factsOf(
     ...slurmOf(nodes, item.hosts, snapshot),
     ...alsoOf(item),
     ...elsewhereOf(item, items, snapshot, board, canRead),
-    ...silencesOf(item, snapshot, canRead, timeZone),
+    ...silencesOf(item, snapshot, timeZone),
   ];
 }

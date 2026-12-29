@@ -8,6 +8,9 @@ import { useSource } from '../../data/source';
 const matcherText = (m: Silence['matchers'][number]) =>
   `${m.name}${m.isRegex ? (m.isEqual ? '=~' : '!~') : m.isEqual ? '=' : '!='}"${m.value}"`;
 
+/** Whether it says who made it and why: not to a viewer. */
+const isSigned = (s: Silence) => s.createdBy !== null && s.comment !== null;
+
 /**
  * The silences Alertmanager keeps, expired ones left out. `onExpire` is null where the user cannot
  * silence. `refreshError` is why the list is old, null when it is not.
@@ -48,14 +51,15 @@ export function Silences({
                   {s.matchers.map(matcherText).join(', ')}
                 </p>
                 <p className="text-xs text-(--color-text-secondary)">
-                  {s.comment} (by {s.createdBy}),{' '}
+                  {isSigned(s) && `${s.comment} (by ${s.createdBy}), `}
                   {s.state === 'pending' ? (
                     <>
-                      starts <RelativeTime value={s.startsAt} now={now} />
+                      {isSigned(s) ? 'starts' : 'Starts'}{' '}
+                      <RelativeTime value={s.startsAt} now={now} />
                     </>
                   ) : (
                     <>
-                      ends <RelativeTime value={s.endsAt} now={now} />
+                      {isSigned(s) ? 'ends' : 'Ends'} <RelativeTime value={s.endsAt} now={now} />
                     </>
                   )}
                 </p>

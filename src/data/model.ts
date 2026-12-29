@@ -578,8 +578,9 @@ export interface RuleAlert {
 export interface Silence {
   id: string;
   matchers: { name: string; value: string; isRegex: boolean; isEqual: boolean }[];
-  createdBy: string;
-  comment: string;
+  /** null for a viewer, as `comment` is. */
+  createdBy: string | null;
+  comment: string | null;
   startsAt: number;
   endsAt: number;
   state: 'active' | 'pending' | 'expired';

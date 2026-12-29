@@ -177,11 +177,13 @@ function expireLines(
         ? 'No alert notifies again: none is muted by these silences alone.'
         : `${count(back, 'alert')} ${back === 1 ? 'notifies' : 'notify'} again.`
     ),
-    ...ending.map((x) =>
-      line(
-        `Ends silence ${shortId(x.id)} on ${fold(hostsOf(x, names))}: ${mutedBy(x)}, by ${x.createdBy}, "${x.comment}".`
-      )
-    ),
+    ...ending.map((x) => {
+      const by = x.createdBy === null ? '' : `, by ${x.createdBy}`;
+      const why = x.comment === null ? '' : `, "${x.comment}"`;
+      return line(
+        `Ends silence ${shortId(x.id)} on ${fold(hostsOf(x, names))}: ${mutedBy(x)}${by}${why}.`
+      );
+    }),
   ];
 }
 

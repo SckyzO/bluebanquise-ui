@@ -413,6 +413,18 @@ describe('the alerts page', () => {
     expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
   });
 
+  it('gives a viewer what is silenced and until when, not by whom nor why', () => {
+    const source = createSimulatorSource();
+    const card = () => screen.getByRole('region', { name: 'Silences' });
+    renderAlerts('operator', source);
+    expect(card()).toHaveTextContent(/chrony rework on svc4 \(by akim\), ends in 4 hours/);
+    cleanup();
+    source.director.setIdentity({ user: 'akim', role: 'viewer' });
+    renderAlerts('viewer', source);
+    expect(card()).toHaveTextContent(/host="svc4"Ends in 4 hours$/);
+    expect(card()).not.toHaveTextContent(/chrony|akim|null/);
+  });
+
   it('gives an operator no Silence and no Expire on a source that cannot silence', () => {
     const source = createSimulatorSource();
     silenceFor2h(

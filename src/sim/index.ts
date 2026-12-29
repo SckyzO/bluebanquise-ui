@@ -35,8 +35,10 @@ import { fromPackJobs } from '../data/normalize/jobs';
 import { partsOf, type Part } from '../data/normalize/parts';
 import { ReadError } from '../data/readError';
 import { runAction, runEnvOf } from '../data/runAction';
+import { unsignedSilence } from '../data/silences';
 import type { DataSource, Identity } from '../data/source';
 import type { OperationConsole, PromAlertsResponse } from '../data/wire';
+import { readsText } from '../store/roles';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
@@ -129,7 +131,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     return silent;
   }
   function snapshotOf(w: World): Snapshot {
-    const parts = partsOf(serialize(w, w.now), INVENTORY, w.now);
+    const wire = serialize(w, w.now);
+    // As the relay of a live site gives them.
+    if (!readsText(identity.role)) wire.silences = wire.silences.map(unsignedSilence);
+    const parts = partsOf(wire, INVENTORY, w.now);
     const seen = feed.observe({ ...fromWire(parts, w.now, REFRESH), board: boardFor(w) });
     const last = silentOf(w);
     if (last === null) return seen;

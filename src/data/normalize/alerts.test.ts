@@ -215,6 +215,18 @@ describe('fromSilences', () => {
     ]);
   });
 
+  it('gives null for the author and the comment a viewer does not get', () => {
+    const silence: AmSilenceV2 = {
+      id: 's-1',
+      status: { state: 'active' },
+      updatedAt: '2026-11-15T09:30:00.000Z',
+      matchers: [],
+      startsAt: '2026-11-15T09:30:00.000Z',
+      endsAt: '2026-11-15T13:30:00.000Z',
+    };
+    expect(fromSilences([silence])[0]).toMatchObject({ createdBy: null, comment: null });
+  });
+
   // A pin, not a failing-first test: the normalizer kept `isRegex` before silences on node lists.
   it('keeps a regex matcher as a regex: host=~"c301|c302"', () => {
     const silence: AmSilenceV2 = {
