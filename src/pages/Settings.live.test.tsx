@@ -51,6 +51,7 @@ const FILE = {
     datasource: 'P8E80F9AEF21F6940',
   },
   overview: { downRedPercent: 10, downRedRack: false },
+  maps: { layout: 'bars', hostsMax: 20, marksMax: 500 },
   operations: {
     stormWindowMin: 6,
     stormRackPercent: 80,
@@ -123,6 +124,9 @@ describe('the settings of a live site', () => {
     expect(rows('Pages')).toEqual([
       ['Overview turns red at', '10 % of the nodes down'],
       ['A whole rack down turns it red', 'No'],
+      ['Cluster map layout', 'Bars'],
+      ['A tile per host up to', '20 hosts'],
+      ['A mark per host up to', '500 hosts'],
       ['Partitions layout', 'Table'],
       ['Cards limit', '7, with Auto'],
       ['Slurm time zone', 'Europe/Paris'],
@@ -185,6 +189,9 @@ describe('the settings of a live site', () => {
     expect(rows('Pages')).toEqual([
       ['Overview turns red at', '5 % of the nodes down'],
       ['A whole rack down turns it red', 'Yes'],
+      ['Cluster map layout', 'Auto'],
+      ['A tile per host up to', '60 hosts'],
+      ['A mark per host up to', '1000 hosts'],
       ['Partitions layout', 'Auto'],
       ['Cards limit', '4, with Auto'],
       ['Slurm time zone', "Not set, the browser's own"],

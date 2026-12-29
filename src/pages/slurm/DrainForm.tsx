@@ -6,6 +6,7 @@ import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks
 import { noticeTitle } from '../../components/actions/actionText';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
+import { countText } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { drainReasonMax, parseNodeset, validateReason } from '../../data/validate';
@@ -19,7 +20,16 @@ const selectHosts = (s: Snapshot) => s.hosts;
  * a button stays disabled until what it needs is valid: a set that is refused in part is refused
  * whole, and nothing is sent.
  */
-export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: string) => void }) {
+export function DrainForm({
+  nodes,
+  onNodes,
+  clickAdds,
+}: {
+  nodes: string;
+  onNodes: (nodes: string) => void;
+  /** What a click on the map adds: "a node". */
+  clickAdds: string;
+}) {
   const hosts = useSnapshot(selectHosts);
   const run = useRunAction();
   const { user } = useRole();
@@ -37,7 +47,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
   return (
     <Panel
       title="Drain or resume"
-      sub="A node or a node set, such as c[001-004]. A click on the map adds or removes a node."
+      sub={`A node or a node set, such as c[001-004]. A click on the map adds or removes ${clickAdds}.`}
       fill
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -52,7 +62,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             description={
               set === null
                 ? 'Slurm nodes only'
-                : `${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
+                : `${countText(set.length)} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
             }
             ref={nodesField}
             error={nodesError}

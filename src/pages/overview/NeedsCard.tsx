@@ -9,9 +9,10 @@ import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
 import { useWindow } from '../../components/table/widths';
-import { countText, isLarge } from '../../data/clusterSize';
+import { countText } from '../../data/clusterSize';
 import { noDataText } from '../../data/noData';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
+import { useSizeClass } from '../../data/useSizeClass';
 import { cardLines } from '../operations/cardLines';
 import { Age, LastUpdateCell, Nodes, StageCell, What, Who } from '../operations/itemCells';
 import { NODES_COLUMN_WIDEST } from '../operations/itemText';
@@ -37,7 +38,7 @@ export function NeedsCard() {
   const hasUpdate = split ? spacious : roomy;
   const { now } = snapshot;
 
-  const large = isLarge(snapshot.inventory.length);
+  const large = useSizeClass() === 'large';
   const all = useMemo(() => needsRows(ops.stages, large), [ops.stages, large]);
   const count = countOf(all, ops.details);
   const max = onPhone ? PHONE_ROWS_MAX : ROWS_MAX;

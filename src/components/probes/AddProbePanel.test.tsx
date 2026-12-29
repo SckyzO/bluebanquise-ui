@@ -5,6 +5,7 @@ import type { ProbeGroup, ReadFailure } from '../../data/model';
 import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { createWorld, DEFAULT_SEED } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
 import { AddProbePanel, type ProbeDraft } from './AddProbePanel';
 
@@ -715,6 +716,19 @@ describe('the way out', () => {
     closes.forEach((close) => fireEvent.click(close));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('writes a count of thousands with a space', async () => {
+    const large = createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, 'large'));
+    await renderPanel({}, () => large);
+    fireEvent.focus(probe());
+    fireEvent.mouseDown(
+      screen.getByRole('option', { name: 'Filesystem mounted ssh_check_fs_mount' })
+    );
+    type(args(), MOUNT);
+    addGroup('fn_compute');
+    expect(panel()).toHaveTextContent('8 960 hosts. All of them are Slurm nodes');
+    expect(panel()).toHaveTextContent('nothing was tried on these 8 960 hosts.');
+  }, 20_000);
 
   it('gives the focus back to its opener', async () => {
     function Opener() {

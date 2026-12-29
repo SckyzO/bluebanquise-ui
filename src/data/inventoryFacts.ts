@@ -9,7 +9,7 @@ export type InventoryFact = (typeof FACTS)[number];
 type Facts = Pick<Host, InventoryFact>;
 
 /** The facts at least one host has: one nobody has takes its column, its row and its "Group by" with it. */
-export function knownFacts(hosts: readonly Host[]): ReadonlySet<InventoryFact> {
+export function knownFacts(hosts: readonly Facts[]): ReadonlySet<InventoryFact> {
   return new Set(FACTS.filter((fact) => hosts.some((h) => h[fact] !== null)));
 }
 

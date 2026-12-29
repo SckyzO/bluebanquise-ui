@@ -15,6 +15,7 @@ import { createSimulatorSource } from '../sim';
 import { handTicked } from '../test-ticks';
 import { ClusterMap } from './ClusterMap';
 import { legend } from './mapLayers';
+import { makeHosts } from '../pages/operations/fixtures/ops';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
@@ -86,6 +87,15 @@ describe('ClusterMap', () => {
     expect(line.getByText('384 hosts')).toBeInTheDocument();
     for (const e of notable) expect(line.getByText(`${e.count} ${e.label}`)).toBeInTheDocument();
     expect(line.queryByText(/ OK$/)).not.toBeInTheDocument();
+  });
+
+  it('writes a long count of hosts with a space', () => {
+    const { source, tick } = handTicked(createSimulatorSource());
+    tick((s) => ({ ...s, hosts: makeHosts('c[0001-1200]') }));
+    renderMap('operator', <ClusterMap layer="fed" />, source);
+    expect(
+      screen.getByText('1\u00a0200 hosts', { normalizer: (text) => text })
+    ).toBeInTheDocument();
   });
 
   it('draws the big groups first', () => {

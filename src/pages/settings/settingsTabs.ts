@@ -14,6 +14,7 @@ export const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
 /** The tab of a field, by the start of its dotted name; a field not listed is a general one. */
 const TAB_OF_PREFIX: readonly (readonly [string, SettingsTab])[] = [
   ['overview.', 'pages'],
+  ['maps.', 'pages'],
   ['slurm.', 'pages'],
   ['hosts.', 'pages'],
   ['nodeMapStyle.', 'node-map'],

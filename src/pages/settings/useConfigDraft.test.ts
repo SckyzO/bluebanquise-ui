@@ -177,6 +177,25 @@ describe('useConfigDraft', () => {
     });
   });
 
+  describe('cluster map', () => {
+    it('holds the three values as text, and saves a layout and two numbers', () => {
+      const { result } = draft();
+      expect(result.current.draft['maps.layout']).toBe('auto');
+      expect(result.current.draft['maps.hostsMax']).toBe('60');
+      expect(result.current.draft['maps.marksMax']).toBe('1000');
+      act(() => {
+        result.current.set('maps.layout', 'racks');
+        result.current.set('maps.hostsMax', '020');
+        result.current.set('maps.marksMax', '500');
+      });
+      expect(result.current.changed).toEqual(['maps.layout', 'maps.hostsMax', 'maps.marksMax']);
+      act(() => void result.current.save());
+      expect(stored('bbui.config')).toEqual({
+        maps: { layout: 'racks', hostsMax: 20, marksMax: 500 },
+      });
+    });
+  });
+
   describe('operations', () => {
     it('starts from the applied thresholds', () => {
       const { result } = draft();

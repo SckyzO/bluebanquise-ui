@@ -7,6 +7,7 @@ import { AddProbeButton } from '../components/probes/AddProbeButton';
 import { useProbeGroups } from '../components/probes/useProbeGroups';
 import { SavedFilters } from '../components/SavedFilters';
 import { useWindow } from '../components/table/widths';
+import { countText } from '../data/clusterSize';
 import { knownFacts } from '../data/inventoryFacts';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
@@ -156,20 +157,20 @@ export function Hosts() {
       { replace: true }
     );
 
-  const total = hosts.length;
+  const total = countText(hosts.length);
   const attention = hosts.filter((h) => h.fed !== 'ok').length;
   const filtered = states.size > 0 || nodes !== null;
   // The filters are the Hosts tab's: over the groups, the header counts the whole cluster. With a
   // group, the tab writes the count beside the group's tag.
   const count =
     tab === 'hosts' && filtered && group === null && shown !== null
-      ? `${shown.length} of ${total} hosts`
+      ? `${countText(shown.length)} of ${total} hosts`
       : `${total} hosts`;
   // While a pack is waited for the header says so: an unknown host is then no news. A site with no
   // pack will never say which hosts need a look.
   const verdict =
     waiting === null
-      ? `${count}, ${attention} need a look`
+      ? `${count}, ${countText(attention)} need a look`
       : noPack
         ? count
         : `${count}. ${noDataText(waiting)}`;
@@ -235,7 +236,7 @@ export function Hosts() {
       <Tabs value={tab} onChange={setTab} className={filled ? HANDS_ON : undefined}>
         {tabbed && (
           <Tabs.List>
-            <Tabs.Trigger value="hosts" badge={listRead ? total : undefined}>
+            <Tabs.Trigger value="hosts" badge={listRead ? hosts.length : undefined}>
               <span id={tabName}>Hosts</span>
             </Tabs.Trigger>
             <Tabs.Trigger value="groups" badge={groups?.length}>

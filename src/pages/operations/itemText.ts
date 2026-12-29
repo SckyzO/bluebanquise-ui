@@ -9,7 +9,7 @@ import type { Stage } from './types';
 // The Nodes column, and the longest set it says whole, in mono characters: past it, how many nodes
 // and in which racks. A phone's card says it on a line of its own, up to the longer one.
 export const NODES_COLUMN = { width: '9rem', setMax: 13 };
-export const NODES_COLUMN_WIDEST = { width: '12rem', setMax: 16 };
+export const NODES_COLUMN_WIDEST = { width: '13rem', setMax: 16 };
 
 export const STAGE_LABELS: Record<Stage, string> = {
   detected: 'Detected',

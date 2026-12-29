@@ -12,7 +12,7 @@ import { createSimulatorSource } from '../sim';
 import { createWorld } from '../sim/world';
 import { setWindowWidth } from '../test-window';
 import { Operations } from './Operations';
-import { makeSnapshot, MINUTE, NOW } from './operations/fixtures/ops';
+import { makeHosts, makeSnapshot, MINUTE, NOW } from './operations/fixtures/ops';
 import { fakeSource, nowWrapper } from './operations/fixtures/source';
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
@@ -51,6 +51,12 @@ describe('Operations', () => {
         'Kept in this tab until reload. BBUI keeps claims, notes, the journal and the plans in its own database in phase 2, shared by the team.'
       )
     ).toBeInTheDocument();
+  });
+
+  it('writes a count of thousands with a space', () => {
+    const snapshot = makeSnapshot({ hosts: makeHosts('c[0001-1200]') });
+    render(<Operations />, { wrapper: nowWrapper(fakeSource(snapshot).source) });
+    expect(screen.getByText(/, 1 200 hosts\. You are /)).toBeInTheDocument();
   });
 
   it('Plan a maintenance and Add a note are disabled for a viewer, with "Operator role needed."', () => {

@@ -1,7 +1,9 @@
 import { Card, SegmentedControl } from '@sckyzo/cosmos-react';
 import { useId, useState } from 'react';
-import { ClusterMap } from '../../components/ClusterMap';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
+import { MapModes } from '../../components/maps/MapModes';
+import { MapView } from '../../components/maps/MapView';
+import { useMapMode, useModeSub } from '../../components/maps/useMapMode';
 import type { Snapshot } from '../../data/model';
 import { hasOperation, hasSlurm, hasSupervision, leftOutText } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
@@ -34,6 +36,8 @@ export function MapCard() {
   }));
   const leftOut = useSnapshot(selectLeftOut);
   const layer = installed[picked] === false ? 'fed' : picked;
+  const { modes, mode, setMode } = useMapMode('overview');
+  const sub = useModeSub(mode);
   // A region named by its title, as a Panel is, and as tall as its cell.
   return (
     <section aria-labelledby={id} className="h-full">
@@ -41,10 +45,13 @@ export function MapCard() {
         <Card.Header>
           <div className="flex w-full flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 id={id} className="text-base font-semibold">
-                Cluster map
-              </h2>
-              <p className="text-sm text-(--color-text-secondary)">{SUBTITLES[layer]}</p>
+              <div className="flex items-center gap-2">
+                <h2 id={id} className="text-base font-semibold">
+                  {mode === 'hosts' ? 'Hosts' : 'Cluster map'}
+                </h2>
+                <MapModes modes={modes} value={mode} onChange={setMode} />
+              </div>
+              <p className="text-sm text-(--color-text-secondary)">{sub ?? SUBTITLES[layer]}</p>
               {layer === 'fed' && leftOut !== null && (
                 <p className="text-sm">{`Not on the map: ${leftOut}`}</p>
               )}
@@ -64,7 +71,7 @@ export function MapCard() {
           </div>
         </Card.Header>
         <Card.Body>
-          <ClusterMap layer={layer} />
+          <MapView mode={mode} layer={layer} />
         </Card.Body>
       </Card>
     </section>

@@ -45,6 +45,36 @@ Give two states of a layer different looks. If they are the same, the map draws 
 
 Everyone can also pick a style of their own in Profile, Node map. It stays in their browser, and your changes to the site's style no longer reach them until they go back to "Site style".
 
+## The map of the cluster
+
+`maps` says how the map of the cluster starts, by the number of hosts of the inventory. There is no variable for it: write it in your template.
+
+```json
+{
+  "maps": { "layout": "auto", "hostsMax": 60, "marksMax": 1000 }
+}
+```
+
+| Key        | Default | Values                                      | What it sets                                                               |
+| ---------- | ------- | ------------------------------------------- | -------------------------------------------------------------------------- |
+| `layout`   | `auto`  | `auto`, `hosts`, `marks`, `racks` or `bars` | How the map starts. With `auto`, the size decides                          |
+| `hostsMax` | 60      | 0 to 200                                    | The most hosts shown as a tile each. With 0, `auto` never starts with them |
+| `marksMax` | 1000    | 100 to 20000                                | The most hosts shown as a mark each. Above it, by rack                     |
+
+With `auto`, the map has a tile per host up to `hostsMax`, a mark per host up to `marksMax`, and a tile per rack above. Above `marksMax`, the Overview also reads the cluster by rack: "What needs someone" puts the whole racks first in each stage, and the figures at the top are three to a row on a window that is wider than a phone and too narrow for one row.
+
+In the demo, an admin can try other values in Settings, Pages.
+
+### The view you choose
+
+Everyone can switch the view with the buttons beside the title of the map. The browser remembers the choice, one for the Overview and one for Slurm:
+
+- It holds while the setting of the site stays the same. When the site changes `maps`, the map starts from the setting again.
+- If you choose the view that BBUI would take anyway, nothing is kept: the map follows the size again.
+- A view that the size of the cluster does not offer is ignored. It comes back when the size offers it.
+- A view that BBUI does not know, such as one that a new version removed, counts as no choice.
+- "Clear browser data" in Profile, Browser data, removes these choices with the others.
+
 ## Partitions
 
 `BBUI_SLURM_PARTITIONS_LAYOUT` says how the Slurm page shows the partitions: `cards`, `table`, or `auto`. With `auto`, they are cards up to `BBUI_SLURM_PARTITIONS_CARDS_MAX` partitions, 4 by default, and a table past that.

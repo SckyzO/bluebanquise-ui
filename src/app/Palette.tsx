@@ -19,6 +19,7 @@ import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../components/actions/NodeActionDialogs';
 import { useNodeAction } from '../components/actions/useNodeAction';
 import { breakable } from '../components/breakable';
+import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
 import { HOST_LIST, noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
@@ -221,7 +222,7 @@ export function Palette({
               // The caption is drawn in capitals: the set keeps its own case.
               heading={
                 <>
-                  {`${set.length} node${set.length > 1 ? 's' : ''}: `}
+                  {`${countText(set.length)} node${set.length > 1 ? 's' : ''}: `}
                   <span className="font-mono wrap-anywhere normal-case">
                     {breakable(fold(set))}
                   </span>

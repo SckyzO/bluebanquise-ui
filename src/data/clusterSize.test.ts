@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { countText, isLarge } from './clusterSize';
+import { DEFAULT_MAPS } from '../config';
+import { countText, sizeClass } from './clusterSize';
 
-describe('isLarge', () => {
+describe('sizeClass', () => {
   it.each([
-    [488, false],
-    [1000, false],
-    [1001, true],
-  ])('of %i hosts is %s', (hosts, large) => {
-    expect(isLarge(hosts)).toBe(large);
+    [60, 'small'],
+    [61, 'medium'],
+    [1000, 'medium'],
+    [1001, 'large'],
+  ])('of %i hosts is %s by default', (hosts, size) => {
+    expect(sizeClass(hosts, DEFAULT_MAPS)).toBe(size);
+  });
+
+  it.each([
+    [1, 0, 1000, 'medium'],
+    [150, 200, 100, 'small'],
+    [201, 200, 100, 'large'],
+  ])('of %i hosts, with %i and %i, is %s', (hosts, hostsMax, marksMax, size) => {
+    expect(sizeClass(hosts, { ...DEFAULT_MAPS, hostsMax, marksMax })).toBe(size);
   });
 });
 

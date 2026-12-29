@@ -16,6 +16,7 @@ import { ADMIN_ONLY, BATCH_GAP_MS, batchText } from '../components/actions/guard
 import { NO_SLURM_NODE } from '../data/plans';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { handTicked } from '../test-ticks';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { Palette } from './Palette';
 import { useRouteFocus } from './routeFocus';
@@ -319,6 +320,23 @@ describe('the command palette', () => {
     const order = ['Show these hosts', 'Probe now', 'Drain…', 'Start maintenance…', 'Power reset…'];
     expect(order.map(at)).toEqual(order.map((_, i) => i));
     expect(item('Power reset…')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('counts a set of more than 999 nodes as the other pages do', () => {
+    const { source, tick } = handTicked(createSimulatorSource());
+    tick((s) => ({
+      ...s,
+      hosts: Array.from({ length: 1200 }, (_, i) => ({
+        ...s.hosts[0]!,
+        name: `n${String(i + 1).padStart(4, '0')}`,
+      })),
+    }));
+    open('operator', [], true, false, source);
+    type('n[0001-1200]');
+    // The query of the test would read the no-break space as a plain one.
+    expect(screen.getByText('n[0001-1200]').parentElement!.textContent).toBe(
+      '1\u00a0200 nodes: n[0001-1200]'
+    );
   });
 
   it("captions the node set in its own case: '17 nodes', then c[001-017]", () => {
