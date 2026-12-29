@@ -6,8 +6,9 @@ import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
 import { unchanged } from '../../data/unchanged';
 import type { Unit } from '../../data/units';
-import { mapGroups, unansweredState, type Layer, type StateKey } from '../mapLayers';
+import { LAYER_STATES, mapGroups, unansweredState, type Layer, type StateKey } from '../mapLayers';
 import { layerStates } from '../nodeMapStyle';
+import type { Tone } from './TileFace';
 import { unitLook, unitWords, type UnitLook } from './unitLook';
 import { zonesOf } from './zones';
 
@@ -118,7 +119,10 @@ export function useUnitOpener(
   };
 }
 
-/** The looks of a layer's states in the reader's style, and whether the layer still waits. */
+/**
+ * The looks of a layer's states in the reader's style, the color of a tile with enough nodes out,
+ * and whether the layer still waits.
+ */
 export function useLayerMarks(layer: Layer) {
   const { style } = useNodeMapStyle();
   const states = useMemo(() => layerStates(style, layer), [style, layer]);
@@ -127,5 +131,9 @@ export function useLayerMarks(layer: Layer) {
     [states]
   );
   const selectWaiting = useCallback((s: Snapshot) => unansweredState(layer, s) !== null, [layer]);
-  return { states, marks, waiting: useSnapshot(selectWaiting) };
+  // Where the style has gray alone, the tile that stands out is a lighter gray.
+  const some: Tone = LAYER_STATES[layer].every(({ id }) => marks[id].intent === 'neutral')
+    ? 'somePale'
+    : 'some';
+  return { states, marks, some, waiting: useSnapshot(selectWaiting) };
 }

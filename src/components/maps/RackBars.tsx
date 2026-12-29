@@ -1,12 +1,11 @@
 // The cluster map as bars: a line per island, its bar cut by state, the counts in words and its
 // whole racks by name. The hosts that Slurm does not know have a bar per function group.
 import { NodeStateBar } from '@sckyzo/cosmos-react';
-import { countText } from '../../data/clusterSize';
 import type { Unit } from '../../data/units';
-import type { Layer } from '../mapLayers';
+import { stateLabel, type Layer } from '../mapLayers';
 import { StateMark } from '../StateMark';
 import { LineRow } from './LineRow';
-import { unitWords } from './unitLook';
+import { ALL_WELL, inSentence, stateWords } from './unitLook';
 import {
   useLayerMarks,
   useMarkLines,
@@ -15,16 +14,18 @@ import {
   type Line,
 } from './useRackLines';
 
-// The words of a tile without its name and its size, so that a bar and a tile say a state alike.
-function statesOf(line: Line, layer: Layer, waiting: boolean): string {
-  if (waiting) return 'No data yet';
-  const look = { kind: 'fine', state: null, out: line.out, counts: line.counts } as const;
-  return unitWords('', look, layer, line.nodes)
-    .split(', ')
-    .slice(2)
-    .map((said) => said.replace(/^\d+/, (n) => countText(Number(n))))
+// A line that waits has no state to count.
+const WAITING = 'No data yet';
+
+function statesOf(line: Line, layer: Layer): string {
+  const said = stateWords(line, layer)
+    .map((word) => word.text)
     .join(', ');
+  return said || ALL_WELL[layer];
 }
+
+const wholeOf = (tile: Line['tiles'][number]) =>
+  `${tile.kind === 'rack' ? 'rack ' : ''}${tile.name}, whole`;
 
 interface RackBarsProps {
   layer: Layer;
@@ -44,10 +45,10 @@ export function RackBars({ layer, groups, onUnit }: RackBarsProps) {
       {[...zoneLines, ...markLines].map((line) => (
         <LineRow key={line.key} label={line.label} nodes={line.nodes} out={line.out}>
           <div className="flex flex-col gap-1">
-            <NodeStateBar states={states} counts={line.counts} />
+            <NodeStateBar states={states} counts={line.counts} labels={{ empty: WAITING }} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
               <span className="text-(--color-text-secondary)">
-                {statesOf(line, layer, waiting)}
+                {waiting ? WAITING : statesOf(line, layer)}
               </span>
               {line.tiles.map(
                 (tile) =>
@@ -55,11 +56,13 @@ export function RackBars({ layer, groups, onUnit }: RackBarsProps) {
                     <button
                       key={tile.name}
                       type="button"
+                      // The mark says the state to the eye: the name says it in words.
+                      aria-label={`${wholeOf(tile)}, ${inSentence(stateLabel(layer, tile.state))}`}
                       className="focus-visible:focus-indicator inline-flex cursor-pointer items-center gap-1.5 rounded-xs underline-offset-2 hover:underline"
                       onClick={() => open(tile.name)}
                     >
                       <StateMark look={marks[tile.state]} />
-                      {`${tile.kind === 'rack' ? 'rack ' : ''}${tile.name}, whole`}
+                      {wholeOf(tile)}
                     </button>
                   )
               )}

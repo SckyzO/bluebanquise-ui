@@ -8,6 +8,7 @@ import type { Layer, StateKey } from '../mapLayers';
 import { LineRow } from './LineRow';
 import { RackLegend } from './RackLegend';
 import { RackTile } from './RackTile';
+import type { Tone } from './TileFace';
 import { tileAfter } from './tileKeys';
 import {
   useLayerMarks,
@@ -36,12 +37,14 @@ function Tiles({
   line,
   good,
   marks,
+  some,
   columns,
   onOpen,
 }: {
   line: Line;
   good: StateKey;
   marks: ReturnType<typeof useLayerMarks>['marks'];
+  some: Tone;
   columns: string;
   onOpen: (name: string) => void;
 }) {
@@ -57,6 +60,8 @@ function Tiles({
     if (tile) onOpen(tile.dataset.unit!);
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    // With one of these the key is the browser's: Alt+Left goes back a page.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>('button[data-unit]')];
     const next = tileAfter(tiles, tiles.indexOf(tileOf(e.target)!), e.key);
     if (next === null) return;
@@ -79,7 +84,7 @@ function Tiles({
           name={tile.name}
           words={tile.words}
           mark={tile.look === 'waiting' ? WAITING : tile.state && marks[tile.state]}
-          tone={tile.look === 'some' ? 'some' : marks[good].intent}
+          tone={tile.look === 'some' ? some : marks[good].intent}
           out={tile.out}
           pressed={tile.pressed}
           stop={tile.name === stop}
@@ -101,7 +106,7 @@ interface RackMapProps {
 export function RackMap({ layer, groups, picked, onUnit }: RackMapProps) {
   const lines = useRackLines(layer, groups, picked);
   const markGroups = useMarkGroups(groups);
-  const { marks, waiting } = useLayerMarks(layer);
+  const { marks, some, waiting } = useLayerMarks(layer);
   const open = useUnitOpener(groups, onUnit);
   const { split } = useWindow();
   // 40 to a line where two columns of cards fit, and in a card wide enough to be alone on its row.
@@ -119,11 +124,25 @@ export function RackMap({ layer, groups, picked, onUnit }: RackMapProps) {
           <div className="@container/racks flex flex-col gap-2">
             {lines.map((line) => (
               <LineRow key={line.key} label={line.label} nodes={line.nodes} out={line.out}>
-                <Tiles line={line} good={good} marks={marks} columns={columns} onOpen={open} />
+                <Tiles
+                  line={line}
+                  good={good}
+                  marks={marks}
+                  some={some}
+                  columns={columns}
+                  onOpen={open}
+                />
               </LineRow>
             ))}
           </div>
-          <RackLegend layer={layer} racks={racks} good={good} marks={marks} waiting={waiting} />
+          <RackLegend
+            layer={layer}
+            racks={racks}
+            good={good}
+            marks={marks}
+            some={some}
+            waiting={waiting}
+          />
         </>
       )}
       {markGroups.length > 0 && <ClusterMap layer={layer} groups={markGroups} />}

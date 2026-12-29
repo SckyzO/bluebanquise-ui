@@ -1,4 +1,5 @@
 // How a tile of the map by rack looks on a layer, and what it says.
+import { countText } from '../../data/clusterSize';
 import type { Host, Snapshot } from '../../data/model';
 import { isNodeDown, isWhole } from '../../data/units';
 import {
@@ -22,7 +23,7 @@ export interface UnitLook {
 
 // A tile is amber from this share of its hosts out, and this many of them. Below, a large cluster
 // would be amber all over: one node out in a rack is an ordinary day.
-const SOME_PERCENT = 10;
+export const SOME_PERCENT = 10;
 const SOME_MIN = 2;
 
 // Between two states that tie, the worse.
@@ -68,7 +69,7 @@ export function unitLook(
   return { kind: some ? 'some' : 'fine', state: null, out, counts };
 }
 
-const ALL_WELL: Record<Layer, string> = {
+export const ALL_WELL: Record<Layer, string> = {
   fed: 'all OK',
   sup: 'all OK',
   power: 'all on',
@@ -77,16 +78,27 @@ const ALL_WELL: Record<Layer, string> = {
 };
 
 // "Drained" reads "drained" after a number; "BMC error" stays as it is.
-const inSentence = (label: string) =>
+export const inSentence = (label: string) =>
   label.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
+
+/** The states of a look that are worth a word, apart, in legend order: "32 error". */
+export function stateWords(
+  look: Pick<UnitLook, 'counts'>,
+  layer: Layer
+): { state: StateKey; text: string }[] {
+  return LAYER_STATES[layer].flatMap(({ id, label }) => {
+    const count = look.counts[id] ?? 0;
+    return count > 0 && STATE_STATUS[id] !== 'OK'
+      ? [{ state: id, text: `${countText(count)} ${inSentence(label)}` }]
+      : [];
+  });
+}
 
 /** All a tile says, for its tooltip and its accessible name: "r202, 32 nodes, 32 error". */
 export function unitWords(name: string, look: UnitLook, layer: Layer, nodes: number): string {
-  const said = LAYER_STATES[layer].flatMap(({ id, label }) => {
-    const count = look.counts[id] ?? 0;
-    return count > 0 && STATE_STATUS[id] !== 'OK' ? [`${count} ${inSentence(label)}`] : [];
-  });
-  const states =
-    look.kind === 'waiting' ? 'no data yet' : said.length > 0 ? said.join(', ') : ALL_WELL[layer];
-  return `${name}, ${nodes} ${nodes === 1 ? 'node' : 'nodes'}, ${states}`;
+  const said = stateWords(look, layer)
+    .map((word) => word.text)
+    .join(', ');
+  const states = look.kind === 'waiting' ? 'no data yet' : said || ALL_WELL[layer];
+  return `${name}, ${countText(nodes)} ${nodes === 1 ? 'node' : 'nodes'}, ${states}`;
 }

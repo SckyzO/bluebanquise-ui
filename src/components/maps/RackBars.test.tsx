@@ -58,7 +58,11 @@ describe('RackBars', () => {
       'rack r203, whole',
       'c[1313-1344], whole',
     ]);
-    fireEvent.click(screen.getByRole('button', { name: 'c[1313-1344], whole' }));
+    expect(screen.getByRole('button', { name: 'rack r202, whole, error' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'rack r203, whole, maintenance' })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'c[1313-1344], whole, error' }));
     expect(onUnit.mock.calls[0]![0]).toMatchObject({ kind: 'slice', name: 'c[1313-1344]' });
   });
 
@@ -69,5 +73,6 @@ describe('RackBars', () => {
     }));
     expect(line('Iceberg 2')).toHaveTextContent('No data yet');
     expect(line('Iceberg 2')).not.toHaveTextContent('out');
+    expect(within(line('Iceberg 2')).getByRole('img')).toHaveAccessibleName('No data yet');
   });
 });

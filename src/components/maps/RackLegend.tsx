@@ -1,10 +1,9 @@
 import { SLICE_SIZE } from '../../data/units';
 import { LAYER_STATES, STATE_STATUS, type Layer, type StateKey } from '../mapLayers';
 import { StateMark } from '../StateMark';
-import { TileFace } from './RackTile';
+import { TileFace, type Tone } from './TileFace';
+import { SOME_PERCENT } from './unitLook';
 import type { useLayerMarks } from './useRackLines';
-
-const SAMPLE = 'size-5';
 
 /** The key of the tiles. `racks` false: the map is all slices, and says so. */
 export function RackLegend({
@@ -12,6 +11,7 @@ export function RackLegend({
   racks,
   good,
   marks,
+  some,
   waiting,
 }: {
   layer: Layer;
@@ -19,9 +19,16 @@ export function RackLegend({
   good: StateKey;
   marks: ReturnType<typeof useLayerMarks>['marks'];
   waiting: boolean;
+  some: Tone;
 }) {
   const unit = racks ? 'rack' : `slice of ${SLICE_SIZE} names`;
   const tone = marks[good].intent;
+  // The samples are drawings: the words beside them say what they stand for.
+  const sample = (of: Tone, out: number) => (
+    <span aria-hidden="true">
+      <TileFace mark={null} tone={of} out={out} className="size-5" />
+    </span>
+  );
   return (
     <ul
       aria-label={`Legend of the ${racks ? 'racks' : 'slices'}`}
@@ -35,16 +42,16 @@ export function RackLegend({
       ) : (
         <>
           <li className="flex items-center gap-1.5">
-            <TileFace mark={null} tone={tone} out={0} className={SAMPLE} />
+            {sample(tone, 0)}
             {`${racks ? 'Rack' : `Slice of ${SLICE_SIZE} names`} with no node out`}
           </li>
           <li className="flex items-center gap-1.5">
-            <TileFace mark={null} tone={tone} out={2} className={SAMPLE} />
+            {sample(tone, 2)}
             nodes out
           </li>
           <li className="flex items-center gap-1.5">
-            <TileFace mark={null} tone="some" out={5} className={SAMPLE} />
-            {'10\u00a0% out or more'}
+            {sample(some, 5)}
+            {`${SOME_PERCENT}\u00a0% out or more`}
           </li>
           <li>{`Whole ${unit}:`}</li>
           {LAYER_STATES[layer]

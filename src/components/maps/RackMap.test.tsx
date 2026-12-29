@@ -1,21 +1,28 @@
-import { nodeGridStateClass, Tooltip } from '@sckyzo/cosmos-react';
+import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import type { Host, Snapshot } from '../../data/model';
 import { makeHosts } from '../../pages/operations/fixtures/ops';
 import { renderOn } from './fixtures/render';
+import type { PresetId } from '../nodeMapStyle';
 import { RackMap } from './RackMap';
+import { TileFace } from './TileFace';
 
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
-  // One tooltip per tile, drawn when its tile is: it counts the tiles drawn again.
-  return { ...actual, Tooltip: vi.fn(actual.Tooltip) };
+vi.mock('./TileFace', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./TileFace')>();
+  // One face per tile, drawn when its tile is: it counts the tiles drawn again.
+  return { TileFace: vi.fn(actual.TileFace) };
 });
 
 afterEach(() => vi.clearAllMocks());
+
+// The legend's samples are faces too, with a size of their own.
+const tilesDrawn = () =>
+  vi.mocked(TileFace).mock.calls.filter(([props]) => props.className === undefined).length;
 
 const island = { island: 'Iceberg 2' };
 const rack = (nodeset: string, name: string, over: Partial<Host> = {}) =>
@@ -56,15 +63,25 @@ describe('RackMap', () => {
   it('says all of a tile in its name and in its tooltip', () => {
     draw(fourRacks());
     const button = screen.getByRole('button', { name: 'r202, 32 nodes, 32 error' });
-    for (const show of [fireEvent.mouseEnter, fireEvent.focus]) {
+    const tips = () => screen.queryAllByRole('tooltip').map((t) => t.textContent);
+    for (const [show, hide] of [
+      [fireEvent.mouseEnter, fireEvent.mouseLeave],
+      [fireEvent.focus, fireEvent.blur],
+    ] as const) {
+      expect(tips()).toEqual([]);
       show(button);
-      const shown = screen
-        .getAllByRole('tooltip')
-        .filter((t) => t.className.includes('opacity-100'));
-      expect(shown.map((t) => t.textContent)).toEqual(['r202, 32 nodes, 32 error']);
-      fireEvent.mouseLeave(button);
-      fireEvent.blur(button);
+      expect(tips()).toEqual(['r202, 32 nodes, 32 error']);
+      hide(button);
     }
+    expect(tips()).toEqual([]);
+  });
+
+  it('hides the tooltip on Escape, and keeps the tile', () => {
+    draw(fourRacks());
+    act(() => tile('r202').focus());
+    fireEvent.keyDown(tile('r202'), { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(tile('r202')).toHaveFocus();
   });
 
   it('draws the mark of a whole rack, a number on amber from 10 %, else on the good color', () => {
@@ -109,6 +126,44 @@ describe('RackMap', () => {
     ]);
   });
 
+  it('keeps the samples of the legend from a screen reader', () => {
+    draw(fourRacks());
+    for (const sample of ['2', '5']) {
+      expect(within(legend()).getByText(sample).closest('[aria-hidden]')).not.toBeNull();
+    }
+  });
+
+  describe('the amber', () => {
+    const styled = (preset: PresetId) =>
+      renderOn(
+        fourRacks(),
+        <ConfigContext
+          value={{
+            config: { ...DEFAULT_CONFIG, nodeMapStyle: { preset, states: {} } },
+            warning: null,
+          }}
+        >
+          <RackMap layer="fed" onUnit={() => {}} />
+        </ConfigContext>
+      );
+    const sample = () => within(legend()).getByText('5');
+
+    it('is a light gray where every state is gray, on the map and in the legend', () => {
+      styled('shapes');
+      for (const shown of [face('r203'), sample()]) {
+        expect(shown.className).toContain('bg-gray-300');
+        expect(shown.className).not.toContain('amber');
+      }
+      expect(face('r204').className).toContain('bg-gray-600');
+    });
+
+    it('stays amber where a state has a color', () => {
+      styled('contrast');
+      expect(face('r203').className).toContain('bg-amber-400');
+      expect(sample().className).toContain('bg-amber-400');
+    });
+  });
+
   it('speaks of slices when there is no rack', () => {
     draw(makeHosts('c[001-064]', island));
     const list = screen.getByRole('list', { name: 'Legend of the slices' });
@@ -146,6 +201,24 @@ describe('RackMap', () => {
       expect(tile('r201')).toHaveFocus();
     });
 
+    it.each(['altKey', 'ctrlKey', 'metaKey'])('leaves the browser its keys with %s', (held) => {
+      draw(fourRacks());
+      act(() => tile('r202').focus());
+      for (const key of ['ArrowLeft', 'End']) {
+        expect(fireEvent.keyDown(tile('r202'), { key, [held]: true })).toBe(true);
+        expect(tile('r202')).toHaveFocus();
+      }
+    });
+
+    it('leaves Up and Down to the page where no row is that way', () => {
+      draw(fourRacks());
+      act(() => tile('r202').focus());
+      for (const key of ['ArrowUp', 'ArrowDown']) {
+        expect(fireEvent.keyDown(tile('r202'), { key })).toBe(true);
+        expect(tile('r202')).toHaveFocus();
+      }
+    });
+
     it('goes to the tile under and over when the line wraps', () => {
       draw(fourRacks());
       // jsdom has no layout: two tiles a row, each given its place.
@@ -178,6 +251,11 @@ describe('RackMap', () => {
     draw(hosts, undefined, { picked });
     expect(tile('r201')).toHaveAttribute('aria-pressed', 'true');
     expect(tile('r202')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('outlines the pressed tile where forced colors drop its ring', () => {
+    draw(fourRacks(), undefined, { picked: new Set<string>() });
+    expect(tile('r201').className).toContain('forced-colors:aria-pressed:outline-solid');
   });
 
   it('presses nothing where nothing is picked from', () => {
@@ -219,21 +297,21 @@ describe('RackMap', () => {
   describe('on a tick', () => {
     it('draws no tile again when no state changes', () => {
       const { tick } = draw(fourRacks());
-      vi.mocked(Tooltip).mockClear();
+      vi.mocked(TileFace).mockClear();
       act(() => tick());
-      expect(Tooltip).not.toHaveBeenCalled();
+      expect(tilesDrawn()).toBe(0);
     });
 
     it('draws again the tile that changed alone', () => {
       const { tick } = draw(fourRacks());
-      vi.mocked(Tooltip).mockClear();
+      vi.mocked(TileFace).mockClear();
       act(() =>
         tick((s) => ({
           ...s,
           hosts: s.hosts.map((h) => (h.name === 'c001' ? { ...h, fed: 'error' as const } : h)),
         }))
       );
-      expect(Tooltip).toHaveBeenCalledTimes(1);
+      expect(tilesDrawn()).toBe(1);
       expect(tile('r201')).toHaveAccessibleName('r201, 32 nodes, 1 error');
     });
   });

@@ -1,7 +1,7 @@
 /**
  * The tile that a key goes to from the one at `at`, in a line that may wrap: Left and Right along
  * it, Home and End to its ends, Up and Down to the nearest tile of the row over or under, as the
- * tiles are drawn. Null for any other key.
+ * tiles are drawn. Null for any other key, and where no row is that way: the key is the page's.
  */
 export function tileAfter(tiles: readonly HTMLElement[], at: number, key: string): number | null {
   if (key === 'Home') return 0;
@@ -12,7 +12,11 @@ export function tileAfter(tiles: readonly HTMLElement[], at: number, key: string
 
   const down = key === 'ArrowDown' ? 1 : -1;
   const from = tiles[at]!.getBoundingClientRect();
-  let best = { index: at, rows: Infinity, across: Infinity };
+  let best: { index: number | null; rows: number; across: number } = {
+    index: null,
+    rows: Infinity,
+    across: Infinity,
+  };
   tiles.forEach((tile, index) => {
     const to = tile.getBoundingClientRect();
     const rows = (to.top - from.top) * down;

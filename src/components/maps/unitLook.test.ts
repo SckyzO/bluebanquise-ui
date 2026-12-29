@@ -3,7 +3,7 @@ import { readsAt } from '../../data/fixtures/snapshot';
 import type { Host, Snapshot } from '../../data/model';
 import { makeAlert, makeHost, NOW, seededOps } from '../../pages/operations/fixtures/ops';
 import type { Layer } from '../mapLayers';
-import { unitLook, unitWords } from './unitLook';
+import { stateWords, unitLook, unitWords } from './unitLook';
 
 const WHOLE = 75;
 const snapshot: Snapshot = { ...seededOps().snapshot, reads: readsAt(NOW), alerts: [] };
@@ -120,5 +120,24 @@ describe('unitWords', () => {
     expect(words(rack(32), 'sup', { ...snapshot, reads: readsAt(null) })).toBe(
       'r202, 32 nodes, no data yet'
     );
+  });
+});
+
+describe('stateWords', () => {
+  it('gives each state to say apart, in legend order', () => {
+    expect(stateWords({ counts: { maintenance: 2, error: 32, ok: 4 } }, 'fed')).toEqual([
+      { state: 'error', text: '32 error' },
+      { state: 'maintenance', text: '2 maintenance' },
+    ]);
+  });
+
+  it('writes a long count with a space', () => {
+    expect(stateWords({ counts: { drain: 1280 } }, 'slurm')).toEqual([
+      { state: 'drain', text: '1\u00a0280 drained' },
+    ]);
+  });
+
+  it('gives nothing when nothing is to say', () => {
+    expect(stateWords({ counts: { ok: 32 } }, 'fed')).toEqual([]);
   });
 });
