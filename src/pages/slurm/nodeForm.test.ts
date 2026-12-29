@@ -7,6 +7,7 @@ const host = (name: string, slurm: Host['slurm']): Host => ({
   name,
   group: 'fn_compute',
   rack: 'r1',
+  rackGroup: 'rack_r1',
   hw: 'hw_x',
   os: 'os_y',
   packs: {},

@@ -28,7 +28,13 @@ const FILE = {
     { name: 'Ticketing', url: 'https://tickets.example.org', operatorsOnly: true },
   ],
   slurm: { partitionsLayout: 'table', partitionsCardsMax: '7', timeZone: 'Europe/Paris' },
-  hosts: { verdictColor: 'worst', labels: ['nodename', 'host'], bmcName: 'bmc-{host}' },
+  hosts: {
+    verdictColor: 'worst',
+    labels: ['nodename', 'host'],
+    bmcName: 'bmc-{host}',
+    rackPrefix: ['rack', 'bay'],
+    islandPrefix: [],
+  },
   kpis: {
     cpuAllocated: 'sum(my_cpus_used) / sum(my_cpus)',
     gpuAllocated: 'sum(my_gpus_used) / sum(my_gpus)',
@@ -146,6 +152,8 @@ describe('the settings of a live site', () => {
       ['Cluster-wide alerts', 'QueueFull, NoGpuLeft'],
       ['Labels that name the host', 'nodename, host'],
       ['Name of a BMC', 'bmc-{host}'],
+      ['Racks: groups that start with', 'rack, bay'],
+      ['Islands: groups that start with', 'None'],
     ]);
     expect(rows('Logs')).toEqual([
       ['Selector', '{job="journal", site="north"}'],

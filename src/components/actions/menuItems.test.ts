@@ -36,6 +36,7 @@ function node(name: string, over: Partial<Host> = {}): Host {
     name,
     group: 'fn_compute',
     rack: 'r01',
+    rackGroup: 'rack_r01',
     hw: 'hw_x',
     os: 'os_y',
     packs: { supervision: 'ok', operation: 'ok', slurm: 'ok' },

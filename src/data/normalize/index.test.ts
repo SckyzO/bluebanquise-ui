@@ -25,6 +25,8 @@ describe('fromWire', () => {
     hw: 'hw_x',
     os: 'os_y',
     rack: 'r01',
+    rackGroup: 'rack_r01',
+    island: null,
     ip: '10.10.0.1',
     ibIp: null,
     bmcIp: '10.30.0.1',
@@ -177,6 +179,7 @@ describe('fromWire', () => {
       latched: false,
       group: 'fn_compute',
       rack: 'r01',
+      rackGroup: 'rack_r01',
     });
   });
 

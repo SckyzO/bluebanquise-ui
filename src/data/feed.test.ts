@@ -100,11 +100,14 @@ describe('createFeed notifications', () => {
   });
 
   it.each([
-    ['r01', 'Grouped by Alertmanager (rack="r01")'],
+    ['rack1', 'Grouped by Alertmanager (rack="rack1")'],
     [undefined, 'Grouped by Alertmanager'],
-  ])('lists no host for a group that has none, rack %s', (rack, body) => {
+  ])('lists no host for a group that has none, label rack %s', (rack, body) => {
     const feed = createFeed(CAPS);
-    const group = downs(2).map((a): Alert => ({ ...a, host: null, rack }));
+    const group = downs(2).map((a): Alert => {
+      const labels = { ...a.labels, ...(rack !== undefined && { rack }) };
+      return { ...a, host: null, rack: rack && '1', labels };
+    });
     feed.observe(snap(0, []));
     feed.observe(snap(1, group));
     const out = feed.observe(snap(5, group));

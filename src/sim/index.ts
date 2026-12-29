@@ -71,7 +71,6 @@ const REFRESH: Refresh = {
   loki: TICK_MS / 1000,
 };
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
-const NAMES = new Set(BY_NAME.keys());
 const PROMETHEUS_DOWN = 'Prometheus does not answer';
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
@@ -173,9 +172,9 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       now: world.now,
       reads: { inventory: read, alerts: read, operationJobs: read, slurmJobs: read },
       alerts: [
-        // The rules and the names of `fromWire`: a moment nobody reads has the hosts of one read.
-        ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, NAMES),
-        ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, NAMES),
+        // The rules and the hosts of `fromWire`: a moment nobody reads has the hosts of one read.
+        ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, BY_NAME),
+        ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, BY_NAME),
       ],
       actions: fromPackJobs(packJobs(world, true)),
     });

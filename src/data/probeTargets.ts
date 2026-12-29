@@ -3,7 +3,6 @@
 // nodes: what BBUI cannot see, it says, and never takes for "nothing is drained".
 import { joinNames } from './joinNames';
 import type { Host, ProbeGroup } from './model';
-import { RACK_PREFIX } from './normalize/federator';
 import { drainsNode } from './rules';
 
 /** `block` is what the group sets, 'none' when it has no block, null when BBUI cannot know. */
@@ -14,7 +13,7 @@ const NAMED_BY_HOST: ((host: Host) => string | null)[] = [
   (h) => h.group,
   (h) => h.hw,
   (h) => h.os,
-  (h) => (h.rack === null ? null : `${RACK_PREFIX}${h.rack}`),
+  (h) => h.rackGroup,
 ];
 
 /**
