@@ -339,12 +339,12 @@ The partitions of the large one overlap and pass 20, so that their search shows:
 **Interfaces:**
 - Consumes: Tasks 6 and 7
 - Produces:
-  - `DirectorState.size: ClusterSize`, read from `world().site.size` and not kept in the state, which `reset()` starts again from `INITIAL`; and `Director.setSize(size: ClusterSize): void`
+  - `DirectorState.size: ClusterSize`, set from `env.world().site.size` when the Director is made, in `setSize` and in `reset`, which starts again from `INITIAL`. It is kept in the state: `useSyncExternalStore` wants the same object from `getState` while nothing has changed; and `Director.setSize(size: ClusterSize): void`
   - `DirectorEnv.resize?(size: ClusterSize): void`, absent in the lab as `replay` is: there `setSize` throws "This demo keeps its size."
   - `openAtSize(page: Page, size: 'Small' | 'Medium' | 'Large', path = '/'): Promise<void>` in `tests/e2e/helpers.ts`: it opens the page with `?director=1`, presses the button, waits for its `aria-pressed`, then closes the Director
 
 - [ ] **Step 1: Write the failing tests.**
-  - `setSize('small')`: 20 hosts, no scenario, step -1, autoplay off, the Operation data not frozen, Prometheus started, `follow` as it was. `reset()` after it: still 20 hosts, and `getState().size` is still `'small'`. The same size again does nothing.
+  - `setSize('small')`: 20 hosts, no scenario, step -1, autoplay off, the Operation data not frozen, Prometheus started, `follow` as it was. `reset()` after it: still 20 hosts, and `getState().size` is still `'small'`. Two calls of `getState()` in a row give the same object. The same size again does nothing.
   - During autoplay: no step runs after it. `previous()` after it does nothing.
   - `select('gpu')` on the small cluster does nothing: the scenarios are for the medium one.
   - `setIdentity` of a viewer, then `setSize`: the board is still the viewer's.
@@ -354,7 +354,7 @@ The partitions of the large one overlap and pass 20, so that their search shows:
   - The focus stays on the button pressed.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/director.test.ts src/sim/index.test.ts src/app/DirectorHost.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `renew` keeps the size of the world it replaces. The panel first says "Making the cluster…" in a line with `role="status"`, and the world is made in a `setTimeout` that the next `requestAnimationFrame` starts: in the frame itself, the 2 s would come before anything is drawn. The buttons are not disabled meanwhile, nor `loading`, which disables a Cosmos button and drops its focus: a press during that time is ignored. `aria-pressed` moves only once the world is there: it is what `openAtSize` waits for. `readOn` follows no console of a host the world does not have.
-- [ ] **Step 4: Write the browser test.** `openAtSize(page, 'Small')`: the Hosts page counts 20 hosts; Reset cluster keeps them; a reload gives 488. At `/hosts/c300`, Small shows "It is not in the inventory.", and no error is logged. One test opens Large, sees "Making the cluster…" before the page stops, finds the focus still on the button, and reads "10000 hosts" in the header of Hosts; the count is written there as today.
+- [ ] **Step 4: Write the browser test.** `openAtSize(page, 'Small')`: the Hosts page counts 20 hosts; Reset cluster keeps them; a reload gives 488. At `/hosts/c300`, Small shows "It is not in the inventory.", and no error is logged. One test opens Large, finds the focus still on the button, and reads "10000 hosts" in the header of Hosts; the count is written there as today. That "Making the cluster…" was drawn is noted by the page itself, since Playwright may look only once it is gone: before the press, a `MutationObserver` keeps the text and the time of the next frame, and the test checks afterwards that this frame came before `aria-pressed` changed.
 - [ ] **Step 5: Correct** `wiki/use/demo.md`: its first line, "a simulated cluster of 488 hosts", and a paragraph on the three sizes, beside the one on Reset cluster.
 - [ ] **Step 6: Run** `make check`, `make docs-pictures` (`shots/director` shows the panel), `make docs`, `make test-e2e`, `make test-e2e-image`, `make lab-test`, `make test-screens`. Expected: PASS, and no pixel that differs.
 - [ ] **Step 7: Commit** `feat(app): choose the size of the demo's cluster in the Director`, then open the pull request, "Refs #438".
