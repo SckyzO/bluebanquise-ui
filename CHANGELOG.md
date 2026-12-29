@@ -21,7 +21,7 @@ BBUI does not act on the cluster yet: it sends no probe, drain or power command 
 
 ### Changed
 
-- On the Slurm map, a node that works is green and a free one is blue.
+- On the Slurm map, with the default colors, a node that works is green and a free one is blue.
 - After ten failed logins in five minutes, an address has to wait, even with the right password.
 - A viewer no longer gets the comment and the author of a silence.
 - Charts ask Prometheus every 15 seconds instead of 5, so it has less to answer.
@@ -35,9 +35,9 @@ BBUI does not act on the cluster yet: it sends no probe, drain or power command 
 ### To upgrade from 0.2.0
 
 1. **Back up the database.** It changes at the first start, and 0.2.0 cannot open it after that. With SQLite, BBUI also makes a copy first. With PostgreSQL, your `pg_dump` is the only one.
-2. **If you set `BBUI_EXPLORE_URL`,** add [`logs.datasource`](https://sckyzo.github.io/bluebanquise-ui/configure/names/#logs) to your `config.json.template`. Without it, the links from the hosts and the logs to Grafana are gone.
+2. **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](https://sckyzo.github.io/bluebanquise-ui/configure/names/#logs) in [a template of `config.json`](https://sckyzo.github.io/bluebanquise-ui/configure/#use-a-template). Without it, the links that open the logs in Grafana Explore are gone.
 3. **If BBUI listens on another address than `127.0.0.1`,** set [`BBUI_TRUSTED_PROXY`](https://sckyzo.github.io/bluebanquise-ui/run/logins/#tell-bbui-which-proxy-to-trust). Until then, failed logins are not limited.
-4. **Look for scripts with an old password.** They would now keep everyone at the same address out.
+4. **Look for scripts with an old password.** They would now keep everyone at the same address out. Behind a load balancer, that is [everybody](https://sckyzo.github.io/bluebanquise-ui/run/logins/#with-a-load-balancer).
 
 The rest of your settings stays as it is. [From v0.2.0](https://sckyzo.github.io/bluebanquise-ui/run/upgrade/#from-v020) has the details, and what changes for scripts.
 

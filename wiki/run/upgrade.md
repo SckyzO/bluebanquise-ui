@@ -108,26 +108,26 @@ A [text removed](remove-a-secret.md) since the upgrade is back on the pages here
 
 ## From v0.2.0
 
-Your variables and your `config.json.template` still work, with one key to add if you use Grafana Explore.
+Your variables still work, and so does your `config.json.template` if you have one. There is one key to add if you use Grafana Explore. v0.2.0 ignores the new settings, so you can make them before the upgrade, and leave them if you go back.
 
 Before the upgrade:
 
 - **Make the backup.** The database moves from schema 2 to 3. With PostgreSQL, BBUI makes no copy of its own.
-- **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana, in your `config.json.template`. v0.2.0 took `loki` for it. Without this key, the links from a host and from the logs to Explore are gone.
+- **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana. v0.2.0 took `loki` for it. Without this key, the links that open the logs in Explore are gone: "Open in Loki" on the Overview and on a host, and "Open in Explore". It has no variable: if you have no `config.json.template` yet, [make one](../configure/index.md#use-a-template).
 - **If BBUI listens on another address than `127.0.0.1`,** [tell it which proxy to trust](logins.md#tell-bbui-which-proxy-to-trust). Until then, it does not limit the failed logins.
-- **Look for a script that still uses an old password.** After ten failures in five minutes, BBUI refuses every login from that address, good ones too, and people behind the same NAT or bastion share it. If your `users.yml` has a `login` section for the packs, BBUI now follows it.
+- **If you have an account called `logout`,** rename it. BBUI now keeps this name for itself, ignores the account and says so in its log.
+- **Look for a script that still uses an old password.** After ten failures in five minutes, BBUI refuses every login from that address, good ones too, and people behind the same NAT or bastion share it. With [a load balancer in front of Apache](logins.md#with-a-load-balancer), it is everybody. If your `users.yml` has a `login` section for the packs, BBUI now follows it.
 
 After it:
 
 - The copy of the database, or your dump, holds every text written until then. A text you remove later is still in it: see [Remove a secret from a note](remove-a-secret.md).
-- If you had already given BBUI the address of Loki or slurmrestd, operators now see the logs and the jobs. For the logs, check that [the labels](../configure/names.md#logs) are those of your site.
+- If you had already given BBUI the address of Loki or slurmrestd, operators now see the logs and the jobs. For the logs, check that [the selector and the labels](../configure/names.md#logs) are those of your site. With another selector than yours, the Logs page is empty.
 - A viewer no longer gets the comment and the author of a silence.
-- On the Slurm map, a node that works is green and a free one blue. A color that you have set for these states stays. If two states now look the same in your style, a banner names them.
-- An account called `logout` no longer works: BBUI keeps this name for itself, and says so in its log.
+- On the Slurm map, a node that works is green and a free one blue, in the default style. A color that you have set for these states stays. If two states now look the same in your style, a banner names them.
 
 For your scripts, the calls and what they send stay the same. The answers change a little:
 
 - A note can have several lines, so its `text` can hold `\n`.
-- An entry has a new field, `redacted`: who removed its text, when and why. Its `text` is then `null`.
+- Each note and each entry has a new field, `redacted`. It is `null` as long as nobody removed the text. After that, it says who removed it, when and why, and `text` is `null`.
 - The journal has entries of a new kind, `removal`.
 - After too many failed logins, the answer is a [429](../scripts/api.md#errors).
