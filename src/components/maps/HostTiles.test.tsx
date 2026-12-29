@@ -1,5 +1,5 @@
 import { nodeGridStateClass, toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
@@ -9,11 +9,18 @@ import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { handTicked } from '../../test-ticks';
 import type { Layer } from '../mapLayers';
+import { StateMark } from '../StateMark';
 import { HostTiles } from './HostTiles';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sckyzo/cosmos-react')>();
   return { ...actual, toast: Object.assign(vi.fn(), { warning: vi.fn() }) };
+});
+
+// One mark per tile, drawn when its tile is: it counts the tiles drawn again.
+vi.mock('../StateMark', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../StateMark')>();
+  return { StateMark: vi.fn(actual.StateMark) };
 });
 
 afterEach(() => vi.clearAllMocks());
@@ -62,6 +69,7 @@ function draw({
       </RoleContext>
     </DataSourceProvider>
   );
+  return { tick };
 }
 
 const link = (name: string) => screen.getByRole('link', { name: new RegExp(`^${name},`) });
@@ -143,5 +151,20 @@ describe('HostTiles', () => {
       description:
         'Viewers see the overview and the map. Host pages need the operator level, as in the BlueBanquise packs.',
     });
+  });
+
+  it('draws again the tile that changed alone', () => {
+    const { tick } = draw();
+    vi.mocked(StateMark).mockClear();
+    act(() => tick());
+    expect(StateMark).not.toHaveBeenCalled();
+    act(() =>
+      tick((s) => ({
+        ...s,
+        hosts: s.hosts.map((h) => (h.name === 'c02' ? { ...h, fed: 'unknown' as const } : h)),
+      }))
+    );
+    expect(StateMark).toHaveBeenCalledTimes(1);
+    expect(link('c02')).toHaveAccessibleName('c02, Unknown or old data, train_llm');
   });
 });

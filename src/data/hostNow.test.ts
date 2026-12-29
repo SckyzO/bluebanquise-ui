@@ -36,6 +36,20 @@ describe('hostNow', () => {
     expect(now({ fed: 'error', failed: [KERNEL, 'ssh'] }, llm)).toBe('Kernel errors (dmesg)');
   });
 
+  it('names the failed check of a node down with no reason', () => {
+    expect(now({ slurm: 'down', failed: [KERNEL] })).toBe('Kernel errors (dmesg)');
+  });
+
+  it('says that an error waits for an acknowledge, once no check fails', () => {
+    expect(now({ fed: 'error', latched: true }, llm)).toBe('Error not acknowledged');
+    expect(now({ fed: 'error', latched: true, failed: [KERNEL] })).toBe('Kernel errors (dmesg)');
+  });
+
+  it('names the first check of a drain by Supervision for two', () => {
+    const drained = { slurm: 'drain', slurmReason: `supervision: ${KERNEL}, ssh` } as const;
+    expect(now(drained)).toBe('Kernel errors (dmesg)');
+  });
+
   it('says the same words of a drain by Supervision', () => {
     const drained = { slurm: 'drain', slurmReason: `supervision: ${KERNEL}` } as const;
     expect(now(drained)).toBe('Kernel errors (dmesg)');

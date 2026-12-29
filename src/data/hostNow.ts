@@ -11,6 +11,7 @@ export function hostNow(host: Host, jobs: readonly SlurmJob[] | null): string {
   }
   if (host.notResponding) return 'Not responding';
   if (host.failed.length > 0) return checkTitle(host.failed[0]!);
+  if (host.latched) return 'Error not acknowledged';
   if (slurmOut(host) || host.slurm === null || jobs === null) return '';
   if (jobs.length === 0) return 'no job';
   return jobs.length === 1 ? jobs[0]!.name : `${jobs.length} jobs`;
