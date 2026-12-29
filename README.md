@@ -64,6 +64,8 @@ The documentation is at <https://sckyzo.github.io/bluebanquise-ui/>:
 - [Scripts](https://sckyzo.github.io/bluebanquise-ui/scripts/): write notes and repairs from your own tools.
 - [Develop](https://sckyzo.github.io/bluebanquise-ui/develop/): how BBUI is built, its tests, and its lab, a simulated site.
 
+The [changelog](CHANGELOG.md) says what each version brings, and what to do to upgrade.
+
 ## Contributing
 
 Everything runs in containers. With `docker`, `make`, `git` and `flock` (from util-linux) on your machine:

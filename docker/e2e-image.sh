@@ -3,12 +3,14 @@
 # is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner, a third
 # runs under a base path, and two more read a mounted template, at the new and the legacy path. The
 # image must carry the licenses of what it holds.
-# Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image>
+# Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image> [part]
+# A part, 1/2 for the first half, runs that part of the Playwright tests, and all the other checks.
 set -euo pipefail
 
 . "$(dirname "$0")/../tests/teardown.sh"
 
-image="${1:?usage: e2e-image.sh <image>}"
+image="${1:?usage: e2e-image.sh <image> [part]}"
+part="${2:-}"
 playwright="mcr.microsoft.com/playwright:v1.64.1-noble"
 run_id="bbui-e2e-$$"
 network="$run_id"
@@ -124,7 +126,7 @@ spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "
   -e BAD_CONFIG_URL="http://$bad:8080" \
   -e EXPECT_CLUSTER_NAME=zephyr \
   -e E2E_IMAGE=1 \
-  "$playwright" node_modules/.bin/playwright test
+  "$playwright" node_modules/.bin/playwright test ${part:+"--shard=$part"}
 
 # `docker stop` sends SIGTERM. The grace period is raised to 10 s so that a server which ignores
 # the signal fails here (exit 137, or a slow stop) instead of passing on a short default grace.

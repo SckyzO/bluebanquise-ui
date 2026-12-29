@@ -32,6 +32,8 @@ const nav = (...pages) =>
 function tree(files = {}) {
   return {
     'README.md': 'A UI.\n',
+    'package.json': '{ "version": "1.2.0" }\n',
+    'CHANGELOG.md': '# Changelog\n\n## 1.2.0 (2026-12-29)\n\n## 1.1.0 (2026-12-12)\n',
     [page('index.md')]: '# Home\n',
     [variables]: '# All the variables\n\n`BBUI_MODE` and `BBUI_GRAFANA_URL`.\n',
     [settings]: 'const mode = env.BBUI_MODE;\n',
@@ -223,6 +225,16 @@ test('fails on a source that is gone, or that reads no variable', () => {
   const text = '# All\n\nBBUI_MODE\n';
   fails(tree({ [configJson]: null, [variables]: text }), `${configJson}:0`, /not found/);
   fails(tree({ [configJson]: '\n', [variables]: text }), `${configJson}:0`, /no BBUI_/);
+});
+
+test('fails when the version of package.json is not the first of the changelog', () => {
+  const file = 'CHANGELOG.md';
+  fails(tree({ [file]: '# Changelog\n\n## 1.1.0 (2026-12-12)\n' }), `${file}:3`, /1\.2\.0/);
+  const late = '# Changelog\n\n## 1.1.0 (2026-12-12)\n\n## 1.2.0 (2026-12-29)\n';
+  fails(tree({ [file]: late }), `${file}:3`, /1\.2\.0/);
+  fails(tree({ [file]: '# Changelog\n\n## 1.2.0\n' }), `${file}:3`, /date/);
+  fails(tree({ [file]: '# Changelog\n' }), `${file}:0`, /1\.2\.0/);
+  fails(tree({ [file]: null }), `${file}:0`, /not found/);
 });
 
 test('passes json blocks, and jsonc ones with comment lines', () => {

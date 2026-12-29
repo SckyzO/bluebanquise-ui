@@ -4,7 +4,8 @@
 //   names one that make docs-pictures takes, since git has none of them;
 // - wiki/configure/variables.md names every BBUI_* variable that the server reads, and no other;
 // - the nav of zensical.toml has every page, and no other;
-// - every json and jsonc block of the pages parses.
+// - every json and jsonc block of the pages parses;
+// - CHANGELOG.md starts with the version of package.json.
 // Run by make test-docs: node docs.mjs [root], the files of the repository on standard input, each
 // ended by a NUL byte (git ls-files -z). Prints "FAIL: <file>:<line>: <reason>" and exits 1.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ const PAGES = 'wiki';
 const VARIABLES = 'wiki/configure/variables.md';
 const CONFIG = 'zensical.toml';
 const VIEWS = 'tests/pictures/pictures.spec.ts';
+const CHANGELOG = 'CHANGELOG.md';
 const SOURCES = ['server/settings.ts', 'server/http/configJson.ts'];
 // The specs and the mockup are records, which may name a page of their time.
 const LEFT_OUT = [`${PAGES}/`, 'docs/superpowers/', 'mockup/'];
@@ -301,10 +303,27 @@ function checkExamples(pages) {
   }
 }
 
+function checkChangelog() {
+  const text = read(CHANGELOG);
+  if (text === null) return fail(CHANGELOG, 0, 'not found');
+  const { version } = JSON.parse(read('package.json'));
+  const lines = text.split('\n');
+  const first = lines.findIndex((line) => line.startsWith('## '));
+  const [, name, date] = /^## (\S+)(?: \((\d{4}-\d\d-\d\d)\))?$/.exec(lines[first]) ?? [];
+  if (name !== version) {
+    fail(CHANGELOG, first + 1, `the first part is not ${version}, the version of package.json`);
+  } else if (date === undefined) {
+    fail(CHANGELOG, first + 1, `${version} has no date, as in "## ${version} (2026-12-29)"`);
+  }
+}
+
 checkLinks();
 checkVariables();
+checkChangelog();
 const pages = listPages();
 checkNav(pages);
 checkExamples(pages);
 if (failures > 0) process.exit(1);
-console.log('ok: the links to the pages, the table of variables, the nav and the examples hold');
+console.log(
+  'ok: the links to the pages, the table of variables, the changelog, the nav and the examples hold'
+);

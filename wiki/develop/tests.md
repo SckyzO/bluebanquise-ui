@@ -63,7 +63,7 @@ GitHub runs these on each pull request to `main`, and again after the merge:
 
 - `make check`, in four jobs: the unit tests in three parts, the rest in one
 - `make image`
-- `make test-e2e-image`
+- `make test-e2e-image`, in two jobs, each with half of the browser tests
 - `make test-pg`
 - `make docs-pictures`, then `make docs`
 
@@ -80,4 +80,19 @@ docker run --rm --cpus=0.45 -v "$PWD:/workspace" -w /workspace -u "$(id -u):$(id
 
 ## Releases
 
-I make the releases. A tag such as `v0.3.0`, the version in `package.json`, builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
+I make the releases. A version takes one pull request, `chore(release): 0.3.0` for example, then a tag.
+
+1. In the pull request, change the version in `package.json`, and start `CHANGELOG.md` with a part for it: what is new, what changes, what is fixed, and what to do to upgrade. It is for someone who runs BBUI, so it is short, and it is not a list of commits. `make test-docs` fails when the first part is not that of `package.json`.
+2. If a site has something to do or to know, add a part to [Upgrade and go back](../run/upgrade.md), such as "From v0.2.0".
+3. If the database changes, upgrade one that the last version wrote, then go back, with the commands of that page. Do it with SQLite and with PostgreSQL.
+4. Once the pull request is merged, tag `main`:
+
+    ```bash
+    git fetch origin
+    git tag -a v0.3.0 -m v0.3.0 origin/main
+    git push origin v0.3.0
+    ```
+
+    The tag builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
+
+5. Create the release of the tag on GitHub, with the same part of `CHANGELOG.md` as its text.
