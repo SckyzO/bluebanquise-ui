@@ -774,7 +774,10 @@ describe('the alert detail drawer', () => {
       const from = base.getSnapshot();
       const snapshot: Snapshot = {
         ...from,
-        alerts: from.alerts.map((a) => ({ ...a, rack: undefined })),
+        alerts: from.alerts.map((a) => {
+          const labels = Object.entries(a.labels).filter(([name]) => name !== 'rack');
+          return { ...a, rack: undefined, labels: Object.fromEntries(labels) };
+        }),
         hosts: from.hosts.map((h) => edit(h, h.name === alert.host)),
       };
       renderAlerts('operator', { ...base, getSnapshot: () => snapshot }, `/?alert=${alert.fp}`);

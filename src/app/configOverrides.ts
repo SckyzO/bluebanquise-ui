@@ -127,9 +127,11 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
         merged.hosts.verdictColor === valid.hosts.verdictColor
           ? valid.hosts.verdictColor
           : config.hosts.verdictColor,
-      // Settings has no field for these two, nor for the alerts and the logs.
+      // Settings has no field for these, nor for the alerts and the logs.
       labels: config.hosts.labels,
       bmcName: config.hosts.bmcName,
+      rackPrefix: config.hosts.rackPrefix,
+      islandPrefix: config.hosts.islandPrefix,
     },
     kpis,
     alerts: config.alerts,
@@ -144,7 +146,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `logs`, `operations`, two of `hosts` and one of `slurm`): the file drops into a deployment as
+// `alerts`, `logs`, `operations`, four of `hosts` and one of `slurm`): the file drops into a deployment as
 // is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(

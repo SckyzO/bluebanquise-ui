@@ -67,6 +67,7 @@ describe('fromPackJobs', () => {
       by: 'jdoe',
       reason: '',
       state: 'failed',
+      message: 'c001: failed: check_bmc',
       started: 1_794_746_697_000,
       ended: 1_794_746_763_000,
       done: 1,
@@ -134,6 +135,17 @@ describe('fromPackJobs', () => {
   it('keeps the name in a Supervision detail', () => {
     const detail = 'c1 is not in maintenance';
     expect(packJob('supervision', detail).results.c1.detail).toBe(detail);
+  });
+
+  it('keeps the message of a job that ended with no result per node', () => {
+    const message =
+      'Worker restarted while the job was running: check the state of the nodes, then ask again';
+    const [lost] = fromPackJobs({
+      supervision: [],
+      operation: [],
+      slurm: [{ ...packJobs.slurm[0]!, state: 'failed', message, results: {} }],
+    });
+    expect(lost).toMatchObject({ state: 'failed', message, done: 0, results: {} });
   });
 
   it('reads a null reason as none', () => {

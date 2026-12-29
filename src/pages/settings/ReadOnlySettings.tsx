@@ -102,6 +102,8 @@ export function ReadOnlySettings() {
               none="None, instance only"
             />
             <Written label="Name of a BMC" text={hosts.bmcName} />
+            <Written label="Racks: groups that start with" text={hosts.rackPrefix.join(', ')} />
+            <Written label="Islands: groups that start with" text={hosts.islandPrefix.join(', ')} />
           </ValuesCard>
           <ValuesCard id="logs" title="Logs">
             <Written label="Selector" text={selectorText(logs)} />

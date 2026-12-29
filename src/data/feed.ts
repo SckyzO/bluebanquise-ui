@@ -2,6 +2,7 @@
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
 import { jobTitle } from './actionNames';
+import { failedHosts, hasNoResult, tallyOf } from './jobResult';
 import { createLasting, type AlertReads } from './lasting';
 import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
 import { fold } from './nodeset';
@@ -35,19 +36,24 @@ interface Group {
   fps: Set<string>;
 }
 
+/** How many nodes, then their names: the bell cuts the names, and has the whole list one click away. */
+function jobBody(job: ActionJob): string {
+  if (hasNoResult(job)) return tallyOf(job);
+  const failed = failedHosts(job);
+  if (job.hosts.length === 1) return failed.length === 0 ? job.hosts[0]! : `failed on ${failed[0]}`;
+  return `${tallyOf(job)}: ${fold(failed.length === 0 ? job.hosts : failed)}`;
+}
+
 function jobNotification(id: string, now: number, job: ActionJob): Notification {
   const ok = job.state === 'success';
-  const failed = Object.entries(job.results)
-    .filter(([, r]) => !r.ok)
-    .map(([name]) => name);
   return {
     id,
     ts: now,
     kind: 'job',
     tone: ok ? 'ok' : 'err',
     title: `${jobTitle(job)} ${ok ? 'done' : 'failed'}`,
-    body: ok ? fold(job.hosts) : `failed on ${fold(failed)}`,
-    job: job.id,
+    body: jobBody(job),
+    job,
     href: null,
   };
 }
@@ -181,7 +187,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         tone: TONES[a.severity],
         title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
-          ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
+          ? `Grouped by Alertmanager${a.labels.rack !== undefined ? ` (rack="${a.labels.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
           : a.summary,
         job: null,
         // Without the host list, its page cannot open.

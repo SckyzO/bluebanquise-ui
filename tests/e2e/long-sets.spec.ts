@@ -104,7 +104,10 @@ for (const size of [DESKTOP, PHONE]) {
         page,
         new RegExp(`Start maintenance on ${count} nodes.*and \\d+ more.*started`)
       );
-      await expectSmall(page, /Supervision: Start maintenance done.*and \d+ more, job/);
+      await expectSmall(
+        page,
+        /Supervision: Start maintenance done.*\d+ nodes done: .*and \d+ more, job/
+      );
     });
 
     test('an action names them whole, in its dialog, before and after', async ({ page }) => {

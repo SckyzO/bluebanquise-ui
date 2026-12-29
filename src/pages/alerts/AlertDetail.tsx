@@ -57,7 +57,7 @@ function Labels({
     ['alertname', alert.name],
     ['severity', alert.labels.severity],
     ['host', (host === undefined ? null : alert.host) ?? alert.labels.host],
-    ['rack', alert.rack ?? fact('rack')],
+    ['rack', alert.labels.rack ?? fact('rack')],
   ];
   // With no host of the host list to say what it is about, every label it has.
   if (host === undefined) {

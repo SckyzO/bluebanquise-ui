@@ -1,8 +1,9 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { Notification, Snapshot } from '../data/model';
+import type { ActionJob, Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
+import { JobResultDialog } from '../components/JobResultDialog';
 import { noDataText } from '../data/noData';
 import { shortSets } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
@@ -25,8 +26,8 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
  * The bell and its panel. The count is what was not read since the panel last opened; opening the
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
  * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
- * replayed were said the first time: they are read, and have no toast. A viewer gets the alerts only: the
- * result of a pack job is not part of the summaries.
+ * replayed were said the first time: they are read, and have no toast. The line of a finished job
+ * opens its result. A viewer gets the alerts only: the result of a pack job is not part of the summaries.
  */
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
@@ -44,11 +45,16 @@ export function Notifications() {
   // The unread ones when the panel opened: what the open panel highlights.
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [shown, setShown] = useState<ActionJob | null>(null);
+  if (shown !== null && !canRead) setShown(null);
   const run = useRun();
   const [readRun, setReadRun] = useState(run);
   if (readRun !== run) {
     setReadRun(run);
     setRead(new Set(all.map(keyOf)));
+    // The job may not have ended yet, or may never have been, in the run that starts.
+    setShown(null);
   }
   const toasted = useRef<{ run: number; keys: Set<string> } | null>(null);
 
@@ -71,7 +77,7 @@ export function Notifications() {
             body
           ) : (
             <>
-              {body}, job <JobId id={n.job} />
+              {body}, job <JobId id={n.job.id} />
             </>
           ),
       });
@@ -80,53 +86,62 @@ export function Notifications() {
 
   const unread = notifications.filter((n) => !read.has(keyOf(n)));
   const markRead = () => setRead(new Set(notifications.map(keyOf)));
+  const opens = ({ job, href }: Notification) => {
+    if (job !== null) return () => setShown(job);
+    return href === null ? undefined : () => void navigate(href);
+  };
 
   return (
-    <NotificationsPanel
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setFresh(new Set(unread.map(keyOf)));
-          markRead();
-        }
-      }}
-    >
-      <NotificationsPanel.Trigger count={open ? 0 : unread.length} />
-      <NotificationsPanel.Content>
-        <NotificationsPanel.Header
-          title="Notifications"
-          onMarkAllRead={() => setFresh(new Set())}
-        />
-        <NotificationsPanel.List>
-          {notifications.length === 0 ? (
-            // Before the first answer of Alertmanager, an empty bell must not read as "all is well".
-            <NotificationsPanel.Empty
-              title={noAlerts ? 'No data yet' : 'No notification'}
-              subtitle={
-                noAlerts
-                  ? noDataText({ read: alertsRead, source: 'Alertmanager' })
-                  : noJobs
-                    ? 'Alerts show up here.'
-                    : 'Alerts and finished jobs show up here.'
-              }
-            />
-          ) : (
-            notifications.map((n) => (
-              <NotificationsPanel.Item
-                key={n.id}
-                intent={INTENTS[n.tone]}
-                title={n.title}
-                subtitle={n.body}
-                caption={n.job === null ? undefined : `Job ${n.job}`}
-                time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
-                unread={fresh.has(keyOf(n))}
-                onClick={n.href === null ? undefined : () => void navigate(n.href!)}
+    <>
+      <NotificationsPanel
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) {
+            setFresh(new Set(unread.map(keyOf)));
+            markRead();
+          }
+        }}
+      >
+        <NotificationsPanel.Trigger ref={trigger} count={open ? 0 : unread.length} />
+        <NotificationsPanel.Content>
+          <NotificationsPanel.Header
+            title="Notifications"
+            onMarkAllRead={() => setFresh(new Set())}
+          />
+          <NotificationsPanel.List>
+            {notifications.length === 0 ? (
+              // Before the first answer of Alertmanager, an empty bell must not read as "all is well".
+              <NotificationsPanel.Empty
+                title={noAlerts ? 'No data yet' : 'No notification'}
+                subtitle={
+                  noAlerts
+                    ? noDataText({ read: alertsRead, source: 'Alertmanager' })
+                    : noJobs
+                      ? 'Alerts show up here.'
+                      : 'Alerts and finished jobs show up here.'
+                }
               />
-            ))
-          )}
-        </NotificationsPanel.List>
-      </NotificationsPanel.Content>
-    </NotificationsPanel>
+            ) : (
+              notifications.map((n) => (
+                <NotificationsPanel.Item
+                  key={n.id}
+                  intent={INTENTS[n.tone]}
+                  title={n.title}
+                  subtitle={n.body}
+                  caption={n.job === null ? undefined : `Job ${n.job.id}`}
+                  time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
+                  unread={fresh.has(keyOf(n))}
+                  onClick={opens(n)}
+                />
+              ))
+            )}
+          </NotificationsPanel.List>
+        </NotificationsPanel.Content>
+      </NotificationsPanel>
+      {shown !== null && canRead && (
+        <JobResultDialog job={shown} returnFocus={trigger} onClose={() => setShown(null)} />
+      )}
+    </>
   );
 }

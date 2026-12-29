@@ -174,5 +174,5 @@ export const groupsOf = (h: InventoryHost): ReadonlySet<string> =>
     h.group,
     required(h.hw, `the hardware group of ${h.name}`),
     required(h.os, `the OS group of ${h.name}`),
-    `rack_${required(h.rack, `the rack of ${h.name}`)}`,
+    required(h.rackGroup, `the rack of ${h.name}`),
   ]);

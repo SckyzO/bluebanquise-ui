@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { asRuleAlert, readsAt } from './fixtures/snapshot';
 import type { ActionJob, Alert, ClusterEvent, Snapshot } from './model';
 import { createFeed, GROUP_WAIT_MS } from './feed';
+import { fold } from './nodeset';
 
 const T0 = Date.UTC(2026, 11, 11, 9, 0, 0);
 const CAPS = { events: 400, notifications: 40 };
@@ -26,6 +27,7 @@ const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
   by: 'jdoe',
   reason: '',
   state,
+  message: '',
   started: T0,
   ended: state === 'running' ? null : T0 + 1000,
   done: state === 'running' ? 0 : 2,
@@ -98,11 +100,14 @@ describe('createFeed notifications', () => {
   });
 
   it.each([
-    ['r01', 'Grouped by Alertmanager (rack="r01")'],
+    ['rack1', 'Grouped by Alertmanager (rack="rack1")'],
     [undefined, 'Grouped by Alertmanager'],
-  ])('lists no host for a group that has none, rack %s', (rack, body) => {
+  ])('lists no host for a group that has none, label rack %s', (rack, body) => {
     const feed = createFeed(CAPS);
-    const group = downs(2).map((a): Alert => ({ ...a, host: null, rack }));
+    const group = downs(2).map((a): Alert => {
+      const labels = { ...a.labels, ...(rack !== undefined && { rack }) };
+      return { ...a, host: null, rack: rack && '1', labels };
+    });
     feed.observe(snap(0, []));
     feed.observe(snap(1, group));
     const out = feed.observe(snap(5, group));
@@ -153,8 +158,40 @@ describe('createFeed notifications', () => {
     const feed = createFeed(CAPS);
     feed.observe(snap(0, [], { actions: [job('b2', 'running')] }));
     const out = feed.observe(snap(1, [], { actions: [job('b2', 'success')] }));
-    expect(out.notifications[0]?.job).toBe('b2');
+    expect(out.notifications[0]?.job?.id).toBe('b2');
     expect(out.notifications[0]?.body).not.toContain('b2');
+  });
+
+  /** What the bell says of a job on `hosts` that ends with these results. */
+  const bodyOf = (hosts: string[], results: ActionJob['results']) => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    const ended: ActionJob = { ...job('b2', 'failed'), hosts, results };
+    return feed.observe(snap(1, [], { actions: [ended] })).notifications[0]?.body;
+  };
+
+  it('gives how many nodes failed before their names, and of one node the name alone', () => {
+    const odd = Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`);
+    const results = (failed: number) =>
+      Object.fromEntries(odd.map((h, i) => [h, { ok: i >= failed, detail: '' }]));
+    expect(bodyOf(odd, results(44))).toBe(`44 of 147 nodes failed: ${fold(odd.slice(0, 44))}`);
+    expect(bodyOf(odd, results(147))).toBe(`all 147 nodes failed: ${fold(odd)}`);
+    expect(bodyOf(['c017'], { c017: { ok: false, detail: 'no' } })).toBe('failed on c017');
+    expect(bodyOf(['c017'], { c017: { ok: true, detail: '' } })).toBe('c017');
+  });
+
+  it('says that a job ended with no result, never "failed on" and nothing', () => {
+    expect(bodyOf(['c001', 'c002'], {})).toBe('no result for the 2 nodes');
+    expect(bodyOf(['c017'], {})).toBe('no result for c017');
+  });
+
+  it('keeps the result of a job that its pack no longer lists', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    const failed = job('b2', 'failed', false);
+    feed.observe(snap(1, [], { actions: [failed] }));
+    const out = feed.observe(snap(2, [], { actions: [] }));
+    expect(out.notifications[0]?.job).toEqual(failed);
   });
 
   it('notifies for a job that finishes, once, and not for the jobs of the first read', () => {
@@ -171,8 +208,8 @@ describe('createFeed notifications', () => {
       kind: 'job',
       tone: 'ok',
       title: 'Operation: Power off done',
-      body: 'c[001-002]',
-      job: 'b2',
+      body: '2 nodes done: c[001-002]',
+      job: { id: 'b2' },
     });
     expect(
       feed.observe(snap(2, [], { actions: [job('a1', 'success'), job('b2', 'success')] }))
@@ -182,8 +219,8 @@ describe('createFeed notifications', () => {
     expect(failed.notifications[0]).toMatchObject({
       tone: 'err',
       title: 'Operation: Power off failed',
-      body: 'failed on c001',
-      job: 'c3',
+      body: '1 of 2 nodes failed: c001',
+      job: { id: 'c3' },
     });
   });
 });
@@ -227,7 +264,7 @@ describe('createFeed before the first answer', () => {
     const out = feed.observe(
       snap(6, [], { actions: [old, job('b2', 'success')], silent: ['alerts'] })
     );
-    expect(out.notifications.map((n) => n.job)).toEqual(['b2']);
+    expect(out.notifications.map((n) => n.job?.id)).toEqual(['b2']);
   });
 
   it('announces no job that comes with an answer 30 s after the alerts', () => {
@@ -261,7 +298,7 @@ describe('createFeed before the first answer', () => {
       feed.observe(snap(0, [], { silent: ['operationJobs'] }));
       const actions = [slurm('s1', 'success')];
       const out = feed.observe(snap(30, [], { actions, silent: ['operationJobs'] }));
-      expect(out.notifications.map((n) => n.job)).toEqual(['s1']);
+      expect(out.notifications.map((n) => n.job?.id)).toEqual(['s1']);
     });
 
     it('announces a job once, when its pack goes and comes back', () => {
@@ -279,7 +316,7 @@ describe('createFeed before the first answer', () => {
       feed.observe(snap(0, [], { actions: [probe('p1')], silent: NO_JOBS }));
       const actions = [probe('p1'), probe('p2')];
       const out = feed.observe(snap(1, [], { actions, silent: NO_JOBS }));
-      expect(out.notifications.map((n) => n.job)).toEqual(['p2']);
+      expect(out.notifications.map((n) => n.job?.id)).toEqual(['p2']);
     });
   });
 });

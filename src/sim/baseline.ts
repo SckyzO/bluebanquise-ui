@@ -13,7 +13,7 @@ import { createPlan } from './planner';
 import { uuid, uuidFromSix } from './rng';
 import { forMs } from './rules';
 import { fillCluster } from './slurm';
-import { host, pushEvent, type SimAlert, type World } from './world';
+import { host, pushEvent, type SimAlert, type SimAction, type World } from './world';
 
 const MINUTE = 60e3;
 const DAY = 24 * HOUR;
@@ -176,7 +176,7 @@ function doneJob(
   by: string,
   started: number,
   reason = ''
-): ActionJob {
+): SimAction {
   const results = Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: detail(h) }]));
   return {
     id: uuidFromSix(w.rand),

@@ -137,7 +137,7 @@ A tile has one of three looks, always with a sign beside the color:
 | Amber, with a number | 10 % of its hosts or more are out, and at least two |
 | Green, with the number when it is not zero | The rest |
 
-- **Whole** is `operations.stormRackPercent`, the setting that already decides when an issue takes the name of its rack. The map and the list then always agree on "rack r05". When no state passes it alone but the hosts out do together, some down and some drained, the tile takes the most frequent.
+- **Whole** is `operations.stormRackPercent`, the setting that already decides when an issue takes the name of its rack. A rack of one host is never whole. The map and the list then always agree on "rack r05". When no state passes it alone but the hosts out do together, some down and some drained, the tile takes the most frequent.
 - **10 %** is a constant. In the simulated day of 10,000 hosts, 199 racks of 328 have a node out. From 5 % on, 86 would be amber, which says nothing; from 10 %, 6 are; from 15 %, none.
 - **Out** depends on the layer: in error for Federated and Supervision, drained or down for Slurm, off or with a silent BMC for Power, critical or warning for Alerts. A node in maintenance alone is not out. It shows on hover and in the opened rack.
 - The name of an island has its count under it: "1280 nodes, 40 out".

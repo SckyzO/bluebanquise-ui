@@ -19,6 +19,7 @@ const host = (name: string, over: Partial<Host> = {}): Host => ({
   name,
   group: 'fn_compute',
   rack: 'r12',
+  rackGroup: 'rack_r12',
   hw: 'hw_x',
   os: 'os_y',
   packs: {},

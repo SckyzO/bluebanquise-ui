@@ -92,6 +92,7 @@ const job = (over: Partial<ActionJob>): ActionJob => ({
   by: 'jdoe',
   reason: 'DIMM swap',
   state: 'success',
+  message: '',
   started: 1000,
   ended: 2000,
   done: 1,
