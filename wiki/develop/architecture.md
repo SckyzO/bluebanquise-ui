@@ -20,7 +20,7 @@ The UI began as a demo that had to become real. This way, connecting a real site
 
 ## A simulator that repeats itself
 
-The same seed, started at the same time, gives the same cluster. The simulator takes the time from its own clock and its random draws from a seeded generator. Only `src/sim/index.ts` reads the real clock, to drive the rest.
+The same seed and the same size, started at the same time, give the same cluster. The simulator takes the time from its own clock and its random draws from a seeded generator. Only `src/sim/index.ts` reads the real clock, to drive the rest.
 
 So a test can run minutes of cluster life at once, and a scenario plays the same way each time. `make lint` refuses `Date.now()`, `Math.random()`, a timer or a Node module in the simulator.
 

@@ -17,7 +17,7 @@ import type { World } from './world';
 export type ClusterSize = 'small' | 'medium' | 'large';
 
 /** What keeps the site's Slurm busy: slurm.ts says how each is used. */
-export interface SlurmLoad {
+interface SlurmLoad {
   /** A running job ends with this probability at each tick. */
   end: number;
   /** The jobs users keep waiting in each partition. */

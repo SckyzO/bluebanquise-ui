@@ -29,7 +29,7 @@ const MINUTE = 60e3;
 const DAY = 24 * HOUR;
 
 /** What the medium and the large cluster do not share of that day. */
-export interface Day {
+interface Day {
   /** The compute node of that number, whose name is wider on the large cluster. */
   c(num: number): string;
   /** The plan on a whole rack, `c[033-064]` or another. */

@@ -206,12 +206,6 @@ describe('the large cluster', () => {
     expect(plan.hosts.filter((name) => alertsOf(w, name).length > 0)).toEqual([]);
   });
 
-  it('counts in SlurmNodesDrainedLong the nodes drained for more than a day', () => {
-    const long = nodes(w).filter(({ slurm: s }) => s!.drain && s!.reasonAt! < NOW - 24 * HOUR);
-    const alert = w.alerts.find((a) => a.name === 'SlurmNodesDrainedLong')!;
-    expect(alert.summary).toBe(`${long.length} nodes drained for more than 24 h`);
-  });
-
   it('dates the alerts of the hosts from what is wrong with them', () => {
     expect(w.alerts.filter((a) => a.derived && a.since > NOW - 30 * 60_000)).toEqual([]);
     // The rack lost its power 40 minutes ago: each alert waits as long as its rule says.
@@ -294,6 +288,14 @@ describe.each(['small', 'large'] as const)('the %s cluster', (size) => {
     const { groups } = supervisionGroups(worldOf(size));
     expect(groups.filter((g) => g.hosts.length === 0)).toEqual([]);
     expect(groups.some((g) => g.name === 'fn_bigmem')).toBe(size === 'large');
+  });
+
+  it('counts in SlurmNodesDrainedLong the nodes drained for more than a day', () => {
+    const w = worldOf(size);
+    const long = nodes(w).filter(({ slurm: s }) => s!.drain && s!.reasonAt! < NOW - 24 * HOUR);
+    const alert = w.alerts.find((a) => a.name === 'SlurmNodesDrainedLong');
+    const count = `${long.length} ${long.length === 1 ? 'node' : 'nodes'}`;
+    expect(alert?.summary).toBe(`${count} drained for more than 24 h`);
   });
 
   it(

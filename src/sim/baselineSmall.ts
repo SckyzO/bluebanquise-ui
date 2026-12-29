@@ -73,7 +73,15 @@ export function baselineSmall(w: World, now: number): void {
     summary: 'scratch-OST0003 is 91% full',
     since: now - 7 * HOUR,
   } as const;
-  w.alerts.push(staticAlert(spaceLow, now));
+  // c07 has been drained since the day before.
+  const drainedLong = {
+    name: 'SlurmNodesDrainedLong',
+    severity: 'info',
+    host: null,
+    summary: '1 node drained for more than 24 h',
+    since: now - 2 * HOUR,
+  } as const;
+  w.alerts.push(staticAlert(spaceLow, now), staticAlert(drainedLong, now));
   computeAlerts(w, now);
   dateAlerts(w, new Map([['c03', failed]]), forMs);
 

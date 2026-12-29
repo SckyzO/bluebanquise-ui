@@ -167,8 +167,8 @@ test('the Director says that it makes the large cluster before the page stops', 
   await page.goto('/hosts?director=1');
   const director = page.getByRole('region', { name: 'Director' });
   const large = director.getByRole('button', { name: 'Large', exact: true });
-  // The page notes it by itself: Playwright may look only once the line is gone. The frame after
-  // the one that shows the line is the proof that it was drawn.
+  // The page notes it by itself: Playwright may look only once the line is gone. The cluster must
+  // not be made before the end of the frame that draws the line.
   await director.evaluate((panel) => {
     const seen: string[] = [];
     Object.assign(window, { seen });
