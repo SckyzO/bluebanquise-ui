@@ -41,6 +41,22 @@ test('the tab has the name and an icon, which follows the theme of the system', 
   await expect(peak).toHaveCSS('fill', 'rgb(50, 213, 245)');
 });
 
+for (const { theme, peak } of [
+  { theme: 'deep-blue', peak: 'rgb(50, 213, 245)' },
+  { theme: 'dark', peak: 'rgb(50, 213, 245)' },
+  { theme: 'light', peak: 'rgb(0, 169, 208)' },
+]) {
+  test(`the logo of the menu takes the colors of the ${theme} theme`, async ({ page }) => {
+    await page.addInitScript(
+      (theme) => localStorage.setItem('bbui.appearance', JSON.stringify({ theme })),
+      theme
+    );
+    await page.goto('/');
+    const brand = page.getByRole('link', { name: /^BlueBanquise UI/ });
+    await expect(brand.locator('path').first()).toHaveCSS('fill', peak);
+  });
+}
+
 for (const sidebar of ['expanded', 'collapsed', 'compact']) {
   test(`the brand keeps its name for a screen reader in the ${sidebar} menu`, async ({ page }) => {
     await page.addInitScript(
