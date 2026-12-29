@@ -1,11 +1,20 @@
 // What the size of a cluster is made of. A world has one site for its whole life.
 import type { InventoryHost } from '../data/model';
 import { baseline } from './baseline';
-import { GROUP_CHECKS, type GroupChecks } from './checks';
-import { GROUPS, INVENTORY, partitionsOf, type Group } from './inventory';
+import { baselineLarge } from './baselineLarge';
+import { baselineSmall } from './baselineSmall';
+import { checksOf, GROUP_CHECKS, LARGE_CHECKS, type GroupChecks } from './checks';
+import {
+  GROUPS,
+  INVENTORY,
+  largeInventory,
+  partitionsOf,
+  smallInventory,
+  type Inventory,
+} from './inventory';
 import type { World } from './world';
 
-export type ClusterSize = 'medium';
+export type ClusterSize = 'small' | 'medium' | 'large';
 
 /** What keeps the site's Slurm busy: slurm.ts says how each is used. */
 export interface SlurmLoad {
@@ -22,14 +31,9 @@ export interface SlurmLoad {
   fillTries: number;
 }
 
-export interface Site {
+export interface Site extends Inventory {
   size: ClusterSize;
-  groups: readonly Group[];
-  /** Every host, group by group. */
-  inventory: readonly InventoryHost[];
   byName: ReadonlyMap<string, InventoryHost>;
-  /** The Slurm partitions of a host of `group`, none for one that is not a Slurm node. */
-  partitionsOf(name: string, group: Group): string[];
   /** Its `bluebanquise_supervision_checks`, in the order written. */
   checks: ReadonlyMap<string, GroupChecks>;
   load: SlurmLoad;
@@ -38,6 +42,22 @@ export interface Site {
 }
 
 const SITES: Record<ClusterSize, () => Omit<Site, 'size' | 'byName'>> = {
+  small: () => {
+    const site = smallInventory();
+    return {
+      ...site,
+      checks: checksOf(site.inventory, GROUP_CHECKS),
+      load: {
+        end: 0.004,
+        backlog: { cpu: 4, gpu: 1 },
+        pending: 5,
+        cpuNodes: [1, 1, 2, 4],
+        gpuNodes: [1, 1, 2],
+        fillTries: 900,
+      },
+      baseline: baselineSmall,
+    };
+  },
   medium: () => ({
     groups: GROUPS,
     inventory: INVENTORY,
@@ -53,6 +73,22 @@ const SITES: Record<ClusterSize, () => Omit<Site, 'size' | 'byName'>> = {
     },
     baseline,
   }),
+  large: () => {
+    const site = largeInventory();
+    return {
+      ...site,
+      checks: checksOf(site.inventory, LARGE_CHECKS),
+      load: {
+        end: 0.0004,
+        backlog: { cpu: 24, gpu: 6 },
+        pending: 2400,
+        cpuNodes: [1, 1, 1, 1, 1, 1, 2, 2, 4, 8, 16, 32],
+        gpuNodes: [1, 1, 1, 2, 2, 4],
+        fillTries: 6000,
+      },
+      baseline: baselineLarge,
+    };
+  },
 };
 
 const made = new Map<ClusterSize, Site>();
