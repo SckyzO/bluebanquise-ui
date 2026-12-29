@@ -1,14 +1,14 @@
 import { Button, FormRow, Modal, toast } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { CHOICE_KEYS } from '../../app/keptChoice';
 import { NOTIFIED_KEY } from '../../app/notify/memory';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { usePreferences } from '../../app/preferencesContext';
-import { PARTITIONS_LAYOUT_KEY } from '../slurm/partitionsLayout';
 import { SettingsSection } from '../settings/SettingsSection';
 
 // What the UI wrote for itself and can rebuild. The site config and the data sources are not here.
-const CLEARED_KEYS = [NOTIFIED_KEY, PARTITIONS_LAYOUT_KEY];
+const CLEARED_KEYS = [NOTIFIED_KEY, ...CHOICE_KEYS];
 
 /**
  * Starting over, in two steps that each ask first: the preferences back to their defaults, and the
