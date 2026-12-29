@@ -45,7 +45,10 @@ export interface Signal {
   hostDown: boolean;
 }
 
-/** One row of Now: the nodes that share a cause, grouped by the storm rule. */
+/**
+ * One row of Now: the nodes that share a cause, grouped by the storm rule. The whole racks of a group
+ * are an item, and its other nodes another.
+ */
 export interface Item {
   /** The cause key its nodes share, as `Signal.cause`: the same cause elsewhere is another item. */
   cause: string;
@@ -57,9 +60,8 @@ export interface Item {
   rank: number;
   /** Inventory order. */
   hosts: string[];
-  /** The racks that name it, and the nodes outside them: 0 when no rack names it. */
+  /** The whole racks that name it, every host of it in one of them; empty when none does. */
   racks: string[];
-  outside: number;
   /**
    * Of an issue: the earliest `at` of the signals that name it, or before, when each node with a
    * time had an older signal: from when the last of them did. With no `at` of its own, as a failed
