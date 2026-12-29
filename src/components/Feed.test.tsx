@@ -281,7 +281,7 @@ describe('Feed', () => {
         hosts: [],
       });
       expect(drawn([refused])).toEqual({
-        head: 'POST /api/drain Slurm by jdoe',
+        head: 'POST /api/drain c211 Slurm by jdoe',
         text: 'Refused: operator level needed',
         red: true,
       });

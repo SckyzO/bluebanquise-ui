@@ -158,7 +158,7 @@ describe('happened', () => {
     });
 
     it('keeps a line that names no host of the site', () => {
-      expect(rowsOf([start('c211', {}, { hosts: [] })])).toEqual(['AUDIT maintenance.start ']);
+      expect(rowsOf([start('c211', {}, { hosts: [] })])).toEqual(['AUDIT maintenance.start c211']);
     });
 
     it.each([

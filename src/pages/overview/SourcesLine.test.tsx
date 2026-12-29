@@ -106,6 +106,16 @@ describe('the line of the sources', () => {
     expect(source('Alertmanager')).toHaveAccessibleName('Alertmanager, no data yet');
   });
 
+  it('says that a Slurm pack could not read Slurm, or has read nothing of it yet', () => {
+    const text = 'Slurm not read: sinfo: error: Unable to contact slurm controller';
+    const { unmount } = mount(withSources((from) => ({ slurm: { ...from.sources.slurm, text } })));
+    expect(source('Slurm')).toHaveAccessibleName('Slurm, error');
+    expect(source('Slurm')).toHaveAccessibleDescription(/^Slurm not read: sinfo/);
+    unmount();
+    mount(withSources(() => ({}), { slurmSummary: { asOf: null, failure: null } }));
+    expect(source('Slurm')).toHaveAccessibleName('Slurm, no data yet');
+  });
+
   it('gives the refresh period and the version of a pack, and none for a tool', () => {
     mount();
     expect(source('Slurm')).toHaveAccessibleDescription(

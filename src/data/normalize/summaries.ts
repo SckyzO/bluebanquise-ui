@@ -112,9 +112,10 @@ export function jobCountsOf(text: string): Snapshot['jobCounts'] {
 }
 
 /**
- * What a pack says, from its summary and its lists, with the failure that holds and began first. A list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's
- * data, never the time of the read, which is later and would make old data look fresh. `judgedAt` is
- * the one of `fromSummaries` for this pack.
+ * What a pack says, from its summary and its lists, with the failure that holds and began first. A
+ * list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's data,
+ * never the time of the read, which is later and would make old data look fresh. `judgedAt` is the
+ * one of `fromSummaries` for this pack.
  */
 export function packTile(
   summary: Part<SummaryV1>,

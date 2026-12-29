@@ -149,8 +149,16 @@ describe('groupEvents', () => {
       expect(rowsOf(line(1, 'c001', 'fan'), line(2, 'c002', 'fan', over, audit))).toHaveLength(2);
     });
 
-    it('names no host that the site does not have', () => {
-      expect(rowsOf(line(1, 'x001', 'fan', {}, { hosts: [] }))).toEqual([[]]);
+    it('names the host of a line, and groups by it, while the site has no host list', () => {
+      const none = { hosts: [] };
+      expect(rowsOf(line(1, 'c001', 'fan', {}, none), line(2, 'c002', 'fan', {}, none))).toEqual([
+        ['c001', 'c002'],
+      ]);
+    });
+
+    it('names none of a line on several hosts that the site does not have', () => {
+      const several = { ...line(1, 'x001', 'fan', {}, { hosts: [] }), host: null };
+      expect(rowsOf(several)).toEqual([[]]);
     });
   });
 

@@ -58,13 +58,13 @@ A dot and a name each, in the order of today's tiles. The dot says whether the s
 | Green | It answers and its data is fresh | None |
 | Amber | Its data is older than three refresh periods | "old data" |
 | Red | It does not answer | "no answer" |
-| Red | It answers with an error, refuses the account, or is not at its address | "error" |
+| Red | It answers with an error, refuses the account, is not at its address, or is a Slurm pack that could not read Slurm | "error" |
 | Hollow | It has never answered, and no failure counts yet | "no data yet" |
 | Hollow | The site has no such pack | "not installed" |
 | Hollow | The site has no such tool | "not configured" |
 | Hollow | Loki, for a viewer | "for operators only" |
 
-- When several are true, the first of these wins: not installed, not configured, for operators only, no answer, error, no data yet, old data.
+- When several are true, the first of these wins: not installed, not configured, for operators only, no answer, error, no data yet, old data. A tool that BBUI reads twice gives the failure of the read its text comes from, or a refusal when it has one.
 - Colour is never alone: anything but green has its words.
 - A tooltip, on hover, on focus and on a tap, keeps what the tiles say today: the text of the source, the age of its data, its refresh period and its version, or the sentence of its failure.
 - `SourceBanner` still says on every page what has gone quiet.

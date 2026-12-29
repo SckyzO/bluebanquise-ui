@@ -59,6 +59,7 @@ describe('the state of a source', () => {
     ['rejecting the question', given(0, failure('rejected')), ERROR],
     ['refusing the account', given(0, failure('refused')), ERROR],
     ['not at its address', given(null, failure('absent')), ERROR],
+    ['a pack that could not read its tool', given(0, null, { notRead: true }), ERROR],
     ['yet to answer', given(null), NO_DATA],
     [
       'a pack whose refresh period is not known',

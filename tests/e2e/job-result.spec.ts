@@ -107,7 +107,7 @@ for (const width of [1024, 1440, 390]) {
     await expect(result).toHaveCount(0);
 
     // The tables of actions have a badge, as on the page of a host.
-    await page.getByRole('link', { name: 'Journal', exact: true }).first().click();
+    await page.getByRole('link', { name: 'All journal lines' }).click();
     const inTable = page
       .getByRole('button', {
         name: '1 failed, open the result of Operation: Next boot: network (PXE)',

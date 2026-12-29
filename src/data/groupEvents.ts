@@ -4,7 +4,7 @@ import type { ClusterEvent } from './model';
 export interface GroupedEvent extends ClusterEvent {
   /**
    * The hosts of the row, in the order of the events; for an action on several hosts, those of the
-   * site. Empty for an event that names none.
+   * site. Empty for an event that names none, or several that the site does not have.
    */
   hosts: string[];
 }
@@ -28,7 +28,10 @@ export function groupEvents(evs: readonly ClusterEvent[], windowMs = 10_000): Gr
   const rows: GroupedEvent[] = [];
   const open = new Map<string, GroupedEvent>();
   for (const ev of evs) {
-    const hosts = ev.audit?.hosts ?? (ev.host === null ? [] : [ev.host]);
+    // The hosts of an audit line are those of the site: none before the host list has answered, nor
+    // for a host taken out of it. A line on one host still names it.
+    const known = ev.audit?.hosts ?? [];
+    const hosts = known.length > 0 || ev.host === null ? known : [ev.host];
     const row: GroupedEvent = { ...ev, hosts: [...hosts] };
     const [host] = hosts;
     if (host === undefined || hosts.length > 1) {

@@ -150,22 +150,20 @@ test('just below 1 880 px the overview is one column, with nothing clipped', asy
   // A card clips, and a region scrolls, what falls under its bottom edge. `scrollHeight` is not
   // the test: the feed lists keep an empty 32 px under their last item (`pb-8` and a `-mb-8` that
   // does not cancel it), so look at the text itself: the lowest line of text must sit inside the
-  // box. In one column the region grows with the page, so it has no row to scroll to.
+  // box. In one column What happened grows with the page, and has no region that scrolls.
   for (const [i, c] of cards.entries()) {
     expect(await textBelow(c), `${names[i]}: px of text under the card`).toBeLessThanOrEqual(1);
   }
-  const region = page.getByRole('region', { name: 'What happened, scrollable', exact: true });
-  expect(await textBelow(region), 'px of text under the region').toBeLessThanOrEqual(1);
+  await expect(page.getByRole('region', { name: 'What happened, scrollable' })).toHaveCount(0);
 });
 
-// A scroll region is a tab stop only while it has something to scroll, so the keyboard can scroll
-// it. In one column it grows with the page and scrolls nothing; beside the charts it has its height.
-test('a scroll region is a tab stop only where it scrolls', async ({ page }) => {
+// In one column it grows with the page; beside the charts it has their height, and is a tab stop.
+test('What happened scrolls beside the charts only, by the keyboard too', async ({ page }) => {
   await page.setViewportSize({ width: 1879, height: 1000 });
   await page.goto('/');
   const happened = page.getByRole('region', { name: 'What happened, scrollable', exact: true });
-  await expect(happened).toBeVisible();
-  await expect(happened).not.toHaveAttribute('tabindex');
+  await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+  await expect(happened).toHaveCount(0);
 
   await page.setViewportSize({ width: 1880, height: 1000 });
   await expect
@@ -187,7 +185,7 @@ test('a drain of many scattered hosts stays inside the What happened card', asyn
   const reason = `swap ${'0123456789'.repeat(12)}`;
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const region = page.getByRole('region', { name: 'What happened, scrollable', exact: true });
+  const region = page.getByRole('list', { name: 'What happened' });
   await expect(region).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox').fill(set);

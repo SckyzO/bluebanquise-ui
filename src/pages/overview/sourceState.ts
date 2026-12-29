@@ -12,6 +12,8 @@ export interface SourceInput {
    * age of the worse one, which may be the other.
    */
   counted: ReadState;
+  /** true for a pack that answers that it could not read its own tool: its text says why. */
+  notRead?: boolean;
   /** false for a pack that the site does not have. */
   installed: boolean;
   /** false for an optional tool that config.json does not name. */
@@ -44,6 +46,7 @@ export function sourceState(input: SourceInput): SourceState {
   if (failure !== null) {
     return { dot: 'bad', words: failure.kind === 'down' ? 'no answer' : 'error' };
   }
+  if (input.notRead === true) return { dot: 'bad', words: 'error' };
   const fresh = freshness({ ...tile, asOf: counted.asOf ?? 0 }, now);
   if (fresh === 'none') return { dot: 'none', words: 'no data yet' };
   return fresh === 'ok' ? { dot: 'ok', words: null } : { dot: 'old', words: 'old data' };

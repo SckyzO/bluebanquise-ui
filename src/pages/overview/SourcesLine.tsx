@@ -6,6 +6,7 @@ import type { Snapshot, SourceId } from '../../data/model';
 import { isInstalled } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
+import { notReadText } from '../slurm/selectors';
 import { sourceNote, sourceState, type SourceInput, type SourceState } from './sourceState';
 
 const PACKS: ReadonlySet<SourceId> = new Set(['supervision', 'operation', 'slurm']);
@@ -39,8 +40,9 @@ function Source({ name, state, note }: { name: string; state: SourceState; note:
       position="bottom"
       open={open}
       onOpenChange={setOpen}
-      content={note.map((line) => (
-        <Fragment key={line}>
+      // By place: the age changes each second, and its line stays the same element.
+      content={note.map((line, i) => (
+        <Fragment key={i}>
           <span className="block">{line}</span>{' '}
         </Fragment>
       ))}
@@ -62,13 +64,13 @@ function Source({ name, state, note }: { name: string; state: SourceState; note:
 }
 
 const selectSources = (s: Snapshot) => s.sources;
-const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
+const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 
 /** Whether each source answers, with fresh data. */
 export function SourcesLine() {
   const sources = useSnapshot(selectSources);
-  const alertsRead = useSnapshot(selectAlertsRead);
+  const { alerts, slurmSummary } = useSnapshot(selectReads);
   const now = useSnapshot(selectNow);
   const { canRead } = useRole();
   const hasLoki = useHasTool('loki');
@@ -80,13 +82,16 @@ export function SourcesLine() {
       {SOURCE_NAMES.map(({ id, name }) => {
         const tile = sources[id];
         const pack = PACKS.has(id);
+        // A Slurm pack that has just started answers, with nothing of its nodes yet.
+        const silent = tile.asOf === 0 || (id === 'slurm' && slurmSummary.asOf === null);
         const input: SourceInput = {
           tile,
           // The text of Alertmanager counts its alerts, not its silences.
           counted:
             id === 'alertmanager'
-              ? alertsRead
-              : { asOf: tile.asOf === 0 ? null : tile.asOf, failure: tile.failure },
+              ? alerts
+              : { asOf: silent ? null : tile.asOf, failure: tile.failure },
+          notRead: id === 'slurm' && notReadText({ sources }) !== null,
           installed: !pack || isInstalled(tile),
           configured: id !== 'loki' || hasLoki,
           // A viewer never reads it, on any site.
