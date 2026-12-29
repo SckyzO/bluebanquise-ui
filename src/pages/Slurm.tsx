@@ -1,9 +1,11 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
-import { ClusterMap } from '../components/ClusterMap';
 import { every } from '../components/freshness';
+import { MapModes } from '../components/maps/MapModes';
+import { MapView } from '../components/maps/MapView';
+import { useMapMode, useModeSub } from '../components/maps/useMapMode';
 import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
@@ -13,7 +15,7 @@ import { readRefreshError } from '../data/refreshError';
 import { DrainForm } from './slurm/DrainForm';
 import { Jobs } from './slurm/Jobs';
 import { Kpis } from './slurm/Kpis';
-import { toggleNode } from './slurm/nodeForm';
+import { namesOf, toggleNode, toggleNodes } from './slurm/nodeForm';
 import { OutOfProduction } from './slurm/OutOfProduction';
 import { Partitions } from './slurm/Partitions';
 import { SlurmActions } from './slurm/SlurmActions';
@@ -43,11 +45,28 @@ export function Slurm() {
   // The node set of the form: typed, or built by clicks on the map.
   const [nodes, setNodes] = useState('');
   const toggle = useCallback((name: string) => setNodes((now) => toggleNode(now, name)), []);
+  const toggleAll = useCallback(
+    (names: string[]) => setNodes((now) => toggleNodes(now, names)),
+    []
+  );
+  const picked = useMemo(() => namesOf(nodes), [nodes]);
+  const { modes, mode, setMode } = useMapMode('slurm');
+  const sub = useModeSub(mode, canAct);
+  // With a single view, no action at all: an empty one would still take its gap in the header.
+  const views =
+    modes.length > 1 ? <MapModes modes={modes} value={mode} onChange={setMode} /> : undefined;
   const map =
     waiting !== null ? (
       <NoDataYet waiting={waiting} />
     ) : (
-      <ClusterMap layer="slurm" groups={groups} onHostClick={canAct ? toggle : undefined} />
+      <MapView
+        mode={mode}
+        layer="slurm"
+        groups={groups}
+        picked={canAct ? picked : undefined}
+        onHostClick={canAct ? toggle : undefined}
+        onNodes={canAct ? toggleAll : undefined}
+      />
     );
   return (
     <div className="flex flex-col gap-6">
@@ -68,7 +87,9 @@ export function Slurm() {
           <div className="xl:col-span-2">
             <Panel
               title="Node map"
-              sub="Slurm nodes, by Slurm state. Click a node to add it to the form."
+              sub={sub ?? 'Slurm nodes, by Slurm state. Click a node to add it to the form.'}
+              action={views}
+              wrap
               fill
             >
               {map}
@@ -77,7 +98,7 @@ export function Slurm() {
           <DrainForm nodes={nodes} onNodes={setNodes} />
         </div>
       ) : (
-        <Panel title="Node map" sub="Slurm nodes, by Slurm state.">
+        <Panel title="Node map" sub={sub ?? 'Slurm nodes, by Slurm state.'} action={views} wrap>
           {map}
         </Panel>
       )}

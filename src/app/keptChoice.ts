@@ -2,11 +2,16 @@ import { useState } from 'react';
 
 export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 
+/** The view of the map, on each page that has one. */
+export const MAP_CHOICE_KEYS = {
+  overview: 'bbui.map.overview',
+  slurm: 'bbui.map.slurm',
+} as const;
+
 /** Every view whose choice is kept in the browser. "Clear browser data" in Profile removes them. */
 export const CHOICE_KEYS: readonly string[] = [
   PARTITIONS_LAYOUT_KEY,
-  'bbui.map.overview',
-  'bbui.map.slurm',
+  ...Object.values(MAP_CHOICE_KEYS),
 ];
 
 /**

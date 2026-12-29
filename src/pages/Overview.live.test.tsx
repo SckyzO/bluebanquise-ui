@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAP_CHOICE_KEYS } from '../app/keptChoice';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
 import type { Role } from '../app/role';
+import { mapsSiteKey } from '../components/maps/modes';
 import { LIVE_DEFAULTS } from '../config';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -55,6 +57,11 @@ import {
 const realScrollIntoView = Element.prototype.scrollIntoView;
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  // These sites are small enough for a tile per host: the map read here is the one of the marks.
+  localStorage.setItem(
+    MAP_CHOICE_KEYS.overview,
+    JSON.stringify({ layout: 'marks', site: mapsSiteKey(LIVE_DEFAULTS.maps) })
+  );
   vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
 });
 afterEach(() => {

@@ -13,20 +13,27 @@ export function acceptSlurmNode(hosts: ReadonlyMap<string, Host>) {
   };
 }
 
-/**
- * The node set of the form after a click on a node of the map: the node leaves the set when it is
- * in it, joins it when it is not. A set that does not parse is replaced by the node alone: the
- * click is what the user asks for now.
- */
-export function toggleNode(input: string, name: string): string {
-  let names: string[] = [];
-  if (input.trim() !== '') {
-    try {
-      names = [...new Set(expand(input))];
-    } catch (e) {
-      if (!(e instanceof NodesetError)) throw e;
-      return name;
-    }
+/** The names of the node set of the form: none for a set that does not parse. */
+export function namesOf(input: string): ReadonlySet<string> {
+  if (input.trim() === '') return new Set();
+  try {
+    return new Set(expand(input));
+  } catch (e) {
+    if (!(e instanceof NodesetError)) throw e;
+    return new Set();
   }
-  return fold(names.includes(name) ? names.filter((n) => n !== name) : [...names, name]);
 }
+
+/**
+ * The node set of the form after a click on nodes of the map: they leave the set when it holds them
+ * all, else they join it. A set that does not parse is replaced by them: the click is what the user
+ * asks for now.
+ */
+export function toggleNodes(input: string, names: readonly string[]): string {
+  const now = namesOf(input);
+  if (!names.every((name) => now.has(name))) return fold([...new Set([...now, ...names])]);
+  const out = new Set(names);
+  return fold([...now].filter((name) => !out.has(name)));
+}
+
+export const toggleNode = (input: string, name: string): string => toggleNodes(input, [name]);
