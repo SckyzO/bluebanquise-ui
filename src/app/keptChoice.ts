@@ -1,7 +1,18 @@
+import { useState } from 'react';
+
 export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 
+/** The view of the map, on each page that has one. */
+export const MAP_CHOICE_KEYS = {
+  overview: 'bbui.map.overview',
+  slurm: 'bbui.map.slurm',
+} as const;
+
 /** Every view whose choice is kept in the browser. "Clear browser data" in Profile removes them. */
-export const CHOICE_KEYS: readonly string[] = [PARTITIONS_LAYOUT_KEY];
+export const CHOICE_KEYS: readonly string[] = [
+  PARTITIONS_LAYOUT_KEY,
+  ...Object.values(MAP_CHOICE_KEYS),
+];
 
 /**
  * The view chosen on a page. `site` is what the site's setting looks like: a choice only holds for
@@ -28,4 +39,43 @@ export function keepChoice(key: string, layout: string, site: string): void {
   } catch {
     // Blocked or full storage only costs the persistence; it must not break the UI.
   }
+}
+
+export function dropChoice(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // As above: only the persistence is lost.
+  }
+}
+
+/**
+ * The view of a page: the one chosen if it is `offered`, or else `start`. Choosing `start` keeps
+ * nothing, so that the view follows it again. A choice not offered stays for when it is.
+ */
+export function useKeptChoice<T extends string>({
+  key,
+  site,
+  offered,
+  start,
+}: {
+  key: string;
+  site: string;
+  offered: readonly T[];
+  start: T;
+}): [T, (next: T) => void] {
+  // Held here too: the view changes even when the storage keeps nothing.
+  const read = () => ({ key, site, choice: readChoice(key, site) });
+  const [held, setHeld] = useState(read);
+  let kept = held;
+  if (held.key !== key || held.site !== site) {
+    kept = read();
+    setHeld(kept);
+  }
+  const choose = (next: T) => {
+    if (next === start) dropChoice(key);
+    else keepChoice(key, next, site);
+    setHeld({ key, site, choice: next === start ? null : next });
+  };
+  return [offered.find((view) => view === kept.choice) ?? start, choose];
 }

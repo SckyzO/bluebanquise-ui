@@ -2,6 +2,8 @@
 import type {
   Config,
   KpiKey,
+  MapLayoutSetting,
+  MapsConfig,
   OperationsConfig,
   OverviewConfig,
   PartitionsLayoutSetting,
@@ -37,6 +39,20 @@ export const OVERVIEW: Record<keyof OverviewConfig, string> = {
 export const YES_NO: { value: 'true' | 'false'; label: string }[] = [
   { value: 'true', label: 'Yes' },
   { value: 'false', label: 'No' },
+];
+
+export const MAPS: Record<keyof MapsConfig, string> = {
+  layout: 'Layout',
+  hostsMax: 'A tile per host up to',
+  marksMax: 'A mark per host up to',
+};
+
+export const MAP_LAYOUT_OPTIONS: { value: MapLayoutSetting; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'hosts', label: 'Hosts' },
+  { value: 'marks', label: 'Marks' },
+  { value: 'racks', label: 'Racks' },
+  { value: 'bars', label: 'Bars' },
 ];
 
 // `rule`: what the range alone does not say.

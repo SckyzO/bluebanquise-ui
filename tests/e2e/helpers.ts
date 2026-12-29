@@ -67,16 +67,19 @@ export async function switchRole(page: Page, role: 'Viewer' | 'Operator' | 'Admi
 
 /**
  * Opens `path` on the demo's cluster of that size. The size lives in memory and is Medium on every
- * load, so the Director changes it, and is closed again.
+ * load, so the Director changes it, and is closed again. `loaded` runs before it does.
  */
 export async function openAtSize(
   page: Page,
   size: 'Small' | 'Medium' | 'Large',
-  path = '/'
+  path = '/',
+  loaded?: () => Promise<void>
 ): Promise<void> {
   await page.goto(`${path}${path.includes('?') ? '&' : '?'}director=1`);
   const director = page.getByRole('region', { name: 'Director' });
   const button = director.getByRole('button', { name: size, exact: true });
+  await expect(button).toBeVisible();
+  await loaded?.();
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
   await director.getByRole('button', { name: 'Close', exact: true }).click();

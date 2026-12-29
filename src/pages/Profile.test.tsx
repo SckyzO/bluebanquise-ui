@@ -13,6 +13,7 @@ import { playAlertSound, soundState, unlockSound } from '../app/notify/sound';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { usePreferences } from '../app/preferencesContext';
 import { AVATAR_KEY } from '../app/avatar';
+import { CHOICE_KEYS } from '../app/keptChoice';
 import { CustomizerContext } from '../app/customizerContext';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
@@ -1034,16 +1035,21 @@ describe('the Browser data tab', () => {
     const message = ask('Clear the browser data?').textContent ?? '';
     expect(message).toContain('Forgets which alerts were already notified');
     expect(message).not.toContain('notified again');
+    expect(message).toContain('and the views chosen for the maps and the lists.');
+    expect(document.body.textContent).toContain(
+      'Forgets the alerts already notified and the views chosen for the maps and the lists.'
+    );
   });
 
   it('Clear browser data asks first, then removes what the UI wrote for itself, and keeps the config and the sources', () => {
     seed();
+    for (const key of CHOICE_KEYS) localStorage.setItem(key, '{}');
     show('admin', PATH);
     fireEvent.click(screen.getByRole('button', { name: 'Clear browser data' }));
     expect(localStorage.getItem('bbui.notified')).not.toBeNull();
     fireEvent.click(within(ask('Clear the browser data?')).getByRole('button', { name: 'Clear' }));
     expect(localStorage.getItem('bbui.notified')).toBeNull();
-    expect(localStorage.getItem('bbui.slurm.partitionsLayout')).toBeNull();
+    for (const key of CHOICE_KEYS) expect(localStorage.getItem(key)).toBeNull();
     expect(localStorage.getItem('bbui.config')).toBe('{"x":1}');
     expect(localStorage.getItem('bbui.sources')).toBe('{"y":1}');
     expect(toast.success).toHaveBeenCalledWith('Browser data cleared');

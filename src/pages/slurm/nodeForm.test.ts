@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Host } from '../../data/model';
 import { parseNodeset } from '../../data/validate';
-import { acceptSlurmNode, toggleNode } from './nodeForm';
+import { expand } from '../../data/nodeset';
+import { acceptSlurmNode, toggleNode, toggleNodes } from './nodeForm';
 
 const host = (name: string, slurm: Host['slurm']): Host => ({
   name,
@@ -71,5 +72,24 @@ describe('toggleNode', () => {
 
   it('replaces a set that does not parse by the node', () => {
     expect(toggleNode('c[010-001]', 'c005')).toBe('c005');
+  });
+});
+
+describe('toggleNodes', () => {
+  const rack = expand('c[033-064]');
+
+  it('adds the whole rack to a set that holds a part of it, then takes all of it out', () => {
+    const joined = toggleNodes('c[001-040]', rack);
+    expect(joined).toBe('c[001-064]');
+    expect(toggleNodes(joined, rack)).toBe('c[001-032]');
+  });
+
+  it('counts a name given twice once, on the way in and on the way out', () => {
+    expect(toggleNodes('', ['c001', 'c001'])).toBe('c001');
+    expect(toggleNodes('c[001-002]', ['c001', 'c001'])).toBe('c002');
+  });
+
+  it('replaces a set that does not parse by the rack', () => {
+    expect(toggleNodes('c[010-001]', rack)).toBe('c[033-064]');
   });
 });

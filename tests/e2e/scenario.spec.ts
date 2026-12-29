@@ -191,7 +191,7 @@ test('the Director says that it makes the large cluster before the page stops', 
   await large.click();
   await expect(large).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
   await expect(large).toBeFocused();
-  await expect(page.getByText(/^10000 hosts, /)).toBeVisible();
+  await expect(page.getByText(/^10\s000 hosts, /)).toBeVisible();
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen).toEqual(['said', 'Making the cluster…', 'drawn', 'made']);
 });

@@ -554,7 +554,7 @@ Review Focus of S3:
   - Bars: a line per zone and one per function group of `marks`; the counts in words, "40 error, 26 maintenance", or "all OK"; its whole racks as buttons, "rack r202, whole"; a slice reads "c[1313-1344], whole".
   - A tick that changes no state draws no tile again.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/components/maps`. Expected: FAIL.
-- [ ] **Step 3: Implement.** One selector gives the zones, the looks and the words, through `unchanged`. The grid of a line has 40 columns from 1880 px of the window (`split`) or with the card alone on its row, 12 on a phone, and between them as many of 24 px as fit. The number is `text-xs` on every tile, and reads on each preset: `Shapes only` has the number and no color.
+- [ ] **Step 3: Implement.** One selector gives the zones, the looks and the words, through `unchanged`. The grid of a line has 20 columns, 40 in a card of 52rem or more, and 12 on a phone: the width of the card decides, not the window's. The number is `text-xs` on every tile, and reads on each preset: `Shapes only` has the number and no color.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(ui): draw a tile per rack, and a bar per island`.
 

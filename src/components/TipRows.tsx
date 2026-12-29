@@ -31,7 +31,7 @@ const isFine = (state: StateKey) => STATE_STATUS[state] === 'OK';
  * One answer in a tooltip of the map: the mark the map gives the state, then the words, in bold and in
  * color for a state worth a look. One that is fine steps back.
  */
-function TipAnswer({ layer, state, words }: Pick<TipRow, 'layer' | 'state' | 'words'>) {
+export function TipAnswer({ layer, state, words }: Pick<TipRow, 'layer' | 'state' | 'words'>) {
   const { style } = useNodeMapStyle();
   return (
     <span className={`flex gap-1.5 ${LIGHTER_MARKS}`}>

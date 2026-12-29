@@ -267,6 +267,36 @@ describe('config overrides', () => {
     });
   });
 
+  describe('of the cluster map', () => {
+    const deployed = {
+      ...DEFAULT_CONFIG,
+      maps: { layout: 'bars' as const, hostsMax: 20, marksMax: 500 },
+    };
+
+    it('overrides one value, and the others stay the deployed ones', () => {
+      saveOverrides({ maps: { layout: 'racks' } });
+      expect(applyOverrides(deployed, loadOverrides()).maps).toEqual({
+        ...deployed.maps,
+        layout: 'racks',
+      });
+    });
+
+    it.each([{ layout: 'dots' }, { hostsMax: 201 }, { marksMax: 99 }, 'bars'])(
+      'keeps the deployed values for a stored %j',
+      (maps) => {
+        localStorage.setItem('bbui.config', JSON.stringify({ maps }));
+        expect(applyOverrides(deployed, loadOverrides()).maps).toEqual(deployed.maps);
+      }
+    );
+
+    it('is in the file to download, and reads back with no warning', () => {
+      expect(validateConfig(JSON.parse(configFile(deployed)))).toMatchObject({
+        config: { maps: deployed.maps },
+        warning: null,
+      });
+    });
+  });
+
   it('a stored operations value overrides the deployed one, and the others stay', () => {
     const deployed = {
       ...DEFAULT_CONFIG,

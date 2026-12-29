@@ -2,7 +2,7 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
@@ -12,7 +12,8 @@ import { DataSourceProvider, type DataSource } from '../data/source';
 import { fromPromRange } from '../data/normalize';
 import type { PromQueryRangeResponse } from '../data/wire';
 import { createSimulatorSource } from '../sim';
-import { advance, createWorld, freezeOperation } from '../sim/world';
+import { advance, createWorld, DEFAULT_SEED, freezeOperation } from '../sim/world';
+import type { ClusterSize } from '../sim/site';
 import { Overview } from './Overview';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -636,4 +637,103 @@ describe('Overview', () => {
     expect(toast.warning).toHaveBeenCalledWith('Operator level needed', expect.anything());
     expect(screen.queryByText('Host page')).not.toBeInTheDocument();
   });
+});
+
+describe('the cluster map, by the size of the cluster', () => {
+  const LARGE_TIMEOUT = 30_000;
+  beforeEach(() => localStorage.clear());
+
+  const sized = (size: ClusterSize) =>
+    createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, size));
+  // Without the racks that the inventory would give.
+  const withoutRacks = (source: DataSource) =>
+    reshaped(source, (s) => ({
+      ...s,
+      inventory: s.inventory.map((h) => ({ ...h, rack: null })),
+      hosts: s.hosts.map((h) => ({ ...h, rack: null })),
+    }));
+  // By its title: a search by role goes through the whole page, too long at 10,000 hosts.
+  const map = (title = 'Cluster map') =>
+    within(screen.getByText(title, { selector: 'h2' }).closest('section')!);
+  const views = (title?: string) =>
+    within(map(title).getByRole('radiogroup', { name: 'Map view' }))
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent);
+  const show = (view: string) => fireEvent.click(map().getByRole('radio', { name: view }));
+
+  it('keeps its marks and its line at 488 hosts, and says what each other view shows', () => {
+    renderOverview();
+    expect(views()).toEqual(['Marks', 'Racks', 'Bars']);
+    expect(
+      map().getByText('One mark per host, the most important state given by the packs')
+    ).toBeInTheDocument();
+    show('Racks');
+    expect(map().getByText('One tile per rack. A click opens its nodes')).toBeInTheDocument();
+    show('Bars');
+    expect(
+      map().getByText('One bar per group. A click on a whole rack opens its nodes')
+    ).toBeInTheDocument();
+  });
+
+  it(
+    'starts with slices of names on a large cluster with no rack',
+    () => {
+      renderOverview('operator', withoutRacks(sized('large')));
+      expect(map().getByText('One tile per 32 names. A click opens its nodes')).toBeInTheDocument();
+      show('Bars');
+      expect(
+        map().getByText(/A click on a whole slice of 32 names opens its nodes$/)
+      ).toBeInTheDocument();
+    },
+    LARGE_TIMEOUT
+  );
+
+  it('is named after its hosts at 20, a tile each', () => {
+    renderOverview('operator', sized('small'));
+    expect(views('Hosts')).toEqual(['Hosts', 'Marks']);
+    expect(
+      map('Hosts').getByText('One tile per host, with why it is out or what it runs')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Cluster map')).toBeNull();
+  });
+
+  it('promises a viewer no reason and no job on the tiles of the hosts', () => {
+    renderOverview('viewer', sized('small'));
+    expect(map('Hosts').getByText('One tile per host')).toBeInTheDocument();
+  });
+
+  it('has no button for its view before the inventory has answered', () => {
+    renderOverview(
+      'operator',
+      reshaped(createSimulatorSource(), (s) => ({
+        ...s,
+        inventory: [],
+        hosts: [],
+        reads: { ...s.reads, inventory: { asOf: null, failure: null } },
+      }))
+    );
+    expect(map().queryByRole('radiogroup', { name: 'Map view' })).toBeNull();
+  });
+
+  it(
+    'opens a rack of a large cluster, and gives the focus back to its tile',
+    async () => {
+      renderOverview('operator', sized('large'));
+      expect(map().getByText('One tile per rack. A click opens its nodes')).toBeInTheDocument();
+      // This one has islands.
+      fireEvent.click(map().getByRole('radio', { name: 'Bars' }));
+      expect(
+        map().getByText('One bar per island. A click on a whole rack opens its nodes')
+      ).toBeInTheDocument();
+      fireEvent.click(map().getByRole('radio', { name: 'Racks' }));
+      const tile = document.querySelector<HTMLElement>('[data-unit="r202"]')!;
+      act(() => tile.focus());
+      fireEvent.click(tile);
+      const title = screen.getByText('Rack r202');
+      fireEvent.keyDown(title, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByText('Rack r202')).toBeNull());
+      await waitFor(() => expect(tile).toHaveFocus());
+    },
+    LARGE_TIMEOUT
+  );
 });

@@ -23,6 +23,8 @@ import {
   AGES,
   GROUPING,
   LAYOUTS,
+  MAP_LAYOUT_OPTIONS,
+  MAPS,
   OVERVIEW,
   SERVICES,
   TILES,
@@ -43,6 +45,7 @@ export function ReadOnlySettings() {
     alerts,
     logs,
     overview,
+    maps,
     operations,
     nodeMapStyle,
   } = useConfig();
@@ -72,6 +75,16 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
             <DescriptionList.Item label={OVERVIEW.downRedRack}>
               {labelOf(YES_NO, `${overview.downRedRack}`)}
+            </DescriptionList.Item>
+            {/* `Layout` alone would read as the partitions' here. */}
+            <DescriptionList.Item label="Cluster map layout">
+              {labelOf(MAP_LAYOUT_OPTIONS, maps.layout)}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={MAPS.hostsMax}>
+              {`${maps.hostsMax} hosts`}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={MAPS.marksMax}>
+              {`${maps.marksMax} hosts`}
             </DescriptionList.Item>
             <DescriptionList.Item label="Partitions layout">
               {labelOf(LAYOUTS, slurm.partitionsLayout)}
