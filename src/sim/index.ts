@@ -234,13 +234,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     text: ConsoleText;
   };
   const consoles = new Set<ConsoleTail>();
-  // The host is gone when the cluster has changed size: its console starts again if it comes back.
   function readOn(tail: ConsoleTail) {
     const followed = world.byName.get(tail.host);
-    if (followed === undefined) {
-      tail.last = undefined;
-      return;
-    }
+    // Gone when the cluster has changed size: its console starts again if it comes back.
+    if (followed === undefined) return;
     const answer = consoleWire(followed, tail.last);
     tail.last = answer;
     tail.text = appendConsole(tail.text, answer);
@@ -431,6 +428,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       // The groups they ask for have other hosts.
       for (const tail of tails) tail.matches = compileLogQuery(tail.query, groupOf());
       skipTails();
+      // The host of that name is another one: its console starts again.
+      for (const tail of consoles) tail.last = undefined;
     },
     replay(ms, play) {
       renew(Date.now() - ms);

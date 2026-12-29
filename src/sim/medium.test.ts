@@ -47,8 +47,9 @@ const inventoryOf = (w: World): string =>
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 // The demo's 488 hosts, which the scenarios, the lab and the wiki's pictures are written against. A
-// random number drawn too many moves these hashes, and so does a text or a partition changed with the
-// same draws. The alert rules are not in them. A change meant for this cluster takes them again, once the two texts are compared.
+// random number drawn too many moves these hashes, and so does a text or a partition changed with
+// the same draws. The alert rules are not in them. A change meant for this cluster takes them again,
+// once the two texts are compared.
 it(
   'draws the medium cluster the same, at its start and after 300 ticks',
   { timeout: 30_000 },

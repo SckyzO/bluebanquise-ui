@@ -1162,6 +1162,27 @@ describe('the size of the cluster', () => {
     stop();
   });
 
+  it('plays no move of the cluster before again', () => {
+    const { source, director, stop } = start();
+    const down = () => source.getSnapshot().alerts.filter((a) => a.name === 'NodeDown').length;
+    const before = down();
+    director.select('rack');
+    director.freezeOperation(true);
+    director.next();
+    vi.advanceTimersByTime(60_000);
+    expect(down()).toBeGreaterThan(before);
+    director.setSize('small');
+    director.setSize('medium');
+    director.select('gpu');
+    director.next();
+    director.next();
+    // Previous plays the moves of this cluster again, from its start.
+    director.previous();
+    expect(director.getState()).toMatchObject({ scenario: { id: 'gpu' }, step: 0, frozen: false });
+    expect(down()).toBe(before);
+    stop();
+  });
+
   it('plays the scenarios on the medium cluster alone', () => {
     const { director, stop } = start();
     director.setSize('small');
@@ -1202,6 +1223,21 @@ describe('the size of the cluster', () => {
     stop();
   });
 
+  it('starts the console of a host again when the new cluster has it too', () => {
+    const { source, director, stop } = start();
+    const reads: ConsoleRead[] = [];
+    const unfollow = source.tailConsole('mg1', (read) => reads.push(read));
+    // Within the second, the two logs have the same number: only their lines tell them apart.
+    director.setSize('small');
+    const fresh: ConsoleRead[] = [];
+    source.tailConsole('mg1', (read) => fresh.push(read))();
+    const texts = (read: ConsoleRead) => read.lines.map((l) => l.text);
+    expect(texts(reads.at(-1)!)).toEqual(texts(fresh[0]));
+    expect(texts(fresh[0])).not.toEqual(texts(reads[0]));
+    unfollow();
+    stop();
+  });
+
   it('follows the new lines of a group on the hosts it now has', () => {
     const { source, director, stop } = start();
     const hosts = new Set<string | null>();
@@ -1219,7 +1255,8 @@ describe('the size of the cluster', () => {
       onError: () => expect.unreachable(),
     });
     director.setSize('small');
-    hosts.clear();
+    // The lines the new cluster starts with are not new ones.
+    expect([...hosts]).toEqual([]);
     vi.advanceTimersByTime(120_000);
     expect(hosts.size).toBeGreaterThan(0);
     expect([...hosts].filter((h) => !expand('c[01-12]').includes(h!))).toEqual([]);

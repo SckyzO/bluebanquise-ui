@@ -268,6 +268,8 @@ describe('the large cluster', () => {
     () => {
       const { backlog, pending } = w.site.load;
       expect(backlog.cpu + backlog.gpu).toBe(pending);
+      // As the jobs are drawn: 70 % for the CPU nodes.
+      expect(backlog.cpu / pending).toBeCloseTo(0.7);
       const later = createWorld(NOW, DEFAULT_SEED, 'large');
       for (let i = 1; i <= 3600; i++) tick(later, NOW + i * 1000, STEPS);
       expect(later.pending.length).toBeGreaterThan(2300);
