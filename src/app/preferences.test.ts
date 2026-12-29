@@ -61,7 +61,7 @@ describe('preferences', () => {
       keyboard,
       charts,
       savedFilters,
-      recentActions: 20,
+      whatHappened: 'actions',
       nodeMapStyle: null,
     });
     expect(loadPreferences()).toEqual({
@@ -71,7 +71,7 @@ describe('preferences', () => {
       keyboard,
       charts,
       savedFilters,
-      recentActions: 20,
+      whatHappened: 'actions',
       nodeMapStyle: null,
     });
   });
@@ -230,25 +230,34 @@ describe('preferences', () => {
     expect(DEFAULT_PREFERENCES.savedFilters).toEqual([]);
   });
 
-  it('reads recentActions 5, 10 and 20, and anything else as 10', () => {
-    for (const rows of [5, 10, 20]) {
-      localStorage.setItem(KEY, JSON.stringify({ version: 1, recentActions: rows }));
-      expect(loadPreferences().recentActions).toBe(rows);
+  it('reads whatHappened, and anything else as all', () => {
+    for (const only of ['all', 'actions'] as const) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, whatHappened: only }));
+      expect(loadPreferences().whatHappened).toBe(only);
     }
-    for (const bad of [7, 0, -5, '20', null, true, [5], {}, 5.5]) {
-      localStorage.setItem(KEY, JSON.stringify({ version: 1, recentActions: bad }));
-      expect(loadPreferences().recentActions).toBe(10);
+    for (const bad of ['x', '', null, true, 1, ['all'], {}]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, whatHappened: bad }));
+      expect(loadPreferences().whatHappened).toBe('all');
     }
-    expect(DEFAULT_PREFERENCES.recentActions).toBe(10);
+    expect(DEFAULT_PREFERENCES.whatHappened).toBe('all');
   });
 
-  it('preferences stored without it read 10 and keep the rest', () => {
+  it('drops the row count of the old Recent actions, and keeps the rest', () => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc', recentActions: 20 }));
+    const loaded = loadPreferences();
+    expect(loaded.times).toBe('utc');
+    savePreferences(loaded);
+    expect(localStorage.getItem(KEY)).toContain('"times":"utc"');
+    expect(localStorage.getItem(KEY)).not.toContain('recentActions');
+  });
+
+  it('preferences stored without it read all and keep the rest', () => {
     localStorage.setItem(
       KEY,
       JSON.stringify({ version: 1, times: 'utc', keyboard: { single: false } })
     );
     const loaded = loadPreferences();
-    expect(loaded.recentActions).toBe(10);
+    expect(loaded.whatHappened).toBe('all');
     expect(loaded.times).toBe('utc');
     expect(loaded.keyboard.single).toBe(false);
     expect(loaded.version).toBe(1);

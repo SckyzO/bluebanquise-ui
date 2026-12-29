@@ -125,7 +125,7 @@ export function infrastructureOf(
   const unknown = notOk.length - errors.length - maintenance;
   const others = [
     ...(maintenance > 0 ? [`${countText(maintenance)} in maintenance`] : []),
-    ...(unknown > 0 ? [`${countText(unknown)} with no fresh data`] : []),
+    ...(unknown > 0 ? [`${countText(unknown)} in an unknown state`] : []),
   ].join(', ');
   // The number counts them all: an error does not hide why the others are not OK.
   const parts = [errors.length === 0 ? '' : errorsLine(errors, units), others].filter(

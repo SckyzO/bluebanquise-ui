@@ -5,6 +5,7 @@ import { jobTitle } from './actionNames';
 import { alertsHref } from './alertsHref';
 import { failedHosts, hasNoResult, tallyOf } from './jobResult';
 import { createLasting, type AlertReads } from './lasting';
+import { LOG_QUERY_LIMIT } from './logQuery';
 import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
@@ -104,7 +105,8 @@ type Observed = Pick<Snapshot, 'now' | 'actions'> &
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
- * alert events merged into `events` and the notifications; both are kept within `caps`. `note`
+ * alert events merged into `events` and the notifications; both are kept within `caps`. The audit
+ * lines, a day of them, have a limit of their own, or an outage would push the actions out. `note`
  * takes one that nobody will see, of which only the part the feed reads is made.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
@@ -267,9 +269,13 @@ export function createFeed(caps: { events: number; notifications: number }) {
 
   function observe(s: Snapshot): Snapshot {
     note(s);
+    const lines = s.events.filter((e) => e.audit !== undefined).sort(byNewest);
+    const others = s.events.filter((e) => e.audit === undefined);
+    const events = [...others, ...alertEvents].sort(byNewest).slice(0, caps.events);
     return {
       ...s,
-      events: [...s.events, ...alertEvents].sort(byNewest).slice(0, caps.events),
+      events: [...events, ...lines.slice(0, LOG_QUERY_LIMIT)].sort(byNewest),
+      auditCut: s.auditCut || lines.length > LOG_QUERY_LIMIT,
       notifications: [...notifications],
     };
   }

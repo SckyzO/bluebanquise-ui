@@ -57,7 +57,7 @@ const Plot = memo(function Plot({
       {...axis}
       colors={lines.colors}
       variant="line"
-      height={190}
+      height={186}
       showLegend={false}
       max={max}
       formatValue={whole}

@@ -512,7 +512,6 @@ describe('ruleNote', () => {
 
 describe('ruleAlertsKnown', () => {
   const tile = (over: Partial<SourceTile>): SourceTile => ({
-    state: 'ok',
     text: '',
     version: null,
     asOf: NOW,
@@ -548,11 +547,11 @@ describe('ruleAlertsKnown', () => {
       count: 1,
       refusedLogin: false,
     } as const;
-    expect(known({ asOf: NOW - 10 * SECOND, state: 'unknown', failure })).toBe(true);
+    expect(known({ asOf: NOW - 10 * SECOND, failure })).toBe(true);
   });
 
   it('does not depend on Alertmanager', () => {
-    expect(known({}, { asOf: 0, state: 'unknown' })).toBe(true);
+    expect(known({}, { asOf: 0 })).toBe(true);
   });
 });
 

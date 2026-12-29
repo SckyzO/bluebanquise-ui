@@ -38,7 +38,6 @@ async function expectNoFrame(inner: Locator) {
 }
 
 const INSIDE_A_CARD: [string, string, (page: Page) => Locator][] = [
-  ['Recent actions', '/', (p) => p.getByRole('table', { name: 'Recent actions' })],
   ['Slurm jobs', '/slurm', (p) => p.getByRole('table', { name: 'Running jobs' })],
   [
     'Out of production',

@@ -28,19 +28,19 @@ const inJournal = (page: Page, host: string, reason: string) =>
     .getByRole('listitem')
     .filter({ hasText: `reason: ${reason}` });
 
-test('shows a drain in the feed of the Overview, then in the Journal of its host', async ({
+test('shows a drain in What happened of the Overview, then in the Journal of its host', async ({
   page,
 }) => {
   test.setTimeout(90_000);
   const [node] = (await unnamedNodes(1)) as [string];
   const reason = `lab feed ${Date.now()}`;
   await page.goto('');
-  const feed = page.getByRole('list', { name: 'Activity', exact: true });
+  const feed = page.getByRole('list', { name: 'What happened', exact: true });
   await expect(feed).toBeVisible();
 
   await drainFor([node], reason);
   const row = feed.getByRole('listitem').filter({ hasText: reason });
-  // The packs' actions are read every 30 s.
+  // Its job, whose list is read every 30 s, or its line in Loki.
   await expect(row).toHaveCount(1, { timeout: 45_000 });
   await expect(row).toContainText('Slurm by jdoe');
   await row.getByRole('link', { name: node, exact: true }).click();

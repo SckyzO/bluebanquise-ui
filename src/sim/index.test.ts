@@ -81,7 +81,7 @@ describe('createSimulatorSource', () => {
     });
     expect(snapshot.hosts.find((h) => h.name === 'c001')?.slurmReason).toBe('');
     expect(snapshot.sources.slurm).toMatchObject({ version: '1.0.0', refresh: 30 });
-    expect(snapshot.sources.loki).toMatchObject({ state: 'ok', asOf: NOW, version: null });
+    expect(snapshot.sources.loki).toMatchObject({ asOf: NOW, version: null });
     expect(snapshot.events.length).toBeGreaterThan(0);
     expect(snapshot.actions).toHaveLength(3);
   });
