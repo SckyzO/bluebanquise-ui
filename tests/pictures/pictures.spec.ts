@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openSettings } from '../e2e/helpers';
+import { openAtSize, openSettings } from '../e2e/helpers';
 import { freeze } from '../still';
 
 type View = {
@@ -19,6 +19,12 @@ const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level
 const at = (url: string) => (page: Page) => page.goto(url);
 const director = (page: Page) => page.getByRole('region', { name: 'Director' });
 const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
+/** At the top, less the space between two cards: the ones above are out of the picture. */
+const scrollToTop = (card: Locator) =>
+  card.evaluate((el) => {
+    el.style.scrollMarginTop = '24px';
+    el.scrollIntoView({ block: 'start' });
+  });
 /** What the Overview's list has first, once it has its rows. */
 const firstNeed = (page: Page) => inTable(page, 'What needs someone', 'c330');
 const inTable = (page: Page, name: string, text: string) =>
@@ -104,11 +110,7 @@ const VIEWS: Record<string, View> = {
       await page.goto('/');
       // The list above has its height: the card stays where the scroll leaves it.
       await expect(firstNeed(page)).toBeVisible();
-      // At the top, less the space between two cards: the ones above are out of the picture.
-      await clusterMap(page).evaluate((card) => {
-        card.style.scrollMarginTop = '24px';
-        card.scrollIntoView({ block: 'start' });
-      });
+      await scrollToTop(clusterMap(page));
     },
     shows: (page) => [
       clusterMap(page),
@@ -116,6 +118,31 @@ const VIEWS: Record<string, View> = {
       clusterMap(page).getByRole('radiogroup', { name: 'Map layer' }),
       clusterMap(page).getByRole('button', { name: /^c017,/ }),
       clusterMap(page).getByRole('list', { name: 'Legend' }),
+    ],
+  },
+  'shots/map-hosts': {
+    open: async (page) => {
+      await openAtSize(page, 'Small');
+      await scrollToTop(page.getByRole('region', { name: 'Hosts', exact: true }));
+    },
+    shows: (page) => {
+      const card = page.getByRole('region', { name: 'Hosts', exact: true });
+      return [
+        card.getByRole('heading', { name: 'Hosts' }),
+        card.getByRole('link', { name: /^c01, / }),
+        card.getByRole('link', { name: /^io2, / }),
+      ];
+    },
+  },
+  'shots/map-racks': {
+    open: async (page) => {
+      await openAtSize(page, 'Large');
+      await scrollToTop(clusterMap(page));
+    },
+    shows: (page) => [
+      clusterMap(page).getByRole('radiogroup', { name: 'Map view' }),
+      clusterMap(page).getByRole('group', { name: 'Iceberg 2', exact: true }),
+      clusterMap(page).getByRole('button', { name: /^r202, / }),
     ],
   },
   'shots/hosts': {

@@ -65,6 +65,16 @@ With `auto`, the map has a tile per host up to `hostsMax`, a mark per host up to
 
 In the demo, an admin can try other values in Settings, Pages.
 
+### The view you choose
+
+Everyone can switch the view with the buttons beside the title of the map. The browser remembers the choice, one for the Overview and one for Slurm:
+
+- It holds while the setting of the site stays the same. When the site changes `maps`, the map starts from the setting again.
+- If you choose the view that BBUI would take anyway, nothing is kept: the map follows the size again.
+- A view that the size of the cluster does not offer is ignored. It comes back when the size offers it.
+- A view that BBUI does not know, such as one that a new version removed, counts as no choice.
+- "Clear" in Profile, Browser data, removes these choices with the others.
+
 ## Partitions
 
 `BBUI_SLURM_PARTITIONS_LAYOUT` says how the Slurm page shows the partitions: `cards`, `table`, or `auto`. With `auto`, they are cards up to `BBUI_SLURM_PARTITIONS_CARDS_MAX` partitions, 4 by default, and a table past that.

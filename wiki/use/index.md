@@ -20,7 +20,7 @@ A site without Slurm has "Hosts OK" in place of the nodes, and no tile on the jo
 
 "What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
-The map has one mark per host. The switch above it shows the hosts by Supervision, power, Slurm or alerts. Point at a mark to read what each source says of the host: a problem is in color, with the mark that the map gives it.
+The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
 "Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now.
 
@@ -29,10 +29,37 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 [![The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
 
-The map, closer:
+### The map
+
+The map has four views. A switch beside its title offers those that make sense for the number of hosts, and BBUI starts with one of them. You can [choose another](../configure/look.md#the-view-you-choose).
+
+| View  | What it shows                                    | Offered                                        | Starts it               |
+| ----- | ------------------------------------------------ | ---------------------------------------------- | ----------------------- |
+| Hosts | A tile per host, with its name and its state     | Up to 200 hosts, on the Overview               | Up to 60 hosts          |
+| Marks | A mark per host                                  | At any size                                    | Up to 1,000 hosts       |
+| Racks | A tile per rack                                  | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts       |
+| Bars  | A line per island or group, its bar cut by state | Above 60 hosts                                 | Only when you choose it |
+
+60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). The Slurm page has no Hosts view: it starts a small cluster in Marks.
+
+**Hosts.** The card is then named "Hosts". Its tiles are sorted by function group. A tile also says why the host is out, or what it runs: the name of its job, or how many jobs. Viewers read the name and the state alone.
+
+[![The map of a cluster of 20 hosts, with a tile for each host that gives its name, its state and its job](../images/shots/map-hosts-light.png#only-light)](../images/shots/map-hosts-light.png)
+[![The map of a cluster of 20 hosts, with a tile for each host that gives its name, its state and its job](../images/shots/map-hosts-dark.png#only-dark)](../images/shots/map-hosts-dark.png)
+
+**Marks.** Point at a mark to read what each source says of the host: a problem is in color, with the mark that the map gives it. A click opens the page of the host, for [operators](roles.md).
 
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)](../images/shots/map-light.png)
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)](../images/shots/map-dark.png)
+
+**Racks.** Each island has its line, with a tile per rack. A function group of nodes with no island has one too. A tile has the mark of a state when most of the rack is in it, more than 75 % unless your site [says otherwise](../configure/tiles.md). It is amber, with a number, when at least two of its nodes and 10 % of them are out. Otherwise it is in the color of a node that works, with the number of nodes out when there is one. On a cluster with no rack, a tile stands for 32 names. The hosts that Slurm does not know keep a mark each, under the lines.
+
+A click on a tile opens the rack at the side: its nodes, what is wrong on them, "See in Hosts" and, for operators, "Drain" and "Start maintenance".
+
+[![The map of a cluster of 10,000 hosts, with a tile for each rack on the line of its island](../images/shots/map-racks-light.png#only-light)](../images/shots/map-racks-light.png)
+[![The map of a cluster of 10,000 hosts, with a tile for each rack on the line of its island](../images/shots/map-racks-dark.png#only-dark)](../images/shots/map-racks-dark.png)
+
+**Bars.** Each line counts its states in words and names its whole racks. A click on a name opens the same panel.
 
 ## What an action did
 
@@ -68,6 +95,8 @@ Everything about one host: its probes, charts, jobs, logs, console and journal. 
 ## Slurm
 
 The partitions, the nodes out of production with their reason, and the jobs, running and pending. For [operators](roles.md).
+
+"Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks and Bars, a click on a rack adds its nodes. A second click takes them out.
 
 [![The Slurm page, with its counters and the partitions](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
 [![The Slurm page, with its counters and the partitions](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)
