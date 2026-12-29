@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19, TypeScript, Tailwind, `@sckyzo/cosmos-react`, Vitest, Playwright. No new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-29-cluster-sizes-design.md`. Issue #438. Where this plan and `main` differ, `main` is right: S2 was written on `e9d3b05e`, the rest on `bed570b0`, which has S1a (#464), with #463 in review.
+**Spec:** `docs/superpowers/specs/2026-12-29-cluster-sizes-design.md`. Issue #438. Where this plan and `main` differ, `main` is right: S2 was written on `e9d3b05e`, the rest on `77793ed4`, which has S1a (#464) and #463.
 
 ## The pull requests
 
@@ -19,15 +19,15 @@
 | S1c | `feat(app): choose the size of the demo's cluster in the Director` | S1a | 6 to 8 |
 | S2 | `feat(operations): give a whole rack its own row` | S1a | 1 to 3 |
 | O1 | `feat(overview): name what needs someone first` | S2 | `2026-12-27-overview.md` |
-| S3 | `feat(app): let the map follow the size of the cluster` | O1, S1c, #463 | 9 to 15 |
+| S3 | `feat(app): let the map follow the size of the cluster` | O1, S1c | 9 to 15 |
 | O2, O3 | The charts, then what happened | O1; beside S4 to S7 | `2026-12-27-overview.md` |
 | S4 | `feat(slurm): show the page of a large cluster` | S3 | 16 and 17 |
 | S5 | `feat(slurm): give a small cluster one table` | S4 | 18 and 19 |
 | S6 | `feat(alerts): fold a storm, and group the alerts by cause` | S2, S3 | 20 and 21 |
-| S7 | `feat(app): find a rack in Hosts, in the logs and in the search` | O1, S1c, #463 | 22 and 23 |
+| S7 | `feat(app): find a rack in Hosts, in the logs and in the search` | O1, S1c | 22 and 23 |
 | S8 | `feat(app): offer a dot per node above 1,000 hosts` | S3 to S7; the last one | 24 and 25 |
 
-S6 waits on S3 for the kept choice and its keys, S7 on O1 for the island of a host and the size: the spec has them wait on less. S3 and S7 take `src/components/table/pageOf.ts` from #463.
+S6 waits on S3 for the kept choice and its keys, S7 on O1 for the island of a host and the size: the spec has them wait on less.
 
 Each one writes "Refs #438" and leaves the issue open. The last one ends it.
 
