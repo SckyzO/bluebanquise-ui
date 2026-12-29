@@ -1,6 +1,6 @@
 // The items of the Now tab (spec §3): the signals the packs and Alertmanager give on each node, one
-// cause per node, the nodes of a cause grouped by the storm rule, and a group named by its rack
-// past a share of it. Computed, never typed: an item exists while the packs say so.
+// cause per node, the nodes of a cause grouped by the storm rule, and a whole rack of a group in an
+// item of its own, named by it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
 import { checkLabel, checkShort, checksOfError } from '../../data/checks';
 import { hostEvents } from '../../data/hostEvents';
@@ -309,17 +309,25 @@ interface Node {
 }
 
 /**
- * The racks a group names: the share of every inventory host of the rack, whatever its type, in
- * the group, strictly above `percent`. In the order the group's nodes meet them.
+ * The racks that are whole in a group: the share of every inventory host of the rack, whatever its
+ * type, in the group, strictly above `percent`. A rack of one host never is: its node says as much.
+ * In the order the nodes meet them.
  */
-function namingRacks(nodes: Node[], rackSize: Map<string, number>, percent: number): string[] {
+function namingRacks(
+  nodes: readonly Node[],
+  rackSize: ReadonlyMap<string, number>,
+  percent: number
+): string[] {
   const inGroup = new Map<string, number>();
   for (const { host } of nodes) {
     // A host with no rack is in none.
     if (host.rack !== null) inGroup.set(host.rack, (inGroup.get(host.rack) ?? 0) + 1);
   }
   return [...inGroup]
-    .filter(([rack, count]) => count * 100 > percent * rackSize.get(rack)!)
+    .filter(([rack, count]) => {
+      const size = rackSize.get(rack)!;
+      return size > 1 && count * 100 > percent * size;
+    })
     .map(([rack]) => rack);
 }
 
@@ -394,23 +402,20 @@ function issueStart(nodes: readonly Node[]): number | null {
   return Math.min(Math.max(...oldest), ...named);
 }
 
-/** One item from a group of nodes of one cause, the earliest first. `held`: the held plans. */
-function itemOf(
-  group: Node[],
-  rackSize: Map<string, number>,
-  config: OperationsConfig,
-  held: readonly Plan[]
-): Item {
+const inInventoryOrder = (nodes: readonly Node[]) => [...nodes].sort((a, b) => a.index - b.index);
+
+/**
+ * One item from nodes of one cause, the earliest first. `racks`: the ones that name it, when all its
+ * nodes are in them. `held`: the held plans.
+ */
+function itemOf(group: readonly Node[], racks: string[], held: readonly Plan[]): Item {
   const first = group[0];
-  const nodes = [...group].sort((a, b) => a.index - b.index);
+  const nodes = inInventoryOrder(group);
   const hosts = nodes.map((n) => n.host.name);
   const maintenance = first.maintenance;
   // A maintenance is as old as itself, whatever else is wrong on its nodes.
   const known = first.signal.atIsFallback ? null : first.signal.at;
   const start = maintenance === null ? issueStart(nodes) : known;
-  // Planned work is never a storm: the rule names issues only, taken or not.
-  const racks = maintenance === null ? namingRacks(nodes, rackSize, config.stormRackPercent) : [];
-  const named = new Set(racks);
   const [reasonTitle, publicTitle] = titlesOf(first.signal, racks);
   // A viewer still reads "In maintenance", as for any maintenance.
   const planEnded = maintenance === null ? null : heldTitle(nodes, maintenance, held);
@@ -425,10 +430,6 @@ function itemOf(
     rank: first.signal.rank,
     hosts,
     racks,
-    outside:
-      racks.length === 0
-        ? 0
-        : nodes.filter((n) => n.host.rack === null || !named.has(n.host.rack)).length,
     start: start ?? first.signal.at,
     startIsFallback: start === null,
     signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
@@ -437,6 +438,30 @@ function itemOf(
     silencedUntil: ends.every((e): e is number => e !== null) ? Math.min(...ends) : null,
     maintenance,
   };
+}
+
+/**
+ * The items of a group of nodes of one cause, the earliest first: one, or two when it holds whole
+ * racks and other nodes. A rack that falls and the nodes that fail elsewhere are two faults, for two
+ * people. The racks that fall together stay one.
+ */
+function itemsOfGroup(
+  group: readonly Node[],
+  rackSize: ReadonlyMap<string, number>,
+  config: OperationsConfig,
+  held: readonly Plan[]
+): Item[] {
+  // Planned work is never a storm: the rule names issues only, taken or not.
+  const racks =
+    group[0].maintenance === null
+      ? namingRacks(inInventoryOrder(group), rackSize, config.stormRackPercent)
+      : [];
+  const named = new Set(racks);
+  const isIn = ({ host }: Node) => host.rack !== null && named.has(host.rack);
+  // Each part keeps the order of the group: its first node starts it.
+  const elsewhere = group.filter((n) => !isIn(n));
+  if (racks.length === 0 || elsewhere.length === 0) return [itemOf(group, racks, held)];
+  return [itemOf(group.filter(isIn), racks, held), itemOf(elsewhere, [], held)];
 }
 
 /**
@@ -517,12 +542,12 @@ export function itemsOf(
     let group: Node[] = [];
     for (const node of nodes) {
       if (group.length > 0 && node.signal.at - group[0].signal.at > span) {
-        items.push(itemOf(group, rackSize, config, held));
+        items.push(...itemsOfGroup(group, rackSize, config, held));
         group = [];
       }
       group.push(node);
     }
-    items.push(itemOf(group, rackSize, config, held));
+    items.push(...itemsOfGroup(group, rackSize, config, held));
   }
   return items.sort((a, b) => a.rank - b.rank || a.start - b.start);
 }

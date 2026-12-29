@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { CAN_NOTHING } from '../../data/fixtures/can';
-import type { ClusterEvent, HostDetail } from '../../data/model';
+import type { Claim, ClusterEvent, HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
 import { backRowsOf } from './backToday';
@@ -12,8 +12,10 @@ import {
   NOW,
   errorEvent,
   maintenanceDetail,
+  makeAlert,
   makeBoard,
   makeHost,
+  makeHosts,
   makeItem,
   makeSnapshot,
   playScenario,
@@ -165,6 +167,45 @@ describe('stages and who', () => {
       ['jdoe', 2],
       ['alice', 1],
       ['mlefevre', 1],
+    ]);
+  });
+});
+
+describe('a whole rack and the nodes elsewhere, down for the same cause', () => {
+  const rowsWith = (claims: Claim[]) => {
+    const hosts = [
+      ...makeHosts('c[129-160]', { rack: 'r05' }),
+      ...makeHosts('c[161-163]', { rack: null }),
+    ];
+    const since = NOW - 10 * MINUTE;
+    const snapshot = makeSnapshot({
+      hosts,
+      alerts: hosts.map((h) =>
+        makeAlert({ name: 'NodeDown', severity: 'critical', host: h.name, since })
+      ),
+    });
+    const board = makeBoard({ claims });
+    const { hostDown } = DEFAULT_CONFIG.alerts;
+    const items = itemsOf(snapshot, board, new Map(), DEFAULT_OPERATIONS, hostDown);
+    const { rows } = stagesOf(stagesInput({ items, board, snapshot }));
+    return ['c129', 'c161'].map((name) => {
+      const row = rowOf(rows, name);
+      return [fold(row.hosts), row.stage, row.who.holders.map((h) => h.user), row.who.total];
+    });
+  };
+  const elsewhere = makeClaim('c-1', expand('c[161-163]'), 'jdoe');
+
+  it('one takes the nodes elsewhere: the rack stays Detected, with nobody on it', () => {
+    expect(rowsWith([elsewhere])).toEqual([
+      ['c[129-160]', 'detected', [], 32],
+      ['c[161-163]', 'taken', ['jdoe'], 3],
+    ]);
+  });
+
+  it('another takes the rack: two rows Taken, one holder each', () => {
+    expect(rowsWith([elsewhere, makeClaim('c-2', expand('c[129-160]'), 'alice')])).toEqual([
+      ['c[129-160]', 'taken', ['alice'], 32],
+      ['c[161-163]', 'taken', ['jdoe'], 3],
     ]);
   });
 });

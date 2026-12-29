@@ -20,7 +20,6 @@ import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, noUpdateText } from './age';
 import { oldDetails } from './oldDetails';
-import { nodeCount } from './planned';
 import { rowKeyOf } from './rowFocus';
 import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
@@ -161,12 +160,10 @@ function What({
 
 /** "(32, r05)": the count of a set, then the racks that name the item; empty for one node. */
 function countOf(row: Row): string {
-  const whole = wholeItem(row);
-  const racks = whole?.racks ?? [];
-  const outside = whole?.outside ?? 0;
+  const racks = wholeItem(row)?.racks ?? [];
   const parts = [
     row.hosts.length > 1 ? String(row.hosts.length) : null,
-    racks.length > 0 ? racks.join(', ') + (outside > 0 ? ` + ${nodeCount(outside)}` : '') : null,
+    racks.length > 0 ? racks.join(', ') : null,
   ].filter((part) => part !== null);
   return parts.length > 0 ? `(${parts.join(', ')})` : '';
 }

@@ -550,14 +550,12 @@ describe('ItemsTable', () => {
       rowsOf({
         items: [
           makeItem({ hosts: expand('c[129-160]'), racks: ['r05'] }),
-          makeItem({ hosts: expand('c[001-003]'), racks: ['r01'], outside: 1 }),
           makeItem({ hosts: ['c010', 'c011'] }),
           makeItem({ hosts: ['c020'] }),
         ],
       })
     );
     expect(cellOf('c[129-160]', 'Nodes')).toHaveTextContent(/^c\[129-160\] \(32, r05\)$/);
-    expect(cellOf('c[001-003]', 'Nodes')).toHaveTextContent(/^c\[001-003\] \(3, r01 \+ 1 node\)$/);
     expect(cellOf('c[010-011]', 'Nodes')).toHaveTextContent(/^c\[010-011\] \(2\)$/);
     expect(cellOf('c020', 'Nodes')).toHaveTextContent(/^c020$/);
   });
