@@ -55,11 +55,11 @@ Everyone can also pick a style of their own in Profile, Node map. It stays in th
 }
 ```
 
-| Key        | Default | Values                                      | What it sets                                           |
-| ---------- | ------- | ------------------------------------------- | ------------------------------------------------------ |
-| `layout`   | `auto`  | `auto`, `hosts`, `marks`, `racks` or `bars` | How the map starts. With `auto`, the size decides      |
-| `hostsMax` | 60      | 0 to 200                                    | The most hosts shown as a tile each. 0 is never        |
-| `marksMax` | 1000    | 100 to 20000                                | The most hosts shown as a mark each. Above it, by rack |
+| Key        | Default | Values                                      | What it sets                                                           |
+| ---------- | ------- | ------------------------------------------- | ---------------------------------------------------------------------- |
+| `layout`   | `auto`  | `auto`, `hosts`, `marks`, `racks` or `bars` | How the map starts. With `auto`, the size decides                      |
+| `hostsMax` | 60      | 0 to 200                                    | The most hosts shown as a tile each. 0: the map never starts with them |
+| `marksMax` | 1000    | 100 to 20000                                | The most hosts shown as a mark each. Above it, by rack                 |
 
 With `auto`, the map has a tile per host up to `hostsMax`, a mark per host up to `marksMax`, and a tile per rack above. Above `marksMax`, the Overview also reads the cluster by rack: "What needs someone" puts the whole racks first in each stage, and the figures at the top are three to a row on a window that is wider than a phone and too narrow for one row.
 
@@ -73,7 +73,7 @@ Everyone can switch the view with the buttons beside the title of the map. The b
 - If you choose the view that BBUI would take anyway, nothing is kept: the map follows the size again.
 - A view that the size of the cluster does not offer is ignored. It comes back when the size offers it.
 - A view that BBUI does not know, such as one that a new version removed, counts as no choice.
-- "Clear" in Profile, Browser data, removes these choices with the others.
+- "Clear browser data" in Profile, Browser data, removes these choices with the others.
 
 ## Partitions
 

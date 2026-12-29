@@ -33,14 +33,16 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 
 The map has four views. A switch beside its title offers those that make sense for the number of hosts, and BBUI starts with one of them. You can [choose another](../configure/look.md#the-view-you-choose).
 
-| View  | What it shows                                    | Offered                                        | Starts it               |
-| ----- | ------------------------------------------------ | ---------------------------------------------- | ----------------------- |
-| Hosts | A tile per host, with its name and its state     | Up to 200 hosts, on the Overview               | Up to 60 hosts          |
-| Marks | A mark per host                                  | At any size                                    | Up to 1,000 hosts       |
-| Racks | A tile per rack                                  | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts       |
-| Bars  | A line per island or group, its bar cut by state | Above 60 hosts                                 | Only when you choose it |
+| View  | What it shows                                    | Offered                                        | Starts it, with `auto`          |
+| ----- | ------------------------------------------------ | ---------------------------------------------- | ------------------------------- |
+| Hosts | A tile per host, with its name and its state     | Up to 200 hosts, on the Overview               | Up to 60 hosts                  |
+| Marks | A mark per host                                  | At any size                                    | Up to 1,000 hosts               |
+| Racks | A tile per rack                                  | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts               |
+| Bars  | A line per island or group, its bar cut by state | Above 60 hosts                                 | When you or your site choose it |
 
-60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). The Slurm page has no Hosts view: it starts a small cluster in Marks.
+60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The Slurm page has no Hosts view: it starts a small cluster in Marks.
+
+Racks and Bars draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none: it starts with Marks and offers neither view. A live site whose map has no such line before Slurm has answered shows the marks with no switch until then.
 
 **Hosts.** The card is then named "Hosts". Its tiles are sorted by function group. A tile also says why the host is out, or what it runs: the name of its job, or how many jobs. Viewers read the name and the state alone.
 
@@ -52,7 +54,7 @@ The map has four views. A switch beside its title offers those that make sense f
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)](../images/shots/map-light.png)
 [![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)](../images/shots/map-dark.png)
 
-**Racks.** Each island has its line, with a tile per rack. A function group of nodes with no island has one too. A tile has the mark of a state when most of the rack is in it, more than 75 % unless your site [says otherwise](../configure/tiles.md). It is amber, with a number, when at least two of its nodes and 10 % of them are out. Otherwise it is in the color of a node that works, with the number of nodes out when there is one. On a cluster with no rack, a tile stands for 32 names. The hosts that Slurm does not know keep a mark each, under the lines.
+**Racks.** Each island has its line, with a tile per rack. A function group of nodes with no island has one too. A tile has the mark of a state when most of the rack is in it, more than 75 % unless your site [says otherwise](../configure/tiles.md). It is amber, with a number, when at least two of its nodes and 10 % of them are out. Otherwise it is in the color of a node that works, with the number of nodes out when there is one. A tile with a mark has the most frequent of the states that are out, when only several of them together are most of the rack. Nodes with no rack are cut in tiles of 32 names, also on a cluster with racks. A function group with no Slurm node and at most 200 hosts keeps a mark per host, under the lines.
 
 A click on a tile opens the rack at the side: its nodes, what is wrong on them, "See in Hosts" and, for operators, "Drain" and "Start maintenance".
 
