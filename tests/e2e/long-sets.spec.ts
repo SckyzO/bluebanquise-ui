@@ -22,6 +22,16 @@ const overrun = (box: Locator) =>
     return Math.max(0, ...[...text.getClientRects()].map((r) => Math.round(r.right - end)));
   });
 
+/** How far a set cut on its line goes past the block that holds it, in px: 0 when it stays inside. */
+const pastItsBlock = (set: Locator) =>
+  set.evaluate((el) => {
+    let block = el.parentElement!;
+    while (getComputedStyle(block).display.startsWith('inline')) block = block.parentElement!;
+    const end =
+      block.getBoundingClientRect().right - parseFloat(getComputedStyle(block).paddingRight);
+    return Math.max(0, Math.round(el.getBoundingClientRect().right - end));
+  });
+
 /** Goes to a page from the sidebar: a load would build the world again. */
 const openPage = (page: Page, name: string) =>
   page
@@ -39,6 +49,15 @@ async function openOnMany(page: Page, size: { width: number; height: number }, i
   await page.setViewportSize(size);
   await page.getByRole('button', { name: /^Actions/ }).click();
   await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Adds the note "fan swap" to the 147 nodes, from Hosts at 1440 px. */
+async function noteOnMany(page: Page) {
+  await openOnMany(page, DESKTOP, /^Add note…/);
+  const add = page.getByRole('dialog', { name: 'Add a note to 147 nodes' });
+  await add.getByRole('textbox', { name: /^Note/ }).fill('fan swap');
+  await add.getByRole('button', { name: 'Add note' }).click();
+  await expect(add).toHaveCount(0);
 }
 
 for (const size of [DESKTOP, PHONE]) {
@@ -112,14 +131,37 @@ for (const size of [DESKTOP, PHONE]) {
       expect(await overrun(journal)).toBe(0);
     });
 
+    test('Drain says what it does to them whole, in its box', async ({ page }) => {
+      await openOnMany(page, size, /^Drain…/);
+      const impact = page.getByRole('dialog').getByRole('list', { name: 'Impact' });
+      await expect(impact).toContainText(/c\[001,003,.*\] are idle/);
+      expect(await overrun(impact)).toBe(0);
+    });
+
+    test('a line of a Journal cuts them, with their count, and leads to them', async ({ page }) => {
+      await noteOnMany(page);
+      // The Journal of one of them, on its page.
+      await page.getByRole('link', { name: 'c001', exact: true }).click();
+      await page.setViewportSize(size);
+      const said = page.getByRole('list', { name: / of c001$/ }).getByTitle(MANY);
+      await expect(said.locator('xpath=..')).toContainText(`${MANY} (147)`);
+      expect(await pastItsBlock(said)).toBe(0);
+
+      await page.setViewportSize(DESKTOP);
+      await openPage(page, 'Operations');
+      await page.getByRole('tab', { name: 'Journal' }).click();
+      await page.setViewportSize(size);
+      const nodes = page.getByRole('link', { name: MANY, exact: true });
+      await expect(nodes.locator('xpath=..')).toContainText(`${MANY} (147) fan swap`);
+      expect(await pastItsBlock(nodes)).toBe(0);
+      await nodes.press('Enter');
+      await expect(page.getByText(/^147 of 488 hosts/)).toBeVisible();
+    });
+
     test('the dialog that removes the text of a note names them whole, in its box', async ({
       page,
     }) => {
-      await openOnMany(page, DESKTOP, /^Add note…/);
-      const add = page.getByRole('dialog', { name: 'Add a note to 147 nodes' });
-      await add.getByRole('textbox', { name: /^Note/ }).fill('fan swap');
-      await add.getByRole('button', { name: 'Add note' }).click();
-      await expect(add).toHaveCount(0);
+      await noteOnMany(page);
       await switchRole(page, 'Admin');
       await openPage(page, 'Operations');
       await page.getByRole('tab', { name: 'Journal' }).click();
@@ -168,21 +210,39 @@ test('on a phone, a plan on nodes that do not fold stays in its card, for a view
     .getByRole('listitem')
     .filter({ hasText: FEWER });
   await expect(plan).toContainText('fan swap');
-  expect(await overrun(plan)).toBe(0);
+  // The card itself: its lines grow with their text.
+  const card = plan.locator('xpath=./*');
+  expect(await overrun(card)).toBe(0);
+  await plan.getByRole('button').click();
+  const panel = page.getByRole('dialog', { name: 'fan swap' });
+  const nodes = panel.getByRole('definition').filter({ hasText: FEWER });
+  await expect(nodes).toBeVisible();
+  expect(await overrun(nodes)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
   // A viewer gets no reason: the set is in the plan's name.
   await switchRole(page, 'Viewer');
   await expect(plan.getByRole('button')).toHaveText(`Maintenance on ${FEWER}`);
-  expect(await overrun(plan)).toBe(0);
+  expect(await overrun(card)).toBe(0);
 });
 
-/** `overrun` of the card were its oldest issue on one host with a long name, which the demo has not. */
-async function overrunOfLongName(card: Locator) {
-  const line = card.getByText(/oldest/);
-  await line.evaluate((el) => {
+/**
+ * `overrun` of the card were its oldest issue on one host with a long name, which the demo has not:
+ * written and measured in one go, as the card draws itself again.
+ */
+const overrunOfLongName = (card: Locator) =>
+  card.getByText(/oldest/).evaluate((el) => {
+    const was = el.textContent;
     el.textContent = `1 node, oldest 3 h (${'compute-gpu-island2-rack014-'.repeat(3)}node0031)`;
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const card = el.closest('a, button')!;
+    const end =
+      card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+    const past = [...text.getClientRects()].map((r) => Math.round(r.right - end));
+    el.textContent = was;
+    return Math.max(0, ...past);
   });
-  return overrun(card);
-}
 
 for (const size of [DESKTOP, PHONE]) {
   test(`the oldest issue, on 24 nodes that do not fold, stays in its card at ${size.width} px`, async ({
@@ -193,6 +253,11 @@ for (const size of [DESKTOP, PHONE]) {
     await page.setViewportSize(DESKTOP);
     await page.goto('/slurm');
     await page.getByLabel('Nodes').fill(FEWER);
+    await page.setViewportSize(size);
+    const counted = page.getByText(/^24 nodes: /);
+    await expect(counted).toContainText(FEWER);
+    expect(await overrun(counted.locator('xpath=..'))).toBe(0);
+    await page.setViewportSize(DESKTOP);
     await page.getByLabel('Reason').fill('disk swap');
     await page.getByRole('button', { name: 'Drain', exact: true }).click();
     await openPage(page, 'Operations');
@@ -227,6 +292,15 @@ for (const size of [DESKTOP, PHONE]) {
     await page.setViewportSize(DESKTOP);
     await tile.press('Enter');
     await expect(page).toHaveURL(/stage=detected/);
+    // The row's panel says them whole.
+    await items.getByText(/^Slurm: drained, disk swap/).click();
+    await page.setViewportSize(size);
+    const checked = page.getByRole('dialog').getByText(/^On the 24 checked nodes: /);
+    await expect(checked).toContainText(FEWER);
+    expect(await overrun(checked)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.setViewportSize(DESKTOP);
     await drained.press('Enter');
     await expect(page).toHaveURL(/\/hosts\?nodes=/);
     await expect(page.getByRole('textbox', { name: 'Nodes' })).toHaveValue(FEWER);

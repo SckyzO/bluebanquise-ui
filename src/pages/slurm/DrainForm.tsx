@@ -41,23 +41,26 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
       fill
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>
-        <Input
-          label="Nodes"
-          className="font-mono"
-          placeholder="c[001-004]"
-          autoComplete="off"
-          spellCheck={false}
-          description={
-            set === null
-              ? 'Slurm nodes only'
-              : `${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
-          }
-          ref={nodesField}
-          error={nodesError}
-          errorIcon
-          value={nodes}
-          onChange={(e) => onNodes(e.target.value)}
-        />
+        {/* The set it counts breaks anywhere, as it has no space to break at. */}
+        <div className="wrap-anywhere">
+          <Input
+            label="Nodes"
+            className="font-mono"
+            placeholder="c[001-004]"
+            autoComplete="off"
+            spellCheck={false}
+            description={
+              set === null
+                ? 'Slurm nodes only'
+                : `${set.length} node${set.length > 1 ? 's' : ''}: ${fold(set)}`
+            }
+            ref={nodesField}
+            error={nodesError}
+            errorIcon
+            value={nodes}
+            onChange={(e) => onNodes(e.target.value)}
+          />
+        </div>
         <Textarea
           label="Reason"
           labelTrailing={

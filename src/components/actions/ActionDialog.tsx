@@ -181,7 +181,7 @@ export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLi
               <span className="sr-only">Warning: </span>
             </>
           )}
-          {line.text}
+          <span className="min-w-0 wrap-anywhere">{breakable(line.text)}</span>
         </li>
       ))}
     </ul>

@@ -2,6 +2,7 @@ import { RelativeTime } from '@sckyzo/cosmos-react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { RemovedText } from '../../components/RemovedText';
+import { SetInText } from '../../components/table/cells';
 import { useRemoveText, type RemovableEntry } from '../../components/useRemoveText';
 import { JOURNAL_LABELS, type JournalLine, type JournalSource } from '../../data/hostJournal';
 
@@ -29,12 +30,23 @@ function entryFields(entry: NonNullable<JournalLine['entry']>): string {
 }
 
 /** The line under a line's text: its author, `on <set>` for a note on several nodes, then its fields. */
-function byline(line: JournalLine): string {
-  const author =
-    line.by === null ? null : `${line.by}${line.set !== null ? ` on ${line.set}` : ''}`;
-  return [author, line.entry ? entryFields(line.entry) : '']
-    .filter((p) => p !== null && p !== '')
-    .join(' · ');
+function Byline({ line }: { line: JournalLine }) {
+  const { by, set, stored } = line;
+  const fields = line.entry ? entryFields(line.entry) : '';
+  if (by === null && fields === '') return null;
+  return (
+    <p className="text-xs text-(--color-text-secondary)">
+      {by}
+      {by !== null && set !== null && stored !== null && (
+        <>
+          {' on '}
+          <SetInText hosts={stored.hosts} />
+        </>
+      )}
+      {by !== null && fields !== '' && ' · '}
+      {fields}
+    </p>
+  );
 }
 
 /** The entry whose text "Remove text…" takes out of `line`; null for an event, or once removed. */
@@ -66,7 +78,6 @@ export function JournalLines({
     <>
       <ul aria-label={label} className="@container divide-y divide-gray-100 dark:divide-white/5">
         {lines.map((line) => {
-          const by = byline(line);
           const removed = line.stored?.removed ?? null;
           const entry = removable(line);
           return (
@@ -90,7 +101,7 @@ export function JournalLines({
                     />
                   )}
                 </p>
-                {by !== '' && <p className="text-xs text-(--color-text-secondary)">{by}</p>}
+                <Byline line={line} />
               </div>
               <span className="col-start-2 text-xs whitespace-nowrap text-(--color-text-secondary) @[24rem]:col-start-3 @[24rem]:row-start-1 @[24rem]:text-right">
                 <RelativeTime value={line.at} now={now} timeZone={timeZone} tooltip />
