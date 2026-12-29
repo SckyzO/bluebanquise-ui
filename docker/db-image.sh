@@ -212,7 +212,7 @@ data_dir one
 create "$lite" -v "$work/one:$data" -e "$packs_http"
 docker start "$lite" > /dev/null
 ready "$lite"
-check_answer "$lite" /api/v1/status '"schema":3,"engine":"sqlite"'
+check_answer "$lite" /api/v1/status '"schema":4,"engine":"sqlite"'
 check_mode "$lite" bbui.db
 write_note "$lite"
 
@@ -224,7 +224,7 @@ grep -qF "$data/b.db already exists" <<< "$said" || fail "the second backup fail
 
 docker restart "$lite" > /dev/null
 ready "$lite"
-logged "$lite" ', SQLite database at schema 3' || fail "the restart did not find the database" "$lite"
+logged "$lite" ', SQLite database at schema 4' || fail "the restart did not find the database" "$lite"
 check_note "$lite"
 
 # An admin removes the text of a note, in a container that has no /tmp to write in: the file is
@@ -318,7 +318,7 @@ docker start "$old" > /dev/null
 ready "$old"
 version=$(ask "$old" /api/v1/status | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
 copy="bbui.db.schema-1.before-$version"
-logged "$old" "SQLite database moved from schema 1 to 3, copy in $copy" ||
+logged "$old" "SQLite database moved from schema 1 to 4, copy in $copy" ||
   fail "the start does not say that it migrated, with a copy" "$old"
 check_mode "$old" "$copy"
 check_answer "$old" /api/v1/me '"last_visit":"2026-12-20T08:00:00.000Z"'
@@ -353,7 +353,7 @@ create "$pg" -v "$work/url:/run/secrets/url:ro" -e BBUI_DATABASE_URL_FILE=/run/s
   -e "$packs_http"
 docker start "$pg" > /dev/null
 ready "$pg"
-check_answer "$pg" /api/v1/status '"schema":3,"engine":"postgresql"'
+check_answer "$pg" /api/v1/status '"schema":4,"engine":"postgresql"'
 check_answer "$pg" /api/v1/me '"last_visit":null'
 write_note "$pg"
 docker restart "$pg" > /dev/null

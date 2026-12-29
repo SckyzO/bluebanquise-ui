@@ -453,7 +453,7 @@ describe('main in live mode', () => {
       });
       await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
-        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 3`,
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 4`,
       ]);
       out = [];
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
@@ -514,7 +514,7 @@ describe('main in live mode', () => {
         const status = await get('/api/v1/status', { headers });
         expect(await status.json()).toEqual({
           version: expect.stringMatching(/^\d+\.\d+\.\d+/),
-          schema: 3,
+          schema: 4,
           engine: 'sqlite',
         });
         expect(existsSync(`${database}-wal`)).toBe(true);

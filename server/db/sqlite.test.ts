@@ -162,9 +162,11 @@ describe('openSqlite', () => {
       'entries',
       'entry_hosts',
       'first_seen',
+      'gaps',
       'revision',
       'schema_migrations',
       'users',
+      'worker',
     ]);
   });
 
