@@ -23,9 +23,6 @@ export function ActionsTable({
   ofHost = false,
   emptyTitle = 'No action yet',
   emptyDescription = 'Probes, maintenances, drains and power actions show up here once someone runs one.',
-  pageSize,
-  pageSizeOptions,
-  onPageSizeChange,
 }: {
   rows: ActionJob[];
   now: number;
@@ -35,15 +32,7 @@ export function ActionsTable({
   emptyTitle?: string;
   /** What the empty table says under its title. */
   emptyDescription?: string;
-  /** Rows per page, with the sizes to pick from and what to do when one is picked. */
-  pageSize?: number;
-  pageSizeOptions?: readonly number[];
-  onPageSizeChange?: (size: number) => void;
 }) {
-  const sizes = useMemo(
-    () => (pageSizeOptions === undefined ? undefined : [...pageSizeOptions]),
-    [pageSizeOptions]
-  );
   const { user } = useRole();
   // Here and not in its row, which a new action can push to the next page while it is read.
   const [shown, setShown] = useState<ActionJob | null>(null);
@@ -124,9 +113,6 @@ export function ActionsTable({
         rowKey={idOf}
         emptyTitle={emptyTitle}
         emptyDescription={emptyDescription}
-        pageSize={pageSize}
-        pageSizeOptions={sizes}
-        onPageSizeChange={onPageSizeChange}
       />
       {shown !== null && (
         <JobResultDialog job={shown} returnFocus={opener} onClose={() => setShown(null)} />
