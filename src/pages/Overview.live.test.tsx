@@ -86,7 +86,7 @@ const labels = () =>
     [...TILES, 'Hosts OK'].find((label) => cell.textContent.startsWith(label))
   );
 /** What the tiles say of the fixture's site while all answer. */
-const COMPUTE_SAID = `${COMPUTE}3 / 50 down, 2 drained`;
+const COMPUTE_SAID = `${COMPUTE}3 / 52 out of production`;
 const INFRASTRUCTURE_SAID = `${INFRASTRUCTURE}1 / 1all OK`;
 const JOBS_SAID = 'Jobs3 running46 pending';
 const needs = () => screen.getByRole('region', { name: 'What needs someone' });
@@ -975,7 +975,7 @@ describe.each(BOTH)('the general state without a pack that does not answer, as %
       answers[SUMMARIES.slurm] = down;
       // Two failures, then three refresh periods of the pack: its data is old.
       for (const [wait, compute] of [
-        [62, '2 / 50 down, 3 drained'],
+        [62, '2 / 53 out of production'],
         [90, 'StaleSlurm data is stale'],
       ] as const) {
         await pass(wait * SECOND);
@@ -1052,7 +1052,7 @@ describe('the watch list before the host list has answered', () => {
     expect(sidebarLink('No host data yet')).toBeInTheDocument();
     answers[HOSTS] = () => json(hosts);
     await pass(31 * SECOND);
-    expect(tile(COMPUTE)).toHaveTextContent('5 / 50 down, 0 drained');
+    expect(tile(COMPUTE)).toHaveTextContent('5 / 5all in production');
     expect(tile(INFRASTRUCTURE)).toHaveTextContent(INFRASTRUCTURE_SAID);
     expect(screen.queryByText('Watch list')).toBeNull();
   });

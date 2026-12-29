@@ -138,7 +138,7 @@ describe('the tiles of the Overview', () => {
       /^Issues, nobody on it5of 8 issues\. 5 nodes, oldest 3 h \(svc4\)$/
     );
     expect(tone(ISSUES)).toBe('amber');
-    expect(tile(COMPUTE)).toHaveTextContent(`${COMPUTE}442 / 4481 down, 5 drained`);
+    expect(tile(COMPUTE)).toHaveTextContent(`${COMPUTE}442 / 4486 out of production`);
     expect(tone(COMPUTE)).toBeNull();
     expect(tile(INFRASTRUCTURE)).toHaveTextContent(
       `${INFRASTRUCTURE}39 / 40io07 in error (fn_storage)`
@@ -171,7 +171,7 @@ describe('the tiles of the Overview', () => {
     const play = playScenario('rack');
     play.step(2);
     renderKpis(play.source);
-    expect(tile(COMPUTE)).toHaveTextContent('rack r05 is down. 32 down, 5 drained');
+    expect(tile(COMPUTE)).toHaveTextContent('rack r05 is down');
     expect(tone(COMPUTE)).toBe('red');
     // c145, an issue before, is in the rack and joins its row.
     expect(tile(ISSUES)).toHaveTextContent(`${ISSUES}5of 8 issues. 36 nodes, oldest `);
@@ -188,7 +188,7 @@ describe('the tiles of the Overview', () => {
       ...DEFAULT_CONFIG,
       overview: { downRedPercent, downRedRack },
     });
-    expect(tile(COMPUTE)).toHaveTextContent('38 / 402 down, 0 drained');
+    expect(tile(COMPUTE)).toHaveTextContent('38 / 402 out of production');
     expect(tone(COMPUTE)).toBe(red);
   });
 
@@ -204,7 +204,7 @@ describe('the tiles of the Overview', () => {
     expect(tone(COMPUTE)).toBeNull();
     first.unmount();
     renderKpis(sourceOf({ hosts }), 'operator', config(70));
-    expect(tile(COMPUTE)).toHaveTextContent('rack r01 is down. 3 down, 0 drained');
+    expect(tile(COMPUTE)).toHaveTextContent('rack r01 is down');
     expect(tone(COMPUTE)).toBe('red');
   });
 });
@@ -343,7 +343,7 @@ describe('Slurm', () => {
   const NOT_READ = 'Slurm not read: timeout';
   it.each([
     ['since the pack started', { slurmSummary: NEVER }, `${COMPUTE}No data yet${NOT_READ}`],
-    ['for a moment', {}, `${COMPUTE}40 / 400 down, 0 drained`],
+    ['for a moment', {}, `${COMPUTE}40 / 40all in production`],
   ])('that the pack cannot read, %s, has its jobs stale, and says why', (_, read, compute) => {
     renderKpis(
       sourceOf({
@@ -382,7 +382,7 @@ describe('Slurm', () => {
     first.unmount();
     // Once it has failed, Slurm alone says it.
     renderKpis(of({ asOf: null, failure: failed }));
-    expect(tile(COMPUTE)).toHaveTextContent('rack r01 is down. 32 down, 0 drained');
+    expect(tile(COMPUTE)).toHaveTextContent('rack r01 is down');
     expect(tone(COMPUTE)).toBe('red');
   });
 
@@ -409,7 +409,7 @@ describe('the tiles of a large cluster', () => {
     setWindowWidth(1699);
     renderKpis(large());
     expect(document.body).toHaveTextContent(/9.447 \/ 9.856/);
-    expect(document.body).toHaveTextContent('0 down, 409 drained');
+    expect(document.body).toHaveTextContent('409 out of production');
     // Of six columns.
     expect(rowsOf()).toEqual(['2', '2', '2', '2', '2', '2']);
     act(() => setWindowWidth(1700));

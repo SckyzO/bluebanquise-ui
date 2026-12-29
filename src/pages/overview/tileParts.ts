@@ -1,0 +1,91 @@
+// What the bar of each tile of the Overview is cut in, with the words of its legend.
+import { countText } from '../../data/clusterSize';
+import type { Alert } from '../../data/model';
+import type { Row } from '../operations/stages';
+import type { ComputeCounts, InfrastructureCounts } from './tileCounts';
+
+export type Tone = 'good' | 'free' | 'warn' | 'bad' | 'quiet' | 'cpu' | 'gpu';
+/** The shapes of the node map's marks. `hollow` is a circle, the mark of a node that resumes. */
+export type Shape = 'square' | 'hatched' | 'diamond' | 'circle' | 'hollow';
+
+export interface TilePart {
+  label: string;
+  value: number;
+  tone: Tone;
+  shape: Shape;
+}
+
+/** In their order; a part with nothing in it has no place in the bar and no word. */
+const partsOf = (...parts: [label: string, value: number, tone: Tone, shape: Shape][]) =>
+  parts
+    .filter(([, value]) => value > 0)
+    .map(([label, value, tone, shape]): TilePart => ({ label, value, tone, shape }));
+
+export function issueParts(rows: readonly Row[]): TilePart[] {
+  const of = (stage: Row['stage']) => rows.filter((r) => r.stage === stage).length;
+  return partsOf(
+    ['Nobody', of('detected'), 'bad', 'diamond'],
+    ['Taken', of('taken'), 'warn', 'square'],
+    ['Maint.', of('maintenance'), 'free', 'hatched']
+  );
+}
+
+/** Of the alerts that fire (`firingAlerts`). */
+export function alertParts(firing: readonly Alert[]): TilePart[] {
+  const of = (severity: Alert['severity']) => firing.filter((a) => a.severity === severity).length;
+  return partsOf(
+    ['Critical', of('critical'), 'bad', 'diamond'],
+    ['Warning', of('warning'), 'warn', 'square'],
+    ['Info', of('info'), 'free', 'square']
+  );
+}
+
+/** What the number of the alerts does not say: "1 about no host, 1 silenced". */
+export function alertsLine(alerts: readonly Alert[]): string {
+  const nowhere = alerts.filter((a) => a.state === 'firing' && a.host === null).length;
+  const silenced = alerts.filter((a) => a.state === 'silenced').length;
+  const said = [
+    ...(nowhere > 0 ? [`${countText(nowhere)} about no host`] : []),
+    ...(silenced > 0 ? [`${countText(silenced)} silenced`] : []),
+  ];
+  return said.join(', ') || 'none silenced';
+}
+
+/**
+ * Idle is a filled square, hollow on the map: the mark of a legend looks like its part of the bar.
+ */
+export const computeParts = (c: ComputeCounts): TilePart[] =>
+  partsOf(
+    ['Working', c.working, 'good', 'square'],
+    ['Idle', c.idle, 'free', 'square'],
+    ['Drained', c.drained, 'warn', 'hatched'],
+    ['Resuming', c.resuming, 'warn', 'hollow'],
+    ['Down', c.down, 'bad', 'diamond']
+  );
+
+export const infrastructureParts = (c: InfrastructureCounts): TilePart[] =>
+  partsOf(
+    ['OK', c.ok, 'good', 'square'],
+    ['Error', c.error, 'bad', 'diamond'],
+    ['Maint.', c.maintenance, 'free', 'hatched'],
+    ['Unknown', c.unknown, 'quiet', 'circle']
+  );
+
+export const jobParts = (jobs: { running: number; pending: number }): TilePart[] =>
+  partsOf(
+    ['Running', jobs.running, 'good', 'square'],
+    ['Pending', jobs.pending, 'quiet', 'circle']
+  );
+
+/** Of the CPUs alone, on a site with no GPU. In whole percents, which add up to 100. */
+export function cpuParts(percent: number): TilePart[] {
+  const allocated = Math.round(percent);
+  return partsOf(
+    ['Allocated', allocated, 'cpu', 'square'],
+    ['Free', 100 - allocated, 'quiet', 'circle']
+  );
+}
+
+/** The parts for who does not see them: "Critical 5, Warning 3, Info 1". */
+export const spoken = (parts: readonly TilePart[]): string =>
+  parts.map((p) => `${p.label} ${countText(p.value)}`).join(', ');

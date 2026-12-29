@@ -59,9 +59,14 @@ const isRed = (outs: number, total: number, units: readonly Unit[], rule: RedRul
 export interface ComputeCounts {
   total: number;
   production: number;
-  down: number;
+  /** The nodes in production are those with a job, and the idle ones. */
+  working: number;
+  idle: number;
+  /** The others. */
   drained: number;
-  /** "rack r05 is down. 32 down, 5 drained" */
+  resuming: number;
+  down: number;
+  /** "rack r05 is down", "6 out of production", "all in production" */
   line: string;
   red: boolean;
 }
@@ -71,19 +76,24 @@ export function computeOf(hosts: readonly Host[], rule: RedRule): ComputeCounts 
   const nodes = hosts.filter((h) => h.slurm !== null);
   const counts = countSlurm(nodes);
   const down = nodes.filter(isNodeDown).length;
-  const drained = counts.drain + counts.down - down;
   const units = wholeUnits(hosts, isNodeDown, down, rule);
-  const states = [
-    `${countText(down)} down`,
-    `${countText(drained)} drained`,
-    ...(counts.resuming > 0 ? [`${countText(counts.resuming)} resuming`] : []),
-  ].join(', ');
+  const working = counts.mix + counts.alloc;
+  const production = working + counts.idle;
+  const out = nodes.length - production;
   return {
     total: nodes.length,
-    production: counts.idle + counts.mix + counts.alloc,
+    production,
+    working,
+    idle: counts.idle,
+    drained: counts.drain + counts.down - down,
+    resuming: counts.resuming,
     down,
-    drained,
-    line: units.length === 0 ? states : `${subjectOf(units)} down. ${states}`,
+    line:
+      units.length > 0
+        ? `${subjectOf(units)} down`
+        : out > 0
+          ? `${countText(out)} out of production`
+          : 'all in production',
     red: isRed(down, nodes.length, units, rule),
   };
 }
@@ -91,6 +101,9 @@ export function computeOf(hosts: readonly Host[], rule: RedRule): ComputeCounts 
 export interface InfrastructureCounts {
   total: number;
   ok: number;
+  error: number;
+  maintenance: number;
+  unknown: number;
   /** "io07 in error (fn_storage)", "3 in error: io07, login3, svc4", "all OK" */
   line: string;
   red: boolean;
@@ -134,6 +147,9 @@ export function infrastructureOf(
   return {
     total: counted.length,
     ok: counted.length - notOk.length,
+    error: errors.length,
+    maintenance,
+    unknown,
     line: parts.join('. ') || 'all OK',
     red: slurm ? errors.length > 0 : isRed(errors.length, counted.length, units, rule),
     notOk: notOk.map((h) => h.name),
