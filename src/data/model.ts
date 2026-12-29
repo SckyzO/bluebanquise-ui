@@ -612,7 +612,9 @@ export interface Notification {
   body: string;
   /** The pack job it reports, as it ended: a pack lists its newest jobs only. Null for an alert. */
   job: ActionJob | null;
-  /** The route of the page it is about, null when there is none. */
+  /** How many alerts it tells of, 0 for a job. */
+  count: number;
+  /** The alert on the Alerts page, or its list of these alerts. Null for a job, which has no page. */
   href: string | null;
 }
 

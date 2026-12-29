@@ -1,5 +1,5 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ActionJob, Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
@@ -7,6 +7,7 @@ import { JobResultDialog } from '../components/JobResultDialog';
 import { noDataText } from '../data/noData';
 import { shortSets } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
+import { focusIfLost } from './focus';
 import { useRun } from './directorContext';
 import { useRole } from './role';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
@@ -18,6 +19,10 @@ const selectNoJobs = ({ reads }: Snapshot) =>
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
 
+// Cosmos' 4 s are short to read a toast and reach its button. It waits while the pointer is on it, and
+// three show at once at most: the bell keeps the others.
+const TOAST_MS = 10_000;
+
 // The Director's reset and its step back start a new feed, which numbers its notifications from 1
 // again: the time of the snapshot tells the ones of the old feed apart.
 const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
@@ -26,8 +31,9 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
  * The bell and its panel. The count is what was not read since the panel last opened; opening the
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
  * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
- * replayed were said the first time: they are read, and have no toast. The line of a finished job
- * opens its result. A viewer gets the alerts only: the result of a pack job is not part of the summaries.
+ * replayed were said the first time: they are read, and have no toast. A line, like the button of a
+ * toast, opens the alert, or the result of a finished job. A viewer gets the alerts only: the result
+ * of a pack job is not part of the summaries.
  */
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
@@ -46,8 +52,15 @@ export function Notifications() {
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [shown, setShown] = useState<ActionJob | null>(null);
+  const [shown, setShown] = useState<{ job: ActionJob; fromBell: boolean } | null>(null);
   if (shown !== null && !canRead) setShown(null);
+  const follow = useCallback(
+    ({ job, href }: Notification, fromBell: boolean) => {
+      if (job !== null) setShown({ job, fromBell });
+      else if (href !== null) void navigate(href);
+    },
+    [navigate]
+  );
   const run = useRun();
   const [readRun, setReadRun] = useState(run);
   if (readRun !== run) {
@@ -59,12 +72,16 @@ export function Notifications() {
   // What was said, or was there at the start: of the whole feed, so that a role that reads less of it
   // for a while forgets nothing.
   const toasted = useRef<{ run: number; keys: Set<string> } | null>(null);
+  const toasts = useRef<(string | number)[]>([]);
 
   useEffect(() => {
     const before = toasted.current;
     const keys = all.map(keyOf);
     if (before === null || before.run !== run) {
       toasted.current = { run, keys: new Set(keys) };
+      // The button of a toast of the last run would open what this one does not have.
+      for (const id of toasts.current) toast.dismiss(id);
+      toasts.current = [];
       return;
     }
     const said = before.keys;
@@ -77,7 +94,7 @@ export function Notifications() {
       ];
       // Cut here only: the bell has the whole set, all the nodes that failed included.
       const body = shortSets(n.body);
-      show(n.title, {
+      const id = show(n.title, {
         description:
           n.job === null ? (
             body
@@ -86,18 +103,28 @@ export function Notifications() {
               {body}, job <JobId id={n.job.id} />
             </>
           ),
+        duration: TOAST_MS,
+        action: {
+          label: n.job !== null ? 'See result' : n.count > 1 ? 'See alerts' : 'See alert',
+          onClick: (event) => {
+            // The toast gives the focus back to what had it when its button loses it: here, before the
+            // detail or the result opens, or it would take the focus out of it.
+            event.currentTarget.blur();
+            // Nothing had it, and nothing takes it when the list is the page already.
+            if (n.count > 1) focusIfLost();
+            follow(n, false);
+          },
+        },
       });
+      // Three show at once at most.
+      toasts.current = [...toasts.current, id].slice(-3);
     }
     // The feed is bounded, and so is what is kept of it.
     toasted.current = { run, keys: new Set(keys.filter((key) => said.has(key))) };
-  }, [all, notifications, run]);
+  }, [all, notifications, run, follow]);
 
   const unread = notifications.filter((n) => !read.has(keyOf(n)));
   const markRead = () => setRead(new Set(notifications.map(keyOf)));
-  const opens = ({ job, href }: Notification) => {
-    if (job !== null) return () => setShown(job);
-    return href === null ? undefined : () => void navigate(href);
-  };
 
   return (
     <>
@@ -140,7 +167,7 @@ export function Notifications() {
                   caption={n.job === null ? undefined : `Job ${n.job.id}`}
                   time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
                   unread={fresh.has(keyOf(n))}
-                  onClick={opens(n)}
+                  onClick={() => follow(n, true)}
                 />
               ))
             )}
@@ -148,7 +175,12 @@ export function Notifications() {
         </NotificationsPanel.Content>
       </NotificationsPanel>
       {shown !== null && canRead && (
-        <JobResultDialog job={shown} returnFocus={trigger} onClose={() => setShown(null)} />
+        <JobResultDialog
+          key={shown.job.id}
+          job={shown.job}
+          returnFocus={shown.fromBell ? trigger : undefined}
+          onClose={() => setShown(null)}
+        />
       )}
     </>
   );

@@ -169,7 +169,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     const { byName } = world.site;
     feed.note({
       now: world.now,
-      reads: { inventory: read, alerts: read, operationJobs: read, slurmJobs: read },
+      reads: { alerts: read, operationJobs: read, slurmJobs: read },
       alerts: [
         // The rules and the hosts of `fromWire`: a moment nobody reads has the hosts of one read.
         ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, byName),

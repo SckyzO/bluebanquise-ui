@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
+import { alertsHref } from '../../data/alertsHref';
 import { createLasting } from '../../data/lasting';
 import type { Alert, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
@@ -107,14 +108,7 @@ export function useAlertNotifier(): void {
       if (browser && document.visibilityState === 'hidden' && notificationSupport() === 'granted') {
         // One alert opens its detail, with the related alerts; a burst that shares a label opens
         // the alerts of that label; any other, the list.
-        const params =
-          burst.length === 1
-            ? { alert: burst[0]!.fp }
-            : label === null
-              ? {}
-              : { [label.name]: label.value };
-        const query = new URLSearchParams(params).toString();
-        const to = query === '' ? '/alerts' : `/alerts?${query}`;
+        const to = alertsHref(burst, label === null ? {} : { [label.name]: label.value });
         showNotification(title, body, tag, () => void navigate(to));
       }
     });

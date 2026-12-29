@@ -941,6 +941,18 @@ describe('the alert detail drawer', () => {
     expect(rowButton(alert.name, alert.host)).toHaveFocus();
   });
 
+  it('a deep link gives the focus to the page heading when the row is in a folded group', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    expect(document.querySelector(`[data-alert-fp="${CSS.escape(alert.fp)}"]`)).toBeNull();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
   it('opening, closing then going back does not reopen the drawer', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
@@ -999,6 +1011,21 @@ describe('the alert detail drawer', () => {
     button.focus();
     fireEvent.click(button);
     expect(within(screen.getByRole('dialog')).getByText(other.summary)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('keeps the focus in the drawer when a link from elsewhere changes its alert', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, [`/?alert=${alert.fp}`, '/?alert=gone']);
+    // The body of an alert that is gone has its own Close, which leaves with it.
+    const own = within(screen.getByRole('dialog'))
+      .getAllByRole('button', { name: /close/i })
+      .at(-1)!;
+    own.focus();
+    fireEvent.click(screen.getByText('Back in history'));
+    expect(within(screen.getByRole('dialog')).getByText(alert.summary)).toBeInTheDocument();
+    expect(own).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
   });
 

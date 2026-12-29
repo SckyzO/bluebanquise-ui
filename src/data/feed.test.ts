@@ -19,6 +19,9 @@ const alert = (name: string, host: string, state: Alert['state'] = 'firing'): Al
   labels: { alertname: name, host },
 });
 
+/** The address of an alert's detail. */
+const detailOf = ({ fp }: Alert) => `/alerts?alert=${encodeURIComponent(fp)}`;
+
 const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
   id,
   pack: 'operation',
@@ -82,12 +85,25 @@ describe('createFeed notifications', () => {
       kind: 'alert',
       tone: 'err',
       title: 'NodeDown: 32 alerts, one notification',
-      href: '/alerts',
+      count: 32,
+      href: '/alerts?q=NodeDown&rack=r01',
     });
     expect(feed.observe(snap(30, downs(32))).notifications).toHaveLength(1);
   });
 
-  it('names the alert of a group of one, and links to its host', () => {
+  it('links a group to the alerts of its name, on their rack when they share one', () => {
+    const on = (rack: (i: number) => string) => downs(3).map((a, i) => ({ ...a, rack: rack(i) }));
+    const hrefOf = (alerts: Alert[]) => {
+      const feed = createFeed(CAPS);
+      feed.observe(snap(0, []));
+      feed.observe(snap(1, alerts));
+      return feed.observe(snap(5, alerts)).notifications[0]!.href;
+    };
+    expect(hrefOf(on(() => 'r05'))).toBe('/alerts?q=NodeDown&rack=r05');
+    expect(hrefOf(on((i) => `r0${i}`))).toBe('/alerts?q=NodeDown');
+  });
+
+  it('names the alert of a group of one, and links to its detail', () => {
     const feed = createFeed(CAPS);
     feed.observe(snap(0, []));
     feed.observe(snap(1, downs(1)));
@@ -95,7 +111,8 @@ describe('createFeed notifications', () => {
     expect(n).toMatchObject({
       title: 'NodeDown firing',
       body: 'c001 is not answering',
-      href: '/hosts/c001',
+      count: 1,
+      href: detailOf(downs(1)[0]!),
     });
   });
 
@@ -113,6 +130,19 @@ describe('createFeed notifications', () => {
     const out = feed.observe(snap(5, group));
     expect(out.notifications[0].body).toBe(body);
     expect(out.events[0].text).toBe('NodeDown × 2, one notification');
+  });
+
+  it('names no rack for a group on several', () => {
+    const feed = createFeed(CAPS);
+    const group = downs(2).map((a, i): Alert => ({
+      ...a,
+      labels: { ...a.labels, rack: `r0${i}` },
+    }));
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, group));
+    expect(feed.observe(snap(5, group)).notifications[0].body).toBe(
+      'Grouped by Alertmanager: c[001-002]'
+    );
   });
 
   it('never notifies for an alert that was silenced, inhibited or resolved during the wait', () => {
@@ -345,7 +375,7 @@ describe('createFeed when an alert changes host', () => {
     expect(out.notifications).toHaveLength(1);
     expect(out.notifications[0]).toMatchObject({
       title: 'SlurmJobsPendingHigh firing',
-      href: '/alerts',
+      href: detailOf(hostless),
     });
     expect(out.events.map((e) => [e.kind, e.host])).toEqual([['Firing', null]]);
   });
@@ -368,17 +398,17 @@ describe('createFeed when an alert changes host', () => {
 });
 
 describe('createFeed before the host list answers', () => {
-  it('links to the alerts, then to the host', () => {
+  it('links to the alert all the same', () => {
     const feed = createFeed(CAPS);
     const early: Silent[] = [...NO_JOBS, 'inventory'];
     const [a, b] = [alert('NodeDown', 'c001'), alert('NodeBMCUnreachable', 'c001')];
     feed.observe(snap(0, [], { silent: early }));
     feed.observe(snap(1, [a], { silent: early }));
     const first = feed.observe(snap(5, [a], { silent: early }));
-    expect(first.notifications.map((n) => n.href)).toEqual(['/alerts']);
+    expect(first.notifications.map((n) => n.href)).toEqual([detailOf(a)]);
     feed.observe(snap(6, [a, b]));
     const next = feed.observe(snap(10, [a, b]));
-    expect(next.notifications.map((n) => n.href)).toEqual(['/hosts/c001', '/alerts']);
+    expect(next.notifications.map((n) => n.href)).toEqual([detailOf(b), detailOf(a)]);
   });
 });
 
@@ -795,7 +825,7 @@ describe('createFeed on a page opened while Alertmanager restarts', () => {
     feed.observe(site(110, [a, later], [...both, later]));
     const out = feed.observe(site(120, [a, later], [...both, later]));
     expect(out.notifications.map((n) => n.title)).toEqual(['NodeDown firing']);
-    expect(out.notifications[0].href).toBe('/hosts/c050');
+    expect(out.notifications[0].href).toBe(detailOf(later));
   });
 
   it('notifies one that Prometheus did not fire when the page opened', () => {
