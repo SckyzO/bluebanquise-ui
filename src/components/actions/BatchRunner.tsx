@@ -1,5 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRun } from '../../app/directorContext';
 import { useRole } from '../../app/role';
 import { notSentName } from '../../data/actionNames';
 import type { ActionJob, Snapshot } from '../../data/model';
@@ -64,6 +65,9 @@ type Step = { job: string } | { refused: string | null };
  * A take-out's drain, sent by `useNodeAction`, wrote its one entry. Once the drain job ends, Start
  * maintenance goes to the nodes it took, through the role gate, and writes nothing; not sent, it is
  * said as a batch is, "Start maintenance not sent".
+ *
+ * When the demo's Director replaces the cluster (a reset, a step back, another size), what is left
+ * goes with the old one, with no toast and no entry: nobody refused anything.
  */
 export function BatchRunner({ children }: { children: ReactNode }) {
   const source = useSource();
@@ -75,15 +79,32 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     roleNow.current = role;
   }, [role]);
   const [sent, setSent] = useState<ReadonlyMap<string, SentAction>>(() => new Map());
-  // The timers of the batches still to send: none goes once the Shell is gone.
+  // The timers of the batches still to send.
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // The take-outs whose drain job has not ended yet, by the drain's id: a ref, so that each is
+  // followed up once. The jobs are watched while there is one.
+  const draining = useRef(new Map<string, SentAction>());
+  const [watching, setWatching] = useState(false);
+
+  // Another cluster numbers its jobs from the start again: what was sent on the last one is dropped
+  // in the render that shows the new one, before its jobs are read.
+  const world = useRun();
+  const [sentOn, setSentOn] = useState(world);
+  if (sentOn !== world) {
+    setSentOn(world);
+    setSent(new Map());
+    setWatching(false);
+  }
+  // Nothing goes once the Shell is gone, nor to another cluster.
   useEffect(() => {
     const pending = timers.current;
+    const awaited = draining.current;
     return () => {
       for (const timer of pending) clearTimeout(timer);
       pending.clear();
+      awaited.clear();
     };
-  }, []);
+  }, [world]);
 
   // Sends a step that comes after the action's first call, through the role gate as it goes, `key`
   // on `count` nodes, and with no entry of its own: the first call wrote the action's.
@@ -212,11 +233,6 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     [run, source, user, sendStep, recordNotSent]
   );
 
-  // The take-outs whose drain job has not ended yet, by the drain's id: a ref, so that each is
-  // followed up once. The jobs are watched while there is one.
-  const draining = useRef(new Map<string, SentAction>());
-  const [watching, setWatching] = useState(false);
-
   const follow = useCallback<Batches['follow']>((takeOut) => {
     draining.current.set(takeOut.id, takeOut);
     setSent((all) => new Map(all).set(takeOut.id, takeOut));
@@ -256,8 +272,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   );
 
   // Each new list of jobs: a take-out whose drain ended sends Start maintenance on the nodes it took,
-  // whatever page is open. A drain that took none ends the take-out there. The drain is its id as a
-  // Slurm drain: ids can repeat after the Director's Reset cluster.
+  // whatever page is open. A drain that took none ends the take-out there.
   const drainsSeen = useCallback(
     (jobs: ActionJob[]) => {
       for (const [id, takeOut] of draining.current) {
