@@ -19,7 +19,16 @@ const selectHosts = (s: Snapshot) => s.hosts;
  * a button stays disabled until what it needs is valid: a set that is refused in part is refused
  * whole, and nothing is sent.
  */
-export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: string) => void }) {
+export function DrainForm({
+  nodes,
+  onNodes,
+  clickAdds,
+}: {
+  nodes: string;
+  onNodes: (nodes: string) => void;
+  /** What a click on the map adds: "a node". */
+  clickAdds: string;
+}) {
   const hosts = useSnapshot(selectHosts);
   const run = useRunAction();
   const { user } = useRole();
@@ -37,7 +46,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
   return (
     <Panel
       title="Drain or resume"
-      sub="A node or a node set, such as c[001-004]. A click on the map adds or removes a node."
+      sub={`A node or a node set, such as c[001-004]. A click on the map adds or removes ${clickAdds}.`}
       fill
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>

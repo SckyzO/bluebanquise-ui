@@ -49,6 +49,8 @@ function lineOf(
     for (const [state, count] of Object.entries(look.counts) as [StateKey, number][]) {
       line.counts[state] = (line.counts[state] ?? 0) + count;
     }
+    // What a click hands to a form: a form takes no host that Slurm does not know.
+    const known = picked && unit.hosts.filter((h) => h.slurm !== null);
     line.tiles.push({
       name: unit.name,
       kind: unit.kind,
@@ -56,7 +58,7 @@ function lineOf(
       state: look.state,
       out: look.out,
       words: unitWords(unit.name, look, layer, unit.hosts.length),
-      pressed: picked && unit.hosts.every((h) => picked.has(h.name)),
+      pressed: known && known.length > 0 && known.every((h) => picked.has(h.name)),
     });
   }
   return line;

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Host } from '../../data/model';
 import { makeHosts } from '../../pages/operations/fixtures/ops';
@@ -64,6 +64,18 @@ describe('RackBars', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'c[1313-1344], whole, error' }));
     expect(onUnit.mock.calls[0]![0]).toMatchObject({ kind: 'slice', name: 'c[1313-1344]' });
+  });
+
+  it('presses the whole racks whose nodes are all picked, and none where none is picked from', () => {
+    const picked = new Set(makeHosts('c[033-064]').map((h) => h.name));
+    renderOn(hosts(), <RackBars layer="fed" picked={picked} onUnit={() => {}} />);
+    const pressed = (name: string) =>
+      screen.getByRole('button', { name }).getAttribute('aria-pressed');
+    expect(pressed('rack r202, whole, error')).toBe('true');
+    expect(pressed('rack r203, whole, maintenance')).toBe('false');
+    cleanup();
+    renderOn(hosts(), <RackBars layer="fed" onUnit={() => {}} />);
+    expect(pressed('rack r202, whole, error')).toBeNull();
   });
 
   it('says that a layer waits, over an empty bar', () => {

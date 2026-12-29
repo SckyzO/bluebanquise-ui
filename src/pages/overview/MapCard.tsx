@@ -55,8 +55,8 @@ export function MapCard() {
                 )}
               </div>
               {/* The views go under the layers, which then stay where they were, unless the card
-                  has room for both beside the title. */}
-              <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end @min-[58rem]/map:flex-row-reverse @min-[58rem]/map:items-start">
+                  has room for both beside the title. On screen as for Tab, the layers first. */}
+              <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end @min-[58rem]/map:flex-row @min-[58rem]/map:items-start">
                 {/* Five layers do not fit a phone's width as a row: a menu there, as wide as the
                     card. */}
                 <div className="w-full sm:w-auto">

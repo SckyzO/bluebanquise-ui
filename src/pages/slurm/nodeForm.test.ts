@@ -84,6 +84,11 @@ describe('toggleNodes', () => {
     expect(toggleNodes(joined, rack)).toBe('c[001-032]');
   });
 
+  it('counts a name given twice once, on the way in and on the way out', () => {
+    expect(toggleNodes('', ['c001', 'c001'])).toBe('c001');
+    expect(toggleNodes('c[001-002]', ['c001', 'c001'])).toBe('c002');
+  });
+
   it('replaces a set that does not parse by the rack', () => {
     expect(toggleNodes('c[010-001]', rack)).toBe('c[033-064]');
   });

@@ -58,3 +58,10 @@ export function useModeSub(mode: MapMode, toForm = false): string | null {
     }
   }
 }
+
+/** What one click on the map of a form adds to it, or takes out. */
+export function useClickAdds(mode: MapMode): string {
+  const racks = useSnapshot(selectRacks);
+  if (mode !== 'racks' && mode !== 'bars') return 'a node';
+  return racks ? 'a rack' : `a slice of ${SLICE_SIZE} names`;
+}

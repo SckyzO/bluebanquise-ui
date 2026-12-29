@@ -5,7 +5,7 @@ import { useRole } from '../app/role';
 import { every } from '../components/freshness';
 import { MapModes } from '../components/maps/MapModes';
 import { MapView } from '../components/maps/MapView';
-import { useMapMode, useModeSub } from '../components/maps/useMapMode';
+import { useClickAdds, useMapMode, useModeSub } from '../components/maps/useMapMode';
 import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
@@ -52,9 +52,13 @@ export function Slurm() {
   const picked = useMemo(() => namesOf(nodes), [nodes]);
   const { modes, mode, setMode } = useMapMode('slurm');
   const sub = useModeSub(mode, canAct);
-  // With a single view, no action at all: an empty one would still take its gap in the header.
+  const clickAdds = useClickAdds(mode);
+  // No action at all while there is no map, or with a single view: an empty one would still take
+  // its gap in the header.
   const views =
-    modes.length > 1 ? <MapModes modes={modes} value={mode} onChange={setMode} /> : undefined;
+    waiting === null && modes.length > 1 ? (
+      <MapModes modes={modes} value={mode} onChange={setMode} />
+    ) : undefined;
   const map =
     waiting !== null ? (
       <NoDataYet waiting={waiting} />
@@ -95,7 +99,7 @@ export function Slurm() {
               {map}
             </Panel>
           </div>
-          <DrainForm nodes={nodes} onNodes={setNodes} />
+          <DrainForm nodes={nodes} onNodes={setNodes} clickAdds={clickAdds} />
         </div>
       ) : (
         <Panel title="Node map" sub={sub ?? 'Slurm nodes, by Slurm state.'} action={views} wrap>

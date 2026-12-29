@@ -31,11 +31,13 @@ interface RackBarsProps {
   layer: Layer;
   /** The ids of the only groups to draw. Default: every group of the cluster. */
   groups?: string[];
+  /** The names of the hosts picked: a whole rack with all of its own among them is pressed. */
+  picked?: ReadonlySet<string>;
   onUnit: (unit: Unit) => void;
 }
 
-export function RackBars({ layer, groups, onUnit }: RackBarsProps) {
-  const zoneLines = useRackLines(layer, groups);
+export function RackBars({ layer, groups, picked, onUnit }: RackBarsProps) {
+  const zoneLines = useRackLines(layer, groups, picked);
   const markLines = useMarkLines(layer, groups);
   const { states, marks, waiting } = useLayerMarks(layer);
   const open = useUnitOpener(groups, onUnit);
@@ -58,7 +60,8 @@ export function RackBars({ layer, groups, onUnit }: RackBarsProps) {
                       type="button"
                       // The mark says the state to the eye: the name says it in words.
                       aria-label={`${wholeOf(tile)}, ${inSentence(stateLabel(layer, tile.state))}`}
-                      className="focus-visible:focus-indicator inline-flex cursor-pointer items-center gap-1.5 rounded-xs underline-offset-2 hover:underline"
+                      aria-pressed={tile.pressed}
+                      className="focus-visible:focus-indicator aria-pressed:ring-brand-500 inline-flex cursor-pointer items-center gap-1.5 rounded-xs underline-offset-2 hover:underline aria-pressed:ring-2 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid"
                       onClick={() => open(tile.name)}
                     >
                       <StateMark look={marks[tile.state]} />

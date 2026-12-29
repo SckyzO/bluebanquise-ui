@@ -25,7 +25,13 @@ interface MapViewProps {
 export function MapView({ mode, layer, groups, picked, onHostClick, onNodes }: MapViewProps) {
   const [unit, setUnit] = useState<Unit | null>(null);
   const close = useCallback(() => setUnit(null), []);
-  const onUnit = onNodes ? (u: Unit) => onNodes(u.hosts.map((h) => h.name)) : setUnit;
+  // A form takes no host that Slurm does not know: the panel keeps them all.
+  const onUnit = onNodes
+    ? (u: Unit) => {
+        const names = u.hosts.filter((h) => h.slurm !== null).map((h) => h.name);
+        if (names.length > 0) onNodes(names);
+      }
+    : setUnit;
 
   return (
     <>
@@ -34,7 +40,9 @@ export function MapView({ mode, layer, groups, picked, onHostClick, onNodes }: M
       {mode === 'racks' && (
         <RackMap layer={layer} groups={groups} picked={picked} onUnit={onUnit} />
       )}
-      {mode === 'bars' && <RackBars layer={layer} groups={groups} onUnit={onUnit} />}
+      {mode === 'bars' && (
+        <RackBars layer={layer} groups={groups} picked={picked} onUnit={onUnit} />
+      )}
       {unit !== null && <RackPanel unit={unit} layer={layer} onClose={close} />}
     </>
   );
