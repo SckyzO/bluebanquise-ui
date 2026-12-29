@@ -484,7 +484,7 @@ const CARD_SET_MAX = 24;
 
 /**
  * The nodes of the oldest row, for a card's line: "c[211-212]", or "19 nodes" when the set is too
- * long for the card, whose rows have it whole. One node keeps its name.
+ * long for the card: its row in Now's table has it whole. One node keeps its name.
  */
 export function oldestNodes({ hosts }: Row): string {
   const set = fold(hosts);

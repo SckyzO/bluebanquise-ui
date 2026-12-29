@@ -77,10 +77,21 @@ const overrun = (card: Locator) =>
     return Math.max(0, ...[...text.getClientRects()].map((r) => Math.round(r.right - end)));
   });
 
+/** `overrun` of the card were its oldest issue on one host with a long name, which the demo has not. */
+async function overrunOfLongName(card: Locator) {
+  const line = card.getByText(/oldest/);
+  await line.evaluate((el) => {
+    el.textContent = `1 node, oldest 3 h (${'compute-gpu-island2-rack014-'.repeat(3)}node0031)`;
+  });
+  return overrun(card);
+}
+
 for (const size of [DESKTOP, { width: 390, height: 844 }]) {
   test(`the oldest issue, on 24 nodes that do not fold, stays in its card at ${size.width} px`, async ({
     page,
   }) => {
+    // Seven actions and four pages: over 10 s on a loaded machine.
+    test.setTimeout(60_000);
     await page.setViewportSize(DESKTOP);
     await page.goto('/slurm');
     await page.getByLabel('Nodes').fill(DRAINED);
@@ -108,6 +119,7 @@ for (const size of [DESKTOP, { width: 390, height: 844 }]) {
       .getByRole('button', { name: /^Detected/ });
     await expect(detected).toContainText(/24 nodes, oldest .+ \(24 nodes\)$/);
     expect(await overrun(detected)).toBe(0);
+    expect(await overrunOfLongName(detected)).toBe(0);
 
     await page.setViewportSize(DESKTOP);
     await open('Overview');
@@ -117,6 +129,7 @@ for (const size of [DESKTOP, { width: 390, height: 844 }]) {
       .filter({ has: page.getByText('Issues, nobody on it', { exact: true }) });
     await expect(tile).toContainText(/oldest .+ \(24 nodes\)$/);
     expect(await overrun(tile)).toBe(0);
+    expect(await overrunOfLongName(tile)).toBe(0);
 
     // The tile leads to the whole set, by keyboard: the row, then the nodes it lists.
     await page.setViewportSize(DESKTOP);
