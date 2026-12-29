@@ -24,7 +24,7 @@ Click that line to see every node that failed, under the reason its pack gave. Y
 
 Some actions end with no result for any node, for example when the pack restarted in the middle. The window then gives the message of the pack. Some of the nodes may have been done: check their state before you ask again.
 
-The bell keeps its last 40 lines, until you load the page again. On a live site, the tables keep what the packs still list.
+The bell keeps its last 40 lines, until you load the page again. On a live site, the tables keep what the packs still list, and both have the actions of Operation and Slurm only: Supervision keeps no list of its own.
 
 ## Operations
 
