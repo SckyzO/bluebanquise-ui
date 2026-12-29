@@ -1,9 +1,11 @@
 import { Badge, RelativeTime } from '@sckyzo/cosmos-react';
 import { Check, CircleCheck } from 'lucide-react';
+import { formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
 import { allPassed, checkShort } from '../../data/checks';
 import type { Host, HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { heldError } from '../../data/refreshError';
+import { lastCheckedText } from './lastChecked';
 import { NeverProbed, NoHostData } from './NoHostData';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
@@ -12,9 +14,12 @@ import { SECTION_ICONS } from './sections';
 /**
  * A check that did not pass. A failed one: `Critical`, its label and id, the time of the last run
  * at the end, and under them its whole output, as the probe wrote it. One that could not check has
- * the same, with `Not checked`. One that never ran: `Unknown` and the label, with nothing to show.
+ * the same, with `Not checked` and what its last check found. One that never ran: `Unknown` and the
+ * label, with nothing to show.
  */
 function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number; now: number }) {
+  const timeZone = useTimeZone();
+  const last = lastCheckedText(probe, (t) => formatWhen(t, now, timeZone));
   const failed = probe.ok === false;
   const ran = failed || probe.notChecked;
   return (
@@ -46,6 +51,7 @@ function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number;
           {probe.output}
         </pre>
       )}
+      {last !== null && <p className="mt-1.5 text-(--color-text-secondary)">{last}</p>}
     </li>
   );
 }

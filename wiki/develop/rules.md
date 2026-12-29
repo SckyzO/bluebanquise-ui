@@ -20,13 +20,16 @@ The loop does not probe it, and it gets no event and no action. "Probe now" stil
 
 ## Not checked is neither passed nor failed
 
-BBUI reads the probes that the last pass could not check in `not_checked`, in Supervision's list of hosts. For one host, it reads the exit code of each probe: 3, with `error` false. Such a probe raises no error, drains nothing, and does not clear a latched error. A host is unknown when its last pass could check none of its probes, unless it is in maintenance or an error is latched.
+BBUI reads the probes that the last pass could not check in `not_checked`, in Supervision's list of hosts. For one host, it reads the exit code of each probe: 3, with `error` false. Beside it, `last_checked` says what the probe found when it was last checked, and when. Such a probe raises no error, drains nothing, and does not clear a latched error. A host is unknown when its last pass could check none of its probes, unless it is in maintenance or an error is latched.
 
 BBUI adds a rule. A probe not checked holds back a host that is out of production only in one of these cases:
 
 1. The reason of Supervision's drain names it.
 2. An error names it: the one still latched, one from the 7 days before the host was taken out, or one since.
-3. BBUI cannot read which probes an error names. It cannot rule this one out, so the host waits.
+3. It failed when it was last checked, however long ago. Supervision writes no event for a fault it finds in a maintenance, or on a host already in error: only the probe's last result says it.
+4. BBUI cannot read which probes an error names. It cannot rule this one out, so the host waits.
+
+A last check that passed does not release a host that one of these cases holds.
 
 The host also waits while BBUI has not read its events. When nobody knows when the host was taken out, the 7 days count from now.
 

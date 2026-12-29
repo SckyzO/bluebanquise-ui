@@ -361,7 +361,7 @@ export function startedNow(plan: StorePlan, now: number): Pick<StorePlan, 'state
 export const NOT_STARTED = 'Not started before its end';
 /** What the last pass of a node says. `events`: Supervision's of the host, null while they are not read. */
 export interface PassFacts {
-  failed: number; passed: number; notChecked: readonly string[]; latched: boolean;
+  failed: number; passed: number; notChecked: readonly Pick<ProbeResult, 'id' | 'lastChecked'>[]; latched: boolean;
   events: Parameters<typeof uncheckedErrors>[0]['events'] | null;
   /** Why Slurm holds the node out, without what Slurm adds to it. Empty when it is neither drained nor down. */
   slurmReason: string;
@@ -379,7 +379,7 @@ export interface SilenceLinkOperations { linkSilence }
 
 - [ ] **Step 1: Write the failing tests:**
   - `nextMove`: a drain 14 minutes late runs, 15 too, 16 waits, with its `dueAt`; the same for a start whose drain ran; an end runs at any lateness, and gives it; a scheduled or waiting plan whose end has passed expires; a plan that returns has no move. A start due at 04:00 whose drain ended at 04:40 runs at 04:54 and waits at 04:56;
-  - `passes`, a row each: nothing failed and one passed is true; one failed, a latched error, or nothing passed is false; a probe not checked with the events not read is null, with an error of this outage that names it false, with events that do not concern it true; with nothing left unchecked, the events are not needed. A node that Supervision drained for the probe not checked is false, with no event that names it, and with the events not read;
+  - `passes`, a row each: nothing failed and one passed is true; one failed, a latched error, or nothing passed is false; a probe not checked with the events not read is null, with an error of this outage that names it false, with events that do not concern it true; with nothing left unchecked, the events are not needed. A node that Supervision drained for the probe not checked is false, with no event that names it, and with the events not read. So is a node whose probe not checked failed when it was last checked (`lastChecked`, #417), events read or not;
   - `startRefusal`: null for `waiting` only, else `Plan p-3 is scheduled: only a waiting plan can be started.`; `cancelRefusal` takes `scheduled` and `waiting`, and says `only a scheduled or waiting plan can be cancelled.`;
   - `startedNow` moves the drain only when it has not run;
   - "a node that Slurm lost, or that rebooted": with the plan's reason followed by ` : Not responding`, then by ` : Not responding : reboot complete`, the node is still the plan's in `stepTargets` and `toResume`. `[bbui] <reason> (plan p-30, alice)` is not that of p-3;

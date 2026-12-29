@@ -143,6 +143,30 @@ describe('ProbesSummary', () => {
     expect(screen.getByText('1 of 10 failed')).toBeInTheDocument();
   });
 
+  it('says what a probe not checked found when it was last checked', () => {
+    const base = hostFixture('c001').detail.supervision;
+    const skipped = { ok: null, notChecked: true, output: 'No value' };
+    const at = base.lastProbe! - 600_000;
+    const probes = base.probes.map((p, i) =>
+      i === 0
+        ? { ...p, ...skipped, lastChecked: { ok: false, at } }
+        : i === 1
+          ? { ...p, ...skipped }
+          : p
+    );
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe!}
+      />
+    );
+    const [failed, unknown] = screen.getAllByRole('listitem');
+    expect(failed).toHaveTextContent(/Failed when last checked, \d\d:\d\d/);
+    expect(unknown).not.toHaveTextContent(/when last checked/);
+  });
+
   it('does not call a host without fault when a probe was not checked', () => {
     const base = hostFixture('c001').detail.supervision;
     const probes = base.probes.map((p, i) =>

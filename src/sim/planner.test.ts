@@ -15,11 +15,21 @@ import {
   startPlanNow,
   type SimPlan,
 } from './planner';
+import { passOf } from './checks';
 import { power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
-import { maintStart, maintStop } from './supervision';
-import { advance, createWorld, host, pushEvent, stopPrometheus, tick, type World } from './world';
+import { ack, maintStart, maintStop, probePass } from './supervision';
+import {
+  advance,
+  createWorld,
+  host,
+  pushEvent,
+  stopPrometheus,
+  tick,
+  type SimHost,
+  type World,
+} from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const MIN = 60_000;
@@ -334,6 +344,61 @@ describe('the planner', () => {
       stopPrometheus(w, true);
       for (const at of [END, END + 1000, END + 2000]) to(w, at);
       expect(nodes.map((name) => host(w, name).sup.latched)).toEqual([false, false]);
+      expect(plan).toMatchObject({ state: 'held', held: ['g002'] });
+      expect(nodes.map((name) => maintenanceBy(w, name))).toEqual([null, 'bbui']);
+    },
+    PLAN_TIMEOUT
+  );
+
+  // The probe of `h` on its temperature fails from now on.
+  const tooHot = (h: SimHost) => {
+    const merged = structuredClone(h.checks.merged);
+    const setting = merged.probes['check_prometheus@node_temperature'];
+    setting.value = String(setting.value).replace(/ 95$/, ' 20');
+    h.checks = { merged, probes: passOf(merged) };
+  };
+
+  it(
+    'keeps a node whose probe failed in its maintenance, then could not check',
+    () => {
+      const w = createWorld(NOW);
+      const nodes = ['g001', 'g002'];
+      const plan = createPlan(w, input({ hosts: nodes }), 'alice');
+      to(w, START);
+      tooHot(host(w, 'g002'));
+      for (const name of nodes) probePass(w, host(w, name), w.now);
+      stopPrometheus(w, true);
+      for (const at of [END, END + 1000, END + 2000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'held', held: ['g002'] });
+      expect(nodes.map((name) => maintenanceBy(w, name))).toEqual([null, 'bbui']);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'keeps a node whose probe failed beside the error of another one, then could not check',
+    () => {
+      const w = createWorld(NOW);
+      const nodes = ['g001', 'g002'];
+      for (const name of nodes) {
+        host(w, name).faults = { ssh_check_dmesg_errors: 'EXT4-fs error' };
+        probePass(w, host(w, name), NOW);
+      }
+      tooHot(host(w, 'g002'));
+      for (const name of nodes) probePass(w, host(w, name), NOW);
+      stopPrometheus(w, true);
+      for (const name of nodes) {
+        host(w, name).faults = {};
+        probePass(w, host(w, name), NOW);
+      }
+      // Back in production: Supervision had drained both for the kernel errors.
+      to(w, NOW + 2 * MIN);
+      ack(w, nodes, 'disk replaced', 'jdoe');
+      resume(w, nodes, 'jdoe');
+      to(w, NOW + 10 * MIN);
+      const plan = createPlan(w, input({ hosts: nodes }), 'alice');
+      to(w, START);
+      for (const at of [END, END + 1000, END + 2000]) to(w, at);
       expect(plan).toMatchObject({ state: 'held', held: ['g002'] });
       expect(nodes.map((name) => maintenanceBy(w, name))).toEqual([null, 'bbui']);
     },

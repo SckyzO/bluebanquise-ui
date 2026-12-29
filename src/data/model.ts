@@ -279,6 +279,11 @@ export interface ProbeResult {
   ok: boolean | null;
   /** The probe ran and could not check, its Prometheus being silent for one: `ok` is null. */
   notChecked: boolean;
+  /**
+   * For a probe that could not check: what it found when it last could, and when (null for a time
+   * that cannot be read). Absent when its pack does not say.
+   */
+  lastChecked?: { ok: boolean; at: number | null };
   /** What the probe printed when it failed or could not check; empty otherwise. */
   output: string;
   /** The drift check only: it failed before it compared anything, and `output` says why. */
