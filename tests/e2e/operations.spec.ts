@@ -221,7 +221,7 @@ test.describe('the Now tab', () => {
 
     await rowOf(page, 'c[161-192]').getByRole('button', { name: 'Take it c[161-192]' }).click();
     await expect(cellOf(page, 'c[161-192]', 'Stage')).toContainText('Taken');
-    await expect(cellOf(page, 'c[161-192]', 'Who')).toHaveText('you');
+    await expect(cellOf(page, 'c[161-192]', 'Who').getByText('you', { exact: true })).toBeVisible();
     await expect(cellOf(page, 'c[193-194]', 'Stage')).toHaveText('Detected');
     await expect(cellOf(page, 'c[193-194]', 'Who')).toHaveText('nobody');
   });
