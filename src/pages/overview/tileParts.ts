@@ -27,7 +27,13 @@ export interface TilePart {
   value: number;
   tone: Tone;
   shape: Shape;
+  /** For what is no count. */
+  unit?: '%';
 }
+
+/** "5", or "81 %". */
+export const amountOf = ({ value, unit }: TilePart): string =>
+  unit === undefined ? countText(value) : `${value}\u00a0${unit}`;
 
 /** In their order; a part with nothing in it has no place in the bar and no word. */
 const partsOf = (...parts: [label: string, value: number, tone: Tone, shape: Shape][]) =>
@@ -105,9 +111,9 @@ export function cpuParts(percent: number): TilePart[] {
   return partsOf(
     ['Allocated', allocated, 'cpu', 'square'],
     ['Free', 100 - allocated, 'quiet', 'circle']
-  );
+  ).map((part) => ({ ...part, unit: '%' }));
 }
 
 /** The parts for who does not see them: "Critical 5, Warning 3, Info 1". */
 export const spoken = (parts: readonly TilePart[]): string =>
-  parts.map((p) => `${p.label} ${countText(p.value)}`).join(', ');
+  parts.map((p) => `${p.label} ${amountOf(p)}`).join(', ');

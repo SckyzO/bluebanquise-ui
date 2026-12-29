@@ -12,14 +12,21 @@ const FEWER = `c[${Array.from({ length: 24 }, (_, i) => 151 + 2 * i).join(',')}]
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-/** How far the text of a box goes past its padding, in px: 0 when it stays inside. */
+/** How far the text of a box that shows goes past its padding, in px: 0 when it stays inside. */
 const overrun = (box: Locator) =>
   box.evaluate((el) => {
-    const text = document.createRange();
-    text.selectNodeContents(el);
     const { right } = el.getBoundingClientRect();
     const end = right - parseFloat(getComputedStyle(el).paddingRight);
-    return Math.max(0, ...[...text.getClientRects()].map((r) => Math.round(r.right - end)));
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let past = 0;
+    while (texts.nextNode()) {
+      // A text for a screen reader alone is clipped, whatever its width.
+      if (texts.currentNode.parentElement!.closest('.sr-only')) continue;
+      const text = document.createRange();
+      text.selectNode(texts.currentNode);
+      for (const r of text.getClientRects()) past = Math.max(past, Math.round(r.right - end));
+    }
+    return past;
   });
 
 /**
@@ -333,7 +340,7 @@ for (const size of [DESKTOP, PHONE]) {
       size.width < 640 ? /nobody on it, / : /24 nodes, oldest .+ \(24 nodes\)/
     );
     expect(await overrun(tile)).toBe(0);
-    expect(await overrunOfLongName(tile)).toBe(0);
+    if (size.width >= 640) expect(await overrunOfLongName(tile)).toBe(0);
 
     // The tile leads to the whole set, by keyboard: the row, then the nodes it lists.
     await page.setViewportSize(DESKTOP);

@@ -343,7 +343,7 @@ function AllocatedTile({ shape }: TileProps) {
   const allocated = useAllocated();
   const cpu = allocated.cpu.now;
   const gpu = allocated.gpu.now;
-  const base = { icon: Cpu, loading: cpu.pending || (gpu.pending && !gpu.absent), shape };
+  const base = { icon: Cpu, loading: cpu.pending || gpu.pending, shape };
   const sub = 'given to jobs by Slurm';
   // Neither the number of the GPUs nor the range of the page has a point: a cluster without any has
   // no series. Both numbers while the first answers are pending and after a failure.
@@ -432,7 +432,7 @@ export function Kpis() {
   const large = isLarge(useSnapshot(selectSize));
   // With no pack, nothing will ever say that a host is OK.
   const noPack = useSnapshot(hasNoPack);
-  const slurm = useSnapshot(hasSlurm) && !noPack;
+  const slurm = useSnapshot(hasSlurm);
   const hosts = !useSnapshot(hasNodesAlone) && !noPack;
   const has = { hosts, slurm };
   const tiles = TILES.filter(({ needs }) => needs === undefined || has[needs]);
@@ -444,13 +444,14 @@ export function Kpis() {
   return (
     <div
       data-tiles
-      className={`grid ${shape.narrow ? 'gap-2.5' : 'gap-4'}`}
+      // A sheet of paper has no room for a row of six, whatever the window it is printed from.
+      className={`grid print:grid-cols-3! ${shape.narrow ? 'gap-2.5' : 'gap-4'}`}
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
     >
       {tiles.map(({ key, Tile }, index) => (
         <div
           key={key}
-          className="grid min-w-0 grid-cols-1"
+          className="grid min-w-0 grid-cols-1 print:col-auto!"
           style={{ gridColumn: `span ${columns / (index < count - last ? perRow : last)}` }}
         >
           <Tile shape={shape} />

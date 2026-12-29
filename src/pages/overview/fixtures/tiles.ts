@@ -15,5 +15,7 @@ export function said(label: string): string {
 
 /** The words of the chart, for who does not see it; null without one. */
 export const spokenOf = (label: string) =>
-  tile(label).querySelector('[data-track]')?.parentElement!.querySelector('.sr-only')
-    ?.textContent ?? null;
+  tile(label)
+    .querySelector('[data-track]')
+    ?.parentElement!.querySelector('.sr-only')
+    ?.textContent.replaceAll('\u00a0', ' ') ?? null;

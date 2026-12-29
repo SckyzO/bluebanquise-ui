@@ -1,6 +1,5 @@
 import { StateMark } from '../../components/StateMark';
-import { countText } from '../../data/clusterSize';
-import { spoken, TONE_COLOR, type Shape, type TilePart } from './tileParts';
+import { amountOf, spoken, TONE_COLOR, type Shape, type TilePart } from './tileParts';
 
 const INTENT = {
   good: 'success',
@@ -64,12 +63,12 @@ export function TileBar({ parts, legend }: { parts: readonly TilePart[]; legend:
         // 8 px apart, no more: the four states of Compute hold on one line at 2560 px, or the row
         // grows when a rack falls and the page scrolls.
         <span aria-hidden="true" className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
-          {parts.map(({ label, value, tone, shape }) => (
-            <span key={label} className="flex items-center gap-1.5 whitespace-nowrap">
-              <Mark tone={tone} shape={shape} />
-              <span className="text-(--color-text-muted)">{label}</span>
+          {parts.map((part) => (
+            <span key={part.label} className="flex items-center gap-1.5 whitespace-nowrap">
+              <Mark tone={part.tone} shape={part.shape} />
+              <span className="text-(--color-text-muted)">{part.label}</span>
               <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                {countText(value)}
+                {amountOf(part)}
               </span>
             </span>
           ))}

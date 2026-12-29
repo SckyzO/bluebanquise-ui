@@ -96,3 +96,14 @@ test('the keyboard reaches a tile, then its arrow, which Space opens', async ({ 
   await expect(alerts.getByText('Critical', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
+
+test('on paper the tiles are three in a row, whatever the window', async ({ page }) => {
+  await open(page, 1920, 1080);
+  const columns = () =>
+    row(page).evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  expect(await columns()).toBe(6);
+  await page.emulateMedia({ media: 'print' });
+  await expect.poll(columns).toBe(3);
+  const cells = await boxes(page, ...(await tiles(page).all()));
+  expect(new Set(cells.map((b) => Math.round(b.y))).size).toBe(2);
+});

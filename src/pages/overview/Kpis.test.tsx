@@ -307,8 +307,8 @@ describe('the tiles of a site', () => {
     renderKpis(withShares(0.807, null));
     await waitFor(() => expect(labels()).toEqual([...LABELS.slice(0, 5), 'CPU allocated']));
     expect(said('CPU allocated')).toBe('CPU allocated81 %given to jobs by Slurm');
-    expect(spokenOf('CPU allocated')).toBe('Allocated 81, Free 19');
-    expect(tile('CPU allocated')).toHaveTextContent('Free19');
+    expect(spokenOf('CPU allocated')).toBe('Allocated 81 %, Free 19 %');
+    expect(tile('CPU allocated')).toHaveTextContent('Free19 %');
     expect(href('CPU allocated')).toBeNull();
   });
 });

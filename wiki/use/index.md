@@ -11,13 +11,13 @@ What needs someone comes first. At the top right, each source has a dot: green w
 The line under the title says what is new since your last visit. Then come the tiles:
 
 - **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
-- **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number.
+- **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
 - **Infrastructure OK**: the hosts that are no node of Slurm. It turns red from the first one in error.
 - **Compute in production**: the nodes that Slurm can give to jobs, working or idle, out of all of them. The bar adds the nodes that are drained, resuming or down. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
 - **Jobs running**: those that run, then those that wait. An array of jobs that waits counts as one.
 - **CPU and GPU allocated**: the share of the cluster that Slurm has given to jobs, and what is free.
 
-The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from; the last one leads nowhere.
+The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from. The last tile has no arrow and leads nowhere.
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
