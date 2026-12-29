@@ -2,7 +2,7 @@
 
 BBUI has no accounts of its own. People log in with the account they use for the packs, and its role decides what they see.
 
-On these pages, the container is called `bbui` (`docker ps` gives the name of yours) and the image `bluebanquise-ui:latest`. If you run the released image, write its name instead, such as `ghcr.io/sckyzo/bluebanquise-ui:v0.2.0`.
+On these pages, the container is called `bbui` (`docker ps` gives the name of yours) and the image `bluebanquise-ui:latest`. If you run the released image, write its name instead, such as `ghcr.io/sckyzo/bluebanquise-ui:v0.3.0`.
 
 ## Add an account or change a password
 
@@ -61,7 +61,7 @@ login:
   failure_window: 300
 ```
 
-People behind the same address, such as a NAT, share the limit.
+People behind the same address, such as a NAT, share the limit. So does everybody behind [a load balancer](#with-a-load-balancer).
 
 ## Tell BBUI which proxy to trust
 
@@ -81,5 +81,20 @@ To check, log in through the proxy, once with a wrong password, then look in `do
 
 - `X-Forwarded-For of 172.17.0.1 ignored: BBUI_TRUSTED_PROXY does not have this address.` If the address is your proxy's, put it in `BBUI_TRUSTED_PROXY`. Until then, ten failures by anyone keep everyone out.
 - `A login failed with no client address in X-Forwarded-For`: BBUI trusts the proxy, but the proxy does not send the header. BBUI does not limit these logins.
+
+### With a load balancer
+
+With a load balancer in front of Apache, the last address of the header is that of the load balancer. BBUI then takes everybody for one client, even when it listens on `127.0.0.1`: ten failures by anyone keep everyone out. A refused login shows it, with the address of the load balancer after `Too many failed logins from`.
+
+If the load balancer sends `X-Forwarded-For` itself, have Apache read the person's address there. Load `mod_remoteip` and add this to the virtual host, with the address of your load balancer:
+
+```apache
+RemoteIPHeader X-Forwarded-For
+RemoteIPInternalProxy 192.0.2.9
+```
+
+Apache then uses the person's address everywhere, in its own log and in `Require ip` too. If the load balancer cannot send the header, raise `max_failures`.
+
+### Close BBUI's port
 
 Let nothing but the proxy reach BBUI's own port. Whoever reaches it from a trusted address can write any address in the header, and so escape the limit or block someone else.

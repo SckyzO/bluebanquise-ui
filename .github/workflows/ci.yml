@@ -54,15 +54,20 @@ jobs:
       - run: make image
 
   e2e-image:
-    name: e2e against the image
+    name: e2e against the image ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # install: the Playwright runner comes from node_modules; make test-e2e-image builds the image.
-      - run: make build-image install test-e2e-image
+      # Each half also checks the image itself, alone and with a database.
+      - run: make build-image install test-e2e-image SHARD=${{ matrix.part }}
 
   test-pg:
     name: make test-pg
