@@ -28,7 +28,7 @@ test('an admin saves a new cluster name, and the sidebar shows it', async ({ pag
   // Nothing is applied until Save. Discard shows only while there is something to drop ("Unsaved
   // changes" is also on the tab).
   await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
-  const brand = page.getByRole('link', { name: /^B BlueBanquise/ });
+  const brand = page.getByRole('link', { name: /^BlueBanquise UI/ });
   await expect(brand).not.toContainText('orion');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Unsaved changes')).toHaveCount(0);

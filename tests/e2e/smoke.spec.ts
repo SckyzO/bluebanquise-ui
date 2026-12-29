@@ -26,6 +26,50 @@ for (const { path, h1 } of ROUTES) {
   });
 }
 
+test('the tab has the name and an icon, which follows the theme of the system', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  await expect(page).toHaveTitle('BlueBanquise UI');
+  const href = await page.locator('link[rel="icon"]').getAttribute('href');
+  // Alone in the page, under the Content Security Policy the image serves it with.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(href!);
+  const peak = page.locator('path').first();
+  await expect(peak).toHaveCSS('fill', 'rgb(0, 169, 208)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(peak).toHaveCSS('fill', 'rgb(50, 213, 245)');
+});
+
+for (const { theme, peak } of [
+  { theme: 'deep-blue', peak: 'rgb(50, 213, 245)' },
+  { theme: 'dark', peak: 'rgb(50, 213, 245)' },
+  { theme: 'light', peak: 'rgb(0, 169, 208)' },
+]) {
+  test(`the logo of the menu takes the colors of the ${theme} theme`, async ({ page }) => {
+    await page.addInitScript(
+      (theme) => localStorage.setItem('bbui.appearance', JSON.stringify({ theme })),
+      theme
+    );
+    await page.goto('/');
+    const brand = page.getByRole('link', { name: /^BlueBanquise UI/ });
+    await expect(brand.locator('path').first()).toHaveCSS('fill', peak);
+  });
+}
+
+for (const sidebar of ['expanded', 'collapsed', 'compact']) {
+  test(`the brand keeps its name for a screen reader in the ${sidebar} menu`, async ({ page }) => {
+    await page.addInitScript(
+      (sidebar) => localStorage.setItem('bbui.appearance', JSON.stringify({ sidebar })),
+      sidebar
+    );
+    await page.goto('/');
+    const brand = page.getByRole('link', { name: /^BlueBanquise UI/ });
+    await expect(brand).toHaveAttribute('href', '/');
+    await expect(brand.locator('svg')).toBeVisible();
+  });
+}
+
 test('the keyboard alone opens and silences an alert', async ({ page }) => {
   await page.goto('/alerts');
   await expect(page.getByRole('heading', { name: 'Alerts', level: 1 })).toBeVisible();
