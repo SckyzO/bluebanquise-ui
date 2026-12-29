@@ -3,13 +3,13 @@
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import type { StoreClaim } from '../store/claims';
 import type { StoreEntry } from '../store/entries';
-import { baseline } from './baseline';
 import type { SimSilenceLink } from './bbui';
-import { GROUP_CHECKS, groupsOf, mergeChecks, passOf, type SimProbe } from './checks';
-import { GROUPS, INVENTORY, type Group } from './inventory';
+import { groupsOf, mergeChecks, passOf, type SimProbe } from './checks';
+import type { Group } from './inventory';
 import { backfillMetrics, createMetricStore, hash, type MetricStore } from './metrics';
 import type { SimPlan } from './planner';
 import { int, mulberry32, type Rng } from './rng';
+import { siteOf, type ClusterSize, type Site } from './site';
 
 /** Supervision maintenance of a host. */
 interface Maintenance {
@@ -196,6 +196,8 @@ export interface World {
   rand: Rng;
   /** The seed the world was made from. */
   seed: number;
+  /** The cluster it simulates: its inventory, its partitions, its checks, its load. */
+  site: Site;
   /** Memory caps: a demo left running for hours stays bounded. */
   caps: {
     logs: number;
@@ -348,17 +350,21 @@ export function stopPrometheus(w: World, down: boolean): void {
   w.prometheusDownAt = down ? w.now : null;
 }
 
-/** A new world at `now`: the inventory in the baseline state. The same seed gives the same world. */
 export const DEFAULT_SEED = 20261211;
 
-export function createWorld(now: number, seed = DEFAULT_SEED): World {
+/**
+ * A new world at `now`: the inventory of its size in the baseline state. The same seed and the same
+ * size give the same world.
+ */
+export function createWorld(now: number, seed = DEFAULT_SEED, size: ClusterSize = 'medium'): World {
   const rand = mulberry32(seed);
-  const groups = new Map(GROUPS.map((g) => [g.id, g]));
+  const site = siteOf(size);
+  const groups = new Map(site.groups.map((g) => [g.id, g]));
   // The start's UTC day: a world made again on the same day keeps every boot time.
   const day = Math.floor(now / 86_400_000) * 86_400_000;
-  const hosts = INVENTORY.map((inv, i): SimHost => {
+  const hosts = site.inventory.map((inv, i): SimHost => {
     const group = groups.get(inv.group)!;
-    const merged = mergeChecks(GROUP_CHECKS, groupsOf(inv));
+    const merged = mergeChecks(site.checks, groupsOf(inv));
     return {
       inv,
       group,
@@ -406,6 +412,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     runStart: now,
     rand,
     seed,
+    site,
     caps: { logs: 2000, events: 400, actions: 60, console: 400, notifications: 40, store: 500 },
     hosts,
     byName: new Map(hosts.map((h) => [h.inv.name, h])),
@@ -440,7 +447,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     prometheusDownAt: null,
     timers: [],
   };
-  baseline(w, now);
+  site.baseline(w, now);
   backfillMetrics(w);
   for (const pack of ['operation', 'slurm'] as const) {
     const p = w.packs[pack];

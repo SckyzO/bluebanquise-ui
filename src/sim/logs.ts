@@ -7,6 +7,13 @@ import type { SimHost, SimLog, World } from './world';
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
+// The node slurmctld names in a line: one of the first 64 CPU or GPU nodes, or of those the site has.
+function slurmNode(w: World): string {
+  const partition = pick(w.rand, ['cpu', 'gpu'] as const);
+  const { hosts } = w.site.groups.find((g) => g.partition === partition)!;
+  return hosts[(int(w.rand, 1, 64) - 1) % hosts.length];
+}
+
 // One line of a host: what its group runs, with the faults of the host.
 function lineOf(w: World, h: SimHost): Omit<SimLog, 'ts' | 'host'> {
   const { rand } = w;
@@ -40,7 +47,7 @@ function lineOf(w: World, h: SimHost): Omit<SimLog, 'ts' | 'host'> {
     text = `Accepted keyboard-interactive/pam for ${pick(rand, USERS)} from 192.168.${int(rand, 10, 40)}.${int(rand, 2, 250)} port ${int(rand, 30000, 60000)} ssh2`;
   } else if (g === 'fn_management' && r < 0.9) {
     unit = 'slurmctld';
-    text = `sched: Allocate JobId=${w.nextJob - int(rand, 1, 20)} NodeList=${pick(rand, ['c', 'g'])}${pad(int(rand, 1, 64), 3)} #CPUs=${pick(rand, [16, 32, 64, 128])} Partition=${pick(rand, ['cpu', 'gpu'])}`;
+    text = `sched: Allocate JobId=${w.nextJob - int(rand, 1, 20)} NodeList=${slurmNode(w)} #CPUs=${pick(rand, [16, 32, 64, 128])} Partition=${pick(rand, ['cpu', 'gpu'])}`;
   } else if (h.group.gpus > 0 && r < 0.75) {
     unit = 'nvidia-persistenced';
     text = 'device 0000:41:00.0 - persistence mode enabled.';

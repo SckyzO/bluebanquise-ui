@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { boxes, openAtSize } from './helpers';
 
 test('Previous step shows the step before again, with its page, and says what it loses', async ({
   page,
@@ -117,4 +118,80 @@ test('g042 is draining while its job runs, then drained once the power reset has
   await expect(slurm.getByText('Drained', { exact: true })).toBeVisible();
   await expect(slurm).not.toContainText('still run');
   await expect(page.getByText(/; drained by supervision$/)).toBeVisible();
+});
+
+test('the cluster becomes small, stays so after a reset, and is medium again after a reload', async ({
+  page,
+}) => {
+  await openAtSize(page, 'Small', '/hosts');
+  const count = (hosts: number) =>
+    expect(page.getByText(new RegExp(`^${hosts} hosts, `))).toBeVisible();
+  await count(20);
+  await page.keyboard.press('Shift+D');
+  await page.getByRole('button', { name: 'Reset cluster' }).click();
+  await count(20);
+  await page.reload();
+  await count(488);
+});
+
+test('the Director fits in a screen of 720 px, with the steps of a scenario', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'GPU failure on g042' }).click();
+  await expect(director.getByRole('list', { name: 'Steps' })).toBeVisible();
+  const [panel] = await boxes(page, director);
+  expect(panel.y).toBeGreaterThanOrEqual(0);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(720);
+});
+
+test('a host page open when its host goes says so, and nothing breaks', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/hosts/c300?director=1');
+  await expect(page.getByRole('heading', { name: 'c300', level: 1 })).toBeVisible();
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'Small', exact: true }).click();
+  await expect(page.getByText('It is not in the inventory.')).toBeVisible();
+  await director.getByRole('button', { name: 'Medium', exact: true }).click();
+  await expect(page.getByText('It is not in the inventory.')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'c300', level: 1 })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the Director says that it makes the large cluster before the page stops', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  const large = director.getByRole('button', { name: 'Large', exact: true });
+  // The page notes it by itself: Playwright may look only once the line is gone. The cluster must
+  // not be made before the end of the frame that draws the line.
+  await director.evaluate((panel) => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const note = () => {
+      const making = panel.querySelector('[role="status"]')?.textContent ?? '';
+      if (making !== '' && !seen.includes('said')) {
+        seen.push('said', making);
+        requestAnimationFrame(() => seen.push('drawn'));
+      }
+      const pressed = panel.querySelector('[aria-label="Cluster"] [aria-pressed="true"]');
+      if (pressed?.textContent === 'Large' && !seen.includes('made')) seen.push('made');
+    };
+    new MutationObserver(note).observe(panel, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+  });
+  await large.click();
+  await expect(large).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  await expect(large).toBeFocused();
+  await expect(page.getByText(/^10000 hosts, /)).toBeVisible();
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen).toEqual(['said', 'Making the cluster…', 'drawn', 'made']);
 });

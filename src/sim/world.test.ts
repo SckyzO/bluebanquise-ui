@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
-import { after, advance, createWorld, tick, type World } from './world';
+import { after, advance, createWorld, DEFAULT_SEED, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
@@ -32,6 +32,13 @@ describe('world', () => {
     expect(serialize(a, now)).toEqual(serialize(b, now));
     expect(a.events).toEqual(b.events);
     expect(a.actions).toEqual(b.actions);
+  });
+
+  it('is the medium cluster unless told', () => {
+    const plain = (w: World) => ({ ...w, rand: null, timers: null });
+    const w = createWorld(NOW);
+    expect(w.site.size).toBe('medium');
+    expect(plain(w)).toEqual(plain(createWorld(NOW, DEFAULT_SEED, 'medium')));
   });
 
   it('another seed gives another world', () => {

@@ -7,7 +7,6 @@ import type {
   SupervisionHostDetail,
   SupervisionHosts,
 } from '../../data/wire';
-import { GROUP_CHECKS } from '../checks';
 import { supervisionState } from '../supervision';
 import { host, type World } from '../world';
 import { seconds, summary, counts } from './common';
@@ -147,7 +146,7 @@ export function supervisionConfig(w: World, name: string): SupervisionHostConfig
 // GET /webui/supervision/api/groups: the block of each group, before any merge.
 export function supervisionGroups(w: World): SupervisionGroups {
   return {
-    groups: [...GROUP_CHECKS].map(([name, block]) => ({
+    groups: [...w.site.checks].map(([name, block]) => ({
       name,
       hosts: members(w, name).map((h) => h.inv.name),
       probes: { ...block.probes },

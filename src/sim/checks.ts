@@ -25,7 +25,7 @@ const base = (services: string) => ({
   ssh_check_services: services,
 });
 
-/** `bluebanquise_supervision_checks` of the simulated site, in the order written. */
+/** `bluebanquise_supervision_checks` of the medium cluster, in the order written. */
 export const GROUP_CHECKS: ReadonlyMap<string, GroupChecks> = new Map<string, GroupChecks>([
   [
     'fn_compute',
@@ -176,3 +176,22 @@ export const groupsOf = (h: InventoryHost): ReadonlySet<string> =>
     required(h.os, `the OS group of ${h.name}`),
     required(h.rackGroup, `the rack of ${h.name}`),
   ]);
+
+/** Of `checks`, the blocks of the groups that these hosts are in. */
+export function checksOf(
+  hosts: readonly InventoryHost[],
+  checks: ReadonlyMap<string, GroupChecks>
+): ReadonlyMap<string, GroupChecks> {
+  const groups = new Set(hosts.flatMap((h) => [...groupsOf(h)]));
+  return new Map([...checks].filter(([group]) => groups.has(group)));
+}
+
+/**
+ * The checks of the large cluster: its large-memory nodes are checked as its compute nodes are. The
+ * group is not in GROUP_CHECKS, which the medium cluster and the lab have whole.
+ */
+export const LARGE_CHECKS: ReadonlyMap<string, GroupChecks> = new Map([
+  ['fn_compute', GROUP_CHECKS.get('fn_compute')!],
+  ['fn_bigmem', GROUP_CHECKS.get('fn_compute')!],
+  ...GROUP_CHECKS,
+]);
