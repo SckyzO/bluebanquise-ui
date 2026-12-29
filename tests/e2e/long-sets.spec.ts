@@ -280,7 +280,15 @@ for (const size of [DESKTOP, PHONE]) {
     await page.getByRole('button', { name: 'Drain', exact: true }).click();
     await openPage(page, 'Operations');
     const items = page.getByRole('table', { name: 'Items' });
-    const drained = items.getByRole('link', { name: FEWER, exact: true });
+    const drained = items.getByRole('link', { name: '24 nodes', exact: true });
+    // How many and where, on one line or two, whole in its title and inside its cell.
+    const line = items.getByTitle(FEWER, { exact: true });
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(line).toHaveText('24 nodes in 3 racks');
+      expect(await pastItsCell(line), `at ${width} px`).toBe(0);
+    }
+    await page.setViewportSize(DESKTOP);
     await expect(drained).toBeVisible();
     // The other issues are older: once taken, they leave Detected to this one.
     for (const node of ['c330', 'io07', 'c145', 'svc4', 'login3']) {

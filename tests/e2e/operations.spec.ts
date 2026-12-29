@@ -200,6 +200,32 @@ test.describe('the Now tab', () => {
     await expect(rowOf(page, 'c145')).toHaveCount(0);
   });
 
+  test('a whole rack and two nodes elsewhere, drained together, are two rows for two people', async ({
+    page,
+  }) => {
+    await page.goto('/slurm');
+    await page.getByLabel('Nodes').fill('c[161-194]');
+    await page.getByLabel('Reason').fill('PDU swap');
+    await page.getByRole('button', { name: 'Drain', exact: true }).click();
+    // Not a load: it would build the world again.
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Operations', exact: true })
+      .click();
+    await expect(cellOf(page, 'c[161-192]', 'What')).toContainText(
+      'Slurm: drained, PDU swap in rack r06'
+    );
+    await expect(cellOf(page, 'c[161-192]', 'Nodes')).toHaveText('c[161-192] (32, r06)');
+    await expect(cellOf(page, 'c[193-194]', 'What')).toContainText(/Slurm: drained, PDU swap$/);
+    await expect(cellOf(page, 'c[193-194]', 'Nodes')).toHaveText('c[193-194] (2)');
+
+    await rowOf(page, 'c[161-192]').getByRole('button', { name: 'Take it c[161-192]' }).click();
+    await expect(cellOf(page, 'c[161-192]', 'Stage')).toContainText('Taken');
+    await expect(cellOf(page, 'c[161-192]', 'Who')).toHaveText('you');
+    await expect(cellOf(page, 'c[193-194]', 'Stage')).toHaveText('Detected');
+    await expect(cellOf(page, 'c[193-194]', 'Who')).toHaveText('nobody');
+  });
+
   test('a viewer reads who, when and the kind of an update, never a text', async ({ page }) => {
     await page.goto('/operations');
     await expect(rowOf(page, 'io11')).toBeVisible();

@@ -42,7 +42,7 @@ The help icon of a tile shows its expression. The demo draws its own data whatev
 | Key                | Default | Range      | What it sets                                                                                               |
 | ------------------ | ------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
 | `stormWindowMin`   | `5`     | 1 to 60    | Nodes with the same cause are grouped within this many minutes of the first one. The window does not slide |
-| `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which a group takes the name of the rack                            |
+| `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which the rack has a row of its own, under its name                 |
 | `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which an item turns amber                                                          |
 | `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which an item turns red                                                            |
 | `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an item that somebody took is flagged                                |

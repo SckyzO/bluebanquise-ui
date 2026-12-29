@@ -32,7 +32,7 @@ export type Threshold = {
 
 export const GROUPING: Threshold[] = [
   { key: 'stormWindowMin', label: 'Group the same cause within', unit: 'min' },
-  { key: 'stormRackPercent', label: 'Name a group by its rack past', unit: '%' },
+  { key: 'stormRackPercent', label: 'A rack counts as whole past', unit: '%' },
 ];
 
 export const AGES: Threshold[] = [
