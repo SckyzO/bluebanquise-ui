@@ -425,6 +425,7 @@ for (const width of [390, 360]) {
     const badge = (await bar.getByRole('button', { name: /Simulated cluster$/ }).boundingBox())!;
     expect(badge.width).toBeGreaterThanOrEqual(44);
     expect(badge.height).toBeGreaterThanOrEqual(44);
+    expect((await bar.boundingBox())!.height).toBe(72);
     expect(await bar.evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

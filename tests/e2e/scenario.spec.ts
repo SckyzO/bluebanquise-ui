@@ -211,7 +211,7 @@ for (const { width, name } of [
     await badge.click();
     await expect(director).toBeVisible();
     await expect(badge).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('tooltip')).toContainText('Hide the Director');
+    await expect(page.locator('[role="tooltip"].opacity-100')).toContainText('Hide the Director');
     // The Director leaves the badge within reach.
     await badge.click();
     await expect(director).toHaveCount(0);
