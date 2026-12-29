@@ -86,7 +86,7 @@ const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
   {
     role: 'viewer',
     label: 'Viewer',
-    hint: 'Overview, Operations, Hosts and Alerts, read only',
+    hint: 'Read only, no Slurm or Logs',
     icon: Eye,
   },
   { role: 'operator', label: 'Operator', hint: 'Every page and action', icon: User },
