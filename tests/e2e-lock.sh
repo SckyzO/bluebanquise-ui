@@ -16,7 +16,8 @@ if [ -L "$E2E_LOCK" ]; then
   echo "e2e-lock: $E2E_LOCK is a symbolic link, refusing to use it as the lock" >&2
   exit 1
 fi
-# One lock file, one name, whatever way its path was written: the e2e runs label their containers with it.
+# One lock file, one name, whatever way its path was written: the e2e runs label their containers and
+# their networks with it.
 E2E_LOCK="$(cd "$(dirname "$E2E_LOCK")" && pwd -P)/$(basename "$E2E_LOCK")"
 export E2E_LOCK
 # This run, its parent or a process further up that has the lock file open holds the lock: an outer
@@ -44,12 +45,20 @@ if ! flock -n 9; then
 fi
 # With the lock held, no e2e run of this lock is alive: a container that carries it was left by one
 # that was killed outright (SIGKILL runs no trap, see tests/teardown.sh), and would run beside this
-# one. Only the e2e scripts set that label. Without docker, or with a daemon that does not answer,
-# there is nothing to remove here: the command says so itself if it needs it.
+# one. The same for its network. Only the e2e scripts set that label. Without docker, or with a daemon
+# that does not answer, there is nothing to remove here: the command says so itself if it needs it.
 leftovers=$(docker ps -aq --filter "label=org.bluebanquise-ui.e2e-lock=$E2E_LOCK" 2> /dev/null || true)
 if [ -n "$leftovers" ]; then
   echo "e2e-lock: removing the containers a killed e2e run left behind" >&2
   # shellcheck disable=SC2086 # One id per word.
   docker rm -f $leftovers > /dev/null || true
+fi
+# After the containers: docker refuses to remove a network that a running one is still on. The network
+# of make test-e2e, which compose names after the worktree, has no label: make dev is on it too.
+networks=$(docker network ls -q --filter "label=org.bluebanquise-ui.e2e-lock=$E2E_LOCK" 2> /dev/null || true)
+if [ -n "$networks" ]; then
+  echo "e2e-lock: removing the networks a killed e2e run left behind" >&2
+  # shellcheck disable=SC2086 # One id per word.
+  docker network rm $networks > /dev/null || true
 fi
 exec "$@"
