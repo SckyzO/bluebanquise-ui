@@ -38,9 +38,11 @@ function Layers({ onChange }: { onChange: (value: string) => void }) {
 function Host({ director }: { director: DirectorModel }) {
   const [shown, toggle] = useDirectorShown();
   const badge = useRef<HTMLButtonElement>(null);
+  const [bar, setBar] = useState(0);
   return (
     <>
-      <DirectorBadge ref={badge} shown={shown} onToggle={toggle} />
+      <button onClick={() => setBar((n) => n + 1)}>Draw the top bar again</button>
+      <DirectorBadge key={bar} ref={badge} shown={shown} onToggle={toggle} />
       <DirectorHost director={director} shown={shown} onToggle={toggle} badge={badge} />
     </>
   );
@@ -121,6 +123,46 @@ describe('the Director', () => {
     focusClose();
     close();
     expect(cell).toHaveFocus();
+  });
+
+  it('gives the focus to the badge when what had it can no longer take it', () => {
+    show();
+    const cell = screen.getByRole<HTMLButtonElement>('button', { name: 'Cell' });
+    act(() => cell.focus());
+    press('D', { shiftKey: true });
+    act(() => screen.getByRole('button', { name: 'Close' }).focus());
+    cell.disabled = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: /Simulated cluster$/ })).toHaveFocus();
+  });
+
+  it('gives the focus to the badge of now when the top bar was drawn again', () => {
+    show('/?director=1');
+    act(() => screen.getByRole('button', { name: 'Close' }).focus());
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the top bar again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: /Simulated cluster$/ })).toHaveFocus();
+  });
+
+  it('shows the tooltip of the badge for a mouse or the keyboard, not for a tap', () => {
+    show();
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    const tooltip = document.getElementById(badge.getAttribute('aria-describedby')!);
+    // What a tap sends. Firefox and Safari then leave the pointer over the badge.
+    fireEvent.pointerDown(badge, { pointerType: 'touch' });
+    fireEvent.mouseOver(badge);
+    act(() => badge.focus());
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+    expect(tooltip).not.toHaveClass('opacity-100');
+    fireEvent.mouseOut(badge);
+    act(() => badge.blur());
+    fireEvent.mouseOver(badge);
+    expect(tooltip).toHaveClass('opacity-100');
+    fireEvent.mouseOut(badge);
+    expect(tooltip).not.toHaveClass('opacity-100');
+    act(() => badge.focus());
+    expect(tooltip).toHaveClass('opacity-100');
   });
 
   it('leaves the focus alone when Shift + D hides it from the page', () => {

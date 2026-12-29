@@ -49,11 +49,13 @@ export function Director({
   // its cleanup runs while the button that closes the card is still in the page.
   useLayoutEffect(() => {
     const before = document.activeElement;
-    const opener = badge.current;
     return () => {
       if (!document.activeElement?.closest('[data-director]')) return;
-      const kept = before instanceof HTMLElement && before !== document.body && before.isConnected;
-      (kept ? before : opener)?.focus();
+      if (before instanceof HTMLElement && before !== document.body) before.focus();
+      // Gone or disabled since, it did not take the focus. The badge is the one of now: the top bar
+      // is drawn again when the reader changes the width of the page.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      if (document.activeElement?.closest('[data-director]')) badge.current?.focus();
     };
   }, [badge]);
 
