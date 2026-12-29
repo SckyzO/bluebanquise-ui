@@ -1,6 +1,6 @@
 # The demo and its Director
 
-The demo runs on a simulated cluster of 488 hosts, in your browser. It touches nothing real, and a reload puts the cluster back as it was.
+The demo runs on a simulated cluster, in your browser: 488 hosts, or [20, or 10,000](#change-the-size-of-the-cluster). It touches nothing real, and a reload puts the cluster back as it was.
 
 ## Start it
 
@@ -63,6 +63,16 @@ Look at Operations: the plan in Planned, the nodes in Now while the maintenance 
 The arrows and the page keys need a scenario. They work with the Director hidden, so a remote clicker can drive the demo.
 
 "Previous step" plays the scenario again up to the step before. What you did by hand since the start is lost.
+
+## Change the size of the cluster
+
+The three buttons at the top of the Director change the cluster:
+
+- **Small** has 20 hosts in one rack.
+- **Medium** has 488. The demo starts there, and the scenarios play on this one only.
+- **Large** has 10,000, with islands, and hundreds of nodes out of production. The page stops for about 2 seconds while it is made.
+
+A change of size makes a new cluster: what you did by hand is lost. "Reset cluster" keeps the size, and a reload of the page goes back to Medium.
 
 ## The other buttons
 

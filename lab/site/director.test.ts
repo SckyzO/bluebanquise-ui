@@ -219,6 +219,15 @@ describe('the lab Director', () => {
     expect(ref.get().runStart).toBe(NOW + 5000);
   });
 
+  it('keeps the size of its site', () => {
+    const store = labStore(ref.get, bbui, log);
+    const director = createLabDirector({ ref, now: Date.now, store, afterWrite: () => {} });
+    const before = ref.get();
+    expect(director.getState().size).toBe('medium');
+    expect(() => director.setSize('small')).toThrow('This demo keeps its size.');
+    expect(ref.get()).toBe(before);
+  });
+
   it('writes the gpu scenario to BBUI: the claim, then the swap', () => {
     const store = labStore(ref.get, bbui, log);
     const director = createLabDirector({ ref, now: Date.now, store, afterWrite: () => {} });

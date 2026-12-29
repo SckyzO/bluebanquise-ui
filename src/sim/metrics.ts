@@ -4,9 +4,10 @@
 //
 // Memory is bounded by the rings below, allocated once with the world:
 //   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
-//   hosts:   4 series × 180 samples × 4 B (float32) per host, about 450 hosts ≈ 1.3 MB
-//   GPUs:    7 series × 180 samples × 4 B and 2 counters × 8 B per GPU, 4 GPUs on each of the
-//            64 GPU hosts                                                  ≈ 1.3 MB
+//   hosts:   4 series × 180 samples × 4 B (float32) per host: 1.4 MB for the 488 hosts of the
+//            medium cluster, 29 MB for the 10,000 of the large one
+//   GPUs:    7 series × 180 samples × 4 B and 2 counters × 8 B per GPU, 4 GPUs a GPU host: 1.3 MB
+//            for the 64 GPU hosts of the medium cluster, 13 MB for the 640 of the large one
 import { isGpuMetric, type GpuMetric, type HostMetric } from '../data/range';
 import { GPU_BUS_IDS } from './gpus';
 import { powered } from './power';

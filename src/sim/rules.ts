@@ -28,8 +28,8 @@ const rule = (
   health: 'ok',
 });
 
-// Using its memory and its CPUs is the job of a compute or a GPU node.
-const NOT_BATCH = '{job!~"fn_(compute|gpu)_node_exporter"}';
+// Using its memory and its CPUs is the job of a compute, a large-memory or a GPU node.
+const NOT_BATCH = '{job!~"fn_(compute|bigmem|gpu)_node_exporter"}';
 const AVAILABLE = `instance:node_memory_available:percent${NOT_BATCH}`;
 const SWAP = 'instance:node_memory_swap_usage:percent';
 // The production rule (lab/config/rules/prod/hwmon.yml).

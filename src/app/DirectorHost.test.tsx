@@ -1,5 +1,5 @@
 import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -161,6 +161,63 @@ describe('the Director', () => {
     expect(screen.getByRole('button', { name: 'Step 0/5: Next step' })).toHaveFocus();
   });
 
+  describe('the size of the cluster', () => {
+    const size = (name: string) =>
+      within(screen.getByRole('group', { name: 'Cluster' })).getByRole('button', { name });
+    const becomes = (name: string) =>
+      waitFor(() => expect(size(name)).toHaveAttribute('aria-pressed', 'true'));
+
+    it('offers three, says what each costs, and starts on Medium', () => {
+      show('/?director=1');
+      expect(size('Medium')).toHaveAttribute('aria-pressed', 'true');
+      expect(size('Small')).toHaveAttribute('aria-pressed', 'false');
+      expect(size('Large')).toHaveAttribute('aria-pressed', 'false');
+      expect(size('Large')).toHaveAccessibleDescription(
+        'Small has 20 hosts, Medium 488, Large 10,000. Large stops the page for about 2 seconds. What you did by hand is lost.'
+      );
+    });
+
+    it('says that it makes the cluster before it does, and keeps the focus', async () => {
+      const { source } = show('/?director=1');
+      const setSize = vi.spyOn(source.director, 'setSize');
+      const status = within(panel()!).getByRole('status');
+      expect(status).toBeEmptyDOMElement();
+      size('Small').focus();
+      fireEvent.click(size('Small'));
+      expect(status).toHaveTextContent('Making the cluster…');
+      expect(setSize).not.toHaveBeenCalled();
+      expect(size('Small')).toHaveAttribute('aria-pressed', 'false');
+      expect(size('Small')).toBeEnabled();
+      // A press meanwhile does nothing.
+      fireEvent.click(size('Large'));
+      await becomes('Small');
+      expect(status).toBeEmptyDOMElement();
+      expect(size('Small')).toHaveFocus();
+      expect(setSize.mock.calls).toEqual([['small']]);
+      expect(source.getSnapshot().hosts).toHaveLength(20);
+    });
+
+    it('disables the scenarios out of Medium, and says why', async () => {
+      show('/?director=1');
+      const scenario = screen.getByRole('button', { name: 'GPU failure on g042' });
+      const why = 'The scenarios play on the medium cluster.';
+      fireEvent.click(scenario);
+      press('PageDown');
+      expect(screen.queryByText(why)).not.toBeInTheDocument();
+      fireEvent.click(size('Small'));
+      await becomes('Small');
+      expect(screen.getByText(why)).toBeInTheDocument();
+      expect(screen.queryByRole('list', { name: 'Steps' })).not.toBeInTheDocument();
+      for (const name of ['GPU failure on g042', 'Previous step', 'Start', 'Autoplay']) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+      }
+      fireEvent.click(size('Medium'));
+      await becomes('Medium');
+      expect(scenario).toBeEnabled();
+      expect(screen.queryByText(why)).not.toBeInTheDocument();
+    });
+  });
+
   it('leaves a key a widget handled and prevented, like an arrow on a map cell', () => {
     const { source } = show('/?director=1');
     fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
@@ -274,6 +331,7 @@ describe('the Director', () => {
     // A step on a view of two parameters, which no scenario has yet: the Director's state, held.
     const source = createSimulatorSource();
     const state: DirectorState = {
+      size: 'medium',
       scenario: {
         id: 'plan',
         title: 'Two parameters',
