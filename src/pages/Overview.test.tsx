@@ -671,7 +671,7 @@ describe('the cluster map, by the size of the cluster', () => {
     expect(map().getByText('One tile per rack. A click opens its nodes')).toBeInTheDocument();
     show('Bars');
     expect(
-      map().getByText('One bar per group. A click on a rack opens its nodes')
+      map().getByText('One bar per group. A click on a whole rack opens its nodes')
     ).toBeInTheDocument();
   });
 
@@ -680,6 +680,10 @@ describe('the cluster map, by the size of the cluster', () => {
     () => {
       renderOverview('operator', withoutRacks(sized('large')));
       expect(map().getByText('One tile per 32 names. A click opens its nodes')).toBeInTheDocument();
+      show('Bars');
+      expect(
+        map().getByText(/A click on a whole slice of 32 names opens its nodes$/)
+      ).toBeInTheDocument();
     },
     LARGE_TIMEOUT
   );
@@ -719,7 +723,7 @@ describe('the cluster map, by the size of the cluster', () => {
       // This one has islands.
       fireEvent.click(map().getByRole('radio', { name: 'Bars' }));
       expect(
-        map().getByText('One bar per island. A click on a rack opens its nodes')
+        map().getByText('One bar per island. A click on a whole rack opens its nodes')
       ).toBeInTheDocument();
       fireEvent.click(map().getByRole('radio', { name: 'Racks' }));
       const tile = document.querySelector<HTMLElement>('[data-unit="r202"]')!;

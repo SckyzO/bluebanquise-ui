@@ -50,7 +50,7 @@ export function Slurm() {
     []
   );
   const picked = useMemo(() => namesOf(nodes), [nodes]);
-  const { modes, mode, setMode } = useMapMode('slurm');
+  const { modes, mode, setMode } = useMapMode('slurm', groups);
   const sub = useModeSub(mode, canAct);
   const clickAdds = useClickAdds(mode);
   // No switch while there is no map.

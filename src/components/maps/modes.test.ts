@@ -28,21 +28,34 @@ describe('the modes of the map, with the default site', () => {
     [1001, true, ['marks', 'racks', 'bars'], 'racks'],
     [1001, false, ['marks', 'racks', 'bars'], 'racks'],
   ])('at %i hosts, racks %s, on the Overview', (hosts, hasRacks, offered, start) => {
-    expect(offeredModes(hosts, hasRacks, DEFAULT_MAPS, 'overview')).toEqual(offered);
-    expect(startMode(hosts, hasRacks, DEFAULT_MAPS, 'overview')).toBe(start);
+    expect(offeredModes(hosts, hasRacks, true, DEFAULT_MAPS, 'overview')).toEqual(offered);
+    expect(startMode(hosts, hasRacks, true, DEFAULT_MAPS, 'overview')).toBe(start);
+  });
+
+  it('offers neither view by rack with no line to draw', () => {
+    for (const hosts of [488, 10_000]) {
+      expect(offeredModes(hosts, true, false, DEFAULT_MAPS, 'overview')).toEqual(['marks']);
+      expect(startMode(hosts, true, false, DEFAULT_MAPS, 'overview')).toBe('marks');
+    }
+    const asked: Config['maps'] = { ...DEFAULT_MAPS, layout: 'racks' };
+    expect(startMode(10_000, true, false, asked, 'overview')).toBe('marks');
   });
 
   it('never offers Hosts on Slurm', () => {
-    expect(offeredModes(60, true, DEFAULT_MAPS, 'slurm')).toEqual(['marks']);
-    expect(startMode(60, true, DEFAULT_MAPS, 'slurm')).toBe('marks');
-    expect(offeredModes(200, true, DEFAULT_MAPS, 'slurm')).toEqual(['marks', 'racks', 'bars']);
+    expect(offeredModes(60, true, true, DEFAULT_MAPS, 'slurm')).toEqual(['marks']);
+    expect(startMode(60, true, true, DEFAULT_MAPS, 'slurm')).toBe('marks');
+    expect(offeredModes(200, true, true, DEFAULT_MAPS, 'slurm')).toEqual([
+      'marks',
+      'racks',
+      'bars',
+    ]);
   });
 
   it('keeps a tile per rack for what is above the tiles per host', () => {
     // A site may set the last mark per host below the last tile per host.
     const maps: Config['maps'] = { layout: 'auto', hostsMax: 200, marksMax: 100 };
-    expect(offeredModes(150, true, maps, 'overview')).toEqual(['hosts', 'marks']);
-    expect(startMode(150, true, maps, 'overview')).toBe('hosts');
+    expect(offeredModes(150, true, true, maps, 'overview')).toEqual(['hosts', 'marks']);
+    expect(startMode(150, true, true, maps, 'overview')).toBe('hosts');
   });
 });
 
@@ -54,8 +67,8 @@ describe('the site and the browser, at 488 hosts', () => {
         return useKeptChoice({
           key: KEY,
           site: mapsSiteKey(maps),
-          offered: offeredModes(hosts, true, maps, 'overview'),
-          start: startMode(hosts, true, maps, 'overview'),
+          offered: offeredModes(hosts, true, true, maps, 'overview'),
+          start: startMode(hosts, true, true, maps, 'overview'),
         });
       },
       { initialProps: { layout, hosts: 488 } }

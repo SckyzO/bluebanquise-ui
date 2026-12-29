@@ -262,7 +262,7 @@ describe('the node map, by the size of the cluster', () => {
     ).toBeInTheDocument();
     fireEvent.click(mapPanel().getByRole('radio', { name: 'Bars' }));
     expect(
-      mapPanel().getByText('One bar per group. Click a rack to add its nodes to the form.')
+      mapPanel().getByText('One bar per group. Click a whole rack to add its nodes to the form.')
     ).toBeInTheDocument();
   });
 

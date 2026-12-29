@@ -13,9 +13,11 @@ export const MODE_LABELS: Record<MapMode, string> = {
 
 type Place = 'overview' | 'slurm';
 
+/** `hasLines`: there is a line of racks or of slices to draw, without which no view by rack. */
 export function offeredModes(
   hosts: number,
   hasRacks: boolean,
+  hasLines: boolean,
   maps: Config['maps'],
   place: Place
 ): MapMode[] {
@@ -25,8 +27,8 @@ export function offeredModes(
     hosts: place === 'overview' && hosts <= MAPS_RANGES.hostsMax.max,
     marks: true,
     // Without racks, a large cluster is still read by slices of names.
-    racks: size === 'large' || (size === 'medium' && hasRacks),
-    bars: size !== 'small',
+    racks: hasLines && (size === 'large' || (size === 'medium' && hasRacks)),
+    bars: hasLines && size !== 'small',
   };
   return (Object.keys(MODE_LABELS) as MapMode[]).filter((mode) => offered[mode]);
 }
@@ -35,14 +37,15 @@ export function offeredModes(
 export function startMode(
   hosts: number,
   hasRacks: boolean,
+  hasLines: boolean,
   maps: Config['maps'],
   place: Place
 ): MapMode {
-  const offered = offeredModes(hosts, hasRacks, maps, place);
+  const offered = offeredModes(hosts, hasRacks, hasLines, maps, place);
   const asked = offered.find((mode) => mode === maps.layout);
   if (asked !== undefined) return asked;
   const size = sizeClass(hosts, maps);
-  if (size === 'large') return 'racks';
+  if (size === 'large' && offered.includes('racks')) return 'racks';
   return size === 'small' && offered.includes('hosts') ? 'hosts' : 'marks';
 }
 

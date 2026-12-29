@@ -1,29 +1,54 @@
 // The view of the map that a page shows, and what the line under its title says of it.
+import { useCallback } from 'react';
 import { useKeptChoice, MAP_CHOICE_KEYS } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
 import { useConfig } from '../../config';
+import { sizeClass } from '../../data/clusterSize';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
+import { holds } from '../../data/normalize/parts';
+import { hasSlurm } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { SLICE_SIZE } from '../../data/units';
 import { mapsSiteKey, offeredModes, startMode, type MapMode } from './modes';
+import { zonesOf } from './zones';
 
 // null before the inventory has answered.
 const selectSize = (s: Snapshot) => (s.reads.inventory.asOf === null ? null : s.inventory.length);
 const selectRacks = (s: Snapshot) => knownFacts(s.inventory).has('rack');
 const selectIslands = (s: Snapshot) => s.inventory.some((h) => h.island !== null);
 
-/** Before the inventory has answered there is no view to choose: the marks, which wait. */
-export function useMapMode(place: keyof typeof MAP_CHOICE_KEYS) {
+// The site has Slurm, which has neither answered nor failed: its nodes are not told from the rest.
+const selectSlurmAwaited = (s: Snapshot) => {
+  const { asOf, failure } = s.reads.slurmSummary;
+  return hasSlurm(s) && asOf === null && !holds(failure);
+};
+
+/**
+ * `groups`: the ids of the only groups that the page draws, the same array while they are.
+ *
+ * Before the inventory has answered there is no view to choose: the marks, which wait. The same
+ * above a tile per host, while there is no line of racks and Slurm has yet to say: its answer can
+ * only add lines.
+ */
+export function useMapMode(place: keyof typeof MAP_CHOICE_KEYS, groups?: string[]) {
   const { maps } = useConfig();
   const hosts = useSnapshot(selectSize);
   const hasRacks = useSnapshot(selectRacks);
-  const modes = hosts === null ? [] : offeredModes(hosts, hasRacks, maps, place);
+  const selectLines = useCallback(
+    (s: Snapshot) => zonesOf(s.hosts, groups).zones.length > 0,
+    [groups]
+  );
+  const hasLines = useSnapshot(selectLines);
+  const awaited = useSnapshot(selectSlurmAwaited);
+  const known =
+    hosts !== null && (hasLines || !awaited || sizeClass(hosts, maps) === 'small') ? hosts : null;
+  const modes = known === null ? [] : offeredModes(known, hasRacks, hasLines, maps, place);
   const [mode, setMode] = useKeptChoice<MapMode>({
     key: MAP_CHOICE_KEYS[place],
     site: mapsSiteKey(maps),
     offered: modes,
-    start: hosts === null ? 'marks' : startMode(hosts, hasRacks, maps, place),
+    start: known === null ? 'marks' : startMode(known, hasRacks, hasLines, maps, place),
   });
   return { modes, mode, setMode };
 }
@@ -52,9 +77,11 @@ export function useModeSub(mode: MapMode, toForm = false): string | null {
     }
     case 'bars': {
       const bar = `One bar per ${islands ? 'island' : 'group'}`;
+      // Only what is whole is a button: a rack, or else a slice of names.
+      const whole = `a whole ${racks ? 'rack' : `slice of ${SLICE_SIZE} names`}`;
       return toForm
-        ? `${bar}. Click a rack to add its nodes to the form.`
-        : `${bar}. A click on a rack opens its nodes`;
+        ? `${bar}. Click ${whole} to add its nodes to the form.`
+        : `${bar}. A click on ${whole} opens its nodes`;
     }
   }
 }

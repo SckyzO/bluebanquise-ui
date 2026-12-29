@@ -94,7 +94,8 @@ function narrowed({ zones, marks }: Zones, groups: readonly string[]): Zones {
   };
 }
 
-// 10,000 hosts are cut once per list of hosts, however often the map is drawn.
+// The readers of one snapshot share the cut of its hosts, however often the map is drawn: a new
+// snapshot has a new list, cut again.
 const cuts = new WeakMap<
   readonly Host[],
   { all: Zones; byGroups: WeakMap<readonly string[], Zones> }
