@@ -43,6 +43,39 @@ test.describe('at 10,000 hosts', () => {
     }
   });
 
+  test('the row of the rack that is down says its nodes in full', async () => {
+    for (const [width, height] of [
+      [2560, 1440],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const [link, table] of [
+        ['Operations', 'Items'],
+        ['Overview', 'What needs someone'],
+      ] as const) {
+        await nav(page, link);
+        // Now has hundreds of rows, on pages: its filter brings the rack to the first one.
+        if (link === 'Operations') {
+          await page.getByRole('textbox', { name: 'Filter nodes, causes, people' }).fill('r202');
+        }
+        const row = page
+          .getByRole('table', { name: table })
+          .getByRole('row')
+          .filter({ hasText: 'Rack r202 is down' });
+        const cell = row.getByRole('cell').nth(1);
+        await expect(cell).toHaveText(/^c\[0033-0064\] \(32, r202\)$/);
+        // What is cut is wider inside than it is: the set, its count, or the cell itself.
+        const cut = await cell.evaluate((td) =>
+          [td, ...td.querySelectorAll('*')]
+            .filter((el) => el.scrollWidth > el.clientWidth)
+            .map((el) => `${el.textContent}: ${el.scrollWidth - el.clientWidth} px`)
+        );
+        expect.soft(cut, `${table} at ${width} px`).toEqual([]);
+      }
+    }
+    await page.setViewportSize({ width: 2560, height: 1440 });
+  });
+
   test('the keyboard alone opens a rack, and gets back to its tile', async () => {
     const line = card(page, 'Cluster map').getByRole('group', { name: 'Iceberg 2', exact: true });
     const focused = line.locator('button:focus');
