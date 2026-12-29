@@ -64,7 +64,7 @@ describe('a snapshot nobody reads', () => {
 // Reading must change nothing. With a reader, this also builds the snapshot of every tick of each
 // scenario: one that cannot be built fails here, where a test that reads only the end would not see it.
 describe('a scenario played to its end', () => {
-  function play(id: string, isRead: boolean) {
+  function play(id: (typeof SCENARIOS)[number]['id'], isRead: boolean) {
     vi.setSystemTime(NOW);
     const world = createWorld(NOW);
     const source = createSimulatorSource(world);
