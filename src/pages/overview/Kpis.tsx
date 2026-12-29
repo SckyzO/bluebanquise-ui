@@ -7,7 +7,7 @@ import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
 import { useLongRow, useWindow } from '../../components/table/widths';
 import { useConfig } from '../../config';
-import { countText, useSizeClass } from '../../data/clusterSize';
+import { countText } from '../../data/clusterSize';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
@@ -20,6 +20,7 @@ import {
 } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
+import { useSizeClass } from '../../data/useSizeClass';
 import { missingLine } from '../operations/missing';
 import { nodesOf, oldestAge } from '../operations/stages';
 import { notReadText, STALE } from '../slurm/selectors';
