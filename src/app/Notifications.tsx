@@ -71,7 +71,7 @@ export function Notifications() {
             body
           ) : (
             <>
-              {body}, job <JobId id={n.job} />
+              {body}, job <JobId id={n.job.id} />
             </>
           ),
       });
@@ -118,7 +118,7 @@ export function Notifications() {
                 intent={INTENTS[n.tone]}
                 title={n.title}
                 subtitle={n.body}
-                caption={n.job === null ? undefined : `Job ${n.job}`}
+                caption={n.job === null ? undefined : `Job ${n.job.id}`}
                 time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
                 unread={fresh.has(keyOf(n))}
                 onClick={n.href === null ? undefined : () => void navigate(n.href!)}

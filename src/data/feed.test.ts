@@ -155,7 +155,7 @@ describe('createFeed notifications', () => {
     const feed = createFeed(CAPS);
     feed.observe(snap(0, [], { actions: [job('b2', 'running')] }));
     const out = feed.observe(snap(1, [], { actions: [job('b2', 'success')] }));
-    expect(out.notifications[0]?.job).toBe('b2');
+    expect(out.notifications[0]?.job?.id).toBe('b2');
     expect(out.notifications[0]?.body).not.toContain('b2');
   });
 
@@ -182,6 +182,15 @@ describe('createFeed notifications', () => {
     expect(bodyOf(['c017'], {})).toBe('no result for c017');
   });
 
+  it('keeps the result of a job that its pack no longer lists', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    const failed = job('b2', 'failed', false);
+    feed.observe(snap(1, [], { actions: [failed] }));
+    const out = feed.observe(snap(2, [], { actions: [] }));
+    expect(out.notifications[0]?.job).toEqual(failed);
+  });
+
   it('notifies for a job that finishes, once, and not for the jobs of the first read', () => {
     const feed = createFeed(CAPS);
     expect(
@@ -197,7 +206,7 @@ describe('createFeed notifications', () => {
       tone: 'ok',
       title: 'Operation: Power off done',
       body: '2 nodes done: c[001-002]',
-      job: 'b2',
+      job: { id: 'b2' },
     });
     expect(
       feed.observe(snap(2, [], { actions: [job('a1', 'success'), job('b2', 'success')] }))
@@ -208,7 +217,7 @@ describe('createFeed notifications', () => {
       tone: 'err',
       title: 'Operation: Power off failed',
       body: '1 of 2 nodes failed: c001',
-      job: 'c3',
+      job: { id: 'c3' },
     });
   });
 });
@@ -252,7 +261,7 @@ describe('createFeed before the first answer', () => {
     const out = feed.observe(
       snap(6, [], { actions: [old, job('b2', 'success')], silent: ['alerts'] })
     );
-    expect(out.notifications.map((n) => n.job)).toEqual(['b2']);
+    expect(out.notifications.map((n) => n.job?.id)).toEqual(['b2']);
   });
 
   it('announces no job that comes with an answer 30 s after the alerts', () => {
@@ -286,7 +295,7 @@ describe('createFeed before the first answer', () => {
       feed.observe(snap(0, [], { silent: ['operationJobs'] }));
       const actions = [slurm('s1', 'success')];
       const out = feed.observe(snap(30, [], { actions, silent: ['operationJobs'] }));
-      expect(out.notifications.map((n) => n.job)).toEqual(['s1']);
+      expect(out.notifications.map((n) => n.job?.id)).toEqual(['s1']);
     });
 
     it('announces a job once, when its pack goes and comes back', () => {
@@ -304,7 +313,7 @@ describe('createFeed before the first answer', () => {
       feed.observe(snap(0, [], { actions: [probe('p1')], silent: NO_JOBS }));
       const actions = [probe('p1'), probe('p2')];
       const out = feed.observe(snap(1, [], { actions, silent: NO_JOBS }));
-      expect(out.notifications.map((n) => n.job)).toEqual(['p2']);
+      expect(out.notifications.map((n) => n.job?.id)).toEqual(['p2']);
     });
   });
 });

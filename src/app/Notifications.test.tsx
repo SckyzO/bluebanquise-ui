@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
-import { fold } from '../data/nodeset';
+import { expand, fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
+import { jobOf } from '../components/actions/fixtures/dialog';
 import { createSimulatorSource } from '../sim';
 import { toastsOf } from '../test-toast';
 import { DirectorProvider } from './directorContext';
@@ -165,7 +166,7 @@ describe('the notifications bell', () => {
       title: 'Operation: Power off done',
       body: 'c[001-004]',
       href: null,
-      job: '4f2a1c',
+      job: jobOf('4f2a1c', expand('c[001-004]')),
     });
     const { description } = vi.mocked(toast.success).mock.calls[0]![1] as {
       description: ReactNode;
@@ -196,7 +197,7 @@ describe('the notifications bell', () => {
         title: 'Operation: Power off done',
         body: 'c[001-004]',
         href: null,
-        job: '4f2a1c',
+        job: jobOf('4f2a1c', expand('c[001-004]')),
       },
     ]);
     fireEvent.click(trigger());

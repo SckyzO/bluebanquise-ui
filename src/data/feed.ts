@@ -53,7 +53,7 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
     tone: ok ? 'ok' : 'err',
     title: `${jobTitle(job)} ${ok ? 'done' : 'failed'}`,
     body: jobBody(job),
-    job: job.id,
+    job,
     href: null,
   };
 }
