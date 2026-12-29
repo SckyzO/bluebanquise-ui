@@ -41,8 +41,9 @@ export default defineConfig({
       default: false,
       testMatch: OUTAGE_LOKI,
       outputDir: '../../test-results/lab-browser-outage-loki',
-      // Four failed reads 30 s apart, then up to 5 min before Alloy sends again what it kept.
-      timeout: 600_000,
+      // Four failed reads 30 s apart, then up to 5 min before Alloy sends again what it kept, and
+      // 6 min from the restart before the page that opened meanwhile says that lines may be missing.
+      timeout: 720_000,
       use: { ...devices['Desktop Chrome'] },
     },
   ],

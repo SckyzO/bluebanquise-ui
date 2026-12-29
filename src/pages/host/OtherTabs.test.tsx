@@ -202,6 +202,15 @@ describe('HostLogs', () => {
     expect(log()).not.toHaveTextContent('line 3.');
   });
 
+  it('says when lines may be missing, and reads again', async () => {
+    const { tails, queryLogs } = await show();
+    act(() => tails[0]!.onMissing!({ from: 0, to: 60_000 }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Lines from .* may be missing\./);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Read again' })));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(queryLogs).toHaveBeenCalledTimes(2);
+  });
+
   it('draws the 200 newest lines', async () => {
     await show(() => Promise.resolve(Array.from({ length: 250 }, (_, i) => line(i + 1))));
     // jsdom has no layout: the viewer draws the first lines alone.

@@ -314,6 +314,30 @@ describe('useLogs', () => {
     expect(result.current.lines.map((l) => l.id)).not.toContain('l0');
   });
 
+  it('joins the times when lines may be missing, one told before the answer too', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    act(() => f.tails[0]!.on.onMissing!({ from: 20, to: 30 }));
+    await f.answer(0, [line(1)]);
+    act(() => f.tails[0]!.on.onMissing!({ from: 10, to: 25 }));
+    expect(result.current.missing).toEqual({ from: 10, to: 30 });
+    expect(result.current.over).toBe(false);
+    act(() => result.current.again());
+    expect(result.current).toMatchObject({ missing: null, loading: true });
+    expect(f.tails[0]!.stop).toHaveBeenCalled();
+    act(() => f.tails[0]!.on.onMissing!({ from: 10, to: 25 }));
+    expect(result.current.missing).toBeNull();
+  });
+
+  it('is not sure of its count when lines may be missing while paused', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    rerender({ q: query, paused: true });
+    act(() => f.tails[0]!.on.onMissing!({ from: 10, to: 25 }));
+    expect(result.current.over).toBe(true);
+  });
+
   it('says that lines were left out while paused, until it follows again', async () => {
     const f = fake();
     const { result, rerender } = setup(f);

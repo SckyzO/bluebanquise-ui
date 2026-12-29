@@ -31,6 +31,7 @@ type View = {
   loading: boolean;
   error: string | null;
   stale: string | null;
+  missing: { from: number; to: number } | null;
 };
 const LOADING: View = {
   lines: [],
@@ -39,6 +40,7 @@ const LOADING: View = {
   loading: true,
   error: null,
   stale: null,
+  missing: null,
 };
 
 const NOTHING: View = { ...LOADING, loading: false };
@@ -57,7 +59,8 @@ const NOTHING: View = { ...LOADING, loading: false };
  * hidden tab shows again; a filter change, or pause then resume, runs it at once. So does a new run
  * of the demo: the lines on screen are of the world it replaced. A refused login is no `error`:
  * the banner over the page says it. A tail that fails keeps the lines: `stale` says why, until it
- * goes again. With no `q` there is nothing to ask: no line, and nothing loads.
+ * goes again. `missing`: when lines may be in neither the answer nor the tail, until `again` runs the
+ * query again, or anything else does. With no `q` there is nothing to ask: no line, and nothing loads.
  */
 export function useLogs(
   q: LogQuery | null,
@@ -70,6 +73,8 @@ export function useLogs(
   loading: boolean;
   error: string | null;
   stale: string | null;
+  missing: { from: number; to: number } | null;
+  again(): void;
   /** Counts the runs of the query: it changes each time the view starts over. */
   run: number;
 } {
@@ -80,12 +85,12 @@ export function useLogs(
   const [stable, setStable] = useState(q);
   if (queryKey(stable) !== queryKey(q)) setStable(q);
 
-  // Each resume is a new run of the query.
+  // Each resume is a new run of the query, and so is each `again`.
   const [wasPaused, setWasPaused] = useState(paused);
-  const [resumes, setResumes] = useState(0);
+  const [asks, setAsks] = useState(0);
   if (wasPaused !== paused) {
     setWasPaused(paused);
-    if (!paused) setResumes(resumes + 1);
+    if (!paused) setAsks(asks + 1);
   }
 
   const pausedRef = useRef(paused);
@@ -97,14 +102,9 @@ export function useLogs(
   const [view, setView] = useState(LOADING);
 
   // A new run starts from an empty view that loads.
-  const [run, setRun] = useState({ source, world, stable, resumes, count: 0 });
-  if (
-    run.source !== source ||
-    run.world !== world ||
-    run.stable !== stable ||
-    run.resumes !== resumes
-  ) {
-    setRun({ source, world, stable, resumes, count: run.count + 1 });
+  const [run, setRun] = useState({ source, world, stable, asks, count: 0 });
+  if (run.source !== source || run.world !== world || run.stable !== stable || run.asks !== asks) {
+    setRun({ source, world, stable, asks, count: run.count + 1 });
     setView(LOADING);
   }
 
@@ -149,6 +149,18 @@ export function useLogs(
         onError(stale) {
           if (!signal.aborted) setView((v) => ({ ...v, stale }));
         },
+        onMissing({ from, to }) {
+          if (signal.aborted) return;
+          setView((v) => ({
+            ...v,
+            missing: {
+              from: Math.min(from, v.missing?.from ?? from),
+              to: Math.max(to, v.missing?.to ?? to),
+            },
+            // The count has only the lines that came.
+            over: v.over || pausedRef.current,
+          }));
+        },
       });
       stop = () => {
         asking.abort();
@@ -162,7 +174,13 @@ export function useLogs(
           given = new Set([...answer, ...early].map((l) => l.id));
           lines = append(answer, early);
           early = [];
-          setView((v) => ({ ...LOADING, stale: v.stale, lines, loading: false }));
+          setView((v) => ({
+            ...LOADING,
+            stale: v.stale,
+            missing: v.missing,
+            lines,
+            loading: false,
+          }));
         },
         (reason: unknown) => {
           if (signal.aborted) return;
@@ -189,9 +207,10 @@ export function useLogs(
       clearTimeout(retry);
       stop();
     };
-  }, [source, world, stable, resumes]);
+  }, [source, world, stable, asks]);
 
   let oldest: number | null = null;
   for (const l of view.lines) oldest = oldest === null ? l.ts : Math.min(oldest, l.ts);
-  return { ...(stable === null ? NOTHING : view), oldest, run: run.count };
+  const again = () => setAsks((n) => n + 1);
+  return { ...(stable === null ? NOTHING : view), oldest, again, run: run.count };
 }
