@@ -11,7 +11,8 @@ import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { AppTable } from '../../components/table/AppTable';
-import { Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
+import { CountedSet, Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
+import { isLongSet } from '../../components/table/pageOf';
 import { useWindow } from '../../components/table/widths';
 import { useConfig, type OperationsConfig } from '../../config';
 import { formatDuration } from '../../data/age';
@@ -34,6 +35,11 @@ const PAGE_SIZE = 25;
 // this (DataTable gives every auto column the largest minWidth).
 // 8 + 9 + 6.5 + 8 rem, 2 × 10 rem and the 96 px action column: 920 px. From 1920 px, Nodes has 12.
 const SHARED_MIN = '10rem';
+
+// The Nodes column, and the longest set it says whole, in mono characters: past it, how many nodes
+// and in which racks. A phone's card says it on a line of its own, up to the longer one.
+const NODES_COLUMN = { width: '9rem', setMax: 13 };
+const NODES_COLUMN_WIDEST = { width: '12rem', setMax: 16 };
 
 const STAGE_LABELS: Record<Stage, string> = {
   detected: 'Detected',
@@ -170,9 +176,10 @@ function countOf(row: Row): string {
 
 /**
  * "c[129-160] (32, r05)", on one line when `oneLine`; otherwise the count goes under the set when
- * short of room.
+ * short of room. "58 nodes in 53 racks" for a set of more than `setMax` characters.
  */
-function Nodes({ row, oneLine }: { row: Row; oneLine: boolean }) {
+function Nodes({ row, setMax, oneLine }: { row: Row; setMax: number; oneLine: boolean }) {
+  if (isLongSet(row.hosts, fold(row.hosts), setMax)) return <CountedSet hosts={row.hosts} />;
   const count = countOf(row);
   return (
     <span
@@ -413,6 +420,7 @@ export function ItemsTable({
   const timeZone = useTimeZone();
   const { operations: config } = useConfig();
   const { wide, widest } = useWindow();
+  const nodesColumn = widest ? NODES_COLUMN_WIDEST : NODES_COLUMN;
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
       {
@@ -426,8 +434,8 @@ export function ItemsTable({
       {
         key: 'nodes',
         label: 'Nodes',
-        width: widest ? '12rem' : '9rem',
-        render: (row) => <Nodes row={row} oneLine={widest} />,
+        width: nodesColumn.width,
+        render: (row) => <Nodes row={row} setMax={nodesColumn.setMax} oneLine={widest} />,
         sortable: true,
         sortValue: (row) => row.hosts.length,
       },
@@ -476,7 +484,7 @@ export function ItemsTable({
         sortValue: updateAt,
       },
     ],
-    [details, canRead, now, timeZone, config, wide, widest]
+    [details, canRead, now, timeZone, config, wide, widest, nodesColumn]
   );
   const phone = useCallback(
     (row: Row) => {
@@ -503,8 +511,15 @@ export function ItemsTable({
           <span title={`${stage} · ${nodes}${count && ` ${count}`} · ${age}${end}`}>
             {stage}
             {row.who.mine && <span className="sr-only">, yours</span>} ·{' '}
-            <span className="font-mono">{nodes}</span>
-            {count && ` ${count}`} · {late ? <LateAge ms={ms} config={config} /> : age}
+            {isLongSet(row.hosts, nodes, NODES_COLUMN_WIDEST.setMax) ? (
+              <CountedSet hosts={row.hosts} link={false} />
+            ) : (
+              <>
+                <span className="font-mono">{nodes}</span>
+                {count && ` ${count}`}
+              </>
+            )}{' '}
+            · {late ? <LateAge ms={ms} config={config} /> : age}
             {end}
           </span>
         ),

@@ -1,11 +1,14 @@
-import { render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, render, screen } from '@testing-library/react';
+import { Profiler, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
-import { NODESET_TEXT_MAX } from '../../data/nodeset';
-import { Cut, Duration, Moment, NodeSet, Nothing, Person, SetInText } from './cells';
+import { NODESET_TEXT_MAX, expand, fold } from '../../data/nodeset';
+import { makeHost, makeHosts, makeSnapshot } from '../../pages/operations/fixtures/ops';
+import { fakeSource, nowWrapper } from '../../pages/operations/fixtures/source';
+import { CountedSet, Cut, Duration, Moment, NodeSet, Nothing, Person, SetInText } from './cells';
+import { isLongSet } from './pageOf';
 
 const renderAs = (role: Role, ui: ReactNode) =>
   render(
@@ -141,6 +144,81 @@ describe('NodeSet', () => {
   it('says that there is none', () => {
     renderAs('operator', <NodeSet hosts={[]} />);
     expect(screen.getByText('none')).toHaveClass('sr-only');
+  });
+});
+
+describe('CountedSet', () => {
+  // Every other node: a set that does not fold.
+  const SPARSE = expand('c[001-047]').filter((_, i) => i % 2 === 0);
+  const inventory = [
+    ...makeHosts('c[001-016]', { rack: 'r01' }),
+    ...makeHosts('c[017-032]', { rack: 'r02' }),
+    ...makeHosts('c[033-047]', { rack: 'r03' }),
+    ...makeHosts('svc[1-2]', { rack: null }),
+  ];
+  const renderSet = (ui: ReactNode, role: Role = 'operator', hosts = inventory) => {
+    const fake = fakeSource(makeSnapshot({ hosts }));
+    return { ...fake, ...render(ui, { wrapper: nowWrapper(fake.source, role) }) };
+  };
+
+  it.each(['operator', 'viewer'] as const)(
+    'says how many nodes and in how many racks, and opens their list, for a %s',
+    (role) => {
+      const { container } = renderSet(<CountedSet hosts={SPARSE} />, role);
+      expect(container).toHaveTextContent(/^24 nodes in 3 racks$/);
+      const link = screen.getByRole('link', { name: '24 nodes' });
+      const set = fold(SPARSE);
+      expect(link).toHaveAttribute('href', `/hosts?nodes=${encodeURIComponent(set)}`);
+      expect(screen.getByTitle(set)).toHaveTextContent(/^24 nodes in 3 racks$/);
+      expect(screen.getByText('in 3 racks')).toHaveClass('text-(--color-text-secondary)');
+    }
+  );
+
+  it('says the count alone when a node has no rack', () => {
+    const { container } = renderSet(<CountedSet hosts={[...SPARSE, 'svc1']} />);
+    expect(container).toHaveTextContent(/^25 nodes$/);
+  });
+
+  it('gives no link past what Hosts reads from its address', () => {
+    // A name each: a set that folds to nothing shorter.
+    const names = Array.from({ length: 300 }, (_, i) => `n${i}${'x'.repeat(i % 7)}-${i}y`);
+    const hosts = names.map((name, i) => makeHost(name, { rack: `r${i % 9}` }));
+    const { container } = renderSet(<CountedSet hosts={names} />, 'operator', hosts);
+    expect(fold(names).length).toBeGreaterThan(NODESET_TEXT_MAX);
+    expect(container).toHaveTextContent(/^300 nodes in 9 racks$/);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('is text where the caller has a link of its own', () => {
+    const { container } = renderSet(<CountedSet hosts={SPARSE} link={false} />);
+    expect(container).toHaveTextContent(/^24 nodes in 3 racks$/);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('follows the inventory, and draws nothing at a tick that changes no rack', () => {
+    const drawn = vi.fn();
+    const { container, publish } = renderSet(
+      <Profiler id="set" onRender={drawn}>
+        <CountedSet hosts={SPARSE} />
+      </Profiler>
+    );
+    drawn.mockClear();
+    act(() => publish(makeSnapshot({ hosts: [...inventory] })));
+    expect(drawn).not.toHaveBeenCalled();
+    act(() => publish(makeSnapshot({ hosts: inventory.map((h) => ({ ...h, rack: 'r09' })) })));
+    expect(container).toHaveTextContent(/^24 nodes in rack r09$/);
+  });
+});
+
+describe('isLongSet', () => {
+  it('is one of several nodes, with more characters than its place has', () => {
+    const hosts = expand('node[101-105]');
+    expect(isLongSet(hosts, fold(hosts), 13)).toBe(false);
+    expect(isLongSet(hosts, fold(hosts), 12)).toBe(true);
+    // A name is cut, never counted.
+    expect(
+      isLongSet(['compute-gpu-island2-rack014-31'], 'compute-gpu-island2-rack014-31', 16)
+    ).toBe(false);
   });
 });
 
