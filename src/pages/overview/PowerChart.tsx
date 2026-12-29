@@ -13,13 +13,13 @@ const axisKw = (v: number) => v.toFixed(0);
 export function PowerChart({ tile }: { tile: Tile }) {
   const { rangeMs } = useTimeRange();
   const timeZone = useTimeZone();
-  const { points, data, phrase, start, since, error, refreshError, last } = tile;
+  const { points, data, phrase, start, since, error, failure, refreshError, last } = tile;
   const categories = useMemo(
     () => points.map((p) => formatAxis(p.t, rangeMs, timeZone)),
     [points, rangeMs, timeZone]
   );
   return (
-    <Card padding="none">
+    <Card padding="none" className="h-full">
       <Card.Header>
         <div className="flex w-full items-baseline justify-between gap-4">
           <div>
@@ -38,6 +38,12 @@ export function PowerChart({ tile }: { tile: Tile }) {
       </Card.Header>
       <Card.Body>
         <RefreshError error={refreshError} className="mb-2" />
+        {/* The curve is there, and the number beside the title is not. */}
+        <RefreshError
+          error={error === null ? failure : null}
+          what="Could not read the power now"
+          className="mb-2"
+        />
         {error !== null ? (
           <ErrorState compact title="Could not read the cluster power" description={error} />
         ) : (

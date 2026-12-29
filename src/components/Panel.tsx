@@ -28,7 +28,7 @@ export function Panel({
   const id = useId();
   return (
     <section aria-labelledby={id} className={fill === true ? 'h-full' : undefined}>
-      <Card padding="none" className={fill === true ? 'h-full' : undefined}>
+      <Card padding="none" className={fill === true ? 'flex h-full flex-col' : undefined}>
         <Card.Header>
           <div className="flex w-full items-start justify-between gap-3">
             <div className="min-w-0">

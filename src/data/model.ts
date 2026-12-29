@@ -105,6 +105,8 @@ export interface Host {
   rack: string | null;
   /** The group of its rack, by its full name: `rack_r05`. */
   rackGroup: string | null;
+  /** The name its island is shown by, which no other island has: "Island 2", "Iceberg 2". */
+  island: string | null;
   /** Hardware group (`hw_…`). */
   hw: string | null;
   /** OS group (`os_…`). */
@@ -156,10 +158,9 @@ export interface InventoryHost {
   group: string;
   hw: string | null;
   os: string | null;
-  /** As in `Host`, and its group. */
+  /** As in `Host`, with the group of the rack. */
   rack: string | null;
   rackGroup: string | null;
-  /** The name its island is shown by, which no other island has: "Island 2", "Iceberg 2". */
   island: string | null;
   ip: string | null;
   /** null for a host without InfiniBand. */
@@ -712,6 +713,11 @@ export interface Snapshot {
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];
   jobs: { running: SlurmJob[]; pending: SlurmJob[] };
+  /**
+   * How many of them there are, as the text of Slurm's summary says: every role reads it. null while
+   * it does not say.
+   */
+  jobCounts: { running: number; pending: number } | null;
   /** The events of the packs and the audit trail, with the alert transitions (data/feed.ts). */
   events: ClusterEvent[];
   actions: ActionJob[];

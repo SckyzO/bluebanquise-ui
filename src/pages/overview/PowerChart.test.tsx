@@ -170,7 +170,7 @@ describe('the power chart', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
-  it('keeps the series when only the headline query fails', async () => {
+  it('keeps the series when only the headline query fails, and says why there is no number', async () => {
     const source = createSimulatorSource();
     // Only the headline's question (the last 30 s) fails: the series answers.
     const rejected = vi.fn();
@@ -188,6 +188,9 @@ describe('the power chart', () => {
     await vi.waitFor(() => expect(rejected).toHaveBeenCalled());
     expect(screen.getByLabelText(/Cluster power over the/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      await screen.findByText('Could not read the power now: The headline query failed')
+    ).toBeInTheDocument();
   });
 
   it('shows the error of the failed series query', async () => {

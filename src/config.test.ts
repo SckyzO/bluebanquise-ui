@@ -308,6 +308,83 @@ describe('loadConfig', () => {
     );
   });
 
+  describe('overview', () => {
+    const load = async (overview: unknown, mode: 'demo' | 'live' = 'demo') => {
+      respond(JSON.stringify({ overview }));
+      const { config, warning } = await loadConfig('/', mode);
+      return { ...config.overview, warning };
+    };
+    const PERCENT = 'overview.downRedPercent must be a whole number from 1 to 100';
+    const RACK = 'overview.downRedRack must be true or false';
+    const invalid = (problem: string) =>
+      `config.json has invalid values (${problem}): the defaults are used for them.`;
+
+    it('is red from 5 % down and with a whole rack by default, on both modes', async () => {
+      expect(DEFAULT_CONFIG.overview).toEqual({ downRedPercent: 5, downRedRack: true });
+      for (const mode of ['demo', 'live'] as const) {
+        const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
+        expect(await load(undefined, mode)).toEqual(defaults);
+        expect(await load({}, mode)).toEqual(defaults);
+      }
+    });
+
+    it.each([
+      [10, 10],
+      ['10', 10],
+      [1, 1],
+      [100, 100],
+    ])('takes %j for the percentage', async (downRedPercent, expected) => {
+      expect(await load({ downRedPercent })).toEqual({
+        downRedPercent: expected,
+        downRedRack: true,
+        warning: null,
+      });
+    });
+
+    it.each([0, 101, 2.5, -1, '', null, '5 %'])(
+      'refuses %j for the percentage, and keeps the other key',
+      async (downRedPercent) => {
+        expect(await load({ downRedPercent, downRedRack: false })).toEqual({
+          downRedPercent: 5,
+          downRedRack: false,
+          warning: invalid(PERCENT),
+        });
+      }
+    );
+
+    it.each([
+      [true, true],
+      ['true', true],
+      [false, false],
+      ['false', false],
+    ])('takes %j for the rack', async (downRedRack, expected) => {
+      expect(await load({ downRedRack })).toEqual({
+        downRedPercent: 5,
+        downRedRack: expected,
+        warning: null,
+      });
+    });
+
+    it.each([0, 1, '', 'no', null])('refuses %j for the rack', async (downRedRack) => {
+      expect(await load({ downRedPercent: 10, downRedRack })).toEqual({
+        downRedPercent: 10,
+        downRedRack: true,
+        warning: invalid(RACK),
+      });
+    });
+
+    it('refuses what is not an object, and names an unknown key', async () => {
+      expect(await load(5)).toMatchObject({
+        downRedPercent: 5,
+        warning: invalid('overview must be an object'),
+      });
+      expect(await load({ redPercent: 10 })).toMatchObject({
+        downRedPercent: 5,
+        warning: 'config.json has unknown keys (overview.redPercent): they are ignored.',
+      });
+    });
+  });
+
   describe('operations', () => {
     it('defaults to 5, 75, 30, 120 and 120', () => {
       expect(DEFAULT_OPERATIONS).toEqual({

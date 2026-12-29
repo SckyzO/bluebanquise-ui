@@ -1,6 +1,7 @@
 // The Planned tab's words and the plans it counts: pure functions of the board's plans, so the
 // tab's badge and its list below md count the same plans.
 import type { EventCalendarIntent } from '@sckyzo/cosmos-react';
+import { countText } from '../../data/clusterSize';
 import type { Plan } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { PlanKind } from '../../data/plans';
@@ -51,7 +52,7 @@ export function planName(plan: Plan): string {
 }
 
 /** "32 nodes", "1 node". */
-export const nodeCount = (n: number): string => (n === 1 ? '1 node' : `${n} nodes`);
+export const nodeCount = (n: number): string => (n === 1 ? '1 node' : `${countText(n)} nodes`);
 
 /**
  * A plan's event in the calendar, where a short block shows only its first words: "rack r02
