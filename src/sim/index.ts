@@ -158,6 +158,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
   // The world has changed. `tell` lets the listeners read it: when none does, the feed still notes
   // what this moment had, since its events and notifications come from the changes it sees.
+  // A listener reads, or asks its questions: one that acted before anybody read would hide this
+  // moment from the feed.
   function changed(tell?: () => void) {
     // What a stopped Prometheus said last is taken now, before its alerts change.
     silentOf(world);
