@@ -29,14 +29,18 @@ import { alertsDayMatrix, rangeMatrix } from '../../src/sim/serialize/metrics';
 import { slurmrestdJobs } from '../../src/sim/serialize/slurmrestd';
 import type { World } from '../../src/sim/world';
 
-// The packs of today, without what BBUI proposes to them.
-const PROPOSED = createProposed(false);
-const PACK_ROUTES: Record<string, readonly Route[]> = {
-  cluster: FEDERATOR_ROUTES(PROPOSED),
-  supervision: supervisionRoutes(PROPOSED),
-  operation: OPERATION_ROUTES,
-  slurm: SLURM_ROUTES,
+const packRoutes = (proposed: boolean): Record<string, readonly Route[]> => {
+  const on = createProposed(proposed);
+  return {
+    cluster: FEDERATOR_ROUTES(on),
+    supervision: supervisionRoutes(on),
+    operation: OPERATION_ROUTES,
+    slurm: SLURM_ROUTES,
+  };
 };
+/** The packs of today, without what BBUI proposes to them. */
+const TODAY = packRoutes(false);
+const PROPOSED = packRoutes(true);
 /** Nobody's password is checked here: it would count as time of the packs. */
 const READER: User = { name: 'jdoe', role: 'operator' };
 
@@ -49,9 +53,16 @@ export function packAnswer(
   path: string,
   query: URLSearchParams
 ): Reply | null {
-  const routes = Object.hasOwn(PACK_ROUTES, pack) ? PACK_ROUTES[pack] : [];
-  const match = matchRoute(routes, 'GET', path);
-  if (match === null || 'allow' in match) return null;
+  if (!Object.hasOwn(TODAY, pack)) return null;
+  const routeIn = (routes: readonly Route[]) => {
+    const match = matchRoute(routes, 'GET', path);
+    return match === null || 'allow' in match ? null : match;
+  };
+  const match = routeIn(TODAY[pack]);
+  if (match === null) {
+    // BBUI asks for what it proposes too, and does without: the packs of today have no such page.
+    return routeIn(PROPOSED[pack]) === null ? null : { status: 404, body: { error: 'Not Found' } };
+  }
   return match.route.run({ world, user: READER, params: match.params, query, body: undefined });
 }
 
