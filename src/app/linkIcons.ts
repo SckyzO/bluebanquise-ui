@@ -39,7 +39,6 @@ export const DEFAULT_LINK_ICON = 'link';
 
 /**
  * The icons a custom link offers first, keyed by lucide's names, as a config.json spells them.
- * `chart-column` is the icon the spec calls BarChart3, a lucide alias.
  */
 export const LINK_ICONS: Record<string, LucideIcon> = {
   link: Link,

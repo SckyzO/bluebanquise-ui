@@ -1,4 +1,4 @@
-// The to-do card on the Overview (spec section 4): the steps done folded in one line, then the
+// The to-do card on the Overview: the steps done folded in one line, then the
 // steps left, each with its number, its reason and its button, and the run of the steps left. The
 // buttons are for who can act: the rest reads the same list without them.
 import {
@@ -55,7 +55,7 @@ import { STEP_TITLES } from './stepWords';
 import { RunLine } from './RunLine';
 import type { RunView } from './useStepRun';
 
-// What step 1 says while it is to do, as the mockup words it: what counts as the record.
+// What step 1 says while it is to do: what counts as the record.
 const RECORD_LINE = 'A note, or a logbook entry (part, serial, ticket)';
 
 // What a step says while its job runs.

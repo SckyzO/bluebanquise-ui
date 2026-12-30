@@ -855,7 +855,7 @@ describe('TodoCard', () => {
 
   it('the record step offers Logbook entry… beside Add note…', () => {
     const { onOpen, again, steps } = show('c017');
-    // The mockup's line under the step: what counts as the record.
+    // The line under the step: what counts as the record.
     expect(row(2)).toHaveTextContent(
       'Repair it, then write down what was doneA note, or a logbook entry (part, serial, ticket)'
     );

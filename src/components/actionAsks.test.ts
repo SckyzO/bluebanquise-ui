@@ -35,7 +35,7 @@ describe('actionAsks', () => {
     expect(menuLabel('powerReset')).toBe('Power reset…');
     expect(menuLabel('note')).toBe('Add note…');
     expect(menuLabel('probe')).toBe('Probe now');
-    // Every action that changes a node asks a reason (spec §15 item 1): only Probe now does not.
+    // Every action that changes a node asks a reason: only Probe now does not.
     expect(menuLabel('resume')).toBe('Resume…');
     expect(menuLabel('powerOn')).toBe('Power on…');
     expect(menuLabel('bootPxe')).toBe('Network (PXE)…');

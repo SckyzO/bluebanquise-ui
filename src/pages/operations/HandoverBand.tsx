@@ -16,11 +16,11 @@ const selectReads = (s: Snapshot) => s.reads;
 /**
  * The news since the last "Mark as read", or of the last 24 hours with none, in the band's words
  * (`handoverText`), and what ends it on the right: the band's controls on Operations, a link to
- * Operations on the Overview (spec §10). `only` picks the counts it shows, all of them by default:
- * the Overview's line has the mockup's three. When those are 0 but another count is not, it shows
- * the band's counts: "Nothing new" only when the band has nothing either. A count of 0 is left out;
- * the number of each count is in bold, in its link, or plain text where it leads nowhere (a
- * viewer's notes and maintenances). `missing` is what leaves Now without its issues (`waiting`):
+ * Operations on the Overview. `only` picks the counts it shows, all of them by default: the
+ * Overview's line leaves out the maintenances started. When those are 0 but another count is not,
+ * it shows the band's counts: "Nothing new" only when the band has nothing either. A count of 0 is
+ * left out; the number of each count is in bold, in its link, or plain text where it leads nowhere
+ * (a viewer's notes and maintenances). `missing` is what leaves Now without its issues (`waiting`):
  * with no count, it takes the place of "Nothing new". So does a store that no longer gives its
  * board, silent or refusing the read: the last one may be without the news. Here alone, as Now's
  * rows keep that board. Nothing before the board has answered, which has the last visit.
@@ -89,7 +89,7 @@ export function HandoverLine({
 }
 
 /**
- * The band "Since your visit", under the header on every tab (spec §2), with "See what changed"
+ * The band "Since your visit", under the header on every tab, with "See what changed"
  * and "Mark as read". "Mark as read" is a personal marker, not an action on the cluster, so a
  * viewer may use it and it does not go through `useStoreWrite`: it sends one mark at a time, and a
  * toast says why one failed. The store keeps the visit.

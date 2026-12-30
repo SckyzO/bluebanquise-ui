@@ -354,7 +354,7 @@ describe('JournalPage', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
     expect(list).toHaveTextContent('fan is loud');
     expect(list).toHaveTextContent('PSU swapped');
-    // The spec's order: the add field, Show, then the lines.
+    // In this order: the add field, Show, then the lines.
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const field = within(panel).getByRole('textbox', { name: 'Add a note for the team' });

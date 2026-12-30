@@ -66,7 +66,7 @@ describe('genLogs', () => {
     expect(w.logs.some((l) => l.host === 'c212')).toBe(false);
   });
 
-  // The host page shows c017's kernel error in its Logs card at load, as the mockup draws it: the
+  // The host page shows c017's kernel error in its Logs card at load: the
   // line must not depend on which hosts the last two minutes of the journal happen to draw.
   it("holds c017's kernel error at load, whatever the draws", () => {
     const w = createWorld(NOW);

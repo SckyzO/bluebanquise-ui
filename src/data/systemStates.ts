@@ -60,7 +60,7 @@ export const worstFirst = (alerts: readonly Alert[]): Alert[] =>
   );
 
 /**
- * What each system says of the host, in the words of the spec's tiles table. `running` is the host's
+ * What each system says of the host in its tile. `running` is the host's
  * running jobs, null while nothing has given them. `when` formats a clock time.
  */
 export function systemStates(

@@ -16,7 +16,7 @@ const selectNow = (s: Snapshot) => s.now;
 const TITLE_SET_MAX = 24;
 
 /**
- * The host spec's question before Take over, for one holder or several. A long set is counted in the
+ * The question before Take over, for one holder or several. A long set is counted in the
  * title, and whole in the text.
  */
 export function TakeOverDialog({

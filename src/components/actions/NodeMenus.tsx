@@ -1,4 +1,4 @@
-// The node menus: Probe now, Power ▾ and Actions ▾ (N), for one node or many (spec §7). The host
+// The node menus: Probe now, Power ▾ and Actions ▾ (N), for one node or many. The host
 // page passes its one host and gets its own menu; more nodes get every item, each said for the
 // nodes it acts on.
 import { Badge, HealthDot, Menu, Tooltip } from '@sckyzo/cosmos-react';
@@ -292,7 +292,7 @@ export function NodeMenus({
             aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
             Actions{' '}
-            {/* The mockup's filled counter. The space keeps it a word apart: "Actions 2". */}
+            {/* The space keeps the counter a word apart: "Actions 2". */}
             {n > 0 && (
               <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
                 {n}
@@ -300,7 +300,7 @@ export function NodeMenus({
             )}
           </Menu.Trigger>
         </TriggerTooltip>
-        {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
+        {/* Wide enough that each description holds on one line; never past a phone's. */}
         <Menu.Content
           aria-label="Host actions"
           width="w-[27rem]"

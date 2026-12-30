@@ -1,8 +1,8 @@
-// The issue panel (spec §6): opened from a row of Now (`?issue=<node>`), on the whole item that
+// The issue panel: opened from a row of Now (`?issue=<node>`), on the whole item that
 // holds the node, else on the return to production of the window that holds it (D11). Its header
 // and its claim, the host page's controls on the checked nodes, the nodes, what they have in
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
-// beside it. A viewer reads states and names only (spec §12): the public titles, the nodes as text,
+// beside it. A viewer reads states and names only: the public titles, the nodes as text,
 // no thread, and every action disabled. An action the source cannot do is absent.
 import { Button, Drawer, EmptyState, Link, type ColumnDef } from '@sckyzo/cosmos-react';
 import {
@@ -509,7 +509,7 @@ export function IssuePanel({
   const open = (menuItem: MenuItem, opener: RefObject<HTMLElement | null>) => {
     setRequest({ item: menuItem, returnFocus: backToOpener(opener, heading) });
   };
-  // Acting claims the nodes it acted on that nobody holds (spec §7); a retry, nothing more, and the
+  // Acting claims the nodes it acted on that nobody holds; a retry, nothing more, and the
   // result keeps saying what the action took. A Back row is nobody's. These claims have a queue of
   // their own: I'm done does not wait for them.
   const queueSent = useStoreQueue();

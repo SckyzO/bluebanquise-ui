@@ -1,4 +1,4 @@
-// The Now tab (spec §5): the stage counters, what Now leaves out, the filters and the table of what
+// The Now tab: the stage counters, what Now leaves out, the filters and the table of what
 // needs a person, and the issue panel of the row opened. The filters and the panel live in the
 // address, so a link opens the same view. Take it and Take over… claim nodes in the store, through
 // its queue (`useStoreQueue`).
@@ -227,7 +227,7 @@ export function NowTab({ ops }: { ops: NowData }) {
           )
         }
       />
-      {/* In no item, so in no row: said under the table (spec §3). */}
+      {/* In no item, so in no row: said under the table. */}
       {ops.hostless > 0 && (
         <p className="text-sm">
           {ops.hostless === 1 ? '1 firing alert is' : `${ops.hostless} firing alerts are`} not about

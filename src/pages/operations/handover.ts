@@ -1,6 +1,6 @@
-// What the band "Since your visit" counts (spec §2): the news since the last "Mark as read", or of
+// What the band "Since your visit" counts: the news since the last "Mark as read", or of
 // the last 24 hours with none. Counts only: the band shows no free text. The band and the
-// Overview's handover line (spec §10) say it in the same words, from `handoverText`.
+// Overview's handover line say it in the same words, from `handoverText`.
 import { formatWhen } from '../../app/time';
 import type { Board, Snapshot } from '../../data/model';
 import type { Can } from '../../data/source';
@@ -90,8 +90,8 @@ export interface HandoverText {
 }
 
 /**
- * The band's words for `handover`, with their links (spec §2), so the band and the Overview line
- * (spec §10) never say it two ways. New issues open Now with ?since=visit, returns its Back stage.
+ * The band's words for `handover`, with their links, so the band and the Overview line
+ * never say it two ways. New issues open Now with ?since=visit, returns its Back stage.
  * Notes and maintenances open the Journal from the visit + 1 ms (the board counts entries strictly
  * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
  * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.

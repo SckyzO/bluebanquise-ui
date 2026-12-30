@@ -1,4 +1,4 @@
-// Back today (spec §4): the nodes an End maintenance or a Resume brought back to production. The
+// Back today: the nodes an End maintenance or a Resume brought back to production. The
 // packs keep no "back" event, so the rows come from the board's returns, checked against the packs
 // now.
 import { isReturn } from '../../data/journalKinds';

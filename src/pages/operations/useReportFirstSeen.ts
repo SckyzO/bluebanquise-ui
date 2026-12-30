@@ -1,4 +1,4 @@
-// First-seen times (spec §3): the keys of the signals with no time of their own go to the store,
+// First-seen times: the keys of the signals with no time of their own go to the store,
 // which keeps when a UI first saw each, and drops a key a day after it was last sent. Sent from the
 // Shell, so the band, Now and the Overview agree whatever page is open.
 import { useEffect } from 'react';

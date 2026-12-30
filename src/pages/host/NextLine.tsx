@@ -9,8 +9,8 @@ import { STEP_TITLES } from './stepWords';
 import { SectionLink } from './SectionLink';
 import type { RunView } from './useStepRun';
 
-// The line's frame: the amber of the mockup while a step is next, the run's tone while it has a
-// view. Cosmos's tinted Card is lighter than the mockup's line in a dark theme
+// The line's frame: amber while a step is next, the run's tone while it has a view.
+// Not Cosmos's tinted Card, whose amber is lighter than this one in a dark theme
 // (wiki/develop/cosmos.md, "Kept by choice").
 const FRAME = {
   next: 'border-amber-200 bg-amber-50 dark:border-amber-500/25 dark:bg-[#140f05]',

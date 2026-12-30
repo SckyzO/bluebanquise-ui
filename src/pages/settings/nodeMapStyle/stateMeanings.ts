@@ -1,6 +1,6 @@
 import type { Layer, StateKey } from '../../../components/mapLayers';
 
-/** What each state of each layer means (spec section 1), shown under its label in the editor. */
+/** What each state of each layer means, shown under its label in the editor. */
 export const STATE_MEANINGS: Record<Layer, Partial<Record<StateKey, string>>> = {
   fed: {
     ok: 'Every pack says OK',

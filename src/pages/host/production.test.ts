@@ -94,7 +94,7 @@ describe('productionSteps, with stepsDone', () => {
 });
 
 describe('runBlockedReason', () => {
-  it('says why the run cannot start, in the spec order', () => {
+  it('says why the run cannot start, the first reason first', () => {
     const steps = productionSteps(hostFixture('c017-mockup'));
     expect(runBlockedReason(steps, false)).toBe('Write down what was done first (step 2).');
     // Outside Slurm the record is step 1.
@@ -293,7 +293,7 @@ describe('the run reducer', () => {
     expect(move(run({ job: sent }), steps({ state: 'done' }), [ok])).toEqual({ move: 'advance' });
   });
 
-  it('runStepsOf carries a blocked step reason and a stale step through the spec sentence', () => {
+  it('runStepsOf carries a blocked step reason and a stale step through its sentence', () => {
     const blocked = runStepsOf(productionSteps(hostFixture('c017-mockup')), when);
     expect(blocked.find((s) => s.id === 'ack')).toMatchObject({
       stop: 'Probes still fail: acknowledge once they pass.',

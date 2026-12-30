@@ -1,4 +1,4 @@
-// The stages of the Now tab (spec §4, §5): each item Detected, Taken or In maintenance by its
+// The stages of the Now tab: each item Detected, Taken or In maintenance by its
 // claims, and the returns of Back today; for each row, who is on it, its last update and the action
 // it offers; Group by, which splits a row by person or rack; and the four counters above the table.
 // A stage comes from the state, never a click.
@@ -552,7 +552,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
     back: {
       label: backLabel(input),
       count: back.length,
-      // Spec §10's words: one line at 1280 px.
+      // Short enough for one line at 1280 px.
       line: median === null ? nodesOf(back) : `median time out ${formatDuration(median)}`,
       overdue: false,
     },
