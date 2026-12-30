@@ -1030,6 +1030,9 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
         created_at: within(plan?.created_at, span),
         state: 'scheduled',
         held: null,
+        drained: null,
+        maintained: null,
+        failed: null,
       });
       const { entries } = await op.journal(query(span.from, { plan: id }));
       expect(entries[0]?.id).toMatch(JOURNAL_ID);
@@ -1141,6 +1144,12 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
       const before = await planNow();
       await h.miss(id);
       expect(await planNow()).toEqual({ ...before, state: 'waiting' });
+      const missed = await op.journal(query(since, { plan: id, by: 'bbui' }));
+      expect(missed.entries.map((e) => [e.kind, e.action, e.hosts])).toEqual([
+        ['plan', 'not started', fold([a, b])],
+      ]);
+      const due = before!.drain_at.slice(0, 16).replace('T', ' ');
+      expect(missed.entries[0]?.text).toContain(`Not started: due at ${due} UTC`);
       // It holds its nodes until then.
       const soon = h.now() + 10 * MINUTE;
       const again = { ...pduSwap(since, [a]), drainAt: soon, startsAt: soon };

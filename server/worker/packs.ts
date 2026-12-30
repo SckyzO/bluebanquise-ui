@@ -30,8 +30,11 @@ export type PackClient = {
     body: unknown
   ): Promise<Answer<T>>;
   /** Why the account cannot be used, for /status; null while it can. */
-  fault(): string | null;
+  fault(): Fault | null;
 };
+
+/** `since`: when the account could last not be used any more, whatever the reasons since, ms. */
+export type Fault = { why: string; since: number };
 
 /** The packs count the failed logins of an address, which the pages' writes may share. */
 const REFUSED_WAIT_MS = 5 * 60_000;
@@ -58,6 +61,8 @@ type Deps = {
   readFile(path: string): string;
   /** A clock that nobody sets back, in ms. */
   now(): number;
+  /** The time of day, ms. */
+  timeOfDay(): number;
   /** Whether this server is still the one that changes the packs. */
   mayWrite(): boolean;
   log(line: string): void;
@@ -69,24 +74,25 @@ type Deps = {
 type Write = { method: 'POST' | 'DELETE'; body: unknown };
 
 export function createPackClient(deps: Deps): PackClient {
-  const { packsUrl, service, fetch, readFile, now, mayWrite, log, stop } = deps;
+  const { packsUrl, service, fetch, readFile, now, timeOfDay, mayWrite, log, stop } = deps;
   let password = '';
   let fileFault: string | null = null;
   /** When each pack last refused the password of now. It goes once that pack takes it. */
   const refused = new Map<WorkerPack, number>();
   /** The packs that refuse the account a level, `slurm operator` for one. */
   const forbidden = new Set<string>();
-  let logged: string | null = null;
+  /** As of the last call, and as the log said it. */
+  let fault: Fault | null = null;
 
-  const fault = () =>
+  const reason = () =>
     fileFault ?? (refused.size > 0 ? LOGIN_REFUSED : forbidden.size > 0 ? LEVEL_TOO_LOW : null);
 
   function logChange(): void {
-    const current = fault();
-    if (current === logged || stop.aborted) return;
-    if (current !== null) log(`the worker cannot use the account of the packs: ${current}`);
+    const why = reason();
+    if (why === (fault?.why ?? null) || stop.aborted) return;
+    if (why !== null) log(`the worker cannot use the account of the packs: ${why}`);
     else log('the worker can use the account of the packs again');
-    logged = current;
+    fault = why === null ? null : { why, since: fault?.since ?? timeOfDay() };
   }
 
   /** Reads the file again, before each call: a secret may be replaced while BBUI runs. */
@@ -175,6 +181,6 @@ export function createPackClient(deps: Deps): PackClient {
   return {
     get: (pack, path) => call(pack, path),
     send: (method, pack, path, body) => call(pack, path, { method, body }),
-    fault,
+    fault: () => fault,
   };
 }

@@ -9,7 +9,7 @@ import { onOneLine } from '../data/validate';
 import type { BbuiBoard, BbuiBoardEntry, BbuiPlan } from '../data/wire';
 import type { StoreClaim } from './claims';
 import type { StoreEntry } from './entries';
-import type { StorePlan } from './plans';
+import { inPlanOrder, type StorePlan } from './plans';
 import { readsText } from './roles';
 
 /** A time as the wire gives it: ISO 8601, in UTC. */
@@ -85,10 +85,9 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   return onOneLine((meanwhile('logbook') ?? meanwhile('note') ?? back).text);
 }
 
-/**
- * A plan as the board gives it. The worker's own state (the steps it ran, the nodes it drained)
- * stays in the store.
- */
+/** A plan as the board gives it, with what its steps did so far. */
+const foldSome = (names: readonly string[]) => (names.length === 0 ? null : fold([...names]));
+
 export function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
   return {
     id: p.id,
@@ -102,7 +101,11 @@ export function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
     author: p.by,
     created_at: iso(p.createdAt),
     state: p.state,
-    held: p.held.length === 0 ? null : fold(p.held),
+    held: foldSome(p.held),
+    // In the order of the plan, each node once: two steps can fail on one.
+    drained: p.drainRan ? fold(inPlanOrder(p, p.drained)) : null,
+    maintained: foldSome(inPlanOrder(p, p.maintained)),
+    failed: foldSome(inPlanOrder(p, p.failed)),
   };
 }
 

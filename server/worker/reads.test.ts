@@ -72,7 +72,7 @@ function setup(rules: Partial<SiteRules> = {}) {
     packs: {
       get: get as PackClient['get'],
       send: async () => ({ silent: 'no write here' }),
-      fault: () => site.fault,
+      fault: () => (site.fault === null ? null : { why: site.fault, since: 0 }),
     },
     alertmanager: 'http://am:9093',
     prometheus: 'http://prom:9090',

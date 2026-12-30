@@ -384,6 +384,20 @@ export interface Plan {
   state: 'scheduled' | 'waiting' | 'running' | 'ended' | 'held' | 'cancelled';
   /** The nodes not brought back, or that a step failed on; empty otherwise. */
   held: string[];
+  /** The nodes that its drain took, whatever became of them since; null until its drain has run. */
+  drained: string[] | null;
+  /** The nodes that it put in maintenance, whatever became of them since. */
+  maintained: string[];
+  /** The nodes that one of its steps failed on, on the way out or back. */
+  failed: string[];
+}
+
+/** Whether BBUI runs the plans now. */
+export interface PlanRunner {
+  /** Whether one of its servers does; null when it cannot say. */
+  running: boolean | null;
+  /** Why its account on the packs cannot be used, and since when, in ms; null while it can. */
+  fault: { why: string; since: number } | null;
 }
 
 /** A journal entry as the board gives it. */

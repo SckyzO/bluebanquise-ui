@@ -3,6 +3,7 @@
 import { Outage } from '../db/database';
 import { oneLine } from '../oneLine';
 import { LeaseLost, TICK_MS, type Lease } from './lease';
+import type { Fault } from './packs';
 import type { Reads, Seen } from './reads';
 
 /** One tick in three reads the packs. */
@@ -11,8 +12,11 @@ const TICKS_PER_READ = 3;
 const LAST_TICK_MS = 3000;
 const RELEASE_MS = 2000;
 
-/** `lastTick`: when the last one ended, ms. `fault`: why the account of the packs cannot be used. */
-export type WorkerState = { leader: boolean; lastTick: number | null; fault: string | null };
+/**
+ * `lastTick`: when the last one ended, ms. `fault`: why the account of the packs cannot be used. A
+ * server without the lease has none: it asks the packs nothing, and would keep an old one for ever.
+ */
+export type WorkerState = { leader: boolean; lastTick: number | null; fault: Fault | null };
 
 export type Worker = {
   start(): void;
@@ -33,7 +37,7 @@ type Deps = {
   lease: Lease;
   reads: Reads;
   steps: readonly WorkerStep[];
-  fault(): string | null;
+  fault(): Fault | null;
   /** The time of day, ms. */
   now(): number;
   /** Runs `run` once, later, unless what it gives is called. */
@@ -135,9 +139,11 @@ export function createWorker(deps: Deps): Worker {
       work.then(end, end);
     });
 
+  const leads = () => leader && !stopped;
+
   return {
     start: beat,
-    state: () => ({ leader: leader && !stopped, lastTick, fault: fault() }),
+    state: () => ({ leader: leads(), lastTick, fault: leads() ? fault() : null }),
     wake() {
       if (!leader || stopped) return;
       woken = true;

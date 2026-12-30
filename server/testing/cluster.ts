@@ -57,6 +57,7 @@ export function createWorkerParts({ holder, audit, ...shared }: WorkerDeps) {
     packsUrl: PACKS_URL,
     service: { passwordFile: '/run/secret' },
     readFile: () => 'bbui-pw',
+    timeOfDay: now,
     mayWrite: () => lease.fresh(),
   });
   const reads = createReads({

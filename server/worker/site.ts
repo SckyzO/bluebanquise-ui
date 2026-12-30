@@ -43,6 +43,7 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
     readFile: (path) => readFileSync(path, 'utf8'),
     // A clock set back must not make the wait after a refused login longer.
     now: () => performance.now(),
+    timeOfDay: now,
     mayWrite: () => lease.fresh(),
     log,
     stop,

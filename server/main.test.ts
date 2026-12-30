@@ -986,10 +986,12 @@ describe('main in live mode', () => {
             ['/supervision/api/summary', asBbui],
           ]);
           expect(await statusOf(get)).toEqual({
+            running: true,
             leader: true,
             last_tick: null,
             gaps_7d: 0,
             fault: null,
+            fault_since: null,
           });
           const page = await get('/', { headers: login('akim') });
           expect(await page.text()).toContain('<meta name="bbui-plans" content="yes" />');

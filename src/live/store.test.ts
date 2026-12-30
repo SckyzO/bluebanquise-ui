@@ -726,6 +726,21 @@ describe('a write', () => {
   });
 });
 
+describe('whether BBUI runs the plans', () => {
+  it('is asked of its status, and what is no status is a failure', async () => {
+    const { store, last } = setup();
+    const asked = store.planRunner(never());
+    await pass(0);
+    const fault = { fault: 'why', fault_since: new Date(START).toISOString() };
+    await last('status').answer(200, { version: '0', worker: { running: true, ...fault } });
+    expect(await asked).toEqual({ running: true, fault: { why: 'why', since: START } });
+    const wrong = outcome(store.planRunner(never()));
+    await pass(0);
+    await last('status').answer(200, {});
+    expect(await wrong).toMatchObject({ kind: 'unreadable' });
+  });
+});
+
 type Store = ReturnType<typeof createLiveStore>;
 type Actions = Store['actions'];
 type ReadCall = (store: Store, signal: AbortSignal, soon?: boolean) => Promise<unknown>;

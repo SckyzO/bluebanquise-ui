@@ -22,6 +22,7 @@ import type {
   JournalQuery,
   JournalThread,
   LogLine,
+  PlanRunner,
   PowerAction,
   ProbeGroup,
   Series,
@@ -316,6 +317,8 @@ export interface DataSource {
    * first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
    */
   queryThread(hosts: string[], since: number, signal?: AbortSignal): Promise<JournalThread>;
+  /** `GET /api/v1/status`: whether BBUI runs the plans now. Every role may ask. */
+  queryPlanRunner(signal: AbortSignal): Promise<PlanRunner>;
   /**
    * `GET /webui/supervision/api/groups`: what each inventory group sets, in the order written.
    * Rejects for a viewer, as the route needs the operator level (phase 2: 403).

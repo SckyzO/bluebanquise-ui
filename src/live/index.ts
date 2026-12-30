@@ -865,6 +865,7 @@ export function createLiveSource({
       asOperator(operator.signal, STORE_NAME, (signal) => store.journal(q, signal), left),
     queryThread: (names, since, left) =>
       asOperator(operator.signal, STORE_NAME, (signal) => store.thread(names, since, signal), left),
+    queryPlanRunner: store.planRunner,
     queryProbeGroups: () => proposed("the groups' probes", askProbeGroups),
     queryProbeScripts: () => proposed('the probe scripts', askProbeScripts),
     setTimeZone: store.setTimeZone,

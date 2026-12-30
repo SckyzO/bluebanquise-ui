@@ -8,6 +8,7 @@ import type {
   JournalPage,
   JournalThread,
   Plan,
+  PlanRunner,
   Removed,
 } from '../model';
 import { expand, NodesetError } from '../nodeset';
@@ -19,6 +20,7 @@ import type {
   BbuiJournalPage,
   BbuiPlan,
   BbuiRedacted,
+  BbuiStatus,
   BbuiThread,
 } from '../wire';
 
@@ -146,17 +148,30 @@ function boardEntryOf(e: BbuiBoardEntry): BoardEntry | null {
   };
 }
 
-// A plan, null when a time does not parse or a node set does not expand. A plan with no held
-// nodes has none.
+/** Whether BBUI runs the plans. A fault with no time that parses is told from now on, at `now`. */
+export function fromBbuiStatus({ worker }: BbuiStatus, now: number): PlanRunner {
+  if (worker === null) return { running: null, fault: null };
+  const { running, fault, fault_since: since } = worker;
+  const at = since === null ? null : msOf(since);
+  return { running, fault: fault === null ? null : { why: fault, since: at ?? now } };
+}
+
+// A plan, null when a time does not parse or a node set does not expand. The set that is null for
+// no node gives none.
 function planOf(p: BbuiPlan): Plan | null {
   const drainAt = msOf(p.drain_at);
   const startsAt = msOf(p.starts_at);
   const endsAt = msOf(p.ends_at);
   const at = msOf(p.created_at);
   const hosts = nodesOf(p.hosts);
-  const held = p.held === null ? [] : nodesOf(p.held);
+  const held = nodesOf(p.held ?? '');
+  // null as long as the drain has not run. Any other set that does not read drops the plan.
+  const drained = p.drained === null ? null : nodesOf(p.drained);
+  const maintained = nodesOf(p.maintained ?? '');
+  const failed = nodesOf(p.failed ?? '');
   if (drainAt === null || startsAt === null || endsAt === null || at === null) return null;
-  if (hosts === null || held === null) return null;
+  if (hosts === null || held === null || maintained === null || failed === null) return null;
+  if (p.drained !== null && drained === null) return null;
   return {
     id: p.id,
     kind: p.kind,
@@ -170,6 +185,9 @@ function planOf(p: BbuiPlan): Plan | null {
     at,
     state: p.state,
     held,
+    drained,
+    maintained,
+    failed,
   };
 }
 

@@ -29,7 +29,7 @@ function setup(steps?: WorkerStep[]) {
     lease: lease as Lease,
     reads: { read, errors: () => new Map(), pack: () => 'there', slurmAnsweredAt: () => null },
     steps: steps ?? [async (seen) => void site.seen.push(seen)],
-    fault: () => 'why',
+    fault: () => FAULT,
     now: () => Date.now(),
     after(ms, run) {
       const timer = setTimeout(run, ms);
@@ -41,6 +41,7 @@ function setup(steps?: WorkerStep[]) {
 }
 
 const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
+const FAULT = { why: 'why', since: START };
 const never = () => new Promise<never>(() => {});
 
 describe('createWorker', () => {
@@ -49,10 +50,10 @@ describe('createWorker', () => {
 
   it('ticks every 10 s, and reads every third time', async () => {
     const { site, lease, read, worker } = setup();
-    expect(worker.state()).toEqual({ leader: false, lastTick: null, fault: 'why' });
+    expect(worker.state()).toEqual({ leader: false, lastTick: null, fault: null });
     worker.start();
     await seconds(0);
-    expect(worker.state()).toEqual({ leader: true, lastTick: START, fault: 'why' });
+    expect(worker.state()).toEqual({ leader: true, lastTick: START, fault: FAULT });
     expect([lease.hold, read].map((f) => f.mock.calls.length)).toEqual([1, 1]);
     await seconds(20);
     expect([lease.hold, read].map((f) => f.mock.calls.length)).toEqual([3, 1]);
@@ -113,9 +114,12 @@ describe('createWorker', () => {
     site.held = true;
     await seconds(10);
     expect(read).toHaveBeenCalledTimes(1);
+    expect(worker.state().fault).toEqual(FAULT);
     // Taken again, it starts from what the packs say now.
     site.held = false;
     await seconds(10);
+    // It no longer asks them: what it last heard says nothing of now.
+    expect(worker.state().fault).toBeNull();
     site.held = true;
     await seconds(10);
     expect(read).toHaveBeenCalledTimes(2);

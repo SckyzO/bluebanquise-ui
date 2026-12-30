@@ -1,9 +1,10 @@
 // A plan that has not started in time: it is left to a person, whose journal says why, or given up
 // once its end has passed.
-import { minute } from '../../src/store/checks';
 import {
   CATCH_UP_MS,
+  downFromTo,
   NOT_STARTED,
+  notStartedText,
   PLAN_USER,
   planEvent,
   type PlanMove,
@@ -36,12 +37,9 @@ const within = (why: string) => why.replace(/^The /, 'the ').replace(/\.$/, '');
 function notStarted(dueAt: number, gaps: readonly Gap[], why: string | undefined): string {
   const outage = outageOf(gaps, dueAt);
   const reasons = [];
-  if (outage !== undefined) {
-    reasons.push(`BBUI was down from ${minute(outage.from)} to ${minute(outage.to)} UTC`);
-  }
+  if (outage !== undefined) reasons.push(downFromTo(outage));
   if (why !== undefined) reasons.push(within(why));
-  const due = `Not started: due at ${minute(dueAt)} UTC`;
-  return entryText(reasons.length === 0 ? due : `${due}, ${reasons.join(', and ')}`);
+  return entryText(notStartedText(dueAt, reasons));
 }
 
 type Deps = {

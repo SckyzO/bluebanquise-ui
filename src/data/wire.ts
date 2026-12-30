@@ -597,6 +597,19 @@ export interface BbuiBoard {
   first_seen: Record<string, string>;
 }
 
+/** `GET /api/v1/status`, as far as the pages read it. Times are ISO 8601 in UTC. */
+export interface BbuiStatus {
+  /** Null on a site with no service account: it runs no plan. */
+  worker: {
+    /** Whether a server of BBUI does its work now, this one or another; null when it cannot say. */
+    running: boolean | null;
+    /** Why this server cannot use its account on the packs, one sentence; null while it can. */
+    fault: string | null;
+    /** Null with no `fault`. */
+    fault_since: string | null;
+  } | null;
+}
+
 /** A planned maintenance, as the board gives it. Times are ISO 8601 in UTC. */
 export interface BbuiPlan {
   /** `p-`. */
@@ -616,6 +629,12 @@ export interface BbuiPlan {
   state: 'scheduled' | 'waiting' | 'running' | 'ended' | 'held' | 'cancelled';
   /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
+  /** The nodes that its drain took, as a node set, empty for none; null until its drain has run. */
+  drained: string | null;
+  /** The nodes that it put in maintenance, as a node set; null for none. */
+  maintained: string | null;
+  /** The nodes that one of its steps failed on, as a node set; null for none. */
+  failed: string | null;
 }
 
 /** A journal entry as the board gives it. */

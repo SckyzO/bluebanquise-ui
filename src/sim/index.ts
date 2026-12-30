@@ -62,7 +62,7 @@ import { queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
 import { catchUp, pumpDelay, TICK_MS } from './drive';
-import { endScenarioPlan, startScenarioPlan } from './scenarios';
+import { endScenarioPlan, SCENARIOS, startScenarioPlan } from './scenarios';
 import { drain, resume } from './slurm-actions';
 import { simStore } from './store';
 import { ack, maintStart, maintStop, probe } from './supervision';
@@ -424,6 +424,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   // The Director is built before the source object, so `run` reads it once it exists.
   const director = createDirector({
+    scenarios: SCENARIOS,
     world: () => world,
     // Only the id: the Director's hosts and texts are fixed, so the journal never refuses its write.
     run: (request, user) => runAction(runEnvOf(source), request, user).id,
@@ -593,6 +594,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       new Promise((resolve) =>
         resolve(fromBbuiThread(simStore(world, identity).thread(hosts, since)))
       ),
+    // The world runs its plans itself.
+    queryPlanRunner: () => Promise.resolve({ running: true, fault: null }),
     // The pack's route needs the operator level.
     queryProbeGroups: () =>
       new Promise((resolve) => {

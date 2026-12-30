@@ -118,6 +118,7 @@ const match = (method: string, path: string) =>
     status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
     worker,
     gapsSince: async () => [],
+    workerRow: async () => ({ holder: null, heartbeatAt: null }),
     now: () => clock,
   }).match(method, `/api/v1${path}`);
 
@@ -729,6 +730,9 @@ describe('the plans', () => {
     created_at: AT,
     state: 'scheduled',
     held: null,
+    drained: null,
+    maintained: null,
+    failed: null,
   };
   const line = { hosts: 'c[001-002]', result: 'ok' };
 
