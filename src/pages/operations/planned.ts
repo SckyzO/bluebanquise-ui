@@ -117,7 +117,7 @@ export const HELD_LABELS: Record<HeldWhy, string> = {
   out: 'Still out of production',
   refused: 'Refused by Slurm',
   failed: 'Back, but a step failed on it',
-  back: 'Back since',
+  back: 'Back in production',
   unknown: 'Held at the end',
 };
 

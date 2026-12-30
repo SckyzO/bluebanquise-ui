@@ -577,12 +577,13 @@ describe('PlannedTab', () => {
     expect(endPlan).not.toHaveBeenCalled();
   });
 
-  it('a held plan names its held nodes, those still out and those a step failed on', () => {
-    // c002 failed its checks at the end; a step failed on c003 before it ever left production.
+  it('a held plan names its held nodes, those still out, those a step failed on and those back', () => {
+    // c002 and c004 failed their checks at the end, and c004 has come back since; a step failed on
+    // c003 before it ever left production.
     const held: Plan = {
       id: 'p-1',
       kind: 'maintenance',
-      hosts: ['c001', 'c002', 'c003'],
+      hosts: ['c001', 'c002', 'c003', 'c004'],
       reason: 'Fan swap',
       drainAt: NOW - 3 * HOUR,
       startsAt: NOW - 3 * HOUR,
@@ -591,9 +592,9 @@ describe('PlannedTab', () => {
       by: 'jdoe',
       at: NOW - 24 * HOUR,
       state: 'held',
-      held: ['c002', 'c003'],
-      drained: ['c001', 'c002'],
-      maintained: ['c001', 'c002'],
+      held: ['c002', 'c003', 'c004'],
+      drained: ['c001', 'c002', 'c004'],
+      maintained: ['c001', 'c002', 'c004'],
       failed: ['c003'],
     };
     const fake = fakeSource(
@@ -603,6 +604,7 @@ describe('PlannedTab', () => {
           ...makeHosts('c001'),
           ...makeHosts('c002', { slurm: 'drain' }),
           ...makeHosts('c003'),
+          ...makeHosts('c004'),
         ],
         board: makeBoard({ plans: [held] }),
       })
@@ -618,6 +620,7 @@ describe('PlannedTab', () => {
     expect(field(drawer, 'State')).toHaveTextContent('Held');
     expect(field(drawer, 'Still out of production')).toHaveTextContent('c002');
     expect(field(drawer, 'Back, but a step failed on it')).toHaveTextContent('c003');
+    expect(field(drawer, 'Back in production')).toHaveTextContent('c004');
   });
 
   it('a 24 h drain lead reads in hours, as the plan dialog offers it', () => {
