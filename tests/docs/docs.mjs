@@ -3,7 +3,8 @@
 //   page names a page that is there, and its anchor a heading of that page; an address of a picture
 //   names one that make docs-pictures takes, since git has none of them;
 // - wiki/configure/variables.md names every BBUI_* variable that the server reads, and no other;
-// - the nav of zensical.toml has every page, and no other;
+// - the nav of zensical.toml has every page, and no other, and no part without a page;
+// - the Markdown extensions of zensical.toml are the ones of the version that builds the site;
 // - every json and jsonc block of the pages parses;
 // - CHANGELOG.md starts with the version of package.json.
 // Run by make test-docs: node docs.mjs [root], the files of the repository on standard input, each
@@ -15,6 +16,7 @@ const root = process.argv[2] ?? process.cwd();
 const PAGES = 'wiki';
 const VARIABLES = 'wiki/configure/variables.md';
 const CONFIG = 'zensical.toml';
+const MAKEFILE = 'Makefile';
 const VIEWS = 'tests/pictures/pictures.spec.ts';
 const CHANGELOG = 'CHANGELOG.md';
 const SOURCES = ['server/settings.ts', 'server/http/configJson.ts'];
@@ -263,13 +265,22 @@ function checkNav(pages) {
   let line = text.slice(0, start.index).split('\n').length;
   let depth = 0;
   let closed = false;
+  let opened = false;
   for (let match; !closed && (match = tokens.exec(text)); ) {
     const [token, double, single] = match;
     const value = double ?? single;
     if (token === '\n') line++;
-    else if (token === '[') depth++;
-    else if (token === ']') closed = --depth === 0;
-    else if (value?.endsWith('.md')) entries.set(value, line);
+    else if (token === '[') {
+      depth++;
+      opened = true;
+    } else if (token === ']') {
+      closed = --depth === 0;
+      if (opened && !closed) fail(CONFIG, line, 'this part of the nav has no page');
+      opened = false;
+    } else if (value !== undefined) {
+      opened = false;
+      if (value.endsWith('.md')) entries.set(value, line);
+    }
   }
   if (!closed) return fail(CONFIG, 0, 'no nav = [ … ] block found: it is not closed');
   if (entries.size === 0) return fail(CONFIG, 0, 'the nav names no page');
@@ -279,6 +290,23 @@ function checkNav(pages) {
   for (const name of pages) {
     if (!entries.has(name)) fail(`${PAGES}/${name}`, 1, `this page is not in the nav of ${CONFIG}`);
   }
+}
+
+// The table of extensions replaces the defaults of Zensical: with a new version, a default that is new
+// or changed would be missing without a word.
+function checkExtensions() {
+  const image = /^DOCS_IMAGE\s*:?=\s*zensical\/zensical:([\w.-]+)/m.exec(read(MAKEFILE) ?? '')?.[1];
+  if (!image) return fail(MAKEFILE, 0, 'no DOCS_IMAGE of zensical/zensical found');
+  const lines = (read(CONFIG) ?? '').split('\n');
+  const at = lines.findIndex((line) => /^# Defaults of Zensical [\w.-]+\.$/.test(line));
+  if (at < 0) return fail(CONFIG, 0, 'no line "# Defaults of Zensical <version>."');
+  const version = lines[at].slice('# Defaults of Zensical '.length, -1);
+  if (version === image) return;
+  fail(
+    CONFIG,
+    at + 1,
+    `the Markdown extensions are the ones of ${version}, and ${MAKEFILE} builds with ${image}`
+  );
 }
 
 function checkExamples(pages) {
@@ -322,8 +350,9 @@ checkVariables();
 checkChangelog();
 const pages = listPages();
 checkNav(pages);
+if (read(CONFIG) !== null) checkExtensions();
 checkExamples(pages);
 if (failures > 0) process.exit(1);
 console.log(
-  'ok: the links to the pages, the table of variables, the changelog, the nav and the examples hold'
+  'ok: the links to the pages, the table of variables, the changelog, the nav, the extensions and the examples hold'
 );

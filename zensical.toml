@@ -7,77 +7,54 @@ repo_url = "https://github.com/SckyzO/bluebanquise-ui"
 edit_uri = "edit/main/wiki/"
 docs_dir = "wiki"
 site_dir = "dist-wiki"
-extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css", "stylesheets/width.css", "stylesheets/cards.css", "stylesheets/look.css"]
-extra_javascript = ["javascripts/width.js"]
+extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css", "stylesheets/look.css", "stylesheets/home.css"]
+extra_javascript = ["javascripts/width.js", "javascripts/keyboard.js"]
+# The icon of a page is in its own YAML header.
 nav = [
   { "Home" = "index.md" },
   { "Use" = [
-    { "The basics" = [
-      "use/index.md",
-      "use/states.md",
-      "use/shortcuts.md",
-    ] },
-    { "People and demo" = [
-      "use/roles.md",
-      "use/demo.md",
-    ] },
+    "use/index.md",
+    "use/states.md",
+    "use/shortcuts.md",
+    "use/roles.md",
+    "use/demo.md",
   ] },
   { "Install" = [
-    { "Before you start" = [
-      "install/requirements.md",
-      "install/live-site.md",
-    ] },
-    { "Set it up" = [
-      "install/start.md",
-      "install/packs.md",
-      "install/slurmrestd.md",
-      "install/database.md",
-    ] },
+    "install/requirements.md",
+    "install/live-site.md",
+    "install/start.md",
+    "install/packs.md",
+    "install/slurmrestd.md",
+    "install/database.md",
   ] },
   { "Run" = [
-    { "Day to day" = [
-      "run/logins.md",
-      "run/watch.md",
-    ] },
-    { "Keep it safe" = [
-      "run/backup.md",
-      "run/upgrade.md",
-    ] },
-    { "Fix a problem" = [
-      "run/troubleshooting.md",
-      "run/remove-a-secret.md",
-    ] },
+    "run/logins.md",
+    "run/watch.md",
+    "run/backup.md",
+    "run/upgrade.md",
+    "run/troubleshooting.md",
+    "run/remove-a-secret.md",
   ] },
   { "Configure" = [
-    { "The basics" = [
-      "configure/index.md",
-      "configure/variables.md",
-    ] },
-    { "Match your site" = [
-      "configure/names.md",
-      "configure/alert-rules.md",
-    ] },
-    { "Change the look" = [
-      "configure/tiles.md",
-      "configure/look.md",
-    ] },
+    "configure/index.md",
+    "configure/variables.md",
+    "configure/names.md",
+    "configure/alert-rules.md",
+    "configure/tiles.md",
+    "configure/look.md",
   ] },
   { "Scripts" = [
     "scripts/index.md",
     "scripts/api.md",
   ] },
   { "Develop" = [
-    { "The code" = [
-      "develop/index.md",
-      "develop/architecture.md",
-      "develop/rules.md",
-      "develop/cosmos.md",
-    ] },
-    { "Tests and labs" = [
-      "develop/tests.md",
-      "develop/lab.md",
-      "develop/real-packs.md",
-    ] },
+    "develop/index.md",
+    "develop/architecture.md",
+    "develop/rules.md",
+    "develop/cosmos.md",
+    "develop/tests.md",
+    "develop/lab.md",
+    "develop/real-packs.md",
   ] },
 ]
 
@@ -96,7 +73,6 @@ features = [
   "navigation.instant",
   "navigation.path",
   "navigation.sections",
-  "navigation.tabs",
   "navigation.top",
   "search.highlight",
   "toc.follow",
@@ -111,17 +87,23 @@ toggle.name = "Switch to light mode"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
 
-# A table here replaces the defaults of Zensical: these are the ones of 0.1.8, with snippets, which
-# adds the acronyms to each page.
+# A table here replaces the defaults of Zensical, so it holds them all, plus snippets, which adds the
+# acronyms to each page. make test-docs compares the next line with DOCS_IMAGE in the Makefile: when
+# they differ, compare the table with the defaults of the new version, then correct the line.
+# Defaults of Zensical 0.1.8.
 [project.markdown_extensions]
 abbr = {}
 admonition = {}

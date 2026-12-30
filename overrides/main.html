@@ -3,6 +3,10 @@
   {#- Before the first paint, so that a page kept at full width does not jump. -#}
   <script>try{localStorage.getItem("bbui-wiki.width")==="full"&&document.documentElement.classList.add("bbui-full")}catch(e){}</script>
 {% endblock %}
+{% block container %}
+  {#- The theme gives the menu and this path the same name, which a screen reader could not tell apart. -#}
+  {{ super() | replace('class="md-path" aria-label="Navigation"', 'class="md-path" aria-label="Breadcrumb"') | safe }}
+{% endblock %}
 {% block content %}
   {#- A picture loads when the reader gets near it, and the one of the other theme never does. -#}
   {{ super() | replace('<img ', '<img loading="lazy" ') | safe }}

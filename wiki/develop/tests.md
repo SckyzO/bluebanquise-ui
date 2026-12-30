@@ -55,9 +55,19 @@ make docs            # the site, in dist-wiki/
 make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
 ```
 
-The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock. The pictures are taken on a window of 2560x1440 px. A view of `tests/pictures/pictures.spec.ts` with a `part` keeps only that part of the page, at double density.
+The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock. The pictures are taken on a window of 2560x1440 px. A view of `tests/pictures/pictures.spec.ts` with a `part` keeps only that part of the page, at double density. A `window` gives a view another size, when its part would be too wide to read in its place.
 
-`make docs` fails on a broken link or a missing picture, and when a change of the theme undoes what `overrides/` does. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu and the JSON examples.
+A new page needs two things: its line in the menu, `nav` in `zensical.toml`, and an icon at its top, with the name of one of [Lucide's](https://lucide.dev/icons/):
+
+```yaml
+---
+icon: lucide/server
+---
+```
+
+`wiki/stylesheets/look.css` gives the wiki the colors, the fonts and the frame of the application, and `home.css` lays out the first page. Everything that a page loads is in the repository or in the theme: a reader's browser asks no other site.
+
+`make docs` fails on a broken link, a missing picture, a page with no icon or a request to another site, and when a change of the theme undoes what `overrides/` does. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu, the JSON examples, and that the Markdown extensions of `zensical.toml` were compared with the version of Zensical in the `Makefile`.
 
 In a list, indent a block by 4 spaces. With less, the numbers start again at 1, and no check says so.
 

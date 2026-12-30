@@ -1,0 +1,258 @@
+/* The look of the application: its fonts, its colors, its frame, its tables and its cards. The values
+   are the ones of @sckyzo/cosmos-theme: its light theme, and deep-blue for the dark one. */
+
+/* The fonts, from @fontsource like the application's, with their licenses beside them. */
+@font-face {
+  font-family: Outfit;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/outfit-latin-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: Outfit;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/outfit-latin-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: Outfit;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/outfit-latin-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: Outfit;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/outfit-latin-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/jetbrains-mono-latin-400.woff2') format('woff2');
+}
+:root {
+  --md-text-font: Outfit;
+  --md-code-font: 'JetBrains Mono';
+}
+[data-md-color-scheme='default'] {
+  --bbui-panel: #fff;
+  --bbui-raised: #f9fafb;
+  --bbui-border: #d0d5dd;
+  --bbui-line: #e4e7ec;
+  --md-default-bg-color: #f9fafb;
+  --md-default-bg-color--light: #f9fafbb3;
+  --md-default-fg-color: #101828;
+  --md-default-fg-color--light: #5d6779;
+  --md-default-fg-color--lighter: #98a2b3;
+  --md-default-fg-color--lightest: #e4e7ec;
+  --md-primary-fg-color: #465fff;
+  --md-accent-fg-color: #3641f5;
+  --md-accent-fg-color--transparent: #ecf3ff;
+  --md-typeset-a-color: #3641f5;
+  --md-typeset-color: #1d2939;
+  --md-typeset-table-color: #e4e7ec;
+  --md-typeset-table-color--light: #f9fafb;
+  --md-code-bg-color: #f2f4f7;
+  --bbui-code-on-panel: #f2f4f7;
+  --md-code-fg-color: #1d2939;
+  --md-code-hl-keyword-color: #6d28d9;
+  --md-code-hl-string-color: #15803d;
+  --md-code-hl-comment-color: #5b6472;
+  --md-code-hl-number-color: #b45309;
+  --md-code-hl-constant-color: #b45309;
+  --md-code-hl-function-color: #1d4ed8;
+  --md-code-hl-special-color: #c2410c;
+  --md-code-hl-variable-color: #0f766e;
+  --md-code-hl-operator-color: #4b5563;
+  --md-code-hl-punctuation-color: #4b5563;
+  --md-code-hl-generic-color: #4b5563;
+}
+[data-md-color-scheme='slate'] {
+  --bbui-panel: #1a2231;
+  --bbui-raised: #1d2939;
+  --bbui-border: #344054;
+  --bbui-line: #283344;
+  --md-default-bg-color: #0c111d;
+  --md-default-bg-color--light: #0c111db3;
+  --md-default-fg-color: #e4e7ec;
+  --md-default-fg-color--light: #98a2b3;
+  --md-default-fg-color--lighter: #667085;
+  --md-default-fg-color--lightest: #283344;
+  --md-primary-fg-color: #7592ff;
+  --md-accent-fg-color: #9cb9ff;
+  --md-accent-fg-color--transparent: #465fff26;
+  --md-typeset-a-color: #7592ff;
+  --md-typeset-color: #d5dae2;
+  --md-typeset-table-color: #283344;
+  --md-typeset-table-color--light: #1d2939;
+  --md-code-bg-color: #1a2231;
+  --bbui-code-on-panel: #243042;
+  --md-code-fg-color: #e4e7ec;
+  --md-code-hl-keyword-color: #c4b5fd;
+  --md-code-hl-string-color: #86efac;
+  --md-code-hl-comment-color: #98a2b3;
+  --md-code-hl-number-color: #fcd34d;
+  --md-code-hl-constant-color: #fcd34d;
+  --md-code-hl-function-color: #93c5fd;
+  --md-code-hl-special-color: #fdba74;
+  --md-code-hl-variable-color: #5eead4;
+  --md-code-hl-operator-color: #b8c0cc;
+  --md-code-hl-punctuation-color: #b8c0cc;
+  --md-code-hl-generic-color: #b8c0cc;
+}
+
+/* The header, on the panel's color with a line below, as the application's bar. */
+.md-header {
+  background-color: var(--bbui-panel);
+  backdrop-filter: none;
+}
+.md-header--shadow {
+  box-shadow: 0 1px 0 var(--bbui-border);
+}
+
+/* The menu. */
+.md-nav--primary .md-nav__link {
+  font-weight: 500;
+  color: var(--md-default-fg-color--light);
+}
+.md-nav--primary .md-nav__link svg {
+  opacity: 1;
+}
+@media screen and (min-width: 76.25em) {
+  .md-nav__item--section > .md-nav__link {
+    font-size: 0.62rem;
+  }
+}
+@media screen and (max-width: 76.234375em) {
+  .md-sidebar--primary {
+    background-color: var(--bbui-panel);
+  }
+}
+.md-nav--primary .md-nav__item .md-nav__link--active {
+  color: var(--md-typeset-a-color);
+}
+
+/* The headings. */
+.md-typeset :is(h1, h2, h3) {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Tables and cards: a panel with a thin border and round corners. */
+.md-typeset__table {
+  display: block;
+}
+.md-typeset table:not([class]) {
+  display: table;
+  width: 100%;
+  overflow: hidden;
+  font-size: 0.7rem;
+  background-color: var(--bbui-panel);
+  border: 1px solid var(--bbui-border);
+  border-radius: 0.6rem;
+}
+.md-typeset table:not([class]) th {
+  padding: 0.7em 1em;
+  font-size: 0.86em;
+  font-weight: 500;
+  color: var(--md-default-fg-color--light);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background-color: var(--bbui-raised);
+}
+.md-typeset table:not([class]) td {
+  padding: 0.75em 1em;
+  border-top: 1px solid var(--bbui-line);
+}
+.md-typeset .grid.cards > ul > li {
+  background-color: var(--bbui-panel);
+  border: 1px solid var(--bbui-border);
+  border-radius: 0.8rem;
+}
+.md-typeset pre > code {
+  border: 1px solid var(--bbui-border);
+  border-radius: 0.6rem;
+}
+.md-typeset :not(pre) > code {
+  border-radius: 0.3rem;
+}
+.md-typeset p > a > img {
+  border: 1px solid var(--bbui-border);
+  border-radius: 0.6rem;
+}
+
+.md-footer {
+  background-color: var(--bbui-panel);
+}
+.md-typeset :is(table, .grid.cards) code {
+  background-color: var(--bbui-code-on-panel);
+}
+
+/* The text. */
+body,
+.md-typeset {
+  letter-spacing: normal;
+  word-spacing: 0.04em;
+}
+.md-typeset :is(pre, code) {
+  word-spacing: normal;
+}
+
+/* The application's frame: the menu is a panel on the left, with every part in it. The text keeps to
+   60rem, until the button of javascripts/width.js gives it the whole window. */
+@media screen and (min-width: 76.25em) {
+  .md-header__inner,
+  .md-main__inner {
+    max-width: none;
+  }
+  .md-header__inner {
+    padding-right: 1rem;
+  }
+  .md-header__source {
+    width: 5.2rem;
+    margin-left: 0.8rem;
+  }
+  .md-main__inner {
+    margin-top: 0;
+  }
+  .md-sidebar--primary {
+    width: 13.2rem;
+    padding: 0;
+    background-color: var(--bbui-panel);
+    border-right: 1px solid var(--bbui-border);
+    min-height: calc(100vh - 2.4rem);
+  }
+  .md-sidebar--primary .md-sidebar__inner {
+    padding: 0.8rem 0.4rem;
+  }
+  .md-sidebar--secondary {
+    margin-right: auto;
+    padding-top: 1.4rem;
+  }
+  .md-content {
+    max-width: 60rem;
+    padding-top: 0.6rem;
+    margin: 0 0 0 auto;
+  }
+  .md-sidebar--secondary[hidden] ~ .md-content {
+    margin-right: auto;
+  }
+  .bbui-full .md-content {
+    max-width: none;
+  }
+  .bbui-full .md-sidebar--secondary {
+    margin-right: 1rem;
+  }
+  .md-nav--primary .md-nav__link {
+    padding: 0.28rem 0.7rem;
+  }
+}
+/* Below, the text has all the room there is already, or nearly. */
+@media screen and (max-width: 1880px) {
+  .md-header__button.bbui-width {
+    display: none;
+  }
+}
