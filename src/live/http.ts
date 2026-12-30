@@ -88,6 +88,14 @@ function errorOf(body: unknown): string | null {
   return typeof error === 'string' && error !== '' ? error : null;
 }
 
+/**
+ * Whether a failure is the tool's own answer to the question. Prometheus gives a 503 to a query that
+ * takes too long, and names the type of each of its errors, which the relay does not of its own.
+ */
+const saidNo = (status: number, body: unknown): boolean =>
+  (status >= 400 && status < 500) ||
+  typeof ((body ?? {}) as { errorType?: unknown }).errorType === 'string';
+
 /** How much of a tool's plain text a message holds. */
 const PLAIN_MAX = 300;
 
@@ -242,7 +250,7 @@ export function createHttp({
         const isPlain = plainErrors && status === 400 && body === undefined;
         const plain = isPlain ? plainErrorOf(text, headers) : null;
         const message = errorOf(body) ?? plain ?? `${name} answered HTTP ${status}.`;
-        throw new ReadError(kindOf(status), message);
+        throw new ReadError(kindOf(status), message, { answered: saidNo(status, body) });
       }
       if (body === undefined || !check(body)) {
         throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`);

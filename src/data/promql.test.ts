@@ -11,6 +11,7 @@ import {
   gpuQuery,
   hostQuery,
   hostSeriesQuery,
+  encodedLength,
   nameLots,
   trialFailedQuery,
   trialPastQuery,
@@ -243,10 +244,10 @@ describe('the queries of a trial', () => {
 
   it('counts the passes on the side that fails', () => {
     expect(trialFailedQuery('node_load1', 'above', 95)).toBe(
-      'count_over_time(((node_load1\n) > 95)[7d:30m])'
+      'count_over_time(label_replace((node_load1\n) > 95, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])'
     );
     expect(trialFailedQuery('node_load1', 'below', -0.5)).toBe(
-      'count_over_time(((node_load1\n) < -0.5)[7d:30m])'
+      'count_over_time(label_replace((node_load1\n) < -0.5, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])'
     );
   });
 
@@ -278,7 +279,14 @@ it('the queries of a trial are the ones that promtool tests (lab/tests/trial.pro
     trialPastQuery(GPUS, 'above', 'host', ['g003', 'x1']),
     trialFailedQuery(GPUS, 'above', 95),
     trialFailedQuery(GPUS, 'below', 10),
+    trialFailedQuery('new_temp or old_temp', 'above', 95),
   ]);
+});
+
+it('measures a query as an address holds it', () => {
+  expect(encodedLength('up')).toBe(2);
+  expect(encodedLength('""')).toBe(6);
+  expect(encodedLength('é')).toBe(6);
 });
 
 describe('nameLots', () => {
@@ -291,6 +299,9 @@ describe('nameLots', () => {
     expect(nameLots([], 'host')).toEqual([]);
   });
 
+  // Each one takes three characters of an address.
+  const LONGEST = '"'.repeat(1000);
+
   it.each(['host', 'instance'])(
     'cuts 488 names of 39 characters by %s so that each address stays short enough',
     (label) => {
@@ -301,7 +312,7 @@ describe('nameLots', () => {
       expect(lots.length).toBeGreaterThan(5);
       expect(lots.length).toBeLessThan(10);
       for (const lot of lots) {
-        const query = trialPastQuery('x'.repeat(1000), 'above', label, lot);
+        const query = trialPastQuery(LONGEST, 'above', label, lot);
         const times = { start: '1798005600', end: '1798610400', step: '1800' };
         const params = new URLSearchParams({ query, ...times });
         const address = `/webui/bbui/relay/prometheus/api/v1/query_range?${params}`;

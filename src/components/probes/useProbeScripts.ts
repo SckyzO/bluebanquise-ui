@@ -5,6 +5,6 @@ const ask = (source: DataSource) => source.queryProbeScripts();
 
 /** The probe scripts that the site has installed, as `useAskedOnce` reads them. */
 export function useProbeScripts(enabled: boolean) {
-  const { data, ...rest } = useAskedOnce(enabled, ask);
-  return { scripts: data?.scripts ?? null, ...rest };
+  const { data: scripts, ...rest } = useAskedOnce(enabled, ask);
+  return { scripts, ...rest };
 }

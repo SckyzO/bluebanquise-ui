@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { ProbeScripts } from './checks';
+import type { ProbeScript } from './checks';
 import type { LogQuery } from './logQuery';
 import type {
   AlertRule,
@@ -317,7 +317,7 @@ export interface DataSource {
    * for a viewer, as the route needs the operator level (phase 2: 403), and with an `absent`
    * `ReadError` on a site whose Supervision does not have the route.
    */
-  queryProbeScripts(): Promise<ProbeScripts>;
+  queryProbeScripts(): Promise<ProbeScript[]>;
   /**
    * The zone of the Times preference (`undefined`: the browser's own). The board's `today` is
    * midnight there, as phase 2's client sends `?today=`.

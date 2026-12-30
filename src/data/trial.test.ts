@@ -102,6 +102,30 @@ describe('readTrial', () => {
       'Several values for g001. Keep one for each host, with max by (node) (…).',
     ],
     [
+      'two ports',
+      vector([{ instance: 'g001:9100' }, '1'], [{ instance: 'g001:9400' }, '2']),
+      'Several values for g001, from several ports. Keep one port, for example with instance=~".*:9100".',
+    ],
+    [
+      'two values of one port',
+      vector(
+        [{ instance: 'g001:9400', gpu: '0' }, '1'],
+        [{ instance: 'g001:9400', gpu: '1' }, '2']
+      ),
+      'Several values for g001. Keep one for each host, with max by (instance) (…).',
+    ],
+    [
+      'histograms',
+      {
+        status: 'success',
+        data: {
+          resultType: 'vector',
+          result: [{ metric: { host: 'g001' }, histogram: [1, { count: '1', sum: '2' }] }],
+        },
+      },
+      'This query gives histograms. Take a number out of them, for example with histogram_quantile(…).',
+    ],
+    [
       'two labels',
       vector([{ instance: 'g001:9100' }, '1'], [{ host: 'g002' }, '2']),
       'Some series name their host by host, others by instance. Keep one label, with max by (host) (…).',
@@ -271,6 +295,30 @@ describe('verdictOf', () => {
     expect(verdict.lines).toEqual([`317 of 384 hosts would fail now, ${end}`]);
   });
 
+  it('does not count as sure what it cannot see', () => {
+    const two = ['a', 'b'];
+    const end = (over: Partial<Reach>, hosts = two) =>
+      verdictOf(TEMP, all(hosts, 96), { ...drains(hosts), ...over }, NONE).lines[0]!.replace(
+        /^.* fail now, /,
+        ''
+      );
+    // The command of b's group is one that BBUI cannot read.
+    expect(end({ drained: { hosts: ['a'], by: ['g1'], unread: ['g2'] } })).toBe(
+      'and Slurm would drain at least 1 of them.'
+    );
+    // b is in no host list.
+    const missing = ['b'];
+    expect(end({ missing, drained: { hosts: ['a'], by: ['g1'], unread: [] } })).toBe(
+      'and Slurm would drain at least 1 of them.'
+    );
+    const none = { hosts: [], by: [], unread: [] };
+    expect(end({ missing, drained: none })).toBe(
+      'and go in error: BBUI cannot see whether Slurm would drain them.'
+    );
+    // Nor does it doubt for a host that would not fail.
+    expect(end({ missing: ['z'], drained: none })).toBe('and go in error.');
+  });
+
   it('speaks of one host', () => {
     const one = verdictOf(LOAD, all(['g001'], 64), drains(['g001']), new Set(['g001']));
     expect(one.lines).toEqual([
@@ -307,6 +355,8 @@ describe('verdictOf', () => {
     'node_hwmon_temp_celsius{sensor="cpu_usage"} # node_load1',
     'instance:node_memory_swap_usage:percent',
     'node_cpu_core_throttles_total',
+    // High when the memory is free.
+    'node_memory_MemAvailable_bytes',
   ])('does not for %s', (query) => {
     expect(lineOf({ query }, failing)).toBeUndefined();
   });

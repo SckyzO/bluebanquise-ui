@@ -10,6 +10,11 @@ export class ReadError extends Error {
   readonly refusedLogin: boolean;
   /** Whether nothing was sent, during the wait that another read of the pack began. */
   readonly unasked: boolean;
+  /**
+   * Whether the tool itself said no to the question. A query too heavy for Prometheus is `down`, as
+   * a Prometheus that is not there.
+   */
+  readonly answered: boolean;
   constructor(
     readonly kind: FailureKind,
     message: string,
@@ -17,12 +22,14 @@ export class ReadError extends Error {
       waitMs,
       refusedLogin = false,
       unasked = false,
-    }: { waitMs?: number; refusedLogin?: boolean; unasked?: boolean } = {}
+      answered = false,
+    }: { waitMs?: number; refusedLogin?: boolean; unasked?: boolean; answered?: boolean } = {}
   ) {
     super(message);
     this.waitMs = waitMs;
     this.refusedLogin = refusedLogin;
     this.unasked = unasked;
+    this.answered = answered;
   }
 }
 

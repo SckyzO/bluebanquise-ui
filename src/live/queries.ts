@@ -51,7 +51,12 @@ const gpusOf = (answers: Partial<GpuNowWire>): HostGpu[] =>
 const isVector = readable(resultOf('vector'), (r: PromQueryResponse) => gpusOf({ power: r }));
 
 const isAny = readable(isExpression, (r: PromAnyResponse) => {
-  if (r.data.resultType === 'vector') gpusOf({ power: r as PromQueryResponse });
+  if (r.data.resultType !== 'vector') return;
+  for (const { metric, value, histogram } of r.data.result) {
+    if (typeof metric !== 'object' || !Array.isArray(value ?? histogram)) {
+      throw new Error('A series with no label or no value');
+    }
+  }
 });
 
 export function createQueries({

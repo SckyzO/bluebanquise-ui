@@ -1,6 +1,6 @@
 // "Add a probe": an operator picks a Supervision probe, or writes one on a Prometheus query and tries
-// it, says where it goes, reads which hosts it would stop, and copies the lines into the site's inventory. BBUI writes nothing itself, so what was typed
-// is lost when the panel closes.
+// it, says where it goes, reads which hosts it would stop, and copies the lines into the site's
+// inventory. BBUI writes nothing itself, so what was typed is lost when the panel closes.
 import { AlertBanner, Button, Drawer, SegmentedControl } from '@sckyzo/cosmos-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
@@ -20,6 +20,7 @@ import {
   listedScripts,
   readForm,
   readLines,
+  untriedText,
   type Form,
   type Kind,
   type OnQuery,
@@ -44,6 +45,8 @@ const selectSlurmKnown = (s: Snapshot) => s.reads.slurmSummary.asOf !== null;
 
 const NO_ANSWER = `No answer yet from ${PACK_NAMES.supervision}.`;
 
+const NOTHING_TYPED = { text: '', trial: null };
+
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'pack', label: 'Probe of the pack' },
   { value: 'query', label: 'Prometheus query' },
@@ -67,14 +70,16 @@ export function AddProbePanel({
     groups: [],
     hosts: fold(draft?.hosts ?? []),
     name: null,
-    typed: '',
   }));
+  // The count of hosts, typed for the form as it was and for what one try said of it: a change or
+  // another try asks it again.
+  const [typed, setTyped] = useState<{ text: string; trial: object | null }>(NOTHING_TYPED);
   const [pending, setPending] = useState<PendingGroup | null>(null);
   // The last copy, and why it failed; `n` tells it from the one before, to say it again.
   const [copy, setCopy] = useState<{ n: number; failed: string | null } | null>(null);
-  // The count was typed for the form as it was: any other change asks it again.
   const change = (part: Partial<Form>) => {
-    setForm((now) => ({ ...now, typed: '', ...part }));
+    setForm((now) => ({ ...now, ...part }));
+    setTyped(NOTHING_TYPED);
     setCopy(null);
   };
   const copied = (failed: string | null) => setCopy((last) => ({ n: (last?.n ?? 0) + 1, failed }));
@@ -113,6 +118,7 @@ export function AddProbePanel({
     probe.query !== null && trial.now !== null && reach !== null
       ? verdictOf(probe.query, trial.now, reach, running)
       : null;
+  const typedCount = typed.trial === trial.id ? typed.text : '';
   let onQuery: OnQuery = 'asking';
   if (scripts !== null) onQuery = scripts.some((s) => s.name === ON_QUERY) ? 'yes' : 'no';
   // A site without the list is taken as one without the probe: its lines would fail on every host.
@@ -123,6 +129,7 @@ export function AddProbePanel({
     trial,
     onQuery,
     failing: verdict === null ? null : verdict.failing.length,
+    typed: typedCount,
   });
 
   const several = chosen.length > 1;
@@ -132,7 +139,8 @@ export function AddProbePanel({
     return had ? [{ group, args: had.args }] : [];
   });
   const mono = [...list.map((g) => g.name), ...form.groups, newGroup, ...setters];
-  // The groups first: more depends on them. The list of scripts has a use for a query only.
+  // The groups first: more depends on them. A probe of the pack does without the site's list of
+  // scripts: BBUI has its own.
   const unread = [groupsError, isQuery ? scriptsError : null].find(
     (e) => e !== null && e.kind !== 'absent'
   );
@@ -161,7 +169,7 @@ export function AddProbePanel({
                 <QueryFields
                   value={form.onQuery}
                   errors={errors}
-                  refused={trial.message}
+                  refused={trial.state === 'refused' ? trial.message : null}
                   onChange={(part) => change({ onQuery: { ...form.onQuery, ...part } })}
                   onEnter={trial.run}
                 />
@@ -234,7 +242,13 @@ export function AddProbePanel({
             </div>
             <div className="flex min-w-0 flex-col gap-6">
               {isQuery ? (
-                <QueryTrial trial={trial} q={probe.query} hosts={tried} verdict={verdict} />
+                <QueryTrial
+                  trial={trial}
+                  untried={untriedText(form, reading, waiting)}
+                  q={probe.query}
+                  hosts={tried}
+                  verdict={verdict}
+                />
               ) : (
                 <div className="flex flex-col gap-3">
                   <StepTitle n={3} title="Try it" />
@@ -256,8 +270,11 @@ export function AddProbePanel({
                     count={count.of}
                     label={`Type ${count.of} to see the lines`}
                     hint={count.hint}
-                    value={form.typed}
-                    onChange={(typed) => change({ typed })}
+                    value={typedCount}
+                    onChange={(text) => {
+                      setTyped({ text, trial: trial.id });
+                      setCopy(null);
+                    }}
                   />
                 )}
                 {ready && (

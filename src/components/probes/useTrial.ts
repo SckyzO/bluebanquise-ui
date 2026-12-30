@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoginRefused } from '../../app/session';
 import { ReadError } from '../../data/readError';
 import { useSource, type DataSource } from '../../data/source';
 import { TrialRefused, type ProbeQuery, type TrialNow, type TrialPast } from '../../data/trial';
@@ -7,21 +8,26 @@ import { TrialRefused, type ProbeQuery, type TrialNow, type TrialPast } from '..
 const SETTLE_MS = 600;
 
 export type Trial = {
-  /** `idle`: nothing to try. `refused`: the query is wrong. `silent`: Prometheus did not say. */
-  state: 'idle' | 'asking' | 'done' | 'refused' | 'silent';
+  /**
+   * `idle`: nothing to try. `refused`: Prometheus, or BBUI, says no to the query. `silent`: no answer
+   * came. `failed`: it could not be asked, or its answer not read.
+   */
+  state: 'idle' | 'asking' | 'done' | 'refused' | 'silent' | 'failed';
+  /** Which try this is the result of, for what holds for one only; null until it has one. */
+  id: object | null;
   /** The answer, once `done`. */
   now: TrialNow | null;
   /** The last days, which come after the answer; null when no series is of a chosen host. */
   past: TrialPast | 'asking' | Error | null;
   /** The time that both were asked for. */
   end: number | null;
-  /** Why it is `refused`. */
+  /** Why it is `refused`, `silent` or `failed`. */
   message: string | null;
   /** Tries now, without the wait. */
   run(): void;
 };
 
-type Answer = Omit<Trial, 'run'>;
+type Answer = Omit<Trial, 'run' | 'id'>;
 
 const nothing = (state: Trial['state']): Answer => ({
   state,
@@ -36,8 +42,18 @@ const ASKING = nothing('asking');
 const errorOf = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
 function failureOf(e: unknown): Answer {
-  const refused = e instanceof TrialRefused || (e instanceof ReadError && e.kind === 'rejected');
-  return refused ? { ...nothing('refused'), message: e.message } : nothing('silent');
+  if (e instanceof LoginRefused) {
+    return { ...nothing('failed'), message: 'your login is no longer accepted.' };
+  }
+  const { message } = errorOf(e);
+  if (
+    e instanceof TrialRefused ||
+    (e instanceof ReadError && (e.answered || e.kind === 'rejected'))
+  ) {
+    return { ...nothing('refused'), message };
+  }
+  const isSilent = e instanceof ReadError && e.kind === 'down';
+  return { ...nothing(isSilent ? 'silent' : 'failed'), message };
 }
 
 /**
@@ -58,6 +74,7 @@ export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
     source: DataSource;
     form: string;
     press: typeof press;
+    id: object;
     is: Answer;
   } | null>(null);
 
@@ -66,8 +83,9 @@ export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
     const [{ query, side, threshold }, names] = JSON.parse(form) as [ProbeQuery, string[]];
     const left = new AbortController();
     const { signal } = left;
+    const id = {};
     const give = (is: Answer) => {
-      if (!signal.aborted) setAnswer({ source, form, press, is });
+      if (!signal.aborted) setAnswer({ source, form, press, id, is });
     };
     const ask = async () => {
       const end = source.getSnapshot().now;
@@ -94,6 +112,8 @@ export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
     return () => {
       clearTimeout(timer);
       left.abort();
+      // The same form may come back later: it is tried again then.
+      setAnswer(null);
     };
   }, [source, form, press]);
 
@@ -101,6 +121,6 @@ export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
     if (form !== null) setPressed({ form });
   }, [form]);
   const current =
-    answer?.source === source && answer.form === form && answer.press === press ? answer.is : null;
-  return { ...(form === null ? IDLE : (current ?? ASKING)), run };
+    answer?.source === source && answer.form === form && answer.press === press ? answer : null;
+  return { ...(form === null ? IDLE : (current?.is ?? ASKING)), id: current?.id ?? null, run };
 }

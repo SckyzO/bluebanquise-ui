@@ -141,17 +141,23 @@ export function trialPastQuery(query: string, side: Side, label: string, names: 
 
 /** How many of the passes of 7 days would have failed, by series. */
 export function trialFailedQuery(query: string, side: Side, threshold: number): string {
-  return `count_over_time((${inside(query)} ${side === 'above' ? '>' : '<'} ${threshold})[7d:30m])`;
+  const failing = `${inside(query)} ${side === 'above' ? '>' : '<'} ${threshold}`;
+  // The count drops the name of a series. One that was renamed in these days, `new or old`, would be
+  // twice the same, which Prometheus refuses: another label keeps the name.
+  return `count_over_time(label_replace(${failing}, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])`;
 }
+
+/** How many characters a text takes in an address. */
+export const encodedLength = (text: string) =>
+  new URLSearchParams([['', text]]).toString().length - 1;
 
 /** How much of an address the names of a lot take: Apache refuses a request line over 8190 bytes. */
 const LOT_LENGTH = 4000;
 
 /** The names in lots whose text, encoded for an address, is 4000 characters at most. */
 export function nameLots(names: string[], label: string): string[][] {
-  const encoded = (text: string) => new URLSearchParams([['', text]]).toString().length - 1;
-  const inString = (lot: string[]) => encoded(quoted(anyOf(lot, label)));
-  const [empty, bar] = [inString([]), encoded('|')];
+  const inString = (lot: string[]) => encodedLength(quoted(anyOf(lot, label)));
+  const [empty, bar] = [inString([]), encodedLength('|')];
   const lots: string[][] = [];
   let length = Infinity;
   for (const name of names) {

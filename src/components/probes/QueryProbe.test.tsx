@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PACK_SCRIPTS } from '../../data/checks';
-import { countText } from '../../data/clusterSize';
 import { fold } from '../../data/nodeset';
 import { ReadError } from '../../data/readError';
+import { LoginRefused } from '../../app/session';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import type { TrialNow, TrialPast } from '../../data/trial';
 import { createSimulatorSource } from '../../sim';
@@ -252,6 +252,148 @@ describe('a probe on a query', () => {
     expect(panel()).toHaveTextContent('would fail now');
   });
 
+  it('asks for the number again for each answer, even the same number', async () => {
+    let load: number | null = null;
+    await renderQuery(() => ({
+      queryTrial: (q) =>
+        load === null
+          ? Promise.reject(new ReadError('down', 'Prometheus does not answer.'))
+          : answering(() => load!)(q),
+      queryTrialPast: () => Promise.resolve(PAST),
+    }));
+    highLoad();
+    await pass(1000);
+    const count = () => field('Type 384 to see the lines');
+    type(count(), '384');
+    expect(lines()).toHaveLength(1);
+    for (load of [99, 98]) {
+      fireEvent.keyDown(field('Query'), { key: 'Enter' });
+      await pass(1000);
+      expect(panel()).toHaveTextContent('384 of 384 hosts would fail now');
+      expect(count()).toHaveValue('');
+      expect(lines()).toEqual([]);
+      type(count(), '384');
+      expect(lines()).toHaveLength(1);
+    }
+  });
+
+  it('keeps the number typed when the last 7 days come after it', async () => {
+    const past = heldAnswer<TrialPast>();
+    await renderQuery(() => ({
+      queryTrial: answering(() => 99),
+      queryTrialPast: () => past.answer,
+    }));
+    highLoad();
+    await pass(1000);
+    type(field('Type 384 to see the lines'), '384');
+    await act(async () => past.resolve(PAST));
+    expect(panel()).toHaveTextContent('No pass would have failed.');
+    expect(lines()).toHaveLength(1);
+  });
+
+  it('writes under the query what Prometheus answers to one too heavy, and gives no lines', async () => {
+    const message = 'query timed out in expression evaluation';
+    await renderQuery(() => ({
+      queryTrial: () => Promise.reject(new ReadError('down', message, { answered: true })),
+    }));
+    fill('x', 'node_load1', '60');
+    someHosts('g001');
+    await pass(1000);
+    expect(field('Query')).toHaveAccessibleDescription(expect.stringContaining(message));
+    expect(panel()).toHaveTextContent('Correct the query to see the lines.');
+    expect(panel()).not.toHaveTextContent('does not answer.');
+    expect(lines()).toEqual([]);
+  });
+
+  it.each<[string, Error, string, number]>([
+    [
+      'no answer in time',
+      new ReadError('down', 'Prometheus took more than 35 seconds.'),
+      'Prometheus took more than 35 seconds.',
+      2,
+    ],
+    [
+      'an answer that cannot be read',
+      new ReadError('unreadable', 'Prometheus answered something BBUI cannot read.'),
+      'Prometheus answered something BBUI cannot read.',
+      0,
+    ],
+    [
+      'a login refused',
+      new LoginRefused('BBUI refused the login'),
+      'your login is no longer accepted.',
+      0,
+    ],
+    [
+      'a login blocked',
+      new ReadError('unreadable', 'Too many failed logins.'),
+      'Too many failed logins.',
+      0,
+    ],
+  ])('says why it could not try: %s', async (_, error, why, blocks) => {
+    await renderQuery(() => ({ queryTrial: () => Promise.reject(error) }));
+    fill('x', 'node_load1', '60');
+    someHosts('g001');
+    await pass(1000);
+    expect(panel()).toHaveTextContent(`BBUI could not try this query: ${why}`);
+    expect(field('Query')).toBeValid();
+    expect(lines()).toHaveLength(blocks);
+  });
+
+  it('asks again for a form it comes back to, and shows no old answer', async () => {
+    const { queryTrial } = await renderQuery(() => ({
+      queryTrial: answering(() => 1),
+      queryTrialPast: () => Promise.resolve(PAST),
+    }));
+    highLoad();
+    await pass(1000);
+    expect(lines()).toHaveLength(1);
+    const isAskedAgain = async (times: number) => {
+      expect(panel()).toHaveTextContent('Asking Prometheus…');
+      expect(panel()).not.toHaveTextContent('No host would fail.');
+      expect(lines()).toEqual([]);
+      await pass(1000);
+      expect(panel()).toHaveTextContent('No host would fail.');
+      expect(queryTrial).toHaveBeenCalledTimes(times);
+    };
+    fireEvent.click(screen.getByRole('radio', { name: 'Probe of the pack' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Prometheus query' }));
+    await isAskedAgain(2);
+    type(field('Threshold'), '61');
+    type(field('Threshold'), '60');
+    await isAskedAgain(3);
+  });
+
+  it('tells a screen reader of the last 7 days', async () => {
+    await renderQuery(() => ({
+      queryTrial: answering(() => 1),
+      queryTrialPast: () => Promise.resolve(PAST),
+    }));
+    highLoad();
+    await pass(1000);
+    const told = screen.getAllByRole('status').map((el) => el.textContent);
+    expect(told).toContainEqual(expect.stringContaining('No pass would have failed.'));
+  });
+
+  it('says why it tries nothing', async () => {
+    await renderQuery();
+    const FILL = 'Fill in the query, its threshold and where it goes to try it.';
+    expect(panel()).toHaveTextContent(FILL);
+    fill('x', 'node_load1', '60');
+    expect(panel()).toHaveTextContent(FILL);
+    type(field('Threshold'), 'high');
+    addGroup('fn_gpu');
+    expect(panel()).not.toHaveTextContent(FILL);
+    expect(panel()).toHaveTextContent('Correct what is refused to try it.');
+    type(field('Threshold'), '60');
+    expect(panel()).toHaveTextContent('Asking Prometheus…');
+    addGroup('gpu_old');
+    expect(panel()).not.toHaveTextContent(FILL);
+    expect(panel()).toHaveTextContent(
+      'Nothing to try it on: BBUI does not know which hosts are in gpu_old.'
+    );
+  });
+
   it('keeps the verdict and the lines when the past fails', async () => {
     await renderQuery(() => ({
       queryTrialPast: () => Promise.reject(new ReadError('down', 'It took too long.')),
@@ -263,6 +405,17 @@ describe('a probe on a query', () => {
     expect(panel()).toHaveTextContent('It took too long.');
     expect(panel()).toHaveTextContent('No host would fail.');
     expect(lines()).toHaveLength(1);
+  });
+
+  it('names the one host that fails', async () => {
+    await renderQuery(() => ({
+      queryTrial: answering(() => 99),
+      queryTrialPast: () => Promise.resolve(PAST),
+    }));
+    fill('hot', 'temp', '95');
+    someHosts('g001');
+    await pass(1000);
+    expect(panel()).toHaveTextContent('It is: g001');
   });
 
   it('says since when Prometheus has values', async () => {
@@ -315,7 +468,7 @@ describe('a probe on a query', () => {
   });
 
   it.each([
-    ['a list without the script', () => Promise.resolve({ scripts: [], test: false }), NO_PROBE],
+    ['a list without the script', () => Promise.resolve([]), NO_PROBE],
     ['no list', () => Promise.reject(new ReadError('absent', 'No such route.')), NO_PROBE],
     [
       'a list that did not come',
@@ -338,10 +491,9 @@ describe('a probe on a query', () => {
     const queryProbeScripts = vi
       .fn<DataSource['queryProbeScripts']>()
       .mockRejectedValueOnce(new ReadError('down', 'Supervision does not answer'))
-      .mockResolvedValue({
-        scripts: [{ name: 'check_prometheus', onHost: false, usage: null, needsArgs: true }],
-        test: false,
-      });
+      .mockResolvedValue([
+        { name: 'check_prometheus', onHost: false, usage: null, needsArgs: true },
+      ]);
     await renderQuery(() => ({ queryProbeScripts }));
     fireEvent.click(button('Try again'));
     await pass(0);
@@ -374,7 +526,8 @@ describe('a probe on a query', () => {
     ['Name', 'x@y', 'Only lowercase letters, digits and _.'],
     ['Name', 'x'.repeat(41), '40 characters at most.'],
     ['Query', 'up{a="{{ b }}"}', 'Ansible would read this as a template.'],
-    ['Query', 'x'.repeat(1001), `${countText(1000)} characters at most.`],
+    ['Query', 'x'.repeat(3001), 'Too long to ask Prometheus.'],
+    ['Query', 'é'.repeat(501), 'Too long to ask Prometheus.'],
     ['Threshold', '95 °C', 'A number, such as 95 or 0.5.'],
     ['Threshold', '1e3', 'A number, such as 95 or 0.5.'],
   ])('refuses in %s: %s', async (name, value, message) => {
@@ -406,14 +559,11 @@ describe('the scripts of the pack', () => {
     const [mount] = PACK_SCRIPTS.filter((s) => s.name === 'ssh_check_fs_mount');
     await renderQuery(() => ({
       queryProbeScripts: () =>
-        Promise.resolve({
-          test: false,
-          scripts: [
-            mount!,
-            { name: 'site_quota', onHost: false, usage: '<user>', needsArgs: false },
-            { name: 'check_prometheus', onHost: false, usage: null, needsArgs: true },
-          ],
-        }),
+        Promise.resolve([
+          mount!,
+          { name: 'site_quota', onHost: false, usage: '<user>', needsArgs: false },
+          { name: 'check_prometheus', onHost: false, usage: null, needsArgs: true },
+        ]),
     }));
     fireEvent.click(screen.getByRole('radio', { name: 'Probe of the pack' }));
     const probe = screen.getByRole('combobox', { name: 'Probe' });

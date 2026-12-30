@@ -120,6 +120,17 @@ describe('an answer', () => {
     });
   });
 
+  it.each<[number, object, boolean]>([
+    [400, { error: 'parse error' }, true],
+    [414, {}, true],
+    [503, { status: 'error', errorType: 'timeout', error: 'query timed out' }, true],
+    [503, { error: 'Prometheus is starting' }, false],
+    [502, { error: 'Prometheus does not answer' }, false],
+  ])('of status %i with %j says whether the tool answered: %s', async (status, body, answered) => {
+    const { read } = setup(() => json(body, status));
+    await expect(read(ALERTS)).rejects.toMatchObject({ answered });
+  });
+
   it.each<[string, () => Response]>([
     ['a page', () => new Response('<h1>Bad gateway</h1>', { status: 502 })],
     ['nothing', () => new Response(null, { status: 502 })],

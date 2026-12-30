@@ -23,7 +23,7 @@ import {
   type Reach,
   type SiteGroup,
 } from '../../data/probeTargets';
-import type { Side } from '../../data/promql';
+import { encodedLength, type Side } from '../../data/promql';
 import { runsOverSsh } from '../../data/rules';
 import type { ProbeQuery } from '../../data/trial';
 import { parseNodeset } from '../../data/validate';
@@ -48,8 +48,6 @@ export type Form = {
   hosts: string;
   /** The new group's name once edited; null while it follows the probe. */
   name: string | null;
-  /** The count of hosts, typed to see the lines. */
-  typed: string;
 };
 
 /** What the site has given. `groups` is null when it does not give them. */
@@ -112,7 +110,8 @@ export type FieldErrors = Record<
 >;
 
 const NAME_LENGTH = 40;
-const QUERY_LENGTH = 1000;
+// Each question has the whole query in its address, with a lot of names: 8190 bytes in all for Apache.
+const QUERY_LENGTH = 3000;
 
 function probeNameError(name: string): string | null {
   if (!/^[a-z0-9_]*$/.test(name)) return 'Only lowercase letters, digits and _.';
@@ -121,7 +120,7 @@ function probeNameError(name: string): string | null {
 
 const queryError = (query: string): string | null =>
   templateError(query) ??
-  (query.length > QUERY_LENGTH ? `${countText(QUERY_LENGTH)} characters at most.` : null);
+  (encodedLength(query) > QUERY_LENGTH ? 'Too long to ask Prometheus.' : null);
 
 // As the script reads a number, without its exponents nor its words.
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/;
@@ -295,6 +294,23 @@ function describeChoice({
   return { texts, setters: others.map((s) => s.args) };
 }
 
+/** Why there is nothing to try yet, when `tried` or the query is missing. */
+export function untriedText(form: Form, reading: Reading, waiting: string | null): string {
+  const { errors, probe, chosen } = reading;
+  const place = form.where === 'hosts' ? errors.hosts : null;
+  if ([errors.query, errors.threshold, place].some((e) => e !== null)) {
+    return 'Correct what is refused to try it.';
+  }
+  if (probe.query === null || chosen.length === 0) {
+    return 'Fill in the query, its threshold and where it goes to try it.';
+  }
+  if (waiting !== null) return waiting;
+  const unknown = chosen.flatMap((c) => (c.hosts === null ? c.name : []));
+  return unknown.length > 0
+    ? `Nothing to try it on: BBUI does not know which hosts are in ${joinNames(unknown)}.`
+    : `Nothing to try it on: no host is in ${chosen.length === 1 ? 'this group' : 'these groups'}.`;
+}
+
 /** Whether the site has the script that asks Prometheus, by its list of scripts. */
 export type OnQuery = 'yes' | 'no' | 'asking' | 'unread';
 
@@ -323,7 +339,9 @@ function heldBy(
     return 'This probe fails on every host without its arguments.';
   }
   if (waiting !== null) return waiting;
-  if (trial.state === 'asking') return 'The lines come once the query has been tried.';
+  if (trial.state === 'asking' || trial.state === 'failed') {
+    return 'The lines come once the query has been tried.';
+  }
   if (trial.state === 'refused') return 'Correct the query to see the lines.';
   return null;
 }
@@ -348,10 +366,12 @@ export function readLines(
     trial: Trial;
     onQuery: OnQuery;
     failing: number | null;
+    /** The count of hosts, as typed. */
+    typed: string;
   }
 ): Lines {
   const { reached, chosen, probe, newGroup } = reading;
-  const { waiting, failing } = given;
+  const { waiting, failing, typed } = given;
   const held = heldBy({ form, reading, waiting }, given);
   const of = failing ?? reached.length;
   const count =
@@ -364,7 +384,7 @@ export function readLines(
               : `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`,
         }
       : null;
-  const ready = held === null && (count === null || form.typed.trim() === String(count.of));
+  const ready = held === null && (count === null || typed.trim() === String(count.of));
   const { entry } = probe;
   const pieces =
     ready && entry !== null ? chosen.map((c) => probePiece(entry, c.name, c.block)) : [];

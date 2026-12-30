@@ -30,6 +30,15 @@ export class TrialRefused extends Error {
 /** `Number` reads neither `+Inf` nor `-Inf`. */
 const valueOf = (sample: string): number => Number(sample.replace(/^([+-]?)Inf$/, '$1Infinity'));
 
+/** `names` are those that two values of a host give it: they differ by their port. */
+function severalText(host: string, label: string, names: string[]): string {
+  const port = names[0] === names[1] ? null : names.join(' ').match(/:\d+\b/)?.[0];
+  // The highest by `instance` would still be one for each port.
+  return port
+    ? `Several values for ${host}, from several ports. Keep one port, for example with ${label}=~".*${port}".`
+    : `Several values for ${host}. Keep one for each host, with max by (${label}) (…).`;
+}
+
 /**
  * The value of each of `hosts`. The other hosts refuse nothing: the probe would not run there.
  * `known` are the hosts of the inventory. Throws a `TrialRefused`.
@@ -49,6 +58,8 @@ export function readTrial(
   const chosen = new Set(hosts);
   const labels = new Set<string>();
   const values = new Map<string, number>();
+  /** Each host as its series names it, port included. */
+  const named = new Map<string, string>();
   let namesOne = data.result.length === 0;
   let several: string | null = null;
   for (const { metric, value } of data.result) {
@@ -61,10 +72,17 @@ export function readTrial(
     }
     namesOne = true;
     labels.add(label);
+    if (value === undefined) {
+      throw new TrialRefused(
+        'This query gives histograms. Take a number out of them, for example with histogram_quantile(…).'
+      );
+    }
     const now = valueOf(value[1]);
     if (Number.isNaN(now)) continue;
-    if (values.has(host)) several ??= host;
+    const name = metric[label]!;
+    if (values.has(host)) several ??= severalText(host, label, [named.get(host)!, name]);
     values.set(host, now);
+    named.set(host, name);
   }
   if (!namesOne) throw new TrialRefused('No series names a host of the inventory.');
   // In the order that the site reads them.
@@ -76,11 +94,7 @@ export function readTrial(
       `Some series name their host by ${label}, others by ${other}. Keep one label, with max by (${label}) (…).`
     );
   }
-  if (several !== null) {
-    throw new TrialRefused(
-      `Several values for ${several}. Keep one for each host, with max by (${label}) (…).`
-    );
-  }
+  if (several !== null) throw new TrialRefused(several);
   return { label, values };
 }
 
@@ -151,23 +165,24 @@ function isBusyness({ query, side }: ProbeQuery): boolean {
   // Without the strings and the comments, which may say anything.
   const code = query.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|#.*/g, ' ');
   const names = code.match(/[a-zA-Z_:][\w:]*/g) ?? [];
-  // Above: `1 - available / total` is a use too.
-  const said = (name: string) => LEFT.test(name) || (side === 'above' && USED.test(name));
+  // Above, what is left is a use once taken from the whole: `1 - available / total`.
+  const isUse = (name: string) => USED.test(name) || (code.includes('-') && LEFT.test(name));
+  const said = side === 'above' ? isUse : (name: string) => LEFT.test(name);
   return names.some((name) => said(name) && !NOT_USE.test(name));
 }
 
-function endOf(failing: string[], { drained }: Reach): string {
+function endOf(failing: string[], { drained, missing }: Reach): string {
   const them = failing.length === 1 ? 'it' : 'them';
   if (drained === null) return `BBUI cannot see whether Slurm would drain ${them}`;
   const byProbe = new Set(drained.hosts);
   const count = failing.filter((host) => byProbe.has(host)).length;
   if (count === failing.length) return `Slurm would drain ${them}`;
-  if (count > 0) return `Slurm would drain ${countText(count)} of them`;
+  // A command of the site's own may drain some, and so may that of a host in no host list.
+  const unlisted = new Set(missing);
+  const isSure = drained.unread.length === 0 && !failing.some((host) => unlisted.has(host));
+  if (count > 0) return `Slurm would drain ${isSure ? '' : 'at least '}${countText(count)} of them`;
   const go = failing.length === 1 ? 'goes in error' : 'go in error';
-  // A command of the site's own may drain them.
-  return drained.unread.length === 0
-    ? go
-    : `${go}: BBUI cannot see whether Slurm would drain ${them}`;
+  return isSure ? go : `${go}: BBUI cannot see whether Slurm would drain ${them}`;
 }
 
 function busyLine(failing: string[], running: ReadonlySet<string>): string | null {

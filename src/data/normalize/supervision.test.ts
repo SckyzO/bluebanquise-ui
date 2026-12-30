@@ -491,7 +491,7 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
 
 describe('fromSupervisionProbes', () => {
   const read = (name: string, usage: string | null, runs_on: 'host' | 'management' = 'host') =>
-    fromSupervisionProbes({ test: false, probes: [{ name, runs_on, usage }] }).scripts[0];
+    fromSupervisionProbes({ test: false, probes: [{ name, runs_on, usage }] })[0];
 
   it('takes the name of the script off its usage', () => {
     expect(read('ssh_check_fs_usage', 'ssh_check_fs_usage /path 80')).toEqual({
@@ -505,12 +505,9 @@ describe('fromSupervisionProbes', () => {
     expect(read('check_bmc', null, 'management')).toMatchObject({ onHost: false, usage: null });
   });
 
-  it('leaves out ssh_gather, which is no probe, and says whether one can be run alone', () => {
+  it('leaves out ssh_gather, which is no probe', () => {
     const gather = { name: 'ssh_gather', runs_on: 'host' as const, usage: null };
-    expect(fromSupervisionProbes({ test: true, probes: [gather] })).toEqual({
-      test: true,
-      scripts: [],
-    });
+    expect(fromSupervisionProbes({ test: false, probes: [gather] })).toEqual([]);
   });
 });
 

@@ -28,6 +28,10 @@ tests:
         values: '45x340'
       - series: 'node_temp{instance="g001-bmc:9290"}'
         values: '80x340'
+      - series: 'old_temp{host="g001"}'
+        values: '50x99 96 50x20 _x219'
+      - series: 'new_temp{host="g001"}'
+        values: '_x121 50x20 97 98 50x196'
     promql_expr_test:
       - eval_time: 168h
         expr: |-
@@ -59,8 +63,8 @@ tests:
         exp_samples: []
       - eval_time: 168h
         expr: |-
-          count_over_time(((max by (host) (gpu_temp)
-          ) > 95)[7d:30m])
+          count_over_time(label_replace((max by (host) (gpu_temp)
+          ) > 95, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])
         exp_samples:
           - labels: '{host="g002"}'
             value: 2
@@ -68,6 +72,16 @@ tests:
             value: 1
       - eval_time: 168h
         expr: |-
-          count_over_time(((max by (host) (gpu_temp)
-          ) < 10)[7d:30m])
+          count_over_time(label_replace((max by (host) (gpu_temp)
+          ) < 10, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])
         exp_samples: []
+      # One series, renamed half way: both names have the same other labels.
+      - eval_time: 168h
+        expr: |-
+          count_over_time(label_replace((new_temp or old_temp
+          ) > 95, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])
+        exp_samples:
+          - labels: '{host="g001", bbui_name="old_temp"}'
+            value: 1
+          - labels: '{host="g001", bbui_name="new_temp"}'
+            value: 2

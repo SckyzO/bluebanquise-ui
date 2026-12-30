@@ -402,9 +402,22 @@ export interface PromQueryResponse {
   };
 }
 
-/** What `query` answers to any expression: a scalar and a string are one sample, `[time, value]`. */
+/**
+ * What `query` answers to any expression: a scalar and a string are one sample, `[time, value]`. A
+ * series of native histograms has `histogram` in place of `value`.
+ */
 export type PromAnyResponse =
-  | PromQueryResponse
+  | {
+      status: 'success';
+      data: {
+        resultType: 'vector';
+        result: {
+          metric: Record<string, string>;
+          value?: [number, string];
+          histogram?: [number, object];
+        }[];
+      };
+    }
   | PromQueryRangeResponse
   | {
       status: 'success';

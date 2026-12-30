@@ -319,6 +319,30 @@ describe('queryTrial', () => {
     });
   });
 
+  it('tells a query too heavy for Prometheus from a Prometheus that does not answer', async () => {
+    const { source, answering } = await setup();
+    const error = 'query timed out in expression evaluation';
+    answering(QUERY, () => json({ status: 'error', errorType: 'timeout', error }, 503));
+    await expect(source.queryTrial(question)).rejects.toMatchObject({
+      kind: 'down',
+      message: error,
+      answered: true,
+    });
+    // The relay says it in its own words, with no type.
+    answering(QUERY, () => json({ error: 'Prometheus does not answer' }, 502));
+    await expect(source.queryTrial(question)).rejects.toMatchObject({
+      kind: 'down',
+      answered: false,
+    });
+  });
+
+  it('says that histograms are no number, of a GPU too', async () => {
+    const { source, answering } = await setup();
+    const metric = { node: 'c017', gpu: '0' };
+    answering(QUERY, () => answered('vector', [{ metric, histogram: [1, { count: '1' }] }]));
+    await expect(source.queryTrial(question)).rejects.toThrow('This query gives histograms.');
+  });
+
   it('does not read a body that is no answer', async () => {
     const { source, answering } = await setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});

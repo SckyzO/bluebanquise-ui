@@ -586,8 +586,7 @@ describe('createSimulatorSource actions', () => {
 
     it('queryProbeScripts gives the scripts installed, and refuses a viewer', async () => {
       const source = createSimulatorSource();
-      const { scripts, test } = await source.queryProbeScripts();
-      expect(test).toBe(false);
+      const scripts = await source.queryProbeScripts();
       expect(scripts.map((s) => s.name)).toEqual(
         [...PACK_SCRIPTS.map((s) => s.name), 'check_prometheus'].sort()
       );
@@ -1795,12 +1794,31 @@ describe('the trial of a query', () => {
     await given;
   });
 
-  it('writes nothing in the world', async () => {
-    const source = createSimulatorSource();
-    const before = source.getSnapshot();
-    const hosts = hostsOf(source, 'fn_gpu');
-    await source.queryTrial({ query: 'node_load1', hosts, end: NOW });
-    expect(source.getSnapshot()).toBe(before);
+  it('changes nothing of what the world does next', async () => {
+    const [tried, left] = [createSimulatorSource(), createSimulatorSource()];
+    const hosts = hostsOf(tried, 'fn_gpu');
+    const query = `max by (host) (${GPU})`;
+    await tried.queryTrial({ query, hosts, end: NOW });
+    const past = tried.queryTrialPast({
+      query,
+      side: 'above',
+      threshold: 60,
+      hosts,
+      label: 'host',
+      end: NOW,
+    });
+    for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0);
+    expect((await past).points).toHaveLength(336);
+    // The world draws from one sequence, and its samples come from what it holds: a write of either
+    // question shows in the minutes that follow.
+    const stops = [tried, left].map((source) => source.subscribe(() => {}));
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(tried.getSnapshot().now).toBe(NOW + 5 * 60_000);
+    expect(tried.getSnapshot()).toEqual(left.getSnapshot());
+    const temperatures = (source: DataSource) =>
+      source.queryTrial({ query, hosts, end: source.getSnapshot().now });
+    expect(await temperatures(tried)).toEqual(await temperatures(left));
+    for (const stop of stops) stop();
   });
 });
 
