@@ -59,8 +59,8 @@ export default defineConfig({
       default: false,
       testMatch: OUTAGE_CLAIMS,
       outputDir: '../../test-results/lab-browser-outage-claims',
-      // 4 min without Prometheus, then its restart and the 2 min of the claim.
-      timeout: 600_000,
+      // 5 min without Prometheus, then its restart and the 2 min of the claim.
+      timeout: 780_000,
     },
   ],
 });
