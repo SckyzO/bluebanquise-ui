@@ -1,6 +1,5 @@
-import { CodeBlock } from '@sckyzo/cosmos-react';
 import type { InventoryPiece } from '../../data/probeLines';
-import { CopyButton } from '../CopyButton';
+import { CopyBlock } from './CopyBlock';
 
 const VARIABLE = 'bluebanquise_supervision_checks';
 const ROLE = 'bluebanquise_supervision';
@@ -55,27 +54,15 @@ export function InventoryLines({
   return (
     <>
       {blocks.map(({ name, piece, copyable }) => (
-        <div key={name} role="group" aria-label={name} className="relative">
-          <CodeBlock
-            code={piece.code}
-            filename={piece.file}
-            showCopy={false}
-            wrap={false}
-            highlightLines={piece.marked === null ? undefined : [piece.marked.join('-')]}
-            // The header is as high with a button over its end as without; the name stops before it.
-            className={`[&>div:first-child]:min-h-10 [&>div:first-child]:font-mono ${copyable ? '[&>div:first-child]:pe-24' : ''}`}
-          />
-          {copyable && (
-            <CopyButton
-              text={piece.copy}
-              label="Copy"
-              variant="secondary"
-              size="xs"
-              className="absolute inset-e-2 top-1.5"
-              onCopy={onCopy}
-            />
-          )}
-        </div>
+        <CopyBlock
+          key={name}
+          name={name}
+          file={piece.file}
+          code={piece.code}
+          marked={piece.marked}
+          copy={copyable ? piece.copy : null}
+          onCopy={onCopy}
+        />
       ))}
       {notes.map((note) => (
         <p key={note} className="text-sm text-(--color-text-secondary)">

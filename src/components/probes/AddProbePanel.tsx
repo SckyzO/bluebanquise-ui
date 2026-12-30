@@ -1,6 +1,7 @@
 // "Add a probe": an operator picks a Supervision probe, or writes one on a Prometheus query and tries
 // it, says where it goes, reads which hosts it would stop, and copies the lines into the site's
-// inventory. BBUI writes nothing itself, so what was typed is lost when the panel closes.
+// inventory. For a script of their own, it gives one to start from. BBUI writes nothing itself, so
+// what was typed is lost when the panel closes.
 import { AlertBanner, Button, Drawer, SegmentedControl } from '@sckyzo/cosmos-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
@@ -9,6 +10,7 @@ import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import { takeBackText, wholeBlock } from '../../data/probeLines';
+import { scriptNameError, scriptSkeleton } from '../../data/probeScript';
 import { siteGroups } from '../../data/probeTargets';
 import { useSnapshot } from '../../data/source';
 import { verdictOf } from '../../data/trial';
@@ -29,6 +31,7 @@ import { InventoryLines } from './InventoryLines';
 import { PackProbeFields } from './PackProbeFields';
 import { QueryFields } from './QueryFields';
 import { QueryTrial } from './QueryTrial';
+import { ScriptFields, ScriptInstall } from './ScriptHelp';
 import { StepTitle } from './StepTitle';
 import { useProbeGroups } from './useProbeGroups';
 import { useProbeScripts } from './useProbeScripts';
@@ -50,6 +53,7 @@ const NOTHING_TYPED = { text: '', trial: null };
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'pack', label: 'Probe of the pack' },
   { value: 'query', label: 'Prometheus query' },
+  { value: 'script', label: 'Your own script' },
 ];
 
 export function AddProbePanel({
@@ -64,6 +68,7 @@ export function AddProbePanel({
   const [form, setForm] = useState<Form>(() => ({
     kind: 'pack',
     onQuery: { name: '', query: '', side: 'above', threshold: '' },
+    script: 'ssh_check_site_health',
     probe: draft?.probe ?? '',
     args: draft?.args ?? '',
     where: draft?.hosts ? 'hosts' : 'groups',
@@ -103,6 +108,7 @@ export function AddProbePanel({
   else if (groups === null && groupsError === null) waiting = NO_ANSWER;
 
   const isQuery = form.kind === 'query';
+  const isScript = form.kind === 'script';
   const reading = useMemo(
     () => readForm(form, { inventory, names, groups, list, slurmKnown, hostsKnown, waiting }),
     [form, inventory, names, groups, list, slurmKnown, hostsKnown, waiting]
@@ -126,6 +132,12 @@ export function AddProbePanel({
     failing: verdict === null ? null : verdict.failing.length,
     typed: typedCount,
   });
+
+  const scriptError = scriptNameError(form.script, scripts?.map((s) => s.name) ?? []);
+  // Exit code 3 came to Supervision with the probe on a query.
+  const notChecked = onQuery === 'yes';
+  const skeleton =
+    form.script === '' || scriptError !== null ? null : scriptSkeleton(form.script, notChecked);
 
   const several = chosen.length > 1;
   const replaced = chosen.flatMap(({ name: group, block }) => {
@@ -160,134 +172,158 @@ export function AddProbePanel({
                 value={form.kind}
                 onChange={(kind) => change({ kind })}
               />
-              {isQuery ? (
-                <QueryFields
-                  value={form.onQuery}
-                  errors={errors}
-                  refused={trial.state === 'refused' ? trial.message : null}
-                  onChange={(part) => change({ onQuery: { ...form.onQuery, ...part } })}
-                  onEnter={trial.run}
+              {isScript ? (
+                <ScriptFields
+                  name={form.script}
+                  error={scriptError}
+                  unseen={scriptsError !== null}
+                  skeleton={skeleton}
+                  notChecked={notChecked}
+                  onName={(script) => change({ script })}
+                  onCopy={onCopy}
                 />
               ) : (
-                <PackProbeFields
-                  scripts={listed}
-                  installed={scripts}
-                  probe={form.probe}
-                  probeError={errors.probe}
-                  args={form.args}
-                  argsError={errors.args}
-                  onProbe={(probe) => change({ probe })}
-                  onArgs={(args) => change({ args })}
-                />
+                <>
+                  {isQuery ? (
+                    <QueryFields
+                      value={form.onQuery}
+                      errors={errors}
+                      refused={trial.state === 'refused' ? trial.message : null}
+                      onChange={(part) => change({ onQuery: { ...form.onQuery, ...part } })}
+                      onEnter={trial.run}
+                    />
+                  ) : (
+                    <PackProbeFields
+                      scripts={listed}
+                      installed={scripts}
+                      probe={form.probe}
+                      probeError={errors.probe}
+                      args={form.args}
+                      argsError={errors.args}
+                      onProbe={(probe) => change({ probe })}
+                      onArgs={(args) => change({ args })}
+                    />
+                  )}
+                  <WhereFields
+                    where={form.where}
+                    onWhere={(where) => {
+                      change({ where });
+                      // The field goes, with what was typed in it.
+                      setPending(null);
+                    }}
+                    groups={{
+                      value: form.groups,
+                      known: list.map((g) => g.name),
+                      accepts: (group) => acceptsGroup(group, list),
+                      invalid: GROUP_REFUSED,
+                      onChange: (groups) => change({ groups }),
+                      onPending: (now) =>
+                        setPending((was) =>
+                          was?.text === now?.text && was?.refused === now?.refused ? was : now
+                        ),
+                    }}
+                    hosts={{
+                      value: form.hosts,
+                      hint: reading.hostsHint,
+                      error: errors.hosts,
+                      onChange: (hosts) => change({ hosts }),
+                    }}
+                    newGroup={{
+                      value: newGroup,
+                      // Whatever the site gives: a group of another kind with no block is in no list.
+                      hint: 'BBUI cannot see every group of the site: check that this name is free.',
+                      error: errors.newGroup,
+                      onChange: (name) => change({ name }),
+                    }}
+                    texts={texts}
+                    names={mono}
+                    failed={
+                      unread
+                        ? {
+                            message: unread.message,
+                            retry: () => {
+                              // The answer may change what the lines do: the count is asked again.
+                              change({});
+                              if (groupsError !== null) retryGroups();
+                              if (scriptsError !== null) retryScripts();
+                            },
+                          }
+                        : null
+                    }
+                  >
+                    {isQuery && (
+                      <AlertBanner intent="info" role="none">
+                        If Prometheus does not answer, or has no value for a host, the probe says
+                        Not checked. It stops no host.
+                      </AlertBanner>
+                    )}
+                  </WhereFields>
+                </>
               )}
-              <WhereFields
-                where={form.where}
-                onWhere={(where) => {
-                  change({ where });
-                  // The field goes, with what was typed in it.
-                  setPending(null);
-                }}
-                groups={{
-                  value: form.groups,
-                  known: list.map((g) => g.name),
-                  accepts: (group) => acceptsGroup(group, list),
-                  invalid: GROUP_REFUSED,
-                  onChange: (groups) => change({ groups }),
-                  onPending: (now) =>
-                    setPending((was) =>
-                      was?.text === now?.text && was?.refused === now?.refused ? was : now
-                    ),
-                }}
-                hosts={{
-                  value: form.hosts,
-                  hint: reading.hostsHint,
-                  error: errors.hosts,
-                  onChange: (hosts) => change({ hosts }),
-                }}
-                newGroup={{
-                  value: newGroup,
-                  // Whatever the site gives: a group of another kind with no block is in no list.
-                  hint: 'BBUI cannot see every group of the site: check that this name is free.',
-                  error: errors.newGroup,
-                  onChange: (name) => change({ name }),
-                }}
-                texts={texts}
-                names={mono}
-                failed={
-                  unread
-                    ? {
-                        message: unread.message,
-                        retry: () => {
-                          // The answer may change what the lines do: the count is asked again.
-                          change({});
-                          if (groupsError !== null) retryGroups();
-                          if (scriptsError !== null) retryScripts();
-                        },
-                      }
-                    : null
-                }
-              >
-                {isQuery && (
-                  <AlertBanner intent="info" role="none">
-                    If Prometheus does not answer, or has no value for a host, the probe says Not
-                    checked. It stops no host.
-                  </AlertBanner>
-                )}
-              </WhereFields>
             </div>
             <div className="flex min-w-0 flex-col gap-6">
-              {isQuery ? (
-                <QueryTrial
-                  trial={trial}
-                  untried={untriedText(form, reading, waiting)}
-                  q={probe.query}
-                  hosts={tried}
-                  verdict={verdict}
+              {isScript ? (
+                <ScriptInstall
+                  name={skeleton === null ? null : form.script}
+                  listed={scriptsError === null}
+                  onCopy={onCopy}
                 />
               ) : (
-                <div className="flex flex-col gap-3">
-                  <StepTitle n={3} title="Try it" />
-                  <p className="text-sm text-(--color-text-secondary)">
-                    This site&apos;s Supervision cannot run one probe alone. To try it: put one host
-                    in maintenance, add the probe for it, apply the role, then use Probe now. If it
-                    fails, take the lines out and apply the role again before you end the
-                    maintenance.
-                  </p>
-                </div>
+                <>
+                  {isQuery ? (
+                    <QueryTrial
+                      trial={trial}
+                      untried={untriedText(form, reading, waiting)}
+                      q={probe.query}
+                      hosts={tried}
+                      verdict={verdict}
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      <StepTitle n={3} title="Try it" />
+                      <p className="text-sm text-(--color-text-secondary)">
+                        This site&apos;s Supervision cannot run one probe alone. To try it: put one
+                        host in maintenance, add the probe for it, apply the role, then use Probe
+                        now. If it fails, take the lines out and apply the role again before you end
+                        the maintenance.
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-3">
+                    <StepTitle n={4} title="Add it to the inventory" />
+                    {held !== null && (
+                      <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{held}</p>
+                    )}
+                    {count !== null && (
+                      <TypedCount
+                        count={count.of}
+                        label={`Type ${count.of} to see the lines`}
+                        hint={count.hint}
+                        value={typedCount}
+                        onChange={(text) => {
+                          setTyped({ text, trial: trial.id });
+                          setCopy(null);
+                        }}
+                      />
+                    )}
+                    {ready && (
+                      <InventoryLines
+                        blocks={blocks}
+                        takeBack={takeBackText({
+                          replaced,
+                          added: chosen.some((c) => c.block === null)
+                            ? null
+                            : replaced.length < chosen.length,
+                          newGroup: form.where === 'hosts',
+                        })}
+                        newGroup={form.where === 'hosts'}
+                        names={[...mono, ...replaced.map((r) => r.args)]}
+                        onCopy={onCopy}
+                      />
+                    )}
+                  </div>
+                </>
               )}
-              <div className="flex flex-col gap-3">
-                <StepTitle n={4} title="Add it to the inventory" />
-                {held !== null && (
-                  <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{held}</p>
-                )}
-                {count !== null && (
-                  <TypedCount
-                    count={count.of}
-                    label={`Type ${count.of} to see the lines`}
-                    hint={count.hint}
-                    value={typedCount}
-                    onChange={(text) => {
-                      setTyped({ text, trial: trial.id });
-                      setCopy(null);
-                    }}
-                  />
-                )}
-                {ready && (
-                  <InventoryLines
-                    blocks={blocks}
-                    takeBack={takeBackText({
-                      replaced,
-                      added: chosen.some((c) => c.block === null)
-                        ? null
-                        : replaced.length < chosen.length,
-                      newGroup: form.where === 'hosts',
-                    })}
-                    newGroup={form.where === 'hosts'}
-                    names={[...mono, ...replaced.map((r) => r.args)]}
-                    onCopy={onCopy}
-                  />
-                )}
-              </div>
             </div>
           </div>
         </div>
@@ -302,42 +338,55 @@ export function AddProbePanel({
           <p role="status" className="sr-only">
             {copy !== null && copy.failed === null && <span key={copy.n}>Copied</span>}
           </p>
-          <p>
-            The whole block is only for a site that does not set{' '}
-            <span className="font-mono wrap-anywhere">bluebanquise_supervision_checks</span> yet.
-            Where it is set, it would replace every other probe.
-          </p>
+          {!isScript && (
+            <p>
+              The whole block is only for a site that does not set{' '}
+              <span className="font-mono wrap-anywhere">bluebanquise_supervision_checks</span> yet.
+              Where it is set, it would replace every other probe.
+            </p>
+          )}
         </div>
         {/* On a phone the cross of the header is enough. */}
         <Button variant="secondary" className="max-sm:hidden" onClick={onClose}>
           Close
         </Button>
-        <CopyButton
-          text={
-            probe.entry === null
-              ? ''
-              : wholeBlock(
-                  probe.entry,
-                  chosen.map((c) => c.name)
-                )
-          }
-          label="Copy the whole block"
-          variant="secondary"
-          disabled={!ready}
-          onCopy={(done) =>
-            // That one block is not on the page: there is nothing to select.
-            !done && several
-              ? copied('The browser refused the copy. Copy each block instead.')
-              : onCopy(done)
-          }
-        />
-        {!several && (
+        {isScript ? (
           <CopyButton
-            text={pieces[0]?.copy ?? ''}
-            label="Copy the lines"
-            disabled={!ready}
+            text={skeleton === null ? '' : `${skeleton}\n`}
+            label="Copy the script"
+            disabled={skeleton === null}
             onCopy={onCopy}
           />
+        ) : (
+          <>
+            <CopyButton
+              text={
+                probe.entry === null
+                  ? ''
+                  : wholeBlock(
+                      probe.entry,
+                      chosen.map((c) => c.name)
+                    )
+              }
+              label="Copy the whole block"
+              variant="secondary"
+              disabled={!ready}
+              onCopy={(done) =>
+                // That one block is not on the page: there is nothing to select.
+                !done && several
+                  ? copied('The browser refused the copy. Copy each block instead.')
+                  : onCopy(done)
+              }
+            />
+            {!several && (
+              <CopyButton
+                text={pieces[0]?.copy ?? ''}
+                label="Copy the lines"
+                disabled={!ready}
+                onCopy={onCopy}
+              />
+            )}
+          </>
         )}
       </Drawer.Footer>
     </Drawer>

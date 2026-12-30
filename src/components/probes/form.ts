@@ -32,8 +32,11 @@ import type { LinesBlock } from './InventoryLines';
 import type { Trial } from './useTrial';
 import type { PendingGroup, Where } from './WhereFields';
 
-/** `pack`: a script of the pack. `query`: a Prometheus query, compared with a threshold. */
-export type Kind = 'pack' | 'query';
+/**
+ * `pack`: a script of the pack. `query`: a Prometheus query, compared with a threshold. `script`: the
+ * help to write a script, which is no probe until the site has it.
+ */
+export type Kind = 'pack' | 'query' | 'script';
 
 /** The fields of a probe on a query, as typed. */
 export type QueryForm = { name: string; query: string; side: Side; threshold: string };
@@ -43,6 +46,8 @@ export type Form = {
   probe: string;
   args: string;
   onQuery: QueryForm;
+  /** The name of the script to write. */
+  script: string;
   where: Where;
   groups: string[];
   hosts: string;
@@ -141,6 +146,7 @@ type Probe = {
 
 function readProbe(form: Form): Probe & { errors: Omit<FieldErrors, 'hosts' | 'newGroup'> } {
   const none = { probe: null, args: null, name: null, query: null, threshold: null };
+  if (form.kind === 'script') return { key: '', entry: null, named: '', query: null, errors: none };
   if (form.kind === 'pack') {
     const [probe, args] = [form.probe, form.args.trim()];
     const errors = {
