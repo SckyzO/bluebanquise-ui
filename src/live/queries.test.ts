@@ -350,7 +350,13 @@ describe('queryTrial', () => {
   it('does not read a body that is no answer', async () => {
     const { source, answering } = await setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    for (const body of [{}, { status: 'success', data: { resultType: 'vector', result: [{}] } }]) {
+    // No label, then no value.
+    const series = [{}, { metric: { host: 'c017' } }];
+    const vectors = series.map((one) => ({
+      status: 'success',
+      data: { resultType: 'vector', result: [one] },
+    }));
+    for (const body of [{}, ...vectors]) {
       answering(QUERY, () => json(body));
       await expect(source.queryTrial(question)).rejects.toMatchObject({ kind: 'unreadable' });
     }

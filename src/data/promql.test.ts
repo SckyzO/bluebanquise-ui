@@ -324,7 +324,7 @@ describe('nameLots', () => {
     }
   );
 
-  // Brackets and bars, few letters: the regex of these names is three times longer in an address.
+  // Brackets and bars, few letters: each of them takes three characters of an address.
   it('counts what a regex takes in an address, not its own length', () => {
     const random = mulberry32(7);
     const names = Array.from({ length: 4000 }, (_, i) => `c${String(i + 1).padStart(5, '0')}`);
