@@ -23,6 +23,26 @@ export function sites(): Site[] {
 export const authorization = (user: string) =>
   `Basic ${Buffer.from(`${user}:${user}-lab`).toString('base64')}`;
 
+const READY_MS = 60_000;
+
+/** Resolves once BBUI says, through the stand-in, that it can serve. */
+export async function ready(site: Site): Promise<void> {
+  const end = performance.now() + READY_MS;
+  let last = 'no answer';
+  while (performance.now() < end) {
+    try {
+      const headers = { authorization: authorization('jdoe') };
+      const { status } = await fetch(`${site.url}/webui/bbui/readyz`, { headers });
+      if (status === 200) return;
+      last = `answer ${status}`;
+    } catch (error) {
+      last = String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`BBUI at ${site.size} hosts is not ready after ${READY_MS / 1000} s: ${last}`);
+}
+
 async function control(site: Site, path: string): Promise<unknown> {
   const answer = await fetch(`${site.url}/speed/${path}`);
   if (!answer.ok) throw new Error(`${path}: ${answer.status}`);

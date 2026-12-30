@@ -17,7 +17,7 @@ import {
   type Row,
   type Size,
 } from './report';
-import { sites, type Site } from './sites';
+import { ready, sites, type Site } from './sites';
 import { measureWorker, WORKER_SETTINGS } from './worker';
 
 type Measure = {
@@ -80,6 +80,7 @@ function keptRun(result: Result): Result | null {
 }
 
 const measured = sites();
+await Promise.all(measured.map(ready));
 const { settings, run } = MEASURES[part];
 const machine = {
   cores: availableParallelism(),
