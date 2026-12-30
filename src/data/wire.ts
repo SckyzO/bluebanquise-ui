@@ -390,6 +390,15 @@ export interface PromQueryResponse {
   };
 }
 
+/** What `query` answers to any expression: a scalar and a string are one sample, `[time, value]`. */
+export type PromAnyResponse =
+  | PromQueryResponse
+  | PromQueryRangeResponse
+  | {
+      status: 'success';
+      data: { resultType: 'scalar' | 'string'; result: [number, string] };
+    };
+
 /**
  * The instant queries of a host's GPUs table. The numbers now, before the increases: these also
  * have the card that a GPU replaced in the range, and `fromGpuNow` takes the first card it finds.

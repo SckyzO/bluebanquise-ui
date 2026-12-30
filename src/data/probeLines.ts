@@ -3,8 +3,11 @@
 import { joinNames } from './joinNames';
 import type { ProbeGroup } from './model';
 
-/** A probe as the inventory writes it; empty `args` for no argument. */
-export type ProbeEntry = { key: string; args: string };
+/**
+ * A probe as the inventory writes it; empty `args` for no argument. `folded` puts them on a line of
+ * their own, as they are: a query with quotes is easier to read there.
+ */
+export type ProbeEntry = { key: string; args: string; folded?: boolean };
 
 /** A block of lines to show, and the part of it to copy. */
 export type InventoryPiece = {
@@ -36,14 +39,25 @@ const quoted = (text: string): string =>
 const yamlKey = (text: string): string =>
   PLAIN_KEY.test(text) && !YAML_WORD.test(text) ? text : quoted(text);
 
-// Always quoted: 85 or true written bare would not be read back as text.
-const probeLine = ({ key, args }: ProbeEntry): string =>
-  `      ${yamlKey(key)}:${args === '' ? '' : ` ${quoted(args)}`}`;
+// What a folded value cannot hold as it is: PyYAML refuses it, or takes it for a line break.
+const UNPRINTABLE = /[\p{Cc}\p{Cs}\u2028\u2029\ufeff\ufffe\uffff]/u;
+
+// Quoted when it is not folded: 85 or true written bare would not be read back as text.
+function probeLines({ key, args, folded = false }: ProbeEntry): string[] {
+  const start = `      ${yamlKey(key)}:`;
+  if (args === '') return [start];
+  // Spaces at an end would be lost, or read as the indentation.
+  const folds = folded && args === args.trim() && !UNPRINTABLE.test(args);
+  return folds ? [`${start} >-`, `        ${args}`] : [`${start} ${quoted(args)}`];
+}
+
+/** The text as one argument of a probe: the pack splits them with Python's `shlex.split`. */
+export const quoteArg = (text: string): string => `'${text.replaceAll("'", `'"'"'`)}'`;
 
 const groupLines = (entry: ProbeEntry, group: string): string[] => [
   `  ${yamlKey(group)}:`,
   '    probes:',
-  probeLine(entry),
+  ...probeLines(entry),
 ];
 
 /** `block` is what the group sets today, 'none' when it has no block, null when BBUI cannot know. */
@@ -53,7 +67,7 @@ export function probePiece(
   block: ProbeGroup | 'none' | null
 ): InventoryPiece {
   const lines = [VARIABLE, ...groupLines(entry, group)];
-  let first = lines.length;
+  let first = lines.length - probeLines(entry).length + 1;
   let note: string | null = null;
   if (block === 'none') {
     // The order of the groups decides which one wins.
@@ -63,7 +77,7 @@ export function probePiece(
     // The same for every group. Of two variables, YAML keeps the last: the first one's probes go.
     note = `If the group has this probe already, replace its line. If its block has no probes: line, add that line too. If it has no block, add the line with its name as well, after every other group. Never add a second ${VARIABLE} line.`;
   } else if (block.probes.length === 0) {
-    first = lines.length - 1;
+    first -= 1;
     // A site may have written `probes: {}`: of two such keys, one would be lost.
     note = `If ${group} has an empty probes: line, replace it.`;
   } else {

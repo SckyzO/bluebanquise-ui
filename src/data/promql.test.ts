@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import promtool from '../../lab/tests/trial.promtool.yml?raw';
 import { DEFAULT_ALERT_RULES, hostOf, type HostRules } from './hostOf';
 import { matches, parseMatchers } from './matchers';
 import {
@@ -9,6 +11,9 @@ import {
   gpuQuery,
   hostQuery,
   hostSeriesQuery,
+  nameLots,
+  trialFailedQuery,
+  trialPastQuery,
 } from './promql';
 import type { GpuMetric, HostMetric } from './range';
 import { lineOf } from './thresholds';
@@ -226,4 +231,82 @@ describe('alertsDayQuery', () => {
       `count by (severity) (present_over_time(ALERTS{alertstate="firing"}[1h]))${RAN}`
     );
   });
+});
+
+describe('the queries of a trial', () => {
+  it('keeps the highest or the lowest of the hosts chosen', () => {
+    expect(trialPastQuery('node_load1', 'above', 'host', ['g001', 'g002'])).toBe(
+      'max(label_replace((node_load1\n), "bbui_in", "1", "host", "g001|g002") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))'
+    );
+    expect(trialPastQuery('node_load1', 'below', 'host', ['g001'])).toMatch(/^min\(/);
+  });
+
+  it('counts the passes on the side that fails', () => {
+    expect(trialFailedQuery('node_load1', 'above', 95)).toBe(
+      'count_over_time(((node_load1\n) > 95)[7d:30m])'
+    );
+    expect(trialFailedQuery('node_load1', 'below', -0.5)).toBe(
+      'count_over_time(((node_load1\n) < -0.5)[7d:30m])'
+    );
+  });
+
+  it('closes the query after a comment, on the next line', () => {
+    expect(trialPastQuery('foo # note', 'above', 'host', ['g001'])).toContain('(foo # note\n),');
+    expect(trialFailedQuery('foo # note', 'above', 1)).toContain('(foo # note\n) >');
+  });
+
+  it('escapes a name for the regex, then for the string', () => {
+    expect(trialPastQuery('x', 'above', 'host', ['c001.a'])).toContain(
+      String.raw`"host", "c001\\.a")`
+    );
+  });
+
+  it('takes a port after the names of instance', () => {
+    expect(trialPastQuery('x', 'above', 'instance', ['g001', 'g002'])).toContain(
+      '"instance", "(g001|g002)(:[0-9]+)?")'
+    );
+  });
+});
+
+it('the queries of a trial are the ones that promtool tests (lab/tests/trial.promtool.yml)', () => {
+  const file = parse(promtool) as { tests: { promql_expr_test: { expr: string }[] }[] };
+  const GPUS = 'max by (host) (gpu_temp)';
+  expect(file.tests.flatMap((t) => t.promql_expr_test.map(({ expr }) => expr))).toEqual([
+    trialPastQuery(GPUS, 'above', 'host', ['g001', 'g002']),
+    trialPastQuery('gpu_temp # of each GPU', 'below', 'host', ['g001', 'g002']),
+    trialPastQuery('node_temp', 'above', 'instance', ['g001', 'g002']),
+    trialPastQuery(GPUS, 'above', 'host', ['g003', 'x1']),
+    trialFailedQuery(GPUS, 'above', 95),
+    trialFailedQuery(GPUS, 'below', 10),
+  ]);
+});
+
+describe('nameLots', () => {
+  const named = (n: number, name: (i: string) => string) =>
+    Array.from({ length: n }, (_, i) => name(String(i + 1).padStart(3, '0')));
+
+  it('asks for 384 short names at once, and for none at all with none', () => {
+    const names = named(384, (i) => `c${i}`);
+    expect(nameLots(names, 'host')).toEqual([names]);
+    expect(nameLots([], 'host')).toEqual([]);
+  });
+
+  it.each(['host', 'instance'])(
+    'cuts 488 names of 39 characters by %s so that each address stays short enough',
+    (label) => {
+      const names = named(488, (i) => `compute-${i}.island-01.cluster.example.c`);
+      expect(names[0]).toHaveLength(39);
+      const lots = nameLots(names, label);
+      expect(lots.flat()).toEqual(names);
+      expect(lots.length).toBeGreaterThan(5);
+      expect(lots.length).toBeLessThan(10);
+      for (const lot of lots) {
+        const query = trialPastQuery('x'.repeat(1000), 'above', label, lot);
+        const times = { start: '1798005600', end: '1798610400', step: '1800' };
+        const params = new URLSearchParams({ query, ...times });
+        const address = `/webui/bbui/relay/prometheus/api/v1/query_range?${params}`;
+        expect(address.length).toBeLessThan(8000);
+      }
+    }
+  );
 });
