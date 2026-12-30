@@ -8,7 +8,13 @@ const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 describe('the metrics answers', () => {
   it('answers a range query on a cluster metric with no labels: an expression has none', () => {
     const w = createWorld(NOW);
-    for (const metric of ['clusterPowerW', 'cpuAllocRatio', 'gpuAllocRatio'] as const) {
+    for (const metric of [
+      'clusterPowerW',
+      'cpuAllocRatio',
+      'gpuAllocRatio',
+      'jobsRunning',
+      'jobsPending',
+    ] as const) {
       const answer = rangeMatrix(w, {
         metric,
         start: NOW - 3_600_000,
