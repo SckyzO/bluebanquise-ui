@@ -458,7 +458,8 @@ describe('main in live mode', () => {
     Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
   });
 
-  const NO_ACCOUNT = 'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves';
+  const NO_ACCOUNT =
+    'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves, and nobody can plan a maintenance';
 
   /**
    * Runs the server for the time of `during`, which gets a fetch under the base path. The fixture

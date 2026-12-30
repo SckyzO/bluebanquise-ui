@@ -83,7 +83,7 @@ Look at `fault` in the answer of [`/status`](watch.md#version). When `worker` is
 - `BBUI_SERVICE_PASSWORD_FILE cannot be read: EACCES.` Give the container the file's group, with `--group-add` and its number. With `ENOENT`, the file is not in the container.
 - `BBUI_SERVICE_PASSWORD_FILE is empty.` Write the password in the file.
 - `The packs refused the login of bbui.` The account is missing in the packs' `users.yml`, or the password of the file is not its own. BBUI tries again after 5 minutes, or as soon as the file changes.
-- `bbui needs the operator level.` Give the account the role `operator`.
+- `bbui needs the operator level.` Give the account the role `operator`. The claims end without it, but no planned maintenance runs.
 
 Without a fault, the log has a line for a source that does not answer, such as `the worker cannot read slurm: …`. One silent source keeps every claim, even on nodes it says nothing of. For a pack or the host list (`cluster`), the reasons are those of [the packs](../install/packs.md#check-it), and BBUI waits 30 seconds for an answer. With `the pack does not read Slurm`, look at the Slurm controller: the Slurm page has the error. For Alertmanager and Prometheus:
 
@@ -93,6 +93,54 @@ Without a fault, the log has a line for a source that does not answer, such as `
 - `the answer makes no sense` or `it did not answer in JSON`: something else is at this address, or a Thanos that has no rules.
 
 With neither, a node of the claim is not back yet: see [when a claim ends](../install/packs.md#when-a-claim-ends). An alert often stays for minutes after a reboot, and a silenced alert still counts. The claim also waits for a probe made after you took the node: **Probe now** brings one.
+
+## A planned maintenance did not start
+
+The plan is `waiting`: its drain or its start was more than 15 minutes late. The journal says why after `Not started: due at … UTC`, in the Journal tab of Operations or [with curl](../scripts/index.md#follow-it):
+
+| In the journal                                                                                           | What to do                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `BBUI was down from … to … UTC`                                                                          | Nothing to correct if you know why it was down                                                                                            |
+| `Slurm did not answer` or `Supervision did not answer`                                                   | Look in the log for `the worker cannot read slurm` or `supervision`. The reasons are those of [the packs](../install/packs.md#check-it)   |
+| `the packs refused the login of bbui`, `bbui needs the operator level` or `BBUI_SERVICE_PASSWORD_FILE …` | Correct the account, as for [the claims](#claims-do-not-end-by-themselves)                                                                |
+| `Slurm's pack is not found, though it answered on … UTC`                                                 | Put the pack back. If the site no longer has Slurm, [wait until the date it gives](../install/packs.md#if-you-remove-slurm-from-the-site) |
+| `BBUI cannot read the node set of job …, which Slurm's pack still runs`                                  | Wait for the end of this job                                                                                                              |
+| Another sentence                                                                                         | It is what the pack said when it refused the nodes                                                                                        |
+| Nothing after the time                                                                                   | BBUI does not know, for example because it restarted meanwhile. Look at the log                                                           |
+
+Then [start the plan now, or cancel it](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
+
+A plan that is late and still `scheduled` often waits for another one, which has to give back a node they share. It starts by itself after that.
+
+To find a fault before the next plan, look at `fault` in [`/status`](watch.md#version).
+
+## A planned maintenance does not end
+
+After its end, a plan stays `running` until its nodes are back. BBUI tries for as long as it takes, and the log says what it waits for:
+
+```text
+the return of plan p-1 has waited for Supervision for 15 minutes: Supervision did not answer
+```
+
+- **The pack is down.** Bring it back: the plan goes on by itself.
+- **The pack is there, and does not answer for one node.** After 15 minutes, BBUI gives up on this node and brings back the others. It can only do so when another node of the plan shows that Supervision takes calls. If the plan has no such node, end the maintenance by hand in Supervision: the plan then ends.
+- **A probe is long.** It has 15 minutes. After that, its node stays out.
+- **Slurm has left the site.** The plan ends [7 days after its last answer](../install/packs.md#if-you-remove-slurm-from-the-site).
+
+## A planned maintenance left nodes out
+
+The plan is `held`, and does nothing more. [Bring its nodes back by hand](../scripts/index.md#when-nodes-stay-out). On the Now tab of Operations, a node still in the maintenance of the plan has a title that starts with "Plan ended".
+
+| In the journal                                                            | Meaning                                                                                                                                                              |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No reason                                                                 | The node does not pass its checks, or an error waits for someone to acknowledge it. Or Supervision drained the node again meanwhile. The page of the node says which |
+| `its probe did not end in 15 minutes` or `its probe ended with no result` | Probe the node by hand                                                                                                                                               |
+| `Supervision did not answer for the node`                                 | Supervision answered for others, and not for this one                                                                                                                |
+| `Supervision does not have the node any more`                             | The node has left the inventory. It is still drained in Slurm                                                                                                        |
+| `already in a running job`                                                | An action of the Slurm pack held the node when the plan needed it                                                                                                    |
+| `not resumed, Slurm's pack is not found and last answered on … UTC`       | The node is out of maintenance, and still drained in Slurm                                                                                                           |
+| `not asked in time`                                                       | The step ended before BBUI could ask for this node                                                                                                                   |
+| Another sentence                                                          | It is what the pack said when it refused the node                                                                                                                    |
 
 ## config.json has invalid values
 

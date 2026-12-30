@@ -4,7 +4,7 @@ icon: lucide/square-terminal
 
 # Write from a script
 
-A script can leave a note, take nodes, write down a repair and read the journal. This page has one example of each with curl. The [API reference](api.md) has the limits and the errors.
+A script can leave a note, take nodes, write down a repair, [plan a maintenance](#plan-a-maintenance) and read the journal. This page has an example of each with curl. The [API reference](api.md) has the limits and the errors.
 
 ## Give the script a login
 
@@ -115,6 +115,129 @@ curl --netrc-file ~/.bbui-netrc -G --data-urlencode 'hosts=c[001-002]' -d limit=
 ```
 
 Pass a node set with `--data-urlencode`, as here: curl gives brackets in an address a meaning of its own. The [other filters](api.md#filters-of-the-journal) are in the reference.
+
+## Plan a maintenance
+
+At the times you give, BBUI drains nodes, puts them in maintenance, then checks them and brings them back. A page to plan it comes later: for now, use curl.
+
+BBUI does this with [its own account on the packs](../install/packs.md#let-bbui-end-the-claims). Check first that `worker` is not `null` in the answer of `$api/status`, and that its `fault` is `null`.
+
+```bash
+curl --netrc-file ~/.bbui-netrc -H "$json" -d '{
+  "kind": "maintenance",
+  "hosts": "c[001-004]",
+  "reason": "PDU swap",
+  "drain_at": "2026-12-29T07:00:00Z",
+  "starts_at": "2026-12-29T08:00:00Z",
+  "ends_at": "2026-12-29T12:00:00Z",
+  "assignee": "bob"
+}' $api/plans
+```
+
+```text
+{"id":"p-1","kind":"maintenance","hosts":"c[001-004]","reason":"PDU swap","drain_at":"2026-12-29T07:00:00.000Z","starts_at":"2026-12-29T08:00:00.000Z","ends_at":"2026-12-29T12:00:00.000Z","assignee":"bob","author":"alice","created_at":"2026-12-28T16:25:30.512Z","state":"scheduled","held":null}
+```
+
+Keep the `id`: the other calls need it. `assignee` is the user name of the person who does the work. Give each time with its zone: `Z` for UTC, or `2026-12-29T09:00:00+01:00`.
+
+### What the plan does
+
+1. **At `drain_at`,** it drains the nodes in Slurm, with the reason `PDU swap (plan p-1, alice)`. The jobs that run go on, and no new one starts.
+2. **At `starts_at`,** it puts the nodes in maintenance in Supervision, with the same reason. It does not wait for the last jobs, so leave them enough time after the drain. The nodes are now yours to work on: BBUI does nothing on them until the end.
+3. **At `ends_at`,** it probes each node. When the checks pass and no error is left to acknowledge, it ends the maintenance of the node, then resumes it in Slurm. The other nodes [stay out](#when-nodes-stay-out).
+
+A node that is not in Slurm is put in maintenance, without a drain. A node that was already drained or in maintenance is left as it is, and the plan does not bring it back.
+
+With `"kind": "drain"`, the plan drains the nodes, then resumes them at the end. It puts nothing in maintenance, and probes nothing.
+
+### Follow it
+
+Each step leaves an entry in the journal, by `bbui`:
+
+```bash
+curl --netrc-file ~/.bbui-netrc "$api/journal?plan=p-1" |
+  jq -r '.entries[] | "\(.created_at) \(.action), \(.hosts): \(.text)"'
+```
+
+```text
+2026-12-29T12:00:20.000Z ended, c[001-004]: PDU swap (plan p-1, alice)
+2026-12-29T12:00:20.000Z Resume, c[001-004]: PDU swap (plan p-1, alice)
+2026-12-29T12:00:10.000Z End maintenance, c[001-004]: PDU swap (plan p-1, alice)
+2026-12-29T08:00:00.000Z Start maintenance, c[001-004]: PDU swap (plan p-1, alice)
+2026-12-29T07:00:10.000Z drained, c[001-004]: PDU swap (plan p-1, alice)
+2026-12-28T16:25:30.512Z created, c[001-004]: PDU swap
+```
+
+The text also names the nodes that the step left as they were, and those it failed on, with the reason. The Journal tab of Operations has the same entries.
+
+For the [state](api.md#the-states-of-a-plan) of every plan, ask for the board. It has the plans to come, those that run, and those of the last 7 days:
+
+```bash
+curl --netrc-file ~/.bbui-netrc "$api/board?today=$(date -u +%FT00:00:00Z)" | jq '.plans[]'
+```
+
+### Cancel it, or end it early
+
+Before the maintenance starts, cancel the plan:
+
+```bash
+curl --netrc-file ~/.bbui-netrc -H "$json" -d '{"reason": "Vendor late"}' $api/plans/p-1/cancel
+```
+
+If the nodes are drained already, BBUI resumes them.
+
+Once it runs, end it instead. BBUI then does at once what it does at `ends_at`, the checks included:
+
+```bash
+curl --netrc-file ~/.bbui-netrc -H "$json" -d '{"reason": "Done early"}' $api/plans/p-1/end
+```
+
+Both answer with the plan, before its nodes are back. The journal says when they are.
+
+### When it did not start
+
+When BBUI was down, or a pack did not answer, the drain and the start can still run up to 15 minutes late. After that, BBUI starts nothing by itself. The plan becomes `waiting`, and the journal says why:
+
+```text
+2026-12-29T07:50:10.000Z not started, c[001-004]: Not started: due at 2026-12-29 07:00 UTC, BBUI was down from 2026-12-29 06:35 to 2026-12-29 07:50 UTC
+```
+
+You choose. Cancel it, or start it now:
+
+```bash
+curl --netrc-file ~/.bbui-netrc -H "$json" -X POST $api/plans/p-1/start
+```
+
+BBUI does the steps that are late, and `ends_at` does not move. If the drain is one of them, the maintenance starts right after it, though jobs may still run on the nodes.
+
+If you do nothing, BBUI cancels the plan at `ends_at`, and resumes the nodes it had drained. [Troubleshooting](../run/troubleshooting.md#a-planned-maintenance-did-not-start) goes through the reasons.
+
+The end has no such limit: it runs as soon as BBUI and the packs are there, and its entry says how late.
+
+### When nodes stay out
+
+A plan that could not bring back all its nodes ends as `held`, and `held` names them:
+
+```text
+{"id":"p-1","kind":"maintenance","hosts":"c[001-004]",…,"state":"held","held":"c003"}
+```
+
+The plan is over, and does nothing more on these nodes. Bring each one back by hand:
+
+1. Open its page in BBUI: it says what is wrong, and which steps are left.
+2. Correct the fault.
+3. On the page of Supervision, acknowledge the error if there is one, probe the node again, then end its maintenance.
+4. On the page of the Slurm pack, resume the node.
+
+A node on which a step failed is in `held` too, even if it is back since. The journal gives the reason, in the entry of that step or in the last one.
+
+### If you change a node during the plan
+
+The plan brings back only what is still as it left it:
+
+- **You drain a node again, or put it in a maintenance of your own.** It is yours: the plan does not resume it.
+- **You restart it with `scontrol reboot` and a `reason=` of your own.** This replaces the reason of the drain, so the node is yours too. The plan ends its maintenance if the checks pass, and leaves it drained.
+- **You end its maintenance by hand, and nothing else.** At the end, the plan resumes it in Slurm with no new check. To keep it out, drain it with a reason of your own.
 
 ## A whole script
 

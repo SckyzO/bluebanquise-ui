@@ -8,7 +8,7 @@ BBUI meets the packs in three ways:
 
 - **The browser** asks them for what the pages show, at `/webui/<pack>/api/` on the address of the page. There is nothing to set, as long as Apache serves BBUI and the packs under the same name.
 - **BBUI's server** asks for the cluster's host list when somebody writes a note, a claim or a repair, to check that the host exists. It needs an address, `BBUI_PACKS_URL`.
-- **BBUI's server asks them by itself,** every 30 seconds, whether the nodes that somebody took are back in production. It needs [an account of its own](#let-bbui-end-the-claims), and does without if you give it none.
+- **BBUI's server works with them by itself.** It asks every 30 seconds whether the nodes that somebody took are back in production, and it drains and brings back the nodes of the planned maintenances. It needs [an account of its own](#let-bbui-end-the-claims), and does neither if you give it none.
 
 ```bash
 -e BBUI_PACKS_URL=https://mgmt1.example.org/webui
@@ -41,9 +41,9 @@ BBUI reads the file when it starts, and uses it for every tool it calls in https
 
 ## Let BBUI end the claims
 
-Somebody who takes a node can forget to say "I'm done". With an account on the packs, BBUI ends the claim once the nodes are back in production. Its name is always `bbui`.
+Somebody who takes a node can forget to say "I'm done". With an account on the packs, BBUI ends the claim once the nodes are back in production. The same account runs the [planned maintenances](#what-bbui-does-for-a-planned-maintenance). Its name is always `bbui`.
 
-1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). Choose a long password that nobody uses elsewhere:
+1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). The planned maintenances need this role: a `viewer` can end the claims, and no more. Choose a long password that nobody uses elsewhere, since it lets its holder act on the whole cluster:
 
     ```yaml
     users:
@@ -100,11 +100,34 @@ BBUI writes the end in the Journal: "Back in production", by `bbui`.
 
 BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, or while the Slurm pack cannot read Slurm. The 2 minutes start again after that. A few cases to know:
 
-- **You remove a pack from the site.** Restart BBUI, or it waits for that pack and no claim ends.
+- **You remove a pack from the site.** Restart BBUI, or it waits for that pack and no claim ends. For Slurm, see also [the planned maintenances](#if-you-remove-slurm-from-the-site).
 - **BBUI starts while a pack answers 404.** A pack that has never answered BBUI, and gives a 404 twice in a row, counts as not installed. Its nodes are then judged without it, and a claim on a node that only this pack held can end. The log says `the worker takes slurm as not installed: it answers 404`.
 - **Prometheus restarts.** Its alerts come back once its rules have run again. The 2 minutes are enough when it collects and runs its rules every minute or more often. A rule that runs less often, or that needs several values, may come too late.
 - **`BBUI_PROMETHEUS_API` leads to a Thanos that has no rules.** It gives no list of alerts, so no claim ends by itself.
 - **A node has left the inventory, or Supervision does not list it.** Release its claim by hand.
+
+### What BBUI does for a planned maintenance
+
+An operator [plans it with curl](../scripts/index.md#plan-a-maintenance). At the times of the plan, BBUI asks the packs, as `bbui`:
+
+- **Slurm:** drain the nodes, and resume them at the end.
+- **Supervision:** put the nodes in maintenance, probe them at the end, and end the maintenance of those that pass.
+
+The reason names the plan and its author, such as `PDU swap (plan p-1, alice)`, so whoever meets a drained node in the packs knows whose it is.
+
+A plan waits for Slurm and Supervision only. When Alertmanager or Prometheus is down, the claims stay and the plans go on.
+
+BBUI checks the role of its account even when no plan is due. If it is too low, `fault` says `bbui needs the operator level.` before a plan needs it.
+
+### If you remove Slurm from the site
+
+Restart BBUI. For 7 days after the last answer of the Slurm pack, BBUI still expects it back: without Slurm, a maintenance would start with no drain, on nodes that may still have jobs. So a plan that is due in these 7 days becomes `waiting`, and the journal gives the date from which BBUI does without Slurm. Before that date, **start now** only makes the plan wait again. You can still put a node in maintenance by hand, in Supervision.
+
+After it, use [start now](../scripts/index.md#when-it-did-not-start) for a plan that waits: it does not start by itself. A plan that is due later starts at its time. Cancel those of the kind `drain`, which have nothing to do without Slurm.
+
+A plan that had drained nodes when Slurm went ends after these 7 days as well, and names them in `held`.
+
+A site that never had Slurm has nothing to wait for.
 
 ## Check it
 

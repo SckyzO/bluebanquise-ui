@@ -77,7 +77,7 @@ groups:
           max(bbui_worker_leader) == 0
         for: 2m
         annotations:
-          summary: BBUI no longer ends the claims
+          summary: BBUI no longer ends the claims nor runs the planned maintenances
       - alert: BbuiWorkerReadsFail
         expr: sum by (pack) (increase(bbui_pack_read_errors_total[10m])) > 5
         annotations:
@@ -92,28 +92,37 @@ The counters start again at zero with BBUI. They only move when somebody asks: w
 
 The last two rules are for a site where BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). These metrics are absent without it:
 
-| Metric                                    | What it says                                                                                              |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `bbui_worker_leader`                      | 1 on the server that ends the claims. With several BBUI on one database, the others have 0                |
-| `bbui_worker_last_tick_timestamp_seconds` | When it last went over them. It does so every 10 seconds, later when a pack is slow                       |
-| `bbui_pack_read_errors_total`             | The reads that gave nothing, by `pack`: `cluster`, `supervision`, `slurm`, `alertmanager` or `prometheus` |
+| Metric                                    | What it says                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `bbui_worker_leader`                      | 1 on the server that ends the claims and runs the planned maintenances. With several BBUI on one database, the others have 0 |
+| `bbui_worker_last_tick_timestamp_seconds` | When it last went over them. It does so every 10 seconds, later when a pack is slow or a plan has many nodes                 |
+| `bbui_pack_read_errors_total`             | The reads that gave nothing, by `pack`: `cluster`, `supervision`, `slurm`, `alertmanager` or `prometheus`                    |
+
+No metric says that a plan did not start. Ask the journal, with [the login of a script](../scripts/index.md#give-the-script-a-login):
+
+```bash
+curl --netrc-file ~/.bbui-netrc -G --data-urlencode 'q=not started' $api/journal
+```
 
 ## The log
 
 `docker logs bbui` has a line for each of these:
 
-| Line                                                | Meaning                                                                                                                 |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `the database does not answer: …`                   | The pages work, but not the notes, the claims and the journal                                                           |
-| `the database answers again`                        | It is over                                                                                                              |
-| `Can not read WebUI users file …`                   | The accounts of this file no longer work                                                                                |
-| `Too many failed logins from …`                     | This address is [refused for now](logins.md)                                                                            |
-| `a removed text may still be in …`                  | A [removal](remove-a-secret.md) is not finished                                                                         |
-| `the worker cannot use the account of the packs: …` | [Claims do not end](troubleshooting.md#claims-do-not-end-by-themselves)                                                 |
-| `the worker cannot read …`                          | A pack, its Slurm, the host list, Alertmanager or Prometheus does not answer. No claim ends until it does               |
-| `the worker takes … as not installed: …`            | This pack has never answered, and gives 404s. BBUI judges the nodes [without it](../install/packs.md#when-a-claim-ends) |
-| `the worker reads … again`                          | It is over                                                                                                              |
-| `AUDIT …`                                           | Someone changed something, or was refused                                                                               |
+| Line                                                 | Meaning                                                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `the database does not answer: …`                    | The pages work, but not the notes, the claims and the journal                                                                                               |
+| `the database answers again`                         | It is over                                                                                                                                                  |
+| `Can not read WebUI users file …`                    | The accounts of this file no longer work                                                                                                                    |
+| `Too many failed logins from …`                      | This address is [refused for now](logins.md)                                                                                                                |
+| `a removed text may still be in …`                   | A [removal](remove-a-secret.md) is not finished                                                                                                             |
+| `the worker cannot use the account of the packs: …`  | [Claims do not end](troubleshooting.md#claims-do-not-end-by-themselves), or [plans do not start](troubleshooting.md#a-planned-maintenance-did-not-start)    |
+| `the worker cannot read …`                           | A pack, its Slurm, the host list, Alertmanager or Prometheus does not answer. No claim ends until it does. A plan waits for Slurm and Supervision only      |
+| `the worker takes … as not installed: …`             | This pack has never answered, and gives 404s. BBUI judges the nodes [without it](../install/packs.md#when-a-claim-ends)                                     |
+| `the worker reads … again`                           | It is over                                                                                                                                                  |
+| `the … of plan … has waited for … for 15 minutes: …` | A pack does not answer for a [planned maintenance](troubleshooting.md#a-planned-maintenance-does-not-end). `drain`, `start` or `return` says for which step |
+| `the worker failed on plan …: …`                     | A fault in BBUI on this plan. BBUI tries again, and the other plans go on                                                                                   |
+| `cannot read the Slurm nodes: …`                     | Somebody could not make a plan of the kind `drain`. The end of the line says why                                                                            |
+| `AUDIT …`                                            | Someone changed something, or was refused                                                                                                                   |
 
 An `AUDIT` line says who did what, and never holds the text of a note:
 
@@ -121,7 +130,24 @@ An `AUDIT` line says who did what, and never holds the text of a note:
 AUDIT user="alice" pack="bbui" action="note.add" hosts="c001" result="ok" job="" message="n-1, 17 characters"
 ```
 
-When BBUI ends a claim, the line has `user="bbui"` and `action="claim.end"`.
+What BBUI does by itself has `user="bbui"`, and these actions:
+
+| `action`                                             | What BBUI did                                                                                                        |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `claim.end`                                          | It ended a claim                                                                                                     |
+| `plan.drain`, `plan.maintenance`                     | The drain or the start of a plan is over. A plan of the kind `drain` has both, though it puts nothing in maintenance |
+| `plan.probe`, `plan.maintenance.stop`, `plan.resume` | A step of the return is over: the checks, the end of the maintenance, the resume                                     |
+| `plan.finish`                                        | The plan is over, with no step left to close                                                                         |
+| `plan.wait`                                          | The plan did not start in time, and [waits for someone](troubleshooting.md#a-planned-maintenance-did-not-start)      |
+| `plan.expire`                                        | The end of the plan passed before its start, so BBUI cancelled it                                                    |
+
+What a person does to a plan is `plan.add`, `plan.cancel`, `plan.end` or `plan.start`.
+
+```text
+AUDIT user="bbui" pack="bbui" action="plan.resume" hosts="c[001-004]" result="ok" job="" message="p-1, held, 1 held"
+```
+
+`hosts` has all the nodes of the plan. The message gives its id, how many nodes the step failed on, then how the plan ended and how many nodes it left out. The journal names them. `result="ok"` says that BBUI saved the step, not that each node took it.
 
 `result` is `ok`, `refused` when the role is too low or the request is not JSON, or `failed` when the database did not save it, or did not confirm that it had. A write refused for its content, such as an unknown node, has no line. Nor has what open pages record by themselves.
 
@@ -139,7 +165,7 @@ curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
 
 `worker` is `null` when BBUI has [no account on the packs](../install/packs.md#let-bbui-end-the-claims). Else it has:
 
-- `leader`: whether this server is the one that ends the claims. When several BBUI share a database, one of them does. If it stops without a word, another takes over after a minute. Their machines must have the same time.
+- `leader`: whether this server is the one that ends the claims and runs the plans. When several BBUI share a database, one of them does. If it stops without a word, another takes over after a minute. Their machines must have the same time.
 - `last_tick`: when it last went over them, `null` before the first time.
 - `gaps_7d`: how many times in the last 7 days no server did it for more than 30 seconds, such as during an upgrade. It is `null` when the database does not answer.
 - `fault`: why the account cannot be used, else `null`.

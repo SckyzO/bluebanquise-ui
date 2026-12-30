@@ -115,6 +115,41 @@ Slurm says `idle*` of this node, as of one whose `slurmd` is gone. The resume in
 **Code:** `supervisionReason` in `src/data/slurmReason.ts`, `slurmReasonParts` in `src/data/production.ts`.
 **Tests:** `src/data/slurmReason.test.ts`, `src/data/production.test.ts`, "slurmReasonParts".
 
+## A plan brings back what it took out, and nothing else
+
+A plan writes down which nodes it drained, and which it put in maintenance. A node that was already out is not among them.
+
+At its end, a node is still the plan's when `bbui` holds it with the reason of the plan, such as `PDU swap (plan p-1, alice)`. Slurm may add ` : Not responding` or ` : reboot complete` to it. Any other reason or user means that a person changed the node: it is theirs, and counts as back.
+
+- A node in the maintenance of the plan is probed. It comes out when a probe made for the return, or a later one, finds no failed check and at least one that passes, with no error latched. The rule of [the probes not checked](#not-checked-is-neither-passed-nor-failed) applies. A pass older than 15 minutes is made again.
+- A node that the plan drained is resumed once it is out of maintenance. If the plan only drained it, it is not probed.
+- A node that Supervision has drained again since is not back.
+- A node on which a step failed goes no further, and is in `held`.
+
+**Code:** `toEndMaintenance`, `toResume`, `passes` and `finishOf` in `src/store/plans.ts`, `server/worker/return.ts` and `server/worker/back.ts` on a live site, `src/sim/planner.ts` in the demo.
+**Tests:** `src/store/plans.test.ts`, "the return", and `server/worker/return.test.ts`, which plays the same plans on both and compares them.
+
+## A step that was missed waits for a person
+
+A drain or a start runs up to 15 minutes late. After that, the plan is `waiting`: nobody expects nodes to leave hours after the time. If its end passes first, the plan is cancelled.
+
+- The start is late from the end of the drain, when that is after its time.
+- When another plan has a node of this one, and returns or should, this one opens nothing. It is late only from when that node is free.
+- The end runs however late, or nodes would stay out for ever.
+- So does the start of a Drain only plan. Its nodes are out already, and the start changes nothing on them.
+
+**Code:** `nextMove`, `readyAt` and `waitsForNodes` in `src/store/plans.ts`, and `server/worker/missed.ts`.
+**Tests:** `src/store/plans.test.ts`, "what the worker does with a plan" and "two plans on the same nodes", `server/worker/missed.test.ts` and `src/sim/planner.test.ts`.
+
+## A Slurm pack that answered this week is still expected
+
+A pack that gives 404s, and has never answered since BBUI started, counts as not installed. For the drain and the start of a plan, Slurm's pack must also have been silent for 7 days: else the maintenance would start with no drain. Until then it is a pack that does not answer. On a site where it has never answered, there is nothing to wait for. A return that has nodes to resume waits for the same 7 days, then names them in `held`.
+
+BBUI keeps the time of the last answer in the database, for the servers to come.
+
+**Code:** `presenceFor` and `slurmGone` in `server/worker/nodes.ts`, `server/worker/slurmSeen.ts`.
+**Tests:** `server/worker/nodes.test.ts`, `server/worker/plans.test.ts`, "a pack that the site does not have", and `server/worker/return.test.ts`, "Slurm that is gone".
+
 ## A viewer gets the summaries only
 
 On a live site, BBUI asks the packs for their summaries alone when the login is a viewer's. The relay refuses a viewer on Loki and slurmrestd. In the demo, the pages hide the same things by role.
