@@ -126,16 +126,18 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 
 ### The order of the list
 
-The issues that nobody is on come first, then those that somebody took, the maintenances, and the nodes that are back in production. Among the issues of each part, the most serious come first:
+The issues that nobody is on come first, then those that somebody took, the maintenances, and the nodes that are back in production. Among the issues of each part, the most serious come first, by what the row says in "What":
 
-1. a critical alert;
+1. a critical alert, such as a node that is down;
 2. a probe that failed, or a node that Slurm says is down;
 3. a warning alert;
 4. an alert for information, or a node drained in Slurm.
 
-Of two that are as serious, the older comes first. In Operations, click the name of a column to sort by it instead.
+A node with a failed probe and an alert is listed by its probe, even when the alert is critical, unless the alert says that the node is down.
 
-Above 1,000 hosts, unless your site [says otherwise](../configure/look.md#the-map-of-the-cluster), the list of the Overview changes this a little, since it has room for a few rows only. In each part, whole racks come first. Then, of two rows that are as serious, the one with more nodes comes first.
+Of two issues that are as serious, the older comes first. In Operations, you can sort by a column instead.
+
+Above 1,000 hosts, unless your site [says otherwise](../configure/look.md#the-map-of-the-cluster), the list of the Overview changes this a little, since it has room for a few rows only. Among the issues of each part, whole racks come first. Then, of two rows that are as serious, the one with more nodes comes first.
 
 ## Hosts
 

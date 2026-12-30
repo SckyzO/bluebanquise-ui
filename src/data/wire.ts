@@ -536,7 +536,7 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled or waiting                                                       |
  * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
  * | `POST /api/v1/plans/<id>/start`     | none                                                              | 200, `BbuiPlan`; 409 unless waiting; 503 on a site with no service account                             |
- * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | Not served yet: 201; expired once none of these nodes is in maintenance; 404 for an unknown silence     |
+ * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | Not served yet: 201; expired once none of these nodes is in maintenance; 404 for an unknown silence    |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
  * writes only the actions'. A claim emptied by a take-over or a release ends with that entry; the

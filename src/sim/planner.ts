@@ -236,7 +236,7 @@ const busyPlan = (w: World, plan: SimPlan) =>
   running(w, plan.drainJob) || running(w, plan.probeJob);
 
 // The return of an end or a cancel: now when no job of the plan runs, else by `planWorker` once
-// they ended (Decision 12), so a node still being drained is brought back too.
+// they ended, so a node still being drained is brought back too.
 function returnWhenIdle(w: World, plan: SimPlan, failures: Failures): void {
   plan.returning = true;
   if (busyPlan(w, plan)) w.bbui.revision++;
@@ -256,9 +256,9 @@ function runReturn(w: World, plan: SimPlan, failures: Failures): void {
 }
 
 /**
- * The return, on what the plan took out itself and only while it is still
- * as the plan left it: End maintenance on the nodes still in its maintenance whose checks all pass
- * with no latched error, then Resume on the nodes it still holds drained, once out of maintenance.
+ * The return, on what the plan took out itself and only while it is still as the plan left it: End
+ * maintenance on the nodes still in its maintenance whose checks all pass with no latched error,
+ * then Resume on the nodes it still holds drained, once out of maintenance.
  * A node a person brought back, drained again or put in maintenance since is theirs: it counts as
  * back. A node it drained that Supervision drained again since, out of maintenance, failed: it has
  * not come back. Both entries carry the drain time, when the nodes went out. Gives the nodes that
