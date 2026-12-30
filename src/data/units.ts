@@ -29,8 +29,10 @@ export const isWhole = (n: number, size: number, percent: number): boolean =>
 export const isNodeDown = (host: Host): boolean =>
   host.slurm === 'down' || (host.notResponding && !inMaintenance(host));
 
-// One collator for them all: `localeCompare` makes its own at each call, too slow on 10,000 names.
-/** The natural order of names: r9 before r10. */
+/**
+ * The natural order of names: r9 before r10. One collator for them all: `localeCompare` makes its
+ * own at each call, too slow on 10,000 names.
+ */
 export const { compare } = new Intl.Collator(undefined, { numeric: true });
 
 /** The first of the names in natural order, null when all are. */
