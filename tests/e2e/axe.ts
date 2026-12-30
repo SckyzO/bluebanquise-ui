@@ -13,7 +13,7 @@ const KNOWN = [
  * How many px of the page are below the fold. The app scrolls in `main`, in a box around it, or in
  * the frame of a table that fills the page.
  */
-const belowFold = (page: Page) =>
+export const belowFold = (page: Page) =>
   page.evaluate(() => {
     let hidden = 0;
     const framed = document.querySelector('[data-fills-page] table');

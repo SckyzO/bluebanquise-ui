@@ -91,7 +91,7 @@ A live site has racks and islands only if its federator gives the groups of each
 
 On the Operations page, the `hostDown` alert names the problem of its node before a failed check does: "Node down", or "Rack r05 is down" when [most of a rack](tiles.md#operations-thresholds) is.
 
-`hostDown` and `ignore` take what goes between the braces of a PromQL selector: one or more matchers, separated by commas, which must all hold. The operators are `=`, `!=`, `=~` and `!~`. A regex must match the whole label, and a label that the alert does not have reads as empty. Mind [the quotes](index.md#quoting-traps).
+`hostDown` and `ignore` take what goes between the braces of a PromQL selector: one or more matchers, separated by commas, which must all hold. The operators are `=`, `!=`, `=~` and `!~`. A regex must match the whole label, and a label that the alert does not have reads as empty. For `ignore`, choose labels that the alert rules give, and not the `external_labels` of Prometheus: "Firing alerts" with [the Mixed look](../use/index.md#the-display-button) counts the last 24 hours in Prometheus, where the alerts do not have those. With `cluster!="zephyr"`, its columns would all be empty. Mind [the quotes](index.md#quoting-traps).
 
 The browser reads the regex, not Prometheus. It refuses `[[:alpha:]]`, `\A`, `\z`, a leading `(?i)`, and a backslash before a character that needs none, as in `node\-down`.
 

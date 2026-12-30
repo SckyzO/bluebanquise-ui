@@ -137,7 +137,7 @@ Mixed answers a question of its own in each tile:
 | Issues | Four columns by age: under 1 h, 1 to 4 h, 4 to 24 h, over a day. The count is on each |
 | Firing alerts | A column an hour over 24 h: how many alerts fired in it, by severity |
 | Infrastructure | A mark a host, by function. A column a rack above 200 hosts |
-| Compute | A column a rack, cut by state. A column a node with two racks or fewer, an island above 40 racks, or a function group where there is no island. A run of 32 names counts as a rack where there is none |
+| Compute | A column a rack, cut by state. A column a node with two racks or fewer and up to 200 nodes, an island above 40 racks, or a function group where there is no island. A run of 32 names counts as a rack where there is none |
 | Jobs | Running and pending over 24 h, two curves on one scale from zero |
 | CPU and GPU | The two bars of Bars |
 
@@ -151,7 +151,7 @@ The tiles of Bars are 44 px higher than those of O3, which filled a window of 25
 - The charts of Load and power are 158 px high in place of 186.
 - A tile keeps no empty line under its legend, whose words are 8 px apart. The four states of Compute hold on one line at 2560 px, so the row does not move when a rack falls.
 
-At 10,000 hosts the legend of Compute takes two lines at 2560 px, and the page scrolls by about 17 px at 2560x1440, by calculation: the map by rack of the sizes spec was not there to measure it. A compact look fits.
+At 10,000 hosts the legend of Compute takes two lines at 2560 px, and the page scrolls by 38 px at 2560x1440, by 49 px with Mixed and by 16 px with Rings. The compact looks fit (all measured on the large demo).
 
 ### The widths
 

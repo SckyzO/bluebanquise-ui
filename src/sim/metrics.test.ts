@@ -346,7 +346,7 @@ describe('the numbers of the backfill', () => {
         "noScale": [
           "powerW/c330",
         ],
-        "scales": "8e9fda5e",
+        "scales": "952e6f98",
       }
     `);
   });

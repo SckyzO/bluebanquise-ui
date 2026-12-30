@@ -12,6 +12,7 @@ import {
 import type { LogQuery } from './logQuery';
 import type {
   AlertRule,
+  AlertsHour,
   ConsoleRead,
   GpuSeries,
   HostGpu,
@@ -276,6 +277,11 @@ export interface DataSource {
   queryCovered(
     q: { host: string; lines: RuleLine[]; rangeMs: number; end: number } & Abandonable
   ): Promise<ReadonlySet<string>>;
+  /**
+   * How many alerts fired in each of the 24 hours before `end`, the oldest first: one
+   * `query_range` on Prometheus's own ALERTS. Rejects with its message when it refuses.
+   */
+  queryAlertsDay(q: { end: number } & Abandonable): Promise<AlertsHour[]>;
   /**
    * `POST /api/v1/journal/search`: a page of what was done through BBUI, newest first. Rejects for a
    * viewer, who reads no free text (phase 2: 403).

@@ -1,5 +1,12 @@
 import { StateMark } from '../../components/StateMark';
-import { amountOf, spoken, TONE_COLOR, type Shape, type TilePart } from './tileParts';
+import {
+  amountOf,
+  spoken,
+  TONE_COLOR,
+  type Shape,
+  type StateTone,
+  type TilePart,
+} from './tileParts';
 
 const INTENT = {
   good: 'success',
@@ -17,7 +24,7 @@ const LOOK = {
   hollow: { fill: 'hollow', shape: 'circle' },
 } as const satisfies Record<Shape, object>;
 
-function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
+export function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
   if (tone === 'cpu' || tone === 'gpu') {
     return (
       <span
@@ -35,8 +42,65 @@ function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
   );
 }
 
+const SMALL_CORNERS = '[&>*]:rounded-[20%]';
+const CORNERS: Record<Shape, string> = {
+  square: SMALL_CORNERS,
+  hatched: SMALL_CORNERS,
+  // It fills less of its box, and it is the one to see.
+  diamond: `${SMALL_CORNERS} scale-120`,
+  circle: '',
+  hollow: '',
+};
+
+/**
+ * The mark of a state, as large as its box. Its corners follow its size: a square of 5 px with those
+ * of a larger one would be a dot, the mark of an unknown state.
+ */
+export const StateLook = ({ tone, shape }: { tone: StateTone; shape: Shape }) => (
+  <StateMark
+    look={{ intent: INTENT[tone], ...LOOK[shape] }}
+    className={`size-full ${CORNERS[shape]}`}
+  />
+);
+
 const TRACK =
   'flex h-2 overflow-hidden rounded-full bg-gray-100 forced-color-adjust-none dark:bg-gray-800';
+
+const LAYOUT = {
+  // 8 px apart, no more: the four states of Compute hold on one line at 2560 px, or the row
+  // grows when a rack falls and the page scrolls.
+  line: 'flex flex-wrap gap-x-2 gap-y-0.5',
+  pairs: 'grid w-fit grid-cols-[auto_auto] gap-x-4',
+  column: 'flex flex-col leading-[14px]',
+} as const;
+
+/** The words of a chart, each with its mark. A drawing: a screen reader has them said together. */
+export function Legend({
+  parts,
+  layout,
+  bare = false,
+}: {
+  parts: readonly TilePart[];
+  layout: keyof typeof LAYOUT;
+  /** Without the numbers, which the tile has. */
+  bare?: boolean;
+}) {
+  return (
+    <span aria-hidden="true" data-legend className={`text-xs ${LAYOUT[layout]}`}>
+      {parts.map((part) => (
+        <span key={part.label} className="flex items-center gap-1.5 whitespace-nowrap">
+          <Mark tone={part.tone} shape={part.shape} />
+          <span className="text-(--color-text-muted)">{part.label}</span>
+          {!bare && (
+            <span className="font-semibold text-(--color-text-primary) tabular-nums">
+              {amountOf(part)}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * A bar cut by state, and its legend under it. A drawing, both: a screen reader has the parts in
@@ -60,18 +124,8 @@ export function TileBar({ parts, legend }: { parts: readonly TilePart[]; legend:
         ))}
       </span>
       {legend && parts.length > 0 && (
-        // 8 px apart, no more: the four states of Compute hold on one line at 2560 px, or the row
-        // grows when a rack falls and the page scrolls.
-        <span aria-hidden="true" className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
-          {parts.map((part) => (
-            <span key={part.label} className="flex items-center gap-1.5 whitespace-nowrap">
-              <Mark tone={part.tone} shape={part.shape} />
-              <span className="text-(--color-text-muted)">{part.label}</span>
-              <span className="font-semibold text-(--color-text-primary) tabular-nums">
-                {amountOf(part)}
-              </span>
-            </span>
-          ))}
+        <span className="mt-2 block">
+          <Legend parts={parts} layout="line" />
         </span>
       )}
       <span className="sr-only">{spoken(parts)}</span>

@@ -45,6 +45,8 @@ const FILE = {
     cpuAllocated: 'sum(my_cpus_used) / sum(my_cpus)',
     gpuAllocated: 'sum(my_gpus_used) / sum(my_gpus)',
     clusterPower: 'sum(my_watts)',
+    jobsRunning: 'sum(my_jobs)',
+    jobsPending: 'sum(my_queue)',
   },
   alerts: {
     hostDown: 'alertname="HostDown", job=~".+_node"',
@@ -56,7 +58,14 @@ const FILE = {
     labels: { host: 'hostname', unit: 'service', level: 'severity', group: 'fn' },
     datasource: 'P8E80F9AEF21F6940',
   },
-  overview: { downRedPercent: 10, downRedRack: false },
+  overview: {
+    downRedPercent: 10,
+    downRedRack: false,
+    tilesLook: 'rings-compact',
+    cpuGpuTile: false,
+    alertsRed: true,
+    needsRows: 5,
+  },
   maps: { layout: 'bars', hostsMax: 20, marksMax: 500 },
   operations: {
     stormWindowMin: 6,
@@ -130,6 +139,10 @@ describe('the settings of a live site', () => {
     expect(rows('Pages')).toEqual([
       ['Overview turns red at', '10 % of the nodes down'],
       ['A whole rack down turns it red', 'No'],
+      ['Charts in the tiles', 'Rings compact'],
+      ['CPU and GPU tile', 'No'],
+      ['Firing alerts turns red', 'Yes'],
+      ['Rows in What needs someone', '5'],
       ['Cluster map layout', 'Bars'],
       ['A tile per host up to', '20 hosts'],
       ['A mark per host up to', '500 hosts'],
@@ -182,6 +195,8 @@ describe('the settings of a live site', () => {
       ['CPU allocated', 'sum(my_cpus_used) / sum(my_cpus)'],
       ['GPU allocated', 'sum(my_gpus_used) / sum(my_gpus)'],
       ['Power', 'sum(my_watts)'],
+      ['Jobs running', 'sum(my_jobs)'],
+      ['Jobs pending', 'sum(my_queue)'],
     ]);
   });
 
@@ -197,6 +212,10 @@ describe('the settings of a live site', () => {
     expect(rows('Pages')).toEqual([
       ['Overview turns red at', '5 % of the nodes down'],
       ['A whole rack down turns it red', 'Yes'],
+      ['Charts in the tiles', 'Bars'],
+      ['CPU and GPU tile', 'Yes'],
+      ['Firing alerts turns red', 'No'],
+      ['Rows in What needs someone', '10'],
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],

@@ -14,10 +14,19 @@ export const MAP_CHOICE_KEYS = {
   slurm: 'bbui.map.slurm',
 } as const;
 
+/** How the first row of the Overview looks, one key for each choice. */
+export const OVERVIEW_CHOICE_KEYS = {
+  look: 'bbui.overview.look',
+  cpuGpuTile: 'bbui.overview.cpuGpuTile',
+  alertsRed: 'bbui.overview.alertsRed',
+  needsRows: 'bbui.overview.needsRows',
+} as const;
+
 /** Every view whose choice is kept in the browser. "Clear browser data" in Profile removes them. */
 export const CHOICE_KEYS: readonly string[] = [
   PARTITIONS_LAYOUT_KEY,
   ...Object.values(MAP_CHOICE_KEYS),
+  ...Object.values(OVERVIEW_CHOICE_KEYS),
   OUT_CHOICE_KEY,
   NODES_CHOICE_KEY,
 ];

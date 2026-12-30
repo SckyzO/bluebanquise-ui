@@ -15,6 +15,7 @@ import type {
   Snapshot,
 } from '../data/model';
 import {
+  fromAlertsDay,
   fromBbuiBoard,
   fromBbuiHost,
   fromBbuiJournal,
@@ -45,7 +46,7 @@ import { amAlerts, promAlerts } from './serialize/alerts';
 import { consoleWire } from './serialize/console';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { packJobs } from './serialize/jobs';
-import { rangeMatrix } from './serialize/metrics';
+import { alertsDayMatrix, rangeMatrix } from './serialize/metrics';
 import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { power } from './operation';
 import { SAMPLE_MS } from './metrics';
@@ -535,6 +536,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       },
     },
     queryCovered: (q) => askPrometheus(() => coveredSelectors(world, q)),
+    queryAlertsDay: ({ end }) =>
+      askPrometheus(() => fromAlertsDay(alertsDayMatrix(world, end), end)),
     // The store answers a viewer 403: the journal holds free text. Its refusal rejects.
     queryJournal: (q) =>
       new Promise((resolve) => resolve(fromBbuiJournal(simStore(world, identity).journal(q)))),

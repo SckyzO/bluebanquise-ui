@@ -1,5 +1,6 @@
 // The map at the two ends of the sizes: a host has a tile of its own at 20, a rack at 10,000.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { belowFold } from './axe';
 import { openAtSize, scrollWidths } from './helpers';
 
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
@@ -50,6 +51,18 @@ test.describe('at 10,000 hosts', () => {
     for (const part of [...tiles, list, map]) {
       await slow(part).toBeInViewport({ ratio: 1 });
     }
+  });
+
+  test('the whole Overview is on that screen with Bars compact', async () => {
+    await page.getByRole('button', { name: 'Display', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Display' });
+    await panel.getByRole('radio', { name: 'Bars compact', exact: true }).click();
+    await slow(page.getByText('CPU and GPU allocated', { exact: true })).toHaveCount(0);
+    await slow(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+    await slow.poll(() => belowFold(page)).toBe(0);
+    await panel.getByRole('button', { name: "Back to the site's choice" }).click();
+    await page.keyboard.press('Escape');
+    await slow(panel).toHaveCount(0);
   });
 
   test('the row of the rack that is down says its nodes in full', async () => {
