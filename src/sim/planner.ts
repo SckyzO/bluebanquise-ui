@@ -31,6 +31,7 @@ import {
   stepTargets,
   toEndMaintenance,
   toResume,
+  waitsForNodes,
   type Failures,
   type PlanNode,
   type PlanStep,
@@ -261,16 +262,32 @@ function finish(w: World, plan: SimPlan, failures: Failures): void {
   record(w, plan, plan.state, hosts, noted(plan, new Map(), failures), PLAN_USER);
 }
 
+// Whether the drain or the start that is due waits for another plan to give back a node they share.
+// A plan is over here before its resume has ended, and Slurm's pack refuses a node in a running job.
+function waits(w: World, plan: SimPlan): boolean {
+  if (waitsForNodes(plan, w.bbui.plans, w.now)) return true;
+  const hosts = new Set(plan.hosts);
+  return w.actions.some(
+    ({ state, action, by, hosts: names }) =>
+      state === 'running' &&
+      action === 'resume' &&
+      by === PLAN_USER &&
+      names.some((name) => hosts.has(name))
+  );
+}
+
 /**
  * Puts the plan's steps still to come on world timers. A step runs only if `dueStep` says it is the
  * one due, and in the same epoch, so a cancelled or moved plan's timers do nothing. Timers due at
- * the same time run in call order: the drain goes before the start.
+ * the same time run in call order: the drain goes before the start. A drain or a start that waits for
+ * another plan is left to `planWorker`.
  */
 function schedulePlan(w: World, plan: SimPlan): void {
   const { epoch } = plan;
   const at = (due: number, step: PlanStep, run: (w: World, plan: SimPlan) => void) =>
     after(w, due - w.now, (world) => {
-      if (plan.epoch === epoch && dueStep(plan, world.now) === step) run(world, plan);
+      if (plan.epoch !== epoch || dueStep(plan, world.now) !== step) return;
+      if (step === 'end' || !waits(world, plan)) run(world, plan);
     });
   if (!plan.drainRan) at(plan.drainAt, 'drain', drainStep);
   if (plan.state === 'scheduled') at(plan.startsAt, 'start', startStep);
@@ -409,11 +426,18 @@ export function endPlanNow(w: World, id: string): void {
 
 /**
  * The plans' part of the store's worker, a step of the tick just before `bbuiWorker`: the return of
- * a plan that ended or was cancelled runs once its jobs have ended. Draws nothing while no plan
- * returns.
+ * a plan that ended or was cancelled runs once its jobs have ended, then the drain and the start that
+ * waited for it. The timers run first in a tick: any other step due has run. Draws nothing while no
+ * plan returns or waits.
  */
 export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {
     if (plan.returning && !busyPlan(w, plan)) runReturn(w, plan, new Map());
+  }
+  for (const plan of w.bbui.plans) {
+    if (plan.state !== 'scheduled' || w.now >= plan.endsAt) continue;
+    if (dueStep(plan, w.now) === null || waits(w, plan)) continue;
+    if (dueStep(plan, w.now) === 'drain') drainStep(w, plan);
+    if (dueStep(plan, w.now) === 'start') startStep(w, plan);
   }
 };

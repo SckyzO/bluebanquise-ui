@@ -1189,3 +1189,55 @@ describe('planWorker', () => {
     expect(text).not.toMatch(/Date\.now|Math\.random|setTimeout|setInterval/);
   });
 });
+
+describe('two plans that touch', () => {
+  const second = {
+    reason: 'Second',
+    drainAt: END,
+    startsAt: END + 10 * MIN,
+    endsAt: END + 2 * HOUR,
+  };
+  const play = (w: World, until: number, step: number) => {
+    for (let at = w.now + step; at <= until; at += step) to(w, at);
+  };
+
+  it.each([
+    ['older', 'maintenance'],
+    ['newer', 'maintenance'],
+    ['newer', 'drain'],
+  ] as const)(
+    'the %s one drains the nodes once the other, a %s, has given them back',
+    (age, kind) => {
+      const w = createWorld(NOW);
+      const next = () => createPlan(w, input(second), 'alice');
+      const older = age === 'older' ? next() : null;
+      const first = createPlan(w, input({ kind }), 'alice');
+      const plan = older ?? next();
+      play(w, END + 5 * MIN, MIN);
+      expect(first).toMatchObject({ state: 'ended', held: [] });
+      expect(plan).toMatchObject({ state: 'scheduled', drained: NODES, failed: [] });
+      play(w, END + 11 * MIN, MIN);
+      expect(plan).toMatchObject({ state: 'running', maintained: NODES, failed: [] });
+      for (const name of NODES) expect(host(w, name).slurm!.reason).toContain('Second');
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a plan made as another returns from its cancel waits for it',
+    () => {
+      const w = createWorld(NOW);
+      const first = createPlan(w, input({ drainAt: NOW }), 'alice');
+      play(w, NOW + 10 * MIN, 10_000);
+      cancelPlan(w, first.id, 'Postponed', 'alice');
+      const at = w.now;
+      const times = { drainAt: at, startsAt: at + HOUR, endsAt: at + 2 * HOUR };
+      const plan = createPlan(w, input({ ...times, reason: 'Second' }), 'alice');
+      play(w, at + 5 * MIN, 10_000);
+      expect(plan).toMatchObject({ state: 'scheduled', drained: NODES, failed: [] });
+      play(w, at + HOUR + MIN, MIN);
+      expect(plan).toMatchObject({ state: 'running', maintained: NODES });
+    },
+    PLAN_TIMEOUT
+  );
+});
