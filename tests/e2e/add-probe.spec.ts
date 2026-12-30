@@ -1,7 +1,7 @@
 // "Add a probe", from its two buttons to the clipboard. What the panel says is in the unit tests.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { boxes, scrollWidths, switchRole } from './helpers';
+import { boxes, expectCopied, scrollWidths, switchRole } from './helpers';
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -34,24 +34,6 @@ async function mountOnCompute(page: Page) {
   const groups = panel(page).getByRole('combobox', { name: 'Groups' });
   await groups.fill('fn_compute');
   await groups.press('Enter');
-}
-
-/**
- * Waits for the clipboard to hold `text`, as pasted in a page of its own. The tests reach the app
- * over plain http, as many a site does: the browser gives such a page no `navigator.clipboard`, to
- * write nor to read.
- */
-async function expectCopied(page: Page, text: string) {
-  const reader = await page.context().newPage();
-  await reader.setContent('<textarea></textarea>');
-  const area = reader.getByRole('textbox');
-  await expect(async () => {
-    await area.fill('');
-    await area.press('ControlOrMeta+v');
-    expect(await area.inputValue()).toBe(text);
-  }).toPass({ timeout: 5_000 });
-  await reader.close();
-  await page.bringToFront();
 }
 
 /** What axe finds once the panel's colors stand still: its fields and its switch fade to theirs. */

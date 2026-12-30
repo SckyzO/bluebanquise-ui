@@ -1,7 +1,7 @@
-import { AlertBanner, Button, Input, SegmentedControl, TagInput } from '@sckyzo/cosmos-react';
+import { Input, SegmentedControl, TagInput } from '@sckyzo/cosmos-react';
 import { useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
-import { focusHeading } from '../../app/focus';
 import { MonoNames } from './InventoryLines';
+import { RetryBanner, type Failed } from './RetryBanner';
 import { StepTitle } from './StepTitle';
 
 export type Where = 'groups' | 'hosts';
@@ -100,34 +100,14 @@ export function WhereFields({
   /** What the texts write in the mono font. */
   names: string[];
   /** Why the groups could not be read, when asking again may help. */
-  failed: { message: string; retry(): void } | null;
+  failed: Failed | null;
   /** What the kind of probe adds under the texts. */
   children?: ReactNode;
 }) {
-  const root = useRef<HTMLDivElement>(null);
   return (
-    <div ref={root} className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <StepTitle n={2} title="Where" />
-      {failed !== null && (
-        <AlertBanner
-          intent="warning"
-          action={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                // The banner goes with the question: the focus would be lost with its button.
-                focusHeading(root.current?.querySelector('h3'));
-                failed.retry();
-              }}
-            >
-              Try again
-            </Button>
-          }
-        >
-          {failed.message}
-        </AlertBanner>
-      )}
+      {failed !== null && <RetryBanner failed={failed} />}
       <SegmentedControl
         aria-label="Where"
         fullWidth
