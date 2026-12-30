@@ -13,22 +13,15 @@ import {
   type NodeActionRequest,
 } from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
-import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
 import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import { countText } from '../../data/clusterSize';
 import type { Host, PackId, Snapshot } from '../../data/model';
-import { HOST_LIST, noDataText, waitingForHosts } from '../../data/noData';
+import { noDataText, waitingForHosts } from '../../data/noData';
 import { fold, namesText } from '../../data/nodeset';
-import {
-  hasSupervision,
-  leftOutText,
-  SUMMARY_READS,
-  type waitingForStates,
-} from '../../data/packs';
-import { readRefreshError } from '../../data/refreshError';
+import { hasSupervision, type waitingForStates } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
 import { HANDS_ON, TAKES_THE_REST } from './frame';
@@ -39,6 +32,7 @@ import { HostSelection } from './HostSelection';
 import { NodesField } from './NodesField';
 import { linkText, shorten } from './nodesText';
 import { shownBy } from './shownBy';
+import { StaleNotes } from './StaleNotes';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   error: { label: 'Error', icon: CircleX },
@@ -46,9 +40,6 @@ const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   maintenance: { label: 'Maintenance', icon: Wrench },
   ok: { label: 'OK', icon: CircleCheck },
 };
-
-/** The reads whose last answer the list shows, and what each asks. */
-const LIST_READS = [{ key: 'inventory', source: HOST_LIST }, ...SUMMARY_READS] as const;
 
 /** The pack each of these columns reads. */
 const COLUMN_PACKS: Partial<Record<HostColumnKey, PackId>> = {
@@ -135,7 +126,6 @@ export function HostsTab({
   const onPhone = useWindow().phone;
   const [params, setParams] = useSearchParams();
   const supervision = useSnapshot(hasSupervision);
-  const leftOut = useSnapshot(leftOutText);
   const reasons = useHostReasons();
   const waitingHosts = waitingForHosts(reads);
   const slurmRead = reads.slurmSummary.asOf !== null;
@@ -318,14 +308,7 @@ export function HostsTab({
       </p>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
       {linkNotice !== null && <GoneNote text={linkNotice} className="text-sm" />}
-      {/* The banner says that its last data shows: true of its column, not of the state. */}
-      {leftOut !== null && waitingHosts === null && (
-        <p className="text-sm">{`State without ${leftOut}`}</p>
-      )}
-      {/* What the list shows may be old. A silence is left to the banner. */}
-      {LIST_READS.map(({ key, source }) => (
-        <RefreshError key={key} error={readRefreshError(reads[key], source)} />
-      ))}
+      <StaleNotes />
       <div
         ref={list}
         tabIndex={-1}

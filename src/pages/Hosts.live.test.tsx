@@ -308,8 +308,8 @@ describe('the probe groups of a live site', () => {
     ['Supervision', { [SUMMARIES.supervision]: absent, [PROBE_GROUPS]: absent }],
   ])('have no tab and no count on a site without %s', async (_, answers) => {
     await openLive('/hosts?tab=groups', answers);
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(groupsTab()).toBeNull();
+    expect(screen.getByRole('table', { name: 'Hosts' })).toBeInTheDocument();
     expect(bodyRows()).toHaveLength(6);
   });
 
@@ -325,12 +325,17 @@ describe('the probe groups of a live site', () => {
     expect(bodyRows()).toHaveLength(6);
   });
 
-  it('leave the table under the reader when the site turns out to have none', async () => {
+  it.each([
+    ['racks', {}, ['Hosts6', 'Racks5']],
+    // Its tabs go with the groups.
+    ['no rack', { [HOSTS]: TODAY[HOSTS] }, []],
+  ])('leave the table under the reader when a site with %s has none', async (_, answers, left) => {
     const late = async () => {
       await new Promise((resolve) => setTimeout(resolve, 4 * SECOND));
       return new Response('', { status: 404 });
     };
-    await openLive('/hosts', { [PROBE_GROUPS]: late });
+    await openLive('/hosts', { ...answers, [PROBE_GROUPS]: late });
+    expect(groupsTab()).toBeInTheDocument();
     expect(screen.getByRole('tabpanel', { name: 'Hosts' })).toContainElement(
       screen.getByRole('table')
     );
@@ -338,8 +343,8 @@ describe('the probe groups of a live site', () => {
     const search = screen.getByRole('searchbox');
     search.focus();
     await pass(5 * SECOND);
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.queryAllByRole('tab').map((t) => t.textContent)).toEqual(left);
+    expect(screen.queryAllByRole('tabpanel')).toHaveLength(left.length > 0 ? 1 : 0);
     expect(search).toHaveFocus();
     expect(screen.getByRole('columnheader', { name: 'Group' })).toHaveAttribute(
       'aria-sort',

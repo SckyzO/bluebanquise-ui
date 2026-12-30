@@ -30,7 +30,18 @@ export const isNodeDown = (host: Host): boolean =>
   host.slurm === 'down' || (host.notResponding && !inMaintenance(host));
 
 // One collator for them all: `localeCompare` makes its own at each call, too slow on 10,000 names.
-const { compare } = new Intl.Collator(undefined, { numeric: true });
+/** The natural order of names: r9 before r10. */
+export const { compare } = new Intl.Collator(undefined, { numeric: true });
+
+/** The first of the names in natural order, null when all are. */
+export const firstOf = (names: readonly (string | null)[]): string | null =>
+  names.reduce<string | null>(
+    (first, name) =>
+      name !== null && name !== first && (first === null || compare(name, first) < 0)
+        ? name
+        : first,
+    null
+  );
 
 const lettersOf = (name: string): string => /^\D*/.exec(name)![0];
 
