@@ -1,8 +1,7 @@
-// BBUI's planned maintenances, as the world plays the store's backend (store design, section 7;
-// Operations spec, section 9). A plan drains its Slurm nodes, starts their maintenance and brings
-// them back at its times, on world timers, as `bbui`; what a plan takes out, it brings back, and
-// only that. All its state lives in the world, so Reset cluster rebuilds it. It draws no random
-// number until a step calls a pack, which draws its job id.
+// BBUI's planned maintenances, as the world plays the store's backend. A plan drains its Slurm
+// nodes, starts their maintenance and brings them back at its times, on world timers, as `bbui`;
+// what a plan takes out, it brings back, and only that. All its state lives in the world, so Reset
+// cluster rebuilds it. It draws no random number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
 import { downOf, ownReason } from '../data/normalize/slurmNodes';
 import type { PlanInput } from '../data/plans';
@@ -257,7 +256,7 @@ function runReturn(w: World, plan: SimPlan, failures: Failures): void {
 }
 
 /**
- * The return (store design, section 7), on what the plan took out itself and only while it is still
+ * The return, on what the plan took out itself and only while it is still
  * as the plan left it: End maintenance on the nodes still in its maintenance whose checks all pass
  * with no latched error, then Resume on the nodes it still holds drained, once out of maintenance.
  * A node a person brought back, drained again or put in maintenance since is theirs: it counts as

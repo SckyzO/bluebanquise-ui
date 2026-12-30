@@ -1,6 +1,6 @@
 // Compares what the real pack and the lab gave in the same case. The two sides hold different hosts
 // at different times: most fields are compared by their kind, and by their value what the case
-// controls and what the packs write themselves (section 5 of the spec).
+// controls and what the packs write themselves.
 import type { Part, Seen } from './seen.ts';
 
 export interface Difference {

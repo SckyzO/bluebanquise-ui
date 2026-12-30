@@ -1,4 +1,4 @@
-# The reference configuration, written as BlueBanquise inventory variables (lab spec, section 9).
+# The reference configuration, written as BlueBanquise inventory variables.
 # Each variable says whether it exists in the prometheus_server role, is planned or is proposed.
 
 # Exists.

@@ -1,7 +1,7 @@
 // What a role may read and write. A viewer reads no free text: no note, reason, title or first-seen
-// key (Operations spec, section 11), nor an action's name that is not BBUI's own. They write nothing
-// but their last visit. An admin alone removes a text. The host record, the board, the journal, the
-// thread and every write ask here, before any other check.
+// key, nor an action's name that is not BBUI's own. They write nothing but their last visit. An
+// admin alone removes a text. The host record, the board, the journal, the thread and every write
+// ask here, before any other check.
 import type { Identity, StoreRole } from '../data/source';
 import { StoreError } from './errors';
 
