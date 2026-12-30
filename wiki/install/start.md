@@ -1,3 +1,7 @@
+---
+icon: lucide/rocket
+---
+
 # Start BBUI
 
 Six steps, on the management node, as root. They put BBUI beside Apache and the packs, at `https://mgmt1.example.org/webui/bbui/`: write the name of your own machine in place of `mgmt1.example.org`. Check first [what your site needs](requirements.md).

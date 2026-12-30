@@ -3,6 +3,7 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_OPERATIONS,
   LIVE_DEFAULTS,
+  TILES_LOOKS,
   loadConfig,
   validateConfig,
 } from './config';
@@ -78,6 +79,7 @@ describe('loadConfig', () => {
         partitionsCardsMax: 4,
         timeZone: null,
         outOfProduction: 'auto',
+        nodesLayout: 'auto',
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       expect(await loadConfig()).toEqual({
@@ -93,6 +95,7 @@ describe('loadConfig', () => {
         partitionsCardsMax: 6,
         timeZone: null,
         outOfProduction: 'auto',
+        nodesLayout: 'auto',
       });
       respond(JSON.stringify({ slurm: { partitionsLayout: 'cards', partitionsCardsMax: 6 } }));
       const { config, warning } = await loadConfig();
@@ -121,6 +124,23 @@ describe('loadConfig', () => {
       expect(config.slurm.outOfProduction).toBe('auto');
       expect(warning).toBe(
         'config.json has invalid values (slurm.outOfProduction must be auto, node or reason): the defaults are used for them.'
+      );
+    });
+
+    it.each(['auto', 'table', 'tiles', 'map'] as const)(
+      'starts the nodes of a small cluster as %s',
+      (nodesLayout) => {
+        const { config, warning } = validateConfig({ slurm: { nodesLayout } });
+        expect(config.slurm).toEqual({ ...DEFAULT_CONFIG.slurm, nodesLayout });
+        expect(warning).toBeNull();
+      }
+    );
+
+    it.each(['cards', 'Table', 1, null])('refuses %j for those nodes', (nodesLayout) => {
+      const { config, warning } = validateConfig({ slurm: { nodesLayout } });
+      expect(config.slurm.nodesLayout).toBe('auto');
+      expect(warning).toBe(
+        'config.json has invalid values (slurm.nodesLayout must be auto, table, tiles or map): the defaults are used for them.'
       );
     });
 
@@ -176,11 +196,13 @@ describe('loadConfig', () => {
   });
 
   describe('kpis', () => {
-    it('are the three default expressions when the key is absent, with no warning', async () => {
+    it('are the five default expressions when the key is absent, with no warning', async () => {
       expect(DEFAULT_CONFIG.kpis).toEqual({
         cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
         gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
         clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
+        jobsRunning: 'sum(slurm_jobs_running)',
+        jobsPending: 'sum(slurm_jobs_pending)',
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       const { config, warning } = await loadConfig();
@@ -339,7 +361,14 @@ describe('loadConfig', () => {
       `config.json has invalid values (${problem}): the defaults are used for them.`;
 
     it('is red from 5 % down and with a whole rack by default, on both modes', async () => {
-      expect(DEFAULT_CONFIG.overview).toEqual({ downRedPercent: 5, downRedRack: true });
+      expect(DEFAULT_CONFIG.overview).toEqual({
+        downRedPercent: 5,
+        downRedRack: true,
+        tilesLook: 'bars',
+        cpuGpuTile: true,
+        alertsRed: false,
+        needsRows: 10,
+      });
       for (const mode of ['demo', 'live'] as const) {
         const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
         expect(await load(undefined, mode)).toEqual(defaults);
@@ -354,8 +383,8 @@ describe('loadConfig', () => {
       [100, 100],
     ])('takes %j for the percentage', async (downRedPercent, expected) => {
       expect(await load({ downRedPercent })).toEqual({
+        ...DEFAULT_CONFIG.overview,
         downRedPercent: expected,
-        downRedRack: true,
         warning: null,
       });
     });
@@ -364,7 +393,7 @@ describe('loadConfig', () => {
       'refuses %j for the percentage, and keeps the other key',
       async (downRedPercent) => {
         expect(await load({ downRedPercent, downRedRack: false })).toEqual({
-          downRedPercent: 5,
+          ...DEFAULT_CONFIG.overview,
           downRedRack: false,
           warning: invalid(PERCENT),
         });
@@ -378,7 +407,7 @@ describe('loadConfig', () => {
       ['false', false],
     ])('takes %j for the rack', async (downRedRack, expected) => {
       expect(await load({ downRedRack })).toEqual({
-        downRedPercent: 5,
+        ...DEFAULT_CONFIG.overview,
         downRedRack: expected,
         warning: null,
       });
@@ -386,9 +415,45 @@ describe('loadConfig', () => {
 
     it.each([0, 1, '', 'no', null])('refuses %j for the rack', async (downRedRack) => {
       expect(await load({ downRedPercent: 10, downRedRack })).toEqual({
+        ...DEFAULT_CONFIG.overview,
         downRedPercent: 10,
-        downRedRack: true,
         warning: invalid(RACK),
+      });
+    });
+
+    it.each([
+      ...TILES_LOOKS.map((tilesLook) => [{ tilesLook }, { tilesLook }]),
+      [{ cpuGpuTile: false }, { cpuGpuTile: false }],
+      [{ cpuGpuTile: 'false' }, { cpuGpuTile: false }],
+      [{ alertsRed: true }, { alertsRed: true }],
+      [{ alertsRed: 'true' }, { alertsRed: true }],
+      [{ needsRows: 5 }, { needsRows: 5 }],
+      [{ needsRows: '5' }, { needsRows: 5 }],
+      [{ needsRows: 10 }, { needsRows: 10 }],
+    ] as [object, object][])('starts the first row from %j', async (overview, expected) => {
+      expect(await load(overview)).toEqual({
+        ...DEFAULT_CONFIG.overview,
+        ...expected,
+        warning: null,
+      });
+    });
+
+    it.each([
+      ...['Bars', 'donut', 3, '', null].map((tilesLook) => [
+        { tilesLook },
+        'tilesLook must be bars, bars-compact, rings, rings-compact or mixed',
+      ]),
+      ...['no', '', null].map((cpuGpuTile) => [{ cpuGpuTile }, 'cpuGpuTile must be true or false']),
+      ...[1, '', null].map((alertsRed) => [{ alertsRed }, 'alertsRed must be true or false']),
+      ...[6, 'ten', '', '05', 7.5, null].map((needsRows) => [
+        { needsRows },
+        'needsRows must be 5 or 10',
+      ]),
+    ] as [object, string][])('refuses %j', async (overview, problem) => {
+      expect(await load({ ...overview, downRedPercent: 10 })).toEqual({
+        ...DEFAULT_CONFIG.overview,
+        downRedPercent: 10,
+        warning: invalid(`overview.${problem}`),
       });
     });
 
@@ -400,6 +465,10 @@ describe('loadConfig', () => {
       expect(await load({ redPercent: 10 })).toMatchObject({
         downRedPercent: 5,
         warning: 'config.json has unknown keys (overview.redPercent): they are ignored.',
+      });
+      expect(await load({ looks: 'bars' })).toEqual({
+        ...DEFAULT_CONFIG.overview,
+        warning: 'config.json has unknown keys (overview.looks): they are ignored.',
       });
     });
   });

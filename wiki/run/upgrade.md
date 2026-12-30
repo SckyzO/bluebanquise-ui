@@ -1,3 +1,7 @@
+---
+icon: lucide/circle-arrow-up
+---
+
 # Upgrade and go back
 
 An upgrade replaces the container. The data stays in the database, which a new version may have to change. A changed database no longer opens with the old version, so keep two things before you start: the old image and a backup.
@@ -16,11 +20,11 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
     docker tag bluebanquise-ui:latest bluebanquise-ui:previous
     ```
 
-    Then get the new version, `v0.3.0` in this example, and build it:
+    Then get the new version, `v0.3.1` in this example, and build it:
 
     ```bash
     git fetch --tags
-    git checkout v0.3.0
+    git checkout v0.3.1
     make image
     ```
 
@@ -30,7 +34,7 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
     docker inspect -f '{{.Config.Image}}' bbui
     ```
 
-    Always run a version, such as `v0.3.0`. `latest` moves at each release, so it cannot take you back.
+    Always run a version, such as `v0.3.1`. `latest` moves at each release, so it cannot take you back.
 
 2. [Back up the database](backup.md). With PostgreSQL this is the only copy you will have.
 
@@ -51,7 +55,7 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
 5. Look at the line BBUI prints when it starts, with `docker logs bbui`. If the database had to change, the line ends with what was done. With SQLite, it also names the copy that BBUI made first:
 
     ```text
-    SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.0
+    SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.1
     ```
 
 The schema is the version of the database's layout. The copy is in the data directory, and its name gives the schema it holds. BBUI keeps the three latest copies. If it cannot make the copy, on a full disk for example, it changes nothing and does not start.
@@ -62,19 +66,19 @@ A change of schema is done whole or not at all. If it fails, BBUI does not start
 
 If the start line did not say `moved from schema`, the database has not changed. Remove the container, then give the `docker run` command with the old image.
 
-There is one exception: **a line of the journal on more than 10,000 hosts**, whether somebody wrote a note, did an action, or took or released these hosts. A set of fewer hosts counts too when their names together take more than 200,000 characters. v0.3.0 and the versions before it start without a word, then cannot read that line: the board, the journal and the page of each of its hosts fail. BBUI copies the database only before it changes the schema, so it has no copy here. Either go back to the newer image, which loses nothing, or [restore your own backup](backup.md#restore), and you lose what was written since.
+There is one exception: **a line of the journal on more than 10,000 hosts**, whether somebody wrote a note, did an action, or took or released these hosts. A set of fewer hosts counts too when their names together take more than 200,000 characters. v0.3.1 and the versions before it start without a word, then cannot read that line: the board, the journal and the page of each of its hosts fail. BBUI copies the database only before it changes the schema, so it has no copy here. Either go back to the newer image, which loses nothing, or [restore your own backup](backup.md#restore), and you lose what was written since.
 
 If the start line said `moved from schema`, the old version refuses to start. With SQLite, it says:
 
 ```text
-bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.0
+bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.1
 ```
 
 You then have to put the copy back, and **you lose what was written since the upgrade**. With PostgreSQL, go to [the end of this section](#with-postgresql). With SQLite, as root, with the name of your copy in the second line:
 
 ```bash
 cd /var/lib/bluebanquise-ui
-copy=bbui.db.schema-2.before-0.3.0
+copy=bbui.db.schema-2.before-0.3.1
 docker stop bbui &&
   cp "$copy" restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&

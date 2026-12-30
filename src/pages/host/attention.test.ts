@@ -4,7 +4,7 @@ import { attentionRows, attentionText, type AttentionRow } from './attention';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { isStale, productionOf, toHandle } from './production';
 
-// The rows the Actions count includes: those with an item in the Actions menu (spec section 4).
+// The rows the Actions count includes: those with an item in the Actions menu.
 const counted = (row: AttentionRow) =>
   row.kind === 'latched' ||
   row.kind === 'drained' ||

@@ -27,9 +27,12 @@ import {
   type CustomLink,
   type KpiKey,
   type MapLayoutSetting,
+  type NeedsRows,
+  type NodesLayoutSetting,
   type OperationsConfig,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
+  type TilesLook,
 } from '../../config';
 import type { VerdictColor } from '../../data/verdict';
 
@@ -38,9 +41,14 @@ export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const OUT_OF_PRODUCTION = 'slurm.outOfProduction';
+export const NODES_LAYOUT = 'slurm.nodesLayout';
 export const VERDICT_COLOR = 'hosts.verdictColor';
 export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
+export const TILES_LOOK = 'overview.tilesLook';
+export const CPU_GPU_TILE = 'overview.cpuGpuTile';
+export const ALERTS_RED = 'overview.alertsRed';
+export const NEEDS_ROWS_FIELD = 'overview.needsRows';
 export const MAP_LAYOUT = 'maps.layout';
 export const HOSTS_MAX = 'maps.hostsMax';
 export const MARKS_MAX = 'maps.marksMax';
@@ -201,10 +209,15 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [PARTITIONS_LAYOUT]: config.slurm.partitionsLayout,
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
     [OUT_OF_PRODUCTION]: config.slurm.outOfProduction,
+    [NODES_LAYOUT]: config.slurm.nodesLayout,
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
   values[DOWN_RED_RACK] = String(config.overview.downRedRack);
+  values[TILES_LOOK] = config.overview.tilesLook;
+  values[CPU_GPU_TILE] = String(config.overview.cpuGpuTile);
+  values[ALERTS_RED] = String(config.overview.alertsRed);
+  values[NEEDS_ROWS_FIELD] = String(config.overview.needsRows);
   values[MAP_LAYOUT] = config.maps.layout;
   values[HOSTS_MAX] = String(config.maps.hostsMax);
   values[MARKS_MAX] = String(config.maps.marksMax);
@@ -323,6 +336,11 @@ export function useConfigDraft() {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, outOfProduction: value as OutOfProductionSetting },
         };
+      } else if (field === NODES_LAYOUT) {
+        nextOverrides = {
+          ...nextOverrides,
+          slurm: { ...nextOverrides.slurm, nodesLayout: value as NodesLayoutSetting },
+        };
       } else if (field === CUSTOM_LINKS) {
         nextOverrides = { ...nextOverrides, customLinks: parseCustomLinks(value) };
       } else if (field === VERDICT_COLOR) {
@@ -339,6 +357,26 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           overview: { ...nextOverrides.overview, downRedRack: value === 'true' },
+        };
+      } else if (field === TILES_LOOK) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, tilesLook: value as TilesLook },
+        };
+      } else if (field === CPU_GPU_TILE) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, cpuGpuTile: value === 'true' },
+        };
+      } else if (field === ALERTS_RED) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, alertsRed: value === 'true' },
+        };
+      } else if (field === NEEDS_ROWS_FIELD) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, needsRows: Number(value) as NeedsRows },
         };
       } else if (field === MAP_LAYOUT) {
         nextOverrides = {

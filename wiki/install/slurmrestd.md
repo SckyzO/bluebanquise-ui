@@ -1,3 +1,7 @@
+---
+icon: lucide/cpu
+---
+
 # Connect slurmrestd
 
 slurmrestd gives BBUI the running and pending jobs of Slurm. BBUI needs an account and a token to read them:

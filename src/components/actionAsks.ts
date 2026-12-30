@@ -212,7 +212,7 @@ export const PROBE_TOOLTIP = "Runs this host's probes now, outside the regular l
 
 /**
  * What a menu item or button says: the name, ending with "…" when a dialog follows. Every action
- * that changes a node asks a reason (spec §15): only Probe now, and Edit inventory, which is not
+ * that changes a node asks a reason: only Probe now, and Edit inventory, which is not
  * there yet, open none.
  */
 export function menuLabel(key: ActionKey | NodeActionKey): string {

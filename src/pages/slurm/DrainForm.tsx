@@ -1,6 +1,6 @@
 import { Button, Input, Textarea } from '@sckyzo/cosmos-react';
 import { CirclePause, CirclePlay } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { useRole } from '../../app/role';
 import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks';
 import { noticeTitle } from '../../components/actions/actionText';
@@ -23,18 +23,24 @@ const selectHosts = (s: Snapshot) => s.hosts;
 export function DrainForm({
   nodes,
   onNodes,
+  reason,
+  onReason,
+  clickOn,
   clickAdds,
 }: {
   nodes: string;
   onNodes: (nodes: string) => void;
-  /** What a click on the map adds: "a node". */
+  reason: string;
+  onReason: (reason: string) => void;
+  /** Where a click adds to the form: "the map", or "a tile". */
+  clickOn: string;
+  /** What it adds: "a node". */
   clickAdds: string;
 }) {
   const hosts = useSnapshot(selectHosts);
   const run = useRunAction();
   const { user } = useRole();
   const max = drainReasonMax(user);
-  const [reason, setReason] = useState('');
   const nodesField = useRef<HTMLInputElement>(null);
   const accept = useMemo(() => acceptSlurmNode(new Map(hosts.map((h) => [h.name, h]))), [hosts]);
   const parsed = useMemo(() => parseNodeset(nodes, accept), [nodes, accept]);
@@ -47,7 +53,7 @@ export function DrainForm({
   return (
     <Panel
       title="Drain or resume"
-      sub={`A node or a node set, such as c[001-004]. A click on the map adds or removes ${clickAdds}.`}
+      sub={`A node or a node set, such as c[001-004]. A click on ${clickOn} adds or removes ${clickAdds}.`}
       fill
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -83,7 +89,7 @@ export function DrainForm({
           rows={2}
           value={reason}
           error={shownReasonError}
-          onChange={(e) => setReason(e.target.value)}
+          onChange={(e) => onReason(e.target.value)}
         />
         <div className="flex flex-wrap gap-2">
           <Button
@@ -98,7 +104,7 @@ export function DrainForm({
                   requestOf(REASON_ASKS.drain, set, user, reason.trim())
                 )
               ) {
-                setReason('');
+                onReason('');
                 // The Drain button disables itself with the reason, and the focus would fall to
                 // the page: it goes to the field of the next drain.
                 nodesField.current?.focus();

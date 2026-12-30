@@ -1,3 +1,7 @@
+---
+icon: lucide/database
+---
+
 # Choose the database
 
 BBUI keeps what people write in it in a database of its own: the notes, the claims, the logbook and the journal. It also keeps when each person last read what is new.

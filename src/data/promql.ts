@@ -104,3 +104,15 @@ export const hostSeriesQuery = (host: string, rules: HostRules): string => union
  * (lab/config/rules/prod/hwmon.yml): what the demo's probe on a query compares.
  */
 export const NODE_TEMPERATURE = `max by (host) (${HOST_SERIES.temperature}{chip!~"pci0000:00_0000:00:19_3|pci0000:00_0000:00:18_3"})`;
+
+/**
+ * How many alerts fired in the hour before each point, by severity, less those that the site leaves
+ * out (`ignore`). The series without labels counts those with no severity. It is at 0 for each other
+ * hour in which Prometheus ran, which it says by scraping itself: an hour with no point at all is one
+ * that nothing is known of.
+ */
+export function alertsDayQuery(ignore: readonly AlertMatcher[] | null): string {
+  const seen = (series: string) => `present_over_time(${series}[1h])`;
+  const left = ignore === null ? '' : ` unless ${seen(`ALERTS{${formatMatchers(ignore)}}`)}`;
+  return `count by (severity) (${seen('ALERTS{alertstate="firing"}')}${left}) or 0 * count(${seen('prometheus_build_info')})`;
+}

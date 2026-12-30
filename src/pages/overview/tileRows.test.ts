@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { rowsOf } from './tileRows';
+import { TILES_LOOKS, type TilesLook } from '../../config';
+import { ringSize, rowsOf } from './tileRows';
 
-const WIDE = { narrow: false, small: false, legend: true, icon: true };
+const WIDE = {
+  look: 'bars',
+  narrow: false,
+  small: false,
+  legend: true,
+  icon: true,
+  beside: false,
+};
 const SMALLER = { ...WIDE, small: true };
-const NARROW = { narrow: true, small: true, legend: true, icon: false };
+const NARROW = { ...WIDE, narrow: true, small: true, icon: false };
 const PHONE = { ...NARROW, legend: false };
 
 /** What `useWindow` says of each window. */
@@ -29,7 +37,42 @@ describe('rowsOf', () => {
     ['widest', 'small', [2, 4, 5, 6], [2, 4, 5, 6], WIDE],
     ['widest', 'large', [2, 4, 5, 6], [2, 4, 5, 6], WIDE],
   ])('%s, %s cluster, %j tiles: %j a row', (at, size, counts, perRow, shape) => {
-    const rows = counts.map((count) => rowsOf({ count, large: size === 'large', ...AT[at] }));
-    expect(rows).toEqual(perRow.map((n) => ({ perRow: n, shape })));
+    for (const look of TILES_LOOKS) {
+      const rows = counts.map(
+        (count) => rowsOf({ count, look, large: size === 'large', ...AT[at] }).perRow
+      );
+      expect(rows).toEqual(perRow);
+    }
+    const drawn = counts.map(
+      (count) => rowsOf({ count, look: 'bars', large: size === 'large', ...AT[at] }).shape
+    );
+    for (const one of drawn) expect(one).toEqual(shape);
+  });
+
+  // The ring in px, whether the chart is beside the number, and whether it has its words.
+  it.each<[TilesLook, keyof typeof AT, number, boolean, boolean]>([
+    ['rings', 'widest', 88, true, true],
+    ['rings', 'desk', 76, false, true],
+    ['rings', 'laptop', 44, false, true],
+    ['rings', 'tablet', 88, true, true],
+    ['bars-compact', 'widest', 0, true, true],
+    ['bars-compact', 'desk', 0, false, false],
+    ['bars-compact', 'laptop', 0, false, false],
+    ['bars-compact', 'tablet', 0, false, false],
+    ['rings-compact', 'widest', 56, true, true],
+    ['rings-compact', 'desk', 56, false, false],
+    ['rings-compact', 'laptop', 44, false, false],
+    ['rings-compact', 'tablet', 56, true, false],
+    ['mixed', 'widest', 0, false, true],
+    ['mixed', 'tablet', 0, false, true],
+  ])('draws %s on a %s with a ring of %i px', (look, at, size, beside, legend) => {
+    const { shape } = rowsOf({ count: 5, look, large: false, ...AT[at] });
+    // The arrow and the icon would share a corner.
+    expect(shape).toMatchObject({ look, beside, legend, icon: legend && at !== 'laptop' });
+    if (size > 0) expect(ringSize(shape)).toBe(size);
+  });
+
+  it.each(TILES_LOOKS)('draws %s as bars on a phone', (look) => {
+    expect(rowsOf({ count: 6, look, large: false, ...AT.phone }).shape).toEqual(PHONE);
   });
 });

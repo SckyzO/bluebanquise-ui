@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { InventoryHost } from '../data/model';
 import { expand } from '../data/nodeset';
+import { rangeSeries } from './history';
 import { createSimulatorSource } from './index';
+import { clusterSeries } from './metrics';
 import { serialize } from './serialize';
 import { supervisionGroups } from './serialize/supervision';
 import { RULES } from './rules';
@@ -279,6 +281,55 @@ describe('the large cluster', () => {
     },
     LARGE_HOUR_TIMEOUT
   );
+});
+
+describe.each(['small', 'medium', 'large'] as const)('the past of the %s cluster', (size) => {
+  let w: World;
+  beforeAll(() => {
+    w = worldOf(size);
+  }, MAKE_TIMEOUT);
+
+  it('has alerts, all over at the start', () => {
+    const ended = w.endedAlerts.map((a) => a.endedAt);
+    expect(ended.length).toBeGreaterThan(10);
+    expect(ended).toEqual([...ended].sort((a, b) => a - b));
+    for (const { since, endedAt } of w.endedAlerts) {
+      expect(since).toBeGreaterThan(NOW - 24 * HOUR);
+      expect(endedAt).toBeGreaterThan(since);
+      expect(endedAt).toBeLessThan(w.runStart);
+    }
+  });
+
+  describe.each([
+    ['jobsRunning', 0.12],
+    ['jobsPending', 0.45],
+  ] as const)('%s', (metric, share) => {
+    const atStart = () => (metric === 'jobsRunning' ? w.running.size : w.pending.length);
+
+    it('goes up and down around the number of the start, over a day', () => {
+      const now = atStart();
+      const stepMs = 240_000;
+      const day = rangeSeries(w, { metric, start: NOW - 24 * HOUR, end: NOW, stepMs });
+      const values = day.map(([, v]) => v);
+      expect(values).toHaveLength(360);
+      expect(values.every((v) => Number.isInteger(v) && v >= 0)).toBe(true);
+      const side = Math.max(...values.map((v) => Math.abs(v - now)));
+      expect(side).toBeGreaterThan(0);
+      expect(side).toBeLessThanOrEqual(Math.ceil(now * (share + 0.01)));
+      // It is not cut at 1, as a share is.
+      expect(Math.max(...values)).toBeGreaterThan(1);
+      // Nor noise, nor a step where it meets the samples: two points in a row are close.
+      const steps = values.slice(1).map((v, i) => Math.abs(v - values[i]!));
+      expect(Math.max(...steps)).toBeLessThanOrEqual(Math.max(1, Math.ceil(now * share * 0.2)));
+    });
+
+    it('ends its samples with the number of the start', () => {
+      const values = clusterSeries(w, metric).map(([, v]) => v);
+      expect(values.at(-1)).toBe(atStart());
+      // On a smaller cluster, so small a share of the jobs can be lost in the rounding.
+      if (size === 'large') expect(new Set(values).size).toBeGreaterThan(1);
+    });
+  });
 });
 
 describe.each(['small', 'large'] as const)('the %s cluster', (size) => {

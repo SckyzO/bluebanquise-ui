@@ -110,7 +110,7 @@ const POWER = ['powerOn', 'powerOff', 'powerReset', 'bootPxe', 'bootDisk', 'boot
 const ALERTMANAGER = ['silence', 'expireSilence'];
 
 describe('menuItems', () => {
-  it('on two nodes or more, every item shows, in the order of the spec', () => {
+  it('on two nodes or more, every item shows, in the order of the menus', () => {
     expect(keysOf(MIXED)).toEqual([
       ...POWER,
       'takeOut',
@@ -170,7 +170,7 @@ describe('menuItems', () => {
     // On more than one node, in the plural.
     expect(all.get('resume')!.description).toBe('These nodes take jobs again.');
 
-    // Applied to none, an item says why, in the spec's words.
+    // Applied to none, an item says why.
     const up = items([node('c001'), io('io01')]);
     expect(up.get('powerOn')!.disabled).toBe('Both are already on.');
     expect(up.get('ack')!.disabled).toBe('No latched error on these nodes.');
@@ -196,7 +196,7 @@ describe('menuItems', () => {
     const ios = items([io('io01'), io('io02')]);
     expect(ios.get('drain')!.disabled).toBe(NO_SLURM_NODE);
     expect(ios.get('drain')!.disabled).toBe('None of them is a Slurm node.');
-    // Some Slurm nodes, every one drained: neither text of the spec holds.
+    // Some Slurm nodes, every one drained: a text of its own.
     expect(items([out('c002'), io('io01')]).get('drain')!.disabled).toBe(
       'Every Slurm node among them is drained already.'
     );

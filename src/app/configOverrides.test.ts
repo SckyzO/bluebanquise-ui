@@ -53,6 +53,12 @@ describe('config overrides', () => {
       (c: typeof DEFAULT_CONFIG) => c.slurm.outOfProduction,
       'reason',
     ],
+    [
+      'nodesLayout',
+      { slurm: { nodesLayout: 'cards' } },
+      (c: typeof DEFAULT_CONFIG) => c.slurm.nodesLayout,
+      'tiles',
+    ],
   ])('an invalid %s override keeps the deployed value', (_name, override, read, expected) => {
     const deployed = {
       ...DEFAULT_CONFIG,
@@ -62,6 +68,7 @@ describe('config overrides', () => {
         partitionsCardsMax: 9,
         timeZone: null,
         outOfProduction: 'reason' as const,
+        nodesLayout: 'tiles' as const,
       },
     };
     expect(read(applyOverrides(deployed, override as never))).toBe(expected);
@@ -79,7 +86,12 @@ describe('config overrides', () => {
   it('configFile round-trips through validateConfig with no warning', () => {
     const config = applyOverrides(DEFAULT_CONFIG, {
       clusterName: 'orion',
-      slurm: { partitionsLayout: 'table', partitionsCardsMax: 6, outOfProduction: 'node' },
+      slurm: {
+        partitionsLayout: 'table',
+        partitionsCardsMax: 6,
+        outOfProduction: 'node',
+        nodesLayout: 'map',
+      },
     });
     const text = configFile(config);
     expect(JSON.parse(text).slurm.partitionsCardsMax).toBe('6');
@@ -165,6 +177,8 @@ describe('config overrides', () => {
       cpuAllocated: 'avg(cpu_busy)',
       gpuAllocated: DEFAULT_CONFIG.kpis.gpuAllocated,
       clusterPower: 'sum(deployed_watts)',
+      jobsRunning: DEFAULT_CONFIG.kpis.jobsRunning,
+      jobsPending: DEFAULT_CONFIG.kpis.jobsPending,
     });
   });
 
@@ -250,24 +264,34 @@ describe('config overrides', () => {
   describe('of the Overview', () => {
     const deployed = {
       ...DEFAULT_CONFIG,
-      overview: { downRedPercent: 10, downRedRack: false },
+      overview: {
+        downRedPercent: 10,
+        downRedRack: false,
+        tilesLook: 'rings' as const,
+        cpuGpuTile: false,
+        alertsRed: true,
+        needsRows: 5 as const,
+      },
     };
 
     it('overrides one value, and the other stays the deployed one', () => {
       saveOverrides({ overview: { downRedPercent: 20 } });
       expect(applyOverrides(deployed, loadOverrides()).overview).toEqual({
+        ...deployed.overview,
         downRedPercent: 20,
-        downRedRack: false,
       });
     });
 
-    it.each([{ downRedPercent: 0 }, { downRedRack: 'maybe' }, 'red'])(
-      'keeps the deployed values for a stored %j',
-      (overview) => {
-        localStorage.setItem('bbui.config', JSON.stringify({ overview }));
-        expect(applyOverrides(deployed, loadOverrides()).overview).toEqual(deployed.overview);
-      }
-    );
+    it.each([
+      { downRedPercent: 0 },
+      { downRedRack: 'maybe' },
+      { tilesLook: 'donut' },
+      { needsRows: 6 },
+      'red',
+    ])('keeps the deployed values for a stored %j', (overview) => {
+      localStorage.setItem('bbui.config', JSON.stringify({ overview }));
+      expect(applyOverrides(deployed, loadOverrides()).overview).toEqual(deployed.overview);
+    });
 
     it('is in the file to download, and reads back with no warning', () => {
       const text = configFile(deployed);

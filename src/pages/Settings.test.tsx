@@ -230,6 +230,11 @@ const TABS: [key: string, label: string, cards: string[]][] = [
   ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
 ];
 
+const partitionsTable = () =>
+  within(screen.getByRole('radiogroup', { name: 'Partitions layout' })).getByRole('radio', {
+    name: 'Table',
+  });
+
 describe('the Settings page', () => {
   it('opens on General, and each tab from its ?tab=', () => {
     const first = show('admin', '/settings');
@@ -383,7 +388,7 @@ describe('the Settings page', () => {
 
   it('Save and Discard move the focus to the first card heading of the open tab when no field was edited', () => {
     show('admin', '/settings?tab=pages');
-    fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    fireEvent.click(partitionsTable());
     const save = saveButton();
     save.focus();
     fireEvent.click(save);
@@ -890,14 +895,16 @@ describe('the Tile expressions section', () => {
     ['CPU allocated', 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)'],
     ['GPU allocated', 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)'],
     ['Power', 'sum(ipmi_dcmi_power_consumption_watts)'],
+    ['Jobs running', 'sum(slurm_jobs_running)'],
+    ['Jobs pending', 'sum(slurm_jobs_pending)'],
   ] as const;
   const stored = () => JSON.parse(localStorage.getItem('bbui.config') ?? '{}');
   const DATA = '/settings?tab=data';
 
-  it('lists three rows, each described by its default expression', () => {
+  it('lists five rows, each described by its default expression', () => {
     show('admin', DATA);
     const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
-    expect(within(section).getAllByRole('textbox')).toHaveLength(3);
+    expect(within(section).getAllByRole('textbox')).toHaveLength(5);
     for (const [label, expression] of ROWS) {
       expect(within(section).getByRole('textbox', { name: label })).toHaveValue(expression);
       expect(within(section).getByRole('textbox', { name: label })).toHaveAccessibleDescription(
@@ -908,7 +915,7 @@ describe('the Tile expressions section', () => {
 
   it('edits each expression in a monospace textarea of two rows', () => {
     show('admin', DATA);
-    for (const label of ['CPU allocated', 'GPU allocated', 'Power']) {
+    for (const [label] of ROWS) {
       const box = field(label);
       expect(box.tagName).toBe('TEXTAREA');
       expect(box).toHaveClass('font-mono');
@@ -1256,6 +1263,54 @@ describe('when the Overview turns red', () => {
   });
 });
 
+describe('how the first row of the Overview starts', () => {
+  const PAGES = '/settings?tab=pages';
+  const look = () => screen.getByRole('combobox', { name: 'Charts in the tiles' });
+  const choice = (group: string, name: string) =>
+    within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name });
+  const saved = () =>
+    (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { overview?: object }).overview;
+
+  it('is saved, downloaded in config.json, and given back on Reset', async () => {
+    const create = stubObjectUrls();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show('admin', PAGES);
+    expect(look()).toHaveValue('bars');
+    expect(
+      within(look())
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact']);
+    expect(choice('CPU and GPU tile', 'Yes')).toBeChecked();
+    expect(choice('Firing alerts turns red', 'No')).toBeChecked();
+    expect(choice('Rows in What needs someone', '10')).toBeChecked();
+
+    fireEvent.change(look(), { target: { value: 'rings' } });
+    fireEvent.click(choice('CPU and GPU tile', 'No'));
+    fireEvent.click(choice('Firing alerts turns red', 'Yes'));
+    fireEvent.click(choice('Rows in What needs someone', '5'));
+    fireEvent.click(saveButton());
+    const chosen = { tilesLook: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 };
+    expect(saved()).toEqual(chosen);
+
+    open('Data & deployment');
+    fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
+    const calls = create.mock.calls as unknown as [Blob][];
+    const file = JSON.parse(await calls[0][0].text()) as { overview: object };
+    expect(file.overview).toMatchObject(chosen);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Back to the deployed config',
+      })
+    );
+    open('Pages');
+    expect(look()).toHaveValue('bars');
+    expect(choice('Rows in What needs someone', '10')).toBeChecked();
+  });
+});
+
 describe('the nodes out of production of the Slurm page', () => {
   const view = (name: string) =>
     within(screen.getByRole('radiogroup', { name: 'Nodes out of production' })).getByRole('radio', {
@@ -1273,6 +1328,27 @@ describe('the nodes out of production of the Slurm page', () => {
     first.unmount();
     show('admin', '/settings?tab=pages');
     expect(view('By reason')).toBeChecked();
+  });
+});
+
+describe('the nodes of a small cluster on the Slurm page', () => {
+  const layout = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Nodes of a small cluster' })).getByRole(
+      'radio',
+      { name }
+    );
+
+  it('starts as Auto, and keeps Tiles through a reload', () => {
+    const first = show('admin', '/settings?tab=pages');
+    expect(layout('Auto')).toBeChecked();
+    fireEvent.click(layout('Tiles'));
+    fireEvent.click(saveButton());
+    expect(JSON.parse(localStorage.getItem('bbui.config')!)).toEqual({
+      slurm: { nodesLayout: 'tiles' },
+    });
+    first.unmount();
+    show('admin', '/settings?tab=pages');
+    expect(layout('Tiles')).toBeChecked();
   });
 });
 
@@ -1391,7 +1467,7 @@ describe('leaving Settings with unsaved changes', () => {
     expect(tab('General')).toHaveAccessibleName(/^General\s*Unsaved changes$/);
     expect(tab('Pages')).toHaveAccessibleName('Pages');
     expect(tab('Operations')).toHaveAccessibleName('Operations');
-    fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    fireEvent.click(partitionsTable());
     expect(tab('Pages')).toHaveAccessibleName(/^Pages\s*Unsaved changes$/);
     open('General');
     expect(field('Cluster name')).toHaveValue('orion');

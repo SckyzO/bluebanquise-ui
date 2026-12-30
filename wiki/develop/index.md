@@ -1,3 +1,7 @@
+---
+icon: lucide/git-branch
+---
+
 # Get started
 
 Everything runs in containers. Your machine needs `docker` with its compose plugin, `make`, `git` and `flock`, which is part of util-linux on Linux. You do not install Node or pnpm.

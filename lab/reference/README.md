@@ -1,6 +1,6 @@
 # The reference monitoring configuration
 
-This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache, BBUI and Grafana also mount files of their own from `lab/config/`. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
+This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache, BBUI and Grafana also mount files of their own from `lab/config/`. [The lab](../../wiki/develop/lab.md) says how the rest is made.
 
 The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`, and the table below, give each variable one of these statuses. In `loki.yml`, every variable is the loki role's except `loki_group_label`, which is proposed.
 
@@ -37,7 +37,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 | `config.alloy` `fn` rules                                                                     | None                                                                             | `loki_group_label: fn`: the role renders one rule per function group         | Proposed, new                      |
 | `lab/config/loki.yml`, the role's render written once by hand: the lab proposes nothing there | The loki role (`loki_retention_period`…)                                         | The same                                                                     | Exists                             |
 | `demo.yml`, the webhook receiver, the demo inhibition                                         | None                                                                             | None                                                                         | Lab                                |
-| BBUI's tolerance settings (lab spec, section 8)                                               | None                                                                             | `bluebanquise_ui_env` of the `bluebanquise_ui` role (store spec, section 13) | With S8                            |
+| BBUI's tolerance settings (`wiki/configure/`)                                                 | None                                                                             | `bluebanquise_ui_env` of the `bluebanquise_ui` role (store spec, section 13) | With S8                            |
 
 ## The proposals
 
@@ -104,7 +104,7 @@ inhibit_rules:
   - In the role, the group would be a `bluebanquise` file, or a file in `prometheus_server_custom_alerts_dir`.
 
 - **CPU-load alerts must leave the compute nodes out.** A busy compute node is at full load, so `HostHighCpuLoad` (utilization above 85 %) would fire on every one of them. With the `fn` label, the collection's copy of `cpu.yml` can select the hosts it watches. The selector has to go into the recording rules (for example `node_cpu_seconds_total{mode="idle", fn!~"fn_compute|fn_gpu"}`), or the rules have to keep `fn` in their `by`, since the alerts read the recorded series. The lab's copy stays unchanged: its compute and GPU nodes serve no per-CPU series.
-- **Memory and the dead man switch at rest in the lab.** `HostOutOfMemory` fires on mg1 alone, warning only, about 5 min after Prometheus starts (`OUT_OF_MEMORY_USED`, 93 %, constant); `HostMemoryWillExhaustIn4Hours` never goes pending. `PrometheusAlertmanagerE2eDeadManSwitch` fires forever, at `critical`, by design: its rule says that its absence from the notification channel means the alerting chain is broken. BBUI is to hide it through a setting (lab spec, section 8, `alerts.ignore`).
+- **Memory and the dead man switch at rest in the lab.** `HostOutOfMemory` fires on mg1 alone, warning only, about 5 min after Prometheus starts (`OUT_OF_MEMORY_USED`, 93 %, constant); `HostMemoryWillExhaustIn4Hours` never goes pending. `PrometheusAlertmanagerE2eDeadManSwitch` fires forever, at `critical`, by design: its rule says that its absence from the notification channel means the alerting chain is broken. BBUI can hide it with its setting `alerts.ignore`.
 - **Off by default.** The variable keeps its default, and a file loads only when a site names it.
 
 ### 4. The `fn` label in Loki (the loki role PR)
@@ -121,7 +121,7 @@ rule {
 ```
 
 - **The rest is the role's.** `job="syslog"`, then `host`, `app` and `level` copied from the syslog fields. `level` keeps Alloy's long severity names (`informational`, `warning`, `error`…), with no mapping. Loki 3 adds `service_name`, copied from `app`.
-- **Why.** BBUI's log views filter by function group. Without the label, BBUI has to filter a group by the names of its hosts (lab spec, section 8, `logs.labels.group`). The label has the name of the Prometheus label of proposal 1.
+- **Why.** BBUI's log views filter by function group. Without the label, BBUI has to filter a group by the names of its hosts. The setting is `logs.labels.group`. The label has the name of the Prometheus label of proposal 1.
 - **One group per host.** A unit test (`lab/render/alloy.test.ts`) checks that every host of the simulator falls in exactly one rule, its own group. The render refuses a host name that is not a DNS label, since the regex would need it escaped.
 - **Off by default.** Without the variable, the role renders no rule.
 

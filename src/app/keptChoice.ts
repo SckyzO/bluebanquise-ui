@@ -5,17 +5,30 @@ export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 /** Out of production on the Slurm page: by node or by reason. */
 export const OUT_CHOICE_KEY = 'bbui.slurm.outOfProduction';
 
+/** The nodes of a small cluster on the Slurm page: a table, tiles or the map. */
+export const NODES_CHOICE_KEY = 'bbui.slurm.nodes';
+
 /** The view of the map, on each page that has one. */
 export const MAP_CHOICE_KEYS = {
   overview: 'bbui.map.overview',
   slurm: 'bbui.map.slurm',
 } as const;
 
+/** How the first row of the Overview looks, one key for each choice. */
+export const OVERVIEW_CHOICE_KEYS = {
+  look: 'bbui.overview.look',
+  cpuGpuTile: 'bbui.overview.cpuGpuTile',
+  alertsRed: 'bbui.overview.alertsRed',
+  needsRows: 'bbui.overview.needsRows',
+} as const;
+
 /** Every view whose choice is kept in the browser. "Clear browser data" in Profile removes them. */
 export const CHOICE_KEYS: readonly string[] = [
   PARTITIONS_LAYOUT_KEY,
   ...Object.values(MAP_CHOICE_KEYS),
+  ...Object.values(OVERVIEW_CHOICE_KEYS),
   OUT_CHOICE_KEY,
+  NODES_CHOICE_KEY,
 ];
 
 /**

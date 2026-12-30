@@ -1,9 +1,9 @@
 // The node map style: a preset and the states edited away from it. The presets hold the looks of
-// every state of every layer (spec, section 2); the maps, the legends, the partition bars and the
-// host badges read the resolved look through `lookOf` and `layerStates`. Pure functions, no UI.
+// every state of every layer; the maps, the legends, the partition bars and the host badges
+// read the resolved look through `lookOf` and `layerStates`. Pure functions, no UI.
 //
 // Internal layer and state ids (`mapLayers.ts`) stay what the screens use. A style is stored,
-// read and written under the public ids of `config.json` (spec, section 1), through one table.
+// read and written under the public ids of `config.json`, through one table.
 import type {
   MarkStyle,
   NodeGridFill,
@@ -15,7 +15,7 @@ import { LAYER_STATES, type Layer, type StateKey } from './mapLayers';
 
 export type PresetId = 'bluebanquise' | 'colorblind' | 'contrast' | 'shapes';
 export type PublicLayer = 'federated' | 'supervision' | 'power' | 'slurm' | 'alerts';
-/** Edits are keyed by public layer and public state id (spec section 1). */
+/** Edits are keyed by public layer and public state id. */
 export type NodeMapStyle = {
   preset: PresetId;
   states: Partial<Record<PublicLayer, Record<string, MarkStyle>>>;
@@ -56,7 +56,7 @@ export const PUBLIC_LAYER: Record<Layer, PublicLayer> = {
   alerts: 'alerts',
 };
 
-// Internal state id to public state id, where they differ (spec section 1).
+// Internal state id to public state id, where they differ.
 const PUBLIC_STATE: Partial<Record<Layer, Record<string, string>>> = {
   power: { ok: 'on', error: 'bmc' },
   alerts: { error: 'critical' },
@@ -74,9 +74,9 @@ const m = (intent: NodeGridIntent, fill: NodeGridFill, shape: NodeGridMark): Mar
   shape,
 });
 
-// Spec section 2, but for idle, mix and alloc in BlueBanquise (#431): per public layer and public
-// state, the looks of the four presets in PRESET_IDS order (BlueBanquise, Colorblind-safe, High
-// contrast, Shapes only).
+// Per public layer and public state, the looks of the four presets in PRESET_IDS order
+// (BlueBanquise, Colorblind-safe, High contrast, Shapes only). #431 chose idle, mix and alloc in
+// BlueBanquise: green for a node that works, blue for one that is free.
 const PACK_ROWS: Record<string, Row> = {
   ok: [
     m('success', 'solid', 'square'),
@@ -249,7 +249,7 @@ export function editedCount(style: NodeMapStyle, layer?: Layer): number {
   return layers.reduce((n, edits) => n + Object.keys(edits ?? {}).length, 0);
 }
 
-// The pairs of colors Cosmos names as alike under a color deficiency (spec section 2).
+// The pairs of colors Cosmos names as alike under a color deficiency.
 const ALIKE: readonly (readonly [NodeGridIntent, NodeGridIntent])[] = [
   ['violet', 'info'],
   ['teal', 'neutral'],

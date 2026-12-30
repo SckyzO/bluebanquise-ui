@@ -134,7 +134,7 @@ describe('passOf', () => {
 });
 
 describe('the simulated site', () => {
-  it('every group has the hosts of the spec', () => {
+  it('every group has its number of hosts', () => {
     const hosts = [...GROUP_CHECKS.keys()].map((name) => [
       name,
       INVENTORY.filter((h) => groupsOf(h).has(name)).length,

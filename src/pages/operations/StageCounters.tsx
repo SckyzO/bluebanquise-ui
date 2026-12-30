@@ -14,7 +14,7 @@ const NO_WAIT: Waiting = {};
 const countText = (count: number) => (Number.isNaN(count) ? '—' : String(count));
 
 /**
- * The four counters above Now's table (spec §5), or those of `stages`. A pick filters the table on
+ * The four counters above Now's table, or those of `stages`. A pick filters the table on
  * its stage, and a second pick of the same stage clears it. "Show all stages" follows the strip while
  * one is picked, as nothing on a stage says that. A stage that counts none while a source has no
  * fresh data (`waiting`) says which.

@@ -323,3 +323,57 @@ describe('measuredSince', () => {
     expect(() => measuredSince(w, 'gpuPowerW', 'c017')).toThrow('c017 has no GPU');
   });
 });
+
+describe('the jobs over a day', () => {
+  const day = (w: ReturnType<typeof createWorld>, metric: 'jobsRunning' | 'jobsPending') =>
+    rangeSeries(w, { metric, start: w.now - 24 * HOUR, end: w.now, stepMs: 4 * MIN });
+  it.each(['jobsRunning', 'jobsPending'] as const)(
+    '%s end with the sample of that time',
+    (metric) => {
+      const w = createWorld(NOW + 3 * MIN);
+      const [t, v] = day(w, metric).at(-1)!;
+      expect(t % (4 * MIN)).toBe(0);
+      expect(clusterSeries(w, metric).find(([at]) => at + 5000 > t)![1]).toBe(v);
+    }
+  );
+
+  it('never go under 0, even when the queue has emptied', () => {
+    // The past slides to samples that are 0.
+    const start = NOW + 6 * HOUR;
+    const w = createWorld(start);
+    w.pending = [];
+    w.now = start + 40 * MIN;
+    for (let t = start + 5000; t <= w.now; t += 5000) sampleMetrics(w, t);
+    expect(Math.min(...day(w, 'jobsPending').map(([, v]) => v))).toBe(0);
+  });
+
+  it.each(['jobsRunning', 'jobsPending'] as const)(
+    '%s: the past stays where it was once the start has left the samples',
+    (metric) => {
+      const w = createWorld(NOW);
+      const until = (end: number) => {
+        for (let t = w.now + 5000; t <= end; t += 5000) sampleMetrics(w, t);
+        w.now = end;
+      };
+      until(NOW + 60 * MIN);
+      // The samples go back 30 minutes, and the past slides to them over the 10 before.
+      const past = () => day(w, metric).filter(([t]) => t > NOW - 22 * HOUR && t < NOW + 15 * MIN);
+      const before = past();
+      w.running.clear();
+      w.pending = [];
+      until(NOW + 100 * MIN);
+      expect(past()).toEqual(before);
+    }
+  );
+
+  it('keep the same past a minute later', () => {
+    const w = createWorld(NOW);
+    // The past slides to the samples over the 2 hours before them: this is what comes before that.
+    const past = () =>
+      day(w, 'jobsRunning').filter(([t]) => t > NOW - 23 * HOUR && t < NOW - 3 * HOUR);
+    const before = past();
+    for (let s = 5; s <= 60; s += 5) sampleMetrics(w, NOW + s * 1000);
+    w.now = NOW + MIN;
+    expect(past()).toEqual(before);
+  });
+});

@@ -1,3 +1,7 @@
+---
+icon: lucide/archive
+---
+
 # Back up and restore
 
 BBUI's database holds what your team writes: notes, claims, the logbook and the journal. By default it is one SQLite file, `/var/lib/bluebanquise-ui/bbui.db`. For PostgreSQL, go to [the end of the page](#postgresql).

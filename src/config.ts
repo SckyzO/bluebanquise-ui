@@ -23,13 +23,19 @@ export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 const OUT_OF_PRODUCTION = ['auto', 'node', 'reason'] as const;
 export type OutOfProductionSetting = (typeof OUT_OF_PRODUCTION)[number];
 
-export type KpiKey = 'cpuAllocated' | 'gpuAllocated' | 'clusterPower';
+const NODES_LAYOUTS = ['auto', 'table', 'tiles', 'map'] as const;
+export type NodesLayoutSetting = (typeof NODES_LAYOUTS)[number];
+
+export type KpiKey =
+  'cpuAllocated' | 'gpuAllocated' | 'clusterPower' | 'jobsRunning' | 'jobsPending';
 
 // The PromQL behind each Prometheus-backed tile of the Overview.
 export const DEFAULT_KPI_EXPRESSIONS: Record<KpiKey, string> = {
   cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
   gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
   clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
+  jobsRunning: 'sum(slurm_jobs_running)',
+  jobsPending: 'sum(slurm_jobs_pending)',
 };
 
 export const KPI_EXPRESSION_MAX_LENGTH = 1000;
@@ -60,15 +66,36 @@ export const OPERATIONS_RANGES: Record<keyof OperationsConfig, { min: number; ma
   noUpdateMin: { min: 10, max: 2880 },
 };
 
-/** When the Overview turns red for the nodes that are down. */
+/** How the tiles of the Overview draw their charts, in the order of the cards that offer them. */
+export const TILES_LOOKS = ['bars', 'rings', 'mixed', 'bars-compact', 'rings-compact'] as const;
+export type TilesLook = (typeof TILES_LOOKS)[number];
+
+/** How many rows "What needs someone" may start with. */
+export const NEEDS_ROWS = [5, 10] as const;
+export type NeedsRows = (typeof NEEDS_ROWS)[number];
+
+/** When the Overview turns red for the nodes that are down, and how its first row starts. */
 export type OverviewConfig = {
   /** The share of the nodes that are down, in percent, from which it does. */
   downRedPercent: number;
   /** Whether a whole rack down is enough. */
   downRedRack: boolean;
+  /** The four that a person can change in their browser. */
+  tilesLook: TilesLook;
+  cpuGpuTile: boolean;
+  /** Whether a critical alert that fires turns the tile of the alerts red. */
+  alertsRed: boolean;
+  needsRows: NeedsRows;
 };
 
-export const DEFAULT_OVERVIEW: OverviewConfig = { downRedPercent: 5, downRedRack: true };
+export const DEFAULT_OVERVIEW: OverviewConfig = {
+  downRedPercent: 5,
+  downRedRack: true,
+  tilesLook: 'bars',
+  cpuGpuTile: true,
+  alertsRed: false,
+  needsRows: 10,
+};
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
 
@@ -133,6 +160,8 @@ export type Config = {
     timeZone: string | null;
     // How the nodes out of production start: by node, by reason, or by the size of the cluster.
     outOfProduction: OutOfProductionSetting;
+    // How the Slurm page of a small cluster starts: a row or a tile per node, the map, or by its size.
+    nodesLayout: NodesLayoutSetting;
   };
   hosts: {
     verdictColor: VerdictColor;
@@ -174,6 +203,7 @@ export const DEFAULT_CONFIG: Config = {
     partitionsCardsMax: 4,
     timeZone: null,
     outOfProduction: 'auto',
+    nodesLayout: 'auto',
   },
   hosts: {
     verdictColor: 'risk',
@@ -225,6 +255,9 @@ const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
 
 const isOutOfProduction = (value: unknown): value is OutOfProductionSetting =>
   OUT_OF_PRODUCTION.some((view) => view === value);
+
+const isNodesLayout = (value: unknown): value is NodesLayoutSetting =>
+  NODES_LAYOUTS.some((layout) => layout === value);
 
 const isMapLayout = (value: unknown): value is MapLayoutSetting =>
   MAP_LAYOUTS.some((layout) => layout === value);
@@ -371,7 +404,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       if (max !== null) slurm.partitionsCardsMax = max;
       else problems.push('slurm.partitionsCardsMax must be a positive integer');
     }
-    const { timeZone, outOfProduction } = rawSlurm;
+    const { timeZone, outOfProduction, nodesLayout } = rawSlurm;
     if (isSet(timeZone)) {
       if (timeZone === null || isTimeZone(timeZone)) slurm.timeZone = timeZone;
       else problems.push('slurm.timeZone must be a time zone, such as Europe/Paris');
@@ -379,6 +412,10 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     if (isSet(outOfProduction)) {
       if (isOutOfProduction(outOfProduction)) slurm.outOfProduction = outOfProduction;
       else problems.push('slurm.outOfProduction must be auto, node or reason');
+    }
+    if (isSet(nodesLayout)) {
+      if (isNodesLayout(nodesLayout)) slurm.nodesLayout = nodesLayout;
+      else problems.push('slurm.nodesLayout must be auto, table, tiles or map');
     }
   }
 
@@ -457,17 +494,32 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   }
   const overview = { ...base.overview };
   if (isRecord(rawOverview)) {
-    const { downRedPercent, downRedRack } = rawOverview;
+    const { downRedPercent, tilesLook, needsRows } = rawOverview;
     if (downRedPercent !== undefined) {
       const { min, max } = DOWN_RED_RANGE;
       const value = toIntInRange(downRedPercent, min, max);
       if (value !== null) overview.downRedPercent = value;
       else problems.push(`overview.downRedPercent must be a whole number from ${min} to ${max}`);
     }
-    if (downRedRack !== undefined) {
-      const value = toBoolean(downRedRack);
-      if (value !== null) overview.downRedRack = value;
-      else problems.push('overview.downRedRack must be true or false');
+    for (const key of ['downRedRack', 'cpuGpuTile', 'alertsRed'] as const) {
+      if (rawOverview[key] === undefined) continue;
+      const value = toBoolean(rawOverview[key]);
+      if (value !== null) overview[key] = value;
+      else problems.push(`overview.${key} must be true or false`);
+    }
+    if (tilesLook !== undefined) {
+      const look = TILES_LOOKS.find((known) => known === tilesLook);
+      if (look !== undefined) overview.tilesLook = look;
+      else {
+        problems.push(
+          'overview.tilesLook must be bars, bars-compact, rings, rings-compact or mixed'
+        );
+      }
+    }
+    if (needsRows !== undefined) {
+      const rows = NEEDS_ROWS.find((n) => n === needsRows || String(n) === needsRows);
+      if (rows !== undefined) overview.needsRows = rows;
+      else problems.push('overview.needsRows must be 5 or 10');
     }
   }
 

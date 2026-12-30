@@ -1,3 +1,7 @@
+---
+icon: lucide/test-tubes
+---
+
 # Tests
 
 Before each commit:
@@ -51,9 +55,19 @@ make docs            # the site, in dist-wiki/
 make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
 ```
 
-The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock.
+The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock. The pictures are taken on a window of 2560x1440 px. A view of `tests/pictures/pictures.spec.ts` with a `part` keeps only that part of the page, at double density. One view has a `window` of its own, `shots/home-host`, 1440 px wide: at 2560 px, the cards of a host's page are too wide for their place on the first page.
 
-`make docs` fails on a broken link or a missing picture. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu and the JSON examples.
+A new page needs two things: its line in the menu, `nav` in `zensical.toml`, and an icon at its top, with the name of one of [Lucide's](https://lucide.dev/icons/):
+
+```yaml
+---
+icon: lucide/server
+---
+```
+
+`wiki/stylesheets/look.css` gives the wiki the colors, the fonts and the frame of the application, and `home.css` lays out the first page. Everything that a page loads is in the repository or in the theme: a reader's browser asks no other site.
+
+`make docs` fails on a broken link, a missing picture, a page with no icon or a request to another site, and when a change of the theme undoes what `overrides/` does. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu, the JSON examples, and that the Markdown extensions of `zensical.toml` were compared with the version of Zensical in the `Makefile`.
 
 In a list, indent a block by 4 spaces. With less, the numbers start again at 1, and no check says so.
 
@@ -99,3 +113,5 @@ I make the releases. A version takes one pull request, `chore(release): 0.3.0` f
     The tag builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
 
 5. Create the release of the tag on GitHub, with the same part of `CHANGELOG.md` as its text.
+
+A fix that cannot wait for the next version starts from the last tag, not from `main`: `git switch -c release/0.3.1 v0.3.0`. That branch gets the fix, the version and its part of `CHANGELOG.md`, and the tag goes on it. The CI does not run there: run `make check`, `make test-e2e`, `make test-e2e-image`, `make test-pg` and `make lab-test` yourself. `main` gets the fix, the version and the same part of `CHANGELOG.md` through pull requests.

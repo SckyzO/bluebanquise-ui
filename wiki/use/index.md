@@ -1,3 +1,7 @@
+---
+icon: lucide/monitor
+---
+
 # The screens
 
 This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
@@ -21,7 +25,7 @@ The bar of a tile is cut by state, and the words under it give the count of each
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
-"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
+"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. [You can have 5](#the-display-button). Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
 The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
@@ -29,8 +33,40 @@ The map follows the size of the cluster: [see its views](#the-map). The switch b
 
 For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone. A live site has the alerts since you opened the page, and [not the errors of Supervision yet](../install/live-site.md).
 
-[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
-[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
+[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+
+### The "Display" button
+
+"Display", at the top right, changes how the tiles look, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's choice" forgets them all. When your site changes [its own choice](../configure/tiles.md#how-the-first-row-starts), yours on that point goes too.
+
+[![The panel of the Display button, with the five looks of the tiles and three options](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
+[![The panel of the Display button, with the five looks of the tiles and three options](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+
+| Look          | What a tile has                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Bars          | A bar under the number, cut by state                                                     |
+| Rings         | The same parts around a ring. In the last tile, the CPUs are outside and the GPUs inside |
+| Mixed         | A chart of its own, listed below                                                         |
+| Bars compact  | The bar beside the number, in a lower tile                                               |
+| Rings compact | A small ring beside the number, in a lower tile                                          |
+
+The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both.
+
+Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its panel does not offer the looks.
+
+With Mixed, point at a column or a mark to read what it counts:
+
+- **Issues**: how many there are of each age. The colors say whether somebody is on them.
+- **Firing alerts**: how many fired in each of the last 24 hours, by severity. The silenced ones are in the columns, though not in the number. An alert that fires for several hours is in each of them, and one whose labels change counts twice. An hour that Prometheus knows nothing of stays empty.
+- **Infrastructure OK**: a mark per host, by function. Above 200 hosts, a column per rack, or per island as for the nodes.
+- **Compute in production**: a column per rack, cut by state. The demo has 16. With one or two racks and up to 200 nodes, it is a column per node, and above 40 racks a column per island.
+- **Jobs running**: the jobs that ran and those that waited, over the last 24 hours. This one has nothing to point at.
+- **CPU and GPU allocated**: the same two bars as with Bars.
+
+The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
+
+The panel has three more options: whether "Firing alerts" turns red when a critical alert fires, whether the CPUs and GPUs have a tile, and whether "What needs someone" has 5 or 10 rows. On a screen of 2560x1440, the page with Mixed and 10 rows is a little too high. It fits with 5.
 
 ### The map
 
@@ -43,7 +79,7 @@ The map has four views. A switch beside its title offers those that make sense f
 | Racks | A tile per rack                                  | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts               |
 | Bars  | A line per island or group, its bar cut by state | Above 60 hosts                                 | When you or your site choose it |
 
-60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The Slurm page has no Hosts view: it starts a small cluster in Marks.
+60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The map of the Slurm page has no Hosts view: up to 200 hosts, that page has [tiles and a table](#slurm) of its own.
 
 Racks and Bars draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none, and gets neither view: above 1,000 hosts, it starts with Marks. On a live site above 60 hosts, a map with no such line yet waits for the first answer of Slurm: until then it shows the marks, with no switch.
 
@@ -105,12 +141,25 @@ The partitions, the nodes out of production with their reason, and the jobs, run
 
 "Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks and Bars, a click on a rack adds its nodes. A second click takes them out.
 
+Up to 200 hosts, the switch at the top of the page chooses how it shows the nodes. Up to 60 hosts it starts with Table, above with Map. [Your site can choose](../configure/look.md#the-nodes-of-a-small-cluster), and so can you.
+
+| View  | What it shows                                                                                                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table | A line per node: its state, its partitions, its jobs with their users, why it is out and since when. If you may act, "Drain…" asks for a reason, and "Resume" acts at once |
+| Tiles | A tile per node, with why it is out or what it runs. If you may act, a click puts the node in the "Drain or resume" form, and a second click takes it out                  |
+| Map   | The partitions, the node map, the form and "Out of production", as on a larger cluster                                                                                     |
+
+[![The Slurm page of a cluster of 20 hosts, with a line for each node, its jobs or why it is out](../images/shots/slurm-small-light.png#only-light)](../images/shots/slurm-small-light.png)
+[![The Slurm page of a cluster of 20 hosts, with a line for each node, its jobs or why it is out](../images/shots/slurm-small-dark.png#only-dark)](../images/shots/slurm-small-dark.png)
+
+A line names two jobs at most and counts the others: point at them to read them all, or open the node. A window under 1,400 px leaves out the partitions and the time a node went out. A site without slurmrestd has no jobs there.
+
 "Out of production" lists the nodes that are drained or down, by node or by reason. By reason, a line is a state and a reason, with its nodes, who wrote it, and since when. A drained node that no longer answers counts there as down. Open the line to see each node. If you may act, "Pick" puts its nodes in the form, in place of the ones there.
 
 On a cluster of more than 1,000 hosts, the map is right under the numbers, and the nodes out are listed by reason. The partitions with the largest share of their nodes out come first, and "Why jobs wait" counts the pending jobs by reason, by partition and by user, when the site has slurmrestd.
 
-[![The Slurm page, with its counters and the partitions](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
-[![The Slurm page, with its counters and the partitions](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)
+[![The Slurm page, with its counters, the partitions, the node map and the nodes out of production](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
+[![The Slurm page, with its counters, the partitions, the node map and the nodes out of production](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)
 
 ## Alerts
 

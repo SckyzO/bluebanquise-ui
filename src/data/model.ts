@@ -737,3 +737,10 @@ export interface Snapshot {
   /** BBUI's own store, as its board gives it to the user: the same object until it changes. */
   board: Board;
 }
+
+/** How many alerts fired in the hour that ends at `end`. */
+export interface AlertsHour {
+  end: number;
+  /** Null when nothing says that Prometheus ran in that hour. */
+  counts: Record<Alert['severity'], number> | null;
+}

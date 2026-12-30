@@ -22,7 +22,7 @@ const LAYERS = Object.keys(LAYER_STATES) as Layer[];
 const look = (intent: MarkStyle['intent'], fill: MarkStyle['fill'], shape: MarkStyle['shape']) =>
   ({ intent, fill, shape }) as MarkStyle;
 
-// Spec section 2, BlueBanquise column, by internal state id. Idle, Mixed and Allocated are
+// The looks of the BlueBanquise preset, by internal state id. Idle, Mixed and Allocated are
 // #431's: green for a node that works, blue for one that is free.
 const PACK = {
   ok: look('success', 'solid', 'square'),

@@ -1,4 +1,4 @@
-// What the nodes of an item have in common, the issue panel's facts (spec §6): where they are,
+// What the nodes of an item have in common, the issue panel's facts: where they are,
 // when they started, what Slurm runs on them, their other signals, the same cause on other nodes,
 // and the silences on them. Computed from the snapshot and the items, never stored. A viewer reads
 // no free text: another item's cause by its public label, and a silence as their snapshot has it,
@@ -36,7 +36,7 @@ const named = (word: string, names: string[]) =>
 /**
  * Their racks, against every inventory host of those racks whatever its type, as the rack rule
  * counts them: "Rack r10: 4 of 32 nodes". Then the function and hardware groups every node is in,
- * the two spec §6 names ("fn_compute, hw_supermicro_as2125").
+ * and no other kind of group ("fn_compute, hw_supermicro_as2125").
  */
 function whereOf(nodes: readonly Host[], snapshot: Snapshot): Fact[] {
   const facts: Fact[] = [];
@@ -181,7 +181,7 @@ function silencesOf(item: Item, snapshot: Snapshot, timeZone: string | undefined
 }
 
 /**
- * What the nodes of `item` have in common, in spec §6's order: where, when, Slurm, their other
+ * What the nodes of `item` have in common, in this order: where, when, Slurm, their other
  * signals, the same cause elsewhere, the silences on them. A kind gives no fact, or several.
  * `items` are every item of the snapshot; `canRead` is false for a viewer, who reads no free text;
  * `timeZone` is the Times zone the silences' ends are read in.

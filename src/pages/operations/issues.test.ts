@@ -1328,7 +1328,7 @@ describe('itemOfHost', () => {
 });
 
 describe('the seeded world', () => {
-  it('the seeded world gives the items of spec §3', () => {
+  it('the seeded world gives these items', () => {
     const { snapshot, board, details } = seededOps();
     const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, HOST_DOWN);
     expect(

@@ -1,3 +1,7 @@
+---
+icon: lucide/layout-grid
+---
+
 # Tiles and Operations thresholds
 
 Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, and when the Operations page groups or flags a problem:
@@ -26,19 +30,22 @@ A key that you leave out keeps its default. None has a variable.
 | `cpuAllocated` | The tile "CPU and GPU allocated" and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
 | `gpuAllocated` | The same tile and the GPU line of "Allocated by Slurm" on the Overview, GPUs allocated on the Slurm page                    | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
 | `clusterPower` | The Power chart of the Overview                                                                                             | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| `jobsRunning`  | The running curve of the tile "Jobs running" on the Overview, with the Mixed look                                           | `sum(slurm_jobs_running)`                       |
+| `jobsPending`  | The pending curve of the same tile                                                                                          | `sum(slurm_jobs_pending)`                       |
 
 Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 - For `cpuAllocated` and `gpuAllocated`, a ratio from 0 to 1. BBUI shows it as a percentage.
 - For `clusterPower`, watts. BBUI shows kilowatts.
+- For `jobsRunning` and `jobsPending`, a count of jobs. BBUI asks for them only while the first row has the Mixed look.
 
 If an expression gives several series, BBUI takes the first. If the one of the GPUs gives none, the Overview has the CPUs alone in its tile, with no GPU line, and the Slurm page has no GPU tile.
 
-An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay. For the jobs, the tile keeps its bar and does not say why: a bar in "Jobs running" with the Mixed look can mean an expression that is refused or gives nothing.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
-The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". The demo draws its own data whatever the expression, and marks it "Simulated" when it is not the default.
+The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". Those of the jobs show only in Settings. The demo draws its own data whatever the expression. When it is not the default, it marks it "Simulated", but for the jobs.
 
 ## When the Overview turns red
 
@@ -56,6 +63,21 @@ A node is down when Slurm says that it is down, or when Slurm drains it and no l
 On a real cluster, a viewer cannot see that a node was just resumed: it stays down for them until it answers. After a rack is resumed, the tile can be red for a viewer and not for an operator, who reads "32 resuming".
 
 A site without Slurm has the tile "Hosts OK" in place of the compute nodes: it follows both keys, on the hosts in error. The tile "Infrastructure OK" follows neither: it turns red from the first host in error.
+
+In the demo, an admin can try other values in Settings, Pages.
+
+## How the first row starts
+
+Four more keys of `overview` say how the Overview looks for whoever has not changed it. Each person can then choose otherwise with the "Display" button of the page: see [the "Display" button](../use/index.md#the-display-button).
+
+| Key          | Default | Values                                                      | What it sets                                                                                                                        |
+| ------------ | ------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `tilesLook`  | `bars`  | `bars`, `bars-compact`, `rings`, `rings-compact` or `mixed` | The charts in the tiles                                                                                                             |
+| `cpuGpuTile` | `true`  | true or false                                               | Whether the tile of the CPUs and the GPUs is there. It has no effect with a compact look, which has no such tile, except on a phone |
+| `alertsRed`  | `false` | true or false                                               | Whether "Firing alerts" turns red when a critical alert fires                                                                       |
+| `needsRows`  | `10`    | 5 or 10                                                     | The most rows in "What needs someone". A phone shows 6 at most                                                                      |
+
+When you change a value, the choice that a person had made for it goes, and they see yours.
 
 In the demo, an admin can try other values in Settings, Pages.
 

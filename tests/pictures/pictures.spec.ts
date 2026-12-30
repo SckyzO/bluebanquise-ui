@@ -13,24 +13,26 @@ import { freeze } from '../still';
 type View = {
   open: (page: Page) => Promise<unknown>;
   shows: (page: Page) => Locator[];
+  /**
+   * The picture is of this part alone, at two pixels for one, so that it fills a page and stays sharp.
+   * With several, it is of the area that holds them all, and a small margin.
+   */
+  part?: (page: Page) => Locator | Locator[];
+  /** The window, when the one of the config would leave the part too wide for its place. */
+  window?: { width: number; height: number };
 };
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
 const at = (url: string) => (page: Page) => page.goto(url);
 const director = (page: Page) => page.getByRole('region', { name: 'Director' });
 const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
+const hostsMap = (page: Page) => page.getByRole('region', { name: 'Hosts', exact: true });
 /**
- * The Overview at that size. The clock moves on before the change: the charts know a cluster by the
+ * The Overview, or the page of `path`, at that size. The clock moves on before the change: the charts know a cluster by the
  * time it starts, and at the same one they would keep the numbers of the 488 hosts.
  */
-const atSize = (page: Page, size: 'Small' | 'Large') =>
-  openAtSize(page, size, '/', () => freeze(page, SECOND));
-/** At the top, less the space between two cards: the ones above are out of the picture. */
-const scrollToTop = (card: Locator) =>
-  card.evaluate((el) => {
-    el.style.scrollMarginTop = '24px';
-    el.scrollIntoView({ block: 'start' });
-  });
+const atSize = (page: Page, size: 'Small' | 'Large', path = '/') =>
+  openAtSize(page, size, path, () => freeze(page, SECOND));
 /** What the Overview's list has first, once it has its rows. */
 const firstNeed = (page: Page) => inTable(page, 'What needs someone', 'c330');
 const inTable = (page: Page, name: string, text: string) =>
@@ -76,22 +78,33 @@ async function drainG042(page: Page) {
   }
 }
 
+/** The page of g042 at that step, the Director closed. */
+async function openG042(page: Page) {
+  await drainG042(page);
+  await director(page).getByRole('button', { name: 'Close' }).click();
+  await expect(director(page)).toHaveCount(0);
+}
+
+const todo = (page: Page) =>
+  page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Back to production' }) });
+const issue = (page: Page) => page.getByRole('dialog', { name: /^Slurm: drained/ });
+
 const VIEWS: Record<string, View> = {
   'readme/overview': {
     open: at('/'),
     shows: (page) => [
       h1(page, 'Overview'),
       page.getByText('Issues, nobody on it', { exact: true }),
-      page.getByText('Compute', { exact: true }),
+      page.getByText('Compute in production', { exact: true }),
       firstNeed(page),
+      clusterMap(page),
+      page.getByRole('heading', { name: 'Load and power' }),
     ],
   },
   'readme/host': {
-    open: async (page) => {
-      await drainG042(page);
-      await director(page).getByRole('button', { name: 'Close' }).click();
-      await expect(director(page)).toHaveCount(0);
-    },
+    open: openG042,
     shows: (page) => [
       page.getByText('Out of production: 2 to fix', { exact: true }),
       page.getByText('3 firing', { exact: true }),
@@ -101,23 +114,61 @@ const VIEWS: Record<string, View> = {
   },
   'readme/operations': {
     open: at('/operations?issue=c098'),
+    shows: (page) => [
+      page.getByRole('group', { name: 'Stages' }).getByText('Detected', { exact: true }),
+      issue(page).getByRole('heading', { name: 'What they have in common' }),
+      issue(page).getByText('IB port 1 errors climb, cable to check'),
+      issue(page).getByRole('button', { name: 'Comment', exact: true }),
+    ],
+  },
+  // The two close views of the wiki's first page, beside the map.
+  'shots/home-host': {
+    // Narrower: the cards of the page are then whole, and still readable at a third of its width.
+    window: { width: 1440, height: 1440 },
+    open: openG042,
+    part: (page) => [page.getByRole('main').getByRole('heading', { name: 'g042' }), todo(page)],
+    shows: (page) => [
+      page.getByText('Out of production: 2 to fix', { exact: true }),
+      todo(page).getByText('Resume in Slurm', { exact: true }),
+    ],
+  },
+  'shots/home-team': {
+    open: at('/operations?issue=c098'),
+    part: (page) => [
+      issue(page).getByRole('heading', { name: 'Nodes' }),
+      issue(page).getByRole('table', { name: 'Nodes' }),
+      issue(page).getByText('Took it'),
+    ],
+    shows: (page) => [
+      issue(page).getByRole('heading', { name: 'What they have in common' }),
+      issue(page).getByText('IB port 1 errors climb, cable to check'),
+      issue(page).getByText('Took it'),
+    ],
+  },
+  'shots/display': {
+    open: async (page) => {
+      await page.goto('/');
+      await expect(firstNeed(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Display', exact: true }).click();
+    },
+    part: (page) => page.getByRole('dialog', { name: 'Display' }),
     shows: (page) => {
-      const panel = page.getByRole('dialog', { name: /^Slurm: drained/ });
+      const panel = page.getByRole('dialog', { name: 'Display' });
       return [
-        page.getByRole('group', { name: 'Stages' }).getByText('Detected', { exact: true }),
-        panel.getByRole('heading', { name: 'What they have in common' }),
-        panel.getByText('IB port 1 errors climb, cable to check'),
-        panel.getByRole('button', { name: 'Comment', exact: true }),
+        panel,
+        panel.getByRole('radiogroup', { name: 'Charts in the tiles' }),
+        panel.getByText('Rings compact', { exact: true }),
+        panel.getByRole('button', { name: "Back to the site's choice" }),
       ];
     },
   },
   'shots/map': {
     open: async (page) => {
       await page.goto('/');
-      // The list above has its height: the card stays where the scroll leaves it.
+      // The card is as high as the list beside it.
       await expect(firstNeed(page)).toBeVisible();
-      await scrollToTop(clusterMap(page));
     },
+    part: clusterMap,
     shows: (page) => [
       clusterMap(page),
       clusterMap(page).getByRole('heading', { name: 'Cluster map' }),
@@ -127,24 +178,17 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/map-hosts': {
-    open: async (page) => {
-      await atSize(page, 'Small');
-      await scrollToTop(page.getByRole('region', { name: 'Hosts', exact: true }));
-    },
-    shows: (page) => {
-      const card = page.getByRole('region', { name: 'Hosts', exact: true });
-      return [
-        card.getByRole('heading', { name: 'Hosts' }),
-        card.getByRole('link', { name: /^c01, / }),
-        card.getByRole('link', { name: /^io2, / }),
-      ];
-    },
+    open: (page) => atSize(page, 'Small'),
+    part: hostsMap,
+    shows: (page) => [
+      hostsMap(page).getByRole('heading', { name: 'Hosts' }),
+      hostsMap(page).getByRole('link', { name: /^c01, / }),
+      hostsMap(page).getByRole('link', { name: /^io2, / }),
+    ],
   },
   'shots/map-racks': {
-    open: async (page) => {
-      await atSize(page, 'Large');
-      await scrollToTop(clusterMap(page));
-    },
+    open: (page) => atSize(page, 'Large'),
+    part: clusterMap,
     shows: (page) => [
       clusterMap(page).getByRole('radiogroup', { name: 'Map view' }),
       clusterMap(page).getByRole('group', { name: 'Iceberg 2', exact: true }),
@@ -164,6 +208,16 @@ const VIEWS: Record<string, View> = {
       h1(page, 'Slurm'),
       page.getByText('Out of production', { exact: true }).first(),
       ...['cpu', 'gpu'].map((name) => inTable(page, 'Partitions by node state', name)),
+      page.getByRole('heading', { name: 'Node map' }),
+    ],
+  },
+  'shots/slurm-small': {
+    open: (page) => atSize(page, 'Small', '/slurm'),
+    shows: (page) => [
+      h1(page, 'Slurm'),
+      page.getByRole('radio', { name: 'Table' }),
+      ...['c01', 'g04'].map((name) => inTable(page, 'Slurm nodes', name)),
+      page.getByRole('button', { name: 'Resume c07' }),
     ],
   },
   'shots/alerts': {
@@ -222,39 +276,59 @@ const openTooltips = (page: Page) =>
           .length
     );
 
-/** The picture of the page, once two in a row are the same. */
-async function picture(page: Page): Promise<Buffer> {
+/** The area that holds these parts, and a margin. */
+async function areaOf(parts: Locator[]) {
+  const margin = 16;
+  const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+  const x = Math.min(...boxes.map((box) => box.x)) - margin;
+  const y = Math.min(...boxes.map((box) => box.y)) - margin;
+  const right = Math.max(...boxes.map((box) => box.x + box.width)) + margin;
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + margin;
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** The picture of the page or of a part of it, once two in a row are the same. */
+async function picture(page: Page, part?: Locator | Locator[]): Promise<Buffer> {
+  const still = { animations: 'disabled', caret: 'hide' } as const;
   let last: Buffer = Buffer.alloc(0);
   await expect
     .poll(async () => {
       const before = last;
-      last = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+      if (Array.isArray(part)) {
+        last = await page.screenshot({ ...still, clip: await areaOf(part) });
+      } else {
+        last = await (part ?? page).screenshot(still);
+      }
       return last.equals(before);
     })
     .toBe(true);
   return last;
 }
 
-for (const [name, { open, shows }] of Object.entries(VIEWS)) {
-  for (const [suffix, theme] of Object.entries(THEMES)) {
-    test(`${name}-${suffix}`, async ({ page }) => {
-      await freeze(page);
-      await page.addInitScript((theme) => {
-        localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
-      }, theme);
-      await open(page);
-      await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
-      // A click leaves the mouse on its button, which then draws as hovered.
-      await page.mouse.move(0, 0);
-      await page.evaluate(async () => void (await document.fonts.ready));
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
-      await expect.poll(() => openTooltips(page)).toBe(0);
-      await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
-      await expect(page.getByText(/^Loading/).locator('visible=true')).toHaveCount(0);
-      for (const part of shows(page)) await expect(part).toBeInViewport({ ratio: 1 });
-      const file = `${process.env.PICTURES_RESULTS}/images/${name}-${suffix}.png`;
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, await picture(page));
-    });
-  }
+for (const [name, { open, shows, part, window }] of Object.entries(VIEWS)) {
+  test.describe(() => {
+    if (part) test.use({ deviceScaleFactor: 2 });
+    if (window) test.use({ viewport: window });
+    for (const [suffix, theme] of Object.entries(THEMES)) {
+      test(`${name}-${suffix}`, async ({ page }) => {
+        await freeze(page);
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await open(page);
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        // A click leaves the mouse on its button, which then draws as hovered.
+        await page.mouse.move(0, 0);
+        await page.evaluate(async () => void (await document.fonts.ready));
+        await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+        await expect.poll(() => openTooltips(page)).toBe(0);
+        await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
+        await expect(page.getByText(/^Loading/).locator('visible=true')).toHaveCount(0);
+        for (const shown of shows(page)) await expect(shown).toBeInViewport({ ratio: 1 });
+        const file = `${process.env.PICTURES_RESULTS}/images/${name}-${suffix}.png`;
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, await picture(page, part?.(page)));
+      });
+    }
+  });
 }

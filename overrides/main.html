@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block extrahead %}
+  {#- Before the first paint, so that a page kept at full width does not jump. -#}
+  <script>try{localStorage.getItem("bbui-wiki.width")==="full"&&document.documentElement.classList.add("bbui-full")}catch(e){}</script>
+  {#- Early, or the text moves when it takes its own font. -#}
+  {% for font in ["outfit-latin-400", "outfit-latin-500", "outfit-latin-600", "outfit-latin-700", "jetbrains-mono-latin-400"] %}
+    <link rel="preload" href="{{ ("fonts/" ~ font ~ ".woff2") | url }}" as="font" type="font/woff2" crossorigin>
+  {% endfor %}
+{% endblock %}
+{% block container %}
+  {#- The theme gives the menu and this path the same name, which a screen reader could not tell apart. -#}
+  {{ super() | replace('class="md-path" aria-label="Navigation"', 'class="md-path" aria-label="Breadcrumb"') | safe }}
+{% endblock %}
+{% block content %}
+  {#- A picture loads when the reader gets near it, and the one of the other theme never does. -#}
+  {{ super() | replace('<img ', '<img loading="lazy" ') | safe }}
+{% endblock %}

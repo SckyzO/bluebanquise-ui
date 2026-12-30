@@ -247,6 +247,162 @@ describe('the node map', () => {
   });
 });
 
+describe('the nodes of a small cluster', () => {
+  const small = (
+    can: Can = CAN_ALL,
+    slurm: Partial<Config['slurm']> = {},
+    shape?: (s: Snapshot) => Snapshot
+  ) =>
+    renderSlurm(
+      slurm,
+      undefined,
+      shape,
+      'jdoe',
+      can,
+      createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, 'small'))
+    );
+  const views = () => screen.queryByRole('radiogroup', { name: 'Nodes view' });
+  const view = (name: string) => within(views()!).getByRole('radio', { name });
+  /** The cards of the page, by their titles. */
+  const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+
+  it('starts with a table at 20 hosts, in place of what its rows say', () => {
+    small();
+    expect(
+      within(views()!)
+        .getAllByRole('radio')
+        .map((radio) => radio.textContent)
+    ).toEqual(['Table', 'Tiles', 'Map']);
+    expect(view('Table')).toBeChecked();
+    expect(titles()).toEqual(['Nodes', 'Jobs', 'Last Slurm actions']);
+    expect(screen.queryByLabelText('Nodes', { selector: 'input' })).toBeNull();
+    expect(screen.getByText('In production')).toBeInTheDocument();
+  });
+
+  it('has the page of today in Map', () => {
+    small();
+    fireEvent.click(view('Map'));
+    expect(titles()).toEqual([
+      'Partitions',
+      'Node map',
+      'Drain or resume',
+      'Out of production',
+      'Jobs',
+      'Last Slurm actions',
+    ]);
+  });
+
+  it('fills the form from the tiles, which a second click empties', () => {
+    small();
+    fireEvent.click(view('Tiles'));
+    expect(titles()).toEqual(['Nodes', 'Drain or resume', 'Jobs', 'Last Slurm actions']);
+    const field = () => screen.getByRole('textbox', { name: 'Nodes' });
+    expect(mapCell('c05')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(mapCell('c05'));
+    fireEvent.click(mapCell('c06'));
+    expect(field()).toHaveValue('c[05-06]');
+    expect(mapCell('c05')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(mapCell('c05'));
+    fireEvent.click(mapCell('c06'));
+    expect(field()).toHaveValue('');
+    expect(mapCell('c05')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: /^login1,/ })).toBeNull();
+  });
+
+  it('says in the form that a click on a tile adds a node, and on the map in Map', () => {
+    small();
+    const says = (where: string) =>
+      screen.queryByText(
+        `A node or a node set, such as c[001-004]. A click on ${where} adds or removes a node.`
+      );
+    fireEvent.click(view('Tiles'));
+    expect(says('a tile')).toBeInTheDocument();
+    fireEvent.click(view('Map'));
+    expect(says('a tile')).toBeNull();
+    expect(says('the map')).toBeInTheDocument();
+  });
+
+  it('keeps what the form holds from Tiles to Map, through Table', () => {
+    small();
+    fireEvent.click(view('Tiles'));
+    fireEvent.click(mapCell('c05'));
+    type(reason(), 'disk swap');
+    fireEvent.click(view('Table'));
+    fireEvent.click(view('Map'));
+    expect(screen.getByRole('textbox', { name: 'Nodes' })).toHaveValue('c05');
+    expect(reason()).toHaveValue('disk swap');
+  });
+
+  it('has no form for who cannot act, and each tile is a link to its host', () => {
+    small(CAN_NOTHING);
+    fireEvent.click(view('Tiles'));
+    expect(titles()).toEqual(['Nodes', 'Jobs', 'Last Slurm actions']);
+    fireEvent.click(screen.getByRole('link', { name: /^c05,/ }));
+    expect(screen.getByText('Host page')).toBeInTheDocument();
+  });
+
+  it("starts with the site's layout, and offers the others", () => {
+    small(CAN_ALL, { nodesLayout: 'tiles' });
+    expect(view('Tiles')).toBeChecked();
+    fireEvent.click(view('Table'));
+    expect(screen.getByRole('table', { name: 'Slurm nodes' })).toBeInTheDocument();
+  });
+
+  it('has no button above 200 hosts, whatever the site asks, and takes the choice up again below', () => {
+    vi.useFakeTimers();
+    try {
+      let hosts = 200;
+      const { unmount } = small(CAN_ALL, {}, (s) => ({
+        ...s,
+        inventory: Array.from({ length: hosts }, (_, i) => ({
+          ...s.inventory[i % s.inventory.length]!,
+          name: `n${i}`,
+        })),
+      }));
+      const goTo = (n: number) => {
+        hosts = n;
+        act(() => void vi.advanceTimersByTime(60_000));
+      };
+      expect(view('Map')).toBeChecked();
+      fireEvent.click(view('Tiles'));
+      goTo(201);
+      expect(views()).toBeNull();
+      expect(titles()).toContain('Node map');
+      goTo(200);
+      expect(view('Tiles')).toBeChecked();
+      unmount();
+      renderSlurm({ nodesLayout: 'table' });
+      expect(views()).toBeNull();
+      expect(titles()).toContain('Node map');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['its layout', { nodesLayout: 'map' as const }, {}, 'Map'],
+    ['its number of hosts with a tile each', {}, { hostsMax: 100 }, 'Table'],
+  ])('starts again from the setting once the site changes %s', (_, slurm, maps, start) => {
+    const { unmount } = small();
+    fireEvent.click(view('Tiles'));
+    unmount();
+    const world = createWorld(Date.now(), DEFAULT_SEED, 'small');
+    const sim = createSimulatorSource(world);
+    renderSlurm(slurm, undefined, undefined, 'jdoe', CAN_ALL, sim, maps);
+    expect(view(start)).toBeChecked();
+  });
+
+  it('waits for the inventory with no button', () => {
+    small(CAN_ALL, {}, (s) => ({
+      ...s,
+      reads: { ...s.reads, inventory: { asOf: null, failure: null } },
+      inventory: [],
+      hosts: [],
+    }));
+    expect(views()).toBeNull();
+  });
+});
+
 describe('the node map, by the size of the cluster', () => {
   const LARGE_TIMEOUT = 30_000;
   const renderSize = (size: ClusterSize, can: Can = CAN_ALL) =>
@@ -280,6 +436,8 @@ describe('the node map, by the size of the cluster', () => {
 
   it('has no button for its view at 20 hosts, where there is one', () => {
     renderSize('small');
+    fireEvent.click(screen.getByRole('radio', { name: 'Map' }));
+    expect(mapPanel().getByRole('group', { name: 'Cluster map, Slurm layer' })).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Map view' })).toBeNull();
   });
 

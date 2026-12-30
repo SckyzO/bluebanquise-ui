@@ -1,0 +1,166 @@
+/* The first page: its title and two links as buttons, a large picture of the application, three close
+   views, then the parts as cards. */
+.bbui-hero {
+  padding: 1.5rem 0 1.8rem;
+  text-align: center;
+}
+.bbui-hero::before {
+  display: block;
+  height: 4.4rem;
+  margin-bottom: 0.8rem;
+  content: '';
+  background: url('../images/icon.svg') center / contain no-repeat;
+}
+.md-typeset .bbui-hero > h1 {
+  margin: 0 0 0.4rem;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--md-default-fg-color);
+}
+.bbui-hero > h1 + p {
+  max-width: 32rem;
+  margin-top: 0;
+  margin-inline: auto;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  color: var(--md-default-fg-color--light);
+}
+.bbui-actions > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+.md-typeset .bbui-actions a {
+  padding: 0.45rem 1.1rem;
+  font-weight: 500;
+  text-decoration: none;
+  background: var(--bbui-panel);
+  border: 1px solid var(--bbui-border);
+  border-radius: 0.5rem;
+}
+.md-typeset .bbui-actions a:first-child {
+  color: #fff;
+  background: #465fff;
+  border-color: #465fff;
+}
+.md-typeset .bbui-actions a:hover {
+  border-color: currentcolor;
+}
+/* The link beside a title takes a line of its own when the title fills the first one. */
+:is(.bbui-hero, .bbui-shots) .headerlink {
+  display: none;
+}
+
+/* The pictures. The font's size leaves no line under them. */
+.md-typeset :is(.bbui-shot, .bbui-shots > div) > p:first-child {
+  margin: 0;
+  font-size: 0;
+}
+.md-typeset :is(.bbui-shot, .bbui-shots) p > a {
+  width: 100%;
+}
+.bbui-shot {
+  position: relative;
+}
+.bbui-shot::before {
+  position: absolute;
+  inset: -2.5rem 6% 20%;
+  z-index: -1;
+  content: '';
+  background: linear-gradient(90deg, #465fff, #00a9d0);
+  filter: blur(4rem);
+  opacity: 0.35;
+}
+.md-typeset .bbui-shot img {
+  border-radius: 0.8rem;
+}
+.bbui-shots {
+  display: grid;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.bbui-shots > div {
+  overflow: hidden;
+  background: var(--bbui-panel);
+  border: 1px solid var(--bbui-border);
+  border-radius: 0.8rem;
+}
+/* The three have one shape, near the one of their pictures: at most a little of the margin goes. */
+.md-typeset .bbui-shots img[src*='images/'][src*='#only-'] {
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+/* The bottom of the map's card is empty. */
+.md-typeset .bbui-shots img[src*='/shots/map-'] {
+  object-position: top;
+}
+.md-typeset .bbui-shots h2 {
+  margin: 0.9rem 1rem 0.3rem;
+  font-size: 1.1rem;
+}
+.md-typeset .bbui-shots > div > p:last-child {
+  margin: 0 1rem 1rem;
+}
+
+/* The parts as cards: a link, its text, and the icon of the part (Lucide). The theme makes the links
+   absolute as it loads the next page, hence the two forms. */
+.md-typeset .grid.cards > ul > li {
+  position: relative;
+  min-height: 3.6rem;
+  padding-left: 3.4rem;
+}
+.md-typeset .grid.cards > ul > li > a:first-child {
+  font-weight: 600;
+}
+.md-typeset .grid.cards > ul > li::before {
+  position: absolute;
+  top: 0.9rem;
+  left: 0.9rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  content: '';
+  background: var(--md-accent-fg-color--transparent);
+  border-radius: 0.4rem;
+}
+.md-typeset .grid.cards > ul > li::after {
+  position: absolute;
+  top: 1.3rem;
+  left: 1.3rem;
+  width: 1rem;
+  height: 1rem;
+  content: '';
+  background: var(--md-typeset-a-color);
+  mask: var(--bbui-card-icon) center / contain no-repeat;
+}
+.md-typeset .grid.cards li:has(> a:is([href^='use/'], [href*='/use/'])) {
+  --bbui-card-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect width='20' height='14' x='2' y='3' rx='2'/%3E%3Cpath d='M8 21h8M12 17v4'/%3E%3C/svg%3E");
+}
+.md-typeset .grid.cards li:has(> a:is([href^='install/'], [href*='/install/'])) {
+  --bbui-card-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09'/%3E%3Cpath d='M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z'/%3E%3Cpath d='M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05'/%3E%3C/svg%3E");
+}
+.md-typeset .grid.cards li:has(> a:is([href^='run/'], [href*='/run/'])) {
+  --bbui-card-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'/%3E%3C/svg%3E");
+}
+.md-typeset .grid.cards li:has(> a:is([href^='configure/'], [href*='/configure/'])) {
+  --bbui-card-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+.md-typeset .grid.cards li:has(> a:is([href^='scripts/'], [href*='/scripts/'])) {
+  --bbui-card-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m7 11 2-2-2-2M11 13h4'/%3E%3Crect width='18' height='18' x='3' y='3' rx='2' ry='2'/%3E%3C/svg%3E");
+}
+.md-typeset .grid.cards li:has(> a:is([href^='develop/'], [href*='/develop/'])) {
+  --bbui-card-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='M15 6a9 9 0 0 0-9 9V3'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3C/svg%3E");
+}
+
+@media screen and (min-width: 60em) {
+  .md-typeset .bbui-hero > h1 {
+    font-size: 2.8rem;
+  }
+  .bbui-shots,
+  .md-typeset .grid.cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

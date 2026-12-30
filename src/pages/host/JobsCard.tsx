@@ -72,7 +72,7 @@ export function NoJobs({ input, now }: { input: PackInput; now: number }) {
 }
 
 /**
- * The same in the Jobs card, as one line of text, as the mockup has it: "No job: c017 is drained.",
+ * The same in the Jobs card, as one line of text: a line of its own for a node draining or drained,
  * else the Jobs section's words.
  */
 function NoJobLine({ input, now }: { input: PackInput; now: number }) {

@@ -1,4 +1,4 @@
-// The Now tab (spec §5): the stage counters, what Now leaves out, the filters and the table of what
+// The Now tab: the stage counters, what Now leaves out, the filters and the table of what
 // needs a person, and the issue panel of the row opened. The filters and the panel live in the
 // address, so a link opens the same view. Take it and Take over… claim nodes in the store, through
 // its queue (`useStoreQueue`).
@@ -102,7 +102,7 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   // A claim that went through takes its button with it, as the row changes: the focus goes to the
   // row that holds the first node taken, while the filters show it, else to the page's heading
-  // rather than <body> (R-F3). It stays where the user put it while the store was answering. A new
+  // rather than <body>. It stays where the user put it while the store was answering. A new
   // object for each claim, so each runs the effect once, after the commit that removed the button:
   // the store publishes before it answers.
   const [claimed, setClaimed] = useState<{ node?: string; from: Element | null } | null>(null);
@@ -227,7 +227,7 @@ export function NowTab({ ops }: { ops: NowData }) {
           )
         }
       />
-      {/* In no item, so in no row: said under the table (spec §3). */}
+      {/* In no item, so in no row: said under the table. */}
       {ops.hostless > 0 && (
         <p className="text-sm">
           {ops.hostless === 1 ? '1 firing alert is' : `${ops.hostless} firing alerts are`} not about

@@ -1,3 +1,7 @@
+---
+icon: lucide/bell-ring
+---
+
 # Alert rules and thresholds
 
 BBUI has no threshold of its own for a host's memory and temperature. It draws those of the alert rules that your Prometheus runs. To move a line, change the rule in Prometheus.

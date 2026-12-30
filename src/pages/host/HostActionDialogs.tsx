@@ -72,8 +72,8 @@ const stepsLeft = (steps: ProductionStep[]): RunStepId[] =>
 /**
  * What the run's dialog says, of the steps left only: "Runs Probe now, End maintenance and
  * Resume, in this order. It stops at the first step that fails. The reason goes to End maintenance
- * and Resume." Every step but Probe now takes the reason (spec §15 item 3): Supervision keeps it,
- * and the journal keeps Resume's.
+ * and Resume." Every step but Probe now takes the reason: Supervision keeps it, and
+ * the journal keeps Resume's.
  */
 function runText(left: RunStepId[]): string {
   const runs =

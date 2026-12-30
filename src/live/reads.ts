@@ -72,6 +72,8 @@ export const CHART_PERIOD_MS: Record<RangeMetric | GpuMetric, number> = {
   clusterPowerW: BMC_PERIOD_MS,
   cpuAllocRatio: PROMETHEUS_PERIOD_MS,
   gpuAllocRatio: PROMETHEUS_PERIOD_MS,
+  jobsRunning: PROMETHEUS_PERIOD_MS,
+  jobsPending: PROMETHEUS_PERIOD_MS,
   gpuTemperature: PROMETHEUS_PERIOD_MS,
   gpuMemoryTemperature: PROMETHEUS_PERIOD_MS,
   gpuUtilization: PROMETHEUS_PERIOD_MS,

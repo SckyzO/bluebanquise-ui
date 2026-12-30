@@ -1,10 +1,17 @@
 // The questions a page asks. Of Prometheus: the charts of the cluster, of a host and of its GPUs,
-// the GPUs table, and which rules cover a host. Of Supervision: the groups of its configuration.
+// the GPUs table, which rules cover a host, and the alerts of the day. Of Supervision: the groups of
+// its configuration.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
 import type { HostGpu, ProbeGroup } from '../data/model';
-import { fromGpuNow, fromGpuRange, fromPromRange, fromSupervisionGroups } from '../data/normalize';
-import { coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import {
+  fromAlertsDay,
+  fromGpuNow,
+  fromGpuRange,
+  fromPromRange,
+  fromSupervisionGroups,
+} from '../data/normalize';
+import { alertsDayQuery, coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import { ReadError } from '../data/readError';
 import type { Abandonable, DataSource } from '../data/source';
@@ -42,7 +49,7 @@ const isVector = readable(resultOf('vector'), (r: PromQueryResponse) => gpusOf({
 export function createQueries({
   http,
   basePath,
-  config: { hosts: rules, kpis },
+  config: { hosts: rules, kpis, alerts },
   signal: over,
   gate,
   hasHost,
@@ -50,7 +57,7 @@ export function createQueries({
 }: {
   http: HttpReader;
   basePath: string;
-  config: Pick<Config, 'hosts' | 'kpis'>;
+  config: Pick<Config, 'hosts' | 'kpis' | 'alerts'>;
   /** Ends every question when the login is refused. */
   signal: AbortSignal;
   /** Where each question waits for its turn. */
@@ -62,7 +69,10 @@ export function createQueries({
    * to answer is found by the next read of the list.
    */
   hasNoGpu(name: string): boolean;
-}): Pick<DataSource, 'refreshMs' | 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
+}): Pick<
+  DataSource,
+  'refreshMs' | 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered' | 'queryAlertsDay'
+> {
   const api = `${basePath}relay/prometheus/api/v1/`;
 
   /** One question, until its answer, the refusal of the login, or `signal`: nobody waits for it. */
@@ -151,6 +161,17 @@ export function createQueries({
         })
       );
       return new Set(covered.flat());
+    },
+    async queryAlertsDay({ end, signal }) {
+      // Hours that end now, and not on the clock's: `range` would cut the last one off.
+      const last = Math.floor(end / 1000);
+      const params = new URLSearchParams({
+        query: alertsDayQuery(alerts.ignore),
+        start: String(last - 23 * 3600),
+        end: String(last),
+        step: '3600',
+      });
+      return fromAlertsDay(await ask(`query_range?${params}`, isMatrix, signal), last * 1000);
     },
   };
 }

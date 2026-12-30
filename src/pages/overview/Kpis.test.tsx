@@ -27,6 +27,7 @@ import { AllocatedProvider } from './allocated';
 import { said, spokenOf, tile, tiles } from './fixtures/tiles';
 import { Kpis } from './Kpis';
 import { NowDataProvider } from './nowData';
+import { OverviewChoicesProvider } from './overviewChoices';
 
 // The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
 beforeEach(() => {
@@ -58,15 +59,23 @@ function renderKpis(
 ) {
   return render(
     <ConfigContext value={{ config, warning: null }}>
-      <NowDataProvider>
-        <AllocatedProvider>
-          <Kpis />
-        </AllocatedProvider>
-      </NowDataProvider>
+      <OverviewChoicesProvider>
+        <NowDataProvider>
+          <AllocatedProvider>
+            <Kpis />
+          </AllocatedProvider>
+        </NowDataProvider>
+      </OverviewChoicesProvider>
     </ConfigContext>,
     { wrapper: nowWrapper(source, role) }
   );
 }
+
+/** A site whose config.json says `over` of its Overview. */
+const siteOf = (over: Partial<Config['overview']>): Config => ({
+  ...DEFAULT_CONFIG,
+  overview: { ...DEFAULT_CONFIG.overview, ...over },
+});
 
 const ISSUES = 'Issues, nobody on it';
 const ALERTS = 'Firing alerts';
@@ -226,7 +235,7 @@ describe('the tiles of the Overview', () => {
     const hosts = bend({ c001: { slurm: 'down' }, c040: { slurm: 'down' } });
     renderKpis(sourceOf({ hosts }), 'operator', {
       ...DEFAULT_CONFIG,
-      overview: { downRedPercent, downRedRack },
+      overview: { ...DEFAULT_CONFIG.overview, downRedPercent, downRedRack },
     });
     expect(tile(COMPUTE)).toHaveTextContent('38 / 402 out of production');
     expect(tone(COMPUTE)).toBe(red);
@@ -237,7 +246,7 @@ describe('the tiles of the Overview', () => {
     for (const host of hosts.slice(0, 3)) host.slurm = 'down';
     const config = (stormRackPercent: number) => ({
       ...DEFAULT_CONFIG,
-      overview: { downRedPercent: 100, downRedRack: true },
+      overview: { ...DEFAULT_CONFIG.overview, downRedPercent: 100 },
       operations: { ...DEFAULT_CONFIG.operations, stormRackPercent },
     });
     const first = renderKpis(sourceOf({ hosts }), 'operator', config(75));
@@ -387,6 +396,193 @@ describe('the CPUs and the GPUs', () => {
   });
 });
 
+describe('the looks', () => {
+  const compact = ['bars-compact', 'rings-compact'] as const;
+  it.each(compact)('%s have five tiles, and six on a phone, as Bars', (tilesLook) => {
+    const { unmount } = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
+    expect(labels()).toEqual(LABELS.slice(0, 5));
+    unmount();
+    setWindowWidth(390);
+    const phone = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
+    expect(labels()).toEqual(PHONE);
+    const drawn = phone.container.innerHTML;
+    phone.unmount();
+    expect(renderKpis(seeded(), 'operator').container.innerHTML).toBe(drawn);
+  });
+
+  it('say the same of the nodes, with a bar or with a ring', () => {
+    for (const tilesLook of ['bars', 'rings', ...compact] as const) {
+      const { unmount } = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
+      expect(said(COMPUTE)).toBe(`${COMPUTE}442 / 4486 out of production`);
+      expect(spokenOf(COMPUTE)).toBe('Working 361, Idle 81, Drained 5, Down 1');
+      expect(tile(COMPUTE).querySelector('svg[data-track]') !== null).toBe(
+        tilesLook.startsWith('rings')
+      );
+      unmount();
+    }
+  });
+
+  it.each([
+    [2560, '88', 'CPU, outsideGPU, inside'],
+    [1920, '76', 'CPU81 %GPU68 %'],
+    [1440, '44', undefined],
+  ])('rings: the CPUs and the GPUs in one at %i px', async (px, size, words) => {
+    setWindowWidth(px);
+    renderKpis(withShares(0.81, 0.68), 'operator', siteOf({ tilesLook: 'rings' }));
+    const cell = () => tiles()[5]!;
+    await waitFor(() => expect(cell().querySelector('svg[data-track]')).not.toBeNull());
+    expect(cell().querySelector('svg[data-track]')).toHaveAttribute('width', size);
+    expect(cell().querySelector('[data-legend]')?.textContent.replaceAll('\u00a0', ' ')).toBe(
+      words
+    );
+  });
+
+  it('have an arrow where they have no words', () => {
+    setWindowWidth(1920);
+    renderKpis(seeded(), 'operator', siteOf({ tilesLook: 'bars-compact' }));
+    expect(arrows()).toHaveLength(5);
+  });
+});
+
+describe('Mixed', () => {
+  const mixed = siteOf({ tilesLook: 'mixed' });
+  const wordsOf = (label: string) => tile(label).querySelector('[data-words]')?.textContent;
+  const has = (label: string, chart: string) =>
+    tile(label).querySelector(`[data-${chart}]`) !== null;
+
+  // Up to 5 minutes of the whole cluster: a second here, and a busy GitHub runner is far slower.
+  const MINUTES_TIMEOUT = 20_000;
+
+  /** The demo, whose Prometheus refuses what is in `down`. */
+  function mountDay(down: Set<string>, config = mixed) {
+    const source = seeded();
+    const { queryAlertsDay, queryRange } = source;
+    const answer = <T,>(asked: string, ask: () => Promise<T>) =>
+      down.has(asked) ? Promise.reject(new Error('down')) : ask();
+    const asked = {
+      queryAlertsDay: vi.fn<DataSource['queryAlertsDay']>((q) =>
+        answer('alerts', () => queryAlertsDay(q))
+      ),
+      queryRange: vi.fn<DataSource['queryRange']>((q) => answer(q.metric, () => queryRange(q))),
+    };
+    renderKpis({ ...source, ...asked }, 'operator', config);
+    const daysOf = (metric: string) =>
+      asked.queryRange.mock.calls.filter(([q]) => q.metric === metric).length;
+    return {
+      settle: () => act(() => vi.advanceTimersByTimeAsync(0)),
+      pass: (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms)),
+      asked: () => [
+        asked.queryAlertsDay.mock.calls.length,
+        daysOf('jobsRunning'),
+        daysOf('jobsPending'),
+      ],
+    };
+  }
+  const allTimers = () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  };
+
+  it('has a chart of its own in each tile, and its numbers in words', async () => {
+    allTimers();
+    await mountDay(new Set()).settle();
+    expect(labels()).toEqual(LABELS);
+    expect(has(ALERTS, 'columns')).toBe(true);
+    expect(has(JOBS, 'curves')).toBe(true);
+    expect(wordsOf(ISSUES)).toBe('5 nobody3 taken2 maint.');
+    expect(wordsOf(ALERTS)).toBe('5 critical3 warning1 info');
+    expect(wordsOf(COMPUTE)).toMatch(/^1 down5 drained\d+ idle$/);
+    expect(wordsOf(JOBS)).toMatch(/^running\d+ pending$/);
+    // 12 racks of 32 nodes, and 4 of 16 with GPUs.
+    expect(tile(COMPUTE).querySelectorAll('[data-column]')).toHaveLength(16);
+    expect(tile(INFRASTRUCTURE).querySelectorAll('[data-marks] [title]')).toHaveLength(40);
+    expect(spokenOf(ISSUES)).toMatch(/\. Under 1 hour \d, 1 to 4 hours \d, /);
+    expect(spokenOf(ALERTS)).toMatch(
+      /^Critical 5, Warning 3, Info 1\. Alerts that fired in each of the last 24 hours, silenced ones included: \d+ at most, \d+ now$/
+    );
+    expect(spokenOf(JOBS)).toMatch(/Running, \d+ to \d+ over 24 hours\. Pending, \d+ to \d+$/);
+  });
+
+  it('gives a screen reader the line of the other looks', () => {
+    renderKpis(seeded(), 'operator', mixed);
+    const line = (label: string) =>
+      tile(label).querySelector('[data-words]')!.parentElement!.querySelector('.sr-only');
+    expect(line(ISSUES)).toHaveTextContent('5 nodes, oldest 3 h (svc4)');
+    expect(line(ALERTS)).toHaveTextContent('1 about no host, 1 silenced');
+    expect(line(COMPUTE)).toHaveTextContent('6 out of production');
+  });
+
+  it('names both curves of the jobs when none waits', () => {
+    const source = sourceOf({ jobCounts: { running: 3, pending: 0 } });
+    const queryAlertsDay = () => new Promise<never>(() => {});
+    renderKpis({ ...source, queryAlertsDay }, 'operator', mixed);
+    expect(wordsOf(JOBS)).toBe('running0 pending');
+  });
+
+  it.each([
+    [ALERTS, 'alerts', 'columns', 60_000],
+    [JOBS, 'jobsRunning', 'curves', 240_000],
+    [JOBS, 'jobsPending', 'curves', 240_000],
+  ])(
+    'has the bar of %s back when %s is refused after an answer',
+    async (label, asked, chart, every) => {
+      allTimers();
+      const down = new Set<string>();
+      const day = mountDay(down);
+      // Before the first answer.
+      expect(has(label, 'track')).toBe(true);
+      await day.settle();
+      expect(has(label, chart)).toBe(true);
+      down.add(asked);
+      await day.pass(every);
+      expect(has(label, chart)).toBe(false);
+      expect(has(label, 'track')).toBe(true);
+      expect(has(label, 'legend')).toBe(false);
+      down.clear();
+      await day.pass(30_000);
+      expect(has(label, chart)).toBe(true);
+    },
+    MINUTES_TIMEOUT
+  );
+
+  it('has the bar when Prometheus refuses from the start', async () => {
+    allTimers();
+    await mountDay(new Set(['alerts', 'jobsRunning'])).settle();
+    expect(spokenOf(ALERTS)).toBe('Critical 5, Warning 3, Info 1');
+    expect(has(ALERTS, 'track')).toBe(true);
+    expect(has(JOBS, 'track')).toBe(true);
+  });
+
+  it.each<[Config['overview']['tilesLook'], number, number]>([
+    ['mixed', 2560, 1],
+    ['bars', 2560, 0],
+    ['rings', 2560, 0],
+    ['bars-compact', 2560, 0],
+    ['rings-compact', 2560, 0],
+    ['mixed', 390, 0],
+  ])('with %s at %i px asks each question of the day %i times', async (tilesLook, width, times) => {
+    allTimers();
+    setWindowWidth(width);
+    const day = mountDay(new Set(), siteOf({ tilesLook }));
+    await day.settle();
+    expect(day.asked()).toEqual([times, times, times]);
+  });
+});
+
+describe('without the tile of the CPUs and the GPUs', () => {
+  it.each([
+    ['five', undefined, [5], true],
+    ['four, wide, with nodes of Slurm alone', makeHosts('c[001-008]'), [4], false],
+  ])('the row has %s', (_, hosts, expected, narrow) => {
+    setWindowWidth(1440);
+    const source = hosts === undefined ? seeded() : sourceOf({ hosts });
+    renderKpis(source, 'operator', siteOf({ cpuGpuTile: false }));
+    expect(labels()).not.toContain('CPU, GPU allocated');
+    expect(rows()).toEqual(expected);
+    expect(isNarrow(ISSUES)).toBe(narrow);
+  });
+});
+
 describe('the alerts', () => {
   it('wait for Alertmanager', () => {
     renderKpis(sourceOf({ hosts: SITE, reads: reads({ alerts: NEVER }) }));
@@ -399,6 +595,25 @@ describe('the alerts', () => {
     expect(said(ALERTS)).toBe(`${ALERTS}0none silenced`);
     expect(parts(ALERTS)).toBe(0);
     expect(href(ALERTS)).toBe('/alerts');
+  });
+
+  const critical = (state: Alert['state'] = 'firing') =>
+    makeAlert({ name: 'NodeDown', host: 'c001', severity: 'critical', state });
+  const warning = makeAlert({ name: 'NodeHighLoad', host: 'c002', severity: 'warning' });
+  it.each([
+    ['a critical one fires', true, [critical(), warning], 'red'],
+    ['the only critical one is silenced', true, [critical('silenced'), warning], null],
+    ['none is critical', true, [warning], null],
+    ['the color is off', false, [critical(), warning], null],
+  ])('when %s', (_, alertsRed, alerts, expected) => {
+    renderKpis(sourceOf({ hosts: SITE, alerts }), 'operator', siteOf({ alertsRed }));
+    expect(tone(ALERTS)).toBe(expected);
+  });
+
+  it('have no color before Alertmanager has answered', () => {
+    const over = { hosts: SITE, alerts: [critical()], reads: reads({ alerts: NEVER }) };
+    renderKpis(sourceOf(over), 'operator', siteOf({ alertsRed: true }));
+    expect(tone(ALERTS)).toBeNull();
   });
 });
 
@@ -564,11 +779,13 @@ describe('the tiles of a large cluster', () => {
   it('are three in a row in the boxed container, whatever the window', () => {
     render(
       <PreferencesContext value={boxed}>
-        <NowDataProvider>
-          <AllocatedProvider>
-            <Kpis />
-          </AllocatedProvider>
-        </NowDataProvider>
+        <OverviewChoicesProvider>
+          <NowDataProvider>
+            <AllocatedProvider>
+              <Kpis />
+            </AllocatedProvider>
+          </NowDataProvider>
+        </OverviewChoicesProvider>
       </PreferencesContext>,
       { wrapper: nowWrapper(large() as DataSource, 'operator') }
     );

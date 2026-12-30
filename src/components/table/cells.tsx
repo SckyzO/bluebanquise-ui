@@ -21,10 +21,21 @@ export function Nothing({ word }: { word: string }) {
   );
 }
 
-/** A text on one line, cut where its column ends: hovered, it reads whole. */
-export function Cut({ text, className = '' }: { text: string; className?: string }) {
+/**
+ * A text on one line, cut where its column ends: hovered, it reads whole. `title`: all of it, when
+ * `text` leaves some out.
+ */
+export function Cut({
+  text,
+  title = text,
+  className = '',
+}: {
+  text: string;
+  title?: string;
+  className?: string;
+}) {
   return (
-    <span className={`block truncate ${className}`} title={text}>
+    <span className={`block truncate ${className}`} title={title}>
       {text}
     </span>
   );

@@ -1,5 +1,6 @@
 // The map at the two ends of the sizes: a host has a tile of its own at 20, a rack at 10,000.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { belowFold } from './axe';
 import { openAtSize, scrollWidths } from './helpers';
 
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
@@ -50,6 +51,18 @@ test.describe('at 10,000 hosts', () => {
     for (const part of [...tiles, list, map]) {
       await slow(part).toBeInViewport({ ratio: 1 });
     }
+  });
+
+  test('the whole Overview is on that screen with Bars compact', async () => {
+    await page.getByRole('button', { name: 'Display', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Display' });
+    await panel.getByRole('radio', { name: 'Bars compact', exact: true }).click();
+    await slow(page.getByText('CPU and GPU allocated', { exact: true })).toHaveCount(0);
+    await slow(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+    await slow.poll(() => belowFold(page)).toBe(0);
+    await panel.getByRole('button', { name: "Back to the site's choice" }).click();
+    await page.keyboard.press('Escape');
+    await slow(panel).toHaveCount(0);
   });
 
   test('the row of the rack that is down says its nodes in full', async () => {
@@ -259,4 +272,50 @@ test('at 20 hosts, the Overview names each one, and what it runs', async ({ page
   expect(running).toBeGreaterThanOrEqual(0);
   const job = said[running]!.split(', ')[2]!;
   await expect(all[running]!.getByText(job, { exact: true })).toBeVisible();
+});
+
+test('at 20 hosts, Slurm drains a node from its row, and keeps the view chosen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openAtSize(page, 'Small', '/slurm');
+  const table = page.getByRole('table', { name: 'Slurm nodes' });
+  await expect(table.getByRole('row')).toHaveCount(17);
+  // No column cut by the side of the card, whose last one has the actions.
+  for (const width of [1024, 1400, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(table.getByRole('columnheader', { name: 'Since' })).toHaveCount(
+      width < 1400 ? 0 : 1
+    );
+    const over = await table.evaluate(
+      (el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth
+    );
+    expect(over, `${width} px`).toBeLessThanOrEqual(0);
+  }
+
+  // The rows by state: an action moves its row, and its button keeps the focus.
+  await table.getByRole('button', { name: /^(Sort by )?State/ }).click();
+  const row = table.getByRole('row', { name: /^c05/ });
+  await row.getByRole('button', { name: 'Drain… c05' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Drain c05/ });
+  await dialog.getByLabel(/^Reason/).fill('disk swap');
+  await dialog.getByRole('button', { name: 'Drain c05', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toContainText('Drained', { timeout: 60_000 });
+  await expect(row).toContainText('[jdoe] disk swap');
+  await expect(row.getByRole('button', { name: 'Resume c05' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(row.getByRole('button', { name: 'Drain… c05' })).toBeFocused({ timeout: 60_000 });
+
+  const tiles = page.getByRole('radio', { name: 'Tiles' });
+  await tiles.click();
+  await expect(card(page, 'Nodes').getByRole('button', { name: /^c05, / })).toBeVisible();
+  await page.reload();
+  // The size is not kept: 488 hosts have the map alone.
+  await expect(page.getByRole('heading', { name: 'Node map' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Nodes view' })).toHaveCount(0);
+  await openAtSize(page, 'Small', '/slurm');
+  await expect(tiles).toBeChecked();
 });

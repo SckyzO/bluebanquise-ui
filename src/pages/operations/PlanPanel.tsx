@@ -1,6 +1,6 @@
-// The plan panel (spec §9): a plan's fields, its nodes and their state, its journal, and Cancel…
+// The plan panel: a plan's fields, its nodes and their state, its journal, and Cancel…
 // while it is scheduled or End now… while it runs, each with a reason. A viewer gets the states and
-// the names only (spec §12): no reason, no journal, and the buttons disabled. Without a
+// the names only: no reason, no journal, and the buttons disabled. Without a
 // store, the buttons are absent.
 import { DescriptionList, Drawer, EmptyState, Link, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';

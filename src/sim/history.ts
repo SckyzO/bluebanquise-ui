@@ -24,6 +24,14 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 /** Over this long before the ring, the generated values slide to the ring's oldest sample. */
 const BLEND_MS = 10 * MIN;
+/**
+ * The jobs wander over hours, so on a day 10 minutes would look like a step: their past slides over
+ * this long to their first sample, which stays the same as the ring moves on, and then to the ring.
+ */
+const JOBS_BLEND_MS = 120 * MIN;
+/** The two periods of a series that wanders: minutes for a ratio, as its ring, hours for the jobs. */
+const RATIO_PERIODS = [13 * MIN, 31 * MIN] as const;
+const JOBS_PERIODS = [140 * MIN, 370 * MIN] as const;
 /** The noise is a hash of the time on this grain, as the samples are. */
 const NOISE_MS = 5000;
 
@@ -66,15 +74,16 @@ function measured(w: World, q: Pick<RangeQuery, 'metric' | 'host'>): [number, nu
  * its ring when the world was made, so the past does not move as the ring slides; a series with no
  * sample then has none, and its points are NaN). Over the 10 minutes before the ring, the
  * generated values slide to the ring's oldest sample and the noise fades, so the two parts meet
- * without a jump. The memory of a host that ran out of memory before the ring is the exception: it
- * reads OUT_OF_MEMORY_USED from that time on, as the ring did, and steps there from its generated
- * past. A step of 0 or less, or NaN, is a RangeError.
+ * without a jump. The jobs, whole numbers, first slide over 2 hours to their sample of the start, so
+ * their past does not follow the ring either. The memory of a host that ran out of memory before the
+ * ring is the exception: it reads OUT_OF_MEMORY_USED from that time on, as the ring did, and steps
+ * there from its generated past. A step of 0 or less, or NaN, is a RangeError.
  */
 export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
   const ring = measured(w, q);
   const key = seriesKey(q.metric, q.host);
-  const ratio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
-  const bounds: [number, number] | undefined = ratio ? [0, 1] : undefined;
+  const isRatio = q.metric === 'cpuAllocRatio' || q.metric === 'gpuAllocRatio';
+  const isJobs = q.metric === 'jobsRunning' || q.metric === 'jobsPending';
   // Its past before that time has no sample left to slide to: the step is the fault.
   const fullSince =
     q.metric === 'memory' && q.host !== undefined
@@ -82,7 +91,12 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
       : null;
   // The scale is the one of the world's start, so the past stays where it was drawn.
   const scale = w.metrics.scales.get(key) ?? null;
-  return seriesOver(w, key, ring, scale, { ratio, bounds, fullSince }, q);
+  const past: Past = {
+    ...(isRatio && { periods: RATIO_PERIODS, bounds: [0, 1] }),
+    ...(isJobs && { periods: JOBS_PERIODS, whole: true }),
+    fullSince,
+  };
+  return seriesOver(w, key, ring, scale, past, q);
 }
 
 /**
@@ -93,23 +107,33 @@ export function rangeSeries(w: World, q: RangeQuery): [number, number][] {
 export function gpuRangeSeries(w: World, q: GpuRangeQuery, gpu: number): [number, number][] {
   const ring = gpuSeries(w, q.host, gpu, q.metric);
   const key = seriesKey(q.metric, q.host, gpu);
-  const bounds: [number, number] | undefined = q.metric === 'gpuUtilization' ? [0, 1] : undefined;
+  const past: Past = q.metric === 'gpuUtilization' ? { bounds: [0, 1] } : {};
   const scale = w.metrics.scales.get(key) ?? null;
-  return seriesOver(w, key, ring, scale, { ratio: false, bounds, fullSince: null }, q);
+  return seriesOver(w, key, ring, scale, past, q);
+}
+
+/** How the generated past of a series is drawn. */
+interface Past {
+  /** The periods of a slow wander, in place of white noise. */
+  periods?: readonly [number, number];
+  /** Holds it in a range. Without them, a series whose scale is never below 0 stays at 0 or above. */
+  bounds?: readonly [number, number];
+  /** Whole numbers: it counts something. */
+  whole?: boolean;
+  /** When a host ran out of memory, for its memory series. */
+  fullSince?: number | null;
 }
 
 /**
  * What `rangeSeries` draws from a ring: the series `key`, its `ring` and its `scale`, at the times
- * of `q`. `ratio` gives its past the slow wander of an allocation ratio in place of white noise.
- * `bounds` holds that past in a range; without them, the past of a series whose scale never went
- * below 0 stays at 0 or above. `fullSince` is when a host ran out of memory, for its memory series.
+ * of `q`.
  */
 function seriesOver(
   w: World,
   key: string,
   ring: [number, number][],
   scale: SeriesScale | null,
-  opts: { ratio: boolean; bounds?: [number, number]; fullSince: number | null },
+  { periods, bounds, whole = false, fullSince = null }: Past,
   q: { start: number; end: number; stepMs: number }
 ): [number, number][] {
   if (!(q.stepMs > 0)) throw new RangeError('The step must be more than 0 ms');
@@ -117,25 +141,30 @@ function seriesOver(
   const id = idOf(`${w.seed}/${key}`);
   const { min, max, mean } = scale ?? { min: 0, max: 0, mean: 0 };
   const range = max - min;
-  const { ratio, bounds, fullSince } = opts;
   const phase = hash(id, 2, 0) * 2 * Math.PI;
   const slowPhases = [hash(id, 3, 0), hash(id, 4, 0)].map((h) => h * 2 * Math.PI);
 
-  // What lifts the generated past off the daily sine. The ratios wander as their ring does: slow
-  // sines, hash phases, about as wide as the ring's spread. Any other series gets white noise.
+  // What lifts the generated past off the daily sine. The ratios and the jobs wander: slow
+  // sines, hash phases, about as wide as their scale. Any other series gets white noise.
   const wander = (t: number, noise: number): number =>
-    ratio
+    periods !== undefined
       ? range *
-        (0.3 * Math.sin((2 * Math.PI * t) / (13 * MIN) + slowPhases[0]) +
-          0.2 * Math.sin((2 * Math.PI * t) / (31 * MIN) + slowPhases[1]) +
+        (0.3 * Math.sin((2 * Math.PI * t) / periods[0] + slowPhases[0]) +
+          0.2 * Math.sin((2 * Math.PI * t) / periods[1] + slowPhases[1]) +
           0.04 * noise * (hash(id, 1, Math.floor(t / (6 * NOISE_MS))) - 0.5))
       : 0.5 * range * noise * (hash(id, 1, Math.floor(t / NOISE_MS)) - 0.5);
 
-  const generated = (t: number, noise: number): number => {
+  const drawn = (t: number, noise: number): number => {
     const v = mean + 0.3 * range * Math.sin((2 * Math.PI * t) / DAY + phase) + wander(t, noise);
     if (bounds !== undefined) return Math.min(bounds[1], Math.max(bounds[0], v));
     return min >= 0 ? Math.max(0, v) : v;
   };
+  const start = scale?.start;
+  const startOffset = start === undefined ? 0 : start[1] - drawn(start[0], 0);
+  const generated = (t: number, noise: number): number =>
+    start === undefined
+      ? drawn(t, noise)
+      : drawn(t, noise) + startOffset * Math.max(0, 1 - Math.abs(t - start[0]) / JOBS_BLEND_MS);
 
   const [oldestT, oldestV] = ring[0];
   const fullBeforeRing = fullSince !== null && fullSince <= oldestT;
@@ -158,7 +187,8 @@ function seriesOver(
       }
       const d = oldestT - t;
       const near = Math.max(0, 1 - d / BLEND_MS);
-      out.push([t, generated(t, 1 - near) + offset * near]);
+      const v = generated(t, 1 - near) + offset * near;
+      out.push([t, whole ? Math.round(v) : v]);
       continue;
     }
     while (at + 1 < ring.length && ring[at + 1][0] <= t) at++;

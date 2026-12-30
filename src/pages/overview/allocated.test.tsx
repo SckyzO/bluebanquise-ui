@@ -12,6 +12,7 @@ import { AllocatedProvider, useAllocated } from './allocated';
 import { Kpis } from './Kpis';
 import { LoadCard } from './LoadCard';
 import { NowDataProvider } from './nowData';
+import { OverviewChoicesProvider } from './overviewChoices';
 
 type Query = Parameters<DataSource['queryRange']>[0];
 
@@ -115,10 +116,12 @@ describe('the CPUs and the GPUs allocated', () => {
     render(
       <Providers>
         <NowDataProvider>
-          <AllocatedProvider>
-            <Kpis />
-            <LoadCard />
-          </AllocatedProvider>
+          <OverviewChoicesProvider>
+            <AllocatedProvider>
+              <Kpis />
+              <LoadCard />
+            </AllocatedProvider>
+          </OverviewChoicesProvider>
         </NowDataProvider>
       </Providers>
     );
