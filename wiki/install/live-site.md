@@ -1,3 +1,7 @@
+---
+icon: lucide/circle-check
+---
+
 # What works on a live site
 
 BBUI reads the whole cluster and keeps what your team writes. It does not act on the cluster yet: no page probes, drains, powers off or silences anything.

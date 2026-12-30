@@ -7,31 +7,33 @@ repo_url = "https://github.com/SckyzO/bluebanquise-ui"
 edit_uri = "edit/main/wiki/"
 docs_dir = "wiki"
 site_dir = "dist-wiki"
-extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css"]
+extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css", "stylesheets/look.css", "stylesheets/home.css"]
+extra_javascript = ["javascripts/width.js", "javascripts/keyboard.js"]
+# The icon of a page is in its own YAML header.
 nav = [
   { "Home" = "index.md" },
   { "Use" = [
     "use/index.md",
     "use/states.md",
-    "use/roles.md",
     "use/shortcuts.md",
+    "use/roles.md",
     "use/demo.md",
   ] },
   { "Install" = [
     "install/requirements.md",
+    "install/live-site.md",
     "install/start.md",
     "install/packs.md",
     "install/slurmrestd.md",
     "install/database.md",
-    "install/live-site.md",
   ] },
   { "Run" = [
     "run/logins.md",
     "run/watch.md",
     "run/backup.md",
     "run/upgrade.md",
-    "run/remove-a-secret.md",
     "run/troubleshooting.md",
+    "run/remove-a-secret.md",
   ] },
   { "Configure" = [
     "configure/index.md",
@@ -49,15 +51,15 @@ nav = [
     "develop/index.md",
     "develop/architecture.md",
     "develop/rules.md",
+    "develop/cosmos.md",
     "develop/tests.md",
     "develop/lab.md",
     "develop/real-packs.md",
-    "develop/cosmos.md",
   ] },
 ]
 
 [project.theme]
-# No web font: a reader's browser asks Google for nothing.
+# No font from Google: the site serves its own, from wiki/fonts/.
 font = false
 custom_dir = "overrides"
 favicon = "images/icon.svg"
@@ -66,9 +68,14 @@ icon.logo = "bbui"
 features = [
   "content.action.edit",
   "content.code.copy",
-  "navigation.tabs",
-  "navigation.indexes",
+  "content.tooltips",
   "navigation.footer",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
 ]
 
 # Follows the system, until the reader picks light or dark.
@@ -80,11 +87,47 @@ toggle.name = "Switch to light mode"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
+
+# A table here replaces the defaults of Zensical, so it holds them all, plus snippets, which adds the
+# acronyms to each page. One is changed: anchor_linenums, true by default, puts an empty link before
+# each line of code, which a screen reader reads as a link with no name.
+# make test-docs compares the next line with DOCS_IMAGE in the Makefile. When they differ, compare the
+# table with the defaults of the new version, then correct the line.
+# Defaults of Zensical 0.1.8.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc = { permalink = true }
+pymdownx.arithmatex = { generic = true }
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight = { anchor_linenums = false, line_spans = "__span", pygments_lang_class = true }
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences = { custom_fences = [{ name = "mermaid", class = "mermaid" }] }
+pymdownx.tabbed = { alternate_style = true, combine_header_slug = true }
+pymdownx.tasklist = { custom_checkbox = true }
+pymdownx.tilde = {}
+pymdownx.snippets = { auto_append = ["includes/acronyms.md"], check_paths = true }

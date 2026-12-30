@@ -1,3 +1,7 @@
+---
+icon: lucide/layout-grid
+---
+
 # Tiles and Operations thresholds
 
 Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, and when the Operations page groups or flags a problem:

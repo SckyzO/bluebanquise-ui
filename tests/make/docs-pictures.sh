@@ -31,10 +31,11 @@ if [[ "$*" == *'/playwright test --config tests/pictures/'* ]]; then
   done
   exit "${FAKE_STATUS:-0}"
 fi
-# make docs builds a site, which tests/docs/site.sh then reads.
+# make docs builds a site, which tests/docs/site.sh then reads: a page, its path and a link of its menu.
 if [[ "$*" == *' build --strict' ]]; then
   mkdir -p dist-wiki
-  echo '<html></html>' > dist-wiki/index.html
+  printf '%s\n' '<html><nav class="md-path" aria-label="Breadcrumb">' \
+    '<a href="./a/" class="md-nav__link"><svg></svg>' '<span class="md-ellipsis">' > dist-wiki/index.html
 fi
 exit 0
 FAKE

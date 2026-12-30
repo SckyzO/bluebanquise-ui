@@ -1,3 +1,7 @@
+---
+icon: lucide/activity
+---
+
 # Watch it
 
 Ask BBUI whether it is ready, on the machine it runs on:
