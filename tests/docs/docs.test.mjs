@@ -300,18 +300,31 @@ function checkSite(html, css) {
 const link = (href, icon = '') =>
   `<a href="${href}" class="md-nav__link">\n${icon}\n<span class="md-ellipsis">Name</span></a>\n`;
 
+const built = [
+  '<html><link rel="canonical" href="https://example.org/"><link rel="stylesheet" href="a.css">',
+  '<nav class="md-path" aria-label="Breadcrumb"></nav>',
+  // The menu's links have an icon, those of the page's own titles have none.
+  link('./use/', '<svg></svg>') + link('#title'),
+  '<p>A <img loading="lazy" src="a.png"> picture, a <a href="https://example.org/">link</a>.</p>',
+].join('\n');
+
 test('passes a built site as overrides/ makes it', () => {
-  const { status, out } = checkSite(
-    [
-      '<html><link rel="canonical" href="https://example.org/"><link rel="stylesheet" href="a.css">',
-      '<nav class="md-path" aria-label="Breadcrumb"></nav>',
-      // The menu's links have an icon, those of the page's own titles have none.
-      link('./use/', '<svg></svg>') + link('#title'),
-      '<p>A <img loading="lazy" src="a.png"> picture, a <a href="https://example.org/">link</a>.</p>',
-    ].join('\n')
-  );
+  const { status, out } = checkSite(built);
   assert.equal(status, 0, out);
 });
+
+// The theme may write its pages another way: the check must say that it no longer finds what it reads.
+for (const [name, from, to, reason] of [
+  ['the links of the menu', 'href="./use/" class="md-nav__link"', 'class="menu" href="./use/"', /no link/],
+  ['the path', 'class="md-path" aria-label="Breadcrumb"', 'aria-label="Navigation"', /screen reader/],
+]) {
+  test(`fails on a built site where ${name} cannot be found`, () => {
+    assert.ok(built.includes(from));
+    const { status, out } = checkSite(built.replace(from, to));
+    assert.equal(status, 1, out);
+    assert.match(out, reason);
+  });
+}
 
 for (const [name, html, reason] of [
   ['with no page', null, /no page/],
@@ -336,6 +349,12 @@ for (const [name, html, reason] of [
   [
     'with a font from elsewhere',
     '<html><link href="//example.org/a.css" rel="stylesheet">',
+    /another site/,
+  ],
+  ['with a style from elsewhere', '<html><style>@import "//example.org/a.css";</style>', /another site/],
+  [
+    'with a second size of a picture from elsewhere',
+    "<html><img loading='lazy' srcset='a.png 1x, https://example.org/b.png 2x'>",
     /another site/,
   ],
   ['with a diagram', '<html><pre class="mermaid">', /another site/],

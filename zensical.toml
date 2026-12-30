@@ -101,8 +101,10 @@ toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
 
 # A table here replaces the defaults of Zensical, so it holds them all, plus snippets, which adds the
-# acronyms to each page. make test-docs compares the next line with DOCS_IMAGE in the Makefile: when
-# they differ, compare the table with the defaults of the new version, then correct the line.
+# acronyms to each page. One is changed: anchor_linenums, true by default, puts an empty link before
+# each line of code, which a screen reader reads as a link with no name.
+# make test-docs compares the next line with DOCS_IMAGE in the Makefile. When they differ, compare the
+# table with the defaults of the new version, then correct the line.
 # Defaults of Zensical 0.1.8.
 [project.markdown_extensions]
 abbr = {}
