@@ -299,6 +299,15 @@ describe('nameLots', () => {
 
   // Each one takes three characters of an address.
   const LONGEST = '"'.repeat(1000);
+  const longestAddress = (lots: string[][], label: string) =>
+    Math.max(
+      ...lots.map((lot) => {
+        const query = trialPastQuery(LONGEST, 'above', label, lot);
+        const times = { start: '1798005600', end: '1798610400', step: '1800' };
+        const params = new URLSearchParams({ query, ...times });
+        return `/webui/bbui/relay/prometheus/api/v1/query_range?${params}`.length;
+      })
+    );
 
   it.each(['host', 'instance'])(
     'cuts 488 names with nothing in common by %s so that each address stays short enough',
@@ -311,13 +320,17 @@ describe('nameLots', () => {
       expect(lots.flat()).toEqual(names);
       expect(lots.length).toBeGreaterThan(5);
       expect(lots.length).toBeLessThan(17);
-      for (const lot of lots) {
-        const query = trialPastQuery(LONGEST, 'above', label, lot);
-        const times = { start: '1798005600', end: '1798610400', step: '1800' };
-        const params = new URLSearchParams({ query, ...times });
-        const address = `/webui/bbui/relay/prometheus/api/v1/query_range?${params}`;
-        expect(address.length).toBeLessThan(8000);
-      }
+      expect(longestAddress(lots, label)).toBeLessThan(8000);
     }
   );
+
+  // Brackets and bars, few letters: the regex of these names is three times longer in an address.
+  it('counts what a regex takes in an address, not its own length', () => {
+    const random = mulberry32(7);
+    const names = Array.from({ length: 4000 }, (_, i) => `c${String(i + 1).padStart(5, '0')}`);
+    const half = names.filter(() => random() < 0.5);
+    const lots = nameLots(half, 'instance');
+    expect(lots.flat()).toEqual(half);
+    expect(longestAddress(lots, 'instance')).toBeLessThan(8000);
+  });
 });
