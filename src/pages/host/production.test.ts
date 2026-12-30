@@ -293,7 +293,7 @@ describe('the run reducer', () => {
     expect(move(run({ job: sent }), steps({ state: 'done' }), [ok])).toEqual({ move: 'advance' });
   });
 
-  it('runStepsOf carries a blocked step reason and a stale step through its sentence', () => {
+  it('runStepsOf gives a blocked step its reason and a stale step its sentence', () => {
     const blocked = runStepsOf(productionSteps(hostFixture('c017-mockup')), when);
     expect(blocked.find((s) => s.id === 'ack')).toMatchObject({
       stop: 'Probes still fail: acknowledge once they pass.',

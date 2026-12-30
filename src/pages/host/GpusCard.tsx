@@ -145,8 +145,8 @@ export function GpusCard({
           {`No answer from dcgm-exporter on ${host}: the GPUs have no numbers now.`}
         </p>
       ) : (
-        // Six columns shared by every line (a subgrid): fixed widths where the card has room,
-        // their content's where it has not.
+        // Six columns shared by every line (a subgrid): where the card has room, four have a set
+        // width and the two gauges share the rest; where it has not, each takes its content's.
         <div className="@container">
           <ul className="grid grid-cols-[minmax(auto,4.625rem)_minmax(auto,5.75rem)_minmax(min-content,1fr)_minmax(min-content,1fr)_minmax(auto,4.5rem)_minmax(auto,5.75rem)] gap-x-2 text-sm @md:gap-x-3">
             {gpus.map((g) => (

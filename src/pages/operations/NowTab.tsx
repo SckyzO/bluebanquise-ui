@@ -102,7 +102,7 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   // A claim that went through takes its button with it, as the row changes: the focus goes to the
   // row that holds the first node taken, while the filters show it, else to the page's heading
-  // rather than <body> (R-F3). It stays where the user put it while the store was answering. A new
+  // rather than <body>. It stays where the user put it while the store was answering. A new
   // object for each claim, so each runs the effect once, after the commit that removed the button:
   // the store publishes before it answers.
   const [claimed, setClaimed] = useState<{ node?: string; from: Element | null } | null>(null);

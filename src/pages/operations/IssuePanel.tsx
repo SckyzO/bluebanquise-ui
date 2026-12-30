@@ -1,5 +1,5 @@
 // The issue panel: opened from a row of Now (`?issue=<node>`), on the whole item that
-// holds the node, else on the return to production of the window that holds it (D11). Its header
+// holds the node, else on the return to production of the window that holds it. Its header
 // and its claim, the host page's controls on the checked nodes, the nodes, what they have in
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
 // beside it. A viewer reads states and names only: the public titles, the nodes as text,
@@ -68,7 +68,7 @@ const NONE_CHECKED: ReadonlySet<string> = new Set();
 
 const MUTED = 'text-(--color-text-muted)';
 
-// O3's width (R-F1), past the largest size of a drawer. The screen caps it: at 390 px the panel
+// The panel's width, past the largest size of a drawer. The screen caps it: at 390 px the panel
 // takes the whole width. The end-to-end test measures it.
 const PANEL_WIDTH = 'w-[45rem]';
 
@@ -148,11 +148,11 @@ interface Cause {
 }
 
 /**
- * A node's own signal in words, short enough for one line (R-F2): in maintenance, its first step
- * back not done, named by its id (rework PR 4 adds a step: no count is assumed); a latched check
- * with how long ago; the signal's label, an alert's name or a Slurm state and reason. An alert's
- * summary, which names the node again, is in the title. A viewer reads the public label, and the
- * step and the time, which are no free text.
+ * A node's own signal in words, short enough for one line: in maintenance, its first step back not
+ * done, named by its id, as the number of steps can change; a latched check with how long ago; the
+ * signal's label, an alert's name or a Slurm state and reason. An alert's summary, which names the
+ * node again, is in the title. A viewer reads the public label, and the step and the time, which
+ * are no free text.
  */
 function causeOf(
   host: Host,
@@ -211,7 +211,7 @@ function IssueNodes({
     () => (running === null ? null : jobsPerHost(running, hosts)),
     [running, hosts]
   );
-  // One line per node (R-F2), each column as wide as what it shows: "Not a Slurm node", "BMC error".
+  // One line per node, each column as wide as what it shows: "Not a Slurm node", "BMC error".
   // Cause takes the rest, 12rem at least, which most causes fill whole; in the 45rem panel the table
   // then scrolls sideways to Who, and Node stays in view. A Back row's nodes have no signal: no Cause.
   const columns = useMemo<ColumnDef<Host>[]>(
@@ -337,7 +337,7 @@ function IssueNodes({
 
 /**
  * What the nodes of `item` have in common (`factsOf`), and Expire… on a silence for an operator:
- * the menu's dialog, on the item's nodes (D6), which `onExpire` opens.
+ * the menu's dialog, on the item's nodes, which `onExpire` opens.
  */
 function IssueFacts({
   item,
@@ -415,7 +415,7 @@ export function IssuePanel({
   // Before the store has said who is on the nodes, there is nothing to take from anyone.
   const awaited = waitingForStore(snapshot.reads) !== null;
 
-  // The whole item, whatever part of it the row was; else the return of the window (D11). Its
+  // The whole item, whatever part of it the row was; else the return of the window. Its
   // nodes as a set too, once per snapshot: the checks below run over every host of the cluster.
   const { item, back, hosts, held } = useMemo(() => {
     const item = itemOfHost(ops.items, node) ?? null;

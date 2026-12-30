@@ -1,6 +1,6 @@
 // The node map style: a preset and the states edited away from it. The presets hold the looks of
-// every state of every layer; the maps, the legends, the partition bars and the
-// host badges read the resolved look through `lookOf` and `layerStates`. Pure functions, no UI.
+// every state of every layer; the maps, the legends, the partition bars and the host badges
+// read the resolved look through `lookOf` and `layerStates`. Pure functions, no UI.
 //
 // Internal layer and state ids (`mapLayers.ts`) stay what the screens use. A style is stored,
 // read and written under the public ids of `config.json`, through one table.

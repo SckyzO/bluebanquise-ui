@@ -143,10 +143,10 @@ function storeRecent(w: World, now: number, { c }: Day): void {
   claimHosts(w, [c(17)], 'mlefevre', false, now - 20 * MINUTE);
 }
 
-// The plans the Planned tab opens on, made after the other store seeds (they draw
-// nothing), their created entries two days back: older than jdoe's last visit and the last day,
-// newer than the history. Day 1 starts at the next UTC midnight, so no step comes within 8 hours;
-// each plan drains at its start, and its author intervenes. The store only: their steps are timers.
+// The three plans the demo starts with, made after the other store seeds (they draw nothing), their
+// created entries two days back: older than jdoe's last visit and the last day, newer than the
+// history. Day 1 starts at the next UTC midnight, so no step comes within 8 hours; each plan drains
+// at its start, and its author intervenes. The store only: their steps are timers.
 function storePlans(w: World, now: number, day: Day): void {
   const today = Math.floor(now / DAY) * DAY;
   const plan = (

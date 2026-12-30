@@ -19,7 +19,7 @@ const selectNow = (s: Snapshot) => s.now;
 
 /**
  * Where each card of the block goes from 117.5rem, with the GPUs card. The grid would fill in DOM
- * order; these put GPUs under Metrics in the second column, then Logs, with Jobs beside them
+ * order; these places put GPUs under Metrics in the second column, then Logs, with Jobs beside them
  * at its own height: its cell does not stretch, so its card does not fill the two rows.
  */
 const PLACES = {
