@@ -25,6 +25,8 @@ import {
   LAYOUTS,
   MAP_LAYOUT_OPTIONS,
   MAPS,
+  NODES_LAYOUT_LABEL,
+  NODES_LAYOUT_OPTIONS,
   OUT_OPTIONS,
   OVERVIEW,
   SERVICES,
@@ -86,6 +88,9 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
             <DescriptionList.Item label={MAPS.marksMax}>
               {`${maps.marksMax} hosts`}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={NODES_LAYOUT_LABEL}>
+              {labelOf(NODES_LAYOUT_OPTIONS, slurm.nodesLayout)}
             </DescriptionList.Item>
             <DescriptionList.Item label="Partitions layout">
               {labelOf(LAYOUTS, slurm.partitionsLayout)}

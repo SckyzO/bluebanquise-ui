@@ -87,6 +87,23 @@ A switch on the page lets each person choose the other one. The browser remember
 
 Above `maps.marksMax` hosts, the partitions are always a table, those with the largest share of nodes out first. Past 20 partitions, the table has a search.
 
+## The nodes of a small cluster
+
+`slurm.nodesLayout` says how the Slurm page starts on a cluster of up to 200 hosts. Above, it always has the map. It has no variable: write it in `config.json`.
+
+```json
+{
+  "slurm": { "nodesLayout": "tiles" }
+}
+```
+
+- `auto`, the default: a table up to `maps.hostsMax` hosts, 60 by default, and the map above.
+- `table`: a row per node, with its jobs or why it is out.
+- `tiles`: a tile per node, beside the form that drains and resumes.
+- `map`: the partitions, the map, the form and the nodes out of production.
+
+A switch on the page lets each person choose another one. The browser remembers it as it does [the view of the map](#the-view-you-choose), until the site changes `slurm.nodesLayout` or `maps.hostsMax`.
+
 ## The nodes out of production
 
 `slurm.outOfProduction` says how the Slurm page lists the nodes that are drained or down. It has no variable: write it in `config.json`.

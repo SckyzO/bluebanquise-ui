@@ -260,3 +260,49 @@ test('at 20 hosts, the Overview names each one, and what it runs', async ({ page
   const job = said[running]!.split(', ')[2]!;
   await expect(all[running]!.getByText(job, { exact: true })).toBeVisible();
 });
+
+test('at 20 hosts, Slurm drains a node from its row, and keeps the view chosen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openAtSize(page, 'Small', '/slurm');
+  const table = page.getByRole('table', { name: 'Slurm nodes' });
+  await expect(table.getByRole('row')).toHaveCount(17);
+  // No column cut by the side of the card, whose last one has the actions.
+  for (const width of [1024, 1400, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(table.getByRole('columnheader', { name: 'Since' })).toHaveCount(
+      width < 1400 ? 0 : 1
+    );
+    const over = await table.evaluate(
+      (el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth
+    );
+    expect(over, `${width} px`).toBeLessThanOrEqual(0);
+  }
+
+  // The rows by state: an action moves its row, and its button keeps the focus.
+  await table.getByRole('button', { name: /^(Sort by )?State/ }).click();
+  const row = table.getByRole('row', { name: /^c05/ });
+  await row.getByRole('button', { name: 'Drain… c05' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Drain c05/ });
+  await dialog.getByLabel(/^Reason/).fill('disk swap');
+  await dialog.getByRole('button', { name: 'Drain c05', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toContainText('Drained', { timeout: 60_000 });
+  await expect(row).toContainText('[jdoe] disk swap');
+  await expect(row.getByRole('button', { name: 'Resume c05' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(row.getByRole('button', { name: 'Drain… c05' })).toBeFocused({ timeout: 60_000 });
+
+  const tiles = page.getByRole('radio', { name: 'Tiles' });
+  await tiles.click();
+  await expect(card(page, 'Nodes').getByRole('button', { name: /^c05, / })).toBeVisible();
+  await page.reload();
+  // The size is not kept: 488 hosts have the map alone.
+  await expect(page.getByRole('heading', { name: 'Node map' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Nodes view' })).toHaveCount(0);
+  await openAtSize(page, 'Small', '/slurm');
+  await expect(tiles).toBeChecked();
+});

@@ -11,6 +11,7 @@ const site = (
   partitionsCardsMax,
   timeZone: null,
   outOfProduction: 'auto',
+  nodesLayout: 'auto',
 });
 
 describe('resolveLayout', () => {

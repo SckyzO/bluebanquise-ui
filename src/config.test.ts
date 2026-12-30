@@ -78,6 +78,7 @@ describe('loadConfig', () => {
         partitionsCardsMax: 4,
         timeZone: null,
         outOfProduction: 'auto',
+        nodesLayout: 'auto',
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       expect(await loadConfig()).toEqual({
@@ -93,6 +94,7 @@ describe('loadConfig', () => {
         partitionsCardsMax: 6,
         timeZone: null,
         outOfProduction: 'auto',
+        nodesLayout: 'auto',
       });
       respond(JSON.stringify({ slurm: { partitionsLayout: 'cards', partitionsCardsMax: 6 } }));
       const { config, warning } = await loadConfig();
@@ -121,6 +123,23 @@ describe('loadConfig', () => {
       expect(config.slurm.outOfProduction).toBe('auto');
       expect(warning).toBe(
         'config.json has invalid values (slurm.outOfProduction must be auto, node or reason): the defaults are used for them.'
+      );
+    });
+
+    it.each(['auto', 'table', 'tiles', 'map'] as const)(
+      'starts the nodes of a small cluster as %s',
+      (nodesLayout) => {
+        const { config, warning } = validateConfig({ slurm: { nodesLayout } });
+        expect(config.slurm).toEqual({ ...DEFAULT_CONFIG.slurm, nodesLayout });
+        expect(warning).toBeNull();
+      }
+    );
+
+    it.each(['cards', 'Table', 1, null])('refuses %j for those nodes', (nodesLayout) => {
+      const { config, warning } = validateConfig({ slurm: { nodesLayout } });
+      expect(config.slurm.nodesLayout).toBe('auto');
+      expect(warning).toBe(
+        'config.json has invalid values (slurm.nodesLayout must be auto, table, tiles or map): the defaults are used for them.'
       );
     });
 

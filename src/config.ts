@@ -23,6 +23,9 @@ export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 const OUT_OF_PRODUCTION = ['auto', 'node', 'reason'] as const;
 export type OutOfProductionSetting = (typeof OUT_OF_PRODUCTION)[number];
 
+const NODES_LAYOUTS = ['auto', 'table', 'tiles', 'map'] as const;
+export type NodesLayoutSetting = (typeof NODES_LAYOUTS)[number];
+
 export type KpiKey = 'cpuAllocated' | 'gpuAllocated' | 'clusterPower';
 
 // The PromQL behind each Prometheus-backed tile of the Overview.
@@ -133,6 +136,8 @@ export type Config = {
     timeZone: string | null;
     // How the nodes out of production start: by node, by reason, or by the size of the cluster.
     outOfProduction: OutOfProductionSetting;
+    // How the Slurm page of a small cluster starts: a row or a tile per node, the map, or by its size.
+    nodesLayout: NodesLayoutSetting;
   };
   hosts: {
     verdictColor: VerdictColor;
@@ -174,6 +179,7 @@ export const DEFAULT_CONFIG: Config = {
     partitionsCardsMax: 4,
     timeZone: null,
     outOfProduction: 'auto',
+    nodesLayout: 'auto',
   },
   hosts: {
     verdictColor: 'risk',
@@ -225,6 +231,9 @@ const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
 
 const isOutOfProduction = (value: unknown): value is OutOfProductionSetting =>
   OUT_OF_PRODUCTION.some((view) => view === value);
+
+const isNodesLayout = (value: unknown): value is NodesLayoutSetting =>
+  NODES_LAYOUTS.some((layout) => layout === value);
 
 const isMapLayout = (value: unknown): value is MapLayoutSetting =>
   MAP_LAYOUTS.some((layout) => layout === value);
@@ -371,7 +380,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       if (max !== null) slurm.partitionsCardsMax = max;
       else problems.push('slurm.partitionsCardsMax must be a positive integer');
     }
-    const { timeZone, outOfProduction } = rawSlurm;
+    const { timeZone, outOfProduction, nodesLayout } = rawSlurm;
     if (isSet(timeZone)) {
       if (timeZone === null || isTimeZone(timeZone)) slurm.timeZone = timeZone;
       else problems.push('slurm.timeZone must be a time zone, such as Europe/Paris');
@@ -379,6 +388,10 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     if (isSet(outOfProduction)) {
       if (isOutOfProduction(outOfProduction)) slurm.outOfProduction = outOfProduction;
       else problems.push('slurm.outOfProduction must be auto, node or reason');
+    }
+    if (isSet(nodesLayout)) {
+      if (isNodesLayout(nodesLayout)) slurm.nodesLayout = nodesLayout;
+      else problems.push('slurm.nodesLayout must be auto, table, tiles or map');
     }
   }
 

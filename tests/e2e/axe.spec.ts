@@ -52,12 +52,21 @@ const PAGES = [
 ];
 
 /** The two ends of the sizes, with what the map of each page draws there. */
-const SIZED = [
+const SIZED: {
+  size: 'Small' | 'Large';
+  url: string;
+  /** The view of the nodes to choose first. */
+  view?: string;
+  map: string;
+  mark: RegExp;
+}[] = [
   { size: 'Small', url: '/', map: 'Hosts', mark: /^c01, / },
-  { size: 'Small', url: '/slurm', map: 'Node map', mark: /^c01, / },
+  { size: 'Small', url: '/slurm', view: 'Table', map: 'Nodes', mark: /^(Drain…|Resume) c01$/ },
+  { size: 'Small', url: '/slurm', view: 'Tiles', map: 'Nodes', mark: /^c01, / },
+  { size: 'Small', url: '/slurm', view: 'Map', map: 'Node map', mark: /^c01, / },
   { size: 'Large', url: '/', map: 'Cluster map', mark: /^r202, / },
   { size: 'Large', url: '/slurm', map: 'Node map', mark: /^r202, / },
-] as const;
+];
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -117,8 +126,9 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
-      for (const { size, url, map, mark } of SIZED) {
-        test(`axe finds nothing on ${url} at the ${size} size in the ${theme} theme`, async ({
+      for (const { size, url, view, map, mark } of SIZED) {
+        const shown = view === undefined ? url : `${url}, ${view},`;
+        test(`axe finds nothing on ${shown} at the ${size} size in the ${theme} theme`, async ({
           page,
         }) => {
           // The large cluster takes a worker some seconds, and axe reads all of it.
@@ -127,6 +137,10 @@ for (const viewport of VIEWPORTS) {
             localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
           }, theme);
           await openAtSize(page, size, url);
+          if (view !== undefined) {
+            const views = page.getByRole('radiogroup', { name: 'Nodes view' });
+            await views.getByRole('radio', { name: view }).click();
+          }
           const region = page.getByRole('region', { name: map, exact: true });
           await expect(region.getByLabel(mark).first()).toBeVisible();
           await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);

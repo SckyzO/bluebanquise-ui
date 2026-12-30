@@ -1,6 +1,6 @@
 // The cluster map of a small cluster: a tile per host, by function group, that says without a
 // pointer on it the state of the host and why it is out or what it runs. A viewer reads the name
-// and the state alone.
+// and the state alone. Beside a form, a click picks the host instead of opening its page.
 import { Tooltip } from '@sckyzo/cosmos-react';
 import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -25,7 +25,7 @@ import { inSentence, WAITING } from './unitLook';
 import { useLayerMarks } from './useRackLines';
 
 const TILE =
-  'focus-visible:focus-indicator hover:border-brand-500 block h-full w-full cursor-pointer rounded-lg border border-gray-200 px-2.5 py-1.5 text-left dark:border-gray-700';
+  'focus-visible:focus-indicator hover:border-brand-500 block h-full w-full cursor-pointer rounded-lg border border-gray-200 px-2.5 py-1.5 text-left aria-pressed:ring-2 dark:border-gray-700 aria-pressed:ring-brand-500 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid';
 
 // Drawn again only for what it shows.
 const HostTile = memo(function HostTile({
@@ -36,6 +36,8 @@ const HostTile = memo(function HostTile({
   fine,
   now,
   canRead,
+  onPick,
+  pressed,
 }: {
   name: string;
   label: string;
@@ -45,6 +47,10 @@ const HostTile = memo(function HostTile({
   fine: boolean;
   now: string;
   canRead: boolean;
+  /** Takes the click, in place of the page of the host. */
+  onPick?: (name: string) => void;
+  /** Whether the host is picked. */
+  pressed?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   // In the order of the tile, whose words the name has to hold.
@@ -71,7 +77,11 @@ const HostTile = memo(function HostTile({
   );
   return (
     <li className="relative min-w-0">
-      {canRead ? (
+      {onPick !== undefined ? (
+        <button type="button" aria-pressed={pressed} onClick={() => onPick(name)} {...tile}>
+          {face}
+        </button>
+      ) : canRead ? (
         <Link to={`/hosts/${name}`} {...tile}>
           {face}
         </Link>
@@ -97,9 +107,16 @@ interface HostTilesProps {
   layer: Layer;
   /** The ids of the only groups to draw. Default: every group of the cluster. */
   groups?: string[];
+  /** The names of the hosts picked: their tiles are pressed. */
+  picked?: ReadonlySet<string>;
+  /**
+   * Replaces the page of a Slurm node, on a click of its tile: the other hosts keep theirs. Keep it
+   * the same between renders.
+   */
+  onHostClick?: (name: string) => void;
 }
 
-export function HostTiles({ layer, groups }: HostTilesProps) {
+export function HostTiles({ layer, groups, picked, onHostClick }: HostTilesProps) {
   const { canRead } = useRole();
   const { marks, waiting } = useLayerMarks(layer);
   const select = useMemo(
@@ -118,6 +135,7 @@ export function HostTiles({ layer, groups }: HostTilesProps) {
               state,
               marker: marker ?? null,
               now: canRead ? hostNow(host, on) : '',
+              inSlurm: host.slurm !== null,
             };
           }),
         }));
@@ -141,7 +159,8 @@ export function HostTiles({ layer, groups }: HostTilesProps) {
               aria-label={`${id}, ${size}`}
               className="grid grid-cols-[repeat(auto-fill,minmax(min(10.5rem,100%),1fr))] gap-2 max-[360px]:grid-cols-1"
             >
-              {tiles.map(({ name, state, marker, now }) => {
+              {tiles.map(({ name, state, marker, now, inSlurm }) => {
+                const onPick = inSlurm ? onHostClick : undefined;
                 const dot = LAYER_MARKERS[layer].find((m) => m.id === marker);
                 return (
                   <HostTile
@@ -153,6 +172,8 @@ export function HostTiles({ layer, groups }: HostTilesProps) {
                     fine={STATE_STATUS[state] === 'OK'}
                     now={now}
                     canRead={canRead}
+                    onPick={onPick}
+                    pressed={onPick && (picked?.has(name) ?? false)}
                   />
                 );
               })}
