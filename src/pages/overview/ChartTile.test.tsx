@@ -12,8 +12,15 @@ const PARTS: TilePart[] = [
   { label: 'Warning', value: 3, tone: 'warn', shape: 'square' },
   { label: 'Info', value: 1, tone: 'free', shape: 'square' },
 ];
-const WIDE: TileShape = { narrow: false, small: false, legend: true, icon: true };
-const PHONE: TileShape = { narrow: true, small: true, legend: false, icon: false };
+const WIDE: TileShape = {
+  look: 'bars',
+  narrow: false,
+  small: false,
+  legend: true,
+  icon: true,
+  beside: false,
+};
+const PHONE: TileShape = { ...WIDE, narrow: true, small: true, legend: false, icon: false };
 
 function Where() {
   return <output>{useLocation().pathname}</output>;
@@ -84,6 +91,29 @@ describe('ChartTile', () => {
     if (arrow() === null) return;
     fireEvent.click(arrow()!);
     expect(screen.getByRole('link')).toHaveAccessibleName(name);
+  });
+
+  it.each<[string, Partial<TileShape>, string]>([
+    ['under the sentence of a large ring', { look: 'rings', beside: true }, 'grid'],
+    ['beside a ring under the number', { look: 'rings' }, 'flex-col'],
+    ['beside a compact ring', { look: 'rings-compact', beside: true }, 'flex-col'],
+    ['under a compact bar', { look: 'bars-compact', beside: true }, 'flex-wrap'],
+  ])('has its words once, %s', (_, shape, layout) => {
+    show({ shape: { ...WIDE, ...shape } });
+    const legends = document.querySelectorAll('[data-legend]');
+    expect(legends).toHaveLength(1);
+    expect(legends[0]).toHaveClass(layout);
+    expect(document.querySelector('svg[data-track]') !== null).toBe(shape.look !== 'bars-compact');
+    expect(screen.getByRole('link')).toHaveAccessibleName(
+      /^Firing alerts\s?9\s?none silenced\s?Critical 5, Warning 3, Info 1$/
+    );
+  });
+
+  it('opens the words of a ring too', () => {
+    show({ shape: { ...PHONE, look: 'rings-compact' } });
+    expect(screen.queryByText('Critical')).toBeNull();
+    fireEvent.click(arrow()!);
+    expect(screen.getByText('Critical')).toBeInTheDocument();
   });
 
   it('has an icon and a large number, or neither', () => {

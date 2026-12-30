@@ -396,6 +396,54 @@ describe('the CPUs and the GPUs', () => {
   });
 });
 
+describe('the looks', () => {
+  const compact = ['bars-compact', 'rings-compact'] as const;
+  it.each(compact)('%s have five tiles, and six on a phone, as Bars', (tilesLook) => {
+    const { unmount } = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
+    expect(labels()).toEqual(LABELS.slice(0, 5));
+    unmount();
+    setWindowWidth(390);
+    const phone = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
+    expect(labels()).toEqual(PHONE);
+    const drawn = phone.container.innerHTML;
+    phone.unmount();
+    expect(renderKpis(seeded(), 'operator').container.innerHTML).toBe(drawn);
+  });
+
+  it('say the same of the nodes, with a bar or with a ring', () => {
+    for (const tilesLook of ['bars', 'rings', ...compact] as const) {
+      const { unmount } = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
+      expect(said(COMPUTE)).toBe(`${COMPUTE}442 / 4486 out of production`);
+      expect(spokenOf(COMPUTE)).toBe('Working 361, Idle 81, Drained 5, Down 1');
+      expect(tile(COMPUTE).querySelector('svg[data-track]') !== null).toBe(
+        tilesLook.startsWith('rings')
+      );
+      unmount();
+    }
+  });
+
+  it.each([
+    [2560, '88', 'CPU, outsideGPU, inside'],
+    [1920, '76', 'CPU81 %GPU68 %'],
+    [1440, '44', undefined],
+  ])('rings: the CPUs and the GPUs in one at %i px', async (px, size, words) => {
+    setWindowWidth(px);
+    renderKpis(withShares(0.81, 0.68), 'operator', siteOf({ tilesLook: 'rings' }));
+    const cell = () => tiles()[5]!;
+    await waitFor(() => expect(cell().querySelector('svg[data-track]')).not.toBeNull());
+    expect(cell().querySelector('svg[data-track]')).toHaveAttribute('width', size);
+    expect(cell().querySelector('[data-legend]')?.textContent.replaceAll('\u00a0', ' ')).toBe(
+      words
+    );
+  });
+
+  it('have an arrow where they have no words', () => {
+    setWindowWidth(1920);
+    renderKpis(seeded(), 'operator', siteOf({ tilesLook: 'bars-compact' }));
+    expect(arrows()).toHaveLength(5);
+  });
+});
+
 describe('without the tile of the CPUs and the GPUs', () => {
   it.each([
     ['five', undefined, [5], true],

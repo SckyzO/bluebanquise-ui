@@ -30,7 +30,7 @@ import { Failure } from './MetricKpi';
 import { useNowData } from './nowData';
 import { isCompact, useOverviewChoices } from './overviewChoices';
 import { firingAlerts } from './stats';
-import { TileMeter } from './TileBar';
+import { Legend, TileMeter } from './TileBar';
 import { computeOf, infrastructureOf, type RedRule } from './tileCounts';
 import {
   alertParts,
@@ -41,8 +41,10 @@ import {
   infrastructureParts,
   issueParts,
   jobParts,
+  type TilePart,
 } from './tileParts';
-import { rowsOf, type TileShape } from './tileRows';
+import { ringSize, rowsOf, type TileShape } from './tileRows';
+import { NestedRings } from './TileRing';
 import type { Tile } from './useTile';
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -370,6 +372,13 @@ function AllocatedTile({ shape }: TileProps) {
     { name: 'CPU', tone: 'cpu', tile: cpu },
     { name: 'GPU', tone: 'gpu', tile: gpu },
   ] as const;
+  const known = both.some(({ tile }) => tile.last !== undefined);
+  const isRing = shape.look === 'rings';
+  const shareOf = ({ last }: Tile) => (last === undefined ? null : Math.round(last));
+  const words = both.flatMap(({ name, tone, tile }): TilePart[] => {
+    const value = shareOf(tile);
+    return value === null ? [] : [{ label: name, value, tone, shape: 'square', unit: '%' }];
+  });
   return (
     <ChartTile
       {...base}
@@ -404,10 +413,29 @@ function AllocatedTile({ shape }: TileProps) {
             </Halves>
           )}
           <AllocatedNotes tiles={[cpu, gpu]} sub={shape.narrow ? null : sub} />
+          {isRing && shape.beside && known && (
+            <span className="mt-2 block min-h-8">
+              <Legend
+                bare
+                layout="column"
+                parts={[
+                  { label: 'CPU, outside', value: 0, tone: 'cpu', shape: 'square' },
+                  { label: 'GPU, inside', value: 0, tone: 'gpu', shape: 'square' },
+                ]}
+              />
+            </span>
+          )}
         </>
       }
       chart={
-        both.some(({ tile }) => tile.last !== undefined) && (
+        known &&
+        (isRing ? (
+          <span className="flex items-center gap-3">
+            <NestedRings cpu={shareOf(cpu)} gpu={shareOf(gpu)} size={ringSize(shape)} />
+            {/* Narrow, the names are under the numbers. */}
+            {!shape.beside && !shape.narrow && <Legend parts={words} layout="column" />}
+          </span>
+        ) : (
           <Halves>
             {both.map(({ name, tone, tile }) => (
               <span key={name}>
@@ -417,7 +445,7 @@ function AllocatedTile({ shape }: TileProps) {
               </span>
             ))}
           </Halves>
-        )
+        ))
       }
     />
   );
@@ -451,7 +479,7 @@ export function Kpis() {
   const has = { hosts, slurm, allocated };
   const tiles = TILES.filter(({ needs }) => needs === undefined || has[needs]);
   const count = tiles.length;
-  const { perRow, shape } = rowsOf({ count, large, ...window });
+  const { perRow, shape } = rowsOf({ count, look, large, ...window });
   // Two or three a row, of six columns, so that the last row shares its width.
   const columns = perRow > 3 ? perRow : 6;
   const last = count % perRow || perRow;

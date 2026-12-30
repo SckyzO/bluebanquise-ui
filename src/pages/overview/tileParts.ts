@@ -117,3 +117,22 @@ export function cpuParts(percent: number): TilePart[] {
 /** The parts for who does not see them: "Critical 5, Warning 3, Info 1". */
 export const spoken = (parts: readonly TilePart[]): string =>
   parts.map((p) => `${p.label} ${amountOf(p)}`).join(', ');
+
+/** Between two parts of a ring, in degrees. */
+export const RING_GAP = 5;
+/** One node of 9,856 still shows. */
+const LEAST = 6;
+
+/**
+ * How many degrees each part has. What the small ones gain is taken from the largest; without a gap,
+ * one part alone is a whole ring.
+ */
+export function ringSpans(values: readonly number[]): number[] {
+  if (values.length === 0) return [];
+  const room = 360 - (values.length > 1 ? RING_GAP * values.length : 0);
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const spans = values.map((value) => Math.max(LEAST, (value / total) * room));
+  const largest = spans.indexOf(Math.max(...spans));
+  spans[largest]! -= spans.reduce((sum, span) => sum + span, 0) - room;
+  return spans;
+}

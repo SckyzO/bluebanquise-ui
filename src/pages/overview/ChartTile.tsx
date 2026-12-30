@@ -1,12 +1,33 @@
 import { KpiCard, type KpiCardIntent } from '@sckyzo/cosmos-react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { TileBar } from './TileBar';
+import { Legend, TileBar } from './TileBar';
 import type { TilePart } from './tileParts';
-import type { TileShape } from './tileRows';
+import { ringSize, type TileShape } from './tileRows';
+import { TileRing } from './TileRing';
+
+/** The bar or the ring of a tile, as its look says. */
+function PartsChart({
+  parts,
+  shape,
+  legend,
+}: {
+  parts: readonly TilePart[];
+  shape: TileShape;
+  legend: boolean;
+}) {
+  const { look, beside } = shape;
+  if (look === 'rings' || look === 'rings-compact') {
+    // A large ring beside the number has its words under the sentence.
+    const hasWords = legend && !(look === 'rings' && beside);
+    return <TileRing parts={parts} size={ringSize(shape)} legend={hasWords} />;
+  }
+  const bar = <TileBar parts={parts} legend={legend} />;
+  return beside ? <span className="block min-h-14 w-50">{bar}</span> : bar;
+}
 
 /**
- * A number of the Overview with its chart: the bar of its `parts`, or a `chart` of its own; with
+ * A number of the Overview with its chart: the bar or the ring of its `parts`, or a `chart` of its own; with
  * neither, no chart. Where the bar has no legend, an arrow opens it: a button beside the link, since
  * a link holds none. `name` is what the arrow names, for a label cut short.
  */
@@ -36,6 +57,7 @@ export function ChartTile({
   shape: TileShape;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const isBigRing = shape.look === 'rings' && shape.beside;
   const hasArrow = !shape.legend && parts !== undefined && parts.length > 0;
   return (
     <div className="relative grid min-w-0 grid-cols-1">
@@ -47,13 +69,27 @@ export function ChartTile({
         icon={shape.icon ? icon : undefined}
         value={value}
         // A long host name has no space to break at: it breaks anywhere rather than leave the tile.
-        sub={<span className="block wrap-anywhere">{sub}</span>}
+        sub={
+          <span className="block wrap-anywhere">
+            {sub}
+            {isBigRing && parts !== undefined && (
+              <span className="mt-2 block min-h-8">
+                <Legend parts={parts} layout="pairs" />
+              </span>
+            )}
+          </span>
+        }
         intent={intent}
         href={href}
         loading={loading}
         chart={
-          parts === undefined ? chart : <TileBar parts={parts} legend={shape.legend || isOpen} />
+          parts === undefined ? (
+            chart
+          ) : (
+            <PartsChart parts={parts} shape={shape} legend={shape.legend || isOpen} />
+          )
         }
+        chartPosition={shape.beside ? 'end' : 'bottom'}
         className={`${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
       />
       {hasArrow && (

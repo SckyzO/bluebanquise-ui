@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import { setWindowWidth } from '../../test-window';
 import { DisplayButton } from './DisplayButton';
 import { OverviewChoicesProvider } from './overviewChoices';
@@ -30,10 +31,56 @@ function open() {
   return page;
 }
 
+const LOOKS = ['Bars', 'Rings', 'Bars compact', 'Rings compact'];
+const WORDS =
+  'Bars: Under the number. Rings: Beside the number. Bars compact: Lower, no CPU, GPU. Rings compact: Lower, no CPU, GPU.';
 const RED = 'Color the Firing alerts tile';
 const CPU_GPU = 'CPU and GPU tile';
 
+const picker = () => within(panel()).queryByRole('radiogroup', { name: 'Charts in the tiles' });
+const look = (name: string) => within(picker()!).getByRole('radio', { name });
+/** What the arrow keys move from: the look that is on. */
+const next = () => {
+  const from = within(picker()!).getByRole('radio', { checked: true });
+  from.focus();
+  fireEvent.keyDown(from, { key: 'ArrowRight' });
+  return within(picker()!).getByRole('radio', { checked: true });
+};
+
 describe('DisplayButton', () => {
+  it('offers the looks, the arrow keys in the order of the cards', () => {
+    open();
+    expect(look('Bars')).toBeChecked();
+    for (const name of [...LOOKS.slice(1), 'Bars']) {
+      expect(next()).toHaveAccessibleName(name);
+      expect(look(name)).toHaveFocus();
+    }
+    expect(picker()).toHaveAccessibleDescription(WORDS);
+  });
+
+  it('has no CPU and GPU tile in a compact look, and gives its choice back after', () => {
+    open();
+    for (const isOn of [true, false]) {
+      fireEvent.click(look('Rings compact'));
+      expect(toggle(CPU_GPU)).toBeDisabled();
+      expect(toggle(CPU_GPU)).not.toBeChecked();
+      expect(toggle(CPU_GPU)).toHaveAccessibleDescription('Not in a compact look');
+      fireEvent.click(look('Bars'));
+      expect(toggle(CPU_GPU)).toBeEnabled();
+      expect(toggle(CPU_GPU)).toHaveAttribute('aria-checked', `${isOn}`);
+      if (isOn) fireEvent.click(toggle(CPU_GPU));
+    }
+  });
+
+  it('has no looks on a phone, where a compact one takes nothing away', () => {
+    setWindowWidth(390);
+    keepChoice(OVERVIEW_CHOICE_KEYS.look, 'bars-compact', 'bars');
+    open();
+    expect(picker()).toBeNull();
+    expect(toggle(CPU_GPU)).toBeEnabled();
+    expect(toggle(CPU_GPU)).toBeChecked();
+  });
+
   it('opens a dialog with what the site starts with', () => {
     open();
     expect(toggle(RED)).not.toBeChecked();

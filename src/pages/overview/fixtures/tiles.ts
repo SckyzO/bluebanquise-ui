@@ -9,7 +9,7 @@ export const tile = (label: string) => tiles().find((cell) => cell.textContent.s
 export function said(label: string): string {
   const copy = tile(label).cloneNode(true) as HTMLElement;
   for (const track of copy.querySelectorAll('[data-track]')) track.parentElement!.remove();
-  for (const hidden of copy.querySelectorAll('.sr-only')) hidden.remove();
+  for (const hidden of copy.querySelectorAll('.sr-only, [data-legend]')) hidden.remove();
   return copy.textContent.replaceAll('\u00a0', ' ');
 }
 

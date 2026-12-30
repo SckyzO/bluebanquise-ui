@@ -1,8 +1,25 @@
-import { Button, Popover, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
+import { Button, OptionPicker, Popover, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { SlidersHorizontal } from 'lucide-react';
 import { useId } from 'react';
-import type { NeedsRows } from '../../config';
-import { useOverviewChoices } from './overviewChoices';
+import { useWindow } from '../../components/table/widths';
+import { TILES_LOOKS, type NeedsRows, type TilesLook } from '../../config';
+import { LOOK_LABELS } from '../settings/labels';
+import { LookThumb } from './LookThumb';
+import { isCompact, useOverviewChoices } from './overviewChoices';
+
+const LOOK_WORDS: Record<TilesLook, string> = {
+  bars: 'Under the number',
+  rings: 'Beside the number',
+  mixed: 'One per question',
+  'bars-compact': 'Lower, no CPU, GPU',
+  'rings-compact': 'Lower, no CPU, GPU',
+};
+const LOOKS = TILES_LOOKS.filter((look) => look !== 'mixed').map((look) => ({
+  id: look,
+  label: LOOK_LABELS[look],
+  desc: LOOK_WORDS[look],
+  preview: <LookThumb look={look} />,
+}));
 
 const ROWS: { value: `${NeedsRows}`; label: string }[] = [
   { value: '5', label: '5' },
@@ -13,11 +30,41 @@ const ROWS: { value: `${NeedsRows}`; label: string }[] = [
 const TRIGGER =
   'inline-flex h-ctrl-32 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700';
 
-const RULE = 'border-t border-gray-200 dark:border-gray-700';
+const EDGE = 'border-gray-200 dark:border-gray-700';
+
+/**
+ * The five looks. A card does not give its words to a screen reader (SckyzO/cosmos#844): the group
+ * has those of all of them.
+ */
+function LookPicker({ look, onPick }: { look: TilesLook; onPick: (look: TilesLook) => void }) {
+  const title = useId();
+  const words = useId();
+  return (
+    <div>
+      <p id={title} className="mb-2.5 text-sm font-medium">
+        Charts in the tiles
+      </p>
+      <OptionPicker
+        aria-labelledby={title}
+        aria-describedby={words}
+        cols={3}
+        options={LOOKS}
+        value={look}
+        onChange={(id) => onPick(id as TilesLook)}
+      />
+      <p id={words} hidden>
+        {LOOKS.map(({ label, desc }) => `${label}: ${desc}.`).join(' ')}
+      </p>
+    </div>
+  );
+}
 
 /** What a person changes on the first row and the list: at once, and in their browser alone. */
 export function DisplayButton() {
-  const { cpuGpuTile, alertsRed, needsRows, set, isKept, forget } = useOverviewChoices();
+  const { look, cpuGpuTile, alertsRed, needsRows, set, isKept, forget } = useOverviewChoices();
+  // The look changes nothing on a phone.
+  const { phone } = useWindow();
+  const noAllocated = !phone && isCompact(look);
   const rowsLabel = useId();
   const rowsHelp = useId();
   return (
@@ -33,6 +80,11 @@ export function DisplayButton() {
         padding="p-5"
       >
         <div className="flex flex-col gap-4">
+          {!phone && (
+            <div className={`border-b pb-4 ${EDGE}`}>
+              <LookPicker look={look} onPick={(next) => set({ look: next })} />
+            </div>
+          )}
           <Toggle
             label="Color the Firing alerts tile"
             description="Red when a critical alert fires"
@@ -41,8 +93,11 @@ export function DisplayButton() {
           />
           <Toggle
             label="CPU and GPU tile"
-            description="Load and power has both numbers too"
-            checked={cpuGpuTile}
+            description={
+              noAllocated ? 'Not in a compact look' : 'Load and power has both numbers too'
+            }
+            disabled={noAllocated}
+            checked={cpuGpuTile && !noAllocated}
             onChange={(next) => set({ cpuGpuTile: next })}
           />
           <div className="flex items-center justify-between gap-6">
@@ -63,7 +118,9 @@ export function DisplayButton() {
               onChange={(next) => set({ needsRows: Number(next) as NeedsRows })}
             />
           </div>
-          <div className={`flex flex-wrap items-center justify-between gap-2 pt-3 ${RULE}`}>
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${EDGE}`}
+          >
             <p className="text-xs text-(--color-text-muted)">Kept in this browser, for you alone</p>
             <Button
               variant="ghost"
