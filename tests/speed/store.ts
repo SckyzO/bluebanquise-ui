@@ -9,8 +9,8 @@ export type Fill = { notes: number; claimed: number };
 /** A busy day, for the pages. */
 export const DAY: Fill = { notes: 200, claimed: 300 };
 
-/** The nodes that have most of the notes on claimed ones: a tenth of all of them, at both sizes. */
-export const TALKED_ABOUT = 10;
+/** How many claimed nodes share the notes on claimed ones: as few as a small cluster has out. */
+export const TALKED_ABOUT = 5;
 
 /** Nodes out of production alone: the worker ends the claims on the others. */
 async function nodesToClaim(site: Site, most: number): Promise<string[]> {
@@ -30,6 +30,7 @@ export async function fillStore(site: Site, { notes, claimed: most }: Fill) {
     const user = i % 20 === 0 ? 'mlefevre' : 'jdoe';
     await must(site.bbui, { method: 'PUT', path: `${API}/claims`, body }, user);
   }
+  if (claimed.length < TALKED_ABOUT) throw new Error(`Only ${claimed.length} nodes are out`);
   const hosts = await hostsOf(site);
   const taken: number[] = [];
   for (let i = 0; i < notes; i++) {
