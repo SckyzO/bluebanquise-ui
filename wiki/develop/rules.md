@@ -129,17 +129,20 @@ Slurm says `idle*` of this node, as of one whose `slurmd` is gone. The resume in
 
 ## A plan brings back what it took out, and nothing else
 
-A plan writes down which nodes it drained, and which it put in maintenance. A node that was already out is not among them.
+A plan writes down which nodes it drained, and which it put in maintenance. A node that was already out is not among them: drained, in maintenance, or `down` for any other reason than that it does not answer. The pack does not say who wrote that reason.
 
-At its end, a node is still the plan's when `bbui` holds it with the reason of the plan, such as `PDU swap (plan p-1, alice)`. Slurm may add ` : Not responding` or ` : reboot complete` to it. Any other reason or user means that a person changed the node: it is theirs, and counts as back.
+A node that the plan drained and that is back in service before the start is a person's: the plan does nothing more on it.
+
+At its end, a node is still the plan's when `bbui` holds it with the reason of the plan, such as `PDU swap (plan p-1, alice)`. Slurm may add ` : Not responding` or ` : reboot complete` to it. With another reason or user, it is a person's, and counts as back, unless Supervision or Slurm took it out again.
 
 - A node in the maintenance of the plan is probed. It comes out when a probe made for the return, or a later one, finds no failed check and at least one that passes, with no error latched. The rule of [the probes not checked](#not-checked-is-neither-passed-nor-failed) applies. A pass older than 15 minutes is made again.
 - A node that the plan drained is resumed once it is out of maintenance. If the plan only drained it, it is not probed.
-- A node that Supervision has drained again since is not back.
+- A node that Supervision has drained again since is not back, and is in `held`.
+- Nor is a node that Slurm refuses as it registers, with less memory than its configuration says for example. Slurm writes its own reason over that of the plan, or clears it, and keeps the node drained once this is corrected. BBUI knows the texts of Slurm up to 26.05.
 - A node on which a step failed goes no further, and is in `held`.
 
-**Code:** `toEndMaintenance`, `toResume`, `passes` and `finishOf` in `src/store/plans.ts`, `server/worker/return.ts` and `server/worker/back.ts` on a live site, `src/sim/planner.ts` in the demo.
-**Tests:** `src/store/plans.test.ts`, "the return", and `server/worker/return.test.ts`, which plays the same plans on both and compares them.
+**Code:** `stepTargets`, `toEndMaintenance`, `toResume`, `passes`, `outAgain` and `finishOf` in `src/store/plans.ts`, `downOf` and `isRefused` in `src/data/normalize/slurmNodes.ts`, `server/worker/return.ts` and `server/worker/back.ts` on a live site, `src/sim/planner.ts` in the demo.
+**Tests:** `src/store/plans.test.ts`, "the return", and `server/worker/return.test.ts`, which plays the same plans on both and compares them. `putBack.test.ts`, `down.test.ts` and `reboot.test.ts`, beside it, have the nodes changed during a plan.
 
 ## A step that was missed waits for a person
 
