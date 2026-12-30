@@ -84,7 +84,7 @@ export function Slurm() {
   const partitionsCard = (
     <Partitions key="partitions" rows={partitions} waiting={waiting} large={large} />
   );
-  const withForm = (panel: ReactNode, adds: string) => (
+  const withForm = (panel: ReactNode, clickOn: string, adds: string) => (
     <div key="map" className="grid grid-cols-1 gap-6 xl:grid-cols-3">
       <div className="xl:col-span-2">{panel}</div>
       <DrainForm
@@ -92,6 +92,7 @@ export function Slurm() {
         onNodes={setNodes}
         reason={reason}
         onReason={setReason}
+        clickOn={clickOn}
         clickAdds={adds}
       />
     </div>
@@ -106,6 +107,7 @@ export function Slurm() {
       >
         {map}
       </Panel>,
+      'the map',
       clickAdds
     )
   ) : (
@@ -129,6 +131,7 @@ export function Slurm() {
       <Panel title="Nodes" sub="A click adds a node to the form." fill>
         {tiles}
       </Panel>,
+      'a tile',
       'a node'
     )
   ) : (

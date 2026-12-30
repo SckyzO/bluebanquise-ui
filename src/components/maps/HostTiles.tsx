@@ -109,7 +109,10 @@ interface HostTilesProps {
   groups?: string[];
   /** The names of the hosts picked: their tiles are pressed. */
   picked?: ReadonlySet<string>;
-  /** Replaces the page of a host, on a click of its tile. Keep it the same between renders. */
+  /**
+   * Replaces the page of a Slurm node, on a click of its tile: the other hosts keep theirs. Keep it
+   * the same between renders.
+   */
   onHostClick?: (name: string) => void;
 }
 
@@ -132,6 +135,7 @@ export function HostTiles({ layer, groups, picked, onHostClick }: HostTilesProps
               state,
               marker: marker ?? null,
               now: canRead ? hostNow(host, on) : '',
+              inSlurm: host.slurm !== null,
             };
           }),
         }));
@@ -155,7 +159,8 @@ export function HostTiles({ layer, groups, picked, onHostClick }: HostTilesProps
               aria-label={`${id}, ${size}`}
               className="grid grid-cols-[repeat(auto-fill,minmax(min(10.5rem,100%),1fr))] gap-2 max-[360px]:grid-cols-1"
             >
-              {tiles.map(({ name, state, marker, now }) => {
+              {tiles.map(({ name, state, marker, now, inSlurm }) => {
+                const onPick = inSlurm ? onHostClick : undefined;
                 const dot = LAYER_MARKERS[layer].find((m) => m.id === marker);
                 return (
                   <HostTile
@@ -167,8 +172,8 @@ export function HostTiles({ layer, groups, picked, onHostClick }: HostTilesProps
                     fine={STATE_STATUS[state] === 'OK'}
                     now={now}
                     canRead={canRead}
-                    onPick={onHostClick}
-                    pressed={onHostClick && (picked?.has(name) ?? false)}
+                    onPick={onPick}
+                    pressed={onPick && (picked?.has(name) ?? false)}
                   />
                 );
               })}

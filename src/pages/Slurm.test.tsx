@@ -309,6 +309,19 @@ describe('the nodes of a small cluster', () => {
     expect(screen.queryByRole('button', { name: /^login1,/ })).toBeNull();
   });
 
+  it('says in the form that a click on a tile adds a node, and on the map in Map', () => {
+    small();
+    const says = (where: string) =>
+      screen.queryByText(
+        `A node or a node set, such as c[001-004]. A click on ${where} adds or removes a node.`
+      );
+    fireEvent.click(view('Tiles'));
+    expect(says('a tile')).toBeInTheDocument();
+    fireEvent.click(view('Map'));
+    expect(says('a tile')).toBeNull();
+    expect(says('the map')).toBeInTheDocument();
+  });
+
   it('keeps what the form holds from Tiles to Map, through Table', () => {
     small();
     fireEvent.click(view('Tiles'));

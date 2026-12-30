@@ -25,13 +25,16 @@ export function DrainForm({
   onNodes,
   reason,
   onReason,
+  clickOn,
   clickAdds,
 }: {
   nodes: string;
   onNodes: (nodes: string) => void;
   reason: string;
   onReason: (reason: string) => void;
-  /** What a click on the map adds: "a node". */
+  /** Where a click adds to the form: "the map", or "a tile". */
+  clickOn: string;
+  /** What it adds: "a node". */
   clickAdds: string;
 }) {
   const hosts = useSnapshot(selectHosts);
@@ -50,7 +53,7 @@ export function DrainForm({
   return (
     <Panel
       title="Drain or resume"
-      sub={`A node or a node set, such as c[001-004]. A click on the map adds or removes ${clickAdds}.`}
+      sub={`A node or a node set, such as c[001-004]. A click on ${clickOn} adds or removes ${clickAdds}.`}
       fill
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()} noValidate>
