@@ -280,7 +280,7 @@ export function inPlanOrder(plan: StorePlan, names: string[]): string[] {
 // Whether a node is still as the plan left it: drained, or in maintenance, by bbui with the plan's
 // signed reason. Slurm adds " : <message>" to the reason of a drained node that it loses, or that
 // rebooted. The plan leaves a node changed since: a person's is theirs, and counts as back.
-function drainedByPlan({ drain }: PlanNode, plan: StorePlan): boolean {
+export function drainedByPlan({ drain }: PlanNode, plan: StorePlan): boolean {
   const own = `[${PLAN_USER}] ${signed(plan)}`;
   return drain !== null && (drain === own || drain.startsWith(`${own} : `));
 }

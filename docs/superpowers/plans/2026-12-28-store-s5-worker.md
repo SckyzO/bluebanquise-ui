@@ -450,7 +450,7 @@ savePlan(plan: PlanRow): Promise<void>;
 
 ### Task 11: the drain and the start
 
-**Files:** Create `server/worker/{nodes,plans}.ts` and their tests. Modify `server/worker/{packs,lease}.ts` and their tests, `server/main.ts`.
+**Files:** Create `server/worker/{nodes,plans,calls,under}.ts` (the last two added on 2026-12-30) and the tests of the first two. Modify `server/worker/{packs,lease,reads}.ts` and their tests, `server/worker/site.ts` (corrected on 2026-12-30, it was `server/main.ts`).
 
 **Interfaces:** Produces
 
@@ -472,6 +472,21 @@ export function readNodes(packs: PackClient, plan: PlanRow, seen: Seen): Promise
 // plans.ts
 export function createPlanStep(deps: { lease: Lease; repository: Repository; packs: PackClient; now(): number; audit(line: string): void }): WorkerStep;
 ```
+
+Corrected on 2026-12-30:
+
+- `Reads` gains `pack(name: 'supervision' | 'slurm'): 'there' | 'absent' | 'unknown'`, which `createPlanStep` takes as `pack`, with `stop`, in the place of `seen`: the plans' step runs at every tick, and no step opens while a pack is `unknown`.
+- `readNodes` is `createNodeReader(deps)`, made at each tick: the plans of a tick share the lists of the packs, and each one gets its `Nodes`, with the jobs of Slurm in the place of `busy`, and `unanswered` for the hosts Supervision said nothing of.
+- It is `silent` when Slurm's list has an `error` or no `as_of`, and when that list is older than three refresh periods with no job running, or than the end of a job on one of the plan's hosts.
+- For the drain and the start, it reads `supervision/api/hosts`, then `supervision/api/hosts/<host>` for the plan's hosts that the list gives in maintenance. The detail of every host, and `passes`, are for the return (Task 12).
+- Supervision that is not installed is silent for every plan but a Drain only one, and Slurm for a Drain only plan as well: they cannot run without it.
+- A drain or a start does not open while another plan that returns, or whose end is due, has one of its nodes.
+- For a drain, a list of Slurm older than three refresh periods is silent even while a job runs.
+- A call with no answer may be done late: a host is "not done" only on a read made 2 minutes after it or more. Until then nobody calls for it again, and the step stays open, so the 15 minutes may last 17.
+- A drain first looks for its own job, also when it opens and after a 409, and follows it. The step does not close while that job runs.
+- A 400 of Slurm for a set fails no node: the set is made again from the next read of Slurm, and fails on a second 400.
+- The calls of a plan last 60 seconds at most in a tick, and stop once the step is no longer due.
+- `forbidden` in `packs.ts` is kept by pack and by level. A 403 is a silence, with the level of the account as its reason, and never the refusal of a node.
 
 `readNodes` asks `slurm/api/hosts`, `slurm/api/jobs` and, for each host, `supervision/api/hosts/<host>`, 8 at a time. It is `silent` while Slurm's `as_of` is not later than `plan.slurmUntil`. `PlanNode.passes` is the shared `passes` (Task 8), on `fromSupervisionHost`; for a host with a probe not checked, it also asks `supervision/api/hosts/<host>/events`. With no answer there, the host is in `silent`: it never passes on events that were not read. With a 404 of the pack, it does not pass.
 

@@ -8,6 +8,7 @@ import { supervisionRoutes } from '../../lab/site/http/supervision';
 import { createProposed } from '../../lab/site/proposed';
 import type { SupervisionHostDetail } from '../../src/data/wire';
 import type { World } from '../../src/sim/world';
+import { PLAN_USER } from '../../src/store/plans';
 import { checkRequest } from '../auth/check';
 import type { StoredUser } from '../auth/users';
 import type { WorkerPack } from '../worker/packs';
@@ -24,7 +25,6 @@ function routesOf(isProposed: boolean): Record<WorkerPack, readonly Route[]> {
 // The password check is a stand-in, `<user>-pw`, so the hashes are never read.
 const user = (role: StoredUser['role']): StoredUser => ({ passwordHash: 'stand-in', role });
 const USERS = new Map([
-  ['bbui', user('operator')],
   ['jdoe', user('operator')],
   ['akim', user('viewer')],
 ]);
@@ -90,6 +90,13 @@ export type PlayedPacks = typeof globalThis.fetch & {
    * twice, so are the next two.
    */
   loseAnswer(path: string): void;
+  /**
+   * The next request on `path` gets no answer in time, and is done only when what this gives is
+   * called.
+   */
+  delay(path: string): () => Promise<void>;
+  /** Gives the account of the worker this level from now on. */
+  setLevel(role: StoredUser['role']): void;
 };
 
 /**
@@ -103,6 +110,9 @@ export function playedPacks(world: World, { proposed = true } = {}): PlayedPacks
   const silent = new Set<WorkerPack>();
   const removed = new Set<WorkerPack>();
   const lost: string[] = [];
+  /** By path, where the next request on it goes. */
+  const delayed = new Map<string, (run: () => Promise<unknown>) => void>();
+  let level: StoredUser['role'] = 'operator';
 
   async function answer(request: Request, pack: string, path: string): Promise<Response> {
     if (!isPlayed(pack) || removed.has(pack)) return notFoundPage();
@@ -117,7 +127,7 @@ export function playedPacks(world: World, { proposed = true } = {}): PlayedPacks
       },
       match !== null && 'route' in match ? match.route.level : null,
       {
-        users: () => USERS,
+        users: () => new Map([...USERS, [PLAN_USER, user(level)]]),
         verify: async (_, password, name) => password === `${name}-pw`,
         log: () => {},
       }
@@ -150,6 +160,12 @@ export function playedPacks(world: World, { proposed = true } = {}): PlayedPacks
     const { pathname } = new URL(request.url);
     const [, pack = '', path = ''] = /\/webui\/([^/]+)\/(.*)$/.exec(pathname) ?? [];
     if (isPlayed(pack) && silent.has(pack)) throw noAnswer('ECONNREFUSED');
+    const keep = delayed.get(`${pack}/${path}`);
+    if (keep !== undefined) {
+      delayed.delete(`${pack}/${path}`);
+      keep(() => answer(request, pack, path));
+      throw noAnswer('UND_ERR_HEADERS_TIMEOUT');
+    }
     const answered = await answer(request, pack, path);
     const at = lost.indexOf(`${pack}/${path}`);
     if (at < 0) return answered;
@@ -167,5 +183,10 @@ export function playedPacks(world: World, { proposed = true } = {}): PlayedPacks
     silence: during(silent),
     remove: during(removed),
     loseAnswer: (path: string) => void lost.push(path),
+    delay(path: string) {
+      const asked = new Promise<() => Promise<unknown>>((resolve) => delayed.set(path, resolve));
+      return async () => void (await (await asked)());
+    },
+    setLevel: (role: StoredUser['role']) => void (level = role),
   });
 }

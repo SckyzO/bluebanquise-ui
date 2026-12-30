@@ -7,6 +7,7 @@ import type { LiveSettings } from '../settings';
 import { createClaimStep } from './claims';
 import { createLease } from './lease';
 import { createPackClient } from './packs';
+import { createPlanStep } from './plans';
 import { createReads, SOURCES } from './reads';
 import { createWorker, type Worker } from './worker';
 
@@ -21,7 +22,7 @@ type Deps = {
   holder: string;
   audit(line: string): void;
   log(line: string): void;
-  /** Gives up the reads under way. */
+  /** Gives up the calls under way. */
   stop: AbortSignal;
 };
 
@@ -33,6 +34,7 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
     // Some name the file itself.
     log(problem.startsWith('config.json') ? problem : `config.json: ${problem}`);
   }
+  const lease = createLease({ repository, holder, now });
   const packs = createPackClient({
     packsUrl: settings.packsUrl,
     service: settings.service,
@@ -40,16 +42,19 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
     readFile: (path) => readFileSync(path, 'utf8'),
     // A clock set back must not make the wait after a refused login longer.
     now: () => performance.now(),
+    mayWrite: () => lease.fresh(),
     log,
     stop,
   });
   const { alertmanager, prometheus } = settings.tools;
   const reads = createReads({ packs, alertmanager, prometheus, fetch, rules, now, log, stop });
-  const lease = createLease({ repository, holder, now });
   const worker = createWorker({
     lease,
     reads,
-    steps: [createClaimStep({ lease, repository, now, audit })],
+    steps: [
+      createClaimStep({ lease, repository, now, audit }),
+      createPlanStep({ lease, repository, packs, pack: reads.pack, now, audit, log, stop }),
+    ],
     fault: () => packs.fault(),
     now,
     after(ms, run) {

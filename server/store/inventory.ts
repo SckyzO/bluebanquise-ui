@@ -1,18 +1,17 @@
 // The hosts a write may name, and the Slurm nodes among them: the lists of the federator and of
 // Slurm's pack, read with the writer's login.
 import type { FederatorHosts, SlurmHosts } from '../../src/data/wire';
-import {
-  ANSWER_LIMIT_MS,
-  CHECK_URL,
-  failureLine,
-  isNotInstalled,
-  parseJson,
-} from '../packsFailure';
+import { CHECK_URL, failureLine, isNotInstalled, parseJson } from '../packsFailure';
 
 const KEPT_MS = 10 * 60_000;
 const BETWEEN_READS_MS = 30_000;
 /** The federator's list is short, and most writes wait for it. */
 const HOSTS_LIMIT_MS = 5000;
+/**
+ * Slurm's list has the state of each node, and is longer. Well under the 20 s after which a page gives
+ * up a write: the plan would be made once the page has said that it is not confirmed.
+ */
+const SLURM_LIMIT_MS = 10_000;
 
 const NOT_A_LIST = `the packs did not answer with a host list${CHECK_URL}`;
 
@@ -51,6 +50,17 @@ type Deps = {
 export function isHostList(answer: unknown): answer is FederatorHosts {
   const hosts = (answer as Partial<FederatorHosts> | null)?.hosts;
   return Array.isArray(hosts) && hosts.every((entry) => typeof entry?.host === 'string');
+}
+
+/**
+ * The list that Slurm's pack answers, or the line that says why it says nothing: when the pack cannot
+ * read Slurm, it goes on with the nodes it read last.
+ */
+export function slurmListOf(body: unknown): (SlurmHosts & { as_of: number }) | string {
+  if (!isHostList(body)) return NOT_A_LIST;
+  const list = body as SlurmHosts;
+  if (list.error !== null || typeof list.as_of !== 'number') return 'the pack does not read Slurm';
+  return { ...list, as_of: list.as_of };
 }
 
 /** `line` says why there is no answer, for the log. `isGone`: `isNotInstalled` of the answer. */
@@ -141,13 +151,10 @@ export function createSlurmNodes(
   deps: Omit<Deps, 'now'>
 ): (authorization: string) => Promise<ReadonlySet<string>> {
   async function ask(authorization: string): Promise<Set<string> | string> {
-    // It gives the state of each node: as long as the worker waits for the same answer.
-    const answer = await askPacks(deps, 'slurm/api/hosts', authorization, ANSWER_LIMIT_MS);
+    const answer = await askPacks(deps, 'slurm/api/hosts', authorization, SLURM_LIMIT_MS);
     if ('line' in answer) return answer.isGone ? new Set() : answer.line;
-    if (!isHostList(answer.body)) return NOT_A_LIST;
-    const { hosts, as_of: asOf, error } = answer.body as Partial<SlurmHosts> & FederatorHosts;
-    if (error !== null || typeof asOf !== 'number') return 'the pack does not read Slurm';
-    return new Set(hosts.map(({ host }) => host));
+    const list = slurmListOf(answer.body);
+    return typeof list === 'string' ? list : new Set(list.hosts.map(({ host }) => host));
   }
 
   return async (authorization) => {

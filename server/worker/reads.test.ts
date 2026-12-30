@@ -69,7 +69,11 @@ function setup(rules: Partial<SiteRules> = {}) {
   );
   const stop = new AbortController();
   const reads = createReads({
-    packs: { get: get as PackClient['get'], fault: () => site.fault },
+    packs: {
+      get: get as PackClient['get'],
+      send: async () => ({ silent: 'no write here' }),
+      fault: () => site.fault,
+    },
     alertmanager: 'http://am:9093',
     prometheus: 'http://prom:9090',
     fetch,
@@ -435,5 +439,63 @@ describe('createReads', () => {
     site.answers.slurm = NOT_INSTALLED;
     for (let round = 0; round < 3; round++) expect(await next('c001')).toBeNull();
     expect([...reads.errors()]).toEqual([['slurm', 4]]);
+  });
+
+  it('asks what only an operator may, of each pack that answers, and keeps nothing of it', async () => {
+    const { site, get, reads } = setup();
+    const first = get.getMockImplementation()!;
+    const refused = { silent: 'bbui needs the operator level.' };
+    get.mockImplementation(async (pack, path) =>
+      path === 'api/summary' || pack === 'cluster' ? first(pack, path) : refused
+    );
+    // Nothing says yet which packs the site has.
+    expect(await reads.read()).not.toBeNull();
+    expect(get).toHaveBeenCalledTimes(3);
+    get.mockClear();
+    const [known] = Object.keys(supervision.hosts);
+    const [node] = Object.keys(slurm.hosts);
+    expect(await reads.read()).not.toBeNull();
+    expect(get.mock.calls.slice(3)).toEqual([
+      ['slurm', `api/jobs?host=${node}`],
+      ['supervision', `api/hosts/${known}`],
+    ]);
+    expect([...reads.errors()]).toEqual([]);
+    expect(site.lines).toEqual([]);
+  });
+
+  it('asks nothing more of a pack that the site does not have', async () => {
+    const { site, get, reads } = setup();
+    site.answers.slurm = NOT_INSTALLED;
+    for (let round = 0; round < 3; round++) await reads.read();
+    expect(get.mock.calls.filter(([pack]) => pack === 'slurm')).toHaveLength(3);
+  });
+
+  it('says which packs the site has, once it knows', async () => {
+    const { site, reads } = setup();
+    const packs = () => [reads.pack('supervision'), reads.pack('slurm')];
+    expect(packs()).toEqual(['unknown', 'unknown']);
+    site.answers.slurm = NOT_INSTALLED;
+    // Whatever the other sources do.
+    site.alerts = () => Response.json({}, { status: 503 });
+    await reads.read();
+    expect(packs()).toEqual(['there', 'unknown']);
+    await reads.read();
+    expect(packs()).toEqual(['there', 'absent']);
+    site.answers.slurm = SILENT;
+    await reads.read();
+    expect(packs()).toEqual(['there', 'unknown']);
+    site.answers.slurm = ok(slurm);
+    await reads.read();
+    site.answers = { ...site.answers, supervision: NOT_INSTALLED, slurm: SILENT };
+    for (let round = 0; round < 3; round++) await reads.read();
+    expect(packs()).toEqual(['there', 'there']);
+  });
+
+  it('a Slurm pack that cannot read Slurm is there', async () => {
+    const { site, reads } = setup();
+    const text = 'Slurm not read: sinfo failed';
+    site.answers.slurm = ok({ ...slurm, cluster: { state: 'error', text } });
+    await reads.read();
+    expect(reads.pack('slurm')).toBe('there');
   });
 });

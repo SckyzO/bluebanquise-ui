@@ -22,11 +22,12 @@ function setup(steps?: WorkerStep[]) {
     asLeader: vi.fn(),
     release: vi.fn(async () => {}),
     term: () => 1,
+    fresh: () => true,
   };
   const read = vi.fn(() => site.read());
   const worker = createWorker({
     lease: lease as Lease,
-    reads: { read, errors: () => new Map() },
+    reads: { read, errors: () => new Map(), pack: () => 'there' },
     steps: steps ?? [async (seen) => void site.seen.push(seen)],
     fault: () => 'why',
     now: () => Date.now(),

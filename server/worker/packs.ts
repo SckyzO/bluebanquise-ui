@@ -18,6 +18,17 @@ export type Answer<T> = { status: number; body: T } | { silent: string; notFound
 
 export type PackClient = {
   get<T>(pack: WorkerPack, path: string): Promise<Answer<T>>;
+  /**
+   * Asks a pack to change something. After a silent answer, it may have been done all the same,
+   * unless `isOwnSilence`: the login or its level was refused, or nothing was sent, since `mayWrite`
+   * said no or the password could not be read.
+   */
+  send<T>(
+    method: 'POST' | 'DELETE',
+    pack: WorkerPack,
+    path: string,
+    body: unknown
+  ): Promise<Answer<T>>;
   /** Why the account cannot be used, for /status; null while it can. */
   fault(): string | null;
 };
@@ -30,6 +41,15 @@ const ANSWERS = [200, 202, 400, 404, 409];
 const LOGIN_REFUSED = `The packs refused the login of ${PLAN_USER}.`;
 const LEVEL_TOO_LOW = `${PLAN_USER} needs the operator level.`;
 const FILE = 'BBUI_SERVICE_PASSWORD_FILE';
+const CUT_OFF = 'BBUI was frozen, or cut off from its database.';
+
+/** Whether a silence comes from BBUI or its account, and not from the pack: it is then a sentence. */
+export const isOwnSilence = (silent: string): boolean =>
+  [LOGIN_REFUSED, LEVEL_TOO_LOW, CUT_OFF].includes(silent) || silent.startsWith(FILE);
+
+/** The level that a question needs: every other one is an operator's. */
+const levelOf = (pack: WorkerPack, path: string): 'viewer' | 'operator' =>
+  path === 'api/summary' || pack === 'cluster' ? 'viewer' : 'operator';
 
 type Deps = {
   packsUrl: string;
@@ -38,18 +58,23 @@ type Deps = {
   readFile(path: string): string;
   /** A clock that nobody sets back, in ms. */
   now(): number;
+  /** Whether this server is still the one that changes the packs. */
+  mayWrite(): boolean;
   log(line: string): void;
   /** Gives up the calls under way. */
   stop: AbortSignal;
 };
 
+/** What a call sends: nothing more than its login for a read. */
+type Write = { method: 'POST' | 'DELETE'; body: unknown };
+
 export function createPackClient(deps: Deps): PackClient {
-  const { packsUrl, service, fetch, readFile, now, log, stop } = deps;
+  const { packsUrl, service, fetch, readFile, now, mayWrite, log, stop } = deps;
   let password = '';
   let fileFault: string | null = null;
   /** When each pack last refused the password of now. It goes once that pack takes it. */
   const refused = new Map<WorkerPack, number>();
-  /** The questions refused to the level of the account. */
+  /** The packs that refuse the account a level, `slurm operator` for one. */
   const forbidden = new Set<string>();
   let logged: string | null = null;
 
@@ -81,18 +106,22 @@ export function createPackClient(deps: Deps): PackClient {
     refused.clear();
   }
 
-  async function ask<T>(pack: WorkerPack, path: string): Promise<Answer<T>> {
-    const url = `${packsUrl}/${pack}/${path}`;
+  async function ask<T>(pack: WorkerPack, path: string, write?: Write): Promise<Answer<T>> {
     const used = password;
     const login = Buffer.from(`${PLAN_USER}:${used}`).toString('base64');
     const timeout = AbortSignal.timeout(ANSWER_LIMIT_MS);
     let status: number;
     let text: string;
     try {
-      const response = await fetch(url, {
+      const response = await fetch(`${packsUrl}/${pack}/${path}`, {
         // Followed, a redirect would take the login to an address nobody configured.
         redirect: 'manual',
-        headers: { Accept: 'application/json', Authorization: `Basic ${login}` },
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Basic ${login}`,
+          ...(write && { 'Content-Type': 'application/json' }),
+        },
+        ...(write && { method: write.method, body: JSON.stringify(write.body) }),
         signal: AbortSignal.any([timeout, stop]),
       });
       ({ status } = response);
@@ -109,35 +138,43 @@ export function createPackClient(deps: Deps): PackClient {
       return { silent: LOGIN_REFUSED };
     }
     const isOfPack = body !== undefined && (status === 403 || ANSWERS.includes(status));
+    const isGone = isNotInstalled(status, body);
     // A pack that is gone refuses nobody.
-    if (isCurrent && (isOfPack || status === 404)) refused.delete(pack);
+    if (isCurrent && (isOfPack || isGone)) refused.delete(pack);
+    const level = levelOf(pack, path);
     if (isOfPack && status === 403) {
-      if (isCurrent) forbidden.add(url);
+      if (isCurrent) forbidden.add(`${pack} ${level}`);
       return { silent: LEVEL_TOO_LOW };
     }
-    if (isOfPack) {
-      if (isCurrent) forbidden.delete(url);
-      return { status, body: body as T };
+    if (isCurrent && (isOfPack || isGone)) {
+      forbidden.delete(`${pack} viewer`);
+      if (isGone || level === 'operator') forbidden.delete(`${pack} operator`);
     }
+    if (isOfPack) return { status, body: body as T };
     if (status === 200) return { silent: `the packs did not answer in JSON${CHECK_URL}` };
     const silent = `the packs answered ${status}${CHECK_URL}`;
-    return isNotInstalled(status, body) ? { silent, notFound: true } : { silent };
+    return isGone ? { silent, notFound: true } : { silent };
+  }
+
+  async function call<T>(pack: WorkerPack, path: string, write?: Write): Promise<Answer<T>> {
+    readPassword();
+    // One refusal holds them all: they read the same users.
+    const isHeld = [...refused.values()].some((at) => now() - at < REFUSED_WAIT_MS);
+    const silent = fileFault ?? (isHeld ? LOGIN_REFUSED : null);
+    if (silent !== null) {
+      logChange();
+      return { silent };
+    }
+    // The last thing before the call: a server may freeze at any time.
+    if (write && !mayWrite()) return { silent: CUT_OFF };
+    const answer = await ask<T>(pack, path, write);
+    logChange();
+    return answer;
   }
 
   return {
-    async get(pack, path) {
-      readPassword();
-      // One refusal holds them all: they read the same users.
-      const isHeld = [...refused.values()].some((at) => now() - at < REFUSED_WAIT_MS);
-      const silent = fileFault ?? (isHeld ? LOGIN_REFUSED : null);
-      if (silent !== null) {
-        logChange();
-        return { silent };
-      }
-      const answer = await ask<never>(pack, path);
-      logChange();
-      return answer;
-    },
+    get: (pack, path) => call(pack, path),
+    send: (method, pack, path, body) => call(pack, path, { method, body }),
     fault,
   };
 }

@@ -70,6 +70,23 @@ describe('playedPacks', () => {
     expect((await call('GET', 'slurm/api/nope')).status).toBe(404);
   });
 
+  it('does a request later, that gets no answer in time', async () => {
+    const { packs, call } = setup();
+    const run = packs.delay('slurm/api/hosts');
+    await expect(call('GET', 'slurm/api/hosts')).rejects.toThrow('fetch failed');
+    expect((await call('GET', 'slurm/api/hosts')).status).toBe(200);
+    await run();
+  });
+
+  it('gives the account of the worker another level', async () => {
+    const { packs, call } = setup();
+    packs.setLevel('viewer');
+    expect((await call('GET', 'slurm/api/hosts')).status).toBe(403);
+    expect((await call('GET', 'slurm/api/summary')).status).toBe(200);
+    packs.setLevel('operator');
+    expect((await call('GET', 'slurm/api/hosts')).status).toBe(200);
+  });
+
   it("gives Apache's page for a pack that nobody plays", async () => {
     const { call } = setup();
     const answer = await call('GET', 'nope/api/hosts');

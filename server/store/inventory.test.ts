@@ -324,9 +324,10 @@ describe('createSlurmNodes', () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit);
     const { lines, slurmNodes } = setupNodes(down);
     await expect(slurmNodes(AUTH)).rejects.toThrow(NoInventory);
-    expect(timeout.mock.calls).toEqual([[30_000]]);
+    // Under the 20 s after which a page gives up its write.
+    expect(timeout.mock.calls).toEqual([[10_000]]);
     expect(lines).toEqual([
-      'cannot read the Slurm nodes: the packs did not answer in 30 seconds: check BBUI_PACKS_URL',
+      'cannot read the Slurm nodes: the packs did not answer in 10 seconds: check BBUI_PACKS_URL',
     ]);
   });
 
