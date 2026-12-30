@@ -4,10 +4,16 @@ import { activeTargets, call, CONTROL, control, HTTP, query, resetWorld } from '
 // Test 1 of the lab: the chain is up. Every target is scraped through the site's aliases, the
 // labels are the ones of the render, and the only host not answering is the one the world says.
 
-// Two polls of 60 s each, one after the other, and the calls around them.
-const WHO_IS_DOWN_TIMEOUT = 150_000;
+// A poll of 60 s, and the calls around it.
+const WHO_IS_DOWN_TIMEOUT = 90_000;
 
-beforeAll(resetWorld);
+// When the new world was there, in seconds since the epoch, as Prometheus counts.
+let newWorldAt = 0;
+
+beforeAll(async () => {
+  await resetWorld();
+  newWorldAt = Date.now() / 1000;
+});
 
 describe('the control API', () => {
   it.each([
@@ -68,21 +74,20 @@ describe('who is down', () => {
       const { not_answering } = (await res.json()) as { not_answering: string[] };
       expect(not_answering).toEqual(['c212']);
 
-      // One scrape of every target first: an `up` series each, so that "none down" is not "none yet".
+      // One scrape of every target since the new world first, so that "none down" is not "none yet"
+      // and a host is not down for what the tests before did: config.test.ts reboots g001, and
+      // Prometheus keeps the `up` of a scrape until the next one, 15 s later (30 s for some).
       await expect
-        .poll(async () => (await query('count(up)'))[0]?.value[1], {
+        .poll(async () => (await query(`count(timestamp(up) > ${newWorldAt})`))[0]?.value[1], {
           timeout: 60_000,
           interval: 2_000,
         })
         .toBe('1044');
-      await expect
-        .poll(
-          async () =>
-            (await query('up{job=~".+_node_exporter"} == 0')).map((s) => s.metric.host).sort(),
-          { timeout: 60_000, interval: 2_000 }
-        )
-        .toEqual(not_answering);
-      expect(await query('up{job=~"ipmi_.+|fn_gpu_dcgm_exporter"} == 0')).toEqual([]);
+      // Read once: these scrapes are all of this world.
+      const down = await query('up{job=~".+_node_exporter|ipmi_.+|fn_gpu_dcgm_exporter"} == 0');
+      expect(down.map((s) => s.metric.instance).sort()).toEqual(
+        not_answering.map((host) => `${host}:9100`)
+      );
     },
     WHO_IS_DOWN_TIMEOUT
   );
