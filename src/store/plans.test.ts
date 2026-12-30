@@ -51,6 +51,7 @@ const plan = (change: Partial<StorePlan> = {}): StorePlan => ({
 const node = (change: Partial<PlanNode> = {}): PlanNode => ({
   maintenance: null,
   drain: null,
+  reboot: null,
   passes: true,
   ...change,
 });
@@ -330,6 +331,29 @@ describe('the steps', () => {
     expect(toResume(p, nodes)).toEqual(isOwn ? ['c1'] : []);
   });
 
+  it.each(['', ' : Not responding', ' : reboot complete'])(
+    'a node that reboots with the reason of the plan%s is still drained by it',
+    (added) => {
+      const p = plan({ drainRan: true, drained: ['c1'] });
+      const nodes = nodesOf({ c1: node({ reboot: PLAN_DRAIN + added }) });
+      const left = new Map<string, string[]>();
+      expect(stepTargets(p, ['c1'], nodes, left, inSlurm)).toEqual(['c1']);
+      expect(left.size).toBe(0);
+      expect(toResume(p, nodes)).toEqual(['c1']);
+    }
+  );
+
+  it('one that reboots with another reason is drained, or left once the plan had drained it', () => {
+    const nodes = nodesOf({ c1: node({ reboot: 'Reboot ASAP' }), c2: node({ reboot: '' }) });
+    const left = new Map<string, string[]>();
+    expect(stepTargets(plan(), ['c1', 'c2'], nodes, left, inSlurm)).toEqual(['c1', 'c2']);
+    expect(left.size).toBe(0);
+    const p = plan({ drainRan: true, drained: ['c1', 'c2'] });
+    expect(stepTargets(p, ['c1', 'c2'], nodes, left, inSlurm)).toEqual([]);
+    expect([...left]).toEqual([['rebooting', ['c1', 'c2']]]);
+    expect(toResume(p, nodes)).toEqual([]);
+  });
+
   it('the drain of another plan of the same reason is not its own', () => {
     const p = plan({ id: 'p-3', drained: ['c1'] });
     const nodes = nodesOf({ c1: node({ drain: '[bbui] PDU swap (plan p-30, alice)' }) });
@@ -389,13 +413,28 @@ describe('the steps', () => {
     ['one that failed on all it tried', 'drain', 0, ['drained'], ['c4'], 'failed'],
     ['a start that nodes took', 'start', 2, [], ['c4'], 'Start maintenance'],
     ['one that failed on all it tried', 'start', 0, ['back in service'], ['c4'], 'failed'],
-    ['one whose nodes are all back', 'start', 0, ['back in service'], [], 'not started'],
-    // The entry of the drain has said it.
     ['one that found them all held', 'start', 0, ['in maintenance'], [], null],
   ])('the entry of %s (%s)', (_, step, took, left, failed, action) => {
     const notes = new Map(left.map((why) => [why, ['c1']]));
     const failures = new Map(failed.map((name) => ['Node busy', [name]]));
-    expect(stepAction(step, took, notes, failures)).toBe(action);
+    expect(stepAction(plan(), step, took, notes, failures)).toBe(action);
+  });
+
+  it('a start that no node took says what changed since the drain, which only it knows', () => {
+    const p = plan({ drainRan: true, drained: ['c2'] });
+    const action = (left: [string, string[]][]) =>
+      stepAction(p, 'start', 0, new Map(left), new Map());
+    for (const why of ['back in service', 'rebooting', 'drained', 'in maintenance']) {
+      expect(
+        action([
+          ['drained', ['c1']],
+          [why, ['c1', 'c2']],
+        ]),
+        why
+      ).toBe('not started');
+    }
+    // The entry of the drain has said it.
+    expect(action([['drained', ['c1', 'c3']]])).toBeNull();
   });
 
   it('a step signs, and says what it left and where it failed', () => {
@@ -446,6 +485,8 @@ describe('the return', () => {
       // jdoe takes c1 over: a maintenance of their own.
       const takenOver = { ...failing, maintenance: JDOE_MAINTENANCE };
       expect(heldBySupervision(p, nodesOf({ c1: takenOver, c2: fan }))).toEqual([]);
+      const rebooting = node({ reboot: drain });
+      expect(heldBySupervision(p, nodesOf({ c1: rebooting, c2: fan }))).toEqual(['c1']);
     }
   );
 

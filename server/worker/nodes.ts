@@ -1,7 +1,7 @@
 // What the packs say of the nodes of a plan, for the worker to act on.
 import { expand, NodesetError } from '../../src/data/nodeset';
 import { slurmNodeOf } from '../../src/data/normalize/slurmNodes';
-import { slurmOf } from '../../src/data/normalize/summaries';
+import { isRebooting, slurmOf } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
 import type { PackJob, SlurmHosts, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
@@ -121,7 +121,7 @@ function maintenancesOf(answer: Answer<unknown>): ReadonlyMap<string, boolean> |
 }
 
 /** What Slurm's pack lists. */
-type SlurmList = Pick<SlurmSays, 'slurmAsOf' | 'drains'> & {
+type SlurmList = Pick<SlurmSays, 'slurmAsOf' | 'nodes'> & {
   /** Every how many seconds it reads Slurm. */
   refresh: number;
   byHost: ReadonlyMap<string, SlurmHosts['hosts'][number]>;
@@ -134,15 +134,18 @@ function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
     return silentOf('slurm');
   }
   const { hosts, refresh } = list;
-  const drains = new Map(
+  const nodes = new Map(
     hosts.map(({ host, slurm_state: state, reason }) => [
       host,
-      // With no reason, it is drained all the same.
-      slurmOf(state) === 'drain' ? (reason ?? '') : null,
+      {
+        // With no reason, it is drained all the same.
+        drain: slurmOf(state) === 'drain' ? (reason ?? '') : null,
+        reboot: isRebooting(state) ? (reason ?? '') : null,
+      },
     ])
   );
   const byHost = new Map(hosts.map((node) => [node.host, node]));
-  return { slurmAsOf: list.as_of * 1000, refresh, drains, byHost };
+  return { slurmAsOf: list.as_of * 1000, refresh, nodes, byHost };
 }
 
 /** Whether the plan gives its nodes back: its drain or its start, still open, closes first. */
@@ -197,7 +200,8 @@ export type NodeReader = {
 };
 
 type SlurmSays = Pick<Nodes, 'jobs' | 'slurmAsOf'> & {
-  drains: ReadonlyMap<string, string | null>;
+  /** What it says of its nodes, by host. */
+  nodes: ReadonlyMap<string, Pick<PlanNode, 'drain' | 'reboot'>>;
   /**
    * Why Slurm holds the host out, without what it adds to the reason. Empty when it does not, null
    * when Slurm did not say.
@@ -214,7 +218,7 @@ type SupervisionSays = {
 
 /** What a pack that the site does without says of the nodes. */
 const NO_SLURM: SlurmSays = {
-  drains: new Map(),
+  nodes: new Map(),
   jobs: { listed: [], since: null },
   slurmAsOf: 0,
   reasonOf: () => '',
@@ -296,7 +300,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
   async function readSlurm({ step, hosts, slurmUntil }: Question): Promise<SlurmSays | Silent> {
     const list = await (slurmList ??= listSlurm());
     if ('silent' in list) return list;
-    const { slurmAsOf, refresh, drains, byHost } = list;
+    const { slurmAsOf, refresh, nodes, byHost } = list;
     // After the list: a job that ended since then shows here.
     const isToAct = step === 'drain' || step === 'resume';
     const jobs = await (isToAct ? readJobsToAct(packs) : readJobs(packs));
@@ -318,7 +322,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       const listed = { reason: node.reason ?? '', reasonAt: null };
       return slurmNodeOf(host, said, listed, new Map()).slurmReason;
     };
-    return { drains, jobs, slurmAsOf, reasonOf };
+    return { nodes, jobs, slurmAsOf, reasonOf };
   }
 
   /** What Supervision says of a host in maintenance, null for one that has left it since the list. */
@@ -417,7 +421,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       if (missing !== null) return missing;
       const slurm = await askSlurm(question);
       if ('silent' in slurm) return slurm;
-      const { drains, jobs, slurmAsOf, reasonOf } = slurm;
+      const { nodes, jobs, slurmAsOf, reasonOf } = slurm;
       const supervision =
         pack('supervision') === 'absent'
           ? NO_SUPERVISION
@@ -427,11 +431,12 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       return {
         nodeOf: (host) => ({
           maintenance: said.get(host)?.maintenance ?? null,
-          drain: drains.get(host) ?? null,
+          drain: nodes.get(host)?.drain ?? null,
+          reboot: nodes.get(host)?.reboot ?? null,
           passes: said.get(host)?.passes ?? false,
         }),
         passOf: (host) => said.get(host)?.pass ?? null,
-        isSlurm: (host) => drains.has(host),
+        isSlurm: (host) => nodes.has(host),
         isSupervised: has,
         unanswered,
         isDown,

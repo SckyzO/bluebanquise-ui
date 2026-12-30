@@ -316,7 +316,7 @@ export function entryOf(row: PlanRow, name: TakeOut, step: Under, at: number) {
   const failures = byReason(row, byHost);
   const notAsked = (host: string) => step.open.has(host) && !byHost.has(host);
   const hosts = row.hosts.filter((host) => !step.aside.has(host) && !notAsked(host));
-  const action = stepAction(name, step.took.size, step.left, failures);
+  const action = stepAction(row, name, step.took.size, step.left, failures);
   if (action === null || hosts.length === 0) return null;
   const text = entryText(noted(row, step.left, failures));
   return planEvent(row, hosts, action, text, PLAN_USER, at);

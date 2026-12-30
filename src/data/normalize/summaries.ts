@@ -97,6 +97,12 @@ export function slurmOf(text: string): Exclude<SlurmState, 'resuming'> {
   return 'idle';
 }
 
+/**
+ * Whether Slurm says that the node reboots, or will: "reboot", "reboot*" or "reboot^". It then says
+ * nothing of a drain, or of a node that is down (node_state_string, common/slurm_protocol_defs.c).
+ */
+export const isRebooting = (text: string): boolean => slurmWord(text).base === 'reboot';
+
 /** Whether jobs still run on a drained node: Slurm says "draining" until the last one ends. */
 export const isDraining = (text: string): boolean =>
   slurmOf(text) === 'drain' && slurmWord(text).base === 'draining';

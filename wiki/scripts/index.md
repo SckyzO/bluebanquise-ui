@@ -237,7 +237,7 @@ The plan brings back only what is still as it left it:
 
 - **You resume a node between the drain and the start.** It is yours: the plan does not put it in maintenance, and does nothing on it at the end. The journal says that it was already back in service. If you want it in after all, cancel the plan and make another one.
 - **You drain a node again, or put it in a maintenance of your own.** It is yours: the plan does not resume it.
-- **You restart it with `scontrol reboot` and a `reason=` of your own.** This replaces the reason of the drain, so the node is yours too. The plan ends its maintenance if the checks pass, and leaves it drained.
+- **You restart it with `scontrol reboot` and a `reason=` of your own.** This replaces the reason of the drain, so the node is yours too. Before the start, the plan then puts it in no maintenance. After it, the plan ends its maintenance if the checks pass, and leaves it drained. Without a `reason=`, the node stays in the plan.
 - **You end its maintenance by hand, and nothing else.** At the end, the plan resumes it in Slurm with no new check. To keep it out, drain it with a reason of your own.
 
 ## A whole script

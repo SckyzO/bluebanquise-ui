@@ -90,9 +90,9 @@ describe('the nodes of a plan', () => {
     const { read, asked } = site();
     const { nodeOf, isSlurm } = (await read(planOf())) as Nodes;
     expect(HOSTS.map(nodeOf)).toEqual([
-      { maintenance: null, drain: null, passes: false },
-      { maintenance: null, drain: '[jdoe] DIMM', passes: false },
-      { maintenance: { by: 'jdoe', reason: 'Fan' }, drain: null, passes: false },
+      { maintenance: null, drain: null, reboot: null, passes: false },
+      { maintenance: null, drain: '[jdoe] DIMM', reboot: null, passes: false },
+      { maintenance: { by: 'jdoe', reason: 'Fan' }, drain: null, reboot: null, passes: false },
     ]);
     expect(HOSTS.map(isSlurm)).toEqual([true, true, false]);
     expect([...asked].sort()).toEqual([
@@ -102,6 +102,20 @@ describe('the nodes of a plan', () => {
       'supervision/api/hosts/io01',
     ]);
   });
+
+  it.each(['reboot', 'reboot*', 'reboot^'])(
+    'gives the reason of a node that is "%s": its state hides the drain',
+    async (state) => {
+      const hosts = [
+        { host: 'c001', slurm_state: state, reason: '[jdoe] DIMM' },
+        { host: 'c002', slurm_state: state },
+      ];
+      const { read } = site({ 'slurm/api/hosts': slurm({ hosts }) });
+      const { nodeOf } = (await read(planOf())) as Nodes;
+      expect(nodeOf('c001')).toMatchObject({ drain: null, reboot: '[jdoe] DIMM' });
+      expect(nodeOf('c002')).toMatchObject({ drain: null, reboot: '' });
+    }
+  );
 
   it('reads the lists once for all the plans', async () => {
     const { read, asked } = site();
@@ -127,7 +141,7 @@ describe('the nodes of a plan', () => {
     expect(looks).toBeGreaterThan(0);
     looks = 0;
     const { nodeOf } = (await read(planOf(), 'stop', ['c001'])) as Nodes;
-    expect(nodeOf('c001')).toEqual({ maintenance: null, drain: null, passes: false });
+    expect(nodeOf('c001')).toEqual({ maintenance: null, drain: null, reboot: null, passes: false });
     expect(looks).toBe(0);
   });
 

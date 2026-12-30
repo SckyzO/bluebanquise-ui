@@ -230,6 +230,11 @@ export interface PlanNode {
    */
   drain: string | null;
   /**
+   * Slurm's reason of a node that reboots, whose state then says nothing of a drain; null when it does
+   * not reboot.
+   */
+  reboot: string | null;
+  /**
    * No check fails and one passes at least, no error is latched, and what stopped the node was
    * checked again.
    */
@@ -311,10 +316,15 @@ export function inPlanOrder(plan: StorePlan, names: string[]): string[] {
 // Whether a node is still as the plan left it: drained, or in maintenance, by bbui with the plan's
 // signed reason. Slurm adds " : <message>" to the reason of a drained node that it loses, or that
 // rebooted. The plan leaves a node changed since: a person's is theirs, and counts as back.
-export function drainedByPlan({ drain }: PlanNode, plan: StorePlan): boolean {
+export function drainedByPlan(node: Pick<PlanNode, 'drain' | 'reboot'>, plan: StorePlan): boolean {
   const own = `[${PLAN_USER}] ${signed(plan)}`;
-  return drain !== null && (drain === own || drain.startsWith(`${own} : `));
+  const reason = drainReasonOf(node);
+  return reason !== null && (reason === own || reason.startsWith(`${own} : `));
 }
+// Why Slurm holds the node drained. For one that reboots, the reason is all that is left of the drain.
+// Slurm may keep the one of a drain that is over: such a node goes in maintenance with the others, and
+// comes back with them.
+const drainReasonOf = ({ drain, reboot }: Pick<PlanNode, 'drain' | 'reboot'>) => drain ?? reboot;
 export const inPlanMaintenance = (
   { maintenance }: Pick<PlanNode, 'maintenance'>,
   plan: StorePlan
@@ -322,15 +332,14 @@ export const inPlanMaintenance = (
 // Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail
 // drains a failing node out of maintenance, under its own name. That node has not come back.
 const drainedBySupervision = (node: PlanNode) =>
-  node.drain !== null && supervisionReason(node.drain) !== null && node.maintenance === null;
-
-const BACK_IN_SERVICE = 'back in service';
+  supervisionReason(drainReasonOf(node) ?? '') !== null && node.maintenance === null;
 
 /**
  * The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
  * in maintenance, or drained by someone else, is left as it was, under why. So is one that the plan
  * drained and that is not drained any more: a person has put it back in service, and it is theirs.
- * `isRead`: whether Slurm says how the node is since that drain. Without its word, nobody has.
+ * One that reboots with the reason of somebody else is theirs too, back in service or not: Slurm does
+ * not say. `isRead`: whether it says how the node is since that drain. Without its word, nobody has.
  */
 export function stepTargets(
   plan: StorePlan,
@@ -349,8 +358,10 @@ export function stepTargets(
         ? 'in maintenance'
         : node.drain !== null && !drainedByPlan(node, plan)
           ? 'drained'
-          : node.drain === null && drained.has(name) && isRead(name)
-            ? BACK_IN_SERVICE
+          : drained.has(name) && isRead(name) && !drainedByPlan(node, plan)
+            ? node.reboot === null
+              ? 'back in service'
+              : 'rebooting'
             : null;
     if (why !== null) fileUnder(left, why, [name]);
     return why === null;
@@ -360,9 +371,10 @@ export function stepTargets(
 /**
  * The action of the entry of a drain or a start that `took` nodes took, null for no entry. A step that
  * no node took and that failed on some has done nothing. Nor has a start that no node took: the entry
- * of the drain names the nodes that others hold, but only the start knows of those put back since.
+ * of the drain names the nodes that others held, but only the start knows of those they changed since.
  */
 export function stepAction(
+  plan: StorePlan,
   step: 'drain' | 'start',
   took: number,
   left: ReadonlyMap<string, string[]>,
@@ -371,7 +383,8 @@ export function stepAction(
   if (took === 0 && failures.size > 0) return 'failed';
   if (step === 'drain') return 'drained';
   if (took > 0) return actionName('supervision', 'maintenance start');
-  return left.has(BACK_IN_SERVICE) ? 'not started' : null;
+  const drained = new Set(plan.drained);
+  return [...left.values()].flat().some((name) => drained.has(name)) ? 'not started' : null;
 }
 
 /**

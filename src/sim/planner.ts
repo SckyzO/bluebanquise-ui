@@ -144,6 +144,8 @@ function planNode(w: World, h: SimHost): PlanNode {
   return {
     maintenance: h.sup.maintenance,
     drain: h.slurm?.drain === true ? h.slurm.reason : null,
+    // Nobody asks for a reboot with Slurm here.
+    reboot: null,
     passes: hostPasses(w, h),
   };
 }
@@ -185,7 +187,7 @@ function recordStep(
   left: Map<string, string[]>,
   failures: Failures
 ): void {
-  const action = stepAction(step, took.length, left, failures);
+  const action = stepAction(plan, step, took.length, left, failures);
   if (action === null) w.bbui.revision++;
   else record(w, plan, action, hosts, noted(plan, left, failures), PLAN_USER);
 }
