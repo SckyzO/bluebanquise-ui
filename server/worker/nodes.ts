@@ -1,7 +1,12 @@
 // What the packs say of the nodes of a plan, for the worker to act on.
 import { expand, NodesetError } from '../../src/data/nodeset';
-import { downOf, slurmNodeOf, type SlurmChanges } from '../../src/data/normalize/slurmNodes';
-import { isRebooting, isRefused } from '../../src/data/normalize/summaries';
+import {
+  downOf,
+  isRefused,
+  slurmNodeOf,
+  type SlurmChanges,
+} from '../../src/data/normalize/slurmNodes';
+import { isRebooting } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
 import type { PackJob, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
@@ -148,8 +153,8 @@ function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
       );
       const drain = node.slurm === 'drain' ? reason : null;
       const reboot = isRebooting(text) ? reason : null;
-      const down: PlanNode['down'] = isRefused(text) ? 'refused' : downOf(node);
-      return [host, { drain, reboot, down, reason: node.slurmReason }];
+      const refused = isRefused(text, reason);
+      return [host, { drain, reboot, down: downOf(node), refused, reason: node.slurmReason }];
     })
   );
   return { slurmAsOf: list.as_of * 1000, refresh, nodes };
@@ -210,7 +215,7 @@ type SlurmSays = Pick<Nodes, 'jobs' | 'slurmAsOf'> & {
   /** What it says of its nodes, by host. */
   nodes: ReadonlyMap<
     string,
-    Pick<PlanNode, 'drain' | 'reboot' | 'down'> & {
+    Pick<PlanNode, 'drain' | 'reboot' | 'down' | 'refused'> & {
       /** Why it holds the node out, without what it adds to the reason. Empty when it does not. */
       reason: string;
     }
@@ -438,6 +443,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
           drain: nodes.get(host)?.drain ?? null,
           reboot: nodes.get(host)?.reboot ?? null,
           down: nodes.get(host)?.down ?? null,
+          refused: nodes.get(host)?.refused ?? false,
           passes: said.get(host)?.passes ?? false,
         }),
         passOf: (host) => said.get(host)?.pass ?? null,

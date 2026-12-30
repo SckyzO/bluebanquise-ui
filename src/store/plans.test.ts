@@ -52,6 +52,7 @@ const node = (change: Partial<PlanNode> = {}): PlanNode => ({
   maintenance: null,
   drain: null,
   reboot: null,
+  refused: false,
   down: null,
   passes: true,
   ...change,
@@ -522,14 +523,26 @@ describe('the return', () => {
 
   it('a node the plan drained that Slurm refuses since stays the plan’s, and has not come back', () => {
     const p = plan({ state: 'running', drained: ['c1'] });
-    const refused = node({ down: 'refused' });
+    const refused = node({ down: 'other', refused: true });
     const nodes = nodesOf({ c1: refused, c2: refused });
     const left = new Map<string, string[]>();
     expect(stepTargets(p, ['c1', 'c2'], nodes, left, () => true)).toEqual(['c1']);
     expect(left).toEqual(new Map([['down', ['c2']]]));
     expect(outAgain(p, nodes)).toEqual(['c1']);
+    // It registers well since: Slurm still drains it, with its own reason.
+    const corrected = nodesOf({ c1: node({ drain: 'Low CPUs', refused: true }) });
+    expect(stepTargets(p, ['c1'], corrected, new Map(), () => true)).toEqual(['c1']);
+    expect(outAgain(p, corrected)).toEqual(['c1']);
     const takenOver = { ...refused, maintenance: JDOE_MAINTENANCE };
     expect(outAgain(p, nodesOf({ c1: takenOver }))).toEqual([]);
+  });
+
+  it('a text that would be too long counts its long sets, and keeps why nodes failed', () => {
+    const many = Array.from({ length: 250 }, (_, i) => `c${1000 + 20 * i}`);
+    const text = noted(plan(), new Map([['drained', many]]), new Map([['No room', ['c1', 'c2']]]));
+    expect(text).toMatch(
+      /\. Already drained, left as they were: 250 nodes\. Failed on c\[1-2\]: No room\.$/
+    );
   });
 
   it('a plan is held with its failed nodes and those not back, in its order, else ended', () => {

@@ -90,12 +90,20 @@ describe('the nodes of a plan', () => {
     const { read, asked } = site();
     const { nodeOf, isSlurm } = (await read(planOf())) as Nodes;
     expect(HOSTS.map(nodeOf)).toEqual([
-      { maintenance: null, drain: null, reboot: null, down: null, passes: false },
-      { maintenance: null, drain: '[jdoe] DIMM', reboot: null, down: null, passes: false },
+      { maintenance: null, drain: null, reboot: null, down: null, refused: false, passes: false },
+      {
+        maintenance: null,
+        drain: '[jdoe] DIMM',
+        reboot: null,
+        down: null,
+        refused: false,
+        passes: false,
+      },
       {
         maintenance: { by: 'jdoe', reason: 'Fan' },
         drain: null,
         reboot: null,
+        refused: false,
         down: null,
         passes: false,
       },
@@ -165,6 +173,7 @@ describe('the nodes of a plan', () => {
       maintenance: null,
       drain: null,
       reboot: null,
+      refused: false,
       down: null,
       passes: false,
     });

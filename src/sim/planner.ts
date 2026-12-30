@@ -148,8 +148,9 @@ function planNode(w: World, h: SimHost): PlanNode {
   return {
     maintenance: h.sup.maintenance,
     drain: h.slurm?.drain === true ? h.slurm.reason : null,
-    // Nobody asks for a reboot with Slurm here.
+    // Nobody asks for a reboot with Slurm here, and Slurm refuses no node.
     reboot: null,
+    refused: false,
     down: isDown ? downOf({ slurm: 'down', slurmReason }) : null,
     passes: hostPasses(w, h),
   };

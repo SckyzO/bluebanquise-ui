@@ -8,7 +8,7 @@ import type { downOf } from '../data/normalize/slurmNodes';
 import { drainFrom, isLivePlan, type PlanInput, type PlanKind } from '../data/plans';
 import { uncheckedErrors } from '../data/production';
 import { supervisionReason } from '../data/slurmReason';
-import { planSuffix } from '../data/validate';
+import { planSuffix, STORE_TEXT_MAX } from '../data/validate';
 import { NO_FIELDS, type StoreEntry } from './entries';
 
 /** The user BBUI's backend runs the plans as. */
@@ -235,11 +235,10 @@ export interface PlanNode {
    * not reboot.
    */
   reboot: string | null;
-  /**
-   * Why Slurm has the node down (`downOf`), or `refused` when it does not take it as it registered
-   * (`isRefused`); null when it does not.
-   */
-  down: ReturnType<typeof downOf> | 'refused';
+  /** Why Slurm has the node down (`downOf`); null when it does not. */
+  down: ReturnType<typeof downOf>;
+  /** Whether Slurm refused it as it registered (`isRefused`), and holds it out for that since. */
+  refused: boolean;
   /**
    * No check fails and one passes at least, no error is latched, and what stopped the node was
    * checked again.
@@ -301,16 +300,33 @@ export function fileUnder(notes: Map<string, string[]>, why: string, names: stri
 /** The nodes a step failed on. */
 export const failedOn = (failures: Failures) => [...failures.values()].flat();
 
-/** What a step says after the signed reason: the nodes it left as they were, and those it failed on. */
+/** The most characters of a node set in a text that is too long to give them all. */
+const SET_MAX = 100;
+
+/**
+ * What a step says after the signed reason: the nodes it left as they were, and those it failed on.
+ * When that is too long for the store, the long sets are counted: a text that is cut at its end would
+ * lose why the nodes failed.
+ */
 export function noted(plan: StorePlan, left: Map<string, string[]>, failures: Failures): string {
-  const notes = [
-    ...[...left].map(
-      ([why, names]) =>
-        `Already ${why}, left as ${names.length === 1 ? 'it was' : 'they were'}: ${fold(names)}.`
-    ),
-    ...[...failures].map(([why, names]) => `Failed on ${fold(names)}: ${why.replace(/\.$/, '')}.`),
-  ];
-  return notes.length === 0 ? signed(plan) : `${signed(plan)}. ${notes.join(' ')}`;
+  const write = (setMax: number) => {
+    const named = (names: string[]) => {
+      const set = fold(names);
+      return set.length <= setMax ? set : `${names.length} nodes`;
+    };
+    const notes = [
+      ...[...left].map(
+        ([why, names]) =>
+          `Already ${why}, left as ${names.length === 1 ? 'it was' : 'they were'}: ${named(names)}.`
+      ),
+      ...[...failures].map(
+        ([why, names]) => `Failed on ${named(names)}: ${why.replace(/\.$/, '')}.`
+      ),
+    ];
+    return notes.length === 0 ? signed(plan) : `${signed(plan)}. ${notes.join(' ')}`;
+  };
+  const text = write(Infinity);
+  return text.length <= STORE_TEXT_MAX ? text : write(SET_MAX);
 }
 
 /** The plan's nodes among these, in its order. */
@@ -339,7 +355,7 @@ export const inPlanMaintenance = (
 // maintenance after: the on_fail of Supervision drains a failing node out of maintenance, under its
 // own name, and Slurm refuses one that a repair left with less memory. That node has not come back.
 const isOutAgain = (node: PlanNode) =>
-  (supervisionReason(drainReasonOf(node) ?? '') !== null || node.down === 'refused') &&
+  (supervisionReason(drainReasonOf(node) ?? '') !== null || node.refused) &&
   node.maintenance === null;
 
 /**
@@ -348,7 +364,7 @@ const isOutAgain = (node: PlanNode) =>
  * unless it only does not answer. So is one that the plan drained and that is not drained any more: a
  * person has resumed it, and it is theirs. One that reboots with the reason of somebody else is theirs
  * too, back in service or not: Slurm does not say. One that Slurm refuses since the plan drained it is
- * still drained, and nobody took it.
+ * still the plan's: Slurm wrote over the reason, and not a person.
  * `isRead`: whether Slurm says how the node is since that drain. Without its word, nobody has.
  */
 export function stepTargets(
@@ -363,8 +379,8 @@ export function stepTargets(
   const whyLeft = (name: string, node: PlanNode): string | null => {
     if (node.maintenance !== null) return 'in maintenance';
     if (drainedByPlan(node, plan)) return null;
+    if (node.refused && drained.has(name)) return null;
     if (node.drain !== null) return 'drained';
-    if (node.down === 'refused') return drained.has(name) ? null : 'down';
     if (node.down === 'other') return 'down';
     if (!drained.has(name) || !isRead(name)) return null;
     if (node.reboot !== null) return 'rebooting';

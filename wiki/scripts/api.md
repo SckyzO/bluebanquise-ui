@@ -172,7 +172,7 @@ The `text` of a note may hold line breaks. If your script writes one line for ea
 | `ended`             | `bbui`              | All the nodes are back. `text` says how late the end ran, if it did                                                                                                                                   |
 | `held`              | `bbui`              | The plan is over, and `hosts` are the nodes to look at                                                                                                                                                |
 
-After the reason, `text` gives the nodes that were `Already drained`, `Already in maintenance`, `Already down`, `Already back in service`, `Already resumed` or `Already rebooting`, and those that the step `Failed on`. The probes have no entry.
+After the reason, `text` gives the nodes that were `Already drained`, `Already in maintenance`, `Already down`, `Already back in service`, `Already resumed` or `Already rebooting`, and those that the step `Failed on`. If this makes the text too long, a long set of nodes is given as a count, `250 nodes`. The probes have no entry.
 
 ## A text that is missing
 

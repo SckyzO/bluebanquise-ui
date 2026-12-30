@@ -3,7 +3,15 @@
 import { fromWallClock } from '../day';
 import type { ActionJob, Host } from '../model';
 import type { SlurmHosts, SummaryV1 } from '../wire';
-import { isDownSilent, isDraining, isDrainSilent, isOnlySilent, slurmOf } from './summaries';
+import {
+  isDownSilent,
+  isDraining,
+  isDrainSilent,
+  isInvalid,
+  isOnlySilent,
+  isRebooting,
+  slurmOf,
+} from './summaries';
 
 const TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
 
@@ -152,3 +160,16 @@ export function downOf({
   if (slurm !== 'down') return null;
   return slurmReason === '' || slurmReason === NOT_RESPONDING ? 'silent' : 'other';
 }
+
+// The first reason that Slurm writes of a node that has less than its configuration says
+// (validate_node_specs, slurmctld/node_mgr.c, and the counts of interfaces/gres.c).
+const REFUSAL =
+  /^(Low (socket\*core\*thread count|CPUs|RealMemory|TmpDisk)|CoreSpec differ|\S+ count (too low|reported lower than configured) \()/;
+
+/**
+ * Whether Slurm refused the node as it registered, with less memory or fewer CPUs than its
+ * configuration says. It says "inval" until the node registers well. The node stays drained after
+ * that, with the reason of Slurm over the one there was.
+ */
+export const isRefused = (text: string, reason: string): boolean =>
+  isInvalid(text) || ((slurmOf(text) === 'drain' || isRebooting(text)) && REFUSAL.test(reason));

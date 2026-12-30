@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionJob } from '../model';
 import type { SlurmHosts, SlurmNodeAnswer } from '../wire';
-import { fromSlurmHosts, ownReason, reasonTime, slurmChangesOf, slurmNodeOf } from './slurmNodes';
+import {
+  fromSlurmHosts,
+  isRefused,
+  ownReason,
+  reasonTime,
+  slurmChangesOf,
+  slurmNodeOf,
+} from './slurmNodes';
 
 const node = (host: string, reason: string, reason_time: string): SlurmNodeAnswer => ({
   host,
@@ -286,5 +293,34 @@ describe('ownReason', () => {
     ['Not responding', 'Not responding'],
   ])('%s', (reason, own) => {
     expect(ownReason(reason)).toBe(own);
+  });
+});
+
+describe('isRefused', () => {
+  const LOW = 'Low RealMemory (reported:64000 < 100.00% of configured:128000)';
+
+  it.each([
+    ['inval', LOW],
+    ['inval', '[bbui] PDU swap (plan p-1, jdoe)'],
+    ['drained', LOW],
+    ['drained*', `${LOW} : Not responding`],
+    ['reboot^', LOW],
+    ['draining', 'Low CPUs, Low TmpDisk'],
+    ['drained', 'Low socket*core*thread count, Low CPUs'],
+    ['drained', 'CoreSpec differ'],
+    ['drained', 'gres/gpu count reported lower than configured (3 < 4)'],
+    ['drained', 'gres/gpu:h100 count too low (3 < 4)'],
+  ])('is so of %s, %s', (text, reason) => {
+    expect(isRefused(text, reason)).toBe(true);
+  });
+
+  it.each([
+    ['idle', LOW],
+    ['down', 'Node unexpectedly rebooted'],
+    ['drained', `[jdoe] ${LOW}`],
+    ['drained', 'Lower the fans'],
+    ['drained', ''],
+  ])('is not so of %s, %s', (text, reason) => {
+    expect(isRefused(text, reason)).toBe(false);
   });
 });
