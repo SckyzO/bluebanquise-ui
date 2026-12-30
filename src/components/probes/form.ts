@@ -188,7 +188,7 @@ export type Reading = {
   reached: string[];
   /** What a failure would do to them; null while nothing can be said, or for no host. */
   reach: Reach | null;
-  /** The hosts to try a query on: none while a group is of nobody knows which hosts. */
+  /** The hosts to try a query on: none while the hosts of a group are not known. */
   tried: string[];
   /** The probe and its place are filled in. */
   complete: boolean;

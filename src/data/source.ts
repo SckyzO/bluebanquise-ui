@@ -287,7 +287,8 @@ export interface DataSource {
   /**
    * What a probe on `query` would read at `end` on each of `hosts`: one `GET /api/v1/query`, with the
    * query as it was typed. Rejects with a `TrialRefused` when it does not give one value for each
-   * host, and with a `rejected` `ReadError` and the message of Prometheus when that refuses it.
+   * host, and when Prometheus refuses it, with its message in a `ReadError` that is `rejected` or
+   * `answered`.
    */
   queryTrial(q: { query: string; hosts: string[]; end: number } & Abandonable): Promise<TrialNow>;
   /**
