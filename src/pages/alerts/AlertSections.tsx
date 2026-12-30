@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { focusHeading } from '../../app/focus';
+import { focusHeading, focusIsLost } from '../../app/focus';
 import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
@@ -32,7 +32,10 @@ export interface Section {
 }
 
 export interface SectionsHandle {
-  /** Gives the focus to the row of this alert, or to its group while the row is not drawn. */
+  /**
+   * Gives the focus to the row of this alert. While the row is not drawn its group takes it, unless
+   * something has it already, such as the bell that the alert was opened from.
+   */
   focusAlert: (fp: string) => void;
 }
 
@@ -133,9 +136,13 @@ export function AlertSections({
     sections.find((s) => s.alerts.some((a) => a.fp === fp));
   useImperativeHandle(ref, () => ({
     focusAlert: (fp) => {
-      const group = sectionOf(fp);
       const row = rows().find((r) => fpOf(r) === fp);
-      (row ?? (group && headerOf(list.current, group.key)))?.focus();
+      if (row !== undefined) {
+        row.focus();
+        return;
+      }
+      const group = sectionOf(fp);
+      if (group !== undefined && focusIsLost()) headerOf(list.current, group.key)?.focus();
     },
   }));
   // The row the focus is on or inside (the silence buttons belong to their row).

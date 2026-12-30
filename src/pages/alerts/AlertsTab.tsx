@@ -112,8 +112,9 @@ export function AlertsTab() {
     else setAlert(null, { replace: true, state });
   }, [marked, navigate, setAlert, state]);
   // When the drawer closes, the focus goes to the row of the alert it showed last (after related
-  // navigation that is not always the row it was opened from), or to its group while the row is not
-  // drawn. This matters most for a deep link, where nothing was focused before the drawer.
+  // navigation that is not always the row it was opened from). While that row is not drawn, it stays
+  // on what the drawer gave it back to, or goes to the group when that is nothing: a deep link, where
+  // nothing was focused before the drawer.
   const lastFp = useRef<string | null>(null);
   const list = useRef<SectionsHandle>(null);
   useEffect(() => {

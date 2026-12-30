@@ -960,6 +960,20 @@ describe('the alert detail drawer', () => {
     expect(document.activeElement).toHaveAttribute('data-group', 'LustreOSTSpaceLow');
   });
 
+  it('gives the focus back to what opened it from outside the list, over a folded group', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, [`/?alert=${alert.fp}`, '/']);
+    const opener = screen.getByText('Back in history');
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
   it('opening, closing then going back does not reopen the drawer', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
