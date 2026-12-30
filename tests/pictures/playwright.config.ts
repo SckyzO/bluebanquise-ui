@@ -26,7 +26,7 @@ export default defineConfig({
   use: {
     baseURL,
     ...STILL,
-    viewport: { width: 1440, height: 900 },
+    viewport: { width: 2560, height: 1440 },
     trace: 'retain-on-failure',
   },
 });

@@ -1068,7 +1068,9 @@ describe('backupSqlite', () => {
     other.exec('CREATE TABLE one (value TEXT) STRICT');
     fileSystem.onRemove = () => other.exec('BEGIN EXCLUSIVE');
     try {
-      expect(await refusal(backupSqlite(path, to))).toContain(`cannot copy ${path} to ${to}: `);
+      expect(await refusal(backupSqlite(path, to))).toBe(
+        `cannot copy ${path} to ${to}: database is locked`
+      );
     } finally {
       other.close();
     }

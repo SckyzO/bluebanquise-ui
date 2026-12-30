@@ -3,3 +3,7 @@
   {#- Before the first paint, so that a page kept at full width does not jump. -#}
   <script>try{localStorage.getItem("bbui-wiki.width")==="full"&&document.documentElement.classList.add("bbui-full")}catch(e){}</script>
 {% endblock %}
+{% block content %}
+  {#- A picture loads when the reader gets near it, and the one of the other theme never does. -#}
+  {{ super() | replace('<img ', '<img loading="lazy" ') | safe }}
+{% endblock %}
