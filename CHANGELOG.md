@@ -8,11 +8,11 @@ What each version changes for the people who run BlueBanquise UI (BBUI) and for 
 
 ### Fixed
 
-- **[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability), in Node.js.** Malformed JSON sent to the server could crash it, or run code in it. 0.2.0 and 0.3.0 have the fault: upgrade, there is no other way to avoid it. On a real site, BBUI reads the JSON of a request only once its login is accepted, but it also reads the answers of the packs, Alertmanager and slurmrestd. The demo reads no JSON from its visitors.
+- **[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability), in Node.js.** Malformed JSON sent to the server could crash it, or run code in it. 0.2.0 and 0.3.0 have the fault: upgrade, there is no other way to avoid it. On a real site, BBUI reads the JSON of a request only from an operator or an admin, once they are logged in, but it also reads the answers of the packs, Alertmanager and slurmrestd. The demo reads no JSON from its visitors.
 
 ### To upgrade from 0.3.0
 
-Replace the container with one of the new image, or build the image again from `v0.3.1`. The database does not change. From 0.2.0, follow the steps of 0.3.0 below.
+Get the new image, or build it again from `v0.3.1`, then remove the container and create it again: one that keeps running keeps the old Node.js. The database does not change. From 0.2.0, follow the steps of 0.3.0 below.
 
 ## 0.3.0 (2026-12-29)
 
