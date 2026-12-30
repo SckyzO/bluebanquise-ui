@@ -1633,6 +1633,17 @@ describe('a group of more than 10 alerts', () => {
     expect(header('NodeDown')).toHaveFocus();
   });
 
+  it('gives the focus to its header when the line of a rack goes with it, then to the list', () => {
+    const { change } = show([...STORM, SMALL]);
+    fireEvent.click(header('NodeDown'));
+    act(() => rackButton()!.focus());
+    change((all) => all.filter((a) => a.host === null || !R05.includes(a.host)));
+    expect(rackButton()).toBeNull();
+    expect(header('NodeDown')).toHaveFocus();
+    change(() => [SMALL]);
+    expect(screen.getByRole('heading', { name: 'Alerts', level: 2 })).toHaveFocus();
+  });
+
   it('gives the focus back to the row of its table when the drawer closes', () => {
     show(STORM);
     fireEvent.click(header('NodeDown'));
@@ -1712,6 +1723,15 @@ describe('the alerts by cause', () => {
     expect(screen.getByRole('radio', { name: 'Only NodeDown' })).toBeChecked();
   });
 
+  it('silences it on an alert of the list when the filters leave out that one', () => {
+    renderAlerts('operator', fallen(), '/?rack=r05&severity=warning');
+    pick('By cause');
+    const group = document.querySelector<HTMLElement>('[data-group="Rack r05 is down"]')!;
+    if (group.getAttribute('aria-expanded') === 'false') fireEvent.click(group);
+    fireEvent.click(screen.getByRole('button', { name: 'Silence rack r05 2 h' }));
+    expect(screen.getByRole('radio', { name: 'Only NodeBMCUnreachable' })).toBeChecked();
+  });
+
   it('has last the alerts that no issue explains', () => {
     const { source, change } = controllable(createSimulatorSource());
     change((all) => [
@@ -1752,6 +1772,17 @@ describe('the alerts by cause', () => {
     expect(document.body.innerHTML).not.toContain(reason);
   });
 
+  it('gives a viewer no reason of a maintenance, in the page or in its attributes', () => {
+    const source = createSimulatorSource();
+    renderAlerts('operator', source);
+    pick('By cause');
+    expect(causes()).toContain('DIMM B2 swap');
+    cleanup();
+    renderAlerts('viewer', source);
+    expect(causes()).toContain('In maintenance');
+    expect(document.body.innerHTML).not.toContain('DIMM B2');
+  });
+
   it('says the name of each alert of a small cause', () => {
     renderAlerts();
     pick('By cause');
@@ -1779,6 +1810,32 @@ describe('the alerts by cause', () => {
     expect(headers()).toEqual([]);
     expect(screen.getByText('No data yet')).toBeInTheDocument();
     expect(screen.getByText('No answer yet from Supervision.')).toBeInTheDocument();
+  });
+
+  it('says above the causes which pack is old, of those that name them', () => {
+    const { source: base } = controllable(createSimulatorSource());
+    const snap = base.getSnapshot();
+    const old = snap.now - 6 * 3_600_000;
+    const stale = {
+      ...snap,
+      sources: {
+        ...snap.sources,
+        supervision: { ...snap.sources.supervision, asOf: old, judgedAt: snap.now },
+        operation: { ...snap.sources.operation, asOf: old, judgedAt: snap.now },
+      },
+      reads: {
+        ...snap.reads,
+        supervisionSummary: { ...snap.reads.supervisionSummary, asOf: old },
+        operationSummary: { ...snap.reads.operationSummary, asOf: old },
+      },
+    };
+    renderAlerts('operator', { ...base, getSnapshot: () => stale } as unknown as DataSource);
+    expect(screen.queryByText(/old checks and maintenances/)).not.toBeInTheDocument();
+    pick('By cause');
+    expect(screen.getByText(/old checks and maintenances are left out/)).toBeInTheDocument();
+    // Power names no cause.
+    expect(screen.queryByText(/power is shown as unknown/)).not.toBeInTheDocument();
+    expect(headers().length).toBeGreaterThan(0);
   });
 
   it('keeps the choice', () => {

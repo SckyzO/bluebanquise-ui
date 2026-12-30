@@ -90,8 +90,10 @@ export function ByCause({
       header: (
         <>
           {row !== null && <SeverityBadge severity={severity} />}
-          <span className="font-semibold wrap-anywhere">{title}</span>
-          <Badge size="sm">{countText(own.length)}</Badge>
+          <span className="flex items-center gap-x-3">
+            <span className="font-semibold wrap-anywhere">{title}</span>
+            <Badge size="sm">{countText(own.length)}</Badge>
+          </span>
         </>
       ),
       aside: (
@@ -101,7 +103,7 @@ export function ByCause({
               <Nodes row={row} setMax={SET_MAX} oneLine />
             </span>
           )}
-          <span className="min-w-0 flex-1 basis-48 truncate text-sm text-(--color-text-secondary)">
+          <span className="min-w-0 flex-1 basis-40 truncate text-sm text-(--color-text-secondary)">
             {namesText(own)}
           </span>
         </>

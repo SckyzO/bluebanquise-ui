@@ -66,6 +66,10 @@ interface Initial {
 const headerOf = (list: HTMLElement | null, key: string) =>
   list?.querySelector<HTMLElement>(`[data-group="${CSS.escape(key)}"]`);
 
+/** The button of the group that `el` is in. */
+const groupAt = (el: Element) =>
+  el.closest('[data-section]')?.querySelector<HTMLElement>('[data-group]');
+
 /**
  * The first group starts open when it is a small one, and stays the one open by default when the
  * counts reorder the groups; a choice of the user (open or folded) is kept for the group while it
@@ -107,25 +111,25 @@ export function AlertSections({
   }
   const isOpen = (s: Section) => chosen[s.key] ?? (s.key === initial?.key && initial.open);
 
-  // The row the focus is on, and the order the groups had: a focused row can leave the page (its
-  // group folds, a filter drops it) or be moved by a reorder, which drops the focus on <body>.
+  // What has the focus, a row or another button of the list, and the order the groups had: it can
+  // leave the page (its group folds, a filter drops it, its rack is whole no more) or be moved by a
+  // reorder, which drops the focus on <body>.
   const panel = useRef<HTMLDivElement>(null);
-  const lastRow = useRef<{ el: HTMLElement; group: string } | null>(null);
+  const lastFocus = useRef<{ el: HTMLElement; group: string } | null>(null);
   const lastOrder = useRef('');
   useLayoutEffect(() => {
     const order = sections.map((s) => s.key).join('\n');
     const reordered = order !== lastOrder.current;
     lastOrder.current = order;
-    const last = lastRow.current;
+    const last = lastFocus.current;
     const lost = document.activeElement === null || document.activeElement === document.body;
     if (last === null || !lost || !(reordered || !last.el.isConnected)) return;
     const target = last.el.isConnected ? last.el : headerOf(list.current, last.group);
     if (target) {
       target.focus();
     } else {
-      // A filter dropped the row and its group header: the heading of the list takes the focus
-      // rather than the page.
-      lastRow.current = null;
+      // Its group is gone too: the heading of the list takes the focus rather than the page.
+      lastFocus.current = null;
       focusHeading(panel.current?.querySelector<HTMLElement>('h2'));
     }
   });
@@ -189,7 +193,7 @@ export function AlertSections({
   const toggleGroup = () => {
     const active = document.activeElement;
     if (!(active instanceof HTMLElement) || !list.current?.contains(active)) return;
-    const header = active.closest('[data-section]')?.querySelector<HTMLElement>('[data-group]');
+    const header = groupAt(active);
     const section = sections.find((s) => s.key === header?.dataset.group);
     if (!header || section === undefined) return;
     toggle(section);
@@ -246,21 +250,22 @@ export function AlertSections({
         ) : (
           <div
             ref={list}
-            // The list was left for the page (a click on a blank part, another control): the row
-            // is not the one to give the focus back to. Checked once the render that may have
-            // moved the row is over, which refocuses it and so keeps the list.
+            // The list was left for the page (a click on a blank part, another control): the focus
+            // is not to come back. Checked once the render that may have moved the row is over,
+            // which refocuses it and so keeps the list.
             onBlur={(e) => {
               const to = e.relatedTarget;
               if (to instanceof Node && e.currentTarget.contains(to)) return;
               queueMicrotask(() => {
-                if (!list.current?.contains(document.activeElement)) lastRow.current = null;
+                if (!list.current?.contains(document.activeElement)) lastFocus.current = null;
               });
             }}
             onFocus={(e) => {
-              const row = e.target.closest<HTMLElement>(ROW);
-              const group = row === null ? undefined : sectionOf(fpOf(row));
-              lastRow.current =
-                row !== null && group !== undefined ? { el: row, group: group.key } : null;
+              const group = groupAt(e.target)?.dataset.group;
+              lastFocus.current =
+                group === undefined
+                  ? null
+                  : { el: e.target.closest<HTMLElement>(ROW) ?? e.target, group };
             }}
           >
             <ul>

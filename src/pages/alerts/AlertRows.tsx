@@ -143,7 +143,10 @@ function RackState({ alerts }: { alerts: Alert[] }) {
   );
 }
 
-/** A line per whole rack, with one button for all of it. `name`: the alert its silence is about. */
+/**
+ * A line per whole rack, with one button for all of it. `name`: the alert its silence is about,
+ * unless the filters leave it out: then the one most of its nodes have.
+ */
 const RackLines = memo(function RackLines({
   racks,
   name,
@@ -178,7 +181,10 @@ const RackLines = memo(function RackLines({
               variant="secondary"
               icon={VolumeX}
               className="ms-auto"
-              onClick={(e) => silence.rack(line, name ?? mainName(line.alerts), e.currentTarget)}
+              onClick={(e) => {
+                const isListed = name !== null && line.alerts.some((a) => a.name === name);
+                silence.rack(line, isListed ? name : mainName(line.alerts), e.currentTarget);
+              }}
             >
               Silence rack {line.rack} {SILENCE_HOURS} h
             </Button>
