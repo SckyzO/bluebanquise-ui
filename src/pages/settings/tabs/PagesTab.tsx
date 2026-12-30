@@ -157,6 +157,8 @@ export function PagesTab({
       >
         <FormRow label={MAPS.layout}>
           <SegmentedControl
+            // On a phone the six names fit on one line in small letters only.
+            className="max-sm:[&>[role=radio]]:px-1.5 max-sm:[&>[role=radio]]:text-xs"
             options={MAP_LAYOUT_OPTIONS}
             value={draft[MAP_LAYOUT] as MapLayoutSetting}
             onChange={(layout) => pick(MAP_LAYOUT, layout)}
