@@ -5,6 +5,7 @@ import type {
   MapLayoutSetting,
   MapsConfig,
   OperationsConfig,
+  OutOfProductionSetting,
   OverviewConfig,
   PartitionsLayoutSetting,
 } from '../../config';
@@ -22,6 +23,12 @@ export const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
+];
+
+export const OUT_OPTIONS: { value: OutOfProductionSetting; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'node', label: 'By node' },
+  { value: 'reason', label: 'By reason' },
 ];
 
 export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [

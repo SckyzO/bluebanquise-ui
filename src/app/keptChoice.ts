@@ -2,6 +2,9 @@ import { useState } from 'react';
 
 export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 
+/** Out of production on the Slurm page: by node or by reason. */
+export const OUT_CHOICE_KEY = 'bbui.slurm.outOfProduction';
+
 /** The view of the map, on each page that has one. */
 export const MAP_CHOICE_KEYS = {
   overview: 'bbui.map.overview',
@@ -12,6 +15,7 @@ export const MAP_CHOICE_KEYS = {
 export const CHOICE_KEYS: readonly string[] = [
   PARTITIONS_LAYOUT_KEY,
   ...Object.values(MAP_CHOICE_KEYS),
+  OUT_CHOICE_KEY,
 ];
 
 /**

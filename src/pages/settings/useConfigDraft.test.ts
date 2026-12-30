@@ -66,6 +66,7 @@ describe('useConfigDraft', () => {
       result.current.set('clusterName', 'orion');
       result.current.set('slurm.partitionsLayout', 'table');
       result.current.set('slurm.partitionsCardsMax', '12');
+      result.current.set('slurm.outOfProduction', 'reason');
       result.current.set('links.grafana', ' http://g:3000 ');
       result.current.set('sources.loki', 'http://loki:3100');
     });
@@ -73,7 +74,7 @@ describe('useConfigDraft', () => {
     expect(stored('bbui.config')).toEqual({
       clusterName: 'orion',
       links: { grafana: 'http://g:3000' },
-      slurm: { partitionsLayout: 'table', partitionsCardsMax: 12 },
+      slurm: { partitionsLayout: 'table', partitionsCardsMax: 12, outOfProduction: 'reason' },
     });
     expect(stored('bbui.sources')).toMatchObject({ loki: 'http://loki:3100' });
     expect(result.current.dirty).toBe(false);

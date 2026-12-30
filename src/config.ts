@@ -20,6 +20,9 @@ import {
 const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
 export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 
+const OUT_OF_PRODUCTION = ['auto', 'node', 'reason'] as const;
+export type OutOfProductionSetting = (typeof OUT_OF_PRODUCTION)[number];
+
 export type KpiKey = 'cpuAllocated' | 'gpuAllocated' | 'clusterPower';
 
 // The PromQL behind each Prometheus-backed tile of the Overview.
@@ -128,6 +131,8 @@ export type Config = {
     partitionsCardsMax: number;
     // The zone of the Slurm server, an IANA name: its reasons carry no zone. Null: the browser's.
     timeZone: string | null;
+    // How the nodes out of production start: by node, by reason, or by the size of the cluster.
+    outOfProduction: OutOfProductionSetting;
   };
   hosts: {
     verdictColor: VerdictColor;
@@ -164,7 +169,12 @@ export const DEFAULT_CONFIG: Config = {
     thanos: 'http://mg1:10902',
   },
   customLinks: [],
-  slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4, timeZone: null },
+  slurm: {
+    partitionsLayout: 'auto',
+    partitionsCardsMax: 4,
+    timeZone: null,
+    outOfProduction: 'auto',
+  },
   hosts: {
     verdictColor: 'risk',
     ...DEFAULT_HOST_RULES,
@@ -212,6 +222,9 @@ export const isHttpUrl = (value: unknown): value is string => {
 
 const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
   PARTITIONS_LAYOUTS.some((layout) => layout === value);
+
+const isOutOfProduction = (value: unknown): value is OutOfProductionSetting =>
+  OUT_OF_PRODUCTION.some((view) => view === value);
 
 const isMapLayout = (value: unknown): value is MapLayoutSetting =>
   MAP_LAYOUTS.some((layout) => layout === value);
@@ -358,10 +371,14 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       if (max !== null) slurm.partitionsCardsMax = max;
       else problems.push('slurm.partitionsCardsMax must be a positive integer');
     }
-    const { timeZone } = rawSlurm;
+    const { timeZone, outOfProduction } = rawSlurm;
     if (isSet(timeZone)) {
       if (timeZone === null || isTimeZone(timeZone)) slurm.timeZone = timeZone;
       else problems.push('slurm.timeZone must be a time zone, such as Europe/Paris');
+    }
+    if (isSet(outOfProduction)) {
+      if (isOutOfProduction(outOfProduction)) slurm.outOfProduction = outOfProduction;
+      else problems.push('slurm.outOfProduction must be auto, node or reason');
     }
   }
 

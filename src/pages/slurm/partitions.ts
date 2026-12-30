@@ -3,6 +3,14 @@ import type { Host, Snapshot } from '../../data/model';
 
 export type PartitionRow = { name: string; nodes: number; states: ReturnType<typeof legend> };
 
+/** The nodes of a partition in this state. */
+export const countOf = (row: PartitionRow, state: string): number =>
+  row.states.find((e) => e.key === state)?.count ?? 0;
+
+/** The share of its nodes that Slurm keeps out: drained and down, over all of them. */
+export const outShare = (row: PartitionRow): number =>
+  (countOf(row, 'drain') + countOf(row, 'down')) / row.nodes;
+
 // In a partition but without a Slurm state: no state to trust, so it counts as stale data does.
 const withSlurmState = (h: Host): Host =>
   h.slurm === null ? { ...h, slurm: 'idle', packs: { ...h.packs, slurm: 'unknown' } } : h;

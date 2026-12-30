@@ -37,3 +37,11 @@ export function toggleNodes(input: string, names: readonly string[]): string {
 }
 
 export const toggleNode = (input: string, name: string): string => toggleNodes(input, [name]);
+
+/** Whether the form holds these nodes, and no other. */
+export const isPicked = (picked: ReadonlySet<string>, names: readonly string[]): boolean =>
+  picked.size === names.length && names.every((name) => picked.has(name));
+
+/** The node set of the form after a Pick: these nodes in place of what it held, or none of them. */
+export const pickNodes = (input: string, names: readonly string[]): string =>
+  isPicked(namesOf(input), names) ? '' : fold([...names]);
