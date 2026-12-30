@@ -10,7 +10,8 @@ const SET = 'c[201-204]';
 const NEXT_BOARD = { timeout: 25_000 };
 
 const PLANNED = 'operations?tab=planned';
-const panel = (page: Page, name: string) => page.getByRole('dialog', { name });
+/** By its whole name: the question that cancels a plan has the plan's name in its own. */
+const panel = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 /** The list of the next 7 days, which a narrow window shows in place of the calendar. */
 const inList = (page: Page, name: string) =>
   page.getByRole('list', { name: 'Next 7 days' }).getByRole('listitem').filter({ hasText: name });
