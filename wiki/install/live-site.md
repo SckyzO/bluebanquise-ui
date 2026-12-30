@@ -25,13 +25,15 @@ BBUI reads the whole cluster and keeps what your team writes. Its pages do not a
 
 BBUI drains nodes, puts them in maintenance and brings them back, at the times an operator gives. The server does it, with no page open. It needs [an account on the packs](packs.md#let-bbui-end-the-claims).
 
-Only the screens are missing: until they come, [plan a maintenance with curl](../scripts/index.md#plan-a-maintenance). The Journal of Operations shows each step, and Now has the nodes while they are in maintenance.
+Without that account, a site has no Planned tab and no "Plan a maintenance" button.
+
+[Plan it in Operations](../use/index.md#planned-maintenances), or [with curl](../scripts/index.md#plan-a-maintenance). The Journal shows each step, and Now has the nodes while they are in maintenance.
 
 ## What waits
 
 - The actions on the hosts: probe, maintenance, drain, resume and power.
 - Silences made from BBUI.
-- The screens of the planned maintenances, and the list of what came back today.
+- The list of what came back today.
 
 ## What depends on your site
 

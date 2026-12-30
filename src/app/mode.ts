@@ -1,6 +1,7 @@
 // The server writes three metas next to the base path: whether the page is the demo or a live site,
-// which optional tools the site has set up, and whether it runs the planned maintenances. Not in config.json: a site may mount its own, and
-// one that cannot be read must not turn a live site into the demo.
+// which optional tools the site has set up, and whether it runs the planned maintenances. Not in
+// config.json: a site may mount its own, and one that cannot be read must not turn a live site into
+// the demo.
 export type Mode = 'demo' | 'live';
 
 export const OPTIONAL_TOOLS = ['loki', 'slurmrestd'] as const;

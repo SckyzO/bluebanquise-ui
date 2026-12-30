@@ -3,7 +3,7 @@
 import type { EventCalendarIntent } from '@sckyzo/cosmos-react';
 import { countText } from '../../data/clusterSize';
 import type { Host, Plan, PlanRunner } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { fold, namesText, SAID_MAX } from '../../data/nodeset';
 import { isRefusal } from '../../data/normalize/slurmNodes';
 import type { PlanKind } from '../../data/plans';
 import { inMaintenance } from '../../data/production';
@@ -55,7 +55,7 @@ export function upcomingPlans(plans: readonly Plan[], now: number): Plan[] {
 
 /** What names a plan: its reason; for a viewer, who gets none, its kind and its nodes. */
 export function planName(plan: Plan): string {
-  return plan.reason ?? `${PLAN_KIND_LABELS[plan.kind]} on ${fold(plan.hosts)}`;
+  return plan.reason ?? `${PLAN_KIND_LABELS[plan.kind]} on ${namesText(plan.hosts)}`;
 }
 
 /** "32 nodes", "1 node". */
@@ -77,6 +77,12 @@ function plannedTitle(plan: Plan): string {
     return `Drain ${fold(plan.hosts)}, ${plan.reason}`;
   }
   return [planName(plan), nodeCount(plan.hosts.length), plan.assignee].join(', ');
+}
+
+/** The nodes of a plan for a sentence that counts them too; null for a set too long for one. */
+export function shortSet({ hosts }: Plan): string | null {
+  const set = fold(hosts);
+  return set.length <= SAID_MAX ? set : null;
 }
 
 /** The color of a plan: its kind's, or red while it waits for a person. */
@@ -128,10 +134,13 @@ export function heldGroups(
   const failed = new Set(plan.failed);
   const whyOf = (name: string): HeldWhy => {
     const host = byName.get(name);
-    if (host === undefined || host.fed === 'unknown') return 'unknown';
-    const isOut = host.slurm === 'drain' || host.slurm === 'down';
+    if (host === undefined) return 'unknown';
+    const { supervision, slurm } = host.packs;
+    // A pack that is old says nothing: the node may have moved since. The other can still say it is out.
+    const isOut = slurm !== 'unknown' && (host.slurm === 'drain' || host.slurm === 'down');
     if (isOut && isRefusal(host.slurmReason)) return 'refused';
     if (isOut || inMaintenance(host)) return 'out';
+    if (supervision === 'unknown' || slurm === 'unknown') return 'unknown';
     return failed.has(name) ? 'failed' : 'back';
   };
   const groups = new Map<HeldWhy, string[]>();

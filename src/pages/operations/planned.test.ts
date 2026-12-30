@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Plan } from '../../data/model';
+import type { Host, Plan } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { HOUR, NOW, makeHost } from './fixtures/ops';
@@ -139,7 +139,7 @@ describe('heldGroups', () => {
       makeHost('c003'),
       makeHost('c004'),
       makeHost('c005', { slurm: 'drain', slurmReason: REFUSAL }),
-      makeHost('c006', { fed: 'unknown' }),
+      makeHost('c006', { packs: { supervision: 'unknown', slurm: 'unknown' }, fed: 'unknown' }),
     ];
     const held = ['c001', 'c002', 'c003', 'c004', 'c005', 'c006', 'c007'];
     expect(heldGroups(plan({ hosts: held, held, failed: ['c002', 'c003'] }), hosts)).toEqual([
@@ -149,6 +149,41 @@ describe('heldGroups', () => {
       { why: 'back', hosts: ['c004'] },
       { why: 'unknown', hosts: ['c006', 'c007'] },
     ]);
+  });
+
+  it.each<[string, Partial<Host>, string]>([
+    [
+      'Slurm is old',
+      { packs: { supervision: 'error', slurm: 'unknown' }, fed: 'error' },
+      'unknown',
+    ],
+    // What it said before does not count either.
+    [
+      'Slurm is old, and had the node drained',
+      { packs: { supervision: 'ok', slurm: 'unknown' }, slurm: 'drain', fed: 'unknown' },
+      'unknown',
+    ],
+    ['Supervision is old', { packs: { supervision: 'unknown', slurm: 'ok' } }, 'unknown'],
+    [
+      'Supervision is old, and Slurm has the node drained',
+      { packs: { supervision: 'unknown', slurm: 'ok' }, slurm: 'drain', fed: 'unknown' },
+      'out',
+    ],
+    [
+      'Slurm is old, and Supervision has the node in maintenance',
+      { packs: { supervision: 'maintenance', slurm: 'unknown' }, fed: 'maintenance' },
+      'out',
+    ],
+    [
+      'Operation alone is old',
+      { packs: { supervision: 'ok', operation: 'unknown', slurm: 'ok' }, fed: 'unknown' },
+      'failed',
+    ],
+    ['a node with no Slurm', { packs: { supervision: 'ok' }, slurm: null }, 'failed'],
+  ])('%s: tells of a node only what the packs it needs say', (_, over, why) => {
+    const held = ['c001'];
+    const groups = heldGroups(plan({ hosts: held, held, failed: held }), [makeHost('c001', over)]);
+    expect(groups).toEqual([{ why, hosts: held }]);
   });
 
   it('says nothing of the other nodes of the plan, nor of a plan cancelled with none held', () => {

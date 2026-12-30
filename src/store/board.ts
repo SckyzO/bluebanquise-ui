@@ -85,9 +85,9 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   return onOneLine((meanwhile('logbook') ?? meanwhile('note') ?? back).text);
 }
 
-/** A plan as the board gives it, with what its steps did so far. */
 const foldSome = (names: readonly string[]) => (names.length === 0 ? null : fold([...names]));
 
+/** A plan as the board gives it, with what its steps did so far. */
 export function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
   return {
     id: p.id,

@@ -1072,6 +1072,30 @@ describe('the planner', () => {
   const LATE = START + 10 * MIN;
 
   it(
+    'a plan that waits for the nodes of another is not missed, however late',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ startsAt: DRAIN }), 'alice');
+      // The resume of another plan, which has not ended.
+      const resuming: World['actions'][number] = {
+        ...w.actions[0]!,
+        id: 'resume-of-another',
+        action: 'resume',
+        state: 'running',
+        by: 'bbui',
+        hosts: ['c033'],
+      };
+      w.actions.push(resuming);
+      for (const at of [DRAIN, DRAIN + 20 * MIN]) to(w, at);
+      expect(plan).toMatchObject({ state: 'scheduled', drainRan: false });
+      resuming.state = 'success';
+      to(w, DRAIN + 21 * MIN);
+      expect(plan).toMatchObject({ state: 'running', drained: NODES, maintained: NODES });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'a plan missed before its drain does nothing until Start now, which drains, starts, and keeps the end',
     () => {
       const w = createWorld(NOW);
@@ -1121,6 +1145,8 @@ describe('the planner', () => {
         const plan = createPlan(w, input(), 'alice');
         to(w, DRAIN + 1000);
         missPlan(w, plan.id);
+        // Its start is what it missed, and not its drain, at 10:00.
+        expect(entriesOf(w, plan).at(-1)!.text).toBe('Not started: due at 2026-12-11 11:00 UTC');
         for (const at of [START, LATE]) to(w, at);
         expect(NODES.some((name) => maintenanceBy(w, name) !== null)).toBe(false);
         if (cancel) cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');

@@ -10,7 +10,7 @@ import { useStoreQueue } from '../../components/useStoreWrite';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
-import { drainedText, dueAt, nodeCount, planName, upcomingPlans } from './planned';
+import { drainedText, dueAt, nodeCount, planName, shortSet, upcomingPlans } from './planned';
 import { StartNowDialog } from './StartNowDialog';
 
 const selectPlans = (s: Snapshot) => s.board.plans;
@@ -79,6 +79,7 @@ function NotStartedBanner({
       )}
     </>
   );
+  const set = shortSet(plan);
   const end = formatWhen(plan.endsAt, now, timeZone);
   return (
     <AlertBanner
@@ -90,7 +91,12 @@ function NotStartedBanner({
     >
       <span className="wrap-anywhere">
         It was due at {formatWhen(dueAt(plan), now, timeZone)} on{' '}
-        <span className="font-mono">{breakable(fold(plan.hosts))}</span>,{' '}
+        {/* With no reason, the title names them. */}
+        {plan.reason !== null && set !== null && (
+          <>
+            <span className="font-mono">{breakable(set)}</span>,{' '}
+          </>
+        )}
         {nodeCount(plan.hosts.length)}, for {plan.assignee}. {drainedText(plan)}{' '}
         {onStart === null
           ? `BBUI cancels it at its end, ${end}, unless an operator starts it.`

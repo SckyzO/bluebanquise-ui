@@ -137,6 +137,14 @@ describe('a plan that did not start', () => {
     expect(question()).toHaveTextContent(`${will} The end stays at 12:00 UTC, in 3 h.`);
   });
 
+  it('counts thousands of nodes in its banner and in its question', () => {
+    const hosts = expand('c[0001-9999]').filter((_, i) => i % 7 !== 0);
+    planned(waiting({ hosts }));
+    expect(banner()).toHaveTextContent(/due at 08:00 UTC on 8\s570 nodes, for mlefevre\./);
+    press(banner() as HTMLElement, 'Start now…');
+    expect(question()).toHaveTextContent(/now8\s570 nodes: BBUI drains them at once/);
+  });
+
   it('starts once asked, one time for two clicks, and gives the focus to the page', async () => {
     const { store, publish } = planned(waiting());
     const ask = () => {
@@ -217,8 +225,9 @@ describe('a plan that did not start', () => {
   it('gives a viewer neither its reason nor a button to press', () => {
     const { queryJournal } = planned(waiting({ reason: null }), { role: 'viewer', open: true });
     const title = screen.getByText('Maintenance on c[033-064] did not start');
+    // The title names the nodes: the text counts them.
     expect(title.closest('[role]')).toHaveTextContent(
-      'BBUI cancels it at its end, 12:00 UTC, unless an operator starts it.'
+      'It was due at 08:00 UTC on 32 nodes, for mlefevre. Nothing has changed on the nodes. BBUI cancels it at its end, 12:00 UTC, unless an operator starts it.'
     );
     const drawer = dialog('Maintenance on c[033-064]');
     expect(drawer).toHaveTextContent('It was due at 08:00 UTC. Nothing has changed on the nodes.');

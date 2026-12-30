@@ -459,6 +459,34 @@ test.describe('Planned', () => {
     await expect(rowOf('c[065-068]')).toBeVisible({ timeout: 20_000 });
   });
 
+  test('the Director leaves a plan that did not start: Start now… asks, then its nodes go in maintenance', async ({
+    page,
+  }) => {
+    await page.goto('/operations?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'A plan that did not start' }).click();
+    await director.getByRole('button', { name: 'Start', exact: true }).click();
+    // Follow opened Planned. The banner is on Now too.
+    await expect(page).toHaveURL(/\/operations\?tab=planned$/);
+    await director.getByRole('button', { name: 'Close', exact: true }).click();
+    const title = page.getByText('rack r02 firmware did not start');
+    await expect(title).toBeVisible();
+    await page.getByRole('tab', { name: /^Now/ }).click();
+    await expect(title).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start now…' }).click();
+    const question = page.getByRole('alertdialog', { name: 'Start "rack r02 firmware" now' });
+    await question.getByRole('button', { name: 'Start now', exact: true }).click();
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'Starting now: c[033-064]' })
+    ).toBeVisible();
+    await expect(title).toHaveCount(0);
+    // They were drained and are in maintenance, by the plan.
+    await expect(
+      page.getByRole('table', { name: 'Items' }).getByRole('row').filter({ hasText: 'c[033-064]' })
+    ).toContainText(/rack r02 firmware \(plan p-\d+, mlefevre\)/);
+  });
+
   test('at 390 px, Planned lists the next 7 days and does not scroll sideways', async ({
     page,
   }) => {

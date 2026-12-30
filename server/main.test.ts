@@ -1072,6 +1072,8 @@ describe('main in live mode', () => {
         await serving(env, async (get) => {
           const fault = 'The packs refused the login of bbui.';
           await expect.poll(async () => (await statusOf(get)).fault).toBe(fault);
+          const since = Date.parse((await statusOf(get)).fault_since as string);
+          expect(Math.abs(Date.now() - since)).toBeLessThan(60_000);
           await expect
             .poll(async () => (await statusOf(get)).last_tick)
             .toMatch(/^\d{4}-\d\d-\d\dT/);

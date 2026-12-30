@@ -5,9 +5,8 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { breakable } from '../../components/breakable';
 import { formatDuration } from '../../data/age';
 import type { Plan, Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { isIdle, nodeCount, planName, startNowText } from './planned';
+import { isIdle, nodeCount, planName, shortSet, startNowText } from './planned';
 import { usePlanRunner } from './usePlanRunner';
 
 const selectNow = (s: Snapshot) => s.now;
@@ -25,6 +24,7 @@ export function StartNowDialog({
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const runner = usePlanRunner();
+  const set = shortSet(plan);
   // Its opener goes with the plan it starts: the page's heading takes the focus, not <body>.
   useEffect(() => focusIfLost, []);
   return (
@@ -36,7 +36,11 @@ export function StartNowDialog({
       // On a phone, this layout has no padding beside the text.
       message={
         <span className="block px-4 wrap-anywhere sm:px-0">
-          <span className="font-mono">{breakable(fold(plan.hosts))}</span>,{' '}
+          {set !== null && (
+            <>
+              <span className="font-mono">{breakable(set)}</span>,{' '}
+            </>
+          )}
           {nodeCount(plan.hosts.length)}: {startNowText(plan)} The end stays at{' '}
           {formatWhen(plan.endsAt, now, timeZone)}, in {formatDuration(plan.endsAt - now)}.
           {runner !== null &&

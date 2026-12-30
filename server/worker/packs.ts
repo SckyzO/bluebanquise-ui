@@ -33,7 +33,7 @@ export type PackClient = {
   fault(): Fault | null;
 };
 
-/** `since`: when the account could last not be used any more, whatever the reasons since, ms. */
+/** `since`: when the account stopped working, whatever the reasons since, ms. */
 export type Fault = { why: string; since: number };
 
 /** The packs count the failed logins of an address, which the pages' writes may share. */

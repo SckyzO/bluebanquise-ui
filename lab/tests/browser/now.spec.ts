@@ -43,8 +43,8 @@ test.describe('an operator', () => {
     await page.goto(`operations?q=${HOST}`);
     await expect(rowsOfHost(page)).toHaveCount(1);
     await expect(await cell(page, 'Stage')).not.toHaveText('Maintenance');
-    // BBUI runs the plans, but no page of a live site shows them, and no action goes out from one.
-    await expect(page.getByRole('tab')).toHaveText([/^Now/, 'Journal']);
+    // BBUI has its account on the packs, so it runs the plans. No action goes out from a page yet.
+    await expect(page.getByRole('tab')).toHaveText([/^Now/, 'Journal', /^Planned/]);
     await expect(page.getByRole('group', { name: 'Stages' }).getByRole('button')).toHaveText([
       /^Detected/,
       /^Taken/,
