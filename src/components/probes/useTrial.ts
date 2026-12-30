@@ -17,6 +17,11 @@ export type Trial = {
   id: object | null;
   /** The answer, once `done`. */
   now: TrialNow | null;
+  /**
+   * The hosts that had a job then: with those of a later time, the verdict would change, and a
+   * screen reader would read it again, while nothing is tried.
+   */
+  running: ReadonlySet<string>;
   /** The last days, which come after the answer; null when no series is of a chosen host. */
   past: TrialPast | 'asking' | Error | null;
   /** The time that both were asked for. */
@@ -29,9 +34,12 @@ export type Trial = {
 
 type Answer = Omit<Trial, 'run' | 'id'>;
 
+const NONE: ReadonlySet<string> = new Set();
+
 const nothing = (state: Trial['state']): Answer => ({
   state,
   now: null,
+  running: NONE,
   past: null,
   end: null,
   message: null,
@@ -61,15 +69,15 @@ function failureOf(e: unknown): Answer {
 }
 
 /**
- * Tries a query on `hosts`, 600 ms after the last change of either: a list with the same names is
- * no change. `q` is null while there is nothing to try. An answer to an older form is dropped, and
- * its questions are given up, as they are when the panel closes.
+ * Tries a query on the hosts `on`, 600 ms after the last change of either: a list with the same
+ * names is no change. `q` is null while there is nothing to try. An answer to an older form is
+ * dropped, and its questions are given up, as they are when the panel closes.
  */
-export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
+export function useTrial(q: ProbeQuery | null, on: string[]): Trial {
   const source = useSource();
   const form = useMemo(
-    () => (q === null || hosts.length === 0 ? null : JSON.stringify([q, hosts])),
-    [q, hosts]
+    () => (q === null || on.length === 0 ? null : JSON.stringify([q, on])),
+    [q, on]
   );
   // A press of Enter: for the form as it was then.
   const [pressed, setPressed] = useState<{ form: string } | null>(null);
@@ -92,7 +100,10 @@ export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
       if (!signal.aborted) setAnswer({ source, form, press, id, is });
     };
     const ask = async () => {
-      const end = source.getSnapshot().now;
+      const { now: end, hosts } = source.getSnapshot();
+      const running = new Set(
+        hosts.flatMap((h) => (h.slurm === 'alloc' || h.slurm === 'mix' ? [h.name] : []))
+      );
       let now: TrialNow;
       try {
         now = await source.queryTrial({ query, hosts: names, end, signal });
@@ -100,7 +111,7 @@ export function useTrial(q: ProbeQuery | null, hosts: string[]): Trial {
         give(failureOf(e));
         return;
       }
-      const done: Answer = { ...nothing('done'), now, end };
+      const done: Answer = { ...nothing('done'), now, running, end };
       if (now.label === null || signal.aborted) {
         give(done);
         return;

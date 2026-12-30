@@ -93,11 +93,6 @@ export function AddProbePanel({
   const { scripts, error: scriptsError, retry: retryScripts } = useProbeScripts(true);
   const list = useMemo(() => siteGroups(inventory, groups), [inventory, groups]);
   const names = useMemo(() => new Set(inventory.map((h) => h.name)), [inventory]);
-  const running = useMemo(
-    () =>
-      new Set(inventory.flatMap((h) => (h.slurm === 'alloc' || h.slurm === 'mix' ? [h.name] : []))),
-    [inventory]
-  );
   const listed = useMemo(() => listedScripts(scripts), [scripts]);
 
   // Until both have answered, the panel says nothing of the hosts, and gives no lines.
@@ -116,7 +111,7 @@ export function AddProbePanel({
   const trial = useTrial(probe.query, tried);
   const verdict =
     probe.query !== null && trial.now !== null && reach !== null
-      ? verdictOf(probe.query, trial.now, reach, running)
+      ? verdictOf(probe.query, trial.now, reach, trial.running)
       : null;
   const typedCount = typed.trial === trial.id ? typed.text : '';
   let onQuery: OnQuery = 'asking';

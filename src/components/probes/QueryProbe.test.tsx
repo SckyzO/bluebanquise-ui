@@ -400,6 +400,32 @@ describe('a probe on a query', () => {
     );
   });
 
+  it('keeps what it said of the jobs until the next try', async () => {
+    const { real, queryTrial } = await renderQuery();
+    highLoad();
+    await pass(2000);
+    const idle = () =>
+      real.getSnapshot().hosts.flatMap((h) => (h.slurm === 'idle' ? [h.name] : []));
+    const verdict = () => screen.getByText(/would fail now/).closest('[role=status]')!.textContent;
+    const [said, before] = [verdict(), idle()];
+    expect(said).toMatch(/run jobs|busy, not broken/);
+    await pass(300_000);
+    expect(idle()).not.toEqual(before);
+    expect(verdict()).toBe(said);
+    expect(queryTrial).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once for a key held down', async () => {
+    const { queryTrial } = await renderQuery();
+    highLoad();
+    await pass(2000);
+    fireEvent.keyDown(field('Query'), { key: 'Enter' });
+    await pass(0);
+    fireEvent.keyDown(field('Query'), { key: 'Enter', repeat: true });
+    await pass(0);
+    expect(queryTrial).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the verdict and the lines when the past fails', async () => {
     await renderQuery(() => ({
       queryTrialPast: () => Promise.reject(new ReadError('down', 'It took too long.')),

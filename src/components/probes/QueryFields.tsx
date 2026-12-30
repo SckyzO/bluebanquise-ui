@@ -42,7 +42,7 @@ export function QueryFields({
   onEnter(): void;
 }) {
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.nativeEvent.isComposing) onEnter();
+    if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) onEnter();
   };
   const field = { className: 'font-mono', autoComplete: 'off', spellCheck: false, onKeyDown };
   return (
