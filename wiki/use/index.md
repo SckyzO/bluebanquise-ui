@@ -132,6 +132,8 @@ An operator can prepare a new probe for Supervision with "Add a probe": a script
 
 On a live site, a query has 30 seconds to answer. After that, it may be too heavy, or Prometheus may be down: BBUI cannot tell which. It still gives the lines, and above 16 hosts it asks you to type their number first.
 
+The last 7 days are a second question, heavier than the first: on a large cluster with a value every few seconds, it may not end in time. The answer for now and the lines stay, and BBUI says that it could not read the last 7 days, and why.
+
 ## A host's page
 
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).
