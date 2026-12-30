@@ -20,16 +20,18 @@ function PartsChart({
   if (look === 'rings' || look === 'rings-compact') {
     // A large ring beside the number has its words under the sentence.
     const hasWords = legend && !(look === 'rings' && beside);
-    return <TileRing parts={parts} size={ringSize(shape)} legend={hasWords} />;
+    const ring = <TileRing parts={parts} size={ringSize(shape)} legend={hasWords} />;
+    // With its words, it starts at the same place in every tile, however long they are.
+    return beside && hasWords ? <span className="block w-50">{ring}</span> : ring;
   }
   const bar = <TileBar parts={parts} legend={legend} />;
   return beside ? <span className="block min-h-14 w-50">{bar}</span> : bar;
 }
 
 /**
- * A number of the Overview with its chart: the bar or the ring of its `parts`, or a `chart` of its own; with
- * neither, no chart. Where the bar has no legend, an arrow opens it: a button beside the link, since
- * a link holds none. `name` is what the arrow names, for a label cut short.
+ * A number of the Overview with its chart: a `chart` of its own, or the bar or the ring of its
+ * `parts`; with neither, no chart. Where the bar has no legend, an arrow opens it: a button beside
+ * the link, since a link holds none. `name` is what the arrow names, for a label cut short.
  */
 export function ChartTile({
   label,
@@ -57,6 +59,11 @@ export function ChartTile({
   shape: TileShape;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const drawn =
+    chart ??
+    (parts !== undefined && (
+      <PartsChart parts={parts} shape={shape} legend={shape.legend || isOpen} />
+    ));
   const isBigRing = shape.look === 'rings' && shape.beside;
   const hasArrow = !shape.legend && parts !== undefined && parts.length > 0;
   return (
@@ -83,10 +90,11 @@ export function ChartTile({
         href={href}
         loading={loading}
         chart={
-          parts === undefined ? (
-            chart
+          shape.look === 'mixed' && drawn ? (
+            // The row keeps its height when a chart takes the place of its bar.
+            <span className="block min-h-15">{drawn}</span>
           ) : (
-            <PartsChart parts={parts} shape={shape} legend={shape.legend || isOpen} />
+            drawn
           )
         }
         chartPosition={shape.beside ? 'end' : 'bottom'}

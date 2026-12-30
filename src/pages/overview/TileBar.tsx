@@ -1,5 +1,12 @@
 import { StateMark } from '../../components/StateMark';
-import { amountOf, spoken, TONE_COLOR, type Shape, type TilePart } from './tileParts';
+import {
+  amountOf,
+  spoken,
+  TONE_COLOR,
+  type Shape,
+  type StateTone,
+  type TilePart,
+} from './tileParts';
 
 const INTENT = {
   good: 'success',
@@ -17,7 +24,7 @@ const LOOK = {
   hollow: { fill: 'hollow', shape: 'circle' },
 } as const satisfies Record<Shape, object>;
 
-function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
+export function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
   if (tone === 'cpu' || tone === 'gpu') {
     return (
       <span
@@ -34,6 +41,27 @@ function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
     />
   );
 }
+
+const SMALL_CORNERS = '[&>*]:rounded-[20%]';
+const CORNERS: Record<Shape, string> = {
+  square: SMALL_CORNERS,
+  hatched: SMALL_CORNERS,
+  // It fills less of its box, and it is the one to see.
+  diamond: `${SMALL_CORNERS} scale-120`,
+  circle: '',
+  hollow: '',
+};
+
+/**
+ * The mark of a state, as large as its box. Its corners follow its size: a square of 5 px with those
+ * of a larger one would be a dot, the mark of an unknown state.
+ */
+export const StateLook = ({ tone, shape }: { tone: StateTone; shape: Shape }) => (
+  <StateMark
+    look={{ intent: INTENT[tone], ...LOOK[shape] }}
+    className={`size-full ${CORNERS[shape]}`}
+  />
+);
 
 const TRACK =
   'flex h-2 overflow-hidden rounded-full bg-gray-100 forced-color-adjust-none dark:bg-gray-800';

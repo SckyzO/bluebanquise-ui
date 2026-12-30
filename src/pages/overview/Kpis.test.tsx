@@ -444,6 +444,127 @@ describe('the looks', () => {
   });
 });
 
+describe('Mixed', () => {
+  const mixed = siteOf({ tilesLook: 'mixed' });
+  const wordsOf = (label: string) => tile(label).querySelector('[data-words]')?.textContent;
+  const has = (label: string, chart: string) =>
+    tile(label).querySelector(`[data-${chart}]`) !== null;
+
+  /** The demo, whose Prometheus refuses what is in `down`. */
+  function mountDay(down: Set<string>, config = mixed) {
+    const source = seeded();
+    const { queryAlertsDay, queryRange } = source;
+    const answer = <T,>(asked: string, ask: () => Promise<T>) =>
+      down.has(asked) ? Promise.reject(new Error('down')) : ask();
+    const asked = {
+      queryAlertsDay: vi.fn<DataSource['queryAlertsDay']>((q) =>
+        answer('alerts', () => queryAlertsDay(q))
+      ),
+      queryRange: vi.fn<DataSource['queryRange']>((q) => answer(q.metric, () => queryRange(q))),
+    };
+    renderKpis({ ...source, ...asked }, 'operator', config);
+    const daysOf = (metric: string) =>
+      asked.queryRange.mock.calls.filter(([q]) => q.metric === metric).length;
+    return {
+      settle: () => act(() => vi.advanceTimersByTimeAsync(0)),
+      pass: (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms)),
+      asked: () => [
+        asked.queryAlertsDay.mock.calls.length,
+        daysOf('jobsRunning'),
+        daysOf('jobsPending'),
+      ],
+    };
+  }
+  const allTimers = () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  };
+
+  it('has a chart of its own in each tile, and its numbers in words', async () => {
+    allTimers();
+    await mountDay(new Set()).settle();
+    expect(labels()).toEqual(LABELS);
+    expect(has(ALERTS, 'columns')).toBe(true);
+    expect(has(JOBS, 'curves')).toBe(true);
+    expect(wordsOf(ISSUES)).toBe('5 nobody3 taken2 maint.');
+    expect(wordsOf(ALERTS)).toBe('5 critical3 warning1 info');
+    expect(wordsOf(COMPUTE)).toMatch(/^1 down5 drained\d+ idle$/);
+    expect(wordsOf(JOBS)).toMatch(/^running\d+ pending$/);
+    // 12 racks of 32 nodes, and 4 of 16 with GPUs.
+    expect(tile(COMPUTE).querySelectorAll('[data-column]')).toHaveLength(16);
+    expect(tile(INFRASTRUCTURE).querySelectorAll('[data-marks] [title]')).toHaveLength(40);
+    expect(spokenOf(ISSUES)).toMatch(/\. Under 1 hour \d, 1 to 4 hours \d, /);
+    expect(spokenOf(ALERTS)).toMatch(
+      /^Critical 5, Warning 3, Info 1\. Alerts that fired in each of the last 24 hours, silenced ones included: \d+ at most, \d+ now$/
+    );
+    expect(spokenOf(JOBS)).toMatch(/Running, \d+ to \d+ over 24 hours\. Pending, \d+ to \d+$/);
+  });
+
+  it('gives a screen reader the line of the other looks', () => {
+    renderKpis(seeded(), 'operator', mixed);
+    const line = (label: string) =>
+      tile(label).querySelector('[data-words]')!.parentElement!.querySelector('.sr-only');
+    expect(line(ISSUES)).toHaveTextContent('5 nodes, oldest 3 h (svc4)');
+    expect(line(ALERTS)).toHaveTextContent('1 about no host, 1 silenced');
+    expect(line(COMPUTE)).toHaveTextContent('6 out of production');
+  });
+
+  it('names both curves of the jobs when none waits', () => {
+    const source = sourceOf({ jobCounts: { running: 3, pending: 0 } });
+    const queryAlertsDay = () => new Promise<never>(() => {});
+    renderKpis({ ...source, queryAlertsDay }, 'operator', mixed);
+    expect(wordsOf(JOBS)).toBe('running0 pending');
+  });
+
+  it.each([
+    [ALERTS, 'alerts', 'columns', 60_000],
+    [JOBS, 'jobsRunning', 'curves', 240_000],
+    [JOBS, 'jobsPending', 'curves', 240_000],
+  ])(
+    'has the bar of %s back when %s is refused after an answer',
+    async (label, asked, chart, every) => {
+      allTimers();
+      const down = new Set<string>();
+      const day = mountDay(down);
+      // Before the first answer.
+      expect(has(label, 'track')).toBe(true);
+      await day.settle();
+      expect(has(label, chart)).toBe(true);
+      down.add(asked);
+      await day.pass(every);
+      expect(has(label, chart)).toBe(false);
+      expect(has(label, 'track')).toBe(true);
+      expect(has(label, 'legend')).toBe(false);
+      down.clear();
+      await day.pass(30_000);
+      expect(has(label, chart)).toBe(true);
+    }
+  );
+
+  it('has the bar when Prometheus refuses from the start', async () => {
+    allTimers();
+    await mountDay(new Set(['alerts', 'jobsRunning'])).settle();
+    expect(spokenOf(ALERTS)).toBe('Critical 5, Warning 3, Info 1');
+    expect(has(ALERTS, 'track')).toBe(true);
+    expect(has(JOBS, 'track')).toBe(true);
+  });
+
+  it.each<[Config['overview']['tilesLook'], number, number]>([
+    ['mixed', 2560, 1],
+    ['bars', 2560, 0],
+    ['rings', 2560, 0],
+    ['bars-compact', 2560, 0],
+    ['rings-compact', 2560, 0],
+    ['mixed', 390, 0],
+  ])('with %s at %i px asks each question of the day %i times', async (tilesLook, width, times) => {
+    allTimers();
+    setWindowWidth(width);
+    const day = mountDay(new Set(), siteOf({ tilesLook }));
+    await day.settle();
+    expect(day.asked()).toEqual([times, times, times]);
+  });
+});
+
 describe('without the tile of the CPUs and the GPUs', () => {
   it.each([
     ['five', undefined, [5], true],

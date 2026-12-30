@@ -31,9 +31,9 @@ function open() {
   return page;
 }
 
-const LOOKS = ['Bars', 'Rings', 'Bars compact', 'Rings compact'];
+const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
 const WORDS =
-  'Bars: Under the number. Rings: Beside the number. Bars compact: Lower, no CPU, GPU. Rings compact: Lower, no CPU, GPU.';
+  'Bars: Under the number. Rings: Beside the number. Mixed: One per question. Bars compact: Lower, no CPU, GPU. Rings compact: Lower, no CPU, GPU.';
 const RED = 'Color the Firing alerts tile';
 const CPU_GPU = 'CPU and GPU tile';
 

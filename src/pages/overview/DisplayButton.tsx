@@ -14,7 +14,7 @@ const LOOK_WORDS: Record<TilesLook, string> = {
   'bars-compact': 'Lower, no CPU, GPU',
   'rings-compact': 'Lower, no CPU, GPU',
 };
-const LOOKS = TILES_LOOKS.filter((look) => look !== 'mixed').map((look) => ({
+const LOOKS = TILES_LOOKS.map((look) => ({
   id: look,
   label: LOOK_LABELS[look],
   desc: LOOK_WORDS[look],
@@ -125,6 +125,8 @@ export function DisplayButton() {
             <Button
               variant="ghost"
               size="sm"
+              // Its text, and not its padding, is in line with the edges of the menu.
+              className="-mx-3"
               disabled={!isKept}
               onClick={(e) => {
                 // It is disabled by its own click, which would leave the focus nowhere.

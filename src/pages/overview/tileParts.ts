@@ -5,6 +5,8 @@ import type { Row } from '../operations/stages';
 import type { ComputeCounts, InfrastructureCounts } from './tileCounts';
 
 export type Tone = 'good' | 'free' | 'warn' | 'bad' | 'quiet' | 'cpu' | 'gpu';
+/** Of a state: the CPUs and the GPUs are none. */
+export type StateTone = Exclude<Tone, 'cpu' | 'gpu'>;
 /** The shapes of the node map's marks. `hollow` is a circle, the mark of a node that resumes. */
 export type Shape = 'square' | 'hatched' | 'diamond' | 'circle' | 'hollow';
 
@@ -35,6 +37,9 @@ export interface TilePart {
 export const amountOf = ({ value, unit }: TilePart): string =>
   unit === undefined ? countText(value) : `${value}\u00a0${unit}`;
 
+/** "5 drained" */
+export const wordOf = (part: TilePart): string => `${amountOf(part)} ${part.label.toLowerCase()}`;
+
 /** In their order; a part with nothing in it has no place in the bar and no word. */
 const partsOf = (...parts: [label: string, value: number, tone: Tone, shape: Shape][]) =>
   parts
@@ -50,14 +55,17 @@ export function issueParts(rows: readonly Row[]): TilePart[] {
   );
 }
 
+export const alertCounts = (counts: Record<Alert['severity'], number>): TilePart[] =>
+  partsOf(
+    ['Critical', counts.critical, 'bad', 'diamond'],
+    ['Warning', counts.warning, 'warn', 'square'],
+    ['Info', counts.info, 'free', 'square']
+  );
+
 /** Of the alerts that fire (`firingAlerts`). */
 export function alertParts(firing: readonly Alert[]): TilePart[] {
   const of = (severity: Alert['severity']) => firing.filter((a) => a.severity === severity).length;
-  return partsOf(
-    ['Critical', of('critical'), 'bad', 'diamond'],
-    ['Warning', of('warning'), 'warn', 'square'],
-    ['Info', of('info'), 'free', 'square']
-  );
+  return alertCounts({ critical: of('critical'), warning: of('warning'), info: of('info') });
 }
 
 /**
@@ -99,11 +107,14 @@ export const infrastructureParts = (c: InfrastructureCounts): TilePart[] =>
     ['Unknown', c.unknown, 'quiet', 'circle']
   );
 
+/** Both, even with none of one: each names a curve of the last 24 hours. */
+export const jobStates = (jobs: { running: number; pending: number }): TilePart[] => [
+  { label: 'Running', value: jobs.running, tone: 'good', shape: 'square' },
+  { label: 'Pending', value: jobs.pending, tone: 'quiet', shape: 'circle' },
+];
+
 export const jobParts = (jobs: { running: number; pending: number }): TilePart[] =>
-  partsOf(
-    ['Running', jobs.running, 'good', 'square'],
-    ['Pending', jobs.pending, 'quiet', 'circle']
-  );
+  jobStates(jobs).filter((part) => part.value > 0);
 
 /** Of the CPUs alone, on a site with no GPU. In whole percents, which add up to 100. */
 export function cpuParts(percent: number): TilePart[] {

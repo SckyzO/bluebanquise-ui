@@ -27,11 +27,12 @@ import { notReadText, STALE } from '../slurm/selectors';
 import { useAllocated } from './allocated';
 import { ChartTile } from './ChartTile';
 import { Failure } from './MetricKpi';
+import { AgesChart, AlertsChart, HostsChart, JobsChart, RacksChart, WordLine } from './mixedCharts';
 import { useNowData } from './nowData';
 import { isCompact, useOverviewChoices } from './overviewChoices';
 import { firingAlerts } from './stats';
-import { Legend, TileMeter } from './TileBar';
-import { computeOf, infrastructureOf, type RedRule } from './tileCounts';
+import { Legend, Mark, TileMeter } from './TileBar';
+import { computeOf, infrastructureOf, type ComputeCounts, type RedRule } from './tileCounts';
 import {
   alertParts,
   alertsLine,
@@ -41,6 +42,8 @@ import {
   infrastructureParts,
   issueParts,
   jobParts,
+  jobStates,
+  wordOf,
   type TilePart,
 } from './tileParts';
 import { ringSize, rowsOf, type TileShape } from './tileRows';
@@ -154,6 +157,8 @@ function IssuesTile({ shape }: TileProps) {
             ? `nobody on it${oldest === null ? '' : `, ${formatDuration(now - oldest.at)}`}`
             : nodes;
   const hasNumber = !isNone && !awaited;
+  const parts = hasNumber ? issueParts(rows) : undefined;
+  const mixed = shape.look === 'mixed' ? parts : undefined;
   return (
     <ChartTile
       label={phone ? 'Issues' : 'Issues, nobody on it'}
@@ -164,11 +169,16 @@ function IssuesTile({ shape }: TileProps) {
       intent={isOld || (hasNumber && count > 0) ? 'warning' : 'neutral'}
       sub={
         <>
-          {!isNone && <span className="block">{line}</span>}
+          {!isNone && (
+            <span className="block">
+              {mixed?.length ? <WordLine parts={mixed} line={line} /> : line}
+            </span>
+          )}
           {source !== null && <span className="block">{missingLine(source)}</span>}
         </>
       }
-      parts={hasNumber ? issueParts(rows) : undefined}
+      parts={parts}
+      chart={mixed && <AgesChart parts={mixed} rows={rows.filter((r) => r.stage !== 'back')} />}
       shape={shape}
     />
   );
@@ -186,6 +196,9 @@ function AlertsTile({ shape }: TileProps) {
   const { alertsRed } = useOverviewChoices();
   const none = missing(useSnapshot(waitingForAlerts), null);
   const firing = useMemo(() => firingAlerts(alerts), [alerts]);
+  const parts = none === null ? alertParts(firing) : undefined;
+  const mixed = shape.look === 'mixed' ? parts : undefined;
+  const line = phone ? criticalLine(firing) : alertsLine(alerts, hostless);
   const isRed = alertsRed && none === null && firing.some((a) => a.severity === 'critical');
   return (
     <ChartTile
@@ -197,15 +210,22 @@ function AlertsTile({ shape }: TileProps) {
       sub={
         none?.sub ?? (
           <>
-            {phone ? criticalLine(firing) : alertsLine(alerts, hostless)}
+            {mixed?.length ? <WordLine parts={mixed} line={line} /> : line}
             <RefreshError error={readRefreshError(reads.alerts, 'Alertmanager')} />
           </>
         )
       }
-      parts={none === null ? alertParts(firing) : undefined}
+      parts={parts}
+      chart={mixed && <AlertsChart parts={mixed} />}
       shape={shape}
     />
   );
+}
+
+/** "rack r05 down" for a rack that is out as a whole, or "1 down". */
+function computeWord(part: TilePart, { line }: ComputeCounts): string {
+  const racks = line.replace(/ (is|are) down$/, ' down');
+  return part.label === 'Down' && racks !== line ? racks : wordOf(part);
 }
 
 function ComputeTile({ shape }: TileProps) {
@@ -218,6 +238,10 @@ function ComputeTile({ shape }: TileProps) {
     [hosts, percent, rack, whole]
   );
   const canOpen = usePageAccess()('/slurm') === 'open';
+  const parts = none === null ? computeParts(counts) : undefined;
+  const mixed = shape.look === 'mixed' ? parts : undefined;
+  // What calls for someone first; the number has those that work.
+  const words = mixed?.filter((part) => part.label !== 'Working').reverse();
   return (
     <ChartTile
       // In a narrow tile the long label takes two lines, and the number is lower than the others.
@@ -229,11 +253,16 @@ function ComputeTile({ shape }: TileProps) {
       intent={none === null ? (counts.red ? 'danger' : 'neutral') : none.intent}
       sub={
         <>
-          {none?.sub ?? counts.line}
+          {words?.length ? (
+            <WordLine parts={words} line={counts.line} say={(part) => computeWord(part, counts)} />
+          ) : (
+            (none?.sub ?? counts.line)
+          )}
           {none === null && <RefreshError error={readRefreshError(reads.slurmSummary, 'Slurm')} />}
         </>
       }
-      parts={none === null ? computeParts(counts) : undefined}
+      parts={parts}
+      chart={mixed && <RacksChart parts={mixed} hosts={hosts} />}
       shape={shape}
     />
   );
@@ -257,6 +286,9 @@ function InfrastructureTile({ shape }: TileProps) {
       ? '/hosts'
       : (listOf(fold(notOk)) ?? '/hosts?state=error,maintenance,unknown');
   const name = slurm ? 'Infrastructure OK' : 'Hosts OK';
+  const parts = none === null ? infrastructureParts(counts) : undefined;
+  const mixed = shape.look === 'mixed' ? parts : undefined;
+  const worst = mixed?.find((part) => part.label !== 'OK');
   return (
     <ChartTile
       label={slurm && phone ? 'Infra OK' : name}
@@ -267,14 +299,24 @@ function InfrastructureTile({ shape }: TileProps) {
       intent={none === null && counts.red ? 'danger' : 'neutral'}
       sub={
         <>
-          {none?.sub ?? counts.line}
+          {worst === undefined ? (
+            (none?.sub ?? counts.line)
+          ) : (
+            <span className="flex items-baseline gap-1">
+              <Mark tone={worst.tone} shape={worst.shape} />
+              <span className="min-w-0">{counts.line}</span>
+            </span>
+          )}
           {none === null &&
             SUMMARY_READS.map(({ key, source }) => (
               <RefreshError key={key} error={readRefreshError(reads[key], source)} />
             ))}
         </>
       }
-      parts={none === null ? infrastructureParts(counts) : undefined}
+      parts={parts}
+      chart={
+        mixed && <HostsChart parts={mixed} hosts={hosts} slurm={slurm} narrow={shape.narrow} />
+      }
       shape={shape}
     />
   );
@@ -289,6 +331,10 @@ function JobsTile({ shape }: TileProps) {
   const canOpen = usePageAccess()('/slurm') === 'open';
   // The pack that says why it cannot read Slurm did answer.
   const none = missing(old === null ? waiting : null, old);
+  const line =
+    jobs === null ? 'Slurm does not count its jobs' : `${countText(jobs.pending)} pending`;
+  const parts = none === null && jobs !== null ? jobParts(jobs) : undefined;
+  const mixed = shape.look === 'mixed' ? parts : undefined;
   return (
     <ChartTile
       label="Jobs running"
@@ -299,12 +345,22 @@ function JobsTile({ shape }: TileProps) {
       sub={
         none?.sub ?? (
           <>
-            {jobs === null ? 'Slurm does not count its jobs' : `${countText(jobs.pending)} pending`}
+            {jobs !== null && mixed ? (
+              <WordLine
+                parts={jobStates(jobs)}
+                line={line}
+                // The number has those that run.
+                say={(part) => (part.label === 'Running' ? 'running' : wordOf(part))}
+              />
+            ) : (
+              line
+            )}
             <RefreshError error={readRefreshError(reads.slurmSummary, 'Slurm')} />
           </>
         )
       }
-      parts={none === null && jobs !== null ? jobParts(jobs) : undefined}
+      parts={parts}
+      chart={mixed && <JobsChart parts={mixed} />}
       shape={shape}
     />
   );

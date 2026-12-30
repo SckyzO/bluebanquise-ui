@@ -65,3 +65,20 @@ export function rowsOf({
   }
   return { perRow: count === 4 ? 2 : Math.min(count, 3), shape: shapeOf(look, 'three') };
 }
+
+const MARKS_HEIGHT = 40;
+/** Between two marks, in px. */
+export const MARKS_GAP = 2;
+/** The narrowest a tile leaves its chart, in px: in a row of six from 1880 px, and on a laptop. */
+const MARKS_WIDTH = { wide: 200, narrow: 132 };
+const MARKS_SIZES = [11, 9, 7, 5, 4, 3];
+
+/** The largest marks of which `count` hold in 40 px. */
+export function markSize(count: number, narrow: boolean): number {
+  const width = MARKS_WIDTH[narrow ? 'narrow' : 'wide'];
+  const holds = (size: number) => {
+    const rows = Math.ceil(count / Math.floor((width + MARKS_GAP) / (size + MARKS_GAP)));
+    return rows * (size + MARKS_GAP) - MARKS_GAP <= MARKS_HEIGHT;
+  };
+  return MARKS_SIZES.find(holds) ?? MARKS_SIZES.at(-1)!;
+}

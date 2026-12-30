@@ -73,7 +73,7 @@ export function LookThumb({ look }: { look: TilesLook }) {
       <rect
         x="7"
         y={NUMBER_Y[look]}
-        width="17"
+        width={look === 'mixed' ? 14 : 17}
         height="5"
         rx="1.5"
         className="fill-gray-700 dark:fill-gray-200"
@@ -91,6 +91,30 @@ export function LookThumb({ look }: { look: TilesLook }) {
             className="fill-gray-300 dark:fill-gray-600"
           />
           <Ring x={41} radius={10} width={5} />
+        </>
+      )}
+      {look === 'mixed' && (
+        <>
+          {[7, 11, 6, 13].map((bar, i) => (
+            <rect
+              key={bar}
+              x={7 + i * 5}
+              y={33 - bar}
+              width="3.6"
+              height={bar}
+              rx="0.8"
+              style={{ fill: i === 1 ? free : good }}
+            />
+          ))}
+          <path d="M31 28L37 23L43 26L53 18V33H31Z" style={{ fill: good, opacity: 0.2 }} />
+          <path
+            d="M31 28L37 23L43 26L53 18"
+            fill="none"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            style={{ stroke: good }}
+          />
         </>
       )}
       {look === 'rings-compact' && <Ring x={45} radius={6} width={3.6} />}
