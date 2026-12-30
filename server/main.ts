@@ -34,7 +34,7 @@ import {
   type Address,
   type LiveSettings,
 } from './settings';
-import { createInventory } from './store/inventory';
+import { createInventory, createSlurmNodes } from './store/inventory';
 import { createServerStore } from './store/store';
 import { APP_VERSION } from './version';
 import { createSiteWorker } from './worker/site';
@@ -190,7 +190,8 @@ async function liveHandler(
     });
   const repository = showRevision(createRepository(database, log), served.metrics, stop, log);
   if (database.engine === 'sqlite') await dropRemovedTexts(repository, log);
-  const inventory = createInventory({ packsUrl, fetch, now, log, stop: closed });
+  const asWriter = { packsUrl, fetch, log, stop: closed };
+  const inventory = createInventory({ ...asWriter, now });
   const timeOfDay = () => Date.now();
   const audit = (line: string) => io.out(line);
   const siteWorker =
@@ -213,11 +214,16 @@ async function liveHandler(
     clientOf: trustedProxies ? createClientOf(trustedProxies, log) : () => null,
     relay: createRelay({ ...asking, tools, slurmJobs }),
     repository,
-    store: createServerStore({ repository, inventory, now: timeOfDay }),
+    store: createServerStore({
+      repository,
+      inventory,
+      plans: { isRun: worker !== null, slurmNodes: createSlurmNodes(asWriter) },
+      now: timeOfDay,
+    }),
     inventory,
     now: timeOfDay,
     status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
-    worker: worker && (() => worker.state()),
+    worker,
     audit,
     log,
   });
@@ -319,7 +325,8 @@ async function serveLive(
   // With the server's 5 s and the close, this stays under the 10 s that Docker gives.
   await atMost(IDLE_WAIT_MS, live.idle());
   await database.close();
-  // A read of the host list would hold the process for its 5 s, and no write can use it any more.
+  // A read of the packs' lists would hold the process until its limit, and no write can use it any
+  // more.
   closed.abort();
 }
 

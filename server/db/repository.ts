@@ -1,7 +1,7 @@
 import { expand, fold } from '../../src/data/nodeset';
 import type { StoreClaim } from '../../src/store/claims';
 import { ENTRY_ID, ENTRY_PREFIX, type StoreEntry } from '../../src/store/entries';
-import type { StorePlan } from '../../src/store/plans';
+import { PLAN_ID, PLAN_PREFIX, type StorePlan } from '../../src/store/plans';
 import { Outage, type Database, type Row, type Statements, type Value } from './database';
 
 /**
@@ -18,7 +18,6 @@ const MAX_ROWS = 1000;
 const MAX_PLAN_HOSTS = 25;
 
 const CLAIM_PREFIX = 'c-';
-const PLAN_PREFIX = 'p-';
 
 const ENTRY_COLUMNS =
   'kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at, plan_id';
@@ -223,8 +222,6 @@ const HOST_COLUMNS = ['position', 'host', ...HOST_STATE] as const;
 /** `isLivePlan`, and a plan that returns: a cancelled one is no longer live. */
 const LIVE = "(state IN ('scheduled', 'waiting', 'running') OR is_returning = 1)";
 
-/** A plan's id as its row gives it, its number apart: no `p-01`, and no number over 15 digits. */
-const PLAN_ID = /^p-([1-9]\d{0,14})$/;
 const planNumber = (id: string) => Number(id.slice(PLAN_PREFIX.length));
 
 const toStep = ({ step, step_at }: Pick<PlanFields, 'step' | 'step_at'>): PlanRow['step'] =>

@@ -1,6 +1,12 @@
 // The packs and the federator, asked by the worker with its own account.
 import { PLAN_USER } from '../../src/store/plans';
-import { CHECK_URL, failureLine } from '../packsFailure';
+import {
+  ANSWER_LIMIT_MS,
+  CHECK_URL,
+  failureLine,
+  isNotInstalled,
+  parseJson,
+} from '../packsFailure';
 
 export type WorkerPack = 'cluster' | 'supervision' | 'slurm';
 
@@ -16,8 +22,6 @@ export type PackClient = {
   fault(): string | null;
 };
 
-/** For the whole answer, which is long on a large cluster. */
-const TIMEOUT_MS = 30_000;
 /** The packs count the failed logins of an address, which the pages' writes may share. */
 const REFUSED_WAIT_MS = 5 * 60_000;
 /** What a pack says, rather than Apache or a pack in trouble, when it comes in JSON. */
@@ -38,15 +42,6 @@ type Deps = {
   /** Gives up the calls under way. */
   stop: AbortSignal;
 };
-
-/** undefined for a text that is not JSON. */
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
 
 export function createPackClient(deps: Deps): PackClient {
   const { packsUrl, service, fetch, readFile, now, log, stop } = deps;
@@ -90,7 +85,7 @@ export function createPackClient(deps: Deps): PackClient {
     const url = `${packsUrl}/${pack}/${path}`;
     const used = password;
     const login = Buffer.from(`${PLAN_USER}:${used}`).toString('base64');
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(ANSWER_LIMIT_MS);
     let status: number;
     let text: string;
     try {
@@ -104,9 +99,9 @@ export function createPackClient(deps: Deps): PackClient {
       text = await response.text();
     } catch (error) {
       if (stop.aborted) return { silent: 'the worker stops' };
-      return { silent: failureLine(error, timeout.aborted ? TIMEOUT_MS : null) };
+      return { silent: failureLine(error, timeout.aborted ? ANSWER_LIMIT_MS : null) };
     }
-    const body = parse(text);
+    const body = parseJson(text);
     // Another call may have read a new password since.
     const isCurrent = used === password;
     if (status === 401) {
@@ -126,7 +121,7 @@ export function createPackClient(deps: Deps): PackClient {
     }
     if (status === 200) return { silent: `the packs did not answer in JSON${CHECK_URL}` };
     const silent = `the packs answered ${status}${CHECK_URL}`;
-    return status === 404 ? { silent, notFound: true } : { silent };
+    return isNotInstalled(status, body) ? { silent, notFound: true } : { silent };
   }
 
   return {

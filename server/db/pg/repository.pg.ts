@@ -225,16 +225,46 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       testLease(async () => [repository, await open()]);
     });
 
-    it('two takes at once, from two BBUI, give one claim', async () => {
+    /** The stores of two BBUI on the database, and a writer for each. */
+    async function twoStores() {
       const inventory = { knows: async () => () => true };
+      const plans = { isRun: true, slurmNodes: async () => new Set<string>() };
       const stores = [repository, await open()].map((rows) =>
-        createServerStore({ repository: rows, inventory, now: () => NOW })
+        createServerStore({ repository: rows, inventory, plans, now: () => NOW })
       );
       const users = ['jdoe', 'alice'].map((user): Caller => ({
         user,
         role: 'operator',
         authorization: '',
       }));
+      return { stores, users };
+    }
+
+    it('of two plans at once on one host, from two BBUI, one is taken', async () => {
+      const { stores, users } = await twoStores();
+      for (let round = 0; round < 10; round += 1) {
+        const input = {
+          kind: 'maintenance' as const,
+          hosts: [`c${round}`],
+          reason: 'PDU swap',
+          drainAt: NOW,
+          startsAt: NOW + 3_600_000,
+          endsAt: NOW + 7_200_000,
+          assignee: 'akim',
+        };
+        const asked = await Promise.allSettled(
+          stores.map((store, at) => store.plan(users[at]!, input))
+        );
+        expect(asked.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+        expect(asked.find(({ status }) => status === 'rejected')).toMatchObject({
+          reason: { kind: 'conflict' },
+        });
+      }
+      expect(await repository.plans('live')).toHaveLength(10);
+    });
+
+    it('two takes at once, from two BBUI, give one claim', async () => {
+      const { stores, users } = await twoStores();
       for (let round = 0; round < 20; round += 1) {
         const [a, b, c] = ['a', 'b', 'c'].map((host) => `${host}${round}`) as [
           string,

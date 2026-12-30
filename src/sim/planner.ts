@@ -5,14 +5,15 @@
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
 import { ownReason } from '../data/normalize/slurmNodes';
-import { drainFrom, type PlanInput } from '../data/plans';
-import { checkPlan, checkPlanChange, needUser, planConflictError } from '../store/checks';
-import { NO_FIELDS } from '../store/entries';
+import type { PlanInput } from '../data/plans';
+import { checkPlan, checkPlanChange, needPlan, needUser, planConflictError } from '../store/checks';
 import { StoreError } from '../store/errors';
 import {
+  PLAN_PREFIX,
   PLAN_USER,
   cancelRefusal,
   dueStep,
+  endedNow,
   endRefusal,
   failedOn,
   fileUnder,
@@ -20,8 +21,10 @@ import {
   heldBySupervision,
   inPlanMaintenance,
   inPlanOrder,
+  newPlan,
   noted,
   passes,
+  planEvent,
   signed,
   startedNow,
   startRefusal,
@@ -64,14 +67,7 @@ function record(
   { at = w.now, outSince }: { at?: number; outSince?: number } = {}
 ): void {
   write(w, {
-    kind: 'plan',
-    hosts: [...hosts],
-    action,
-    text,
-    ...NO_FIELDS,
-    by,
-    at,
-    plan: plan.id,
+    ...planEvent(plan, hosts, action, text, by, at),
     ...(outSince === undefined ? {} : { outSince }),
   });
 }
@@ -282,9 +278,10 @@ function schedulePlan(w: World, plan: SimPlan): void {
 }
 
 function planOf(w: World, id: string): SimPlan {
-  const plan = w.bbui.plans.find((p) => p.id === id);
-  if (plan === undefined) throw new StoreError('unknown', `There is no plan ${id}.`);
-  return plan;
+  return needPlan(
+    w.bbui.plans.find((p) => p.id === id),
+    id
+  );
 }
 
 /**
@@ -294,36 +291,19 @@ function planOf(w: World, id: string): SimPlan {
  * refuse, a Drain only plan with no Slurm node, or a node another plan holds in that window.
  */
 export function createPlan(w: World, input: PlanInput, user: string, at = w.now): SimPlan {
-  const id = `p-${w.bbui.nextId}`;
+  const id = `${PLAN_PREFIX}${w.bbui.nextId}`;
   const hosts = checkPlan(input, id, user, w.now, known(w));
   const isSlurm = (name: string) => host(w, name).slurm !== null;
   const conflict = planConflictError(w.bbui.plans, { ...input, hosts }, isSlurm, w.now);
   if (conflict !== null) throw conflict;
-  const drainAt = drainFrom(input.drainAt, w.now);
 
   w.bbui.nextId++;
   const plan: SimPlan = {
-    id,
-    kind: input.kind,
-    hosts,
-    reason: input.reason.trim(),
-    drainAt,
-    startsAt: input.startsAt,
-    endsAt: input.endsAt,
-    assignee: input.assignee.trim(),
-    by: user,
+    ...newPlan(input, id, hosts, user, w.now),
     createdAt: at,
-    state: 'scheduled',
-    held: [],
-    cancelledAt: null,
     epoch: 0,
     drainJob: null,
     probeJob: null,
-    returning: false,
-    drainRan: false,
-    drained: [],
-    maintained: [],
-    failed: [],
   };
   w.bbui.plans.push(plan);
   record(w, plan, 'created', hosts, plan.reason, user, { at });
@@ -364,7 +344,7 @@ export function endPlan(w: World, id: string, reason: string, user: string): voi
   const plan = planOf(w, id);
   checkPlanChange(reason, user);
   endable(plan);
-  plan.endsAt = w.now;
+  Object.assign(plan, endedNow(plan, w.now));
   plan.epoch++;
   record(w, plan, 'end now', plan.hosts, reason.trim(), user);
   endStep(w, plan);
@@ -423,7 +403,7 @@ export function startPlanNow(w: World, id: string): void {
 export function endPlanNow(w: World, id: string): void {
   const plan = planOf(w, id);
   endable(plan);
-  plan.endsAt = w.now;
+  Object.assign(plan, endedNow(plan, w.now));
   moved(w, plan);
 }
 

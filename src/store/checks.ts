@@ -244,6 +244,12 @@ export function planConflictError(
   return new StoreError('conflict', overlapMessage(holder, conflict.host));
 }
 
+/** The plan found under `id`. Throws, `unknown`, when there is none. */
+export function needPlan<P extends StorePlan>(plan: P | undefined, id: string): P {
+  if (plan === undefined) throw new StoreError('unknown', `There is no plan ${id}.`);
+  return plan;
+}
+
 /** A person's change to a plan, a cancel or an End now: a user, and a reason the store keeps. */
 export function checkPlanChange(reason: string, user: string): void {
   needUser(user, 'A plan change');

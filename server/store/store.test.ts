@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JournalQuery } from '../../src/data/model';
 import { expand } from '../../src/data/nodeset';
+import type { PlanInput } from '../../src/data/plans';
 import type { ActionRecord } from '../../src/data/runAction';
 import { openDatabase, type Database, type Statements, type Value } from '../db/database';
-import { createRepository, type Repository } from '../db/repository';
+import { createRepository, type PlanRow, type Repository } from '../db/repository';
 import { failure } from '../db/testing';
 import { NoInventory } from './inventory';
-import { createServerStore, type Caller, type ServerStore } from './store';
+import { createServerStore, NoWorker, type Caller, type ServerStore } from './store';
 
 // What the contract suite (src/store/contract.ts) cannot see from outside.
 
@@ -55,10 +56,13 @@ describe('createServerStore on a SQLite file', () => {
   let cluster: Set<string> | null;
   /** The logins the inventory was asked with. */
   let asked: string[];
+  /** The Slurm nodes, null when Slurm does not answer, and the logins it was asked with. */
+  let slurm: Set<string> | null;
+  let askedSlurm: string[];
   let repository: Repository;
   let store: ServerStore;
 
-  const storeOn = (rows: Repository) =>
+  const storeOn = (rows: Repository, isRun = true) =>
     createServerStore({
       repository: rows,
       inventory: {
@@ -67,6 +71,14 @@ describe('createServerStore on a SQLite file', () => {
           const list = cluster;
           if (list === null) throw new NoInventory();
           return (host) => list.has(host);
+        },
+      },
+      plans: {
+        isRun,
+        slurmNodes: async (authorization) => {
+          askedSlurm.push(authorization);
+          if (slurm === null) throw new NoInventory('the Slurm nodes');
+          return slurm;
         },
       },
       now: () => clock,
@@ -78,6 +90,8 @@ describe('createServerStore on a SQLite file', () => {
     asked = [];
     clock = NOW;
     cluster = new Set(nodes(400));
+    slurm = new Set(['c001', 'c002']);
+    askedSlurm = [];
     dir = mkdtempSync(join(tmpdir(), 'bbui-store-'));
     const log = (line: string) => void logs.push(line);
     const deps = { appVersion: '0.5.0', now: () => NOW, log };
@@ -526,5 +540,330 @@ describe('createServerStore on a SQLite file', () => {
     await store.recordAction(JDOE, { hosts: [], action: 'Silence', text: '' });
     expect((await store.journal(JDOE, everything)).entries[0]).toMatchObject({ hosts: '' });
     expect((await store.thread(JDOE, [], 0)).entries).toEqual([]);
+  });
+
+  describe('the plans', () => {
+    const SWAP: PlanInput = {
+      kind: 'maintenance',
+      hosts: ['c002', 'c001'],
+      reason: ' PDU swap ',
+      drainAt: NOW + HOUR,
+      startsAt: NOW + 2 * HOUR,
+      endsAt: NOW + 4 * HOUR,
+      assignee: ' akim ',
+    };
+    const DRAIN: PlanInput = { ...SWAP, kind: 'drain' };
+
+    /** Sets the plan as its worker would have left it. */
+    const leave = (id: string, as: Partial<PlanRow>) =>
+      repository.write(async (rows) => rows.savePlan({ ...(await rows.plan(id))!, ...as }));
+    const running: Partial<PlanRow> = {
+      state: 'running',
+      drainRan: true,
+      drained: ['c001'],
+      maintained: ['c002', 'c001'],
+    };
+    const entriesOf = async (plan: string) =>
+      (await store.journal(JDOE, { ...everything, plan })).entries;
+
+    it('keeps a plan as it was asked, and gives it back', async () => {
+      const plan = await store.plan(JDOE, { ...SWAP, hosts: ['c002', 'c001', 'c002'] });
+      expect(plan).toMatchObject({
+        ...SWAP,
+        id: 'p-1',
+        reason: 'PDU swap',
+        assignee: 'akim',
+        by: 'jdoe',
+        createdAt: NOW,
+        state: 'scheduled',
+      });
+      expect(await repository.plan('p-1')).toMatchObject(plan);
+      expect((await store.plan(ALICE, { ...SWAP, hosts: ['c003'] })).id).toBe('p-2');
+    });
+
+    it('drains from now when the time to has passed', async () => {
+      const plan = await store.plan(JDOE, { ...SWAP, drainAt: NOW - HOUR });
+      expect(plan.drainAt).toBe(NOW);
+    });
+
+    it('shows a plan and its entries on the board, in the journal and on its nodes', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      await store.addNote(JDOE, ['c001'], 'Fan noisy');
+      clock += 1;
+      await store.cancelPlan(ALICE, id, ' Postponed ');
+      const board = await store.board(AKIM, TODAY);
+      expect(board.plans).toMatchObject([{ id, state: 'cancelled', reason: null, author: 'jdoe' }]);
+      expect(board.last_updates).toMatchObject([
+        { kind: 'plan', hosts: 'c[001-002]', action: 'cancelled', text: null },
+      ]);
+      expect((await store.board(JDOE, TODAY)).plans).toMatchObject([{ reason: 'PDU swap' }]);
+      expect(await entriesOf(id)).toMatchObject([
+        { action: 'cancelled', text: 'Postponed', author: 'alice', plan: id },
+        { action: 'created', text: 'PDU swap', author: 'jdoe', plan: id },
+      ]);
+      const { entries } = await store.thread(JDOE, ['c002'], 0);
+      expect(entries.map((entry) => entry.plan)).toEqual([id, id]);
+      // A host that left has a record though its plan is all there was on it.
+      cluster = new Set(['c001']);
+      expect((await store.host(JDOE, 'c002')).host).toBe('c002');
+    });
+
+    it('a board has the plans that were over less than 7 days ago', async () => {
+      const over = await store.plan(JDOE, SWAP);
+      const cancelled = await store.plan(JDOE, { ...SWAP, hosts: ['c003'] });
+      await leave(over.id, { state: 'ended' });
+      const shown = async () => (await store.board(JDOE, TODAY)).plans.map((plan) => plan.id);
+      clock = SWAP.endsAt + 7 * DAY;
+      // It was planned until then, and was cancelled before.
+      await leave(cancelled.id, { state: 'cancelled', cancelledAt: NOW });
+      expect(await shown()).toEqual([over.id]);
+      clock += 1;
+      expect(await shown()).toEqual([]);
+    });
+
+    it('reads the plans in as many statements, whatever they hold', async () => {
+      const read = async () => (await statementsOf(() => store.board(JDOE, TODAY))).length;
+      await store.plan(JDOE, { ...SWAP, hosts: ['c001'] });
+      const one = await read();
+      await store.plan(JDOE, { ...SWAP, hosts: nodes(300).slice(1) });
+      await store.plan(JDOE, { ...SWAP, hosts: nodes(400).slice(300) });
+      expect(await read()).toBe(one);
+    });
+
+    it('of two plans at once on one node, one is taken', async () => {
+      const [won, lost] = (
+        await Promise.allSettled([store.plan(JDOE, SWAP), store.plan(ALICE, SWAP)])
+      ).sort((a, b) => (a.status < b.status ? -1 : 1));
+      expect(won).toMatchObject({ status: 'fulfilled', value: { id: 'p-1' } });
+      expect(lost).toMatchObject({
+        reason: {
+          kind: 'conflict',
+          message: 'c002 is in "PDU swap" from 2026-12-11 10:00 to 13:00 UTC.',
+        },
+      });
+      expect(await count('plans')).toBe(1);
+    });
+
+    it('takes the nodes of a cancelled plan that has not brought them back yet', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      await leave(id, { drainRan: true, drained: ['c001'] });
+      await store.cancelPlan(JDOE, id, 'Postponed');
+      expect((await store.plan(ALICE, SWAP)).id).toBe('p-2');
+    });
+
+    it("asks Slurm with the writer's login for a Drain only plan alone", async () => {
+      await store.plan(JDOE, SWAP);
+      await store.plan(JDOE, { ...SWAP, kind: 'update', hosts: ['c003'] });
+      expect([asked, askedSlurm]).toEqual([['Basic jdoe', 'Basic jdoe'], []]);
+      const later = { startsAt: NOW + 5 * HOUR, drainAt: NOW + 5 * HOUR, endsAt: NOW + 6 * HOUR };
+      const refused = store.plan(ALICE, { ...DRAIN, ...later, hosts: ['c003', 'c004'] });
+      expect(await failure(refused)).toMatchObject({
+        kind: 'invalid',
+        message: 'None of them is a Slurm node.',
+      });
+      // One is enough.
+      await store.plan(ALICE, { ...DRAIN, ...later, hosts: ['c001', 'c003'] });
+      expect(askedSlurm).toEqual(['Basic alice', 'Basic alice']);
+    });
+
+    it('takes no Drain only plan when Slurm does not answer, nor any with no host list', async () => {
+      slurm = null;
+      const drain = await failure(store.plan(JDOE, DRAIN));
+      expect(drain).toBeInstanceOf(NoInventory);
+      expect(drain).toMatchObject({
+        message: 'BBUI cannot read the Slurm nodes. Try again later.',
+      });
+      await store.plan(JDOE, SWAP);
+      cluster = null;
+      const other = store.plan(JDOE, { ...SWAP, hosts: ['c003'] });
+      expect(await failure(other)).toBeInstanceOf(NoInventory);
+    });
+
+    it('asks the packs before the write, never during it', async () => {
+      const steps: string[] = [];
+      const spied = createServerStore({
+        repository: {
+          ...repository,
+          async write(work) {
+            steps.push('write');
+            const result = await repository.write(work);
+            steps.push('written');
+            return result;
+          },
+        },
+        inventory: {
+          async knows() {
+            steps.push('hosts');
+            return () => true;
+          },
+        },
+        plans: {
+          isRun: true,
+          async slurmNodes() {
+            steps.push('slurm');
+            return new Set(['c001']);
+          },
+        },
+        now: () => clock,
+      });
+      const { id } = await spied.plan(JDOE, DRAIN);
+      expect(steps).toEqual(['hosts', 'slurm', 'write', 'written']);
+      steps.length = 0;
+      await spied.cancelPlan(JDOE, id, 'Postponed');
+      expect(steps).toEqual(['write', 'written']);
+    });
+
+    it('a refused plan leaves no row, and asks nothing for a viewer or no node', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      const before = [await count('plans'), await count('entries'), await store.revision()];
+      asked = [];
+      const free = { ...SWAP, hosts: ['c003'] };
+      const refusals: [string, Promise<unknown>][] = [
+        ['forbidden', store.plan(AKIM, free)],
+        ['invalid', store.plan(JDOE, { ...DRAIN, hosts: [] })],
+        ['unknown', store.plan(JDOE, { ...free, hosts: ['nope'] })],
+        ['invalid', store.plan(JDOE, { ...free, startsAt: NOW })],
+        ['conflict', store.plan(JDOE, SWAP)],
+        ['invalid', store.cancelPlan(JDOE, id, ' ')],
+        ['unknown', store.cancelPlan(JDOE, 'nope', 'Postponed')],
+        ['conflict', store.endPlan(JDOE, id, 'Done early')],
+        ['conflict', store.startPlan(JDOE, id)],
+      ];
+      for (const [kind, writing] of refusals)
+        expect(await failure(writing)).toMatchObject({ kind });
+      expect([await count('plans'), await count('entries'), await store.revision()]).toEqual(
+        before
+      );
+      expect([asked.length, askedSlurm]).toEqual([3, []]);
+    });
+
+    it('refuses a node set that it could not read back', async () => {
+      const hosts = expand('cluster-a-compute[00001-15000],cluster-a-compute[15001-29999]');
+      cluster = new Set(hosts);
+      expect(await failure(store.plan(JDOE, { ...SWAP, hosts }))).toMatchObject({
+        kind: 'invalid',
+        message: 'The node set has names that are too long',
+      });
+      expect(asked).toEqual([]);
+    });
+
+    it('a cancel before the drain has nothing to bring back', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      clock += HOUR / 2;
+      expect(await store.cancelPlan(ALICE, id, 'Postponed')).toMatchObject({
+        state: 'cancelled',
+        cancelledAt: clock,
+        endsAt: SWAP.endsAt,
+      });
+      expect(await repository.plan(id)).toMatchObject({
+        state: 'cancelled',
+        cancelledAt: clock,
+        returning: false,
+        returningAt: null,
+      });
+    });
+
+    it.each<[string, Partial<PlanRow>]>([
+      ['once its drain ran', { drainRan: true, drained: ['c001'], drainEnded: NOW + HOUR }],
+      ['when it waits, its drain having run', { state: 'waiting', drainRan: true }],
+      // The worker closes it first: the nodes that it took by then come back too.
+      ['while a step is under way', { step: { name: 'drain', at: NOW } }],
+    ])('a cancel %s opens its return, and keeps what the worker wrote', async (_, left) => {
+      const { id } = await store.plan(JDOE, SWAP);
+      const work = new Map([['c001', { job: 'a1b2', note: null }]]);
+      await leave(id, { ...left, work });
+      clock += 2 * HOUR;
+      await store.cancelPlan(JDOE, id, 'Postponed');
+      expect(await repository.plan(id)).toMatchObject({
+        ...left,
+        work,
+        state: 'cancelled',
+        cancelledAt: clock,
+        returning: true,
+        returningAt: clock,
+      });
+    });
+
+    it('End now moves the end and opens the return, once', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      await leave(id, running);
+      clock += 3 * HOUR;
+      const revision = await store.revision();
+      const ended = await store.endPlan(ALICE, id, ' Done early ');
+      expect(await store.revision()).toBe(revision + 1);
+      const now = { ...running, endsAt: clock, returning: true, cancelledAt: null };
+      expect(ended).toMatchObject(now);
+      expect(await repository.plan(id)).toMatchObject({ ...now, returningAt: clock });
+      expect((await entriesOf(id))[0]).toMatchObject({
+        kind: 'plan',
+        action: 'end now',
+        hosts: 'c[001-002]',
+        text: 'Done early',
+        author: 'alice',
+        created_at: iso(clock),
+      });
+      expect(await failure(store.endPlan(JDOE, id, 'Again'))).toMatchObject({
+        kind: 'conflict',
+        message: `Plan ${id} is already ending.`,
+      });
+    });
+
+    it('End now leaves an end that has passed, so that its return says how late it is', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      await leave(id, running);
+      clock = SWAP.endsAt + 74 * 60_000;
+      expect(await store.endPlan(ALICE, id, 'Done')).toMatchObject({ endsAt: SWAP.endsAt });
+      expect(await repository.plan(id)).toMatchObject({
+        endsAt: SWAP.endsAt,
+        returning: true,
+        returningAt: clock,
+      });
+    });
+
+    it('Start now moves what was missed to now, and keeps a drain that ran', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      const drained = { drainRan: true, drained: ['c001'], drainEnded: NOW + HOUR };
+      await leave(id, { state: 'waiting', ...drained });
+      clock += 3 * HOUR;
+      await store.startPlan(ALICE, id);
+      expect(await repository.plan(id)).toMatchObject({
+        ...drained,
+        state: 'scheduled',
+        drainAt: SWAP.drainAt,
+        startsAt: clock,
+        endsAt: SWAP.endsAt,
+      });
+      await leave(id, { state: 'waiting' });
+      clock = SWAP.endsAt;
+      expect(await failure(store.startPlan(ALICE, id))).toMatchObject({
+        kind: 'conflict',
+        message: `The end of plan ${id} has passed: it cannot be started.`,
+      });
+    });
+
+    it('with no worker, takes no plan and starts none, but cancels and ends', async () => {
+      const [first, second] = [
+        await store.plan(JDOE, SWAP),
+        await store.plan(JDOE, { ...SWAP, hosts: ['c003'] }),
+      ];
+      await leave(first.id, { state: 'waiting' });
+      await leave(second.id, { state: 'running' });
+      asked = [];
+      const still = storeOn(repository, false);
+      // The role comes first.
+      expect(await failure(still.plan(AKIM, SWAP))).toMatchObject({ kind: 'forbidden' });
+      expect(await failure(still.startPlan(AKIM, first.id))).toMatchObject({ kind: 'forbidden' });
+      expect(await failure(still.plan(JDOE, DRAIN))).toBeInstanceOf(NoWorker);
+      expect(await failure(still.startPlan(JDOE, first.id))).toBeInstanceOf(NoWorker);
+      expect([asked, askedSlurm]).toEqual([[], []]);
+      expect((await still.cancelPlan(JDOE, first.id, 'Postponed')).state).toBe('cancelled');
+      expect((await still.endPlan(JDOE, second.id, 'Done early')).returning).toBe(true);
+    });
+
+    it('is changed though the packs are down', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      cluster = null;
+      expect((await store.cancelPlan(JDOE, id, 'Postponed')).state).toBe('cancelled');
+    });
   });
 });

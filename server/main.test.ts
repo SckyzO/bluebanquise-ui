@@ -922,6 +922,22 @@ describe('main in live mode', () => {
         headers: { ...JDOE, 'Content-Type': 'application/json' },
         body: NOTE,
       });
+    const addPlan = (get: Get) => {
+      const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+      return get('/api/v1/plans', {
+        method: 'POST',
+        headers: { ...JDOE, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'drain',
+          hosts: 'c017',
+          reason: 'PDU swap',
+          drain_at: at(1),
+          starts_at: at(1),
+          ends_at: at(2),
+          assignee: 'jdoe',
+        }),
+      });
+    };
     /** The gauge's value, or null while it is absent. */
     async function revision(get: Get): Promise<number | null> {
       const { origin } = new URL((await get('/')).url);
@@ -980,6 +996,27 @@ describe('main in live mode', () => {
         expect(out).toEqual([]);
       });
 
+      it("takes a plan, whose Slurm nodes are read with the writer's login", async () => {
+        packs.on('request', () => {
+          for (const res of owed.splice(0)) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end('{"hosts":[{"host":"c017"}],"as_of":1,"error":null}');
+          }
+        });
+        await serving(env, async (get) => {
+          const planned = await addPlan(get);
+          expect(planned.status).toBe(201);
+          expect(await planned.json()).toMatchObject({ id: 'p-1', hosts: 'c017', author: 'jdoe' });
+          expect(asked.filter(([, login]) => login === JDOE.Authorization).toSorted()).toEqual([
+            ['/cluster/api/hosts', JDOE.Authorization],
+            ['/slurm/api/hosts', JDOE.Authorization],
+          ]);
+        });
+        expect(out).toEqual([
+          'AUDIT user="jdoe" pack="bbui" action="plan.add" hosts="c017" result="ok" job="" message="p-1, 8 characters"',
+        ]);
+      });
+
       it('says why the account cannot be used, and shows the ticks and the errors', async () => {
         packs.on('request', () => {
           for (const res of owed.splice(0)) res.writeHead(401).end();
@@ -1021,6 +1058,16 @@ describe('main in live mode', () => {
         }
         expect(err).toEqual([line]);
       });
+    });
+
+    it('takes no plan without the service account, and asks the packs nothing', async () => {
+      await serving(env, async (get) => {
+        const refused = await addPlan(get);
+        expect(refused.status).toBe(503);
+        const error = 'BBUI runs no plan here: its service account is not set.';
+        expect(await refused.json()).toEqual({ error });
+      });
+      expect([asked, out, err]).toEqual([[], [], []]);
     });
 
     it('shows its revision from the start, then after a write and a read of the board', async () => {

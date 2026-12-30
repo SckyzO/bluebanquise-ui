@@ -482,10 +482,11 @@ export interface BbuiLogbookPost {
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
  * refuse, 404 for an unknown host, entry or plan, 409 for an overlap or a plan in the wrong state,
- * 413 for a body over 1 MiB, 503 when the database, the host list or the login check cannot answer;
- * 403 for a viewer, on every write but the last visit, and on the journal, the thread and the
- * records, which are free text; when the database did not confirm a write, which may then be saved,
- * the 503 has `"unconfirmed": true` beside `error`, and no other answer has that field):
+ * 413 for a body over 1 MiB, 503 when the database, the host list, the login check or, for a Drain
+ * only plan, Slurm's pack cannot answer; 403 for a viewer, on every write but the last visit, and on
+ * the journal, the thread and the records, which are free text; when the database did not confirm a
+ * write, which may then be saved, the 503 has `"unconfirmed": true` beside `error`, and no other
+ * answer has that field):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -500,7 +501,7 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`; 503 on a site with no service account                                                |
  * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled or waiting                                                       |
  * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
- * | `POST /api/v1/plans/<id>/start`     | none                                                              | 200, `BbuiPlan`; 409 unless waiting                                                                    |
+ * | `POST /api/v1/plans/<id>/start`     | none                                                              | 200, `BbuiPlan`; 409 unless waiting; 503 on a site with no service account                             |
  * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | With S5: 201; expired once none of these nodes is in maintenance; 404 for an unknown silence           |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client

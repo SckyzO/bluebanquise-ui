@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   cancelRefusal,
   dueStep,
+  endedNow,
   endRefusal,
   finishOf,
   heldBySupervision,
   nextMove,
   noted,
   passes,
+  PLAN_ID,
   startedNow,
   startRefusal,
   stepTargets,
@@ -184,6 +186,21 @@ describe('what the worker does with a plan', () => {
       startsAt: at(6),
     });
   });
+});
+
+describe('End now', () => {
+  it('ends the plan at once, and never moves an end that has passed', () => {
+    expect(endedNow(plan({ state: 'running' }), 25)).toEqual({ endsAt: 25 });
+    expect(endedNow(plan({ state: 'running' }), 30)).toEqual({ endsAt: 30 });
+    expect(endedNow(plan({ state: 'running' }), 104)).toEqual({ endsAt: 30 });
+  });
+});
+
+it('knows the id of a plan, as its row gives it', () => {
+  expect(PLAN_ID.exec('p-12')?.[1]).toBe('12');
+  for (const id of ['p-0', 'p-01', 'p-1x', 'n-1', '1', `p-1${'0'.repeat(15)}`]) {
+    expect(PLAN_ID.test(id), id).toBe(false);
+  }
 });
 
 describe('the steps', () => {

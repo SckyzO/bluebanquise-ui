@@ -1,15 +1,23 @@
 // The plan state machine (store design, section 7): which step of a plan is due, why a cancel or an
 // End now is refused, the nodes a step acts on, what the return brings back and how the plan
-// finishes. It reads the nodes as `PlanNode`s and sends nothing: the caller calls the packs.
+// finishes. It reads the nodes as `PlanNode`s and sends nothing: the caller calls the packs. It also
+// makes the plan and its entries.
 import type { ProbeResult } from '../data/model';
 import { fold } from '../data/nodeset';
-import type { PlanKind } from '../data/plans';
+import { drainFrom, type PlanInput, type PlanKind } from '../data/plans';
 import { uncheckedErrors } from '../data/production';
 import { supervisionReason } from '../data/slurmReason';
 import { planSuffix } from '../data/validate';
+import { NO_FIELDS, type StoreEntry } from './entries';
 
 /** The user BBUI's backend runs the plans as. */
 export const PLAN_USER = 'bbui';
+
+/** Before the number of a plan's id. */
+export const PLAN_PREFIX = 'p-';
+
+/** A plan's id as its row gives it, its number apart: no `p-01`, and no number over 15 digits. */
+export const PLAN_ID = /^p-([1-9]\d{0,14})$/;
 
 /** A plan (`p-`), as the store keeps it. Times in ms since 1970. */
 export interface StorePlan {
@@ -20,7 +28,7 @@ export interface StorePlan {
   /** When it drains: never before it was made, and moved to now when the plan starts early. */
   drainAt: number;
   startsAt: number;
-  /** End now moves it to the moment the plan ended. */
+  /** End now moves it to the moment the plan ended, unless it had passed. */
   endsAt: number;
   /** Who intervenes. */
   assignee: string;
@@ -44,6 +52,53 @@ export interface StorePlan {
   /** The nodes a step failed on: they go no further, and the plan holds them at its end. */
   failed: string[];
 }
+
+/** The plan that `checkPlan` let pass, on the nodes it gave. A drain time in the past is now. */
+export const newPlan = (
+  input: PlanInput,
+  id: string,
+  hosts: string[],
+  user: string,
+  now: number
+): StorePlan => ({
+  id,
+  kind: input.kind,
+  hosts,
+  reason: input.reason.trim(),
+  drainAt: drainFrom(input.drainAt, now),
+  startsAt: input.startsAt,
+  endsAt: input.endsAt,
+  assignee: input.assignee.trim(),
+  by: user,
+  createdAt: now,
+  state: 'scheduled',
+  held: [],
+  cancelledAt: null,
+  returning: false,
+  drainRan: false,
+  drained: [],
+  maintained: [],
+  failed: [],
+});
+
+/** The entry of a plan's event, with no id yet. */
+export const planEvent = (
+  plan: StorePlan,
+  hosts: string[],
+  action: string,
+  text: string,
+  by: string,
+  at: number
+): Omit<StoreEntry, 'id'> => ({
+  kind: 'plan',
+  hosts: [...hosts],
+  action,
+  text,
+  ...NO_FIELDS,
+  by,
+  at,
+  plan: plan.id,
+});
 
 /** A step a plan runs at its time: its drain, its start, its end. */
 export type PlanStep = 'drain' | 'start' | 'end';
@@ -115,6 +170,14 @@ export const startedNow = (
   state: 'scheduled',
   drainAt: plan.drainRan ? plan.drainAt : now,
   startsAt: now,
+});
+
+/**
+ * The plan as End now leaves it: its end is now. One that has passed stays, so that the return says
+ * how late it is.
+ */
+export const endedNow = (plan: StorePlan, now: number): Pick<StorePlan, 'endsAt'> => ({
+  endsAt: Math.min(plan.endsAt, now),
 });
 
 /** Why End now is refused, or null: a running plan whose end has not run yet can be ended. */

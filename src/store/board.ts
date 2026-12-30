@@ -29,6 +29,9 @@ const newsFrom = (visit: number | null, now: number) => visit ?? now - DAY;
 export const boardFrom = (visit: number | null, now: number): number =>
   Math.min(now - WEEK, newsFrom(visit, now));
 
+/** The time from which a board has the plans that are over. */
+export const plansFrom = (now: number): number => now - WEEK;
+
 // The returns the board lists: since the earlier of today and the start of the news, 7 days at most.
 function returnsOf(
   entries: readonly StoreEntry[],
@@ -82,9 +85,11 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   return onOneLine((meanwhile('logbook') ?? meanwhile('note') ?? back).text);
 }
 
-// A plan as the board gives it. The worker's own state (the steps it ran, the nodes it drained)
-// stays in the store.
-function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
+/**
+ * A plan as the board gives it. The worker's own state (the steps it ran, the nodes it drained)
+ * stays in the store.
+ */
+export function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
   return {
     id: p.id,
     kind: p.kind,
@@ -179,7 +184,7 @@ export function buildBoard(
       .filter(
         (p) =>
           isLivePlan(p) ||
-          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= now - WEEK
+          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= plansFrom(now)
       )
       .map((p) => planToWire(p, canRead)),
     me: { user: who.user, last_visit: visit === null ? null : iso(visit) },

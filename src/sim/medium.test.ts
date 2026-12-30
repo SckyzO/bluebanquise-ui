@@ -60,8 +60,8 @@ it(
     for (let i = 1; i <= 300; i++) tick(w, NOW + i * 1000, STEPS);
     expect({ inventory, start, later: sha(textOf(w)) }).toEqual({
       inventory: '8e794fdc80006b0f3ff4e93bd41eb7adf43189755f657bdd66b763e7c4e3e07d',
-      start: '32f340b620fb23fb39aeda0adb8c523e523961c20e1bd16beffd0f08923b3f1e',
-      later: '3f26f5de7743a4e237eaf3d896a6195a230f964a9f2832cb00d2e523466e58f4',
+      start: 'ee606614c4b616f8475ca7efe3e488b5a05557c140aabbc3b7f706115c030464',
+      later: 'caa2e3e6961629ed472cbb181110ac064d3cd84d176ca39707a0f8586607e952',
     });
   }
 );
