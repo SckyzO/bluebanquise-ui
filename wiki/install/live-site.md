@@ -37,6 +37,7 @@ Only the screens are missing: until they come, [plan a maintenance with curl](..
 
 - A claim ends by itself once its nodes are back in production if you give BBUI [an account on the packs](packs.md#let-bbui-end-the-claims). Otherwise its holder says "I'm done", or someone takes it over.
 - Today's packs give neither the groups of each host nor the configuration of the probes. So a site has no rack, hardware or OS of its hosts, and no Groups tab on Hosts, and a host's page does not say which group set each probe. "Add a probe" still works, but cannot see which groups set the probe already.
+- Today's packs do not list the scripts of the probes. "Add a probe" offers the ones that come with the pack, and you type the name of [your own](../use/index.md#hosts).
 - Today's packs have no probe on a Prometheus query. "Add a probe" tries a query on your hosts all the same, and gives no lines to copy.
 - Today's packs say only that a probe passes or fails: no page of a site says ["Not checked"](../use/states.md#not-checked-is-neither-passed-nor-failed).
 - Without [slurmrestd](slurmrestd.md) or Loki, the cards that need it say "Not configured", and the Logs page is not there.

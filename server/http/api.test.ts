@@ -225,7 +225,7 @@ describe('the routes', () => {
     '/hosts',
     '/hosts/',
     '/hosts/c001/',
-    // Decision 10: the calls on a node set do the same.
+    // The calls on a node set do the same.
     '/hosts/c001/notes',
     '/hosts/c001/claim',
     '/hosts/c001/logbook/1',

@@ -614,7 +614,7 @@ describe('fromBbuiBoard', () => {
   });
 
   it('keeps an entry of a kind it does not know', () => {
-    // v1 only grows: the store design adds watch-list entries.
+    // v1 only grows: a newer server may send a kind that this page does not know.
     const watch = boardEntry({ id: 'w-1', kind: 'watch', hosts: 'c018', action: 'added' });
     const model = fromBbuiBoard(board({ last_updates: [watch] }));
     expect(model.lastUpdates.get('c018')).toMatchObject({
