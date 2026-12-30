@@ -356,6 +356,77 @@ test.describe('at 10,000 hosts', () => {
     await page.setViewportSize({ width: 2560, height: 1440 });
   });
 
+  const DOTS = /^9\s856 hosts, \d+ out$/;
+
+  test('Dots draws every node of the Overview, and a click on one opens its rack', async () => {
+    await nav(page, 'Overview');
+    const map = card(page, 'Cluster map');
+    await views(map).getByRole('radio', { name: 'Dots' }).click();
+    // Iceberg 1 has management hosts alone: the first line is Iceberg 2, and r202 its second rack.
+    const line = map.getByRole('img', { name: DOTS }).locator('canvas').first();
+    await slow(line).toBeVisible();
+    const blank = () =>
+      line.evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+        return data.every((value) => value === 0);
+      });
+    await slow.poll(blank).toBe(false);
+    const dot = { position: { x: 22, y: 2 } };
+    await line.hover(dot);
+    await slow(page.getByRole('tooltip')).toHaveText('c0033, Error');
+    await line.click(dot);
+    const panel = page.getByRole('dialog', { name: 'Rack r202' });
+    await slow(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await slow(panel).toHaveCount(0);
+  });
+
+  test('the keyboard opens a whole rack from Dots', async () => {
+    await nav(page, 'Overview');
+    const map = card(page, 'Cluster map');
+    await views(map).getByRole('radio', { name: 'Dots' }).click();
+    const rack = map.getByRole('button', { name: 'rack r202, whole, error', exact: true });
+    await rack.focus();
+    await page.keyboard.press('Enter');
+    const panel = page.getByRole('dialog', { name: 'Rack r202' });
+    await slow(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await slow(panel).toHaveCount(0);
+    await slow(rack).toBeFocused();
+  });
+
+  test('a click on a dot of Slurm puts its rack in the form', async () => {
+    await nav(page, 'Slurm');
+    const map = card(page, 'Node map');
+    await views(map).getByRole('radio', { name: 'Dots' }).click();
+    const nodes = page.getByRole('textbox', { name: 'Nodes' });
+    await nodes.fill('');
+    const line = map.getByRole('img', { name: DOTS }).locator('canvas').first();
+    await line.click({ position: { x: 22, y: 2 } });
+    await slow(nodes).toHaveValue('c[0033-0064]');
+    const rack = map.getByRole('button', { name: 'rack r202, whole, down', exact: true });
+    await slow(rack).toHaveAttribute('aria-pressed', 'true');
+    await rack.focus();
+    await page.keyboard.press('Enter');
+    await slow(nodes).toHaveValue('');
+  });
+
+  test('Dots stays in its card at 390 px', async () => {
+    for (const [name, region] of [
+      ['Slurm', 'Node map'],
+      ['Overview', 'Cluster map'],
+    ] as const) {
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await nav(page, name);
+      const map = card(page, region);
+      await views(map).getByRole('radio', { name: 'Dots' }).click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await slow(map.getByRole('img', { name: DOTS })).toBeVisible();
+      await slow.poll(() => scrollWidths(page, 390), name).toEqual([]);
+    }
+    await page.setViewportSize({ width: 2560, height: 1440 });
+  });
+
   test('the view chosen is kept across a reload', async () => {
     const bars = views(card(page, 'Cluster map')).getByRole('radio', { name: 'Bars' });
     await bars.click();

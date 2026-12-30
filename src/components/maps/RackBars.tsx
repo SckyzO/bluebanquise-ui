@@ -2,17 +2,18 @@
 // whole racks by name. The hosts that Slurm does not know have a bar per function group.
 import { NodeStateBar } from '@sckyzo/cosmos-react';
 import type { Unit } from '../../data/units';
-import { stateLabel, type Layer } from '../mapLayers';
-import { StateMark } from '../StateMark';
+import type { Layer } from '../mapLayers';
 import { LineRow } from './LineRow';
-import { ALL_WELL, inSentence, stateWords } from './unitLook';
+import { ALL_WELL, stateWords } from './unitLook';
 import {
   useLayerMarks,
   useMarkLines,
   useRackLines,
   useUnitOpener,
+  wholeTiles,
   type Line,
 } from './useRackLines';
+import { WholeRack } from './WholeRack';
 
 // A line that waits has no state to count.
 const WAITING = 'No data yet';
@@ -23,9 +24,6 @@ function statesOf(line: Line, layer: Layer): string {
     .join(', ');
   return said || ALL_WELL[layer];
 }
-
-const wholeOf = (tile: Line['tiles'][number]) =>
-  `${tile.kind === 'rack' ? 'rack ' : ''}${tile.name}, whole`;
 
 interface RackBarsProps {
   layer: Layer;
@@ -52,23 +50,15 @@ export function RackBars({ layer, groups, picked, onUnit }: RackBarsProps) {
               <span className="text-(--color-text-secondary)">
                 {waiting ? WAITING : statesOf(line, layer)}
               </span>
-              {line.tiles.map(
-                (tile) =>
-                  tile.state !== null && (
-                    <button
-                      key={tile.name}
-                      type="button"
-                      // The mark says the state to the eye: the name says it in words.
-                      aria-label={`${wholeOf(tile)}, ${inSentence(stateLabel(layer, tile.state))}`}
-                      aria-pressed={tile.pressed}
-                      className="focus-visible:focus-indicator aria-pressed:ring-brand-500 inline-flex cursor-pointer items-center gap-1.5 rounded-xs underline-offset-2 hover:underline aria-pressed:ring-2 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid"
-                      onClick={() => open(tile.name)}
-                    >
-                      <StateMark look={marks[tile.state]} />
-                      {wholeOf(tile)}
-                    </button>
-                  )
-              )}
+              {wholeTiles(line).map((tile) => (
+                <WholeRack
+                  key={tile.name}
+                  tile={tile}
+                  layer={layer}
+                  look={marks[tile.state]}
+                  onOpen={open}
+                />
+              ))}
             </div>
           </div>
         </LineRow>

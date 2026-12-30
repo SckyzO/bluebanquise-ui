@@ -42,6 +42,12 @@ export interface Line {
   tiles: Tile[];
 }
 
+export type WholeTile = Tile & { state: StateKey };
+
+/** The racks and the slices of a line that are in one state, or out as a whole. */
+export const wholeTiles = (line: Line): WholeTile[] =>
+  line.tiles.filter((tile): tile is WholeTile => tile.state !== null);
+
 type Sized = Unit & { size: number };
 
 function lineOf(

@@ -495,7 +495,7 @@ describe('loadConfig', () => {
       return { ...config.maps, warning };
     };
     const DEFAULTS = { layout: 'auto', hostsMax: 60, marksMax: 1000 };
-    const LAYOUT = 'maps.layout must be auto, hosts, marks, racks or bars';
+    const LAYOUT = 'maps.layout must be auto, hosts, marks, racks, bars or dots';
     const HOSTS_MAX = 'maps.hostsMax must be a whole number from 0 to 200';
     const MARKS_MAX = 'maps.marksMax must be a whole number from 100 to 20000';
     const invalid = (problem: string) =>
@@ -509,11 +509,14 @@ describe('loadConfig', () => {
       }
     });
 
-    it.each(['auto', 'hosts', 'marks', 'racks', 'bars'])('takes the layout %s', async (layout) => {
-      expect(await load({ layout })).toEqual({ ...DEFAULTS, layout, warning: null });
-    });
+    it.each(['auto', 'hosts', 'marks', 'racks', 'bars', 'dots'])(
+      'takes the layout %s',
+      async (layout) => {
+        expect(await load({ layout })).toEqual({ ...DEFAULTS, layout, warning: null });
+      }
+    );
 
-    it.each(['dots', 'Racks', 3, null])('refuses %j for the layout', async (layout) => {
+    it.each(['rings', 'Racks', 3, null])('refuses %j for the layout', async (layout) => {
       expect(await load({ layout, hostsMax: 20 })).toEqual({
         ...DEFAULTS,
         hostsMax: 20,

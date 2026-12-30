@@ -1389,7 +1389,7 @@ describe('the cluster map', () => {
       within(screen.getByRole('radiogroup', { name: 'Layout' }))
         .getAllByRole('radio')
         .map((radio) => radio.textContent)
-    ).toEqual(['Auto', 'Hosts', 'Marks', 'Racks', 'Bars']);
+    ).toEqual(['Auto', 'Hosts', 'Marks', 'Racks', 'Bars', 'Dots']);
     expect(layout('Auto')).toBeChecked();
     for (const [label, min, max, value, description] of [
       [HOSTS, '0', '200', '60', 'From 0 to 200 hosts, 0 for never'],

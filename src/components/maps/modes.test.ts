@@ -10,7 +10,13 @@ beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 it('names each mode', () => {
-  expect(MODE_LABELS).toEqual({ hosts: 'Hosts', marks: 'Marks', racks: 'Racks', bars: 'Bars' });
+  expect(MODE_LABELS).toEqual({
+    hosts: 'Hosts',
+    marks: 'Marks',
+    racks: 'Racks',
+    bars: 'Bars',
+    dots: 'Dots',
+  });
 });
 
 describe('the modes of the map, with the default site', () => {
@@ -25,8 +31,8 @@ describe('the modes of the map, with the default site', () => {
     [1000, true, ['marks', 'racks', 'bars'], 'marks'],
     [201, false, ['marks', 'bars'], 'marks'],
     [1000, false, ['marks', 'bars'], 'marks'],
-    [1001, true, ['marks', 'racks', 'bars'], 'racks'],
-    [1001, false, ['marks', 'racks', 'bars'], 'racks'],
+    [1001, true, ['marks', 'racks', 'bars', 'dots'], 'racks'],
+    [1001, false, ['marks', 'racks', 'bars', 'dots'], 'racks'],
   ])('at %i hosts, racks %s, on the Overview', (hosts, hasRacks, offered, start) => {
     expect(offeredModes(hosts, hasRacks, true, DEFAULT_MAPS, 'overview')).toEqual(offered);
     expect(startMode(hosts, hasRacks, true, DEFAULT_MAPS, 'overview')).toBe(start);
@@ -49,6 +55,15 @@ describe('the modes of the map, with the default site', () => {
       'racks',
       'bars',
     ]);
+    expect(offeredModes(1000, true, true, DEFAULT_MAPS, 'slurm')).not.toContain('dots');
+    expect(offeredModes(1001, true, true, DEFAULT_MAPS, 'slurm').at(-1)).toBe('dots');
+  });
+
+  it('starts in Dots where the site asks for it and the size offers it', () => {
+    const asked: Config['maps'] = { ...DEFAULT_MAPS, layout: 'dots' };
+    expect(startMode(1001, true, true, asked, 'overview')).toBe('dots');
+    expect(startMode(1000, true, true, asked, 'overview')).toBe('marks');
+    expect(startMode(60, true, true, asked, 'overview')).toBe('hosts');
   });
 
   it('keeps a tile per rack for what is above the tiles per host', () => {
@@ -122,7 +137,7 @@ describe('the site and the browser, at 488 hosts', () => {
   });
 
   it('takes a mode it does not know as no choice', () => {
-    localStorage.setItem(KEY, JSON.stringify({ layout: 'dots', site: mapsSiteKey(DEFAULT_MAPS) }));
+    localStorage.setItem(KEY, JSON.stringify({ layout: 'rings', site: mapsSiteKey(DEFAULT_MAPS) }));
     expect(view(show())).toBe('marks');
   });
 

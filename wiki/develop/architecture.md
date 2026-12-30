@@ -56,6 +56,19 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 `src/components/table/` holds what the tables share: the density, the common cells and the widths of the window where columns leave. A page writes its columns with them, so a new table looks like the others, and a rule changes in one place.
 
+## Views that follow the size of the cluster
+
+At 10,000 hosts, a mark or a row per host makes a page ten screens tall, and a rack without power is one red line among 300. At 20, the marks are squares with no name. So the size changes what a mark or a row stands for: a host in a small cluster, a rack in a large one. `src/data/clusterSize.ts` cuts the sizes with the two numbers of [`maps`](../configure/look.md#the-map-of-the-cluster), always from the number of hosts in the inventory, so that two pages never disagree.
+
+BBUI chooses the view, a site can set where it starts, and each person can take another one (`src/app/keptChoice.ts`). A view that makes no sense at a size is not offered there.
+
+- **Whole** has one meaning, on the map as in Operations: more than `operations.stormRackPercent` of the hosts of the rack, and never a rack of one host.
+- **A tile turns amber** from 10 % of its nodes out, and two of them. On an ordinary day of the demo's 10,000 hosts, that is 6 racks of 328. From 5 % it would be 86, which says nothing.
+- **"Compute in production"** also turns red for a whole rack that is down. With 5 % alone, 493 nodes would have to fall.
+- **A slice** of 32 names takes the place of a rack where the inventory gives none. It is never called a rack.
+
+Dots, the view with a dot per node, is on trial. It draws on a canvas, which neither the keyboard nor a screen reader can read, so the counts and the buttons above it say the same. To remove it, take out `Dots.tsx`, `dotColors.ts` and their tests in `src/components/maps/`, then `dots` from `MapMode` in `modes.ts` and from `MAP_LAYOUTS` in `src/config.ts`: TypeScript names the other places. A site that still asks for it then gets `auto`, and the banner names the key.
+
 ## A relay that only reads
 
 The browser reaches Alertmanager, Prometheus, Loki and slurmrestd through BBUI's server. The relay takes `GET` only, for the paths listed in `server/relay/paths.ts`, each with the role it needs. Anything else is a 404 or a 405, and never reaches the tool.

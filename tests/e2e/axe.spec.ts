@@ -57,6 +57,8 @@ const SIZED: {
   url: string;
   /** The view of the nodes to choose first. */
   view?: string;
+  /** The view of the map to choose first. */
+  mapView?: string;
   map: string;
   mark: RegExp;
 }[] = [
@@ -65,6 +67,13 @@ const SIZED: {
   { size: 'Small', url: '/slurm', view: 'Tiles', map: 'Nodes', mark: /^c01, / },
   { size: 'Small', url: '/slurm', view: 'Map', map: 'Node map', mark: /^c01, / },
   { size: 'Large', url: '/', map: 'Cluster map', mark: /^r202, / },
+  {
+    size: 'Large',
+    url: '/',
+    mapView: 'Dots',
+    map: 'Cluster map',
+    mark: /^rack r202, whole, error$/,
+  },
   { size: 'Large', url: '/slurm', map: 'Node map', mark: /^r202, / },
 ];
 
@@ -126,8 +135,9 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
-      for (const { size, url, view, map, mark } of SIZED) {
-        const shown = view === undefined ? url : `${url}, ${view},`;
+      for (const { size, url, view, mapView, map, mark } of SIZED) {
+        const chosen = view ?? mapView;
+        const shown = chosen === undefined ? url : `${url}, ${chosen},`;
         test(`axe finds nothing on ${shown} at the ${size} size in the ${theme} theme`, async ({
           page,
         }) => {
@@ -142,6 +152,10 @@ for (const viewport of VIEWPORTS) {
             await views.getByRole('radio', { name: view }).click();
           }
           const region = page.getByRole('region', { name: map, exact: true });
+          if (mapView !== undefined) {
+            const views = region.getByRole('radiogroup', { name: 'Map view' });
+            await views.getByRole('radio', { name: mapView }).click();
+          }
           await expect(region.getByLabel(mark).first()).toBeVisible();
           await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
           expect(await axeViolations(page)).toEqual([]);
