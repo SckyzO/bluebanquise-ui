@@ -33,8 +33,10 @@ async function holderOf(host: string): Promise<string | undefined> {
 // HostSystemReboot holds the claim until the node has been up for 10 minutes. Then Alertmanager lets
 // it go, and the worker waits for 2 minutes.
 const REBOOT_POLL = 960_000;
-// That poll, one of 240 s before it, one after it, and the steps.
-const CLAIM_TIMEOUT = REBOOT_POLL + 540_000;
+// A probe proves the node when it comes 2 minutes after the claim, or later. The rest is a margin.
+const PROOF_MS = 130_000;
+// That poll, one of 240 s before it, one after it, the wait for the probe, and the steps.
+const CLAIM_TIMEOUT = REBOOT_POLL + PROOF_MS + 540_000;
 
 describe('the end of a claim', () => {
   it(
@@ -54,6 +56,7 @@ describe('the end of a claim', () => {
       // The fifth step takes the node, the sixth swaps its GPU.
       for (let step = 1; step <= 6; step++) await next();
       await expect.poll(() => holderOf('g042')).toBe('jdoe');
+      const takenAt = Date.now();
 
       // Once it has booted, one alert is left on it.
       const alerts = async () => {
@@ -64,6 +67,8 @@ describe('the end of a claim', () => {
         .poll(alerts, { timeout: 240_000, interval: 5_000 })
         .toContain('HostSystemReboot');
       expect(await holderOf('g042')).toBe('jdoe');
+      const isProof = () => Date.now() - takenAt > PROOF_MS;
+      await expect.poll(isProof, { timeout: PROOF_MS + 5_000, interval: 1_000 }).toBe(true);
       await next(); // "Probe now"
       await next(); // "Back to production"
       const backAt = Date.now();

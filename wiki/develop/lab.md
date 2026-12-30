@@ -56,7 +56,7 @@ make lab-logs                    # what the simulated site logs
 
 - **Some hosts are already in error or in maintenance** after `make lab-reset`. This is the normal start.
 - **Go step by step to see every alert fire.** A rule can wait a minute, longer than a step of `AUTO=1`.
-- **The `gpu` scenario writes in BBUI,** as `jdoe`: a claim on `g042`, then a line in its logbook. The claim ends by itself about 13 minutes after the reboot of the node: an alert says for 10 minutes that it has just rebooted. `make lab-reset` leaves both. To play the scenario again sooner, log in as `jdoe` and say "I'm done" on the page of `g042`.
+- **The `gpu` scenario writes in BBUI,** as `jdoe`: a claim on `g042`, then a line in its logbook. The claim ends by itself about 13 minutes after the reboot of the node: an alert says for 10 minutes that it has just rebooted. Take the "Probe now" step 2 minutes or more after the claim: an earlier probe proves nothing, and the claim then waits for the regular one, 30 minutes at most. `make lab-reset` leaves both. To play the scenario again sooner, log in as `jdoe` and say "I'm done" on the page of `g042`.
 - **The first step of `plan` shows nothing in BBUI,** which has no plans on a live site yet. From the second step, you see the nodes drain and go into maintenance.
 - **`make lab-reset` also leaves the data of the tools:** Prometheus still has the old curves.
 
