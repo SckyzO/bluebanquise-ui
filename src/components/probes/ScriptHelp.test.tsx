@@ -145,17 +145,60 @@ it('says so when the browser refuses the copy, until the name changes', async ()
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('tries nothing, and leaves the other kinds as they were typed', async () => {
-  const { queryTrial } = await renderScript();
-  fireEvent.click(kind('Prometheus query'));
-  type('high_load');
-  fireEvent.click(kind('Your own script'));
-  expect(field()).toHaveValue(NAME);
-  expect(screen.queryByRole('radiogroup', { name: 'Where' })).toBeNull();
-  type('check_other');
-  fireEvent.click(kind('Prometheus query'));
-  expect(field()).toHaveValue('high_load');
-  expect(queryTrial).not.toHaveBeenCalled();
+it('gives nothing to copy before the scripts of the site have come', async () => {
+  const answer = Promise.withResolvers<ProbeScript[]>();
+  await renderScript(() => answer.promise);
+  type('ssh_check_lustre');
+  expect(screen.getAllByText('No answer yet from Supervision.')).toHaveLength(1);
+  expect(screen.queryAllByRole('group')).toEqual([]);
+  expect(button('Copy the script')).toBeDisabled();
+  await act(async () => answer.resolve([script('ssh_check_lustre')]));
+  expect(panel()).not.toHaveTextContent('No answer yet');
+  expect(panel()).toHaveTextContent('The site has a script of this name already.');
+});
+
+it('asks for the scripts again when Supervision did not answer', async () => {
+  const ask = vi.fn(() => Promise.reject<ProbeScript[]>(new Error('Supervision is down.')));
+  await renderScript(ask);
+  expect(panel()).toHaveTextContent('Supervision is down.');
+  ask.mockImplementation(() => Promise.resolve([script('check_prometheus', false)]));
+  await press(button('Try again'));
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('heading', { name: 'What it is' })).toHaveFocus();
+  expect(panel()).not.toHaveTextContent(UNSEEN);
+  expect(panel()).toHaveTextContent(MARK);
+});
+
+it('does not ask again for a list that the site does not have', async () => {
+  await renderScript(() => Promise.reject(new ReadError('absent', 'No such route.')));
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('tries nothing, and leaves the query as it was typed', async () => {
+  vi.useFakeTimers();
+  try {
+    const { queryTrial } = await renderScript();
+    const groups = () => screen.getByRole('combobox', { name: 'Groups' });
+    const other = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+    fireEvent.click(kind('Prometheus query'));
+    type('high_load');
+    other('Query', 'node_load1');
+    other('Threshold', '60');
+    fireEvent.change(groups(), { target: { value: 'fn_gpu' } });
+    fireEvent.keyDown(groups(), { key: 'Enter' });
+    fireEvent.click(kind('Your own script'));
+    expect(field()).toHaveValue(NAME);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(queryTrial).not.toHaveBeenCalled();
+    fireEvent.click(kind('Prometheus query'));
+    expect(field()).toHaveValue('high_load');
+    expect(panel()).toHaveTextContent('64 hosts.');
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(queryTrial).toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('is not for a viewer, for whom nothing is asked', async () => {

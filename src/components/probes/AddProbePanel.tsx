@@ -136,8 +136,12 @@ export function AddProbePanel({
   const scriptError = scriptNameError(form.script, scripts?.map((s) => s.name) ?? []);
   // Exit code 3 came to Supervision with the probe on a query.
   const notChecked = onQuery === 'yes';
-  const skeleton =
-    form.script === '' || scriptError !== null ? null : scriptSkeleton(form.script, notChecked);
+  let noScript: string | null = null;
+  // Its command would write over a script of the same name, which BBUI has not seen yet.
+  if (scripts === null && scriptsError === null) noScript = NO_ANSWER;
+  else if (form.script === '') noScript = 'Give it a name to see the script.';
+  else if (scriptError !== null) noScript = 'Correct the name to see the script.';
+  const skeleton = noScript === null ? scriptSkeleton(form.script, notChecked) : null;
 
   const several = chosen.length > 1;
   const replaced = chosen.flatMap(({ name: group, block }) => {
@@ -167,7 +171,8 @@ export function AddProbePanel({
                 aria-label="Kind of probe"
                 fullWidth
                 // Cosmos leaves the options at the start of the row: here they share it.
-                className="[&>[role=radio]]:flex-1 [&>[role=radio]]:justify-center"
+                // On a phone the three names fit on one line each in small letters only.
+                className="[&>[role=radio]]:flex-1 [&>[role=radio]]:justify-center max-sm:[&>[role=radio]]:px-1 max-sm:[&>[role=radio]]:text-xs"
                 options={KINDS}
                 value={form.kind}
                 onChange={(kind) => change({ kind })}
@@ -177,6 +182,12 @@ export function AddProbePanel({
                   name={form.script}
                   error={scriptError}
                   unseen={scriptsError !== null}
+                  failed={
+                    scriptsError === null || scriptsError.kind === 'absent'
+                      ? null
+                      : { message: scriptsError.message, retry: retryScripts }
+                  }
+                  held={noScript}
                   skeleton={skeleton}
                   notChecked={notChecked}
                   onName={(script) => change({ script })}
