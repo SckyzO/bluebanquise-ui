@@ -150,7 +150,6 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       '.cache/**',
-      'mockup/**',
       'docs/**',
       '.superpowers/**',
       '**/dist-server/**',

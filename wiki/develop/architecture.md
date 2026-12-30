@@ -42,6 +42,20 @@ Apache serves BBUI under `/webui/bbui/`, beside the packs. The browser logs in o
 
 BBUI has no accounts of its own, and what a page shows is never asked in the name of everyone: the pack applies the role of the person who asks. The price is the address: BBUI has to be on the same one as the packs.
 
+## Its own charts, and links to Grafana
+
+BBUI draws a few small charts, each beside the decision it helps with, and links to Grafana for the rest. It embeds no Grafana panel: Grafana refuses to be embedded unless the site allows it, and a panel does not follow the look of the page. Exploring with a query of your own stays in Grafana too.
+
+## Issues are computed, not filed
+
+Nobody opens or closes an issue on the Now tab of Operations. It exists while the packs or Alertmanager say that something is wrong with a node, and its stage follows from the state: a claim makes it Taken, a maintenance moves it.
+
+A node is in one issue at most. The first of these names it: a maintenance, a host down, a failed probe, another alert, Slurm down, Slurm drained. The others are listed with it, because most often they follow from the first. Nodes with the same cause that fail together are one issue, and whole racks have their own, with [thresholds the site can set](../configure/tiles.md#operations-thresholds). The code is `src/pages/operations/issues.ts`.
+
+## One design for the tables
+
+`src/components/table/` holds what the tables share: the density, the common cells and the widths of the window where columns leave. A page writes its columns with them, so a new table looks like the others, and a rule changes in one place.
+
 ## A relay that only reads
 
 The browser reaches Alertmanager, Prometheus, Loki and slurmrestd through BBUI's server. The relay takes `GET` only, for the paths listed in `server/relay/paths.ts`, each with the role it needs. Anything else is a 404 or a 405, and never reaches the tool.
