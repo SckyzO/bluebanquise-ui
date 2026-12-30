@@ -64,14 +64,14 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## How the first row starts
 
-Four more keys of `overview` say how the Overview looks for whoever has not changed it. Each person can then choose otherwise with the "Display" button of the page: see [The Overview](../use/index.md).
+Four more keys of `overview` say how the Overview looks for whoever has not changed it. Each person can then choose otherwise with the "Display" button of the page: see [the "Display" button](../use/index.md#the-display-button).
 
-| Key          | Default | Values                                                      | What it sets                                                                                                     |
-| ------------ | ------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `tilesLook`  | `bars`  | `bars`, `bars-compact`, `rings`, `rings-compact` or `mixed` | The charts in the tiles                                                                                          |
-| `cpuGpuTile` | `true`  | true or false                                               | Whether the tile of the CPUs and the GPUs is there. It has no effect with a compact look, which has no such tile |
-| `alertsRed`  | `false` | true or false                                               | Whether "Firing alerts" turns red when a critical alert fires                                                    |
-| `needsRows`  | `10`    | 5 or 10                                                     | The most rows in "What needs someone". A phone shows 6 at most                                                   |
+| Key          | Default | Values                                                      | What it sets                                                                                                                        |
+| ------------ | ------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `tilesLook`  | `bars`  | `bars`, `bars-compact`, `rings`, `rings-compact` or `mixed` | The charts in the tiles                                                                                                             |
+| `cpuGpuTile` | `true`  | true or false                                               | Whether the tile of the CPUs and the GPUs is there. It has no effect with a compact look, which has no such tile, except on a phone |
+| `alertsRed`  | `false` | true or false                                               | Whether "Firing alerts" turns red when a critical alert fires                                                                       |
+| `needsRows`  | `10`    | 5 or 10                                                     | The most rows in "What needs someone". A phone shows 6 at most                                                                      |
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
 

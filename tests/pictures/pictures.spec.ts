@@ -111,6 +111,22 @@ const VIEWS: Record<string, View> = {
       ];
     },
   },
+  'shots/display': {
+    open: async (page) => {
+      await page.goto('/');
+      await expect(firstNeed(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Display', exact: true }).click();
+    },
+    shows: (page) => {
+      const panel = page.getByRole('dialog', { name: 'Display' });
+      return [
+        panel,
+        panel.getByRole('radiogroup', { name: 'Charts in the tiles' }),
+        panel.getByText('Rings compact', { exact: true }),
+        panel.getByRole('button', { name: "Back to the site's choice" }),
+      ];
+    },
+  },
   'shots/map': {
     open: async (page) => {
       await page.goto('/');

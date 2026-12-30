@@ -1,0 +1,231 @@
+// How the first row of the Overview looks: the five looks at each width, and the panel of the
+// "Display" button that chooses one.
+import { expect, test, type Page } from '@playwright/test';
+import { axeViolations, belowFold } from './axe';
+import { openAtSize, scrollWidths } from './helpers';
+
+const LOOKS = ['bars', 'rings', 'mixed', 'bars-compact', 'rings-compact'] as const;
+type Look = (typeof LOOKS)[number];
+const WINDOWS = [
+  { width: 2560, height: 1440 },
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 900 },
+] as const;
+
+const button = (page: Page) => page.getByRole('button', { name: 'Display', exact: true });
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Display' });
+// Above 1,000 hosts, the map has tiles too.
+const row = (page: Page) => page.locator('[data-tiles]').first();
+
+/** The choices of a person who came before, kept as the page keeps them. */
+const keep = (page: Page, look: Look, needsRows?: 5) =>
+  page.addInitScript(
+    ([look, needsRows]) => {
+      const put = (key: string, layout: string, site: string) =>
+        localStorage.setItem(`bbui.overview.${key}`, JSON.stringify({ layout, site }));
+      put('look', look, 'bars');
+      if (needsRows !== undefined) put('needsRows', String(needsRows), '10');
+    },
+    [look, needsRows] as const
+  );
+
+/** Every tile has its number, and with Mixed the day that Prometheus gives. */
+async function drawn(page: Page, look: Look) {
+  await expect(row(page).getByText('Firing alerts', { exact: true })).toBeVisible();
+  await expect(row(page).locator('[data-track], [data-columns]').first()).toBeAttached();
+  // A phone has the bars, whatever the look.
+  if (look !== 'mixed' || page.viewportSize()!.width < 640) return;
+  await expect(row(page).locator('[data-curves]')).toBeVisible();
+  await expect(row(page).getByText('24 h ago', { exact: true })).toHaveCount(2);
+}
+
+/** The words that end past the edge of their tile, or that their own box cuts. */
+const outside = (page: Page) =>
+  row(page).evaluate((el) =>
+    [...el.children].flatMap((tile) => {
+      const box = tile.getBoundingClientRect();
+      const words = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT);
+      const out: string[] = [];
+      for (let n = words.nextNode(); n; n = words.nextNode()) {
+        if (!n.textContent?.trim() || n.parentElement?.closest('.sr-only')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const r = range.getBoundingClientRect();
+        const cut = n.parentElement!.scrollWidth > n.parentElement!.clientWidth;
+        const isInline = getComputedStyle(n.parentElement!).display === 'inline';
+        if (
+          r.right > box.right + 0.5 ||
+          r.left < box.left - 0.5 ||
+          r.bottom > box.bottom + 0.5 ||
+          (cut && !isInline)
+        ) {
+          out.push(`${n.textContent} (${Math.round(r.right - box.right)} px)`);
+        }
+      }
+      return out;
+    })
+  );
+
+for (const look of LOOKS) {
+  test(`${look}: every word is in its tile, at each width`, async ({ page }) => {
+    await keep(page, look);
+    await page.goto('/');
+    for (const size of WINDOWS) {
+      await page.setViewportSize(size);
+      await drawn(page, look);
+      await expect.poll(() => outside(page), `${size.width} px`).toEqual([]);
+      expect(await scrollWidths(page, size.width)).toEqual([]);
+    }
+  });
+}
+
+test.describe('at 10,000 hosts', () => {
+  test('every word is in its tile, with each look', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(WINDOWS[0]);
+    await openAtSize(page, 'Large');
+    for (const [i, look] of LOOKS.entries()) {
+      await button(page).click();
+      await panel(page).getByRole('radio').nth(i).click();
+      await page.keyboard.press('Escape');
+      await expect(panel(page)).toHaveCount(0);
+      for (const size of WINDOWS) {
+        await page.setViewportSize(size);
+        await drawn(page, look);
+        await expect.poll(() => outside(page), `${look} at ${size.width} px`).toEqual([]);
+        expect(await scrollWidths(page, size.width)).toEqual([]);
+      }
+      await page.setViewportSize(WINDOWS[0]);
+    }
+  });
+});
+
+test.describe('on a screen of 2 560 by 1 440 px', () => {
+  test.use({ viewport: WINDOWS[0] });
+
+  for (const [look, needsRows, most] of [
+    ['bars', 10, 0],
+    ['rings', 10, 0],
+    ['bars-compact', 10, 0],
+    ['rings-compact', 10, 0],
+    ['mixed', 5, 0],
+    // Its charts are higher than a bar and its words: this one scrolls a little.
+    ['mixed', 10, 27],
+  ] as const) {
+    test(`${look} with ${needsRows} rows leaves ${most} px of the page below the fold at most`, async ({
+      page,
+    }) => {
+      await keep(page, look, needsRows === 5 ? 5 : undefined);
+      await page.goto('/');
+      await drawn(page, look);
+      await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+      await expect(
+        page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr')
+      ).toHaveCount(needsRows);
+      await expect.poll(() => belowFold(page)).toBeLessThanOrEqual(most);
+    });
+  }
+
+  test('the row keeps its height when the charts of the day come', async ({ page }) => {
+    await keep(page, 'mixed');
+    // The height at each change of the row, the first one with its bars.
+    await page.addInitScript(() => {
+      const heights = ((window as unknown as { heights: number[] }).heights = []) as number[];
+      new MutationObserver(() => {
+        const el = document.querySelector('[data-tiles]');
+        if (el?.querySelector('[data-track], [data-columns]')) {
+          heights.push(Math.round(el.getBoundingClientRect().height));
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto('/');
+    await drawn(page, 'mixed');
+    const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    expect([...new Set(heights)]).toHaveLength(1);
+  });
+});
+
+test('the keyboard alone opens the panel, picks a look and turns an option', async ({ page }) => {
+  await page.goto('/');
+  await button(page).focus();
+  await page.keyboard.press('Enter');
+  const look = (name: string) => panel(page).getByRole('radio', { name, exact: true });
+  await expect(look('Bars')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(look('Rings')).toBeChecked();
+  await expect(row(page).locator('svg[data-track]').first()).toBeVisible();
+  const option = (name: string) => panel(page).getByRole('switch', { name });
+  await page.keyboard.press('Tab');
+  await expect(option('Color the Firing alerts tile')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(option('CPU and GPU tile')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(row(page).getByText('CPU and GPU allocated', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(button(page)).toBeFocused();
+});
+
+test('a look holds after a reload, until the way back to that of the site', async ({ page }) => {
+  await page.goto('/');
+  await button(page).click();
+  const back = panel(page).getByRole('button', { name: "Back to the site's choice" });
+  await expect(back).toBeDisabled();
+  await panel(page).getByRole('radio', { name: 'Rings', exact: true }).click();
+  await page.reload();
+  await expect(row(page).locator('svg[data-track]').first()).toBeVisible();
+  await button(page).click();
+  await back.click();
+  await expect(row(page).locator('svg[data-track]')).toHaveCount(0);
+  await page.reload();
+  await drawn(page, 'bars');
+  await expect(row(page).locator('svg[data-track]')).toHaveCount(0);
+});
+
+test('the panel is inside the window of a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await button(page).click();
+  await expect(panel(page)).toBeInViewport({ ratio: 1 });
+  await expect(panel(page).getByRole('radio', { name: 'Rings', exact: true })).toHaveCount(0);
+  expect(await scrollWidths(page, 390)).toEqual([]);
+});
+
+test.describe('axe', () => {
+  // A color read in the middle of a transition is neither the one before nor the one after.
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  for (const theme of ['deep-blue', 'light']) {
+    test.describe(`in the ${theme} theme`, () => {
+      test.beforeEach(async ({ page }) => {
+        await page.addInitScript(
+          (theme) => localStorage.setItem('bbui.appearance', JSON.stringify({ theme })),
+          theme
+        );
+      });
+
+      for (const width of [1440, 390]) {
+        test(`finds nothing on the panel at ${width} px`, async ({ page }) => {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto('/');
+          await button(page).click();
+          await expect(panel(page)).toBeVisible();
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
+      // axe.spec.ts has the bars.
+      for (const look of LOOKS.slice(1)) {
+        for (const width of [1440, 390]) {
+          test(`finds nothing on ${look} at ${width} px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await keep(page, look);
+            await page.goto('/');
+            await drawn(page, look);
+            expect(await axeViolations(page)).toEqual([]);
+          });
+        }
+      }
+    });
+  }
+});
