@@ -20,7 +20,8 @@
 }
 .bbui-hero > h1 + p {
   max-width: 32rem;
-  margin: 0 auto;
+  margin-top: 0;
+  margin-inline: auto;
   font-size: 1.1rem;
   line-height: 1.5;
   color: var(--md-default-fg-color--light);
@@ -86,13 +87,16 @@
   border: 1px solid var(--bbui-border);
   border-radius: 0.8rem;
 }
-/* The three have one shape, whatever the shape of the picture that the link opens. */
-.md-typeset .bbui-shots img[src*='/images/'][src*='#only-'] {
+/* The three have one shape, near the one of their pictures: at most a little of the margin goes. */
+.md-typeset .bbui-shots img[src*='images/'][src*='#only-'] {
   aspect-ratio: 3 / 2;
   object-fit: cover;
-  object-position: top left;
   border-width: 0 0 1px;
   border-radius: 0;
+}
+/* The bottom of the map's card is empty. */
+.md-typeset .bbui-shots img[src*='/shots/map-'] {
+  object-position: top;
 }
 .md-typeset .bbui-shots h2 {
   margin: 0.9rem 1rem 0.3rem;

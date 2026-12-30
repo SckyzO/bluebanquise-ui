@@ -6,7 +6,7 @@ icon: lucide/users
 
 There are three roles. An operator can do all that a viewer can, and an admin all that an operator can.
 
-|                                                           | Viewer        | Operator      | Admin |
+| Page or action                                            | Viewer        | Operator      | Admin |
 | --------------------------------------------------------- | ------------- | ------------- | ----- |
 | Overview, Operations, Hosts, Alerts                       | Yes, in short | Yes           | Yes   |
 | Profile                                                   | Yes           | Yes           | Yes   |
