@@ -116,18 +116,20 @@ export type HeldWhy = 'out' | 'refused' | 'failed' | 'back' | 'unknown';
 export const HELD_LABELS: Record<HeldWhy, string> = {
   out: 'Still out of production',
   refused: 'Refused by Slurm',
-  failed: 'Back, but a step failed on it',
+  failed: 'In production, but a step failed on it',
   back: 'Back in production',
   unknown: 'Held at the end',
 };
 
 /**
  * The held nodes of a plan by why, from what the packs say of them now: a step can fail on the way
- * out and on the way back, and the plan does not say which.
+ * out and on the way back, and the plan does not say which. `slurmKnown` is `isSlurmKnown` of the
+ * snapshot.
  */
 export function heldGroups(
   plan: Plan,
-  hosts: readonly Host[]
+  hosts: readonly Host[],
+  slurmKnown: boolean
 ): { why: HeldWhy; hosts: string[] }[] {
   const names = new Set(plan.held);
   const byName = new Map(hosts.filter((h) => names.has(h.name)).map((h) => [h.name, h]));
@@ -136,11 +138,12 @@ export function heldGroups(
     const host = byName.get(name);
     if (host === undefined) return 'unknown';
     const { supervision, slurm } = host.packs;
-    // A pack that is old says nothing: the node may have moved since. The other can still say it is out.
-    const isOut = slurm !== 'unknown' && (host.slurm === 'drain' || host.slurm === 'down');
+    // A pack that is old, or has never answered, says nothing. The other can still say it is out.
+    const isSlurmSilent = !slurmKnown || slurm === 'unknown';
+    const isOut = !isSlurmSilent && (host.slurm === 'drain' || host.slurm === 'down');
     if (isOut && isRefusal(host.slurmReason)) return 'refused';
     if (isOut || inMaintenance(host)) return 'out';
-    if (supervision === 'unknown' || slurm === 'unknown') return 'unknown';
+    if (supervision === 'unknown' || isSlurmSilent) return 'unknown';
     return failed.has(name) ? 'failed' : 'back';
   };
   const groups = new Map<HeldWhy, string[]>();

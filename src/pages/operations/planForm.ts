@@ -117,18 +117,20 @@ export function conflictError(
 
 /**
  * "4 nodes, 4 Slurm nodes, 3 running jobs (alice, bob, carol and 2 more)". `jobs` is null while
- * nothing has given them.
+ * nothing has given them, and `slurm` until Slurm has said which nodes it has.
  */
 export function nodesLine(
   nodes: number,
-  slurm: number,
+  slurm: number | null,
   jobs: number | null,
   users: string[]
 ): string {
   const parts = [nodeCount(nodes)];
-  parts.push(slurm === 0 ? 'no Slurm node' : slurm === 1 ? '1 Slurm node' : `${slurm} Slurm nodes`);
-  if (slurm > 0 && jobs === null) parts.push('running jobs not known');
-  if (slurm > 0 && jobs === 0) parts.push('no running job');
+  if (slurm === null) parts.push('Slurm nodes not known');
+  else if (slurm === 0) parts.push('no Slurm node');
+  else parts.push(slurm === 1 ? '1 Slurm node' : `${slurm} Slurm nodes`);
+  if (slurm !== 0 && jobs === null) parts.push('running jobs not known');
+  if (slurm !== 0 && jobs === 0) parts.push('no running job');
   if (jobs !== null && jobs > 0) {
     const rest = users.length - USERS_NAMED;
     const named = users.slice(0, USERS_NAMED).join(', ') + (rest > 0 ? ` and ${rest} more` : '');

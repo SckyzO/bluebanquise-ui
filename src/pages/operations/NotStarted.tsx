@@ -8,7 +8,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { breakable } from '../../components/breakable';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import type { Plan, Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { namesText } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { drainedText, dueAt, nodeCount, planName, shortSet, upcomingPlans } from './planned';
 import { StartNowDialog } from './StartNowDialog';
@@ -45,7 +45,7 @@ export function NotStarted({ onOpen }: { onOpen(id: string): void }) {
           onClose={() => setAsked(null)}
           onConfirm={() => {
             setAsked(null);
-            const done = `Starting now: ${fold(asked.hosts)}`;
+            const done = `Starting now: ${namesText(asked.hosts)}`;
             void queue(`start ${asked.id}`, done, () => store.startPlan(asked.id, user));
           }}
         />

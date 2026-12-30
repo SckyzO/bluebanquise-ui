@@ -619,7 +619,7 @@ describe('PlannedTab', () => {
     const drawer = panel('Fan swap');
     expect(field(drawer, 'State')).toHaveTextContent('Held');
     expect(field(drawer, 'Still out of production')).toHaveTextContent('c002');
-    expect(field(drawer, 'Back, but a step failed on it')).toHaveTextContent('c003');
+    expect(field(drawer, 'In production, but a step failed on it')).toHaveTextContent('c003');
     expect(field(drawer, 'Back in production')).toHaveTextContent('c004');
   });
 

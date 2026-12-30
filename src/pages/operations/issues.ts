@@ -396,16 +396,17 @@ function heldTitle(
   maintenance: NonNullable<Item['maintenance']>,
   held: readonly Plan[]
 ): string | null {
-  const plan = held.find(
-    (p) =>
-      maintenance.reason.endsWith(planSuffix(p.id, p.by)) &&
-      nodes.every((n) => p.held.includes(n.host.name))
-  );
+  const plan = held.find((p) => {
+    if (!maintenance.reason.endsWith(planSuffix(p.id, p.by))) return false;
+    const names = new Set(p.held);
+    return nodes.every((n) => names.has(n.host.name));
+  });
   if (plan === undefined) return null;
   const check = nodes.map((n) => n.host.failed.at(0)).find((id) => id !== undefined);
   if (check !== undefined) return `Plan ended: still fails ${checkTitle(check)}`;
   if (nodes.some((n) => n.host.latched)) return 'Plan ended: still fails';
-  if (nodes.some((n) => plan.failed.includes(n.host.name))) return 'Plan ended: a step failed';
+  const failed = new Set(plan.failed);
+  if (nodes.some((n) => failed.has(n.host.name))) return 'Plan ended: a step failed';
   const isUnchecked = nodes.some((n) => n.host.notChecked.length > 0);
   return isUnchecked ? 'Plan ended: not checked' : 'Plan ended: still fails';
 }

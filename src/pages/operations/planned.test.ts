@@ -142,7 +142,7 @@ describe('heldGroups', () => {
       makeHost('c006', { packs: { supervision: 'unknown', slurm: 'unknown' }, fed: 'unknown' }),
     ];
     const held = ['c001', 'c002', 'c003', 'c004', 'c005', 'c006', 'c007'];
-    expect(heldGroups(plan({ hosts: held, held, failed: ['c002', 'c003'] }), hosts)).toEqual([
+    expect(heldGroups(plan({ hosts: held, held, failed: ['c002', 'c003'] }), hosts, true)).toEqual([
       { why: 'out', hosts: ['c001', 'c002'] },
       { why: 'refused', hosts: ['c005'] },
       { why: 'failed', hosts: ['c003'] },
@@ -182,12 +182,28 @@ describe('heldGroups', () => {
     ['a node with no Slurm', { packs: { supervision: 'ok' }, slurm: null }, 'failed'],
   ])('%s: tells of a node only what the packs it needs say', (_, over, why) => {
     const held = ['c001'];
-    const groups = heldGroups(plan({ hosts: held, held, failed: held }), [makeHost('c001', over)]);
+    const groups = heldGroups(
+      plan({ hosts: held, held, failed: held }),
+      [makeHost('c001', over)],
+      true
+    );
     expect(groups).toEqual([{ why, hosts: held }]);
+  });
+
+  it('calls no node back while Slurm has never answered: it may still be drained', () => {
+    const held = ['c001', 'c002'];
+    const hosts = [
+      makeHost('c001', { packs: { supervision: 'ok' }, slurm: null }),
+      makeHost('c002', { packs: { supervision: 'maintenance' }, slurm: null }),
+    ];
+    expect(heldGroups(plan({ hosts: held, held }), hosts, false)).toEqual([
+      { why: 'out', hosts: ['c002'] },
+      { why: 'unknown', hosts: ['c001'] },
+    ]);
   });
 
   it('says nothing of the other nodes of the plan, nor of a plan cancelled with none held', () => {
     const cancelled = plan({ state: 'cancelled', failed: ['c001'] });
-    expect(heldGroups(cancelled, [makeHost('c001')])).toEqual([]);
+    expect(heldGroups(cancelled, [makeHost('c001')], true)).toEqual([]);
   });
 });

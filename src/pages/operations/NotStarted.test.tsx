@@ -1,8 +1,9 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { Plan, PlanRunner } from '../../data/model';
 import { expand } from '../../data/nodeset';
@@ -94,6 +95,31 @@ function planned(
   return { store, queryJournal, publish: (p: Plan) => act(() => fake.publish(at(p))) };
 }
 
+/** The tab with a button for each role, as the page is when the role of its reader changes. */
+function changing(open: boolean) {
+  const startPlan = vi.fn(async () => {});
+  const plans = [waiting()];
+  const { source: base } = fakeSource(
+    makeSnapshot({ now: NOW, hosts: makeHosts('c[033-064]'), board: makeBoard({ plans }) })
+  );
+  const queryJournal = () => Promise.resolve({ entries: [], total: 0, authors: [] });
+  const source = { ...base, queryJournal, store: { startPlan } } as unknown as DataSource;
+  function Harness() {
+    const [role, set] = useState<Role>('operator');
+    return (
+      <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
+        <PlannedTab />
+        <button onClick={() => set('viewer')}>Be a viewer</button>
+        <button onClick={() => set('operator')}>Be an operator</button>
+      </RoleContext>
+    );
+  }
+  render(<Harness />, {
+    wrapper: nowWrapper(source, 'operator', `/operations?tab=planned${open ? '&plan=p-1' : ''}`),
+  });
+  return { startPlan };
+}
+
 const banner = () => screen.getByText('rack r02 firmware did not start').closest('[role]')!;
 /** The two sets of a banner's buttons are for two widths: jsdom shows both. */
 const press = (within_: HTMLElement, name: string) =>
@@ -169,6 +195,64 @@ describe('a plan that did not start', () => {
     publish(waiting({ state: 'cancelled' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.startPlan).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['its banner', false],
+    ['its panel', true],
+  ])('a role change closes the question asked from %s, for good', (_, open) => {
+    const { startPlan } = changing(open);
+    press(open ? dialog('rack r02 firmware') : (banner() as HTMLElement), 'Start now…');
+    expect(question()).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Be a viewer'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByText('Be an operator'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(startPlan).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['its banner', false],
+    ['its panel', true],
+  ])('names a few of its thousands of nodes once started from %s', async (_, open) => {
+    const hosts = expand('c[0001-9999]').filter((_, i) => i % 7 !== 0);
+    planned(waiting({ hosts }), { open });
+    press(open ? dialog('rack r02 firmware') : (banner() as HTMLElement), 'Start now…');
+    fireEvent.click(within(question()).getByRole('button', { name: 'Start now' }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Starting now: c[0002-0004] and 8567 more')
+    );
+  });
+
+  it('a cancel while its drain runs says that the nodes already drained go back', () => {
+    planned(waiting({ state: 'scheduled', startsAt: NOW + HOUR }), { open: true });
+    press(dialog('rack r02 firmware'), 'Cancel…');
+    expect(dialog('Cancel "rack r02 firmware"')).toHaveTextContent(
+      'Its steps do not run, and any node it has drained goes back to production.'
+    );
+  });
+
+  it('calls no Slurm state "none" in its panel while Slurm has never answered', () => {
+    const never = { asOf: null, failure: null };
+    const snapshot = makeSnapshot({
+      now: NOW,
+      hosts: makeHosts('c033', { slurm: null }),
+      board: makeBoard({ plans: [waiting({ hosts: ['c033'] })] }),
+    });
+    const { source } = fakeSource({
+      ...snapshot,
+      reads: { ...snapshot.reads, slurmSummary: never },
+    });
+    const queryJournal = () => Promise.resolve({ entries: [], total: 0, authors: [] });
+    render(<PlannedTab />, {
+      wrapper: nowWrapper(
+        { ...source, queryJournal } as unknown as DataSource,
+        'operator',
+        '/operations?tab=planned&plan=p-1'
+      ),
+    });
+    const drawer = dialog('rack r02 firmware');
+    expect(within(drawer).queryByText('not a Slurm node')).toBeNull();
   });
 
   it('says why in its panel, from the journal, and offers Cancel… and Start now…', async () => {

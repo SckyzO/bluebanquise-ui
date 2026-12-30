@@ -16,7 +16,7 @@ import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { badgeLabel } from '../../components/badgeLabel';
 import { breakable } from '../../components/breakable';
-import { slurmCellState } from '../../components/mapLayers';
+import { shownSlurmState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { ReasonDialog } from '../../components/ReasonDialog';
@@ -25,7 +25,8 @@ import { HostName, Nothing } from '../../components/table/cells';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Host, JournalQuery, Plan, Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { fold, namesText } from '../../data/nodeset';
+import { isSlurmKnown } from '../../data/packs';
 import { useSnapshot, useSource } from '../../data/source';
 import { HOUR, STORE_TEXT_MAX } from '../../data/validate';
 import { JournalTable } from './JournalTab';
@@ -63,7 +64,7 @@ const OFFERS: Record<
   {
     label: string;
     title: (name: string) => string;
-    text: (plan: Plan) => string;
+    text: (plan: Plan, now: number) => string;
     confirm: string;
     /** The dialog's dismiss button, when "Cancel" would say the opposite. */
     dismiss?: string;
@@ -72,10 +73,14 @@ const OFFERS: Record<
   cancel: {
     label: 'Cancel…',
     title: (name) => `Cancel "${name}"`,
-    text: (plan) =>
-      plan.drained !== null && plan.drained.length > 0
-        ? 'Its steps do not run, and the nodes it drained go back to production.'
-        : 'Its steps do not run.',
+    text: (plan, now) => {
+      if (plan.drained !== null && plan.drained.length > 0)
+        return 'Its steps do not run, and the nodes it drained go back to production.';
+      // The board has the nodes of a drain once it is over.
+      return plan.state === 'scheduled' && plan.drained === null && plan.drainAt <= now
+        ? 'Its steps do not run, and any node it has drained goes back to production.'
+        : 'Its steps do not run.';
+    },
     confirm: 'Cancel the plan',
     // One Cancel in the dialog: the one that cancels the plan.
     dismiss: 'Keep the plan',
@@ -117,6 +122,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   // Start now… and Cancel… are both there: the second click waits for the answer to the first.
   const queue = useStoreQueue();
   const hosts = useSnapshot(selectHosts);
+  const slurmKnown = useSnapshot(isSlurmKnown);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   // The question on screen: a new object each time one is asked, so that an answer closes its own.
@@ -174,6 +180,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   if (starting && (!canWrite || !isWaiting)) setStarting(false);
   const name = planName(plan);
   const set = fold(plan.hosts);
+  // For a notice, which has no room for thousands of names.
+  const said = namesText(plan.hosts);
   // They hold reasons: a viewer asks nothing.
   const journal = useJournal(canRead ? journalOf(plan.id) : null);
   // The newest first. It says when the step was due and what kept BBUI from it.
@@ -184,15 +192,15 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
 
   const start = () => {
     setStarting(false);
-    const done = `Starting now: ${set}`;
+    const done = `Starting now: ${said}`;
     void queue(`start ${plan.id}`, done, () => store.startPlan(plan.id, user));
   };
   const send = async (reason: string) => {
     const done = await (asked === 'cancel'
-      ? queue(`cancel ${plan.id}`, `Cancelled: ${set}`, () =>
+      ? queue(`cancel ${plan.id}`, `Cancelled: ${said}`, () =>
           store.cancelPlan(plan.id, reason, user)
         )
-      : queue(`end ${plan.id}`, `Ending now: ${set}`, () => store.endPlan(plan.id, reason, user)));
+      : queue(`end ${plan.id}`, `Ending now: ${said}`, () => store.endPlan(plan.id, reason, user)));
     if (done) setQuestion((now) => (now === question ? null : now));
   };
 
@@ -239,7 +247,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
               <DescriptionList.Item label="State">
                 {PLAN_STATE_LABELS[plan.state]}
               </DescriptionList.Item>
-              {heldGroups(plan, hosts).map(({ why, hosts: held }) => (
+              {heldGroups(plan, hosts, slurmKnown).map(({ why, hosts: held }) => (
                 <DescriptionList.Item key={why} label={HELD_LABELS[why]} mono>
                   {fold(held)}
                 </DescriptionList.Item>
@@ -264,7 +272,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
       {asked !== null && canWrite && (
         <ReasonDialog
           title={OFFERS[asked].title(name)}
-          text={OFFERS[asked].text(plan)}
+          text={OFFERS[asked].text(plan, now)}
           max={STORE_TEXT_MAX}
           confirmLabel={OFFERS[asked].confirm}
           cancelLabel={OFFERS[asked].dismiss}
@@ -281,6 +289,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
 /** The plan's nodes and their state now. An operator opens a node's page from its row. */
 function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
   const hosts = useSnapshot(selectHosts);
+  const slurmKnown = useSnapshot(isSlurmKnown);
   const rows = useMemo(() => {
     const byName = new Map(hosts.map((h) => [h.name, h]));
     return plan.hosts.flatMap((name) => byName.get(name) ?? []);
@@ -301,7 +310,7 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
         key: 'slurm',
         label: 'Slurm',
         render: (h) => {
-          const state = slurmCellState(h);
+          const state = shownSlurmState(h, slurmKnown);
           return state === 'none' ? (
             <Nothing word="not a Slurm node" />
           ) : (
@@ -310,11 +319,11 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
         },
       },
     ],
-    [canOpen]
+    [canOpen, slurmKnown]
   );
   const phone = useCallback(
     (h: Host) => {
-      const slurm = slurmCellState(h);
+      const slurm = shownSlurmState(h, slurmKnown);
       return {
         first: (
           <>
@@ -325,7 +334,7 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
         second: slurm === 'none' ? null : `Slurm: ${badgeLabel('slurm', slurm)}`,
       };
     },
-    [canOpen]
+    [canOpen, slurmKnown]
   );
   return (
     <section className="flex flex-col gap-2">
