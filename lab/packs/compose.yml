@@ -1,6 +1,6 @@
 # The real packs on three small nodes, beside the lab's own site, for make lab-packs: a runner sends
-# the same requests to both (docs/superpowers/specs/2026-12-23-real-packs-design.md). lab/packs/packs.sh
-# drives it. Nothing is published here.
+# the same requests to both (wiki/develop/real-packs.md). lab/packs/packs.sh drives it. Nothing is
+# published here.
 #
 # Both sides have a host named mg1, hence two networks. Only the runner is on both, and it never asks
 # for mg1: it asks for packs, apache and site.

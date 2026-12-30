@@ -80,6 +80,16 @@ curl -H 'Content-Type: application/json' -d '{"on": false}' http://127.0.0.1:180
 
 Today's packs give none of them, so check a change to a page both ways. [The lab's reference](https://github.com/SckyzO/bluebanquise-ui/blob/main/lab/reference/README.md) describes each one.
 
+## How it is made
+
+- **One cluster, on the real clock.** The site runs the simulator of the demo, with the same scenarios. Prometheus, Alertmanager and Loki stamp everything with the time, so the lab cannot speed it up. What takes hours is tested in unit tests, with a clock of their own.
+- **One target for each host and each exporter that runs on it.** One container plays the 488 hosts, and tells them apart by the `Host` header. A host that is off closes the connection, so its `up` drops to 0 as on a site. A container for each host would be too heavy, and metrics pushed to Prometheus would lose `up`.
+- **Reading the lab changes nothing.** The noise of the metrics comes from a hash of the host, the metric and the time, never from the simulator's random draws. A scrape does not change what the cluster does next.
+- **No code for the lab in BBUI.** It reads the lab as it reads a site. The scenarios have their own page and API, which the tests use too.
+- **The production rules stay as they are,** with their real delays. They are [copied unchanged](https://github.com/SckyzO/bluebanquise-ui/blob/main/lab/config/rules/prod/SOURCE.md). The lab adds a few alerts of its own, with short delays, a name that starts with `Demo` and the label `demo="true"`.
+- **Four alerts of the demo never fire here:** `NodeHighLoad` on `login3`, `NodeClockSkew` on `svc4`, `LustreOSTSpaceLow` on `io11` and `SlurmNodesDrainedLong`. The demo writes them itself. No metric of the lab shows the first three, and no production rule has the name of the last.
+- **The monitoring is written as BlueBanquise inventory variables,** in `lab/reference/`. A convention is tried here before it is proposed to the collection. `make lab-render` turns them into the tools' files: never edit those by hand.
+
 ## Memory
 
 The limits of the containers add up to 5.2 GiB, and Grafana has the largest share. Keep 6 GB free before you start the lab.
