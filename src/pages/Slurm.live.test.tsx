@@ -1,6 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIVE_DEFAULTS } from '../config';
+import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
+import { LIVE_DEFAULTS, type Config } from '../config';
 import type { SlurmHosts, SummaryV1 } from '../data/wire';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -48,6 +49,16 @@ afterEach(() => {
 });
 
 const MINUTE = 60 * SECOND;
+
+/** The fixture's site is small, and its page would start with the table: here with the map. */
+const WITH_MAP: Config = {
+  ...LIVE_DEFAULTS,
+  slurm: { ...LIVE_DEFAULTS.slurm, nodesLayout: 'map' },
+};
+const openMap = (
+  answers: Record<string, Answer> = {},
+  tools: readonly OptionalTool[] = OPTIONAL_TOOLS
+) => openLive('/slurm', answers, 'operator', WITH_MAP, tools);
 
 const main = () => screen.getByRole('main');
 const panel = (name: string) => within(main()).getByRole('region', { name });
@@ -123,11 +134,10 @@ describe.each([
   ['with the routes BBUI proposes', {}],
   ['as it is today', TODAY],
 ] as [string, Record<string, Answer>][])('the Slurm page of a live site %s', (_, site) => {
-  const open = (answers: Record<string, Answer> = {}) =>
-    openLive('/slurm', { ...site, ...answers });
+  const open = (answers: Record<string, Answer> = {}) => openMap({ ...site, ...answers });
 
   it('promises no job on a site that has not set up slurmrestd', async () => {
-    await openLive('/slurm', site, 'operator', undefined, []);
+    await openMap(site, []);
     expect(panel('Jobs')).toHaveTextContent(
       'Not configuredThis card needs slurmrestd, which is not configured on this site.'
     );
@@ -421,8 +431,8 @@ describe('the times of the Slurm server', () => {
         ),
       });
     await openLive('/slurm', { [SLURM_HOSTS]: drained }, 'operator', {
-      ...LIVE_DEFAULTS,
-      slurm: { ...LIVE_DEFAULTS.slurm, timeZone: 'Europe/Paris' },
+      ...WITH_MAP,
+      slurm: { ...WITH_MAP.slurm, timeZone: 'Europe/Paris' },
     });
     const row = within(panel('Out of production')).getByRole('row', { name: /c212/ });
     // Since, then For.
@@ -437,7 +447,7 @@ describe('the figures of Prometheus on a live Slurm page', () => {
     query.get('query')!.includes('gpu') ? nothing() : flat(0.5)(query, signal);
 
   it('gives no figure while Prometheus is down', async () => {
-    await openLive('/slurm', PROMETHEUS_DOWN);
+    await openMap(PROMETHEUS_DOWN);
     await pass(40 * SECOND);
     for (const label of ['CPUs allocated', 'GPUs allocated']) {
       expect(tile(label)).toHaveTextContent('No dataThe query failedThe tool does not answer');
@@ -449,13 +459,13 @@ describe('the figures of Prometheus on a live Slurm page', () => {
   it("gives Prometheus' sentence on the tile of an expression it rejects", async () => {
     const rejected: Answer = (query, signal) =>
       query.get('query')!.includes('gpu') ? json(error422, 422) : flat(0.5)(query, signal);
-    await openLive('/slurm', { [RANGE]: rejected });
+    await openMap({ [RANGE]: rejected });
     expect(tile('GPUs allocated')).toHaveTextContent(`The query failed${error422.error}`);
     expect(tile('CPUs allocated')).toHaveTextContent('50.0 %');
   });
 
   it('has no GPU tile on a cluster with no GPU series', async () => {
-    await openLive('/slurm', { [RANGE]: noGpu });
+    await openMap({ [RANGE]: noGpu });
     expect(within(main()).queryByText('GPUs allocated')).toBeNull();
     expect(tile('CPUs allocated')).toHaveTextContent('50.0 %');
   });
@@ -472,7 +482,7 @@ describe('a tile with no chart, on a live Slurm page', () => {
   const LABELS = ['CPUs allocated', 'GPUs allocated'];
 
   it('keeps its figure when the range is rejected', async () => {
-    await openLive('/slurm', { [RANGE]: rejecting('range') });
+    await openMap({ [RANGE]: rejecting('range') });
     for (const label of LABELS) {
       expect(tile(label)).toHaveTextContent('50.0 %');
       expect(tile(label)).not.toHaveTextContent(/No data|query failed/);
@@ -480,7 +490,7 @@ describe('a tile with no chart, on a live Slurm page', () => {
   });
 
   it('says nothing of a range that fails after it answered', async () => {
-    const { answers } = await openLive('/slurm');
+    const { answers } = await openMap();
     answers[RANGE] = rejecting('range');
     await pass(31 * SECOND);
     for (const label of LABELS) {
@@ -499,7 +509,7 @@ describe('a tile with no chart, on a live Slurm page', () => {
         : flat(0.5)(query, signal);
     // With neither Loki nor slurmrestd, Prometheus has three connections: the two ranges that hang
     // leave one.
-    await openLive('/slurm', { [RANGE]: answer }, 'operator', LIVE_DEFAULTS, []);
+    await openMap({ [RANGE]: answer }, []);
     for (const label of LABELS) {
       // The skeleton of a card that loads hides its figure, which stays in the page.
       expect(tile(label).querySelector('[aria-busy="true"]') !== null).toBe(busy);
@@ -510,7 +520,7 @@ describe('a tile with no chart, on a live Slurm page', () => {
   describe('on a site with Loki and slurmrestd', () => {
     /** The page, where the ranges of these figures hang. */
     const openedWhere = (hangs: (query: string) => boolean) =>
-      openLive('/slurm', {
+      openMap({
         [RANGE]: (query, signal) => {
           const isRange = Number(query.get('end')) - Number(query.get('start')) > 30;
           return (isRange && hangs(query.get('query')!) ? hang : flat(0.5))(query, signal);
@@ -550,7 +560,7 @@ describe('a tile with no chart, on a live Slurm page', () => {
   });
 
   it('says that its query failed when the headline is rejected', async () => {
-    await openLive('/slurm', { [RANGE]: rejecting('headline') });
+    await openMap({ [RANGE]: rejecting('headline') });
     for (const label of LABELS) {
       expect(tile(label)).toHaveTextContent(`No dataThe query failed${error422.error}`);
     }
@@ -561,7 +571,42 @@ describe('a tile with no chart, on a live Slurm page', () => {
       Number(query.get('end')) - Number(query.get('start')) > 30
         ? flat(0.5)(query, signal)
         : json({ status: 'success', data: { resultType: 'matrix', result: [] } });
-    await openLive('/slurm', { [RANGE]: stopped });
+    await openMap({ [RANGE]: stopped });
     for (const label of LABELS) expect(tile(label)).toHaveTextContent(`${label}—No sample now`);
+  });
+});
+
+describe('the table of a small live site', () => {
+  const rows = () =>
+    within(within(panel('Nodes')).getByRole('table', { name: 'Slurm nodes' }))
+      .getAllByRole('row')
+      .slice(1);
+  const states = () => rows().map((r) => within(r).getAllByRole('cell')[1]!.textContent);
+
+  it('lists the nodes with why they are out, and has no action nor form', async () => {
+    await openLive('/slurm');
+    expect(screen.getByRole('radio', { name: 'Table' })).toBeChecked();
+    const drained = rows().find((r) => r.textContent.startsWith('c212'))!;
+    expect(drained).toHaveTextContent(/Drained/);
+    expect(within(drained).getAllByRole('cell')[4]).toHaveTextContent('DIMM');
+    expect(within(main()).queryByRole('button', { name: /^(Drain|Resume)/ })).toBeNull();
+    expect(within(main()).queryByRole('textbox', { name: 'Nodes' })).toBeNull();
+  });
+
+  it('says why there is no node while Slurm is silent since the opening', async () => {
+    await openLive('/slurm', { [SUMMARIES.slurm]: down });
+    expect(panel('Nodes')).toHaveTextContent(/No data yet/);
+    expect(within(panel('Nodes')).queryByRole('table')).toBeNull();
+  });
+
+  it('calls no node in production once Slurm has gone quiet', OUTAGE, async () => {
+    const { answers } = await openLive('/slurm');
+    expect(states()).not.toContain('Unknown');
+    answers[SUMMARIES.slurm] = hang;
+    answers[SLURM_HOSTS] = hang;
+    await pass(10 * MINUTE);
+    expect(new Set(states())).toEqual(new Set(['Unknown']));
+    expect(panel('Nodes')).toHaveTextContent('Slurm data is stale.');
+    expect(main()).not.toHaveTextContent('Every node is in production');
   });
 });

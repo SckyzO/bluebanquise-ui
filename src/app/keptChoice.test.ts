@@ -92,5 +92,6 @@ it('names the key of each view', () => {
     'bbui.map.overview',
     'bbui.map.slurm',
     'bbui.slurm.outOfProduction',
+    'bbui.slurm.nodes',
   ]);
 });

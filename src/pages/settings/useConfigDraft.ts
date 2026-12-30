@@ -27,6 +27,7 @@ import {
   type CustomLink,
   type KpiKey,
   type MapLayoutSetting,
+  type NodesLayoutSetting,
   type OperationsConfig,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
@@ -38,6 +39,7 @@ export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const OUT_OF_PRODUCTION = 'slurm.outOfProduction';
+export const NODES_LAYOUT = 'slurm.nodesLayout';
 export const VERDICT_COLOR = 'hosts.verdictColor';
 export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
@@ -201,6 +203,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [PARTITIONS_LAYOUT]: config.slurm.partitionsLayout,
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
     [OUT_OF_PRODUCTION]: config.slurm.outOfProduction,
+    [NODES_LAYOUT]: config.slurm.nodesLayout,
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
@@ -322,6 +325,11 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, outOfProduction: value as OutOfProductionSetting },
+        };
+      } else if (field === NODES_LAYOUT) {
+        nextOverrides = {
+          ...nextOverrides,
+          slurm: { ...nextOverrides.slurm, nodesLayout: value as NodesLayoutSetting },
         };
       } else if (field === CUSTOM_LINKS) {
         nextOverrides = { ...nextOverrides, customLinks: parseCustomLinks(value) };

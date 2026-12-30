@@ -1,9 +1,10 @@
-import { PageHeader } from '@sckyzo/cosmos-react';
-import { useCallback, useMemo, useState } from 'react';
+import { PageHeader, SegmentedControl } from '@sckyzo/cosmos-react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
 import { useHasTool } from '../app/site';
 import { every } from '../components/freshness';
+import { HostTiles } from '../components/maps/HostTiles';
 import { MapModes } from '../components/maps/MapModes';
 import { MapView } from '../components/maps/MapView';
 import { useClickAdds, useMapMode, useModeSub } from '../components/maps/useMapMode';
@@ -17,6 +18,8 @@ import { DrainForm } from './slurm/DrainForm';
 import { Jobs } from './slurm/Jobs';
 import { Kpis } from './slurm/Kpis';
 import { namesOf, pickNodes, toggleNode, toggleNodes } from './slurm/nodeForm';
+import { NODES_VIEWS, useNodesView } from './slurm/nodesLayout';
+import { NodesTable } from './slurm/NodesTable';
 import { OutOfProduction } from './slurm/OutOfProduction';
 import { Partitions } from './slurm/Partitions';
 import { SlurmActions } from './slurm/SlurmActions';
@@ -49,6 +52,7 @@ export function Slurm() {
   const hasJobs = useHasTool('slurmrestd');
   // The node set of the form: typed, built by clicks on the map, or picked by reason.
   const [nodes, setNodes] = useState('');
+  const [reason, setReason] = useState('');
   const toggle = useCallback((name: string) => setNodes((now) => toggleNode(now, name)), []);
   const toggleAll = useCallback(
     (names: string[]) => setNodes((now) => toggleNodes(now, names)),
@@ -56,6 +60,7 @@ export function Slurm() {
   );
   const pick = useCallback((names: string[]) => setNodes((now) => pickNodes(now, names)), []);
   const picked = useMemo(() => namesOf(nodes), [nodes]);
+  const { offered, view, setView } = useNodesView();
   const { modes, mode, setMode } = useMapMode('slurm', groups);
   const sub = useModeSub(mode, canAct);
   const clickAdds = useClickAdds(mode);
@@ -75,30 +80,68 @@ export function Slurm() {
         onNodes={canAct ? toggleAll : undefined}
       />
     );
-  // Keyed, so that a cluster that crosses the size moves its cards, with what the form holds.
+  // Keyed, so that a cluster that crosses the size moves its cards, with the focus in the form.
   const partitionsCard = (
     <Partitions key="partitions" rows={partitions} waiting={waiting} large={large} />
   );
-  const mapAndForm = canAct ? (
+  const withForm = (panel: ReactNode, adds: string) => (
     <div key="map" className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-      <div className="xl:col-span-2">
-        <Panel
-          title="Node map"
-          sub={sub ?? 'Slurm nodes, by Slurm state. Click a node to add it to the form.'}
-          help={views}
-          fill
-        >
-          {map}
-        </Panel>
-      </div>
-      <DrainForm nodes={nodes} onNodes={setNodes} clickAdds={clickAdds} />
+      <div className="xl:col-span-2">{panel}</div>
+      <DrainForm
+        nodes={nodes}
+        onNodes={setNodes}
+        reason={reason}
+        onReason={setReason}
+        clickAdds={adds}
+      />
     </div>
+  );
+  const mapAndForm = canAct ? (
+    withForm(
+      <Panel
+        title="Node map"
+        sub={sub ?? 'Slurm nodes, by Slurm state. Click a node to add it to the form.'}
+        help={views}
+        fill
+      >
+        {map}
+      </Panel>,
+      clickAdds
+    )
   ) : (
     <Panel key="map" title="Node map" sub={sub ?? 'Slurm nodes, by Slurm state.'} help={views}>
       {map}
     </Panel>
   );
+  const tiles =
+    waiting !== null ? (
+      <NoDataYet waiting={waiting} />
+    ) : (
+      <HostTiles
+        layer="slurm"
+        groups={groups}
+        picked={picked}
+        onHostClick={canAct ? toggle : undefined}
+      />
+    );
+  const tilesAndForm = canAct ? (
+    withForm(
+      <Panel title="Nodes" sub="A click adds a node to the form." fill>
+        {tiles}
+      </Panel>,
+      'a node'
+    )
+  ) : (
+    <Panel key="map" title="Nodes" sub="One tile per node, with why it is out or what it runs">
+      {tiles}
+    </Panel>
+  );
   const out = <OutOfProduction key="out" picked={picked} onPick={canAct ? pick : undefined} />;
+  const cards = {
+    table: [<NodesTable key="table" />],
+    tiles: [tilesAndForm],
+    map: large ? [mapAndForm, out, partitionsCard] : [partitionsCard, mapAndForm, out],
+  };
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -109,10 +152,21 @@ export function Slurm() {
           waiting ??
           `${partitions.length} ${partitions.length === 1 ? 'partition' : 'partitions'}, read every ${every(refresh!)} by the Slurm pack`
         }
+        actions={
+          offered.length > 1 ? (
+            <SegmentedControl
+              aria-label="Nodes view"
+              size="sm"
+              options={NODES_VIEWS.filter(({ value }) => offered.includes(value))}
+              value={view}
+              onChange={setView}
+            />
+          ) : undefined
+        }
       />
       <OldData />
       <Kpis />
-      {large ? [mapAndForm, out, partitionsCard] : [partitionsCard, mapAndForm, out]}
+      {cards[view]}
       {large && hasJobs && <WhyWaiting />}
       <Needs part="slurmrestd" title="Jobs">
         <Jobs />

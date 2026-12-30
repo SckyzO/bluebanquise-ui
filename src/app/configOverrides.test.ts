@@ -53,6 +53,12 @@ describe('config overrides', () => {
       (c: typeof DEFAULT_CONFIG) => c.slurm.outOfProduction,
       'reason',
     ],
+    [
+      'nodesLayout',
+      { slurm: { nodesLayout: 'cards' } },
+      (c: typeof DEFAULT_CONFIG) => c.slurm.nodesLayout,
+      'tiles',
+    ],
   ])('an invalid %s override keeps the deployed value', (_name, override, read, expected) => {
     const deployed = {
       ...DEFAULT_CONFIG,
@@ -62,6 +68,7 @@ describe('config overrides', () => {
         partitionsCardsMax: 9,
         timeZone: null,
         outOfProduction: 'reason' as const,
+        nodesLayout: 'tiles' as const,
       },
     };
     expect(read(applyOverrides(deployed, override as never))).toBe(expected);
@@ -79,7 +86,12 @@ describe('config overrides', () => {
   it('configFile round-trips through validateConfig with no warning', () => {
     const config = applyOverrides(DEFAULT_CONFIG, {
       clusterName: 'orion',
-      slurm: { partitionsLayout: 'table', partitionsCardsMax: 6, outOfProduction: 'node' },
+      slurm: {
+        partitionsLayout: 'table',
+        partitionsCardsMax: 6,
+        outOfProduction: 'node',
+        nodesLayout: 'map',
+      },
     });
     const text = configFile(config);
     expect(JSON.parse(text).slurm.partitionsCardsMax).toBe('6');
