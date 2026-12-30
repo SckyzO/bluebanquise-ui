@@ -293,6 +293,14 @@ describe('the run reducer', () => {
     expect(move(run({ job: sent }), steps({ state: 'done' }), [ok])).toEqual({ move: 'advance' });
   });
 
+  it('does not send a step that is greyed with no reason', () => {
+    const steps = runStepsOf([{ id: 'ack', state: 'blocked' }], when);
+    expect(move(run({ ids: ['ack'], index: 0 }), steps, [])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 1: An earlier step is not done.',
+    });
+  });
+
   it('runStepsOf gives a blocked step its reason and a stale step its sentence', () => {
     const blocked = runStepsOf(productionSteps(hostFixture('c017-mockup')), when);
     expect(blocked.find((s) => s.id === 'ack')).toMatchObject({

@@ -66,6 +66,14 @@ describe('NodeMapStyleEditor', () => {
     expect(screen.queryByText(/^Edited: /)).toBeNull();
   });
 
+  it('says what Unknown is, for a host whose last pass could check nothing too', () => {
+    renderEditor();
+    layer('Federated');
+    expect(screen.getByText('No fresh result from a pack')).toBeInTheDocument();
+    layer('Supervision');
+    expect(screen.getByText('No fresh result of a probe')).toBeInTheDocument();
+  });
+
   it('calls onChange with the edit and says Edited · preset: … on the row', () => {
     const { onChange } = renderEditor();
     slurm();

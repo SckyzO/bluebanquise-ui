@@ -86,8 +86,8 @@ export function whatItChecks(name: string): string | null {
   return Object.hasOwn(CHECKS, name) ? (CHECKS[name][2] ?? null) : null;
 }
 
-// The probe on a Prometheus query. It has no label of its own: the site names each one.
-const ON_QUERY = 'check_prometheus';
+/** The probe on a Prometheus query. It has no label of its own: the site names each one. */
+export const ON_QUERY = 'check_prometheus';
 const CAPITALS = new Set(['gpu', 'cpu', 'bmc', 'ib', 'ssh']);
 
 /**

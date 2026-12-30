@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import promtool from '../../lab/tests/trial.promtool.yml?raw';
 import { DEFAULT_ALERT_RULES, hostOf, type HostRules } from './hostOf';
 import { matches, parseMatchers } from './matchers';
 import {
@@ -9,9 +11,14 @@ import {
   gpuQuery,
   hostQuery,
   hostSeriesQuery,
+  encodedLength,
+  nameLots,
+  trialFailedQuery,
+  trialPastQuery,
 } from './promql';
 import type { GpuMetric, HostMetric } from './range';
 import { lineOf } from './thresholds';
+import { mulberry32 } from '../sim/rng';
 import type { GpuNowQuery } from './wire';
 
 const hostOnly: HostRules = { labels: ['host'], bmcName: '{host}-bmc' };
@@ -225,5 +232,105 @@ describe('alertsDayQuery', () => {
     expect(alertsDayQuery(null)).toBe(
       `count by (severity) (present_over_time(ALERTS{alertstate="firing"}[1h]))${RAN}`
     );
+  });
+});
+
+describe('the queries of a trial', () => {
+  it('keeps the highest or the lowest of the hosts chosen', () => {
+    expect(trialPastQuery('node_load1', 'above', 'host', ['g001', 'g002'])).toBe(
+      'max(label_replace((node_load1\n), "bbui_in", "1", "host", "g00[12]") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))'
+    );
+    expect(trialPastQuery('node_load1', 'below', 'host', ['g001'])).toMatch(/^min\(/);
+  });
+
+  it('counts the passes on the side that fails', () => {
+    expect(trialFailedQuery('node_load1', 'above', 95)).toBe(
+      'count_over_time(label_replace((node_load1\n) > 95, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])'
+    );
+    expect(trialFailedQuery('node_load1', 'below', -0.5)).toBe(
+      'count_over_time(label_replace((node_load1\n) < -0.5, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])'
+    );
+  });
+
+  it('closes the query after a comment, on the next line', () => {
+    expect(trialPastQuery('foo # note', 'above', 'host', ['g001'])).toContain('(foo # note\n),');
+    expect(trialFailedQuery('foo # note', 'above', 1)).toContain('(foo # note\n) >');
+  });
+
+  it('escapes a name for the regex, then for the string', () => {
+    expect(trialPastQuery('x', 'above', 'host', ['c001.a'])).toContain(
+      String.raw`"host", "c001\\.a")`
+    );
+  });
+
+  it('takes a port after the names of instance', () => {
+    expect(trialPastQuery('x', 'above', 'instance', ['g001', 'g002'])).toContain(
+      '"instance", "g00[12](:[0-9]+)?")'
+    );
+  });
+});
+
+it('the queries of a trial are the ones that promtool tests (lab/tests/trial.promtool.yml)', () => {
+  const file = parse(promtool) as { tests: { promql_expr_test: { expr: string }[] }[] };
+  const GPUS = 'max by (host) (gpu_temp)';
+  expect(file.tests.flatMap((t) => t.promql_expr_test.map(({ expr }) => expr))).toEqual([
+    trialPastQuery(GPUS, 'above', 'host', ['g001', 'g002']),
+    trialPastQuery('gpu_temp # of each GPU', 'below', 'host', ['g001', 'g002']),
+    trialPastQuery('node_temp', 'above', 'instance', ['g001', 'g002']),
+    trialPastQuery(GPUS, 'above', 'host', ['g003', 'x1']),
+    trialFailedQuery(GPUS, 'above', 95),
+    trialFailedQuery(GPUS, 'below', 10),
+    trialFailedQuery('new_temp or old_temp', 'above', 95),
+  ]);
+});
+
+it('measures a query as an address holds it', () => {
+  expect(encodedLength('up')).toBe(2);
+  expect(encodedLength('""')).toBe(6);
+  expect(encodedLength('é')).toBe(6);
+});
+
+describe('nameLots', () => {
+  it('asks for the nodes of a large cluster at once, and for none at all with none', () => {
+    const names = Array.from({ length: 10_000 }, (_, i) => `c${String(i + 1).padStart(5, '0')}`);
+    expect(nameLots(names, 'host')).toEqual([names]);
+    expect(nameLots([], 'host')).toEqual([]);
+  });
+
+  // Each one takes three characters of an address.
+  const LONGEST = '"'.repeat(1000);
+  const longestAddress = (lots: string[][], label: string) =>
+    Math.max(
+      ...lots.map((lot) => {
+        const query = trialPastQuery(LONGEST, 'above', label, lot);
+        const times = { start: '1798005600', end: '1798610400', step: '1800' };
+        const params = new URLSearchParams({ query, ...times });
+        return `/webui/bbui/relay/prometheus/api/v1/query_range?${params}`.length;
+      })
+    );
+
+  it.each(['host', 'instance'])(
+    'cuts 488 names with nothing in common by %s so that each address stays short enough',
+    (label) => {
+      const random = mulberry32(1);
+      const letters = () =>
+        String.fromCharCode(...Array.from({ length: 39 }, () => 97 + random() * 26));
+      const names = Array.from({ length: 488 }, letters).sort();
+      const lots = nameLots(names, label);
+      expect(lots.flat()).toEqual(names);
+      expect(lots.length).toBeGreaterThan(5);
+      expect(lots.length).toBeLessThan(17);
+      expect(longestAddress(lots, label)).toBeLessThan(8000);
+    }
+  );
+
+  // Brackets and bars, few letters: each of them takes three characters of an address.
+  it('counts what a regex takes in an address, not its own length', () => {
+    const random = mulberry32(7);
+    const names = Array.from({ length: 4000 }, (_, i) => `c${String(i + 1).padStart(5, '0')}`);
+    const half = names.filter(() => random() < 0.5);
+    const lots = nameLots(half, 'instance');
+    expect(lots.flat()).toEqual(half);
+    expect(longestAddress(lots, 'instance')).toBeLessThan(8000);
   });
 });

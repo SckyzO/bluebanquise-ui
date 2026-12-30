@@ -42,6 +42,18 @@ The host also waits while BBUI has not read its events. When nobody knows when t
 **Code:** `uncheckedErrors` in `src/data/production.ts`, which the host's page and the demo's planner share, `fromSupervisionHost` in `src/data/normalize/supervision.ts`, and `src/sim/supervision.ts`.
 **Tests:** `src/data/production.test.ts`, "with a probe that was not checked", and `src/sim/supervision.test.ts`.
 
+## A probe on a query compares strictly, one value for each host
+
+"Add a probe" tries a query and says what the probe would do. It reads the answer as `check_prometheus` would:
+
+- A value equal to the threshold passes, for `above` and for `below`.
+- A host with no value, or with `NaN`, is "Not checked". It is not a failure.
+- A host is named by the labels of the site, and by `instance` without its port. A series that names a BMC belongs to no host.
+- Several values for one of the hosts, two labels to name them, or a range refuse the query.
+
+**Code:** `src/data/trial.ts`, and `trialPastQuery` and `trialFailedQuery` in `src/data/promql.ts`.
+**Tests:** `src/data/trial.test.ts`, and `lab/tests/trial.promtool.yml` on Prometheus itself, in `make lab-check`.
+
 ## The later group wins
 
 A host adds up the checks of every inventory group it is in, and of `all`, in the order `bluebanquise_supervision_checks` writes them. For example, if `fn_compute` then `rack_g03` both set `ssh_check_fs_usage`, the host gets the value of `rack_g03`.

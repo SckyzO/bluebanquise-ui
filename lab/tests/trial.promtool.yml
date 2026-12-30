@@ -1,0 +1,87 @@
+# The two questions of a trial over 7 days (src/data/promql.ts), under promtool: `make lab-check` runs
+# it on the Prometheus of the lab and on the floor. src/data/promql.test.ts checks that each `expr` is
+# what promql.ts writes. Over 7 days Prometheus 3 reads 336 points and Prometheus 2 reads 337, since 3
+# leaves the start of the range out: no count here depends on the first point.
+evaluation_interval: 30m
+
+tests:
+  - interval: 30m
+    input_series:
+      # Two GPUs of a host, the second one hotter.
+      - series: 'gpu_temp{host="g001", gpu="0"}'
+        values: '50x340'
+      - series: 'gpu_temp{host="g001", gpu="1"}'
+        values: '60x340'
+      # Over 95 on two passes.
+      - series: 'gpu_temp{host="g002", gpu="0"}'
+        values: '55x100 97 55x100 98 55x140'
+      # Stops half way, after a pass over 95.
+      - series: 'gpu_temp{host="g003", gpu="0"}'
+        values: '55x100 96 55x60'
+      # Its name starts as g001's does.
+      - series: 'gpu_temp{host="g0011", gpu="0"}'
+        values: '90x340'
+      # Named by instance, on two ports, and a BMC.
+      - series: 'node_temp{instance="g001:9100"}'
+        values: '40x340'
+      - series: 'node_temp{instance="g002:9101"}'
+        values: '45x340'
+      - series: 'node_temp{instance="g001-bmc:9290"}'
+        values: '80x340'
+      - series: 'old_temp{host="g001"}'
+        values: '50x99 96 50x20 _x219'
+      - series: 'new_temp{host="g001"}'
+        values: '_x121 50x20 97 98 50x196'
+    promql_expr_test:
+      - eval_time: 168h
+        expr: |-
+          max(label_replace((max by (host) (gpu_temp)
+          ), "bbui_in", "1", "host", "g00[12]") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+        exp_samples:
+          - labels: '{}'
+            value: 60
+      # The query may end in a comment.
+      - eval_time: 168h
+        expr: |-
+          min(label_replace((gpu_temp # of each GPU
+          ), "bbui_in", "1", "host", "g00[12]") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+        exp_samples:
+          - labels: '{}'
+            value: 50
+      - eval_time: 168h
+        expr: |-
+          max(label_replace((node_temp
+          ), "bbui_in", "1", "instance", "g00[12](:[0-9]+)?") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+        exp_samples:
+          - labels: '{}'
+            value: 45
+      # No value any more, then a host that has none.
+      - eval_time: 168h
+        expr: |-
+          max(label_replace((max by (host) (gpu_temp)
+          ), "bbui_in", "1", "host", "(g003|x1)") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+        exp_samples: []
+      - eval_time: 168h
+        expr: |-
+          count_over_time(label_replace((max by (host) (gpu_temp)
+          ) > 95, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])
+        exp_samples:
+          - labels: '{host="g002"}'
+            value: 2
+          - labels: '{host="g003"}'
+            value: 1
+      - eval_time: 168h
+        expr: |-
+          count_over_time(label_replace((max by (host) (gpu_temp)
+          ) < 10, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])
+        exp_samples: []
+      # One series, renamed half way: both names have the same other labels.
+      - eval_time: 168h
+        expr: |-
+          count_over_time(label_replace((new_temp or old_temp
+          ) > 95, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])
+        exp_samples:
+          - labels: '{host="g001", bbui_name="old_temp"}'
+            value: 1
+          - labels: '{host="g001", bbui_name="new_temp"}'
+            value: 2
