@@ -1,10 +1,8 @@
 import { Button, SegmentedControl, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CirclePlay } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
-import { focusHeading } from '../../app/focus';
+import { useCallback, useMemo, useRef, type RefObject } from 'react';
 import { OUT_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
-import { DIRECT_ASKS, requestOf } from '../../components/actionAsks';
 import { badgeLabel } from '../../components/badgeLabel';
 import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
@@ -12,7 +10,6 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { SlurmStateBadge } from '../../components/SlurmStateBadge';
 import { AppTable } from '../../components/table/AppTable';
 import { Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
-import { useRunAction } from '../../components/useRunAction';
 import { useConfig } from '../../config';
 import { formatDuration } from '../../data/age';
 import { countText } from '../../data/clusterSize';
@@ -24,17 +21,11 @@ import { ByReason } from './ByReason';
 import { reasonRows } from './reasons';
 import { selectNodesState, STALE } from './selectors';
 import { countSlurm } from './stats';
+import { RESUME, useResume } from './useResume';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
 const nameOf = (h: Host) => h.name;
-
-const RESUME = 'Resume ';
-/** The Resume buttons of the table, or of its cards on a phone, in the order they are drawn. */
-const resumesIn = (list: Element) =>
-  [...list.querySelectorAll('button')].filter((b) =>
-    b.getAttribute('aria-label')?.startsWith(RESUME)
-  );
 
 type Empty = { emptyTitle: string; emptyDescription: string };
 
@@ -49,8 +40,7 @@ function ByNode({
   heading: RefObject<HTMLHeadingElement | null>;
 } & Empty) {
   const now = useSnapshot(selectNow);
-  const run = useRunAction();
-  const { user, canAct } = useRole();
+  const { canAct } = useRole();
   const rows = useMemo(
     () =>
       [...hosts].sort(
@@ -58,27 +48,7 @@ function ByNode({
       ),
     [hosts]
   );
-  // A Resume takes its node out of the table, and the button it was pressed with goes with it: the
-  // focus moves to the Resume of the first row after it that is still there, in the order the reader
-  // has put them in, else to the last one, or to the heading of the panel if there is none.
-  const resumed = useRef<{ after: string[]; button: HTMLElement; list: Element } | null>(null);
-  useEffect(() => {
-    const pending = resumed.current;
-    if (pending === null) return;
-    if (pending.button.isConnected) {
-      // Its row is still there: wait for it to go, unless the focus has moved on.
-      if (document.activeElement !== pending.button) resumed.current = null;
-      return;
-    }
-    resumed.current = null;
-    if (document.activeElement !== document.body) return;
-    const left = pending.list.isConnected ? resumesIn(pending.list) : [];
-    const byName = new Map(left.map((b) => [b.getAttribute('aria-label'), b]));
-    const next = pending.after.find((name) => byName.has(name));
-    const button = next === undefined ? left.at(-1) : byName.get(next);
-    if (button) button.focus();
-    else focusHeading(heading.current);
-  }, [rows, heading]);
+  const send = useResume(rows, heading);
   const resume = useCallback(
     (name: string) => (
       <Button
@@ -88,21 +58,12 @@ function ByNode({
         // No higher than the line it is on: its row is as high as one without it.
         className="-my-1"
         aria-label={`${RESUME}${name}`}
-        onClick={({ currentTarget: button }) => {
-          if (!run(`Resume ${name}`, requestOf(DIRECT_ASKS.resume, [name], user))) return;
-          const list = button.closest('table, ul');
-          if (!list) return;
-          const drawn = resumesIn(list);
-          const after = drawn
-            .slice(drawn.indexOf(button) + 1)
-            .map((b) => b.getAttribute('aria-label')!);
-          resumed.current = { after, button, list };
-        }}
+        onClick={(e) => send(name, e.currentTarget)}
       >
         Resume
       </Button>
     ),
-    [run, user]
+    [send]
   );
   const columns = useMemo<ColumnDef<Host>[]>(
     () => [

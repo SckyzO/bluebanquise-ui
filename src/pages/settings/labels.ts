@@ -6,6 +6,7 @@ import type {
   MapsConfig,
   NeedsRows,
   OperationsConfig,
+  NodesLayoutSetting,
   OutOfProductionSetting,
   OverviewConfig,
   PartitionsLayoutSetting,
@@ -25,6 +26,15 @@ export const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
+];
+
+export const NODES_LAYOUT_LABEL = 'Nodes of a small cluster';
+
+export const NODES_LAYOUT_OPTIONS: { value: NodesLayoutSetting; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'table', label: 'Table' },
+  { value: 'tiles', label: 'Tiles' },
+  { value: 'map', label: 'Map' },
 ];
 
 export const OUT_OPTIONS: { value: OutOfProductionSetting; label: string }[] = [

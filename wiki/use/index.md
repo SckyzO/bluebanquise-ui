@@ -79,7 +79,7 @@ The map has four views. A switch beside its title offers those that make sense f
 | Racks | A tile per rack                                  | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts               |
 | Bars  | A line per island or group, its bar cut by state | Above 60 hosts                                 | When you or your site choose it |
 
-60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The Slurm page has no Hosts view: it starts a small cluster in Marks.
+60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The map of the Slurm page has no Hosts view: up to 200 hosts, that page has [tiles and a table](#slurm) of its own.
 
 Racks and Bars draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none, and gets neither view: above 1,000 hosts, it starts with Marks. On a live site above 60 hosts, a map with no such line yet waits for the first answer of Slurm: until then it shows the marks, with no switch.
 
@@ -140,6 +140,19 @@ Everything about one host: its probes, charts, jobs, logs, console and journal. 
 The partitions, the nodes out of production with their reason, and the jobs, running and pending. For [operators](roles.md).
 
 "Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks and Bars, a click on a rack adds its nodes. A second click takes them out.
+
+Up to 200 hosts, the switch at the top of the page chooses how it shows the nodes. Up to 60 hosts it starts with Table, above with Map. [Your site can choose](../configure/look.md#the-nodes-of-a-small-cluster), and so can you.
+
+| View  | What it shows                                                                                                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table | A line per node: its state, its partitions, its jobs with their users, why it is out and since when. If you may act, "Drain…" asks for a reason, and "Resume" acts at once |
+| Tiles | A tile per node, with why it is out or what it runs. If you may act, a click puts the node in the "Drain or resume" form, and a second click takes it out                  |
+| Map   | The partitions, the node map, the form and "Out of production", as on a larger cluster                                                                                     |
+
+[![The Slurm page of a cluster of 20 hosts, with a line for each node, its jobs or why it is out](../images/shots/slurm-small-light.png#only-light)](../images/shots/slurm-small-light.png)
+[![The Slurm page of a cluster of 20 hosts, with a line for each node, its jobs or why it is out](../images/shots/slurm-small-dark.png#only-dark)](../images/shots/slurm-small-dark.png)
+
+A line names two jobs at most and counts the others: point at them to read them all, or open the node. A window under 1,400 px leaves out the partitions and the time a node went out. A site without slurmrestd has no jobs there.
 
 "Out of production" lists the nodes that are drained or down, by node or by reason. By reason, a line is a state and a reason, with its nodes, who wrote it, and since when. A drained node that no longer answers counts there as down. Open the line to see each node. If you may act, "Pick" puts its nodes in the form, in place of the ones there.
 

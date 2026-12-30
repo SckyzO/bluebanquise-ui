@@ -28,11 +28,11 @@ const director = (page: Page) => page.getByRole('region', { name: 'Director' });
 const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
 const hostsMap = (page: Page) => page.getByRole('region', { name: 'Hosts', exact: true });
 /**
- * The Overview at that size. The clock moves on before the change: the charts know a cluster by the
+ * The Overview, or the page of `path`, at that size. The clock moves on before the change: the charts know a cluster by the
  * time it starts, and at the same one they would keep the numbers of the 488 hosts.
  */
-const atSize = (page: Page, size: 'Small' | 'Large') =>
-  openAtSize(page, size, '/', () => freeze(page, SECOND));
+const atSize = (page: Page, size: 'Small' | 'Large', path = '/') =>
+  openAtSize(page, size, path, () => freeze(page, SECOND));
 /** What the Overview's list has first, once it has its rows. */
 const firstNeed = (page: Page) => inTable(page, 'What needs someone', 'c330');
 const inTable = (page: Page, name: string, text: string) =>
@@ -209,6 +209,15 @@ const VIEWS: Record<string, View> = {
       page.getByText('Out of production', { exact: true }).first(),
       ...['cpu', 'gpu'].map((name) => inTable(page, 'Partitions by node state', name)),
       page.getByRole('heading', { name: 'Node map' }),
+    ],
+  },
+  'shots/slurm-small': {
+    open: (page) => atSize(page, 'Small', '/slurm'),
+    shows: (page) => [
+      h1(page, 'Slurm'),
+      page.getByRole('radio', { name: 'Table' }),
+      ...['c01', 'g04'].map((name) => inTable(page, 'Slurm nodes', name)),
+      page.getByRole('button', { name: 'Resume c07' }),
     ],
   },
   'shots/alerts': {

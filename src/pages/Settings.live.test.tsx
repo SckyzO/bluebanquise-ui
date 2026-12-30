@@ -32,6 +32,7 @@ const FILE = {
     partitionsCardsMax: '7',
     timeZone: 'Europe/Paris',
     outOfProduction: 'reason',
+    nodesLayout: 'tiles',
   },
   hosts: {
     verdictColor: 'worst',
@@ -145,6 +146,7 @@ describe('the settings of a live site', () => {
       ['Cluster map layout', 'Bars'],
       ['A tile per host up to', '20 hosts'],
       ['A mark per host up to', '500 hosts'],
+      ['Nodes of a small cluster', 'Tiles'],
       ['Partitions layout', 'Table'],
       ['Cards limit', '7, with Auto'],
       ['Nodes out of production', 'By reason'],
@@ -217,6 +219,7 @@ describe('the settings of a live site', () => {
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],
+      ['Nodes of a small cluster', 'Auto'],
       ['Partitions layout', 'Auto'],
       ['Cards limit', '4, with Auto'],
       ['Nodes out of production', 'Auto'],

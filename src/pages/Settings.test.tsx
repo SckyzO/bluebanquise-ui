@@ -230,6 +230,11 @@ const TABS: [key: string, label: string, cards: string[]][] = [
   ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
 ];
 
+const partitionsTable = () =>
+  within(screen.getByRole('radiogroup', { name: 'Partitions layout' })).getByRole('radio', {
+    name: 'Table',
+  });
+
 describe('the Settings page', () => {
   it('opens on General, and each tab from its ?tab=', () => {
     const first = show('admin', '/settings');
@@ -383,7 +388,7 @@ describe('the Settings page', () => {
 
   it('Save and Discard move the focus to the first card heading of the open tab when no field was edited', () => {
     show('admin', '/settings?tab=pages');
-    fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    fireEvent.click(partitionsTable());
     const save = saveButton();
     save.focus();
     fireEvent.click(save);
@@ -1326,6 +1331,27 @@ describe('the nodes out of production of the Slurm page', () => {
   });
 });
 
+describe('the nodes of a small cluster on the Slurm page', () => {
+  const layout = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Nodes of a small cluster' })).getByRole(
+      'radio',
+      { name }
+    );
+
+  it('starts as Auto, and keeps Tiles through a reload', () => {
+    const first = show('admin', '/settings?tab=pages');
+    expect(layout('Auto')).toBeChecked();
+    fireEvent.click(layout('Tiles'));
+    fireEvent.click(saveButton());
+    expect(JSON.parse(localStorage.getItem('bbui.config')!)).toEqual({
+      slurm: { nodesLayout: 'tiles' },
+    });
+    first.unmount();
+    show('admin', '/settings?tab=pages');
+    expect(layout('Tiles')).toBeChecked();
+  });
+});
+
 describe('the cluster map', () => {
   const PAGES = '/settings?tab=pages';
   const layout = (name: string) =>
@@ -1441,7 +1467,7 @@ describe('leaving Settings with unsaved changes', () => {
     expect(tab('General')).toHaveAccessibleName(/^General\s*Unsaved changes$/);
     expect(tab('Pages')).toHaveAccessibleName('Pages');
     expect(tab('Operations')).toHaveAccessibleName('Operations');
-    fireEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    fireEvent.click(partitionsTable());
     expect(tab('Pages')).toHaveAccessibleName(/^Pages\s*Unsaved changes$/);
     open('General');
     expect(field('Cluster name')).toHaveValue('orion');

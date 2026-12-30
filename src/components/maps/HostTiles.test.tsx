@@ -33,11 +33,15 @@ function draw({
   role = 'operator',
   layer = 'fed',
   groups,
+  picked,
+  onHostClick,
   change = (s) => s,
 }: {
   role?: Role;
   layer?: Layer;
   groups?: string[];
+  picked?: ReadonlySet<string>;
+  onHostClick?: (name: string) => void;
   change?: (s: Snapshot) => Snapshot;
 } = {}) {
   const { source, tick } = handTicked(createSimulatorSource(createWorld(NOW, undefined, 'small')));
@@ -62,7 +66,17 @@ function draw({
       <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         <MemoryRouter>
           <Routes>
-            <Route path="/" element={<HostTiles layer={layer} groups={groups} />} />
+            <Route
+              path="/"
+              element={
+                <HostTiles
+                  layer={layer}
+                  groups={groups}
+                  picked={picked}
+                  onHostClick={onHostClick}
+                />
+              }
+            />
             <Route path="/hosts/:name" element={<p>Host page</p>} />
           </Routes>
         </MemoryRouter>
@@ -86,6 +100,32 @@ describe('HostTiles', () => {
     expect(why).toHaveAttribute('title', 'DIMM B2 swap');
     expect(why).toHaveClass('truncate');
     expect(link('c02')).toHaveAccessibleName('c02, OK, train_llm');
+  });
+
+  it('hands the name of the tile clicked, which is pressed while its host is picked', () => {
+    const onHostClick = vi.fn();
+    draw({ layer: 'slurm', groups: ['fn_compute'], picked: new Set(['c01']), onHostClick });
+    expect(screen.queryByRole('link')).toBeNull();
+    const tile = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name},`) });
+    expect(tile('c01')).toHaveAccessibleName('c01, Drained, DIMM B2 swap');
+    expect(tile('c01')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile('c02')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(tile('c02'));
+    expect(onHostClick).toHaveBeenCalledExactlyOnceWith('c02');
+  });
+
+  it('keeps the link of a host that is not in Slurm, as nothing can drain it', () => {
+    draw({
+      layer: 'slurm',
+      groups: ['fn_compute'],
+      onHostClick: vi.fn(),
+      change: (s) => ({
+        ...s,
+        hosts: s.hosts.map((h) => (h.name === 'c03' ? { ...h, slurm: null } : h)),
+      }),
+    });
+    expect(screen.getAllByRole('link')).toEqual([link('c03')]);
+    expect(screen.getAllByRole('button')).toHaveLength(11);
   });
 
   it('draws the mark of the state on the layer', () => {

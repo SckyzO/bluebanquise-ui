@@ -5,6 +5,7 @@ import {
   MAPS_RANGES,
   TILES_LOOKS,
   type MapLayoutSetting,
+  type NodesLayoutSetting,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
 } from '../../../config';
@@ -16,6 +17,8 @@ import {
   MAP_LAYOUT_OPTIONS,
   MAPS,
   NEEDS_ROWS_OPTIONS,
+  NODES_LAYOUT_LABEL,
+  NODES_LAYOUT_OPTIONS,
   OUT_OPTIONS,
   OVERVIEW,
   VERDICT_COLOR_OPTIONS,
@@ -32,6 +35,7 @@ import {
   MAP_LAYOUT,
   MARKS_MAX,
   NEEDS_ROWS_FIELD,
+  NODES_LAYOUT,
   OUT_OF_PRODUCTION,
   PARTITIONS_LAYOUT,
   TILES_LOOK,
@@ -46,6 +50,9 @@ const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More t
 
 const OUT_DESCRIPTION =
   'With Auto, by node while the map has a mark per host, by reason on a larger cluster';
+
+const NODES_DESCRIPTION =
+  'Up to 200 hosts. With Auto, a table while the map has a tile per host, the map above.';
 
 const { min, max } = DOWN_RED_RANGE;
 const { hostsMax, marksMax } = MAPS_RANGES;
@@ -169,8 +176,15 @@ export function PagesTab({
       <SettingsSection
         id="slurm"
         title="Slurm"
-        description="How the Slurm page lists the partitions and the nodes out of production"
+        description="How the Slurm page lists the nodes, the partitions and the nodes out of production"
       >
+        <FormRow label={NODES_LAYOUT_LABEL} description={NODES_DESCRIPTION}>
+          <SegmentedControl
+            options={NODES_LAYOUT_OPTIONS}
+            value={draft[NODES_LAYOUT] as NodesLayoutSetting}
+            onChange={(layout) => pick(NODES_LAYOUT, layout)}
+          />
+        </FormRow>
         <FormRow label="Partitions layout">
           <SegmentedControl
             options={LAYOUTS}
