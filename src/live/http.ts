@@ -233,7 +233,10 @@ export function createHttp({
         // the next try would open the window again. A 401 of BBUI says that the login is over.
         const waitMs = unheard && !ofBbui ? HUNG_WAIT_MS : undefined;
         const seconds = READ_TIMEOUT_MS / 1000;
-        return new ReadError('down', `${name} took more than ${seconds} seconds.`, { waitMs });
+        return new ReadError('down', `${name} took more than ${seconds} seconds.`, {
+          waitMs,
+          late,
+        });
       };
       const answer = await exchange(url, {}, ofBbui, signal, READ_TIMEOUT_MS, silence);
       const { ok, status, headers, text } = answer;
@@ -250,7 +253,11 @@ export function createHttp({
         const isPlain = plainErrors && status === 400 && body === undefined;
         const plain = isPlain ? plainErrorOf(text, headers) : null;
         const message = errorOf(body) ?? plain ?? `${name} answered HTTP ${status}.`;
-        throw new ReadError(kindOf(status), message, { answered: saidNo(status, body) });
+        throw new ReadError(kindOf(status), message, {
+          answered: saidNo(status, body),
+          // The relay's, which waits less than the page.
+          late: status === 504,
+        });
       }
       if (body === undefined || !check(body)) {
         throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`);

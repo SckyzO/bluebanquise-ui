@@ -333,7 +333,11 @@ describe('queryTrial', () => {
     await expect(source.queryTrial(question)).rejects.toMatchObject({
       kind: 'down',
       answered: false,
+      late: false,
     });
+    // It waits 30 s, the page 35: whoever gives up says how long it waited.
+    answering(QUERY, () => json({ error: 'Prometheus took more than 30 seconds' }, 504));
+    await expect(source.queryTrial(question)).rejects.toMatchObject({ kind: 'down', late: true });
   });
 
   it('says that histograms are no number, of a GPU too', async () => {
@@ -396,10 +400,13 @@ describe('queryTrialPast', () => {
     'asks for the hosts in lots, one at a time, and keeps the furthest %s',
     async (side, kept) => {
       const { source, answering, queries } = await setup();
-      const hosts = Array.from({ length: 900 }, (_, i) => `node-${1000 + i}`);
+      const hosts = Array.from({ length: 900 }, (_, i) =>
+        // Nothing in common, so that they take several lots.
+        ((i + 1) * 0.618034).toString(36).slice(2, 11)
+      );
       const lots = nameLots(hosts, 'node');
-      expect(lots).toHaveLength(3);
-      const values = ['5', '9', '1'];
+      expect(lots).toHaveLength(4);
+      const values = ['5', '9', '1', '5'];
       let out = 0;
       answering(RANGE, async () => {
         expect(++out).toBe(1);

@@ -1,7 +1,7 @@
 // The one place that writes PromQL. A site names a host in one of several labels, so a query for one
 // host is a union with a branch for each of them.
 import { hostBranches, type HostRules } from './hostOf';
-import { escapeRegex } from './logQuery';
+import { nameRegex } from './nameRegex';
 import { formatMatchers, type AlertMatcher } from './matchers';
 import type { GpuMetric, HostMetric } from './range';
 import type { RuleLine } from './thresholds';
@@ -127,10 +127,8 @@ const inside = (query: string) => `(${query}\n)`;
 const quoted = (text: string) => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')}"`;
 
 /** These hosts as a regex on `label`, which PromQL anchors at both ends. */
-const anyOf = (names: readonly string[], label: string) => {
-  const hosts = names.map(escapeRegex).join('|');
-  return label === 'instance' ? `(${hosts})(:[0-9]+)?` : hosts;
-};
+const anyOf = (names: readonly string[], label: string) =>
+  nameRegex(names) + (label === 'instance' ? '(:[0-9]+)?' : '');
 
 /** The highest value of these hosts, or the lowest: what a range query draws over the past. */
 export function trialPastQuery(query: string, side: Side, label: string, names: string[]): string {
@@ -154,20 +152,16 @@ export const encodedLength = (text: string) =>
 /** How much of an address the names of a lot take: Apache refuses a request line over 8190 bytes. */
 const LOT_LENGTH = 4000;
 
-/** The names in lots whose text, encoded for an address, is 4000 characters at most. */
+/**
+ * The names in lots whose regex, encoded for an address, is 4000 characters at most. Prometheus reads
+ * the whole query again for each lot, so there are as few as can be: names that start alike go
+ * together, and those of a large cluster most often hold in one.
+ */
 export function nameLots(names: string[], label: string): string[][] {
-  const inString = (lot: string[]) => encodedLength(quoted(anyOf(lot, label)));
-  const [empty, bar] = [inString([]), encodedLength('|')];
-  const lots: string[][] = [];
-  let length = Infinity;
-  for (const name of names) {
-    const added = inString([name]) - empty + bar;
-    if (length + added > LOT_LENGTH) {
-      lots.push([]);
-      length = empty;
-    }
-    lots.at(-1)!.push(name);
-    length += added;
-  }
-  return lots;
+  const cut = (lot: string[]): string[][] => {
+    if (lot.length <= 1 || encodedLength(quoted(anyOf(lot, label))) <= LOT_LENGTH) return [lot];
+    const half = Math.ceil(lot.length / 2);
+    return [...cut(lot.slice(0, half)), ...cut(lot.slice(half))];
+  };
+  return names.length === 0 ? [] : cut([...names].sort());
 }

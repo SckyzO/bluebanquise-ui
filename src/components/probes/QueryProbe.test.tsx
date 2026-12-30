@@ -308,8 +308,8 @@ describe('a probe on a query', () => {
   it.each<[string, Error, string, number]>([
     [
       'no answer in time',
-      new ReadError('down', 'Prometheus took more than 35 seconds.'),
-      'Prometheus took more than 35 seconds.',
+      new ReadError('down', 'Prometheus took more than 30 seconds', { late: true }),
+      'Prometheus took more than 30 seconds. The query may be too heavy, or Prometheus may be down.',
       2,
     ],
     [
@@ -384,7 +384,7 @@ describe('a probe on a query', () => {
     type(field('Threshold'), 'high');
     addGroup('fn_gpu');
     expect(panel()).not.toHaveTextContent(FILL);
-    expect(panel()).toHaveTextContent('Correct what is refused to try it.');
+    expect(panel()).toHaveTextContent('Correct what is refused in steps 1 and 2 to try it.');
     type(field('Threshold'), '60');
     expect(panel()).toHaveTextContent('Asking Prometheus…');
     addGroup('gpu_old');

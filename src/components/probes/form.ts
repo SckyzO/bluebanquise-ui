@@ -299,7 +299,7 @@ export function untriedText(form: Form, reading: Reading, waiting: string | null
   const { errors, probe, chosen } = reading;
   const place = form.where === 'hosts' ? errors.hosts : null;
   if ([errors.query, errors.threshold, place].some((e) => e !== null)) {
-    return 'Correct what is refused to try it.';
+    return 'Correct what is refused in steps 1 and 2 to try it.';
   }
   if (probe.query === null || chosen.length === 0) {
     return 'Fill in the query, its threshold and where it goes to try it.';

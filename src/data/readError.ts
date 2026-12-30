@@ -15,6 +15,8 @@ export class ReadError extends Error {
    * a Prometheus that is not there.
    */
   readonly answered: boolean;
+  /** Whether no answer came in time: the tool may be down, or the question too heavy for it. */
+  readonly late: boolean;
   constructor(
     readonly kind: FailureKind,
     message: string,
@@ -23,13 +25,15 @@ export class ReadError extends Error {
       refusedLogin = false,
       unasked = false,
       answered = false,
-    }: { waitMs?: number; refusedLogin?: boolean; unasked?: boolean; answered?: boolean } = {}
+      late = false,
+    }: Partial<Pick<ReadError, 'waitMs' | 'refusedLogin' | 'unasked' | 'answered' | 'late'>> = {}
   ) {
     super(message);
     this.waitMs = waitMs;
     this.refusedLogin = refusedLogin;
     this.unasked = unasked;
     this.answered = answered;
+    this.late = late;
   }
 }
 

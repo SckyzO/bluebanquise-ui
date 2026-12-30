@@ -18,6 +18,7 @@ import {
 } from './promql';
 import type { GpuMetric, HostMetric } from './range';
 import { lineOf } from './thresholds';
+import { mulberry32 } from '../sim/rng';
 import type { GpuNowQuery } from './wire';
 
 const hostOnly: HostRules = { labels: ['host'], bmcName: '{host}-bmc' };
@@ -237,7 +238,7 @@ describe('alertsDayQuery', () => {
 describe('the queries of a trial', () => {
   it('keeps the highest or the lowest of the hosts chosen', () => {
     expect(trialPastQuery('node_load1', 'above', 'host', ['g001', 'g002'])).toBe(
-      'max(label_replace((node_load1\n), "bbui_in", "1", "host", "g001|g002") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))'
+      'max(label_replace((node_load1\n), "bbui_in", "1", "host", "g00[12]") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))'
     );
     expect(trialPastQuery('node_load1', 'below', 'host', ['g001'])).toMatch(/^min\(/);
   });
@@ -264,7 +265,7 @@ describe('the queries of a trial', () => {
 
   it('takes a port after the names of instance', () => {
     expect(trialPastQuery('x', 'above', 'instance', ['g001', 'g002'])).toContain(
-      '"instance", "(g001|g002)(:[0-9]+)?")'
+      '"instance", "g00[12](:[0-9]+)?")'
     );
   });
 });
@@ -290,11 +291,8 @@ it('measures a query as an address holds it', () => {
 });
 
 describe('nameLots', () => {
-  const named = (n: number, name: (i: string) => string) =>
-    Array.from({ length: n }, (_, i) => name(String(i + 1).padStart(3, '0')));
-
-  it('asks for 384 short names at once, and for none at all with none', () => {
-    const names = named(384, (i) => `c${i}`);
+  it('asks for the nodes of a large cluster at once, and for none at all with none', () => {
+    const names = Array.from({ length: 10_000 }, (_, i) => `c${String(i + 1).padStart(5, '0')}`);
     expect(nameLots(names, 'host')).toEqual([names]);
     expect(nameLots([], 'host')).toEqual([]);
   });
@@ -303,14 +301,16 @@ describe('nameLots', () => {
   const LONGEST = '"'.repeat(1000);
 
   it.each(['host', 'instance'])(
-    'cuts 488 names of 39 characters by %s so that each address stays short enough',
+    'cuts 488 names with nothing in common by %s so that each address stays short enough',
     (label) => {
-      const names = named(488, (i) => `compute-${i}.island-01.cluster.example.c`);
-      expect(names[0]).toHaveLength(39);
+      const random = mulberry32(1);
+      const letters = () =>
+        String.fromCharCode(...Array.from({ length: 39 }, () => 97 + random() * 26));
+      const names = Array.from({ length: 488 }, letters).sort();
       const lots = nameLots(names, label);
       expect(lots.flat()).toEqual(names);
       expect(lots.length).toBeGreaterThan(5);
-      expect(lots.length).toBeLessThan(10);
+      expect(lots.length).toBeLessThan(17);
       for (const lot of lots) {
         const query = trialPastQuery(LONGEST, 'above', label, lot);
         const times = { start: '1798005600', end: '1798610400', step: '1800' };

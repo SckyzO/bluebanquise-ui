@@ -52,8 +52,12 @@ function failureOf(e: unknown): Answer {
   ) {
     return { ...nothing('refused'), message };
   }
-  const isSilent = e instanceof ReadError && e.kind === 'down';
-  return { ...nothing(isSilent ? 'silent' : 'failed'), message };
+  if (!(e instanceof ReadError) || e.kind !== 'down') return { ...nothing('failed'), message };
+  const why = 'The query may be too heavy, or Prometheus may be down.';
+  return {
+    ...nothing('silent'),
+    message: e.late ? `${message.replace(/\.$/, '')}. ${why}` : message,
+  };
 }
 
 /**

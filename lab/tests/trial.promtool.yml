@@ -36,7 +36,7 @@ tests:
       - eval_time: 168h
         expr: |-
           max(label_replace((max by (host) (gpu_temp)
-          ), "bbui_in", "1", "host", "g001|g002") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+          ), "bbui_in", "1", "host", "g00[12]") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
         exp_samples:
           - labels: '{}'
             value: 60
@@ -44,14 +44,14 @@ tests:
       - eval_time: 168h
         expr: |-
           min(label_replace((gpu_temp # of each GPU
-          ), "bbui_in", "1", "host", "g001|g002") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+          ), "bbui_in", "1", "host", "g00[12]") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
         exp_samples:
           - labels: '{}'
             value: 50
       - eval_time: 168h
         expr: |-
           max(label_replace((node_temp
-          ), "bbui_in", "1", "instance", "(g001|g002)(:[0-9]+)?") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+          ), "bbui_in", "1", "instance", "g00[12](:[0-9]+)?") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
         exp_samples:
           - labels: '{}'
             value: 45
@@ -59,7 +59,7 @@ tests:
       - eval_time: 168h
         expr: |-
           max(label_replace((max by (host) (gpu_temp)
-          ), "bbui_in", "1", "host", "g003|x1") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
+          ), "bbui_in", "1", "host", "(g003|x1)") and on (bbui_in) label_replace(vector(1), "bbui_in", "1", "", ""))
         exp_samples: []
       - eval_time: 168h
         expr: |-
