@@ -161,6 +161,9 @@ describe('PlannedTab', () => {
       at: at - HOUR,
       state: 'scheduled',
       held: [],
+      drained: null,
+      maintained: [],
+      failed: [],
     };
     const { source } = fakeSource(
       makeSnapshot({ now: at, hosts: makeHosts('c001'), board: makeBoard({ plans: [plan] }) })
@@ -536,6 +539,9 @@ describe('PlannedTab', () => {
       at: NOW - HOUR,
       state: 'scheduled',
       held: [],
+      drained: null,
+      maintained: [],
+      failed: [],
     };
     const running: Plan = { ...scheduled, state: 'running' };
     const at = (plan: Plan, now: number) =>
@@ -571,7 +577,7 @@ describe('PlannedTab', () => {
     expect(endPlan).not.toHaveBeenCalled();
   });
 
-  it('a held plan names its held nodes: not brought back, or a step failed on them', () => {
+  it('a held plan names its held nodes, those still out and those a step failed on', () => {
     // c002 failed its checks at the end; a step failed on c003 before it ever left production.
     const held: Plan = {
       id: 'p-1',
@@ -586,11 +592,18 @@ describe('PlannedTab', () => {
       at: NOW - 24 * HOUR,
       state: 'held',
       held: ['c002', 'c003'],
+      drained: ['c001', 'c002'],
+      maintained: ['c001', 'c002'],
+      failed: ['c003'],
     };
     const fake = fakeSource(
       makeSnapshot({
         now: NOW,
-        hosts: makeHosts('c[001-003]'),
+        hosts: [
+          ...makeHosts('c001'),
+          ...makeHosts('c002', { slurm: 'drain' }),
+          ...makeHosts('c003'),
+        ],
         board: makeBoard({ plans: [held] }),
       })
     );
@@ -603,10 +616,8 @@ describe('PlannedTab', () => {
     });
     const drawer = panel('Fan swap');
     expect(field(drawer, 'State')).toHaveTextContent('Held');
-    expect(field(drawer, 'Not brought back, or a step failed on it')).toHaveTextContent(
-      'c[002-003]'
-    );
-    expect(within(drawer).queryByText('Did not come back')).not.toBeInTheDocument();
+    expect(field(drawer, 'Still out of production')).toHaveTextContent('c002');
+    expect(field(drawer, 'Back, but a step failed on it')).toHaveTextContent('c003');
   });
 
   it('a 24 h drain lead reads in hours, as the plan dialog offers it', () => {

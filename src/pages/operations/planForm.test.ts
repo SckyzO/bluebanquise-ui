@@ -40,6 +40,9 @@ const plan = (over: Partial<Plan>): Plan => ({
   at: NOW,
   state: 'scheduled',
   held: [],
+  drained: null,
+  maintained: [],
+  failed: [],
   ...over,
 });
 

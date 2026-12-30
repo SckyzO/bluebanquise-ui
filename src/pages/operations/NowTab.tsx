@@ -4,7 +4,7 @@
 // its queue (`useStoreQueue`).
 import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -18,6 +18,7 @@ import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
 import { missingTitle } from './missing';
+import { NotStarted } from './NotStarted';
 import { nowParams, nowStages, type NowFilters } from './params';
 import { rowHolding } from './rowFocus';
 import { filterRows, whoCounts } from './rows';
@@ -52,6 +53,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   // Operators and admins read the free text; a viewer, states and names.
   const { canRead, canWrite } = useRole();
   const { can } = useSource();
+  const navigate = useNavigate();
   const claim = useClaim(useStoreQueue());
   const now = useSnapshot(selectNow);
   const nodes = useSnapshot(selectHosts);
@@ -152,6 +154,13 @@ export function NowTab({ ops }: { ops: NowData }) {
               : `Since your visit, ${formatWhen(lastVisit, now, timeZone)}`}
           </Tag>
         </div>
+      )}
+      {can.plans && (
+        <NotStarted
+          onOpen={(id) =>
+            void navigate(`/operations?${new URLSearchParams({ tab: 'planned', plan: id })}`)
+          }
+        />
       )}
       <StageCounters
         counters={stages.counters}

@@ -1170,6 +1170,9 @@ describe('a held plan', () => {
     at: SINCE - HOUR,
     state: 'held',
     held: ['c066', 'c067'],
+    drained: null,
+    maintained: [],
+    failed: [],
     ...over,
   });
   const inPlan = { since: SINCE, by: 'bbui', reason: SIGNED };
@@ -1221,6 +1224,23 @@ describe('a held plan', () => {
     expect(titled({ noneChecked: true })).toBe('Plan ended: not checked');
     // An error that nobody acknowledged holds it too.
     expect(titled({ latched: true })).toBe('Plan ended: still fails');
+    expect(titled({ failed: ['ssh_check_dmesg_errors'] })).toBe(
+      'Plan ended: still fails Kernel errors (dmesg)'
+    );
+  });
+
+  it('reads "Plan ended: a step failed" for one that a step failed on, though a probe was not checked', () => {
+    const titled = (over: Partial<Host>) =>
+      titles({
+        hosts: [makeHost('c066', over)],
+        maintenance: { c066: inPlan },
+        board: makeBoard({ plans: [plan({ failed: ['c066'] })] }),
+      })[0][2];
+    expect(titled({})).toBe('Plan ended: a step failed');
+    expect(titled({ notChecked: ['check_prometheus@node_temperature'] })).toBe(
+      'Plan ended: a step failed'
+    );
+    // What still fails is what holds it now.
     expect(titled({ failed: ['ssh_check_dmesg_errors'] })).toBe(
       'Plan ended: still fails Kernel errors (dmesg)'
     );

@@ -82,10 +82,18 @@ export function whoText(row: Row): string | null {
   return unknown || row.stage === 'maintenance' ? null : 'nobody';
 }
 
-/** "25 min ago: "rebooting it"", or, with no text to show, "25 min ago: note by jdoe". */
+/**
+ * "25 min ago: "rebooting it"", or, with no text to show, "25 min ago: note by jdoe". The text of a
+ * plan's entry is mostly the reason of the plan: what happened comes first, "Failed: "PDU swap"",
+ * unless the text says it by itself.
+ */
 export function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: number): string {
   const ago = `${formatDuration(now - update.at)} ago`;
-  if (update.text !== null) return `${ago}: "${update.text}"`;
+  if (update.text !== null) {
+    const isSaid = update.label === null || update.text.startsWith(`${update.label}: `);
+    const lead = update.entryKind === 'plan' && !isSaid ? `${update.label}: ` : '';
+    return `${ago}: ${lead}"${update.text}"`;
+  }
   const what = update.label ?? KIND_WORDS[update.entryKind] ?? update.entryKind;
   return `${ago}: ${what} by ${update.by}`;
 }

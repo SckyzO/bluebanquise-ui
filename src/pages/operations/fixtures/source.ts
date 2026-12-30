@@ -33,6 +33,7 @@ export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = 
     hostDetail,
     watchHosts,
     tailConsole: () => () => {},
+    queryPlanRunner: () => Promise.resolve({ running: true, fault: null }),
     store: { reportFirstSeen },
   } as unknown as DataSource;
   return {

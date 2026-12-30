@@ -2,9 +2,11 @@
 // tab's badge and its list below md count the same plans.
 import type { EventCalendarIntent } from '@sckyzo/cosmos-react';
 import { countText } from '../../data/clusterSize';
-import type { Plan } from '../../data/model';
+import type { Host, Plan, PlanRunner } from '../../data/model';
 import { fold } from '../../data/nodeset';
+import { isRefusal } from '../../data/normalize/slurmNodes';
 import type { PlanKind } from '../../data/plans';
+import { inMaintenance } from '../../data/production';
 
 const DAY = 86_400_000;
 
@@ -34,13 +36,17 @@ export const PLAN_STATE_LABELS: Record<Plan['state'], string> = {
 };
 
 /**
- * The plans of the next 7 days: the running ones, and the scheduled ones that start within 7 days
- * of `now`, by start, then in the order they were made.
+ * The plans of the next 7 days: the running ones, those that were not started, which wait for a
+ * person, and the scheduled ones that start within 7 days of `now`, by start, then in the order they
+ * were made.
  */
 export function upcomingPlans(plans: readonly Plan[], now: number): Plan[] {
   return plans
     .filter(
-      (p) => p.state === 'running' || (p.state === 'scheduled' && p.startsAt <= now + AHEAD_MS)
+      (p) =>
+        p.state === 'running' ||
+        p.state === 'waiting' ||
+        (p.state === 'scheduled' && p.startsAt <= now + AHEAD_MS)
     )
     .sort(
       (a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id, undefined, { numeric: true })
@@ -58,11 +64,85 @@ export const nodeCount = (n: number): string => (n === 1 ? '1 node' : `${countTe
 /**
  * A plan's event in the calendar, where a short block shows only its first words: "rack r02
  * firmware, 32 nodes, mlefevre". A drain says so first, then its nodes and its reason, as the mockup has it: "Drain
- * c[353-368], Storage move". A viewer's names the kind and the nodes (`planName`).
+ * c[353-368], Storage move". A viewer's names the kind and the nodes (`planName`). One that was not
+ * started says that before anything else: its color alone would not.
  */
 export function eventTitle(plan: Plan): string {
+  const title = plannedTitle(plan);
+  return plan.state === 'waiting' ? `${PLAN_STATE_LABELS.waiting}: ${title}` : title;
+}
+
+function plannedTitle(plan: Plan): string {
   if (plan.kind === 'drain' && plan.reason !== null) {
     return `Drain ${fold(plan.hosts)}, ${plan.reason}`;
   }
   return [planName(plan), nodeCount(plan.hosts.length), plan.assignee].join(', ');
+}
+
+/** The color of a plan: its kind's, or red while it waits for a person. */
+export const planIntent = (plan: Plan): EventCalendarIntent =>
+  plan.state === 'waiting' ? 'danger' : PLAN_KIND_INTENTS[plan.kind];
+
+/** When the step that a plan missed was due: its drain, or its start once the drain has run. */
+export const dueAt = (plan: Plan): number => (plan.drained === null ? plan.drainAt : plan.startsAt);
+
+/** What a plan that was not started has done to its nodes. It says nothing of their state now. */
+export function drainedText({ drained, hosts }: Plan): string {
+  if (drained === null || drained.length === 0) return 'Nothing has changed on the nodes.';
+  const which = drained.length === hosts.length ? 'the nodes' : `${drained.length} of them`;
+  return `BBUI drained ${which}, and did not start the maintenance.`;
+}
+
+/** What BBUI does once a plan that it missed is started. */
+export function startNowText({ kind, drained }: Plan): string {
+  if (drained !== null) return 'BBUI starts their maintenance at once.';
+  if (kind === 'drain') return 'BBUI drains them at once.';
+  return 'BBUI drains them at once, then starts their maintenance.';
+}
+
+/** Whether BBUI is known to run no plan now: an account that fails, or no server at work. */
+export const isIdle = ({ running, fault }: PlanRunner): boolean =>
+  fault !== null || running === false;
+
+/** Why a node of a plan that is over is in its `held`. */
+export type HeldWhy = 'out' | 'refused' | 'failed' | 'back' | 'unknown';
+
+export const HELD_LABELS: Record<HeldWhy, string> = {
+  out: 'Still out of production',
+  refused: 'Refused by Slurm',
+  failed: 'Back, but a step failed on it',
+  back: 'Back since',
+  unknown: 'Held at the end',
+};
+
+/**
+ * The held nodes of a plan by why, from what the packs say of them now: a step can fail on the way
+ * out and on the way back, and the plan does not say which.
+ */
+export function heldGroups(
+  plan: Plan,
+  hosts: readonly Host[]
+): { why: HeldWhy; hosts: string[] }[] {
+  const names = new Set(plan.held);
+  const byName = new Map(hosts.filter((h) => names.has(h.name)).map((h) => [h.name, h]));
+  const failed = new Set(plan.failed);
+  const whyOf = (name: string): HeldWhy => {
+    const host = byName.get(name);
+    if (host === undefined || host.fed === 'unknown') return 'unknown';
+    const isOut = host.slurm === 'drain' || host.slurm === 'down';
+    if (isOut && isRefusal(host.slurmReason)) return 'refused';
+    if (isOut || inMaintenance(host)) return 'out';
+    return failed.has(name) ? 'failed' : 'back';
+  };
+  const groups = new Map<HeldWhy, string[]>();
+  for (const name of plan.held) {
+    const why = whyOf(name);
+    const group = groups.get(why);
+    if (group === undefined) groups.set(why, [name]);
+    else group.push(name);
+  }
+  return (Object.keys(HELD_LABELS) as HeldWhy[]).flatMap((why) => {
+    const held = groups.get(why);
+    return held === undefined ? [] : [{ why, hosts: held }];
+  });
 }
