@@ -1,3 +1,7 @@
+---
+icon: lucide/tags
+---
+
 # Match your site's names
 
 BBUI finds the host of an alert, a chart or a log line by its labels, and the rack of a host by the groups of your inventory. If your site uses other names than the defaults, say so in [your template](index.md#use-a-template):

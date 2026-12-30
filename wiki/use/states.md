@@ -1,3 +1,7 @@
+---
+icon: lucide/traffic-cone
+---
+
 # What the states mean
 
 BlueBanquise has three packs:

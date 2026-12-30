@@ -1,3 +1,7 @@
+---
+icon: lucide/test-tubes
+---
+
 # Tests
 
 Before each commit:

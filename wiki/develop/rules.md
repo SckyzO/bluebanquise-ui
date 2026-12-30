@@ -1,3 +1,7 @@
+---
+icon: lucide/scale
+---
+
 # The BlueBanquise rules
 
 BBUI follows the rules of the packs, and adds a few of its own. This page gives each one exactly, with the code and the test that hold it. Change a rule only against the README of its pack, and change its test with it.

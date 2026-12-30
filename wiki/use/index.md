@@ -1,3 +1,7 @@
+---
+icon: lucide/monitor
+---
+
 # The screens
 
 This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).

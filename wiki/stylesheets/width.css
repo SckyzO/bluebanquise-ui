@@ -1,0 +1,13 @@
+/* 1440 px by default, the whole window with the button that javascripts/width.js adds to the header. */
+.md-grid {
+  max-width: 1440px;
+}
+.bbui-full .md-grid {
+  max-width: none;
+}
+/* Below, the page takes the whole window already. */
+@media screen and (max-width: 1440px) {
+  .bbui-width {
+    display: none !important;
+  }
+}

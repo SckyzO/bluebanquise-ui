@@ -1,3 +1,7 @@
+---
+icon: lucide/keyboard
+---
+
 # Shortcuts, filters and time range
 
 Press `?` on any page for the shortcuts your role can use.

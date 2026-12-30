@@ -1,3 +1,7 @@
+---
+icon: lucide/clapperboard
+---
+
 # The demo and its Director
 
 The demo runs on a simulated cluster, in your browser: 488 hosts, or [20, or 10,000](#change-the-size-of-the-cluster). It touches nothing real, and a reload puts the cluster back as it was.

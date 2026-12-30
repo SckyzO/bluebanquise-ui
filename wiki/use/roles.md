@@ -1,3 +1,7 @@
+---
+icon: lucide/users
+---
+
 # Roles
 
 There are three roles. An operator can do all that a viewer can, and an admin all that an operator can.

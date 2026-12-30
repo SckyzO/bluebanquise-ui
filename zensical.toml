@@ -7,52 +7,77 @@ repo_url = "https://github.com/SckyzO/bluebanquise-ui"
 edit_uri = "edit/main/wiki/"
 docs_dir = "wiki"
 site_dir = "dist-wiki"
-extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css"]
+extra_css = ["stylesheets/logo.css", "stylesheets/tables.css", "stylesheets/pictures.css", "stylesheets/width.css", "stylesheets/cards.css", "stylesheets/look.css"]
+extra_javascript = ["javascripts/width.js"]
 nav = [
   { "Home" = "index.md" },
   { "Use" = [
-    "use/index.md",
-    "use/states.md",
-    "use/roles.md",
-    "use/shortcuts.md",
-    "use/demo.md",
+    { "The basics" = [
+      "use/index.md",
+      "use/states.md",
+      "use/shortcuts.md",
+    ] },
+    { "People and demo" = [
+      "use/roles.md",
+      "use/demo.md",
+    ] },
   ] },
   { "Install" = [
-    "install/requirements.md",
-    "install/start.md",
-    "install/packs.md",
-    "install/slurmrestd.md",
-    "install/database.md",
-    "install/live-site.md",
+    { "Before you start" = [
+      "install/requirements.md",
+      "install/live-site.md",
+    ] },
+    { "Set it up" = [
+      "install/start.md",
+      "install/packs.md",
+      "install/slurmrestd.md",
+      "install/database.md",
+    ] },
   ] },
   { "Run" = [
-    "run/logins.md",
-    "run/watch.md",
-    "run/backup.md",
-    "run/upgrade.md",
-    "run/remove-a-secret.md",
-    "run/troubleshooting.md",
+    { "Day to day" = [
+      "run/logins.md",
+      "run/watch.md",
+    ] },
+    { "Keep it safe" = [
+      "run/backup.md",
+      "run/upgrade.md",
+    ] },
+    { "Fix a problem" = [
+      "run/troubleshooting.md",
+      "run/remove-a-secret.md",
+    ] },
   ] },
   { "Configure" = [
-    "configure/index.md",
-    "configure/variables.md",
-    "configure/names.md",
-    "configure/alert-rules.md",
-    "configure/tiles.md",
-    "configure/look.md",
+    { "The basics" = [
+      "configure/index.md",
+      "configure/variables.md",
+    ] },
+    { "Match your site" = [
+      "configure/names.md",
+      "configure/alert-rules.md",
+    ] },
+    { "Change the look" = [
+      "configure/tiles.md",
+      "configure/look.md",
+    ] },
   ] },
   { "Scripts" = [
     "scripts/index.md",
     "scripts/api.md",
   ] },
   { "Develop" = [
-    "develop/index.md",
-    "develop/architecture.md",
-    "develop/rules.md",
-    "develop/tests.md",
-    "develop/lab.md",
-    "develop/real-packs.md",
-    "develop/cosmos.md",
+    { "The code" = [
+      "develop/index.md",
+      "develop/architecture.md",
+      "develop/rules.md",
+      "develop/cosmos.md",
+    ] },
+    { "Tests and labs" = [
+      "develop/tests.md",
+      "develop/lab.md",
+      "develop/real-packs.md",
+    ] },
   ] },
 ]
 
@@ -66,9 +91,15 @@ icon.logo = "bbui"
 features = [
   "content.action.edit",
   "content.code.copy",
-  "navigation.tabs",
-  "navigation.indexes",
+  "content.tooltips",
   "navigation.footer",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
 ]
 
 # Follows the system, until the reader picks light or dark.
@@ -88,3 +119,31 @@ media = "(prefers-color-scheme: dark)"
 scheme = "slate"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
+
+# A table here replaces the defaults of Zensical: these are the ones of 0.1.8, with snippets, which
+# adds the acronyms to each page.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc = { permalink = true }
+pymdownx.arithmatex = { generic = true }
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight = { anchor_linenums = false, line_spans = "__span", pygments_lang_class = true }
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences = { custom_fences = [{ name = "mermaid", class = "mermaid" }] }
+pymdownx.tabbed = { alternate_style = true, combine_header_slug = true }
+pymdownx.tasklist = { custom_checkbox = true }
+pymdownx.tilde = {}
+pymdownx.snippets = { auto_append = ["includes/acronyms.md"], check_paths = true }
