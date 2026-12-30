@@ -128,6 +128,13 @@ Every host, with its state and the reason when it is not OK. Search, filter by s
 [![The list of hosts, with the state of each one and the reason](../images/shots/hosts-light.png#only-light)](../images/shots/hosts-light.png)
 [![The list of hosts, with the state of each one and the reason](../images/shots/hosts-dark.png#only-dark)](../images/shots/hosts-dark.png)
 
+The Racks tab has a line per rack, when your inventory gives racks: its hosts, a bar cut by state, and how many are not OK. The racks with the largest share of their hosts not OK come first. Search a rack or an island by name, and click a line to list the hosts of the rack. A window under 1,400 px leaves out the count of each state.
+
+[![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-light.png#only-light)](../images/shots/racks-light.png)
+[![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-dark.png#only-dark)](../images/shots/racks-dark.png)
+
+The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, it counts them by state instead: click "Error" to list the hosts in error.
+
 ## A host's page
 
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).
@@ -177,7 +184,7 @@ A group of more than 10 alerts starts closed. Its line says the racks where most
 
 ## Logs
 
-The logs of every host, filtered by host, group, unit, level or text. New lines come in while you watch. For [operators](roles.md), on a site with Loki.
+The logs of every host, filtered by host, group, rack, unit, level or text. The rack filter is there when your inventory gives racks. New lines come in while you watch. For [operators](roles.md), on a site with Loki.
 
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)](../images/shots/logs-light.png)
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)](../images/shots/logs-dark.png)

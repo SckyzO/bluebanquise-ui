@@ -19,12 +19,14 @@ import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../components/actions/NodeActionDialogs';
 import { useNodeAction } from '../components/actions/useNodeAction';
 import { breakable } from '../components/breakable';
+import { listOf } from '../components/table/pageOf';
 import { countText } from '../data/clusterSize';
-import type { Snapshot } from '../data/model';
+import type { Host, Snapshot } from '../data/model';
 import { HOST_LIST, noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
 import { statesKnown } from '../data/packs';
 import { useSnapshot, useSource } from '../data/source';
+import { unitsOf, type Unit } from '../data/units';
 import { parseNodeset } from '../data/validate';
 import { focusPageHeading } from './focus';
 import { keepsFocus } from './routeFocus';
@@ -37,8 +39,9 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectSources = (s: Snapshot) => s.sources;
 const selectSilences = (s: Snapshot) => s.silences;
 const selectInventoryRead = (s: Snapshot) => s.reads.inventory;
-// Hosts listed for what is typed: enough to pick from, few enough to read.
+// Hosts and racks listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;
+const RACK_LIMIT = 5;
 const HOTKEY = 'mod+k';
 
 /** The node actions the palette offers on a set, in its order, and the words cmdk filters on. */
@@ -48,9 +51,20 @@ const SET_ACTIONS: { key: NodeActionKey; icon: LucideIcon; words: string }[] = [
   { key: 'powerReset', icon: RotateCw, words: 'power reset' },
 ];
 
+const rackValue = (name: string) => `rack ${name}`;
+
+/** The first racks whose name has the text, "rack" or not before it: those it begins come first. */
+function racksNamed(hosts: readonly Host[], text: string): Unit[] {
+  const begins = ({ name }: Unit) => Number(name.toLowerCase().startsWith(text));
+  return unitsOf(hosts.filter((h) => h.rack !== null))
+    .filter(({ name }) => rackValue(name).toLowerCase().includes(text))
+    .sort((a, b) => begins(b) - begins(a))
+    .slice(0, RACK_LIMIT);
+}
+
 /**
- * The command palette: the pages, the hosts that match what is typed, and, for a node set, the
- * actions an operator can run on it. They are the node menus' items, so the palette bypasses no
+ * The command palette: the pages, the hosts and the racks that match what is typed, and, for a node
+ * set, the actions an operator can run on it. They are the node menus' items, so the palette bypasses no
  * guard: an item that acts on none of the nodes, or that the role may not send, is disabled with
  * why, and an enabled one opens the shared action dialog. An action the source cannot serve is
  * absent. A viewer gets the pages that open for them and nothing else.
@@ -94,6 +108,7 @@ export function Palette({
   const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
     !canRead || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
+  const racks = !canRead || text === '' ? [] : racksNamed(hosts, text);
   const parsed = canRead
     ? parseNodeset(query, (name) => (byName.has(name) ? null : `Not in the inventory: ${name}`))
     : { error: '' };
@@ -212,6 +227,23 @@ export function Palette({
                   onSelect={() => go(`/hosts/${h.name}`)}
                 >
                   {h.name}
+                </CommandPalette.Item>
+              ))}
+            </CommandPalette.Group>
+          )}
+          {racks.length > 0 && (
+            <CommandPalette.Group heading="Racks">
+              {racks.map(({ name, hosts: inRack }) => (
+                <CommandPalette.Item
+                  key={name}
+                  icon={List}
+                  // Not the bare name: a host typed in full, or begun, ranks above it.
+                  value={rackValue(name)}
+                  meta={`${countText(inRack.length)} ${inRack.length === 1 ? 'host' : 'hosts'}`}
+                  // A set too long for an address: its row in the list of the racks says the rest.
+                  onSelect={() => go(listOf(fold(inRack.map((h) => h.name))) ?? '/hosts?tab=racks')}
+                >
+                  {name}
                 </CommandPalette.Item>
               ))}
             </CommandPalette.Group>

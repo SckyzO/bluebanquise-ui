@@ -6,6 +6,7 @@ import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
+import { hostsOfIn } from '../data/logql';
 import type { Board, HostRead, InventoryHost, PackId, ReadState, Snapshot } from '../data/model';
 import {
   fromFederator,
@@ -723,6 +724,12 @@ export function createLiveSource({
     read: reads.probeGroups,
   });
 
+  /** The hosts, once read: before that, a group or a rack is not one with no host, which has no line. */
+  const hostsRead = () => {
+    const waiting = waitingForHosts(snapshot.reads);
+    if (waiting !== null) throw new ReadError('down', noDataText(waiting));
+    return snapshot.hosts;
+  };
   const loki = createLoki({
     http,
     gate: sharedGate,
@@ -730,11 +737,9 @@ export function createLiveSource({
     now,
     basePath,
     logs: config.logs,
-    hostsOf(group) {
-      const waiting = waitingForHosts(snapshot.reads);
-      // Not a group with no host, which has no line.
-      if (waiting !== null) throw new ReadError('down', noDataText(waiting));
-      return snapshot.hosts.filter((h) => h.group === group).map((h) => h.name);
+    hostsOf: {
+      group: (name) => hostsOfIn(hostsRead()).group(name),
+      rack: (name) => hostsOfIn(hostsRead()).rack(name),
     },
     hidden,
     configured: tools.has('loki'),

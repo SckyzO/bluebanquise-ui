@@ -19,12 +19,13 @@ import { TimeRangeControls } from '../components/TimeRangeControls';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import { LOG_LEVELS } from '../data/logLevels';
-import { logQueries } from '../data/logql';
+import { hostsOfIn, logQueries } from '../data/logql';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { waitingForHosts } from '../data/noData';
 import { isQuiet } from '../data/outages';
 import { useSnapshot } from '../data/source';
+import { compare } from '../data/units';
 import { LogDetail } from './logs/LogDetail';
 import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
 import { LogFilters } from './logs/LogFilters';
@@ -76,6 +77,12 @@ export function Logs() {
   const [opened, setOpened] = useState<LogLine | null>(null);
 
   const groups = useMemo(() => [...new Set(hosts.map((h) => h.group))].sort(), [hosts]);
+  // So does the rack of a link show in its list, whatever the inventory has now.
+  const racks = useMemo(() => {
+    const names = new Set(hosts.flatMap((h) => h.rack ?? []));
+    if (filters.rack !== '') names.add(filters.rack);
+    return [...names].sort(compare);
+  }, [hosts, filters.rack]);
   const known = useLogUnits();
   // The unit of a link shows in the list, whatever the site has now.
   const units =
@@ -90,6 +97,7 @@ export function Logs() {
   const query: LogQuery = {
     host: filters.host,
     group: filters.group,
+    rack: filters.rack,
     unit: filters.unit,
     contains: filters.contains,
     levels,
@@ -104,11 +112,11 @@ export function Logs() {
   );
   const settled = useSettled(typed, TYPING_DELAY_MS);
   const asked = { ...query, ...settled };
-  const hostsOf = (group: string) => hosts.filter((h) => h.group === group).map((h) => h.name);
+  const hostsOf = useMemo(() => hostsOfIn(hosts), [hosts]);
   const { run: parts, shown: askedLogql, error: tooMany } = logQueries(asked, logs, hostsOf);
-  // On a site with no label for the group, the names of its hosts stand for it.
-  const waiting =
-    filters.group !== '' && logs.labels.group === null ? waitingForHosts(reads) : null;
+  // The names of its hosts stand for a rack, and for a group on a site with no label for it.
+  const byNames = filters.rack !== '' || (filters.group !== '' && logs.labels.group === null);
+  const waiting = byNames ? waitingForHosts(reads) : null;
   const isAsked = parts.length > 0 && waiting === null;
   const { lines, fresh, over, oldest, loading, error, stale, missing, again, run } = useLogs(
     isAsked ? asked : null,
@@ -176,6 +184,7 @@ export function Logs() {
             filters={filters}
             onChange={setFilters}
             groups={groups}
+            racks={racks}
             units={units}
             hostError={hostFilter(filters.host)?.error ?? null}
           />

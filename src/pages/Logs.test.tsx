@@ -10,7 +10,7 @@ import { RoleContext, roleValue } from '../app/role';
 import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, type Config } from '../config';
 import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
-import { compileLogQuery, type LogQuery } from '../data/logQuery';
+import { compileLogQuery, placesOf, type LogQuery } from '../data/logQuery';
 import type { LogLine, ReadFailure, Snapshot } from '../data/model';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
@@ -35,7 +35,7 @@ const NOW = 1_000_100;
 function controlled(initial: LogLine[] = []) {
   const real = createSimulatorSource();
   const base = real.getSnapshot();
-  const groupOf = new Map(base.hosts.map((h) => [h.name, h.group]));
+  const placeOf = placesOf(base.hosts);
   let snapshot: Snapshot = { ...base, now: NOW };
   let held = initial;
   const listeners = new Set<() => void>();
@@ -48,7 +48,7 @@ function controlled(initial: LogLine[] = []) {
     },
     getSnapshot: () => snapshot,
     queryLogs: (q) => {
-      const matches = compileLogQuery(q, groupOf);
+      const matches = compileLogQuery(q, placeOf);
       return Promise.resolve(
         held.filter((l) => l.ts >= NOW - q.windowMs && matches(l)).slice(-q.limit)
       );
@@ -69,7 +69,7 @@ function controlled(initial: LogLine[] = []) {
       act(() => {
         held = [...held, ...more];
         for (const { q, on } of tails) {
-          const matches = compileLogQuery(q, groupOf);
+          const matches = compileLogQuery(q, placeOf);
           const mine = more.filter(matches);
           if (mine.length > 0 || cut) on.onLines(mine, cut);
         }
@@ -750,6 +750,46 @@ describe('the logs page', () => {
     });
   });
 
+  describe('the racks', () => {
+    const racksIn = () =>
+      within(screen.getByLabelText('Rack'))
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+    /** The source with the racks of its hosts written by `rackOf`. */
+    const withRacks = (source: DataSource, rackOf: (i: number) => string | null): DataSource => {
+      const real = source.getSnapshot();
+      const hosts = real.hosts.map((h, i) => ({ ...h, rack: rackOf(i) }));
+      const snapshot = { ...real, hosts };
+      return { ...source, getSnapshot: () => snapshot };
+    };
+
+    it('are in natural order under "Every rack", and the one picked goes to the address', async () => {
+      const { source } = controlled();
+      await renderLogs(withRacks(source, (i) => ['r10', 'r9', 'r100', null][i % 4]!));
+      expect(racksIn()).toEqual(['Every rack', 'r9', 'r10', 'r100']);
+      fireEvent.change(screen.getByLabelText('Rack'), { target: { value: 'r10' } });
+      expect(screen.getByTestId('search')).toHaveTextContent('?rack=r10');
+      fireEvent.change(screen.getByLabelText('Rack'), { target: { value: '' } });
+      expect(screen.getByTestId('search')).toBeEmptyDOMElement();
+    });
+
+    it('have the one of the address among them when the site does not', async () => {
+      await renderLogs(
+        withRacks(controlled().source, () => 'r1'),
+        'local',
+        '/?rack=r0'
+      );
+      expect(racksIn()).toEqual(['Every rack', 'r0', 'r1']);
+      expect(screen.getByLabelText('Rack')).toHaveValue('r0');
+    });
+
+    it('have no filter on a site with none', async () => {
+      await renderLogs(withRacks(controlled().source, () => null));
+      expect(screen.getByLabelText('Group')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Rack')).toBeNull();
+    });
+  });
+
   it('asks nothing for more prefixes than it can, and says so', async () => {
     const c = controlled([line(1)]);
     const queryLogs = vi.fn(c.source.queryLogs);
@@ -764,21 +804,23 @@ describe('the logs page', () => {
 
   const NO_HOST = 'No host matches these filters, so Loki is not asked.';
 
-  it.each(['/?group=fn_none', '/?group=fn_compute&host=zz'])(
-    'shows no query on %s, where no host matches, and has no link to Explore',
-    async (url) => {
-      const c = controlled([line(1)]);
-      const queryLogs = vi.fn(c.source.queryLogs);
-      await renderLogs({ ...c.source, queryLogs }, 'local', url);
-      expect(screen.getByText(NO_HOST)).toBeInTheDocument();
-      expect(screen.queryByText('No line matches these filters')).toBeNull();
-      expect(screen.queryByText(/LogQL query:/)).toBeNull();
-      expect(document.body).not.toHaveTextContent('host=~');
-      expect(status()).not.toHaveTextContent('Following');
-      expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
-      expect(queryLogs).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    '/?group=fn_none',
+    '/?group=fn_compute&host=zz',
+    '/?rack=r99',
+    '/?rack=r05&group=fn_gpu',
+  ])('shows no query on %s, where no host matches, and has no link to Explore', async (url) => {
+    const c = controlled([line(1)]);
+    const queryLogs = vi.fn(c.source.queryLogs);
+    await renderLogs({ ...c.source, queryLogs }, 'local', url);
+    expect(screen.getByText(NO_HOST)).toBeInTheDocument();
+    expect(screen.queryByText('No line matches these filters')).toBeNull();
+    expect(screen.queryByText(/LogQL query:/)).toBeNull();
+    expect(document.body).not.toHaveTextContent('host=~');
+    expect(status()).not.toHaveTextContent('Following');
+    expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+    expect(queryLogs).not.toHaveBeenCalled();
+  });
 
   describe('of a group, before the host list has answered', () => {
     it('asks nothing on a site with no label of the group, until the list comes', async () => {
@@ -795,6 +837,26 @@ describe('the logs page', () => {
       expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
       expect(screen.queryByText('No answer yet from the host list.')).toBeNull();
       expect(queryLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['no label of the group', null],
+      ['a label of the group', 'fn'],
+    ])('waits for the hosts of a rack on a site with %s', async (_, group) => {
+      const c = controlled([line(1, { host: 'c129' }), line(2, { host: 'c001' })]);
+      c.hostList(false);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      const { logs } = DEFAULT_CONFIG;
+      const config = { ...DEFAULT_CONFIG, logs: { ...logs, labels: { ...logs.labels, group } } };
+      await renderLogs({ ...c.source, queryLogs }, 'local', '/?rack=r05', undefined, config);
+      expect(screen.getByText('No answer yet from the host list.')).toBeInTheDocument();
+      expect(screen.queryByText(NO_HOST)).toBeNull();
+      expect(queryLogs).not.toHaveBeenCalled();
+      // The rack of the address is there to be taken off.
+      expect(screen.getByLabelText('Rack')).toHaveValue('r05');
+      c.hostList(true);
+      expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
+      expect(screen.queryByText(/test line 2/)).toBeNull();
     });
 
     it('does not wait for the list on a site that has the label', async () => {

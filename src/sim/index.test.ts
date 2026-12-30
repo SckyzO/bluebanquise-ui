@@ -844,6 +844,7 @@ describe('createSimulatorSource actions', () => {
     const query = (over: Partial<LogQuery> = {}): LogQuery => ({
       host: '',
       group: '',
+      rack: '',
       unit: '',
       levels: [],
       contains: '',
@@ -1245,6 +1246,7 @@ describe('the size of the cluster', () => {
     const query: LogQuery = {
       host: '',
       group: 'fn_compute',
+      rack: '',
       unit: '',
       levels: [],
       contains: '',

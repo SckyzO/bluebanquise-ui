@@ -257,6 +257,61 @@ test.describe('at 10,000 hosts', () => {
     await page.getByRole('radio', { name: 'By name', exact: true }).click();
   });
 
+  test('the sidebar counts the hosts that need a look by state', async () => {
+    const line = page.locator('aside').getByRole('link', { name: /^Error \d+$/ });
+    const count = /\d+$/.exec(await line.innerText())![0];
+    await line.click();
+    await slow(page).toHaveURL(/\/hosts\?state=error$/);
+    await slow(page.getByText(`${count} of 10\u00a0000 hosts`)).toBeVisible();
+  });
+
+  test('the rack that is down is on the first page of the racks, whose columns have room', async () => {
+    await nav(page, 'Hosts');
+    await page.getByRole('tab', { name: /^Racks/ }).click();
+    const table = page.getByRole('table', { name: 'Racks' });
+    const row = table.getByRole('row').filter({ hasText: 'r202' });
+    await slow(row).toContainText('c[0033-0064]');
+    await slow(row).toContainText('32 / 32');
+    for (const width of [1024, 1400, 1440, 2560]) {
+      await page.setViewportSize({ width, height: 1440 });
+      await slow(table.getByRole('columnheader', { name: 'Maintenance' })).toHaveCount(
+        width < 1400 ? 0 : 1
+      );
+      const over = () =>
+        table.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth);
+      await slow.poll(over, `${width} px`).toBeLessThanOrEqual(0);
+      // The names of the columns are whole, and a row is one line.
+      const cut = await table
+        .locator('th *')
+        .evaluateAll((all) =>
+          all.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)
+        );
+      expect(cut, `${width} px`).toEqual([]);
+      const heights = await table
+        .locator('tbody tr')
+        .evaluateAll((all) => all.map((tr) => tr.getBoundingClientRect().height));
+      for (const height of heights) {
+        expect(height, `${width} px`).toBeGreaterThanOrEqual(48);
+        expect(height, `${width} px`).toBeLessThanOrEqual(53);
+      }
+    }
+    await row.getByRole('link', { name: 'r202', exact: true }).click();
+    await slow(page.getByText('32 of 10\u00a0000 hosts')).toBeVisible();
+  });
+
+  test('a rack typed in the search opens its hosts', async () => {
+    await nav(page, 'Overview');
+    await page.keyboard.press('Control+k');
+    await page.getByRole('dialog').getByRole('combobox').fill('r202');
+    await slow(page.getByRole('option', { name: /^r202/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await page.keyboard.press('Enter');
+    await slow(page.getByText('32 of 10\u00a0000 hosts')).toBeVisible();
+    await slow(page.getByRole('table', { name: 'Hosts' }).locator('tbody tr')).toHaveCount(32);
+  });
+
   test('nothing scrolls sideways at 390 px', async () => {
     for (const [name, region] of [
       ['Slurm', 'Node map'],
