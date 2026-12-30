@@ -18,7 +18,7 @@ You are `jdoe`, an operator. The user menu, at the top right, switches to anothe
 
 ## Play a scenario
 
-The Director is the panel at the bottom right. It makes things happen on the cluster, one step at a time. Without `?director=1` in the address, `Shift` + `D` opens it.
+The Director is the panel at the bottom right. It makes things happen on the cluster, one step at a time. Without `?director=1` in the address, choose "Simulated cluster" in the top bar ("Demo" on a phone), or press `Shift` + `D`. The same again hides it: the page and the scenario stay where they are.
 
 [![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-light.png#only-light)](../images/shots/director-light.png)
 [![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-dark.png#only-dark)](../images/shots/director-dark.png)
