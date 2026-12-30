@@ -81,7 +81,7 @@ export function PagesTab({
       <SettingsSection
         id="overview"
         title="Overview"
-        description="When the compute nodes that are down turn their tile red, and how the page starts for who has not changed it"
+        description="When the compute nodes that are down turn their tile red, and how the page starts for whoever has not changed it"
         headingRef={headingRef}
       >
         <FormRow

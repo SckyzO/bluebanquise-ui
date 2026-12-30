@@ -39,6 +39,14 @@ async function drawn(page: Page, look: Look) {
   await expect(row(page).getByText('24 h ago', { exact: true })).toHaveCount(2);
 }
 
+/** The page is laid out for its new width: what it draws after a change of size is there a frame later. */
+async function resize(page: Page, size: (typeof WINDOWS)[number]) {
+  await page.setViewportSize(size);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
+}
+
 /** The words that end past the edge of their tile, or that their own box cuts. */
 const outside = (page: Page) =>
   row(page).evaluate((el) =>
@@ -71,7 +79,7 @@ for (const look of LOOKS) {
     await keep(page, look);
     await page.goto('/');
     for (const size of WINDOWS) {
-      await page.setViewportSize(size);
+      await resize(page, size);
       await drawn(page, look);
       await expect.poll(() => outside(page), `${size.width} px`).toEqual([]);
       expect(await scrollWidths(page, size.width)).toEqual([]);
@@ -90,7 +98,7 @@ test.describe('at 10,000 hosts', () => {
       await page.keyboard.press('Escape');
       await expect(panel(page)).toHaveCount(0);
       for (const size of WINDOWS) {
-        await page.setViewportSize(size);
+        await resize(page, size);
         await drawn(page, look);
         await expect.poll(() => outside(page), `${look} at ${size.width} px`).toEqual([]);
         expect(await scrollWidths(page, size.width)).toEqual([]);

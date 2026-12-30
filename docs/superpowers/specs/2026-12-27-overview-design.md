@@ -151,7 +151,7 @@ The tiles of Bars are 44 px higher than those of O3, which filled a window of 25
 - The charts of Load and power are 158 px high in place of 186.
 - A tile keeps no empty line under its legend, whose words are 8 px apart. The four states of Compute hold on one line at 2560 px, so the row does not move when a rack falls.
 
-At 10,000 hosts the legend of Compute takes two lines at 2560 px, and the page scrolls by 38 px at 2560x1440, by 49 px with Mixed and by 16 px with Rings (measured on the large demo). The compact looks fit.
+At 10,000 hosts the legend of Compute takes two lines at 2560 px, and the page scrolls by 38 px at 2560x1440, by 49 px with Mixed and by 16 px with Rings. The compact looks fit (all measured on the large demo).
 
 ### The widths
 

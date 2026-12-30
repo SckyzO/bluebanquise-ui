@@ -135,7 +135,7 @@ With the Mixed look, a column of "Firing alerts" counts the alerts that fired at
 
 - An alert is a set of labels, as for Prometheus. One that fires for three hours is in three columns, and one whose label changes counts twice.
 - A silenced alert counts: Prometheus does not know the silences.
-- Those of `alerts.ignore` are left out.
+- Those of `alerts.ignore` are left out. An `external_labels` of Prometheus is on the alerts of Alertmanager and not on `ALERTS`, so a matcher on one does not mean the same here.
 - An hour in which Prometheus did not run has no column, which is not the same as zero alerts. BBUI knows that it ran by `prometheus_build_info`.
 
 **Code:** `alertsDayQuery` in `src/data/promql.ts`, `fromAlertsDay` in `src/data/normalize/metrics.ts`, and `src/sim/alertsDay.ts` in the demo.

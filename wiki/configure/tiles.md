@@ -41,11 +41,11 @@ Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 If an expression gives several series, BBUI takes the first. If the one of the GPUs gives none, the Overview has the CPUs alone in its tile, with no GPU line, and the Slurm page has no GPU tile.
 
-An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay. For the jobs, the tile keeps its bar and does not say why: a bar in "Jobs running" with the Mixed look can mean an expression that is refused or gives nothing.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
-The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". The demo draws its own data whatever the expression, and marks it "Simulated" when it is not the default.
+The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". Those of the jobs show only in Settings. The demo draws its own data whatever the expression. When it is not the default, it marks it "Simulated", but for the jobs.
 
 ## When the Overview turns red
 
