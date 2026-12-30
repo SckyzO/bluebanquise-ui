@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_ALERTS, DEFAULT_HOST_RULES } from '../../src/data/alertRules';
 import type { PlanInput } from '../../src/data/plans';
+import type { SlurmHosts, SlurmNodeAnswer } from '../../src/data/wire';
 import { advance, createWorld, type World } from '../../src/sim/world';
 import { newPlan } from '../../src/store/plans';
 import { openDatabase } from '../db/database';
@@ -91,6 +92,8 @@ export async function startCluster() {
     /** Runs after each write of the worker that the database took. */
     written: () => {},
     prometheus: () => Response.json({ status: 'success', data: { alerts: [] } }),
+    /** What Slurm's pack lists of a node in the place of what the world says, by host. */
+    slurmSays: new Map<string, Partial<SlurmNodeAnswer>>(),
     /** The plans that no write can save. */
     breaking: new Set<string>(),
     lines: [] as string[],
@@ -132,7 +135,10 @@ export async function startCluster() {
     site.calls.push(call);
     const answer = (await site.intercept(call)) ?? (await played(input, init));
     await site.answered(call);
-    return answer;
+    if (call.path !== 'slurm/api/hosts' || !answer.ok || site.slurmSays.size === 0) return answer;
+    const list = (await answer.json()) as SlurmHosts;
+    const hosts = list.hosts.map((node) => ({ ...node, ...site.slurmSays.get(node.host) }));
+    return Response.json({ ...list, hosts });
   };
 
   let started = 0;

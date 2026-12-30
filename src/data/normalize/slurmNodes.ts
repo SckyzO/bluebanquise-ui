@@ -139,3 +139,16 @@ export function slurmNodeOf(
     ...(listed === undefined ? NO_WHY : whyOf(text, listed, own)),
   };
 }
+
+/**
+ * Why Slurm has the node down, null when it does not. `silent`: it does not answer. `other`: somebody
+ * or Slurm gave another reason, and the pack does not say which of the two. With no reason at all,
+ * nobody did.
+ */
+export function downOf({
+  slurm,
+  slurmReason,
+}: Pick<Host, 'slurm' | 'slurmReason'>): 'silent' | 'other' | null {
+  if (slurm !== 'down') return null;
+  return slurmReason === '' || slurmReason === NOT_RESPONDING ? 'silent' : 'other';
+}

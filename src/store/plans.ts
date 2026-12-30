@@ -4,6 +4,7 @@
 import { actionName } from '../data/actionNames';
 import type { ProbeResult } from '../data/model';
 import { fold } from '../data/nodeset';
+import type { downOf } from '../data/normalize/slurmNodes';
 import { drainFrom, isLivePlan, type PlanInput, type PlanKind } from '../data/plans';
 import { uncheckedErrors } from '../data/production';
 import { supervisionReason } from '../data/slurmReason';
@@ -234,6 +235,8 @@ export interface PlanNode {
    * not reboot.
    */
   reboot: string | null;
+  /** Why Slurm has the node down (`downOf`); null when it does not. */
+  down: ReturnType<typeof downOf>;
   /**
    * No check fails and one passes at least, no error is latched, and what stopped the node was
    * checked again.
@@ -336,10 +339,11 @@ const drainedBySupervision = (node: PlanNode) =>
 
 /**
  * The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
- * in maintenance, or drained by someone else, is left as it was, under why. So is one that the plan
- * drained and that is not drained any more: a person has put it back in service, and it is theirs.
- * One that reboots with the reason of somebody else is theirs too, back in service or not: Slurm does
- * not say. `isRead`: whether it says how the node is since that drain. Without its word, nobody has.
+ * in maintenance, or drained by someone else, is left as it was, under why. So is one that is down,
+ * unless it only does not answer. So is one that the plan drained and that is not drained any more: a
+ * person has resumed it, and it is theirs. One that reboots with the reason of somebody else is theirs
+ * too, back in service or not: Slurm does not say.
+ * `isRead`: whether Slurm says how the node is since that drain. Without its word, nobody has.
  */
 export function stepTargets(
   plan: StorePlan,
@@ -350,19 +354,18 @@ export function stepTargets(
 ): string[] {
   const failed = new Set(plan.failed);
   const drained = new Set(plan.drained);
+  const whyLeft = (name: string, node: PlanNode): string | null => {
+    if (node.maintenance !== null) return 'in maintenance';
+    if (drainedByPlan(node, plan)) return null;
+    if (node.drain !== null) return 'drained';
+    if (node.down === 'other') return 'down';
+    if (!drained.has(name) || !isRead(name)) return null;
+    if (node.reboot !== null) return 'rebooting';
+    return node.down === 'silent' ? 'resumed' : 'back in service';
+  };
   return names.filter((name) => {
     if (failed.has(name)) return false;
-    const node = nodeOf(name);
-    const why =
-      node.maintenance !== null
-        ? 'in maintenance'
-        : node.drain !== null && !drainedByPlan(node, plan)
-          ? 'drained'
-          : drained.has(name) && isRead(name) && !drainedByPlan(node, plan)
-            ? node.reboot === null
-              ? 'back in service'
-              : 'rebooting'
-            : null;
+    const why = whyLeft(name, nodeOf(name));
     if (why !== null) fileUnder(left, why, [name]);
     return why === null;
   });

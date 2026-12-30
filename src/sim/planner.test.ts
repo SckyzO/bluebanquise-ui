@@ -877,6 +877,48 @@ describe('the planner', () => {
   );
 
   it(
+    'a node that somebody set down in Slurm is left alone, from the drain to the end',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      Object.assign(host(w, 'c035').slurm!, { down: true, reason: '[jdoe] DIMM', reasonAt: NOW });
+      for (const at of [DRAIN, DRAIN + 1000, START, END, END + 1000, END + 2000]) to(w, at);
+      expect(plan).toMatchObject({
+        state: 'ended',
+        drained: ['c033', 'c034', 'c036'],
+        maintained: ['c033', 'c034', 'c036'],
+        held: [],
+      });
+      expect(host(w, 'c035').slurm).toMatchObject({ down: true, reason: '[jdoe] DIMM' });
+      const text = `${SIGNED}. Already down, left as it was: c035.`;
+      expect(entriesOf(w, plan).map((e) => [e.action, e.text])).toEqual([
+        ['created', 'PDU swap'],
+        ['drained', text],
+        [START_MAINTENANCE, text],
+        ['End maintenance', SIGNED],
+        ['Resume', SIGNED],
+        ['ended', SIGNED],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'one that is down as it does not answer is drained',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN - 1000);
+      Object.assign(host(w, 'c035').slurm!, { down: true, reason: 'Not responding' });
+      // Before its slurmd answers again.
+      advance(w, DRAIN);
+      expect(plan).toMatchObject({ drained: NODES, failed: [] });
+      expect(entriesOf(w, plan).at(-1)).toMatchObject({ action: 'drained', text: SIGNED });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'so is one put back while the drain still ran, and the journal says it once',
     () => {
       const w = createWorld(NOW);

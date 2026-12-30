@@ -52,6 +52,7 @@ const node = (change: Partial<PlanNode> = {}): PlanNode => ({
   maintenance: null,
   drain: null,
   reboot: null,
+  down: null,
   passes: true,
   ...change,
 });
@@ -397,6 +398,35 @@ describe('the steps', () => {
     expect(noted(p, new Map([['back in service', ['c2']]]), new Map())).toBe(
       `${SIGNED}. Already back in service, left as it was: c2.`
     );
+  });
+
+  it('a step leaves a node that is down, unless it only does not answer', () => {
+    const p = plan({ drainRan: true, drained: ['c3', 'c4'] });
+    const nodes = nodesOf({
+      c1: node({ down: 'other' }),
+      c2: node({ down: 'silent' }),
+      // Drained by the plan, then resumed: one was set down since, the other does not answer yet.
+      c3: node({ down: 'other' }),
+      c4: node({ down: 'silent' }),
+    });
+    const left = new Map<string, string[]>();
+    expect(stepTargets(p, p.hosts, nodes, left, inSlurm)).toEqual(['c2']);
+    expect([...left]).toEqual([
+      ['down', ['c1', 'c3']],
+      ['resumed', ['c4']],
+    ]);
+    expect(noted(p, new Map([['down', ['c1']]]), new Map())).toBe(
+      `${SIGNED}. Already down, left as it was: c1.`
+    );
+    expect(toResume(p, nodes)).toEqual([]);
+    expect(heldBySupervision(p, nodes)).toEqual([]);
+  });
+
+  it('a maintenance comes before what Slurm says of a node that is down', () => {
+    const nodes = nodesOf({ c1: node({ down: 'other', maintenance: JDOE_MAINTENANCE }) });
+    const left = new Map<string, string[]>();
+    expect(stepTargets(plan(), ['c1'], nodes, left, inSlurm)).toEqual([]);
+    expect([...left]).toEqual([['in maintenance', ['c1']]]);
   });
 
   it('nor does it take a node for one put back while Slurm does not say how it is', () => {

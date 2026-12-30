@@ -1,9 +1,9 @@
 // What the packs say of the nodes of a plan, for the worker to act on.
 import { expand, NodesetError } from '../../src/data/nodeset';
-import { slurmNodeOf } from '../../src/data/normalize/slurmNodes';
-import { isRebooting, slurmOf } from '../../src/data/normalize/summaries';
+import { downOf, slurmNodeOf, type SlurmChanges } from '../../src/data/normalize/slurmNodes';
+import { isRebooting } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
-import type { PackJob, SlurmHosts, SupervisionHosts } from '../../src/data/wire';
+import type { PackJob, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
 import { inPlanMaintenance, type PlanNode } from '../../src/store/plans';
 import type { PlanRow, StepName } from '../db/repository';
@@ -120,11 +120,13 @@ function maintenancesOf(answer: Answer<unknown>): ReadonlyMap<string, boolean> |
   return new Map(hosts.map(({ host, maintenance }) => [host, maintenance]));
 }
 
+/** What the jobs of the pack did is not asked for: only the time of a drain needs it. */
+const NO_JOBS: SlurmChanges = new Map();
+
 /** What Slurm's pack lists. */
 type SlurmList = Pick<SlurmSays, 'slurmAsOf' | 'nodes'> & {
   /** Every how many seconds it reads Slurm. */
   refresh: number;
-  byHost: ReadonlyMap<string, SlurmHosts['hosts'][number]>;
 };
 
 function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
@@ -135,17 +137,21 @@ function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
   }
   const { hosts, refresh } = list;
   const nodes = new Map(
-    hosts.map(({ host, slurm_state: state, reason }) => [
-      host,
-      {
-        // With no reason, it is drained all the same.
-        drain: slurmOf(state) === 'drain' ? (reason ?? '') : null,
-        reboot: isRebooting(state) ? (reason ?? '') : null,
-      },
-    ])
+    hosts.map(({ host, slurm_state: text, reason: listed }) => {
+      // With no reason, a node is drained all the same.
+      const reason = listed ?? '';
+      const node = slurmNodeOf(
+        host,
+        { text, as_of: list.as_of },
+        { reason, reasonAt: null },
+        NO_JOBS
+      );
+      const drain = node.slurm === 'drain' ? reason : null;
+      const reboot = isRebooting(text) ? reason : null;
+      return [host, { drain, reboot, down: downOf(node), reason: node.slurmReason }];
+    })
   );
-  const byHost = new Map(hosts.map((node) => [node.host, node]));
-  return { slurmAsOf: list.as_of * 1000, refresh, nodes, byHost };
+  return { slurmAsOf: list.as_of * 1000, refresh, nodes };
 }
 
 /** Whether the plan gives its nodes back: its drain or its start, still open, closes first. */
@@ -201,11 +207,14 @@ export type NodeReader = {
 
 type SlurmSays = Pick<Nodes, 'jobs' | 'slurmAsOf'> & {
   /** What it says of its nodes, by host. */
-  nodes: ReadonlyMap<string, Pick<PlanNode, 'drain' | 'reboot'>>;
-  /**
-   * Why Slurm holds the host out, without what it adds to the reason. Empty when it does not, null
-   * when Slurm did not say.
-   */
+  nodes: ReadonlyMap<
+    string,
+    Pick<PlanNode, 'drain' | 'reboot' | 'down'> & {
+      /** Why it holds the node out, without what it adds to the reason. Empty when it does not. */
+      reason: string;
+    }
+  >;
+  /** The `reason` of the host, empty for one that is not in Slurm, null when Slurm did not say. */
   reasonOf(host: string): string | null;
 };
 type HostSays = Pick<PlanNode, 'maintenance' | 'passes'> & { pass: Pass | null };
@@ -300,7 +309,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
   async function readSlurm({ step, hosts, slurmUntil }: Question): Promise<SlurmSays | Silent> {
     const list = await (slurmList ??= listSlurm());
     if ('silent' in list) return list;
-    const { slurmAsOf, refresh, nodes, byHost } = list;
+    const { slurmAsOf, refresh, nodes } = list;
     // After the list: a job that ended since then shows here.
     const isToAct = step === 'drain' || step === 'resume';
     const jobs = await (isToAct ? readJobsToAct(packs) : readJobs(packs));
@@ -315,13 +324,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       .filter(({ nodes }) => nodes !== null && hosts.some((host) => nodes.has(host)))
       .map(({ ended }) => (ended ?? 0) * 1000);
     if (slurmAsOf <= Math.max(slurmUntil ?? 0, ...ends)) return silentOf('slurm');
-    const reasonOf = (host: string) => {
-      const node = byHost.get(host);
-      if (node === undefined) return '';
-      const said = { text: node.slurm_state, as_of: slurmAsOf / 1000 };
-      const listed = { reason: node.reason ?? '', reasonAt: null };
-      return slurmNodeOf(host, said, listed, new Map()).slurmReason;
-    };
+    const reasonOf = (host: string) => nodes.get(host)?.reason ?? '';
     return { nodes, jobs, slurmAsOf, reasonOf };
   }
 
@@ -433,6 +436,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
           maintenance: said.get(host)?.maintenance ?? null,
           drain: nodes.get(host)?.drain ?? null,
           reboot: nodes.get(host)?.reboot ?? null,
+          down: nodes.get(host)?.down ?? null,
           passes: said.get(host)?.passes ?? false,
         }),
         passOf: (host) => said.get(host)?.pass ?? null,

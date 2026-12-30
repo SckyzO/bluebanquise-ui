@@ -4,7 +4,7 @@
 // only that. All its state lives in the world, so Reset cluster rebuilds it. It draws no random
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
-import { ownReason } from '../data/normalize/slurmNodes';
+import { downOf, ownReason } from '../data/normalize/slurmNodes';
 import type { PlanInput } from '../data/plans';
 import { checkPlan, checkPlanChange, needPlan, needUser, planConflictError } from '../store/checks';
 import { StoreError } from '../store/errors';
@@ -40,6 +40,7 @@ import {
 } from '../store/plans';
 import { known, write } from './bbui';
 import { busyHosts } from './jobs';
+import { notResponding } from './slurm';
 import { drain, resume } from './slurm-actions';
 import { maintStart, maintStop, probe } from './supervision';
 import { after, host, type SimHost, type SimAction, type Step, type World } from './world';
@@ -141,11 +142,15 @@ function hostPasses(w: World, h: SimHost): boolean {
 
 // What a step reads of a host: its maintenance, its drain reason and whether its checks pass.
 function planNode(w: World, h: SimHost): PlanNode {
+  // As a client reads it: a node that does not answer is down, with no reason until Slurm gives one.
+  const isDown = h.slurm !== null && !h.slurm.drain && notResponding(w, h);
+  const slurmReason = h.slurm?.down === true ? h.slurm.reason : '';
   return {
     maintenance: h.sup.maintenance,
     drain: h.slurm?.drain === true ? h.slurm.reason : null,
     // Nobody asks for a reboot with Slurm here.
     reboot: null,
+    down: isDown ? downOf({ slurm: 'down', slurmReason }) : null,
     passes: hostPasses(w, h),
   };
 }

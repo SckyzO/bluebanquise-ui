@@ -90,9 +90,15 @@ describe('the nodes of a plan', () => {
     const { read, asked } = site();
     const { nodeOf, isSlurm } = (await read(planOf())) as Nodes;
     expect(HOSTS.map(nodeOf)).toEqual([
-      { maintenance: null, drain: null, reboot: null, passes: false },
-      { maintenance: null, drain: '[jdoe] DIMM', reboot: null, passes: false },
-      { maintenance: { by: 'jdoe', reason: 'Fan' }, drain: null, reboot: null, passes: false },
+      { maintenance: null, drain: null, reboot: null, down: null, passes: false },
+      { maintenance: null, drain: '[jdoe] DIMM', reboot: null, down: null, passes: false },
+      {
+        maintenance: { by: 'jdoe', reason: 'Fan' },
+        drain: null,
+        reboot: null,
+        down: null,
+        passes: false,
+      },
     ]);
     expect(HOSTS.map(isSlurm)).toEqual([true, true, false]);
     expect([...asked].sort()).toEqual([
@@ -116,6 +122,20 @@ describe('the nodes of a plan', () => {
       expect(nodeOf('c002')).toMatchObject({ drain: null, reboot: '' });
     }
   );
+
+  it.each([
+    ['down*', 'Not responding', 'silent'],
+    ['idle*', '[jdoe] DIMM', 'silent'],
+    ['down*', undefined, 'silent'],
+    ['down*', '[jdoe] DIMM', 'other'],
+    ['down', 'Node unexpectedly rebooted', 'other'],
+    ['drained*', '[jdoe] DIMM : Not responding', null],
+    ['idle', '[jdoe] DIMM', null],
+  ])('says why a node "%s" (%s) is down: %s', async (state, reason, down) => {
+    const hosts = [{ host: 'c001', slurm_state: state, reason }];
+    const { read } = site({ 'slurm/api/hosts': slurm({ hosts }) });
+    expect(((await read(planOf())) as Nodes).nodeOf('c001').down).toBe(down);
+  });
 
   it('reads the lists once for all the plans', async () => {
     const { read, asked } = site();
@@ -141,7 +161,13 @@ describe('the nodes of a plan', () => {
     expect(looks).toBeGreaterThan(0);
     looks = 0;
     const { nodeOf } = (await read(planOf(), 'stop', ['c001'])) as Nodes;
-    expect(nodeOf('c001')).toEqual({ maintenance: null, drain: null, reboot: null, passes: false });
+    expect(nodeOf('c001')).toEqual({
+      maintenance: null,
+      drain: null,
+      reboot: null,
+      down: null,
+      passes: false,
+    });
     expect(looks).toBe(0);
   });
 

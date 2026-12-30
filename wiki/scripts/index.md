@@ -148,6 +148,11 @@ Keep the `id`: the other calls need it. `assignee` is the user name of the perso
 
 A node that is not in Slurm is put in maintenance, without a drain. A node that was already drained or in maintenance is left as it is, and the plan does not bring it back.
 
+What the plan does with a node that is `down` in Slurm depends on the reason that Slurm shows:
+
+- **`Not responding`, or no reason:** the node only stopped answering. The plan drains it like the others.
+- **Any other reason:** the plan leaves the node and its reason alone: no drain, no maintenance, no resume at the end. The journal says `Already down`. BBUI cannot see who wrote the reason, so this includes those of Slurm itself, such as `Node unexpectedly rebooted`.
+
 With `"kind": "drain"`, the plan drains the nodes, then resumes them at the end. It puts nothing in maintenance, and probes nothing.
 
 ### Follow it
@@ -235,8 +240,8 @@ A node on which a step failed is in `held` too, even if it is back since. The jo
 
 The plan brings back only what is still as it left it:
 
-- **You resume a node between the drain and the start.** It is yours: the plan does not put it in maintenance, and does nothing on it at the end. The journal says that it was already back in service. If you want it in after all, cancel the plan and make another one.
-- **You drain a node again, or put it in a maintenance of your own.** It is yours: the plan does not resume it.
+- **You resume a node between the drain and the start.** It is yours: the plan does not put it in maintenance, and does nothing on it at the end. The journal says that it was already back in service, or already resumed while it does not answer yet. If you want it in after all, cancel the plan and make another one.
+- **You drain a node again, set it `down`, or put it in a maintenance of your own.** It is yours: the plan does not resume it.
 - **You restart it with `scontrol reboot` and a `reason=` of your own.** This replaces the reason of the drain, so the node is yours too. Before the start, the plan then puts it in no maintenance. After it, the plan ends its maintenance if the checks pass, and leaves it drained. Without a `reason=`, the node stays in the plan.
 - **You end its maintenance by hand, and nothing else.** At the end, the plan resumes it in Slurm with no new check. To keep it out, drain it with a reason of your own.
 
