@@ -39,6 +39,7 @@ When a new version of Cosmos closes a gap, remove the workaround and its line he
 | `Table`           | It always draws its border and its corners                                                                                                  | `host/GpuTable.tsx` removes them with a class                                                                                       |
 | `Tabs.Panel`      | It cannot stay without its tabs                                                                                                             | `Hosts.tsx` draws the panel itself                                                                                                  |
 | `TagInput`        | It does not say that a text is typed and not entered, and keeps an old error                                                                | `components/probes/WhereFields.tsx` reads the field after each event                                                                |
+| `TagInput`        | Its open list does not follow the field when it moves ([cosmos#868](https://github.com/SckyzO/cosmos/issues/868))                           | Nothing                                                                                                                             |
 
 A path starts at `src/pages/`, or at `src/` for `components/`.
 
