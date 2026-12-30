@@ -37,8 +37,9 @@ export type Seen = {
    */
   alerting: ReadonlySet<string>;
   /**
-   * The time of what the packs say of a host, ms. A Slurm node has the one of its own line: the
-   * pack does not read Slurm again during a job.
+   * The time of the oldest of what the packs say of a host, ms. Supervision may have probed it long
+   * before it failed, and Slurm's pack does not read Slurm again during a job. Supervision gives the
+   * time of its answer for a host that it has never probed.
    */
   dataAt(host: string): number;
 };
@@ -243,12 +244,13 @@ export function createReads(deps: Deps): Reads {
       );
       const byName = new Map(inventory.map((host) => [host.name, host]));
       const holding = [...snapshot.alerts, ...inPrometheus(waiting.data, byName)];
-      const nodes = slurm === 'absent' ? {} : slurm.data.hosts;
+      const said = [supervision, slurm].map((got) => (got === 'absent' ? {} : got.data.hosts));
       return {
         snapshot,
         startedAt,
         alerting: new Set(holding.flatMap(({ host }) => (host === null ? [] : [host]))),
-        dataAt: (host) => Math.min(startedAt, (nodes[host]?.as_of ?? Infinity) * 1000),
+        dataAt: (host) =>
+          Math.min(startedAt, ...said.map((hosts) => (hosts[host]?.as_of ?? Infinity) * 1000)),
       };
     },
   };

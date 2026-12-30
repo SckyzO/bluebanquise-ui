@@ -20,6 +20,18 @@ const SILENT: Answer<unknown> = {
 };
 const NOT_INSTALLED: Answer<unknown> = { ...SILENT, notFound: true };
 
+/** The summary of Supervision, which probed each host these seconds before `AT`: 0 when not said. */
+const probedAgo = (ages: Record<string, number> = {}) =>
+  ok({
+    ...supervision,
+    hosts: Object.fromEntries(
+      Object.entries(supervision.hosts).map(([host, said]) => [
+        host,
+        { ...said, as_of: slurm.as_of - (ages[host] ?? 0) },
+      ])
+    ),
+  });
+
 /** An alert that fires, with these labels. */
 const firing = (labels: Record<string, string>, status: object = alerts[1]!.status) => ({
   ...alerts[1]!,
@@ -134,10 +146,20 @@ describe('createReads', () => {
     const { site, reads } = setup();
     const c001 = { ...slurm.hosts.c001, as_of: slurm.as_of - 40 };
     site.answers.slurm = ok({ ...slurm, hosts: { ...slurm.hosts, c001 } });
+    site.answers.supervision = probedAgo();
     const seen = (await reads.read())!;
     expect(seen.dataAt('c001')).toBe(AT - 40_000);
     expect(seen.dataAt('c002')).toBe(AT);
     expect(seen.dataAt('io01')).toBe(AT);
+  });
+
+  it('dates a node with the last probe of Supervision when it is the older, in Slurm or not', async () => {
+    const { site, reads } = setup();
+    site.answers.supervision = probedAgo({ c001: 1200, io01: 600 });
+    const seen = (await reads.read())!;
+    expect(seen.dataAt('c001')).toBe(AT - 1_200_000);
+    expect(seen.dataAt('io01')).toBe(AT - 600_000);
+    expect(seen.dataAt('c002')).toBe(AT);
   });
 
   it('a pack that answers with old data says nothing of its nodes', async () => {

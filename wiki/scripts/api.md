@@ -27,7 +27,7 @@ BBUI's pages use other calls. They can change with any version, so leave them ou
 
 **A claim** takes the nodes that nobody holds, and with `"take_over": true` those of the others too. `hosts` in the answer is what you took. `null` means that nothing was left to take: others hold the nodes, you do already, or `hosts` was empty. `GET /hosts/<name>` says who.
 
-Release what you take, though BBUI may do it first: on a site where it has [an account](../install/packs.md#let-bbui-end-the-claims), a claim ends once all its nodes have been in production for 2 minutes with no alert. Your release then gets a 409, which means that nothing is left to release. So a claim does not reserve healthy nodes. Drain them first, or put them in maintenance.
+Release what you take, though BBUI may do it first: on a site where it has [an account](../install/packs.md#let-bbui-end-the-claims), a claim ends once all its nodes have been in production for 2 minutes with no alert, and [Supervision has probed them again](../install/packs.md#when-a-claim-ends). Your release then gets a 409, which means that nothing is left to release. So a claim does not reserve healthy nodes. Drain them first, or put them in maintenance.
 
 **A release** lets go of your own nodes among `hosts` and leaves the others. When none is yours, the answer is a 409.
 

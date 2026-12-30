@@ -85,7 +85,12 @@ All the nodes of the claim must be in production for 2 minutes in a row:
 - Slurm has the node up and hears from it. This is for the nodes of Slurm alone.
 - No alert is on the node, in Alertmanager or in Prometheus. A silence mutes an alert, and does not end it. An alert that is still pending counts too.
 
-BBUI also waits until 2 minutes after you took the node, which leaves the time to drain it. For a node of Slurm, the data of the Slurm pack must be that recent too. A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
+BBUI also waits until 2 minutes after you took the node, which leaves the time to drain it. What the packs say of the node must be that recent too:
+
+- **Supervision** must have probed the node at least 2 minutes after you took it, so a repair is always checked. Its regular pass comes every 30 minutes by default, so the claim can last up to 30 minutes more. To end it sooner, choose **Probe now** once the node is repaired and 2 minutes have passed since you took it. A host that Supervision has never probed does not wait for this.
+- **Slurm** must have been read again, for a node of Slurm.
+
+A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
 
 BBUI writes the end in the Journal: "Back in production", by `bbui`.
 

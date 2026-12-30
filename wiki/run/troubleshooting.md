@@ -88,7 +88,7 @@ Without a fault, the log has a line for a source that does not answer, such as `
 - `it answered 401`: it asks for a login, and BBUI gives it none.
 - `the answer makes no sense` or `it did not answer in JSON`: something else is at this address, or a Thanos that has no rules.
 
-With neither, a node of the claim is not back yet: see [when a claim ends](../install/packs.md#when-a-claim-ends). An alert often stays for minutes after a reboot, and a silenced alert still counts.
+With neither, a node of the claim is not back yet: see [when a claim ends](../install/packs.md#when-a-claim-ends). An alert often stays for minutes after a reboot, and a silenced alert still counts. The claim also waits for a probe made after you took the node: **Probe now** brings one.
 
 ## config.json has invalid values
 

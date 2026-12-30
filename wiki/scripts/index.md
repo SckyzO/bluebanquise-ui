@@ -78,7 +78,7 @@ Read `hosts` in the answer: it is what you took. BBUI leaves out the nodes that 
 
 Release the `hosts` of the answer, not those you asked for. Otherwise you also let go of the nodes that your account held before.
 
-A claim stays until you release it, somebody takes it over, or BBUI ends it because [the nodes are back in production](../install/packs.md#when-a-claim-ends). Nodes with nothing wrong count as back after 2 minutes. The release answers nothing, with the status 204:
+A claim stays until you release it, somebody takes it over, or BBUI ends it because [the nodes are back in production](../install/packs.md#when-a-claim-ends). Nodes with nothing wrong count as back at the first Supervision pass that comes 2 minutes or more after the claim. The release answers nothing, with the status 204:
 
 ```bash
 curl --netrc-file ~/.bbui-netrc -H "$json" -d '{"hosts": "c[001-002]"}' $api/claims/release
