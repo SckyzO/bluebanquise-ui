@@ -1,11 +1,13 @@
 import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
-import type { DirectorState } from '../sim/director';
+import type { Director as DirectorModel, DirectorState } from '../sim/director';
+import { DirectorBadge } from './DirectorBadge';
 import { DirectorHost } from './DirectorHost';
+import { useDirectorShown } from './useDirectorShown';
 
 afterEach(() => vi.useRealTimers());
 
@@ -32,12 +34,26 @@ function Layers({ onChange }: { onChange: (value: string) => void }) {
   );
 }
 
+/** The host with the badge, which share one state, as in the Shell. */
+function Host({ director }: { director: DirectorModel }) {
+  const [shown, toggle] = useDirectorShown();
+  const badge = useRef<HTMLButtonElement>(null);
+  const [bar, setBar] = useState(0);
+  return (
+    <>
+      <button onClick={() => setBar((n) => n + 1)}>Draw the top bar again</button>
+      <DirectorBadge key={bar} ref={badge} shown={shown} onToggle={toggle} />
+      <DirectorHost director={director} shown={shown} onToggle={toggle} badge={badge} />
+    </>
+  );
+}
+
 function show(path = '/', onLayer: (value: string) => void = () => {}) {
   const source = createSimulatorSource();
   const next = vi.spyOn(source.director, 'next');
   render(
     <MemoryRouter initialEntries={[path]}>
-      <DirectorHost director={source.director} />
+      <Host director={source.director} />
       <input aria-label="Field" />
       <button onKeyDown={(e) => e.preventDefault()}>Cell</button>
       <Layers onChange={onLayer} />
@@ -59,6 +75,115 @@ describe('the Director', () => {
     expect(panel()).toBeInTheDocument();
     press('D', { shiftKey: true });
     expect(panel()).toBeNull();
+  });
+
+  it('opens and closes from the badge, which says whether it is open', () => {
+    show('/hosts/c017');
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+    expect(badge).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(badge);
+    expect(panel()).toBeNull();
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/hosts\/c017$/);
+  });
+
+  it('shares one state between the badge, Shift + D, ?director=1 and its close button', () => {
+    show('/?director=1');
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    expect(badge).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(badge);
+    expect(panel()).toBeNull();
+    press('D', { shiftKey: true });
+    expect(panel()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['its close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Escape', () => press('Escape', {}, document.activeElement!)],
+  ])('gives the focus back when %s closes it', (_, close) => {
+    show('/?director=1');
+    const focusClose = () => act(() => screen.getByRole('button', { name: 'Close' }).focus());
+    // Open from the start: nothing had the focus before, so the badge takes it.
+    focusClose();
+    close();
+    expect(panel()).toBeNull();
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    expect(badge).toHaveFocus();
+    // Shift + D from elsewhere: the focus goes back there.
+    const cell = screen.getByRole('button', { name: 'Cell' });
+    act(() => cell.focus());
+    press('D', { shiftKey: true });
+    focusClose();
+    close();
+    expect(cell).toHaveFocus();
+  });
+
+  it('gives the focus to the badge when what had it can no longer take it', () => {
+    show();
+    const cell = screen.getByRole<HTMLButtonElement>('button', { name: 'Cell' });
+    act(() => cell.focus());
+    press('D', { shiftKey: true });
+    act(() => screen.getByRole('button', { name: 'Close' }).focus());
+    cell.disabled = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: /Simulated cluster$/ })).toHaveFocus();
+  });
+
+  it('gives the focus to the badge of now when the top bar was drawn again', () => {
+    show('/?director=1');
+    act(() => screen.getByRole('button', { name: 'Close' }).focus());
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the top bar again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('button', { name: /Simulated cluster$/ })).toHaveFocus();
+  });
+
+  it('shows the tooltip of the badge for a mouse or the keyboard, not for a tap', () => {
+    show();
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    const tooltip = document.getElementById(badge.getAttribute('aria-describedby')!);
+    // What a tap sends. Firefox and Safari then leave the pointer over the badge.
+    fireEvent.pointerDown(badge, { pointerType: 'touch' });
+    fireEvent.mouseOver(badge);
+    act(() => badge.focus());
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+    expect(tooltip).not.toHaveClass('opacity-100');
+    fireEvent.mouseOut(badge);
+    act(() => badge.blur());
+    fireEvent.mouseOver(badge);
+    expect(tooltip).toHaveClass('opacity-100');
+    fireEvent.mouseOut(badge);
+    expect(tooltip).not.toHaveClass('opacity-100');
+    act(() => badge.focus());
+    expect(tooltip).toHaveClass('opacity-100');
+  });
+
+  it('leaves the focus alone when Shift + D hides it from the page', () => {
+    show('/?director=1');
+    press('D', { shiftKey: true });
+    expect(panel()).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('keeps the step of the scenario that runs when the badge hides it and shows it again', () => {
+    const { source } = show('/?director=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const { scenario, step } = source.director.getState();
+    const where = screen.getByTestId('where').textContent;
+    const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
+    fireEvent.click(badge);
+    fireEvent.click(badge);
+    expect(panel()).toBeInTheDocument();
+    expect(source.director.getState()).toMatchObject({ scenario, step });
+    expect(screen.getByTestId('where')).toHaveTextContent(where!);
   });
 
   it('stops Prometheus, and starts it again', () => {
@@ -354,7 +479,7 @@ describe('the Director', () => {
     const director = { ...source.director, subscribe: () => () => {}, getState: () => state };
     render(
       <MemoryRouter initialEntries={['/operations?week=2026-12-14&tab=planned']}>
-        <DirectorHost director={director} />
+        <Host director={director} />
         <Where />
       </MemoryRouter>
     );

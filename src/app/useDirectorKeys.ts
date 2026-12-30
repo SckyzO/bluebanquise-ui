@@ -8,7 +8,7 @@ import { useDirectorState } from './directorContext';
  * clicker works with it hidden). Cosmos keeps
  * them out of a field, of a widget that uses the arrows (tabs, radios, menus, sliders…) and of a
  * key already handled (the cells of the cluster map), and under a modal dialog. They do not
- * depend on the single-key switch, as the presenter has no other way in.
+ * depend on the single-key switch: a remote clicker has nothing but its keys.
  */
 export function useDirectorKeys(director: Director, toggle: () => void): void {
   const { scenario, step } = useDirectorState(director);

@@ -1,11 +1,13 @@
 import { Drawer, Modal, useShortcut } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import type { Director } from '../sim/director';
 import { DirectorHost } from './DirectorHost';
+import { useDirectorShown } from './useDirectorShown';
 import { DirectorProvider } from './directorContext';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleContext, roleValue, type Role } from './role';
@@ -27,6 +29,12 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
+function Host({ director }: { director: Director }) {
+  const [shown, toggle] = useDirectorShown();
+  const badge = useRef<HTMLButtonElement>(null);
+  return <DirectorHost director={director} shown={shown} onToggle={toggle} badge={badge} />;
+}
+
 function show(
   role: Role = 'operator',
   extra: React.ReactNode = null,
@@ -40,7 +48,7 @@ function show(
         <PreferencesProvider>
           <MemoryRouter initialEntries={['/']}>
             <Keys />
-            <DirectorHost director={source.director} />
+            <Host director={source.director} />
             <input aria-label="Field" />
             {bareFilter && <input aria-label="Page filter" data-shortcut-filter="" />}
             {extra}
