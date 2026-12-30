@@ -648,18 +648,81 @@ describe('a write', () => {
     expect(requests).toEqual([]);
   });
 
-  it('of the plans and the silence links is refused, with nothing sent', async () => {
+  it('of the silence links is refused, with nothing sent', async () => {
     const { store, requests } = setup();
-    const { actions } = store;
-    const plan = {} as Parameters<Actions['plan']>[0];
-    const calls = [
-      () => actions.plan(plan, USER),
-      () => actions.cancelPlan('p-1', 'No', USER),
-      () => actions.endPlan('p-1', 'No', USER),
-      () => actions.linkSilence('s-1', ['c001']),
-    ];
-    for (const call of calls) await expect(call()).rejects.toThrow(READ_ONLY);
+    await expect(store.actions.linkSilence('s-1', ['c001'])).rejects.toThrow(READ_ONLY);
     expect(requests).toEqual([]);
+  });
+
+  const PLAN = {
+    kind: 'maintenance',
+    hosts: ['c001'],
+    reason: 'Fan',
+    drainAt: START,
+    startsAt: START,
+    endsAt: START + 3_600_000,
+    assignee: USER,
+  } as const;
+  it.each<[string, string, unknown, (actions: Actions) => Promise<unknown>, number, unknown]>([
+    [
+      'a plan',
+      'plans',
+      { kind: 'maintenance', hosts: 'c001', reason: 'Fan', assignee: USER },
+      (a) => a.plan({ ...PLAN, hosts: ['c001'] }, USER),
+      201,
+      'p-1',
+    ],
+    [
+      'a cancel',
+      'plans/p-1/cancel',
+      { reason: 'No' },
+      (a) => a.cancelPlan('p-1', 'No', USER),
+      200,
+      undefined,
+    ],
+    [
+      'an End now',
+      'plans/p-1/end',
+      { reason: 'No' },
+      (a) => a.endPlan('p-1', 'No', USER),
+      200,
+      undefined,
+    ],
+    ['a Start now', 'plans/p-1/start', null, (a) => a.startPlan('p-1', USER), 200, undefined],
+  ])('of %s ends once the board has it', async (_, path, sent, send, status, given) => {
+    const { store, log, last, write } = await running();
+    const ended = write(send(store.actions));
+    expect(last(path).limitMs).toBe(WRITE_TIMEOUT_MS);
+    const body = last(path).init.body;
+    if (sent === null) expect(body).toBeUndefined();
+    else expect(JSON.parse(body as string)).toMatchObject(sent as object);
+    await last(path).answer(status, { id: 'p-1' });
+    expect(ended).not.toHaveBeenCalled();
+    await last('board').answer(200, board(2));
+    expect(ended).toHaveBeenCalledWith(given);
+    expect(log).toEqual([path, 'board', 'dependents', 'publish', 'saved']);
+  });
+
+  it('of a plan holds Log out until its answer', async () => {
+    const { store, last, writes } = await running();
+    void outcome(store.actions.startPlan('p-1', USER));
+    const left = vi.fn();
+    void writes.end()!.then(left);
+    await pass(0);
+    expect(left).not.toHaveBeenCalled();
+    await last('plans/p-1/start').answer(200, { id: 'p-1' });
+    expect(left).toHaveBeenCalled();
+    expect(writes.allSaved()).toBe(true);
+  });
+
+  it("of a plan that BBUI refuses rejects with BBUI's words", async () => {
+    const { store, last } = await running();
+    const refused = outcome(store.actions.startPlan('p-1', USER));
+    const error = 'Plan p-1 is running: only a waiting plan can be started.';
+    await last('plans/p-1/start').answer(409, { error });
+    // The screens first show what the plan has become.
+    await last('board').answer(200, board(2));
+    expect(await refused).toMatchObject({ message: error });
   });
 });
 

@@ -71,6 +71,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,
+      startPlan: unused,
       linkSilence: unused,
     },
   };

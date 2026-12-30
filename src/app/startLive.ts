@@ -7,7 +7,7 @@ import { createWrites, type HttpWithWrites } from '../live/writes';
 import { hiddenTab } from './hidden';
 import { createLastingFetch } from './lastingFetch';
 import { sendLogOut } from './logOut';
-import { readTools } from './mode';
+import { readPlans, readTools } from './mode';
 import { openSession } from './session';
 import type { Started } from './started';
 
@@ -52,6 +52,7 @@ export async function startLive(
       now: time.now,
       hidden: hiddenTab,
       tools,
+      plans: readPlans(document),
     }),
     director: null,
     session,

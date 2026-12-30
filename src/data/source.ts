@@ -141,9 +141,9 @@ export interface StoreActions {
    */
   plan(input: PlanInput, user: string): Promise<string>;
   /**
-   * `POST /api/v1/plans/<id>/cancel`: cancels a scheduled plan, with the reason typed. Rejects, and
-   * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
-   * not scheduled (409).
+   * `POST /api/v1/plans/<id>/cancel`: cancels a scheduled or waiting plan, with the reason typed.
+   * Rejects, and changes nothing, for an unknown plan (404), a reason the store refuses (400), or a
+   * plan in another state (409).
    */
   cancelPlan(id: string, reason: string, user: string): Promise<void>;
   /**
@@ -152,6 +152,12 @@ export interface StoreActions {
    * not running or is already ending (409).
    */
   endPlan(id: string, reason: string, user: string): Promise<void>;
+  /**
+   * `POST /api/v1/plans/<id>/start`: a waiting plan runs now what it missed, and keeps its end.
+   * Rejects, and changes nothing, for an unknown plan (404), or a plan that is not waiting or whose
+   * end has passed (409).
+   */
+  startPlan(id: string, user: string): Promise<void>;
   /** Adds a logbook entry to a host; gives the id of the entry. */
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): Promise<string>;
   /**
@@ -177,14 +183,16 @@ export interface Can {
   actions: boolean;
   /** Alertmanager's silences. */
   silences: boolean;
-  /** Planned maintenances, and what a maintenance ends by itself. */
+  /** Planned maintenances. */
   plans: boolean;
   /** Says how Alertmanager routes: its groups, its waits, its receivers. */
   routing: boolean;
+  /** Ends a silence with the maintenance of its nodes. */
+  silenceLinks: boolean;
 }
 
 /** What an action can need of a source; a write to BBUI's store needs nothing of it. */
-export type Need = Exclude<keyof Can, 'plans' | 'routing'>;
+export type Need = Exclude<keyof Can, 'plans' | 'routing' | 'silenceLinks'>;
 
 /** A question that its asker can give up: it then rejects. The simulator answers at once. */
 export type Abandonable = { signal?: AbortSignal };

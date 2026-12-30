@@ -9,8 +9,8 @@ const EVERYTHING: PageCan = { actions: true, plans: true };
 /**
  * Whether the returns to production, and the maintenances started, can be said: the store knows them
  * from the actions sent through BBUI. Where BBUI sends none, it would say 0 on a day when twenty
- * nodes came back. A plan's ending writes returns too: this changes once a source has plans without
- * actions.
+ * nodes came back. So it would where BBUI runs the plans alone: it would leave out every node that
+ * was brought back from the page of a pack.
  */
 export const hasBack = ({ actions }: Pick<Can, 'actions'>): boolean => actions;
 

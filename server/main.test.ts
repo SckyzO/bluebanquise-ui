@@ -184,6 +184,7 @@ describe('main', () => {
       built
         .replace('name="bbui-mode" content="demo"', 'name="bbui-mode" content=""')
         .replace('name="bbui-tools" content="loki slurmrestd"', 'name="bbui-tools" content=""')
+        .replace('name="bbui-plans" content="yes"', 'name="bbui-plans" content=""')
     );
     const port = await freePort();
     let stop = () => {};
@@ -195,6 +196,7 @@ describe('main', () => {
       const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();
       expect(page).toContain('<meta name="bbui-mode" content="demo" />');
       expect(page).toContain('<meta name="bbui-tools" content="loki slurmrestd" />');
+      expect(page).toContain('<meta name="bbui-plans" content="yes" />');
       const config = await fetch(`http://127.0.0.1:${port}/config.json`);
       expect(await config.json()).toEqual({ clusterName: 'atlas' });
       expect(err).toEqual([]);
@@ -505,6 +507,7 @@ describe('main in live mode', () => {
       const html = await page.text();
       expect(html).toContain('<meta name="bbui-mode" content="live" />');
       expect(html).toContain('<meta name="bbui-tools" content="loki" />');
+      expect(html).toContain('<meta name="bbui-plans" content="no" />');
     });
     expect(err).toEqual([]);
   });
@@ -988,7 +991,9 @@ describe('main in live mode', () => {
             gaps_7d: 0,
             fault: null,
           });
-          const { origin } = new URL((await get('/')).url);
+          const page = await get('/', { headers: login('akim') });
+          expect(await page.text()).toContain('<meta name="bbui-plans" content="yes" />');
+          const { origin } = new URL(page.url);
           expect((await fetch(`${origin}/readyz`)).status).toBe(200);
           const metrics = await (await fetch(`${origin}/metrics`)).text();
           expect(metrics).toContain('\nbbui_worker_leader 1\n');

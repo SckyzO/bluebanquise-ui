@@ -408,6 +408,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       as(user).endPlan(id, reason);
       publish();
     },
+    async startPlan(id, user) {
+      as(user).startPlan(id);
+      publish();
+    },
     addLogbookEntry: async (host, entry, user) => done(as(user).addLogbookEntry(host, entry)),
     // With the role the page shows, unlike the others: only an admin removes a text.
     async removeText(id, reason, user) {
@@ -499,7 +503,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   const source: SimulatorSource = {
     director,
-    can: { actions: true, silences: true, plans: true, routing: true },
+    can: { actions: true, silences: true, plans: true, routing: true, silenceLinks: true },
     subscribe,
     getSnapshot: current,
     hostDetail(name) {

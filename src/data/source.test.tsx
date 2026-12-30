@@ -68,6 +68,7 @@ function fakeSource(first: Snapshot) {
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,
+      startPlan: unused,
       linkSilence: unused,
     },
   };

@@ -121,13 +121,17 @@ function hold({ answers }: Site, path: string) {
   };
 }
 
-it('has no plan nor action on the site', () => {
-  expect(liveSite().source.can).toEqual({
+it('sends no action on the site, and has plans where the server runs them', () => {
+  const can = {
     actions: false,
     silences: false,
     plans: false,
     routing: false,
-  });
+    silenceLinks: false,
+  };
+  expect(liveSite().source.can).toEqual(can);
+  const planned = liveSite(undefined, undefined, undefined, undefined, true);
+  expect(planned.source.can).toEqual({ ...can, plans: true });
 });
 
 describe('the board', () => {

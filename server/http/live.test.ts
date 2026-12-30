@@ -84,7 +84,7 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     failures: createFailures({ limit: () => users.limit(), now: () => clock, log }),
   });
   const deps: Deps = {
-    site: loadSite(dir, { basePath, mode: 'live', tools: ['loki'] }),
+    site: loadSite(dir, { basePath, mode: 'live', tools: ['loki'], plans: false }),
     config: makeAsset(Buffer.from('{"clusterName":"zephyr"}'), 'application/json'),
     basePath,
     metrics: createMetrics(),

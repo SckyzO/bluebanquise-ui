@@ -239,7 +239,8 @@ export function liveSite(
   config = LIVE_DEFAULTS,
   clock: Clock = browserClock,
   store = standInStore(),
-  tools: ReadonlySet<OptionalTool> = new Set()
+  tools: ReadonlySet<OptionalTool> = new Set(),
+  plans = false
 ) {
   const answers: Record<string, Answer> = {
     [HOSTS]: () => json(hosts),
@@ -335,6 +336,7 @@ export function liveSite(
     now: time.now,
     hidden,
     tools,
+    plans,
   });
   return {
     source,

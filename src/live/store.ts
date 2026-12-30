@@ -89,8 +89,6 @@ function oncePer<W, T>(make: (wire: W) => T): (wire: W) => T {
   };
 }
 
-const refuseWrite = () => Promise.reject(new Error(READ_ONLY));
-
 export function createLiveStore({
   http,
   clock,
@@ -119,7 +117,7 @@ export function createLiveStore({
   /** `soon`: after a write, so it does not wait in the queue of the reads. */
   records(hosts: string[], signal: AbortSignal, soon?: boolean): Promise<BbuiRecords>;
   host(name: string, signal: AbortSignal, soon?: boolean): Promise<BbuiHostRecord>;
-  /** The writes. `user` is ignored: the server takes the login. The plans' calls reject. */
+  /** The writes. `user` is ignored: the server takes the login. A link of a silence rejects. */
   actions: StoreActions;
 } {
   const reads = createStoreHttp(async (path, init) => {
@@ -246,10 +244,11 @@ export function createLiveStore({
       reportFirstSeen: async (...report) => reports.reportFirstSeen(...report),
       addLogbookEntry: (host, entry) => write(() => writes.addLogbookEntry(host, entry)),
       removeText: (id, reason) => write(() => writes.removeText(id, reason)),
-      plan: refuseWrite,
-      cancelPlan: refuseWrite,
-      endPlan: refuseWrite,
-      linkSilence: refuseWrite,
+      plan: (input) => write(() => writes.plan(input)),
+      cancelPlan: (id, reason) => write(() => writes.cancelPlan(id, reason)),
+      endPlan: (id, reason) => write(() => writes.endPlan(id, reason)),
+      startPlan: (id) => write(() => writes.startPlan(id)),
+      linkSilence: () => Promise.reject(new Error(READ_ONLY)),
     },
   };
 }

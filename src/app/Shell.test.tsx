@@ -72,6 +72,7 @@ function live(
     now: browserClock.now,
     hidden: { now: () => false, subscribe: () => () => {} },
     tools: new Set(tools),
+    plans: false,
   });
   render(
     <DataSourceProvider source={source}>
