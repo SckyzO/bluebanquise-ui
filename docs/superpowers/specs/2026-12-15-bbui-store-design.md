@@ -419,7 +419,7 @@ A node that is `down` in Slurm for another reason than its silence is left alone
 | Cancel | `waiting` | The same | `cancelled` |
 | Its end passes before its start | `waiting` or `scheduled`, at `ends_at`, but for a Drain only plan that has drained | The same, by the worker, with the reason "Not started before its end". A step that is open closes first | `cancelled` |
 
-- **Terminal states.** `ended`, `held` and `cancelled` are final. A cancelled plan whose return leaves nodes out has one more entry, `held`, which names them and says why (added on 2026-12-30). A held plan needs no closing: its held nodes are ordinary maintenance items in Now, and the host page's Back to production brings each one back.
+- **Terminal states.** `ended`, `held` and `cancelled` are final. A cancelled plan whose return leaves nodes out has one more entry, `held`, which names them and says why (added on 2026-12-30). A held plan needs no closing: its held nodes that are still out are ordinary maintenance items in Now, and the host page's Back to production brings each one back. A node may be back and still be held: one that the plan drained, and whose start of maintenance failed, was resumed without a probe.
 - **Who signs.** Every return is signed by `bbui`, naming the plan and its author, like the plan's other steps.
 
 **Missed plan steps** (maintainer):

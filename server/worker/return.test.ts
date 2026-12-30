@@ -2024,6 +2024,47 @@ describe('a return, its servers and its clock', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
   });
 
+  it('one that names a job the pack does not have, with no new pass, proves nothing', async () => {
+    const id = await cluster.plan(NODES, SHORT);
+    cluster.site.intercept = ({ method, path }) => {
+      if (method === 'POST' && path === `${hostOf('c002')}/probe`) {
+        return Response.json({ job: 'x1' }, { status: 202 });
+      }
+      if (path === 'supervision/api/jobs/x1') {
+        return Response.json({ error: 'No job' }, { status: 404 });
+      }
+    };
+    await cluster.run(12 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'held', held: ['c002'] });
+    expect(out(NODES)).toEqual({ drained: ['c002'], inMaintenance: ['c002'] });
+  });
+
+  it('a restart during the probes sends none to a node on which a step failed', async () => {
+    const id = await cluster.plan(NODES, { endsAt: CLUSTER_NOW + 40 * MINUTE });
+    let isMute = false;
+    cluster.site.intercept = ({ method, path }) => {
+      if (method === 'POST' && path === `${hostOf('c002')}/maintenance`) {
+        // The pack does it, and says nothing of the node from there.
+        maintStart(cluster.world, ['c002'], SIGNED, 'bbui');
+        isMute = true;
+      }
+      if (isMute && path.startsWith(hostOf('c002'))) noAnswer();
+    };
+    await cluster.run(39 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ maintained: NODES, failed: ['c002'] });
+    // It answers again, and the probe of c003 lasts over the restart.
+    let isOver = false;
+    probeJob('c003', () => ({ ended: isOver ? cluster.site.at / 1000 : null }));
+    await cluster.run(MINUTE + 20 * SECOND);
+    expect((await cluster.row(id)).step?.name).toBe('probe');
+    await cluster.restart();
+    isOver = true;
+    await cluster.run(25 * MINUTE);
+    expect(cluster.writes()).not.toContain(`POST ${hostOf('c002')}/probe`);
+    expect(await cluster.row(id)).toMatchObject({ state: 'held', returning: false });
+    expect(out(['c002'])).toEqual({ drained: ['c002'], inMaintenance: ['c002'] });
+  });
+
   it('so is a pass that only another server has seen', async () => {
     const id = await cluster.plan(NODES, SHORT);
     cluster.site.intercept = ({ method }) => (method === 'DELETE' ? noAnswer() : undefined);
