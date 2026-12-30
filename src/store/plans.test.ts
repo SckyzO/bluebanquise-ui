@@ -6,7 +6,7 @@ import {
   endRefusal,
   finishOf,
   givesBack,
-  heldBySupervision,
+  outAgain,
   nextMove,
   noted,
   passes,
@@ -419,7 +419,7 @@ describe('the steps', () => {
       `${SIGNED}. Already down, left as it was: c1.`
     );
     expect(toResume(p, nodes)).toEqual([]);
-    expect(heldBySupervision(p, nodes)).toEqual([]);
+    expect(outAgain(p, nodes)).toEqual([]);
   });
 
   it('a maintenance comes before what Slurm says of a node that is down', () => {
@@ -511,14 +511,26 @@ describe('the return', () => {
       const p = plan({ state: 'running', drained: ['c1', 'c2'] });
       const failing = node({ drain });
       const fan = node({ drain: '[jdoe] fan' });
-      expect(heldBySupervision(p, nodesOf({ c1: failing, c2: fan }))).toEqual(['c1']);
+      expect(outAgain(p, nodesOf({ c1: failing, c2: fan }))).toEqual(['c1']);
       // jdoe takes c1 over: a maintenance of their own.
       const takenOver = { ...failing, maintenance: JDOE_MAINTENANCE };
-      expect(heldBySupervision(p, nodesOf({ c1: takenOver, c2: fan }))).toEqual([]);
+      expect(outAgain(p, nodesOf({ c1: takenOver, c2: fan }))).toEqual([]);
       const rebooting = node({ reboot: drain });
-      expect(heldBySupervision(p, nodesOf({ c1: rebooting, c2: fan }))).toEqual(['c1']);
+      expect(outAgain(p, nodesOf({ c1: rebooting, c2: fan }))).toEqual(['c1']);
     }
   );
+
+  it('a node the plan drained that Slurm refuses since stays the plan’s, and has not come back', () => {
+    const p = plan({ state: 'running', drained: ['c1'] });
+    const refused = node({ down: 'refused' });
+    const nodes = nodesOf({ c1: refused, c2: refused });
+    const left = new Map<string, string[]>();
+    expect(stepTargets(p, ['c1', 'c2'], nodes, left, () => true)).toEqual(['c1']);
+    expect(left).toEqual(new Map([['down', ['c2']]]));
+    expect(outAgain(p, nodes)).toEqual(['c1']);
+    const takenOver = { ...refused, maintenance: JDOE_MAINTENANCE };
+    expect(outAgain(p, nodesOf({ c1: takenOver }))).toEqual([]);
+  });
 
   it('a plan is held with its failed nodes and those not back, in its order, else ended', () => {
     expect(finishOf(plan({ failed: ['c3'] }), ['c1'])).toEqual({

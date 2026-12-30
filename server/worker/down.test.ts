@@ -152,3 +152,33 @@ describe('a node that is down as it does not answer', () => {
     ]);
   });
 });
+
+describe('a node that Slurm refuses, as it has less memory than its configuration', () => {
+  // It keeps the drain, and writes its own reason over the one of the plan.
+  const REFUSED = { slurm_state: 'inval', reason: 'Low RealMemory (reported:64000 < 100.00%)' };
+
+  it.each([
+    ['before the start', 3],
+    ['in the maintenance', 6],
+  ])('is held when the plan had drained it: %s', async (_, minutes) => {
+    const id = await cluster.plan(NODES, SHORT);
+    await cluster.run(minutes * MINUTE);
+    cluster.site.slurmSays.set('c001', REFUSED);
+    await cluster.run((13 - minutes) * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({
+      state: 'held',
+      maintained: NODES,
+      held: ['c001'],
+    });
+    expect(asked().at(-1)).toEqual(['slurm/api/resume', 'c[002-004]']);
+    expect((await said()).at(-1)).toEqual(['held', 'c001', SIGNED]);
+  });
+
+  it('is left alone when it was so before the drain', async () => {
+    cluster.site.slurmSays.set('c001', REFUSED);
+    const id = await cluster.plan(NODES, SHORT);
+    await cluster.run(12 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'ended', drained: OTHERS, held: [] });
+    expect((await said())[0][2]).toBe(`${SIGNED}. Already down, left as it was: c001.`);
+  });
+});

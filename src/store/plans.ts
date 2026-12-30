@@ -235,8 +235,11 @@ export interface PlanNode {
    * not reboot.
    */
   reboot: string | null;
-  /** Why Slurm has the node down (`downOf`); null when it does not. */
-  down: ReturnType<typeof downOf>;
+  /**
+   * Why Slurm has the node down (`downOf`), or `refused` when it does not take it as it registered
+   * (`isRefused`); null when it does not.
+   */
+  down: ReturnType<typeof downOf> | 'refused';
   /**
    * No check fails and one passes at least, no error is latched, and what stopped the node was
    * checked again.
@@ -332,17 +335,20 @@ export const inPlanMaintenance = (
   { maintenance }: Pick<PlanNode, 'maintenance'>,
   plan: StorePlan
 ): boolean => maintenance?.by === PLAN_USER && maintenance.reason === signed(plan);
-// Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail
-// drains a failing node out of maintenance, under its own name. That node has not come back.
-const drainedBySupervision = (node: PlanNode) =>
-  supervisionReason(drainReasonOf(node) ?? '') !== null && node.maintenance === null;
+// Whether Supervision or Slurm took out, since, a node the plan drained, and no one put it in
+// maintenance after: the on_fail of Supervision drains a failing node out of maintenance, under its
+// own name, and Slurm refuses one that a repair left with less memory. That node has not come back.
+const isOutAgain = (node: PlanNode) =>
+  (supervisionReason(drainReasonOf(node) ?? '') !== null || node.down === 'refused') &&
+  node.maintenance === null;
 
 /**
  * The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
  * in maintenance, or drained by someone else, is left as it was, under why. So is one that is down,
  * unless it only does not answer. So is one that the plan drained and that is not drained any more: a
  * person has resumed it, and it is theirs. One that reboots with the reason of somebody else is theirs
- * too, back in service or not: Slurm does not say.
+ * too, back in service or not: Slurm does not say. One that Slurm refuses since the plan drained it is
+ * still drained, and nobody took it.
  * `isRead`: whether Slurm says how the node is since that drain. Without its word, nobody has.
  */
 export function stepTargets(
@@ -358,6 +364,7 @@ export function stepTargets(
     if (node.maintenance !== null) return 'in maintenance';
     if (drainedByPlan(node, plan)) return null;
     if (node.drain !== null) return 'drained';
+    if (node.down === 'refused') return drained.has(name) ? null : 'down';
     if (node.down === 'other') return 'down';
     if (!drained.has(name) || !isRead(name)) return null;
     if (node.reboot !== null) return 'rebooting';
@@ -416,11 +423,12 @@ export function toResume(plan: StorePlan, nodeOf: (name: string) => PlanNode): s
 }
 
 /**
- * The nodes the plan drained that Supervision drained again since, out of maintenance, in the
- * order it drained them: they have not come back. Read once the Resume has run.
+ * The nodes the plan drained that Supervision drained again since, or that Slurm refuses, out of
+ * maintenance, in the order the plan drained them: they have not come back. Read once the Resume has
+ * run.
  */
-export function heldBySupervision(plan: StorePlan, nodeOf: (name: string) => PlanNode): string[] {
-  return plan.drained.filter((name) => drainedBySupervision(nodeOf(name)));
+export function outAgain(plan: StorePlan, nodeOf: (name: string) => PlanNode): string[] {
+  return plan.drained.filter((name) => isOutAgain(nodeOf(name)));
 }
 
 /**

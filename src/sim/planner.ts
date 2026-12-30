@@ -18,7 +18,7 @@ import {
   failedOn,
   fileUnder,
   finishOf,
-  heldBySupervision,
+  outAgain,
   inPlanMaintenance,
   inPlanOrder,
   newPlan,
@@ -277,7 +277,7 @@ function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const back = toResume(plan, nodeOf);
   const resumed = sendToSlurm(w, back, (names) => resume(w, names, PLAN_USER), failures).took;
   if (resumed.length > 0) record(w, plan, RESUME, resumed, text, PLAN_USER, { outSince });
-  const failing = heldBySupervision(plan, nodeOf);
+  const failing = outAgain(plan, nodeOf);
   return [...inMaintenance.filter((name) => !stopped.has(name)), ...failing, ...failedOn(failures)];
 }
 

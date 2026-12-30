@@ -3,7 +3,7 @@
 import { actionName } from '../../src/data/actionNames';
 import {
   finishOf,
-  heldBySupervision,
+  outAgain,
   inPlanMaintenance,
   inPlanOrder,
   noted,
@@ -310,7 +310,7 @@ export function backEntry(row: PlanRow, { name, step }: BackRun, at: number) {
 /** The plan's nodes that are not back, from what the packs say once the return has run. */
 export const notBack = (plan: PlanRow, { nodeOf }: Pick<Nodes, 'nodeOf'>): string[] => [
   ...plan.maintained.filter((host) => inPlanMaintenance(nodeOf(host), plan)),
-  ...heldBySupervision(plan, nodeOf),
+  ...outAgain(plan, nodeOf),
   ...toResume(plan, nodeOf),
 ];
 

@@ -1,7 +1,7 @@
 // What the packs say of the nodes of a plan, for the worker to act on.
 import { expand, NodesetError } from '../../src/data/nodeset';
 import { downOf, slurmNodeOf, type SlurmChanges } from '../../src/data/normalize/slurmNodes';
-import { isRebooting } from '../../src/data/normalize/summaries';
+import { isRebooting, isRefused } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
 import type { PackJob, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
@@ -148,7 +148,8 @@ function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
       );
       const drain = node.slurm === 'drain' ? reason : null;
       const reboot = isRebooting(text) ? reason : null;
-      return [host, { drain, reboot, down: downOf(node), reason: node.slurmReason }];
+      const down: PlanNode['down'] = isRefused(text) ? 'refused' : downOf(node);
+      return [host, { drain, reboot, down, reason: node.slurmReason }];
     })
   );
   return { slurmAsOf: list.as_of * 1000, refresh, nodes };

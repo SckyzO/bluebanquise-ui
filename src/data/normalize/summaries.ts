@@ -103,6 +103,14 @@ export function slurmOf(text: string): Exclude<SlurmState, 'resuming'> {
  */
 export const isRebooting = (text: string): boolean => slurmWord(text).base === 'reboot';
 
+/**
+ * Whether Slurm refuses the node as it registered: less memory or fewer CPUs than its configuration
+ * says. Slurm alone gives this state. It keeps the drain, writes its own reason over the one there
+ * was, and says "inval" before anything else.
+ */
+export const isRefused = (text: string): boolean =>
+  ['inval', 'invalid'].includes(slurmWord(text).base);
+
 /** Whether jobs still run on a drained node: Slurm says "draining" until the last one ends. */
 export const isDraining = (text: string): boolean =>
   slurmOf(text) === 'drain' && slurmWord(text).base === 'draining';
