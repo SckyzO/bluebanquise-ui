@@ -91,11 +91,13 @@ for bad in PART=other 'PART=load memory' SIZE=12; do
   [ ! -s "$FAKE_LOG" ] || fail "$bad runs docker"
 done
 
-# 6. A kept run that is not there: said before anything is measured.
-mk PART=load AGAINST=test-results/none
-[ "$code" -ne 0 ] || fail "a kept run that is not there: exits 0"
-grep -q '^speed: AGAINST must be the folder of a kept run' "$dir/out" || fail "a kept run that is not there is not refused"
-[ -z "$(parts)" ] || fail "a kept run that is not there: it measures all the same"
+# 6. A kept run that is not there, or that the runner would not see: said before anything is measured.
+for bad in test-results/none "$dir" ../copy; do
+  mk PART=load AGAINST="$bad"
+  [ "$code" -ne 0 ] || fail "AGAINST=$bad: exits 0"
+  grep -q '^speed: AGAINST must be the folder of a kept run' "$dir/out" || fail "AGAINST=$bad is not refused"
+  [ -z "$(parts)" ] || fail "AGAINST=$bad: it measures all the same"
+done
 
 [ "$status" -eq 0 ] && echo "ok: make measure-speed takes the lock part by part, removes all it starts, and refuses what it cannot measure"
 exit "$status"

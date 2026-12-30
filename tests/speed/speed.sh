@@ -13,9 +13,11 @@ cd "$(dirname "$0")/../.."
 . tests/teardown.sh
 . tests/runtime.sh
 results_folder SPEED_RESULTS test-results/speed
+# The runner sees this worktree alone.
 against="${AGAINST:-}"
-if [ -n "$against" ] && [ ! -d "$against" ]; then
-  echo "speed: AGAINST must be the folder of a kept run, in this worktree: no $against" >&2
+case "/$against/" in //?* | */../*) outside=1 ;; *) outside= ;; esac
+if [ -n "$against" ] && { [ -n "$outside" ] || [ ! -d "$against" ]; }; then
+  echo "speed: AGAINST must be the folder of a kept run, relative to this worktree and in it, not $against" >&2
   exit 1
 fi
 
@@ -47,7 +49,7 @@ docker network create --label "$E2E_LABEL" "$network" > /dev/null
 
 serve() { # size
   local site="site-$1" bbui="bbui-$1" worker=()
-  # The worker's account: the other parts run without it, on a site whose time runs ahead of BBUI's.
+  # The worker's account: the other parts run without it, so that BBUI has nothing of its own to do.
   [ "$part" != worker ] || worker=(-e BBUI_SERVICE_PASSWORD_FILE=/etc/bluebanquise/webui/bbui.password)
   docker run -d --name "$run_id-$site" --label "$E2E_LABEL" --network "$network" --network-alias "$site" \
     --read-only -v "$PWD/$bundle:/speed:ro" -e SPEED_SIZE="$1" -e SPEED_BBUI="http://$bbui:8080" \

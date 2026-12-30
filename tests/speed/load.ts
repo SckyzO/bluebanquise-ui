@@ -1,15 +1,16 @@
 // The part `load`: how long a page takes to show its data, with an empty cache.
 import type { Browser } from '@playwright/test';
 import { longestTask, newPage, openPage, startBrowser, watchDownloads, workOf } from './browser';
+import { DAY, fillStore } from './store';
 import { LOADED, OVERVIEW, type PageOf } from './pages';
 import { createRows, type Row } from './report';
 import { advance, countsOf, type Site } from './sites';
 
 const RUNS = 5;
-/** 200 ms with nothing on its way. */
-const AT_REST = 10;
+/** Nothing on its way for 1.2 s: the page draws what came last up to a second later. */
+const AT_REST = 60;
 
-export const LOAD_SETTINGS = { runs: RUNS };
+export const LOAD_SETTINGS = { runs: RUNS, ...DAY };
 
 const kindOf = (path: string) =>
   /^\/webui\/bbui\/(?!relay\/|api\/)/.test(path) ? 'files' : 'reads';
@@ -29,6 +30,7 @@ async function loadOnce(browser: Browser, site: Site, of: PageOf) {
 }
 
 export async function measureLoad(sites: readonly Site[]): Promise<Row[][]> {
+  for (const site of sites) await fillStore(site, DAY);
   const browser = await startBrowser();
   const tables = sites.map(createRows);
   try {
@@ -41,7 +43,7 @@ export async function measureLoad(sites: readonly Site[]): Promise<Row[][]> {
           const { note } = tables[i];
           note(of.name, 'its data on screen', 'ms', shown);
           note(of.name, 'longest task', 'ms', longest);
-          note(of.name, 'work until at rest', 'ms', work.all);
+          note(of.name, 'processor until at rest', 'ms', work.all);
           note(of.name, 'of which scripts', 'ms', work.script);
           if (of !== OVERVIEW) continue;
           for (const [kind, { count, sent, whole }] of downloaded) {

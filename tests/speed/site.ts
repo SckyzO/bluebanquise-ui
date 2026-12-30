@@ -5,11 +5,12 @@
 // Its time is the machine's, plus what it was told to skip: the runner moves the clock of the page by
 // as much (skip.ts), and the `Date` of each answer is this time, which the page follows. BBUI's
 // server keeps the machine's own time. The world stands still between two calls of /speed/advance:
-// every read between them finds its answer made.
+// a question asked again between them finds its answer made.
 import { Agent, createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { pipeline } from 'node:stream';
 import { createGzip } from 'node:zlib';
 import type { Reply } from '../../lab/site/http/router';
+import { auditLine } from '../../server/auth/audit';
 import { catchUp, TICK_MS } from '../../src/sim/drive';
 import type { ClusterSize } from '../../src/sim/site';
 import { createWorld, DEFAULT_SEED } from '../../src/sim/world';
@@ -27,20 +28,34 @@ const now = () => Date.now() + skipped;
 const world = createWorld(now(), DEFAULT_SEED, size);
 let lastTick = world.now;
 
+// Nobody acts in this world, and the page asks Loki for the actions of the day: these, 7 minutes apart.
+const ACTIONS = 200;
+for (let i = 1; i <= ACTIONS; i++) {
+  const { inv } = world.hosts[(i * 7919) % world.hosts.length];
+  world.journal.push({
+    ts: world.now - i * 7 * 60_000,
+    pack: 'supervision',
+    line: auditLine({
+      user: 'mlefevre',
+      pack: 'supervision',
+      action: 'acknowledge',
+      hosts: inv.name,
+      result: 'ok',
+      job: '',
+      message: `${inv.name} acknowledged`,
+    }),
+  });
+}
+
 /** The answers of the world as it stands, by the whole address: `pack` or `tool`, path and query. */
 const kept = new Map<string, { status: number; body: Buffer }>();
 /** Those asked for at the last step, made again before the next one is announced. */
 const steady = new Set<string>();
 
-/** Requests and bytes, by who was asked: `pack slurm`, `tool prometheus`, `bbui store`... */
-const counts = new Map<string, { requests: number; bytes: number }>();
-/** What was asked and could not be answered: the run is worth nothing. */
-const unknown = new Set<string>();
-
-function count(name: string, bytes: number) {
-  const so = counts.get(name) ?? { requests: 0, bytes: 0 };
-  counts.set(name, { requests: so.requests + 1, bytes: so.bytes + bytes });
-}
+/** How many reads, by who was asked: `pack slurm`, `tool prometheus`. */
+const counts = new Map<string, number>();
+/** What was asked and got no answer, or an error of BBUI's: the run is worth nothing. */
+const faults = new Set<string>();
 
 function make(address: string): Reply | null {
   const { pathname, searchParams } = new URL(address, 'http://site');
@@ -64,13 +79,14 @@ function play(address: string, res: ServerResponse) {
   const [, kind, name] = address.split('/');
   const answer = answerOf(address);
   if (answer === null) {
-    unknown.add(address);
+    faults.add(address);
     res.writeHead(404).end();
     return;
   }
   // A question with a time in it is never asked again as it is.
-  if (!address.includes('?') || address.includes('exclude_alerts')) steady.add(address);
-  count(`${kind === 'webui' ? 'pack' : 'tool'} ${name}`, answer.body.length);
+  if (!/[?&](?:start|end|time)=/.test(address)) steady.add(address);
+  const asked = `${kind === 'webui' ? 'pack' : 'tool'} ${name}`;
+  counts.set(asked, (counts.get(asked) ?? 0) + 1);
   res.writeHead(answer.status, {
     'Content-Type': 'application/json',
     'Content-Length': answer.body.length,
@@ -81,17 +97,9 @@ function play(address: string, res: ServerResponse) {
 
 const agent = new Agent({ keepAlive: true });
 
-/** What a request to BBUI asks for: `relay prometheus`, `store board`, or its own files. */
-function askedOf(path: string): string {
-  const [, relay] = /^\/webui\/bbui\/relay\/([^/]+)\//.exec(path) ?? [];
-  if (relay !== undefined) return `relay ${relay}`;
-  return path.startsWith('/webui/bbui/api/') ? 'store' : 'files';
-}
-
 /** As Apache does (wiki/install/start.md): the relay's JSON compressed, the rest as it comes. */
 function forward(req: IncomingMessage, res: ServerResponse) {
   const path = req.url ?? '/';
-  const asked = askedOf(path);
   const out = request(
     {
       host: BBUI.hostname,
@@ -103,22 +111,28 @@ function forward(req: IncomingMessage, res: ServerResponse) {
     },
     (from) => {
       const headers = { ...from.headers, date: new Date(now()).toUTCString() };
-      let bytes = 0;
-      from.on('data', (chunk: Buffer) => (bytes += chunk.length));
-      from.on('end', () => count(`bbui ${asked}`, bytes));
+      const { statusCode = 502 } = from;
+      if (statusCode >= 500) faults.add(`${path}: BBUI answered ${statusCode}`);
       const isJson = from.headers['content-type']?.startsWith('application/json') === true;
-      const zips = asked.startsWith('relay ') && isJson && !from.headers['content-encoding'];
+      const zips =
+        path.startsWith('/webui/bbui/relay/') && isJson && !from.headers['content-encoding'];
       if (zips && /\bgzip\b/.test(String(req.headers['accept-encoding']))) {
         delete headers['content-length'];
-        res.writeHead(from.statusCode ?? 502, { ...headers, 'content-encoding': 'gzip' });
+        res.writeHead(statusCode, { ...headers, 'content-encoding': 'gzip' });
         pipeline(from, createGzip(), res, () => {});
       } else {
-        res.writeHead(from.statusCode ?? 502, headers);
+        res.writeHead(statusCode, headers);
         pipeline(from, res, () => {});
       }
     }
   );
-  out.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
+  out.on('error', (error) => {
+    // The page went away: nothing failed.
+    if (res.destroyed) return;
+    faults.add(`${path}: BBUI did not answer (${error.message})`);
+    if (res.headersSent) res.destroy();
+    else res.writeHead(502).end();
+  });
   res.on('close', () => out.destroy());
   pipeline(req, out, () => {});
 }
@@ -146,7 +160,7 @@ function control(req: IncomingMessage, res: ServerResponse) {
     advanceBy(Number(searchParams.get('ms') ?? 0));
     json({ now: world.now });
   } else if (pathname === '/speed/counts') {
-    json({ counts: Object.fromEntries(counts), unknown: [...unknown] });
+    json({ counts: Object.fromEntries(counts), faults: [...faults] });
     if (searchParams.has('reset')) counts.clear();
   } else if (pathname === '/speed/hosts') {
     json(world.hosts.map(({ inv }) => inv.name));

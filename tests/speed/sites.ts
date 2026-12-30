@@ -1,7 +1,8 @@
 // The sites under measure, one for each size: BBUI and the stand-in in front of it (site.ts).
 import { SIZES, type Size } from './report';
 
-export type Counts = Record<string, { requests: number; bytes: number }>;
+/** How many reads, by who was asked: `pack slurm`, `tool prometheus`. */
+export type Counts = Record<string, number>;
 
 export type Site = {
   size: Size;
@@ -25,20 +26,22 @@ export const authorization = (user: string) =>
 
 const READY_MS = 60_000;
 
-/** Resolves once BBUI says, through the stand-in, that it can serve. */
+export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Resolves once the stand-in answers, and BBUI says that it can serve. */
 export async function ready(site: Site): Promise<void> {
   const end = performance.now() + READY_MS;
   let last = 'no answer';
   while (performance.now() < end) {
     try {
-      const headers = { authorization: authorization('jdoe') };
-      const { status } = await fetch(`${site.url}/webui/bbui/readyz`, { headers });
+      await hostsOf(site);
+      const { status } = await fetch(`${site.bbui}/readyz`);
       if (status === 200) return;
       last = `answer ${status}`;
     } catch (error) {
       last = String(error);
     }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await wait(200);
   }
   throw new Error(`BBUI at ${site.size} hosts is not ready after ${READY_MS / 1000} s: ${last}`);
 }
@@ -49,22 +52,21 @@ async function control(site: Site, path: string): Promise<unknown> {
   return answer.json();
 }
 
-/** Skips `ms` of the site's time, and plays the world up to there. */
-export const advance = (site: Site, ms: number) => control(site, `advance?ms=${ms}`);
+/** Skips `ms` of the site's time, and plays the world up to there. Gives the time of the site, ms. */
+export const advance = async (site: Site, ms: number) =>
+  ((await control(site, `advance?ms=${ms}`)) as { now: number }).now;
 
 export const hostsOf = (site: Site) => control(site, 'hosts') as Promise<string[]>;
 
 /**
- * What was asked since the last call, by who was asked. A question that the stand-in could not answer
- * ends the run: its figures would be those of an error.
+ * What was asked since the last call. A question that the stand-in could not answer, or one that BBUI
+ * failed on, ends the run: its figures would be those of an error.
  */
 export async function countsOf(site: Site): Promise<Counts> {
-  const { counts, unknown } = (await control(site, 'counts?reset')) as {
+  const { counts, faults } = (await control(site, 'counts?reset')) as {
     counts: Counts;
-    unknown: string[];
+    faults: string[];
   };
-  if (unknown.length > 0) {
-    throw new Error(`The stand-in has no answer to:\n${unknown.join('\n')}`);
-  }
+  if (faults.length > 0) throw new Error(`Asked and not answered:\n${faults.join('\n')}`);
   return counts;
 }

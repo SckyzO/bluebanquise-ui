@@ -170,6 +170,19 @@ function logAnswer(world: World, params: URLSearchParams): LokiQueryResponse | n
   return { status: 'success', data: { resultType: 'streams', result } };
 }
 
+/**
+ * What slurmrestd says of a job besides the fields that the simulator gives, which are those BBUI
+ * reads: about 170 in all (server/relay/slurmrestd.ts), of the same kinds, whatever their names.
+ */
+const JOB_REST = Object.fromEntries(
+  Array.from({ length: 160 }, (_, i): [string, unknown] => {
+    if (i % 2 === 0)
+      return [`rest_number_${i}`, { set: true, infinite: false, number: 86_400 + i }];
+    if (i % 5 === 0) return [`rest_list_${i}`, ['PARTITION_ASSIGNED', 'ACCRUE_COUNT_CLEARED']];
+    return [`rest_text_${i}`, i % 3 === 0 ? `/home/jdoe/runs/2026/case-${i}/submit.sh` : ''];
+  })
+);
+
 /** What a tool answers to a read, `path` as BBUI's server asks it. */
 export function toolAnswer(
   world: World,
@@ -196,7 +209,7 @@ export function toolAnswer(
       case 'loki/loki/api/v1/label/app/values':
         return { status: 'success', data: unitsOf(world.logs) };
       case 'slurmrestd/slurm/v0.0.46/jobs':
-        return slurmrestdJobs(world);
+        return { jobs: slurmrestdJobs(world).jobs.map((job) => ({ ...job, ...JOB_REST })) };
       default:
         return null;
     }

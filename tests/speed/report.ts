@@ -53,10 +53,9 @@ const BUSY_PERCENT = 10;
 /** From this many runs on, the 95th percentile says more than the highest. */
 const P95_FROM = 20;
 
-/** Whether something else took the machine meanwhile: the figures are not worth keeping. */
-export function isBusy({ loopMs: [before, after] }: Machine): boolean {
-  return Math.abs(after - before) / Math.min(before, after) > BUSY_PERCENT / 100;
-}
+/** Whether the same computation took other times: something else had the machine at one of them. */
+const isApart = (loops: readonly number[]) =>
+  Math.max(...loops) / Math.min(...loops) > 1 + BUSY_PERCENT / 100;
 
 export function medianOf(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -71,7 +70,12 @@ const p95Of = (values: readonly number[]) =>
 const short = (value: number) =>
   String(Math.abs(value) >= 100 ? Math.round(value) : Number(value.toPrecision(3)));
 
-const spreadOf = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
+/** How far the runs of one side are apart: in a long series, the half in the middle of it. */
+function spreadOf(values: readonly number[]): number {
+  if (values.length < P95_FROM) return Math.max(...values) - Math.min(...values);
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(values.length * 0.75)] - sorted[Math.floor(values.length * 0.25)];
+}
 
 function spreadText(values: readonly number[]): string {
   if (values.length < 2) return '';
@@ -82,12 +86,15 @@ function spreadText(values: readonly number[]): string {
 function changeText({ values }: Row, was: Row): string {
   const before = medianOf(was.values);
   const change = medianOf(values) - before;
-  if (Math.abs(change) <= Math.max(spreadOf(values), spreadOf(was.values))) {
+  // One figure says nothing of how much it moves by itself.
+  const once = Math.min(values.length, was.values.length) === 1 ? ', measured once' : '';
+  if (change === 0) return 'the same';
+  if (once === '' && Math.abs(change) <= Math.max(spreadOf(values), spreadOf(was.values))) {
     return 'within the spread';
   }
-  if (before === 0) return 'from nothing';
-  const percent = Math.round((change / before) * 100);
-  return `${percent > 0 ? '+' : ''}${percent} %`;
+  if (before === 0) return `from nothing${once}`;
+  const percent = Math.round((change / Math.abs(before)) * 100);
+  return `${percent > 0 ? '+' : ''}${percent} %${once}`;
 }
 
 /** Why `was` cannot stand beside `result`, or null. */
@@ -129,15 +136,26 @@ export function tableOf(result: Result, was?: Result): string {
     if (kept === undefined) return [...cells, 'was not measured'];
     return [...cells, `was ${short(medianOf(kept.values))} ${unit}`, changeText(row, kept)];
   });
+  const gone = (was?.rows ?? [])
+    .filter((row) => !rows.some((r) => r.what === row.what && r.measure === row.measure))
+    .map(({ what, measure, unit, values }) => [
+      what,
+      measure,
+      'none now',
+      '',
+      `was ${short(medianOf(values))} ${unit}`,
+    ]);
   const { load, cores, freeMb, containers, loopMs } = machine;
   return [
     `${part}, ${size} hosts, ${commit}${was === undefined ? '' : `, beside ${was.commit}`}`,
     `load ${load.map(short).join(' then ')} on ${cores} cores, ${freeMb} MB available, ${containers} other containers, loop ${loopMs.map(short).join(' then ')} ms`,
-    ...(isBusy(machine)
+    ...(isApart(loopMs)
       ? ['The machine was busy: run this part again, its figures are worth nothing']
-      : []),
+      : was !== undefined && isApart([...loopMs, ...was.machine.loopMs])
+        ? ['The machine was busier in one of the two runs: they do not compare']
+        : []),
     '',
-    ...align(lines),
+    ...align([...lines, ...gone]),
     '',
   ].join('\n');
 }

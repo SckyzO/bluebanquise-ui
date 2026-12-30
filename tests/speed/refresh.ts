@@ -5,16 +5,20 @@ import type { Browser } from '@playwright/test';
 import { longestTask, newPage, openPage, startBrowser, watchDownloads, workOf } from './browser';
 import { REFRESHED, type PageOf } from './pages';
 import { createRows, type Row } from './report';
-import { advance, countsOf, type Site } from './sites';
+import { advance, countsOf, wait, type Site } from './sites';
+import { DAY, fillStore } from './store';
 
 const RUNS = 2;
 /** What a page reads once is over by then. */
 const SETTLING_MS = 30_000;
-/** The longest period of a read that counts: the hosts of Supervision (src/live/reads.ts). */
+/**
+ * The longest period of a read, that of Supervision's hosts, but for the federator's list and the
+ * cluster's GPUs, read 10 minutes apart and not seen here (src/live/reads.ts).
+ */
 const WATCHED_MS = 120_000;
 const MINUTES = WATCHED_MS / 60_000;
 
-export const REFRESH_SETTINGS = { runs: RUNS, watchedMs: WATCHED_MS };
+export const REFRESH_SETTINGS = { runs: RUNS, watchedMs: WATCHED_MS, ...DAY };
 
 const ASKED: [start: string, name: string][] = [
   ['/webui/bbui/relay/alertmanager/', 'Alertmanager'],
@@ -22,14 +26,11 @@ const ASKED: [start: string, name: string][] = [
   ['/webui/bbui/relay/loki/', 'Loki'],
   ['/webui/bbui/relay/slurmrestd/', 'slurmrestd'],
   ['/webui/bbui/api/', "BBUI's store"],
-  ['/webui/cluster/', 'the federator'],
   ['/webui/supervision/', 'Supervision'],
   ['/webui/operation/', 'Operation'],
   ['/webui/slurm/', 'Slurm'],
 ];
 const askedOf = (path: string) => ASKED.find(([start]) => path.startsWith(start))?.[1] ?? 'files';
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Rows = ReturnType<typeof createRows>;
 
@@ -44,7 +45,7 @@ async function watchPage(browser: Browser, site: Site, of: PageOf, { note }: Row
     const before = await workOf(opened);
     await wait(WATCHED_MS);
     const after = await workOf(opened);
-    note(of.name, 'work', 'ms per min', (after.all - before.all) / MINUTES);
+    note(of.name, 'processor', 'ms per min', (after.all - before.all) / MINUTES);
     note(of.name, 'of which scripts', 'ms per min', (after.script - before.script) / MINUTES);
     note(of.name, 'longest task', 'ms', await longestTask(opened));
     for (const [, name] of ASKED) {
@@ -58,11 +59,12 @@ async function watchPage(browser: Browser, site: Site, of: PageOf, { note }: Row
 }
 
 export async function measureRefresh(sites: readonly Site[]): Promise<Row[][]> {
+  for (const site of sites) await fillStore(site, DAY);
   const browser = await startBrowser();
   // The sites follow the machine's time, second by second.
   const clock = setInterval(() => sites.forEach((site) => void advance(site, 0)), 1000);
   try {
-    // All at once, each in its own process: they have more cores than they use.
+    // All at once, each in its own process: what counts is processor time.
     const tables = await Promise.all(
       sites.map(async (site) => {
         const rows = REFRESHED.map(createRows);

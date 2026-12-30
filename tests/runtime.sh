@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced beside tests/teardown.sh by the scripts that take pictures of the runtime image
-# (tests/screens/screens.sh, tests/pictures/pictures.sh): starts the image and runs Playwright in
-# front of it, on the script's private network, $network. The script names its containers after
+# (tests/screens/screens.sh, tests/pictures/pictures.sh), and by the one that measures it
+# (tests/speed/speed.sh): starts the image and runs Playwright in front of it, on the script's private network, $network. The script names its containers after
 # $run_id and removes them, and says what goes wrong under its own name.
 script=$(basename "$0" .sh)
 
@@ -14,8 +14,8 @@ fi
 
 # Sets $results, the folder of the run: the one the variable names, or the default. It is under
 # test-results/, which the Playwright container sees and git ignores. The tests of tests/make/ name
-# folders of their own, so that make check leaves the last run's alone. The script empties it, so
-# anything else (., /, src, a path with ..) is refused.
+# folders of their own, so that make check leaves the last run's alone. A script may empty it,
+# so anything else (., /, src, a path with ..) is refused.
 results_folder() { # variable, default
   local asked="${!1:-}"
   results="${asked:-$2}"

@@ -2,7 +2,7 @@
 // browser says of its work.
 import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
 import type { PageOf } from './pages';
-import { authorization, type Site } from './sites';
+import { authorization, wait, type Site } from './sites';
 
 const WINDOW = { width: 1920, height: 1080 };
 /** How long nothing must be on its way for a page to be at rest: a few looks in a row. */
@@ -59,7 +59,8 @@ export async function newPage(browser: Browser, site: Site, of: PageOf): Promise
   page.on('requestfailed', () => onTheirWay--);
   await page.addInitScript(watch, of.shows);
   const cdp = await context.newCDPSession(page);
-  await cdp.send('Performance.enable');
+  // The processor time of the page's main thread, and not how long it took.
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
   return {
     page,
     cdp,
@@ -67,7 +68,7 @@ export async function newPage(browser: Browser, site: Site, of: PageOf): Promise
       const start = performance.now();
       for (let calm = 0; calm < looks; calm = onTheirWay === 0 ? calm + 1 : 0) {
         if (performance.now() - start > NEVER_MS) throw new Error(`${of.name} is never at rest`);
-        await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+        await wait(LOOK_MS);
       }
     },
     close: () => context.close(),
@@ -128,7 +129,7 @@ export const longestTask = ({ page }: Opened): Promise<number> =>
     return longestMs;
   });
 
-/** The time the page's main thread has worked since it opened, and the part of its scripts, ms. */
+/** The processor time of the page's main thread since it opened, and that of its scripts, ms. */
 export async function workOf({ cdp }: Opened): Promise<{ all: number; script: number }> {
   const { metrics } = await cdp.send('Performance.getMetrics');
   const ms = (name: string) => metrics.find((m) => m.name === name)!.value * 1000;

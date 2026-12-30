@@ -3,38 +3,29 @@
 import { DEFAULT_KPI_EXPRESSIONS } from '../../src/config';
 import { fold } from '../../src/data/nodeset';
 import { GPU_INVENTORY } from '../../src/data/promql';
-import {
-  addNotes,
-  API,
-  claimNodes,
-  CLAIMED,
-  cpuMs,
-  ENTRIES,
-  memoryMb,
-  must,
-  READERS,
-  RELAY,
-  row,
-  wait,
-  type Ask,
-} from './bbui';
+import { API, must, READERS, RELAY, type Ask } from './ask';
+import { cpuMs, memoryMb, row } from './bbui';
 import type { Row } from './report';
-import { countsOf, type Site } from './sites';
+import { countsOf, wait, type Site } from './sites';
+import { fillStore, TALKED_ABOUT, type Fill } from './store';
 
-const ALONE = 30;
+/** The requests of a row are made by batches: each gives the processor time of one request. */
+const BATCHES = 5;
+const A_BATCH = 6;
 const BURSTS = 10;
 const WARM_UP = 5;
 /** How long BBUI gives the readers the same jobs, and a little more (server/relay/slurmrestd.ts). */
 const JOBS_SHARED_MS = 15_500;
 const JOBS_ASKED = 3;
+/** A week of a busy site. */
+const WEEK: Fill = { notes: 2000, claimed: 300 };
 const UNCHANGED = 'Board, not changed';
 
 export const SERVER_SETTINGS = {
-  alone: ALONE,
+  alone: BATCHES * A_BATCH,
   readers: READERS,
   bursts: BURSTS,
-  entries: ENTRIES,
-  claimed: CLAIMED,
+  ...WEEK,
 };
 
 /** What the Overview and Operations ask BBUI for, by the name of the table. */
@@ -93,8 +84,8 @@ function readsOf(claimed: readonly string[]): { name: string; ask: Ask; direct?:
       ...search('records', { hosts: fold([...claimed]) }),
     },
     {
-      name: 'Thread of 10 nodes',
-      ...search('thread', { hosts: fold(claimed.slice(0, 10)), since }),
+      name: `Thread of ${TALKED_ABOUT} nodes`,
+      ...search('thread', { hosts: fold(claimed.slice(0, TALKED_ABOUT)), since }),
     },
   ];
 }
@@ -111,10 +102,8 @@ async function measureSite(site: Site): Promise<Row[]> {
   }
   rows.push(row('First login of a user', 'alone', 'ms', logins));
 
-  const claimed = await claimNodes(site);
-  const beforeNotes = cpuMs();
-  rows.push(row('A note saved', 'alone', 'ms', await addNotes(site, claimed)));
-  rows.push(row('A note saved', 'processor', 'ms', [(cpuMs() - beforeNotes) / ENTRIES]));
+  const { claimed, taken: notes } = await fillStore(site, WEEK);
+  rows.push(row('A note saved', 'alone', 'ms', notes));
 
   /** `times` requests in a row, and the processor time of each. */
   async function alone(ask: Ask, times: number) {
@@ -141,6 +130,8 @@ async function measureSite(site: Site): Promise<Row[]> {
     fresh.cpu.push(cpu);
   }
 
+  rows.push(row('Records of the nodes out', 'nodes', '', [claimed.length]));
+
   const reads = readsOf(claimed);
   const board = reads.find(({ name }) => name === 'Board')!.ask;
   for (const { name, ask: asked, direct } of [
@@ -157,24 +148,33 @@ async function measureSite(site: Site): Promise<Row[]> {
       ask = { ...board, headers: { 'if-none-match': etag } };
     }
     await alone(ask, WARM_UP);
-    const { taken, bytes, cpu } = await alone(ask, ALONE);
+    const taken: number[] = [];
+    const cpu: number[] = [];
+    let bytes = 0;
+    for (let i = 0; i < BATCHES; i++) {
+      const batch = await alone(ask, A_BATCH);
+      taken.push(...batch.taken);
+      cpu.push(batch.cpu);
+      bytes = batch.bytes;
+    }
     rows.push(row(name, 'alone', 'ms', taken));
     if (direct !== undefined) {
       const straight: number[] = [];
-      for (let i = 0; i < ALONE; i++) straight.push((await must(site.url, { path: direct })).ms);
+      for (let i = 0; i < taken.length; i++)
+        straight.push((await must(site.url, { path: direct })).ms);
       rows.push(row(name, 'of which the stand-in', 'ms', straight));
     }
-    const burst: number[] = [];
-    const before = cpuMs();
+    const last: number[] = [];
+    const burstCpu: number[] = [];
     for (let i = 0; i < BURSTS; i++) {
+      const before = cpuMs();
       const answers = await Promise.all(Array.from({ length: READERS }, () => must(bbui, ask)));
-      burst.push(...answers.map((answer) => answer.ms));
+      last.push(Math.max(...answers.map((answer) => answer.ms)));
+      burstCpu.push((cpuMs() - before) / READERS);
     }
-    rows.push(row(name, `${READERS} at once`, 'ms', burst));
-    rows.push(row(name, 'processor', 'ms', [cpu]));
-    rows.push(
-      row(name, `processor, ${READERS} at once`, 'ms', [(cpuMs() - before) / (BURSTS * READERS)])
-    );
+    rows.push(row(name, `${READERS} at once, the last answer`, 'ms', last));
+    rows.push(row(name, 'processor', 'ms', cpu));
+    rows.push(row(name, `processor, ${READERS} at once`, 'ms', burstCpu));
     rows.push(row(name, 'answer', 'KB', [bytes / 1024]));
   }
   while (fresh.ms.length < JOBS_ASKED) {

@@ -6,13 +6,18 @@ import { OVERVIEW } from './pages';
 import type { Row } from './report';
 import { countsOf, type Site } from './sites';
 import { skip } from './skip';
+import { DAY, fillStore } from './store';
 
 /** Twelve a minute: the page shows what has come at each, and up to once a second on a site. */
 const STEP_MS = 5_000;
 const QUARTER_MS = 15 * 60_000;
 const QUARTERS = 4;
 
-export const MEMORY_SETTINGS = { stepMs: STEP_MS, minutes: (QUARTERS * QUARTER_MS) / 60_000 };
+export const MEMORY_SETTINGS = {
+  stepMs: STEP_MS,
+  minutes: (QUARTERS * QUARTER_MS) / 60_000,
+  ...DAY,
+};
 
 async function heldBy(cdp: CDPSession) {
   // The second one takes what the first has let go of.
@@ -28,13 +33,14 @@ export async function measureMemory(sites: readonly Site[]): Promise<Row[][]> {
     const all: Row[][] = [];
     for (const site of sites) {
       const rows: Row[] = [];
+      await fillStore(site, DAY);
       const opened = await newPage(browser, site, OVERVIEW);
       await opened.page.clock.install();
       await openPage(opened, OVERVIEW);
       await opened.quiet();
       const heaps: number[] = [];
       for (let quarter = 0; quarter <= QUARTERS; quarter++) {
-        if (quarter > 0) await skip(site, opened, STEP_MS, QUARTER_MS / STEP_MS);
+        if (quarter > 0) await skip(site, opened, STEP_MS, QUARTER_MS);
         const { heap, nodes, listeners } = await heldBy(opened.cdp);
         heaps.push(heap);
         const what = `Overview, after ${quarter * 15} min`;

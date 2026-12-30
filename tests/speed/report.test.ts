@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cannotCompare, isBusy, tableOf, type Result } from './report';
+import { cannotCompare, tableOf, type Result } from './report';
 
 const result = (more: Partial<Result> = {}): Result => ({
   part: 'load',
@@ -46,21 +46,42 @@ describe('the table', () => {
     expect(lineOf(tableOf(result(), result({ rows: [] })))).toMatch(/was not measured$/);
   });
 
-  it('says that the machine was busy', () => {
-    const { machine } = result();
-    expect(tableOf(result())).not.toContain('busy');
-    expect(tableOf(result({ machine: { ...machine, loopMs: [100, 115] } }))).toContain('busy');
+  it('does not hide a change behind one slow answer of a long series', () => {
+    const series = (ms: number) => [...Array.from({ length: 29 }, (_, i) => ms + i / 100), ms * 9];
+    const text = lineOf(tableOf(withValues(series(20)), withValues(series(10))));
+    expect(text).toMatch(/ was 10\.1 ms +\+99 %$/);
+  });
+
+  it('says that a change comes from one figure alone', () => {
+    const text = lineOf(tableOf(withValues([55]), withValues([110])));
+    expect(text).toMatch(/was 110 ms +-50 %, measured once$/);
+  });
+
+  it('gives the way of a change from a figure under zero', () => {
+    const text = lineOf(tableOf(withValues([2]), withValues([-1])));
+    expect(text).toContain('+300 %');
+  });
+
+  it('says what a kept run had and this one has no more', () => {
+    expect(lineOf(tableOf(result({ rows: [] }), result()))).toMatch(/ none now +was 110 ms$/);
   });
 });
 
 describe('a busy machine', () => {
   const { machine } = result();
+  const ran = (...loopMs: [number, number]) => result({ machine: { ...machine, loopMs } });
+
   it.each([
-    [[100, 109], false],
-    [[100, 111], true],
-    [[111, 100], true],
-  ] as const)('a loop of %j ms: %s', (loopMs, busy) => {
-    expect(isBusy({ ...machine, loopMs: [...loopMs] })).toBe(busy);
+    [ran(100, 109), false],
+    [ran(100, 115), true],
+    [ran(115, 100), true],
+  ])('is told when it was during the run, %#', (of, busy) => {
+    expect(tableOf(of).includes('The machine was busy')).toBe(busy);
+  });
+
+  it('is told when only one of the two runs had it', () => {
+    expect(tableOf(ran(100, 101), ran(102, 103))).not.toContain('busier');
+    expect(tableOf(ran(150, 151), ran(100, 101))).toContain('busier in one of the two runs');
   });
 });
 

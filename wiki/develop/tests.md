@@ -64,12 +64,12 @@ It measures the production image in live mode, on an SQLite database. No check r
 | `server`  | The time, the processor and the memory that the requests cost BBUI, for one reader, then for 20 who ask at the same moment     |
 | `worker`  | The processor and the reads of the worker, with 300 nodes claimed at most, and how long the other requests take while it works |
 
-It takes the machine lock for each part and gives it back between two. It says first how busy the machine is: when it calls it busy, run that part again.
+It takes the machine lock for each part and gives it back between two. With its figures it gives the load of the machine, and the time of a computation that is always the same, before and after: when it says that the machine was busy, run that part again.
 
 The figures go to `test-results/speed/`, which git ignores. To compare two versions, keep the first run, then name its folder:
 
 ```bash
-cp -r test-results/speed test-results/speed-before
+cp -r test-results/speed test-results/speed-before   # a name that is not there yet
 make measure-speed PART=load AGAINST=test-results/speed-before
 ```
 
@@ -80,7 +80,8 @@ BBUI faces a stand-in: one process that plays the packs and the tools from the s
 - the time that the real packs, Prometheus, Alertmanager, Loki and slurmrestd take to answer, and the network;
 - the demo, whose browser also runs the simulator;
 - PostgreSQL;
-- the drawing on a real graphics card.
+- the drawing on a real graphics card;
+- a store of several months: the pages have the notes and the claims of one busy day, the server's part those of a busy week.
 
 `refresh` and `worker` watch in real time. `memory` does not wait for its hour: it moves the clock of the page and of the stand-in on, 5 seconds at a time, while BBUI's server keeps the real time. The page asks for as much as in a real hour, but shows what has come less often, so a leak at each refresh would look smaller than it is, and what builds up over days does not show.
 
