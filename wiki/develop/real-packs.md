@@ -20,7 +20,9 @@ The packs come from two repositories, each at a pinned commit, and BBUI has to w
 
 `make lab-packs PACKS_FROM=user_interface` compares with one of them. Run the comparison when a change to `lab/site/` or `src/sim/` touches what a pack answers. The CI does not. It opens no port, removes its containers at the end, and can use up to 3.75 GiB of memory.
 
-Slurm, the BMCs and the commands of the nodes are stand-ins, in `lab/packs/`.
+The packs' own code runs: their daemons, their Apache configuration, the files their roles write and their probe scripts. The build fetches it, and none of it is copied in this repository. Slurm, the BMCs and the commands of the nodes are stand-ins, in `lab/packs/`.
+
+The real packs only check the lab. BBUI does not run on them, because three nodes cannot give the 488 hosts and the scenarios of the simulator.
 
 ## Reading the report
 
