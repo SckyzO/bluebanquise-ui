@@ -47,7 +47,6 @@
   --md-default-fg-color--light: #5d6779;
   --md-default-fg-color--lighter: #98a2b3;
   --md-default-fg-color--lightest: #e4e7ec;
-  --md-primary-fg-color: #465fff;
   --md-accent-fg-color: #3641f5;
   --md-accent-fg-color--transparent: #ecf3ff;
   --md-typeset-a-color: #3641f5;
@@ -80,7 +79,6 @@
   --md-default-fg-color--light: #98a2b3;
   --md-default-fg-color--lighter: #667085;
   --md-default-fg-color--lightest: #283344;
-  --md-primary-fg-color: #7592ff;
   --md-accent-fg-color: #9cb9ff;
   --md-accent-fg-color--transparent: #465fff26;
   --md-typeset-a-color: #7592ff;
@@ -187,7 +185,7 @@
 .md-footer {
   background-color: var(--bbui-panel);
 }
-.md-typeset :is(table, .grid.cards) code {
+.md-typeset table code {
   background-color: var(--bbui-code-on-panel);
 }
 
@@ -211,7 +209,7 @@ body,
   .md-header__inner {
     padding-right: 1rem;
   }
-  .md-header__source {
+  .md-header .md-header__source {
     width: 5.2rem;
     margin-left: 0.8rem;
   }

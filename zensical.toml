@@ -59,7 +59,7 @@ nav = [
 ]
 
 [project.theme]
-# No web font: a reader's browser asks Google for nothing.
+# No font from Google: the site serves its own, from wiki/fonts/.
 font = false
 custom_dir = "overrides"
 favicon = "images/icon.svg"

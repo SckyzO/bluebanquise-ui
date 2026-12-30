@@ -340,6 +340,7 @@ for (const [name, html, reason] of [
     `<html>${link('./use/', '<svg></svg>')}${link('./run/')}`,
     /no icon.*\.\/run\/$/m,
   ],
+  ['with a first page that has no icon', `<html>${link('')}`, /no icon.*: \.\/$/m],
   [
     "with the theme's name for the path of the page",
     '<html><nav class="md-path" aria-label="Navigation">',
@@ -355,6 +356,11 @@ for (const [name, html, reason] of [
   [
     'with a second size of a picture from elsewhere',
     "<html><img loading='lazy' srcset='a.png 1x, https://example.org/b.png 2x'>",
+    /another site/,
+  ],
+  [
+    'with a frame from elsewhere, its tag on two lines',
+    '<html><iframe width="560"\n  src="https://example.org/a">',
     /another site/,
   ],
   ['with a diagram', '<html><pre class="mermaid">', /another site/],

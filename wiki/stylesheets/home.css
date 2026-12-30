@@ -156,7 +156,7 @@
     font-size: 2.8rem;
   }
   .bbui-shots,
-  .md-typeset .grid.cards > ul {
+  .md-typeset .grid.cards {
     grid-template-columns: repeat(3, 1fr);
   }
 }

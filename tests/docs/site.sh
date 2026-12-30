@@ -27,11 +27,11 @@ fi
 if pages -q 'class="md-path" aria-label="Navigation"' || ! pages -q 'class="md-path" aria-label="Breadcrumb"'; then
   fail "the path at the top of the pages of $site/ has the name of the menu, and a screen reader cannot tell them apart: check overrides/main.html"
 fi
-# A name that Lucide does not have fails the build. A page with no icon at all does not. The links to
-# the titles of the page itself start with #. One line for each link of the menu, "bare" before those
-# with no icon.
+# A name that Lucide does not have fails the build. A page with no icon at all does not. The first
+# page has an empty address in its own menu; the links to its titles start with #. One line for each
+# link of the menu, "bare" before those with no icon.
 menu=$([ ! -f "$site/index.html" ] || awk '
-  match($0, /<a href="[^"#][^"]*" class="md-nav__link/) { split($0, part, "\""); link = part[2]; icon = "" }
+  match($0, /<a href="[^"#]*" class="md-nav__link/) { split($0, part, "\""); link = part[2] ? part[2] : "./"; icon = "" }
   /<svg/ { icon = "icon" }
   /md-ellipsis/ && link { print (icon ? icon : "bare"), link; link = "" }' "$site/index.html")
 bare=$(sed -n 's/^bare //p' <<< "$menu" | tr '\n' ' ')
@@ -41,9 +41,10 @@ elif [ -n "$bare" ]; then
   fail "these pages of the menu have no icon, which the YAML header of a page names (icon: lucide/...): ${bare% }"
 fi
 # What a page loads comes from the site: scripts, styles, fonts and pictures. The theme gets the
-# library of the Mermaid diagrams from unpkg.com. A canonical link loads nothing.
+# library of the Mermaid diagrams from unpkg.com. A canonical link loads nothing. A tag may go on over
+# several lines, so the pages are read whole.
 elsewhere=$(
-  pages -ohE "<(script|link|img|iframe|source|video|audio|object|embed)[^>]*[\"'=, ](https?:)?//[^>]*>" | grep -v 'rel="canonical"'
+  pages -zohE "<(script|link|img|iframe|source|video|audio|object|embed)[^>]*[\"'=, ](https?:)?//[^>]*>" | tr '\n\0' ' \n' | grep -v 'rel="canonical"'
   pages -ohE 'class="mermaid"'
   grep -rohE --include='*.css' --include='*.html' '(url\(|@import)[^);]{0,3}(https?:)?//[^);]*' "$site"
 ) || true
