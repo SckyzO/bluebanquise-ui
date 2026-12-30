@@ -1,6 +1,7 @@
 // The run's line: its last status in a live region, with Stop while it goes. The page holds one on
-// a screen: the to-do card's on the Overview while it shows, else the next line's. The region stays on the page, empty, while there is no run: a screen reader reads a
-// message put in a region it already knows, and may skip one that comes with its region.
+// a screen: the to-do card's on the Overview while it shows, else the next line's. The region stays
+// on the page, empty, while there is no run: a screen reader reads a message put in a region it
+// already knows, and may skip one that comes with its region.
 import { Button, Spinner } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
