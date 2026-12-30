@@ -193,8 +193,8 @@ function DotLine({
   const place = over && places[over.block]?.[over.node];
   return (
     <div>
-      <p className="mb-1 text-xs">
-        <span className="font-mono font-semibold">{line.label}</span>{' '}
+      <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs">
+        <span className="font-mono font-semibold">{line.label}</span>
         <span className="text-(--color-text-secondary)">
           {`${countText(line.nodes)} ${line.nodes === 1 ? 'node' : 'nodes'}`}
           {line.out > 0 && `, ${countText(line.out)} out`}

@@ -1,4 +1,4 @@
-// What the two views by rack read: the lines of the map with what each tile and line says.
+// What the views by rack read: the lines of the map with what each tile and line says.
 import { useCallback, useMemo } from 'react';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { useConfig } from '../../config';

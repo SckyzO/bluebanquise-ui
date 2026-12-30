@@ -373,7 +373,7 @@ test.describe('at 10,000 hosts', () => {
     await slow.poll(blank).toBe(false);
     const dot = { position: { x: 22, y: 2 } };
     await line.hover(dot);
-    await slow(page.getByRole('tooltip')).toHaveText('c0033, Error');
+    await slow(page.getByRole('tooltip', { name: 'c0033, Error', exact: true })).toBeVisible();
     await line.click(dot);
     const panel = page.getByRole('dialog', { name: 'Rack r202' });
     await slow(panel).toBeVisible();

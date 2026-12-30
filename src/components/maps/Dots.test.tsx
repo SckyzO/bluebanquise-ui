@@ -214,6 +214,18 @@ describe('Dots', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('draws a node again when its state changes, and forgets one that left under the pointer', () => {
+    const { tick } = show();
+    point('pointermove', 1, 14);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('c25, OK');
+    const [first, ...others] = hosts().filter((h) => h.rack !== 'r204');
+    act(() => tick((s) => ({ ...s, hosts: [{ ...first!, fed: 'error' }, ...others] })));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(rects()).toHaveLength(24);
+    expect(rects()[0]![0]).toBe(RED);
+    expect(rects()[1]![0]).toBe(GREEN);
+  });
+
   it('hands over the rack of the dot clicked, and nothing outside of them', () => {
     const { onUnit } = show();
     point('click', 30, 19);

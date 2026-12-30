@@ -67,7 +67,7 @@ BBUI chooses the view, a site can set where it starts, and each person can take 
 - **"Compute in production"** also turns red for a whole rack that is down. With 5 % alone, 493 nodes would have to fall.
 - **A slice** of 32 names takes the place of a rack where the inventory gives none. It is never called a rack.
 
-Dots, the view with a dot per node, is on trial. It draws on a canvas, which neither the keyboard nor a screen reader can read, so the counts and the buttons above it say the same. To remove it, take out `Dots.tsx`, `dotColors.ts` and their tests in `src/components/maps/`, then `dots` from `MapMode` in `modes.ts` and from `MAP_LAYOUTS` in `src/config.ts`: TypeScript names the other places. A site that still asks for it then gets `auto`, and the banner names the key.
+Dots, the view with a dot per node, is on trial. It draws on a canvas, which neither the keyboard nor a screen reader can read, so the counts by state and the buttons of the whole racks above it are in words. The counts of each island are in the picture alone: Racks and Bars give them to a screen reader. To remove it, take out `Dots.tsx`, `dotColors.ts` and their tests in `src/components/maps/`, then `dots` from `MapMode` in `modes.ts` and from `MAP_LAYOUTS` in `src/config.ts`: TypeScript names the other places in the code. It does not name the message of `maps.layout` in `src/config.ts`, the browser tests (`sizes.spec.ts`, `axe.spec.ts`) nor the wiki: search them for `dots`. A site that still asks for it then gets `auto`, and the banner names the key.
 
 ## A relay that only reads
 
