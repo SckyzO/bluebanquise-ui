@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFilter, compileLogQuery, type LogQuery } from './logQuery';
+import { compileLogQuery, hostFilter, placesOf, type LogQuery } from './logQuery';
 import type { LogLine } from './model';
 
 const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
@@ -15,15 +15,17 @@ const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
 const NONE: LogQuery = {
   host: '',
   group: '',
+  rack: '',
   unit: '',
   levels: [],
   contains: '',
   windowMs: 900_000,
   limit: 1000,
 };
-const groupOf = new Map([
-  ['c001', 'fn_compute'],
-  ['g001', 'fn_gpu'],
+const placeOf = placesOf([
+  { name: 'c001', group: 'fn_compute', rack: 'r01' },
+  { name: 'g001', group: 'fn_gpu', rack: 'g01' },
+  { name: 'io1', group: 'fn_storage', rack: null },
 ]);
 
 describe('compileLogQuery', () => {
@@ -35,7 +37,7 @@ describe('compileLogQuery', () => {
       line(4, { host: null, unit: null, level: null }),
     ];
     const ids = (q: Partial<LogQuery>) =>
-      logs.filter(compileLogQuery({ ...NONE, ...q }, groupOf)).map((l) => l.id);
+      logs.filter(compileLogQuery({ ...NONE, ...q }, placeOf)).map((l) => l.id);
     expect(ids({})).toEqual(['l1', 'l2', 'l3', 'l4']);
     expect(ids({ host: 'g00' })).toEqual(['l2', 'l3']);
     expect(ids({ group: 'fn_gpu' })).toEqual(['l2', 'l3']);
@@ -45,21 +47,36 @@ describe('compileLogQuery', () => {
     expect(ids({ host: 'c[0-' })).toEqual([]);
   });
 
+  it('keeps the lines of the hosts of a rack, of a group in it when both are asked', () => {
+    // c999 is not in the inventory.
+    const hosts = ['c001', 'g001', 'io1', 'c999', null];
+    const kept = (q: Partial<LogQuery>) =>
+      hosts
+        .map((host, i) => line(i, { host }))
+        .filter(compileLogQuery({ ...NONE, ...q }, placeOf))
+        .map((l) => l.host);
+    expect(kept({ rack: 'r01' })).toEqual(['c001']);
+    expect(kept({ rack: 'r01', group: 'fn_compute' })).toEqual(['c001']);
+    expect(kept({ rack: 'r01', group: 'fn_gpu' })).toEqual([]);
+    expect(kept({ rack: 'r01', host: 'g' })).toEqual([]);
+    expect(kept({ rack: 'r99' })).toEqual([]);
+  });
+
   it('matches a line of any level when levels is empty', () => {
-    const matches = compileLogQuery({ ...NONE, levels: [] }, groupOf);
+    const matches = compileLogQuery({ ...NONE, levels: [] }, placeOf);
     expect(matches(line(1, { level: 'info' }))).toBe(true);
     expect(matches(line(2, { level: null }))).toBe(true);
   });
 
   it('keeps the lines of one host by its exact name, not of those it begins', () => {
     const logs = ['c01', 'c010', 'c0', null].map((host, i) => line(i, { host }));
-    const matches = compileLogQuery({ ...NONE, only: 'c01' }, groupOf);
+    const matches = compileLogQuery({ ...NONE, only: 'c01' }, placeOf);
     expect(logs.filter(matches).map((l) => l.host)).toEqual(['c01']);
   });
 
   it('does not look at the time: the window is the source business', () => {
     const q: LogQuery = { ...NONE, windowMs: 1 };
-    expect(compileLogQuery(q, groupOf)(line(1))).toBe(true);
+    expect(compileLogQuery(q, placeOf)(line(1))).toBe(true);
   });
 
   it('ignores a node set over the text cap, without expanding it', () => {
@@ -72,7 +89,7 @@ describe('compileLogQuery', () => {
   it('matches exactly the hosts of a node set', () => {
     const hosts = ['c001', 'c002', 'c004', 'c005', 'c0010', 'g001'];
     const logs = hosts.map((h, i) => line(i, { host: h }));
-    const matches = compileLogQuery({ ...NONE, host: 'c[001-004]' }, groupOf);
+    const matches = compileLogQuery({ ...NONE, host: 'c[001-004]' }, placeOf);
     expect(logs.filter(matches).map((l) => l.host)).toEqual(['c001', 'c002', 'c004']);
   });
 });

@@ -263,6 +263,112 @@ describe('the command palette', () => {
     expect(acts.probe).not.toHaveBeenCalled();
   });
 
+  describe('the racks', () => {
+    const racks = () => within(screen.getByRole('group', { name: 'Racks' })).getAllByRole('option');
+    const enter = () => fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    /** The simulator with other racks: `rackOf` gives the one of a host. */
+    const withRacks = (rackOf: (name: string) => string | null): DataSource => {
+      const source = createSimulatorSource();
+      const from = source.getSnapshot();
+      const hosts = from.hosts.map((h) => ({ ...h, rack: rackOf(h.name) }));
+      const snapshot = { ...from, hosts };
+      return { ...source, getSnapshot: () => snapshot };
+    };
+
+    it('are listed by what is typed, 5 at most, after the hosts, with their number of hosts', () => {
+      open();
+      type('g0');
+      expect(racks().map((r) => r.textContent)).toEqual([
+        'g0116 hosts',
+        'g0216 hosts',
+        'g0316 hosts',
+        'g0416 hosts',
+      ]);
+      const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby'));
+      expect(
+        groups.indexOf(screen.getByRole('group', { name: 'Hosts' }).getAttribute('aria-labelledby'))
+      ).toBeLessThan(
+        groups.indexOf(screen.getByRole('group', { name: 'Racks' }).getAttribute('aria-labelledby'))
+      );
+      type('rack r');
+      expect(racks()).toHaveLength(5);
+    });
+
+    it('open their hosts on Enter when no host has that name', () => {
+      open();
+      type('r05');
+      expect(racks()[0]).toHaveAttribute('aria-selected', 'true');
+      enter();
+      expect(screen.getByTestId('path')).toHaveTextContent('/hosts');
+      expect(screen.getByTestId('search')).toHaveTextContent('?nodes=c%5B129-160%5D');
+    });
+
+    it('leave Enter to a host that the text begins', () => {
+      open();
+      type('g03');
+      expect(racks().map((r) => r.textContent)).toContain('g0316 hosts');
+      expect(item(/^g030/)).toHaveAttribute('aria-selected', 'true');
+      enter();
+      expect(screen.getByTestId('path')).toHaveTextContent('/hosts/g030');
+    });
+
+    it('leave Enter to a host that has the text inside its name', () => {
+      const source = withRacks(() => 'r05');
+      const from = source.getSnapshot();
+      const hosts = from.hosts.slice(0, 4).map((h, i) => ({ ...h, name: `gpu-r05-n${i + 1}` }));
+      const snapshot = { ...from, hosts };
+      open('operator', [], true, false, { ...source, getSnapshot: () => snapshot });
+      type('r05');
+      expect(racks()).toHaveLength(1);
+      expect(item(/^gpu-r05-n1/)).toHaveAttribute('aria-selected', 'true');
+      enter();
+      expect(screen.getByTestId('path')).toHaveTextContent('/hosts/gpu-r05-n1');
+    });
+
+    it('are not listed for the letters of the word "rack"', () => {
+      open();
+      type('a');
+      expect(screen.queryByRole('group', { name: 'Racks' })).toBeNull();
+      type('rac');
+      expect(racks()).toHaveLength(5);
+    });
+
+    it('put those that the text begins first', () => {
+      open(
+        'operator',
+        [],
+        true,
+        false,
+        withRacks((name) => `${name < 'c010' ? 'ar1' : 'r1'}`)
+      );
+      type('r1');
+      expect(racks().map((r) => r.textContent![0])).toEqual(['r', 'a']);
+    });
+
+    it('lead to the list of the racks where their hosts are too many for an address', () => {
+      const source = withRacks(() => 'r1');
+      const [first] = source.getSnapshot().hosts;
+      const hosts = Array.from({ length: 700 }, (_, i) => ({
+        ...first!,
+        name: `x${i * 2 + 1000}`,
+      }));
+      const snapshot = { ...source.getSnapshot(), hosts };
+      open('operator', [], true, false, { ...source, getSnapshot: () => snapshot });
+      type('r1');
+      enter();
+      expect(screen.getByTestId('search')).toHaveTextContent('?tab=racks');
+    });
+
+    it('are not there for a viewer, nor before anything is typed', () => {
+      open('viewer');
+      type('r05');
+      expect(screen.queryByRole('group', { name: 'Racks' })).toBeNull();
+      cleanup();
+      open();
+      expect(screen.queryByRole('group', { name: 'Racks' })).toBeNull();
+    });
+  });
+
   it('opens /hosts?nodes=c%5B001-004%5D on Enter on a node set, and runs nothing', () => {
     const { acts } = open();
     type('c[001-004]');

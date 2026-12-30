@@ -273,7 +273,10 @@ export function Shell() {
                 />
               ))}
             </Sidebar.Section>
-            <WatchList compact={sidebar === 'compact'} />
+            <WatchList
+              compact={sidebar === 'compact'}
+              rail={sidebar === 'collapsed' || sidebar === 'hover'}
+            />
             {tools.length + customLinks.length > 0 && (
               <Sidebar.Section label="Tools">
                 {tools.map(({ label, icon, url }) => (

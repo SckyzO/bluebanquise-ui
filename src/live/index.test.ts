@@ -1838,6 +1838,7 @@ describe('the logs', () => {
   const ALL = {
     host: '',
     group: '',
+    rack: '',
     unit: '',
     levels: [],
     contains: '',
@@ -1870,6 +1871,27 @@ describe('the logs', () => {
       `${LOG_LINES}?query=%7Bjob%3D%22syslog%22%7D&since=1800s&limit=1000`,
       `${LOG_UNITS}?query=%7Bjob%3D%22syslog%22%7D&since=604800s`,
     ]);
+  });
+
+  it('of a rack are those of its hosts, once the host list has answered', async () => {
+    const inRack = (host: string, rack: string) => ({ host, group: 'fn_compute', groups: [rack] });
+    const list = [
+      inRack('c001', 'rack_r05'),
+      inRack('c002', 'rack_r06'),
+      inRack('c003', 'rack_r05'),
+    ];
+    const { source, urls } = openedBy('operator', { [HOSTS]: () => json({ hosts: list }) });
+    const rack = { ...ALL, rack: 'r05' };
+    await expect(source.queryLogs(rack, never)).rejects.toThrow(
+      'No answer yet from the host list.'
+    );
+    expect(asksLoki(urls())).toEqual([]);
+    await pass(SECOND);
+    await source.queryLogs(rack, never);
+    const [asked] = asksLoki(urls());
+    expect(new URLSearchParams(asked!.split('?')[1]).get('query')).toBe(
+      '{job="syslog", host=~"c001|c003"}'
+    );
   });
 
   it('of a group are those of its hosts, once the host list has answered', async () => {
@@ -2176,6 +2198,7 @@ describe("the packs' actions", () => {
       const log = {
         host: '',
         group: '',
+        rack: '',
         unit: '',
         levels: [],
         contains: '',
@@ -2199,6 +2222,7 @@ describe('the jobs of Slurm', () => {
   const LOGS = {
     host: '',
     group: '',
+    rack: '',
     unit: '',
     levels: [],
     contains: '',
@@ -2485,6 +2509,7 @@ describe('Loki and slurmrestd, on their one connection', () => {
   const LOGS = {
     host: '',
     group: '',
+    rack: '',
     unit: '',
     levels: [],
     contains: '',

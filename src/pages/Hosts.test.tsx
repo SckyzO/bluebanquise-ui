@@ -14,7 +14,14 @@ import { heldAnswer } from '../test-answer';
 import { setWindowWidth } from '../test-window';
 import { LinkProvider, nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
+import { Cut } from '../components/table/cells';
 import { Hosts } from './Hosts';
+
+// The cells as they are, counted: a test looks at whether a table draws its rows again.
+vi.mock('../components/table/cells', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../components/table/cells')>();
+  return { ...real, Cut: vi.fn(real.Cut) };
+});
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
@@ -394,11 +401,12 @@ describe('the tabs and the group filter', () => {
   });
 
   it.each(['/hosts?tab=groups', '/hosts?group=fn_gpu', '/hosts?tab=groups&group=fn_gpu'])(
-    'a viewer gets the plain list on %s, and the groups are not asked for',
+    'a viewer gets every host on %s, with no Groups tab, and the groups are not asked for',
     (path) => {
       const held = heldGroups();
       renderHosts(path, 'viewer', held.source);
-      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Hosts488', 'Racks17']);
+      expect(tab(/^Hosts/)).toHaveAttribute('aria-selected', 'true');
       expect(groupTag()).toBeNull();
       expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
       expect(bodyRows()).toHaveLength(50);
@@ -436,7 +444,7 @@ describe('the tabs and the group filter', () => {
     await held.answer();
     expect(bodyRows()).toHaveLength(16);
     rerender(page('viewer'));
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^Groups/ })).toBeNull();
     expect(groupTag()).toBeNull();
     expect(bodyRows()).toHaveLength(50);
     expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
@@ -491,7 +499,7 @@ describe('Add a probe', () => {
     const held = heldGroups();
     render(page({ ...held.source, can: CAN_NOTHING }, 'operator', '/hosts'));
     await held.refuse(new ReadError('absent', 'Not there.'));
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^Groups/ })).toBeNull();
     expect(button()).toBeInTheDocument();
   });
 
@@ -735,6 +743,259 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(screen.queryByRole('table')).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
     expect(names()).toEqual(Array.from({ length: 16 }, (_, i) => `g0${String(48 - i)}`));
+  });
+});
+
+describe('the Racks tab', () => {
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+  const tabs = () => screen.queryAllByRole('tab').map((t) => t.textContent);
+  const location = () => screen.getByRole('status', { name: 'Location' });
+  const racks = () => cellsOf('Rack');
+  const row = (name: string) => bodyRows()[racks().indexOf(name)]!;
+  const search = (text: string) =>
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
+  const noGroups = () => Promise.reject(new ReadError('absent', 'Not found.'));
+
+  async function open(
+    path: string,
+    source: DataSource = createSimulatorSource(),
+    role: Role = 'operator'
+  ) {
+    await act(async () => {
+      renderHosts(path, role, source);
+    });
+  }
+
+  /** r05 down to its last host but one, in maintenance; r01 with one in 32 unknown; the rest OK. */
+  const touched = (island: (h: Host) => string | null = () => null) =>
+    withHosts((hosts) =>
+      hosts.map((h) => ({
+        ...h,
+        island: island(h),
+        fed:
+          h.name === 'c160'
+            ? 'maintenance'
+            : h.rack === 'r05'
+              ? 'error'
+              : h.name === 'c001'
+                ? 'unknown'
+                : 'ok',
+      }))
+    );
+
+  it('is between the hosts and the groups', async () => {
+    await open('/hosts');
+    expect(tabs()).toEqual(['Hosts488', 'Racks17', 'Groups12']);
+    fireEvent.click(tab(/^Racks/));
+    expect(location()).toHaveTextContent(/^\/hosts\?tab=racks$/);
+    expect(screen.getByRole('tabpanel', { name: /^Racks/ })).toBeInTheDocument();
+    expect(screen.getByText(/^488 hosts, \d+ need a look$/)).toBeInTheDocument();
+  });
+
+  it('is there without the probe groups', async () => {
+    await open('/hosts?tab=racks', { ...createSimulatorSource(), queryProbeGroups: noGroups });
+    expect(tabs()).toEqual(['Hosts488', 'Racks17']);
+    expect(racks()).toHaveLength(17);
+  });
+
+  it('gives a viewer the racks, each of which opens its hosts', async () => {
+    await open('/hosts?tab=racks', touched(), 'viewer');
+    fireEvent.click(within(row('r05')).getByRole('link', { name: 'r05' }));
+    expect(location()).toHaveTextContent('/hosts?nodes=c%5B129-160%5D');
+    expect(cellsOf('Host')).toHaveLength(32);
+  });
+
+  it('has no tab at all with neither racks nor groups', async () => {
+    const source = withHosts((hosts) => hosts.map((h) => ({ ...h, rack: null })));
+    await open('/hosts?tab=racks', { ...source, queryProbeGroups: noGroups });
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(cellsOf('Host')).toHaveLength(50);
+  });
+
+  it('is the hosts on ?tab=racks where no host has a rack', async () => {
+    await open(
+      '/hosts?tab=racks',
+      withHosts((hosts) => hosts.map((h) => ({ ...h, rack: null })))
+    );
+    expect(tabs()).toEqual(['Hosts488', 'Groups12']);
+    expect(tab(/^Hosts/)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('counts the hosts of each rack by state, the most touched rack first', async () => {
+    await open('/hosts?tab=racks', touched());
+    expect(headers()).toEqual([
+      'Rack',
+      'Hosts',
+      'States',
+      'Error',
+      'Maintenance',
+      'Unknown',
+      'Not OK',
+    ]);
+    expect(racks().slice(0, 4)).toEqual(['r05', 'r01', 'g01', 'g02']);
+    const cells = (name: string) =>
+      within(row(name))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+    expect(cells('r05')).toEqual(['r05', 'c[129-160]', '', '31', '1', '—none', '32 / 32']);
+    expect(cells('r01')).toEqual(['r01', 'c[001-032]', '', '—none', '—none', '1', '1 / 32']);
+    expect(within(row('r05')).getByRole('img')).toHaveAccessibleName('Error 31, Maintenance 1');
+  });
+
+  it('sorts the racks and the islands in natural order', async () => {
+    const source = withHosts((hosts) =>
+      hosts.map((h) => ({
+        ...h,
+        rack: h.rack === 'r05' ? 'r9' : h.rack === 'r01' ? 'r10' : null,
+        island: h.rack === 'r05' ? 'Island 9' : h.rack === 'r01' ? 'Island 10' : null,
+      }))
+    );
+    await open('/hosts?tab=racks', source);
+    for (const name of ['Rack', 'Island']) {
+      sortOn(name);
+      expect(racks()).toEqual(['r9', 'r10']);
+      sortOn(name);
+      expect(racks()).toEqual(['r10', 'r9']);
+    }
+  });
+
+  it('has the island of each rack where a host has one, and finds a rack by either', async () => {
+    await open(
+      '/hosts?tab=racks',
+      touched((h) => (h.rack === 'r05' ? 'Island 2' : null))
+    );
+    expect(cellsOf('Island').slice(0, 2)).toEqual(['Island 2', '—none']);
+    search('island 2');
+    expect(racks()).toEqual(['r05']);
+    search('g0');
+    expect(racks().every((name) => name!.startsWith('g0'))).toBe(true);
+    search('nothing');
+    expect(screen.getByText('No rack matches this search')).toBeInTheDocument();
+  });
+
+  it('keeps its search, its sort and its page while another tab is shown', async () => {
+    // A host a rack: more than a page of them.
+    await open(
+      '/hosts?tab=racks',
+      withHosts((hosts) => hosts.map((h) => ({ ...h, rack: `r-${h.name}` })))
+    );
+    const page = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Page )?${n}$`) });
+    search('r-c');
+    sortOn('Rack');
+    sortOn('Rack');
+    fireEvent.click(page(2));
+    const before = racks();
+    expect(before).toHaveLength(50);
+    fireEvent.click(tab(/^Hosts/));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    fireEvent.click(tab(/^Racks/));
+    expect(screen.getByRole('searchbox')).toHaveValue('r-c');
+    expect(racks()).toEqual(before);
+  });
+
+  it('opens the hosts of a rack from their first page, though they were listed already', async () => {
+    const set = 'c%5B001-100%5D';
+    await open(
+      `/hosts?nodes=${set}`,
+      withHosts((hosts) => hosts.map((h) => ({ ...h, rack: h.name <= 'c100' ? 'r01' : null })))
+    );
+    const page = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Page )?${n}$`) });
+    fireEvent.click(page(2));
+    fireEvent.click(tab(/^Racks/));
+    fireEvent.click(within(row('r01')).getByRole('link', { name: 'r01' }));
+    expect(location()).toHaveTextContent(`/hosts?nodes=${set}`);
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('opens the hosts of a rack without the column filters', async () => {
+    await open('/hosts', touched());
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Not a Slurm node' }));
+    fireEvent.click(tab(/^Racks/));
+    fireEvent.click(within(row('r05')).getByRole('link', { name: 'r05' }));
+    expect(cellsOf('Host')).toHaveLength(32);
+  });
+
+  it('leaves "Add a probe" to the groups', async () => {
+    await open('/hosts?tab=racks');
+    expect(screen.queryByRole('button', { name: 'Add a probe' })).toBeNull();
+    fireEvent.click(tab(/^Groups/));
+    expect(screen.getByRole('button', { name: 'Add a probe' })).toBeInTheDocument();
+  });
+
+  it('leaves it to the hosts on a site that does not give its groups', async () => {
+    await open('/hosts?tab=racks', { ...createSimulatorSource(), queryProbeGroups: noGroups });
+    expect(screen.queryByRole('button', { name: 'Add a probe' })).toBeNull();
+    fireEvent.click(tab(/^Hosts/));
+    expect(screen.getByRole('button', { name: 'Add a probe' })).toBeInTheDocument();
+  });
+
+  it('draws no row again on a snapshot with the same hosts', async () => {
+    const real = createSimulatorSource();
+    let snapshot = real.getSnapshot();
+    const listeners = new Set<() => void>();
+    await open('/hosts?tab=racks', {
+      ...real,
+      getSnapshot: () => snapshot,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    expect(Cut).toHaveBeenCalled();
+    vi.mocked(Cut).mockClear();
+    act(() => {
+      snapshot = { ...snapshot, reads: { ...snapshot.reads } };
+      for (const listener of listeners) listener();
+    });
+    expect(Cut).not.toHaveBeenCalled();
+  });
+
+  it('names no state while a pack is waited for', async () => {
+    const source = touched();
+    const from = source.getSnapshot();
+    const { reads } = from;
+    const snapshot = {
+      ...from,
+      reads: { ...reads, supervisionSummary: { ...reads.supervisionSummary, asOf: null } },
+    };
+    await open('/hosts?tab=racks', { ...source, getSnapshot: () => snapshot });
+    expect(racks()[0]).toBe('g01');
+    expect(cellsOf('Not OK')[0]).toBe('—no data yet');
+    expect(within(row('r05')).getByRole('img')).toHaveAccessibleName('No data yet');
+  });
+
+  it('has the total alone under 1400 px, and no sort left from a column that went', async () => {
+    await open('/hosts?tab=racks', touched());
+    const first = racks();
+    sortOn('Unknown');
+    expect(racks()).not.toEqual(first);
+    act(() => setWindowWidth(1024));
+    expect(headers()).toEqual(['Rack', 'Hosts', 'States', 'Not OK']);
+    expect(racks()).toEqual(first);
+  });
+
+  it('is a card per rack on a phone, with its name, how much is not OK and its hosts', async () => {
+    setWindowWidth(390);
+    await open(
+      '/hosts?tab=racks',
+      touched(() => 'Island 1')
+    );
+    expect(cards()[0]).toHaveTextContent('r0532 / 32 not OKIsland 1 · c[129-160]');
+    expect(cards()[2]).toHaveTextContent('g01All OK');
+  });
+
+  it('gives no link to a rack whose hosts are too many for an address', async () => {
+    // Every other host: the set does not fold, and passes 2,048 characters.
+    const source = withHosts((hosts) =>
+      Array.from({ length: 700 }, (_, i) => ({
+        ...hosts[0]!,
+        name: `c${String(i * 2).padStart(5, '0')}`,
+        rack: 'r01',
+      }))
+    );
+    await open('/hosts?tab=racks', source);
+    expect(within(row('r01')).queryByRole('link')).toBeNull();
   });
 });
 

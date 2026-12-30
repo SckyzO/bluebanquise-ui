@@ -1,10 +1,18 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, validateConfig, type LogsConfig } from '../../src/config';
-import { logQueries } from '../../src/data/logql';
-import { compileLogQuery, LOG_QUERY_LIMIT, type LogFilter } from '../../src/data/logQuery';
+import { hostsOfIn, logQueries } from '../../src/data/logql';
+import {
+  compileLogQuery,
+  LOG_QUERY_LIMIT,
+  placesOf,
+  type LogFilter,
+  type Place,
+} from '../../src/data/logQuery';
 import type { LogLine } from '../../src/data/model';
 import { fold } from '../../src/data/nodeset';
+import { fromFederator } from '../../src/data/normalize/federator';
 import { fromLoki } from '../../src/data/normalize/loki';
+import { DEFAULT_GROUP_PREFIXES } from '../../src/data/racks';
 import type { FederatorHosts, LokiQueryResponse } from '../../src/data/wire';
 import { call, control, HTTP, lokiLines, PASSWORDS, resetWorld } from './lab';
 
@@ -104,10 +112,10 @@ describe('the lines in Loki', () => {
 // lines are in Loki, before the first question: no line comes between two of them.
 describe('the queries of the Logs filters', () => {
   const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
-  const ALL: LogFilter = { host: '', group: '', unit: '', levels: [], contains: '' };
+  const ALL: LogFilter = { host: '', group: '', rack: '', unit: '', levels: [], contains: '' };
   const XID = 'GPU has fallen off the bus';
   let logs: LogsConfig;
-  let groupOf: ReadonlyMap<string, string>;
+  let hosts: (Place & { name: string })[];
   let start = 0;
   let end = 0;
   let all: LogLine[] = [];
@@ -117,11 +125,9 @@ describe('the queries of the Logs filters', () => {
     expect(res.status, path.slice(0, 200)).toBe(200);
     return (await res.json()) as T;
   }
-  const hostsOf = (group: string) =>
-    [...groupOf].filter(([, of]) => of === group).map(([host]) => host);
   /** The lines of the filters, one question after the other. */
   async function linesOf(filter: Partial<LogFilter>, config = logs): Promise<LogLine[]> {
-    const { run, error } = logQueries({ ...ALL, ...filter }, config, hostsOf);
+    const { run, error } = logQueries({ ...ALL, ...filter }, config, hostsOfIn(hosts));
     expect(error).toBeNull();
     const result: LokiQueryResponse['data']['result'] = [];
     for (const query of run) {
@@ -161,8 +167,10 @@ describe('the queries of the Logs filters', () => {
 
   beforeAll(async () => {
     logs = validateConfig(await answer('bbui/config.json'), LIVE_DEFAULTS).config.logs;
-    const { hosts } = await answer<FederatorHosts>('cluster/api/hosts');
-    groupOf = new Map(hosts.map(({ host, group }) => [host, group]));
+    hosts = fromFederator(
+      await answer<FederatorHosts>('cluster/api/hosts'),
+      DEFAULT_GROUP_PREFIXES
+    );
     await resetWorld();
     start = Date.now();
     await write('scenario', { id: 'gpu' });
@@ -183,6 +191,8 @@ describe('the queries of the Logs filters', () => {
     { name: 'a node set', filter: () => ({ host: fold(ten()) }) },
     { name: 'prefixes', filter: () => ({ host: 'c00, g04' }) },
     { name: 'a group', filter: () => ({ group: 'fn_gpu' }) },
+    { name: 'a rack', filter: () => ({ rack: 'g03' }) },
+    { name: 'a rack and a group', filter: () => ({ rack: 'g03', group: 'fn_gpu' }) },
     { name: 'a unit', filter: () => ({ unit: 'kernel' }) },
     { name: 'a text in another case', filter: () => ({ contains: XID.toUpperCase() }) },
     { name: 'a text with quotes', filter: () => ({ contains: 'USER="JDOE" pack="supervision"' }) },
@@ -200,7 +210,7 @@ describe('the queries of the Logs filters', () => {
     },
   ];
   it.each(cases)('give the lines that the filters keep, on $name', async ({ filter }) => {
-    const kept = all.filter(compileLogQuery({ ...ALL, ...filter() }, groupOf));
+    const kept = all.filter(compileLogQuery({ ...ALL, ...filter() }, placesOf(hosts)));
     expect(kept.length).toBeGreaterThan(0);
     expect(kept.length).toBeLessThan(all.length);
     expect(await linesOf(filter())).toEqual(kept);
@@ -209,7 +219,8 @@ describe('the queries of the Logs filters', () => {
   it('give the same lines of a group with the label of the site and without it', async () => {
     expect(logs.labels.group).toBe('fn');
     const unlabelled = { ...logs, labels: { ...logs.labels, group: null } };
-    const groups = [...new Set(all.map((l) => groupOf.get(l.host!)!))];
+    const places = placesOf(hosts);
+    const groups = [...new Set(all.map((l) => places.get(l.host!)!.group))];
     expect(groups.length).toBeGreaterThan(1);
     for (const group of groups) {
       const lines = await linesOf({ group });
@@ -220,9 +231,9 @@ describe('the queries of the Logs filters', () => {
 
   it('take 1000 names of hosts in two questions', async () => {
     const host = 'c[001-1000]';
-    expect(logQueries({ ...ALL, host }, logs, hostsOf).run).toHaveLength(2);
+    expect(logQueries({ ...ALL, host }, logs, hostsOfIn(hosts)).run).toHaveLength(2);
     const lines = await linesOf({ host });
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines).toEqual(all.filter(compileLogQuery({ ...ALL, host }, groupOf)));
+    expect(lines).toEqual(all.filter(compileLogQuery({ ...ALL, host }, placesOf(hosts))));
   });
 });

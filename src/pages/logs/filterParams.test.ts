@@ -6,6 +6,7 @@ import type { LogFilters } from './lines';
 const DEFAULT: LogFilters = {
   host: '',
   group: '',
+  rack: '',
   unit: '',
   levels: new Set(LOG_LEVELS),
   contains: '',
@@ -16,6 +17,7 @@ describe('the log filters in the URL', () => {
     const filters: LogFilters = {
       host: 'c[001-016]',
       group: 'fn_compute',
+      rack: 'r05',
       unit: 'sshd',
       levels: new Set(['error', 'info']),
       contains: 'failed password',
@@ -26,6 +28,11 @@ describe('the log filters in the URL', () => {
       filters,
       range: '6h',
     });
+  });
+
+  it('reads an address or a saved filter of before the racks as one with every rack', () => {
+    const { filters } = logFiltersFromParams(new URLSearchParams('group=fn_gpu&range=1h'));
+    expect(filters).toEqual({ ...DEFAULT, group: 'fn_gpu' });
   });
 
   it('writes the range of a saved filter even when it is the default', () => {

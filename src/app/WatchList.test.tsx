@@ -2,7 +2,9 @@ import { LinkProvider, Sidebar, toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DataSourceProvider } from '../data/source';
+import type { Host, Snapshot } from '../data/model';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import type { PackState } from '../data/wire';
 import { createSimulatorSource } from '../sim';
 import { AppLink } from './AppLink';
 import { RoleContext, roleValue, type Role } from './role';
@@ -16,9 +18,17 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderList(role: Role, { compact = false, can = CAN_ALL } = {}) {
+function renderList(
+  role: Role,
+  {
+    compact = false,
+    rail = false,
+    can = CAN_ALL,
+    source = createSimulatorSource(),
+  }: { compact?: boolean; rail?: boolean; can?: DataSource['can']; source?: DataSource } = {}
+) {
   return render(
-    <DataSourceProvider source={{ ...createSimulatorSource(), can }}>
+    <DataSourceProvider source={{ ...source, can }}>
       <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
         <MemoryRouter>
           <LinkProvider component={AppLink}>
@@ -26,8 +36,8 @@ function renderList(role: Role, { compact = false, can = CAN_ALL } = {}) {
               <Route
                 path="/"
                 element={
-                  <Sidebar variant={compact ? 'compact' : 'default'}>
-                    <WatchList compact={compact} />
+                  <Sidebar variant={compact ? 'compact' : 'default'} collapsed={rail}>
+                    <WatchList compact={compact} rail={rail} />
                   </Sidebar>
                 }
               />
@@ -97,5 +107,101 @@ describe('WatchList', () => {
     fireEvent.click(screen.getAllByRole('button')[0] as HTMLElement);
     expect(toast.warning).toHaveBeenCalledWith('Operator level needed', expect.anything());
     expect(screen.queryByText('Host page')).not.toBeInTheDocument();
+  });
+});
+
+/** A cluster of `size` hosts, all OK but for `counts`; `change` makes its snapshot another one. */
+function clusterOf(
+  size: number,
+  counts: Partial<Record<PackState, number>>,
+  change: (s: Snapshot) => Snapshot = (s) => s
+): DataSource {
+  const source = createSimulatorSource();
+  const from = source.getSnapshot();
+  const states = Object.entries(counts).flatMap(([state, n]) =>
+    Array.from({ length: n }, () => state as PackState)
+  );
+  const hosts = Array.from({ length: size }, (_, i): Host => ({
+    ...from.hosts[0]!,
+    name: `c${String(i + 1).padStart(5, '0')}`,
+    fed: states[i] ?? 'ok',
+  }));
+  const inventory = hosts.map(({ name }) => ({ ...from.inventory[0]!, name }));
+  const snapshot = change({ ...from, hosts, inventory });
+  return { ...source, getSnapshot: () => snapshot };
+}
+
+/** Supervision, which the site has, has not answered yet. */
+const waitingForSupervision = (s: Snapshot): Snapshot => ({
+  ...s,
+  reads: {
+    ...s.reads,
+    supervisionSummary: { ...s.reads.supervisionSummary, asOf: null },
+  },
+});
+
+describe('WatchList of a large cluster', () => {
+  const COUNTS = { error: 127, unknown: 35, maintenance: 318 };
+  const links = () =>
+    screen.queryAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')]);
+
+  it.each<Role>(['operator', 'viewer'])('has a line per state for a %s', (role) => {
+    renderList(role, { source: clusterOf(1001, COUNTS) });
+    expect(links()).toEqual([
+      ['Error127', '/hosts?state=error'],
+      ['Unknown35', '/hosts?state=unknown'],
+      ['Maintenance318', '/hosts?state=maintenance'],
+    ]);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    const title = screen.getByText('Watch list').parentElement!;
+    expect(title.querySelector('[data-sidebar-section-badge]')).toHaveTextContent(/^480$/);
+  });
+
+  it('writes the thousands with a space, in the title too', () => {
+    renderList('viewer', { source: clusterOf(9000, { error: 1200, unknown: 34 }) });
+    expect(links()[0]![0]).toBe('Error1\u00a0200');
+    const title = screen.getByText('Watch list').parentElement!;
+    expect(title.querySelector('[data-sidebar-section-badge]')!.textContent).toBe('1\u00a0234');
+  });
+
+  it('has no line for a state that no host is in', () => {
+    renderList('viewer', { source: clusterOf(1001, { maintenance: 2 }) });
+    expect(links()).toEqual([['Maintenance2', '/hosts?state=maintenance']]);
+  });
+
+  it('is not there when every host is OK', () => {
+    renderList('viewer', { source: clusterOf(1001, {}) });
+    expect(screen.queryByText('Watch list')).toBeNull();
+    expect(links()).toEqual([]);
+  });
+
+  it('leaves the unknown hosts out while a pack is waited for', () => {
+    renderList('viewer', { source: clusterOf(1001, COUNTS, waitingForSupervision) });
+    expect(links()).toEqual([
+      ['Error127', '/hosts?state=error'],
+      ['Maintenance318', '/hosts?state=maintenance'],
+    ]);
+  });
+
+  it('says that no host has data yet when a pack is waited for and no other says anything', () => {
+    renderList('viewer', { source: clusterOf(1001, { unknown: 1001 }, waitingForSupervision) });
+    expect(links()).toEqual([['No host data yet', '/hosts']]);
+  });
+
+  it('says the state and the count in the name of each line, collapsed or compact', () => {
+    const source = clusterOf(1001, COUNTS);
+    const { unmount } = renderList('viewer', { source, rail: true });
+    expect(screen.getByRole('link', { name: 'Error 127' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Maintenance 318' })).toBeInTheDocument();
+    unmount();
+    renderList('viewer', { source, compact: true });
+    // A browser puts a space between the two, which jsdom does not lay out.
+    expect(screen.getByRole('link', { name: /^Error ?127$/ })).toBeInTheDocument();
+  });
+
+  it('starts above 1,000 hosts', () => {
+    renderList('viewer', { source: clusterOf(1000, COUNTS) });
+    expect(screen.getByRole('link', { name: 'See all 480' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(6);
   });
 });

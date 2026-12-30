@@ -398,6 +398,7 @@ describe("the Director's previous step", () => {
       const query = {
         host: '',
         group: '',
+        rack: '',
         unit: '',
         levels: [],
         contains: '',

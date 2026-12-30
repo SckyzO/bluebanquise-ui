@@ -3,6 +3,7 @@ import type { LogsConfig } from '../config';
 import { LEVEL_NAMES } from './logLevels';
 import { escapeRegex, hostFilter, linesOfHost, type LogFilter } from './logQuery';
 import { formatMatchers, type AlertMatcher } from './matchers';
+import type { InventoryHost } from './model';
 
 /** What the address of one question holds at most: servers refuse longer ones, from 8 KB. */
 export const URL_MAX = 6000;
@@ -13,8 +14,22 @@ const URL_REST = 300;
 /** The names or prefixes that the query on screen has before the ellipsis. */
 const SHOWN_NAMES = 4;
 
-/** The names of the hosts of a group. */
-export type HostsOf = (group: string) => readonly string[];
+/** The names of the hosts of a group, and of a rack. */
+export interface HostsOf {
+  group(name: string): readonly string[];
+  rack(name: string): readonly string[];
+}
+
+export const hostsOfIn = (
+  hosts: readonly Pick<InventoryHost, 'name' | 'group' | 'rack'>[]
+): HostsOf => {
+  const named = (where: (h: (typeof hosts)[number]) => boolean) =>
+    hosts.filter(where).map((h) => h.name);
+  return {
+    group: (name) => named((h) => h.group === name),
+    rack: (name) => named((h) => h.rack === name),
+  };
+};
 
 const matcher = (name: string, op: AlertMatcher['op'], value: string): AlertMatcher => ({
   name,
@@ -65,12 +80,29 @@ function cut(patterns: readonly string[], write: (run: readonly string[]) => str
 }
 
 /**
+ * The hosts of the rack to name, those of the group alone. With `labelled` the site has a label that
+ * says the group: the whole rack then, but none when the two share no host.
+ */
+function inRack(
+  { rack, group }: LogFilter,
+  hostsOf: HostsOf,
+  labelled: boolean
+): readonly string[] {
+  const hosts = hostsOf.rack(rack);
+  if (group === '') return hosts;
+  const grouped = new Set(hostsOf.group(group));
+  const both = hosts.filter((name) => grouped.has(name));
+  return labelled && both.length > 0 ? hosts : both;
+}
+
+/**
  * The LogQL of the filters: the selector of the stream, then the line filter, then the levels.
  * `run` has one query, or several for a long list of names or prefixes, with no line in two of
  * them; none when no host is left, or when `error` says why. `shown` is for the eye alone: it has
  * the first few of a long list, and is null when no host is left, since an empty list of names
  * means the lines with no host to Loki. A group is the site's label when it has one, or else the
- * names of its hosts.
+ * names of its hosts. A rack is the names of its hosts; with a group that has none of them, nothing
+ * is asked.
  */
 export function logQueries(
   q: LogFilter,
@@ -98,12 +130,13 @@ export function logQueries(
   const host = (op: AlertMatcher['op'], value: string) => matcher(labels.host, op, value);
   if (q.only !== undefined) return single(host('=', q.only));
   const filter = hostFilter(q.host);
-  const inGroup = q.group !== '' && labels.group === null ? hostsOf(q.group) : null;
-  if (filter === null && inGroup === null) return single(null);
+  const inGroup = q.group !== '' && labels.group === null ? hostsOf.group(q.group) : null;
+  const members = q.rack === '' ? inGroup : inRack(q, hostsOf, labels.group !== null);
+  if (filter === null && members === null) return single(null);
   if (filter !== null && filter.names === null && filter.prefixes.length === 0) {
     return { run: [], shown: write(host('=~', q.host.trim())), error: null };
   }
-  const names = inGroup?.filter((name) => filter?.matches(name) ?? true) ?? filter?.names ?? null;
+  const names = members?.filter((name) => filter?.matches(name) ?? true) ?? filter?.names ?? null;
   const patterns =
     names?.map(escapeRegex) ?? widest(filter?.prefixes ?? []).map((p) => `${escapeRegex(p)}.*`);
   if (patterns.length === 0) return { run: [], shown: null, error: null };
@@ -122,7 +155,7 @@ export function logQueries(
       : [
           'Too many hosts',
           `names ${patterns.length} hosts`,
-          inGroup === null
+          inGroup === null || q.rack !== ''
             ? 'Use a prefix, such as c0.'
             : 'Set logs.labels.group, or filter on a prefix.',
         ];
@@ -132,4 +165,4 @@ export function logQueries(
 
 /** Every line of one host, as `exploreUrl` takes it. */
 export const hostQuery = (name: string, logs: LogsConfig): string[] =>
-  logQueries(linesOfHost(name), logs, () => []).run;
+  logQueries(linesOfHost(name), logs, { group: () => [], rack: () => [] }).run;
