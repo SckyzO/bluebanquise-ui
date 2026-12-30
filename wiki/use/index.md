@@ -105,9 +105,9 @@ The partitions, the nodes out of production with their reason, and the jobs, run
 
 "Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks and Bars, a click on a rack adds its nodes. A second click takes them out.
 
-"Out of production" lists the nodes that are drained or down, by node or by reason. By reason, a line is a state and a reason, with its nodes, who wrote it, and since when. Open the line to see each node. If you may act, "Pick" puts its nodes in the form, in place of the ones there.
+"Out of production" lists the nodes that are drained or down, by node or by reason. By reason, a line is a state and a reason, with its nodes, who wrote it, and since when. A drained node that no longer answers counts there as down. Open the line to see each node. If you may act, "Pick" puts its nodes in the form, in place of the ones there.
 
-On a cluster of more than 1,000 hosts, the page starts with the map and lists by reason. The partitions with the most nodes out come first, and "Why jobs wait" counts the pending jobs by reason, by partition and by user, when the site has slurmrestd.
+On a cluster of more than 1,000 hosts, the map is right under the numbers, and the nodes out are listed by reason. The partitions with the largest share of their nodes out come first, and "Why jobs wait" counts the pending jobs by reason, by partition and by user, when the site has slurmrestd.
 
 [![The Slurm page, with its counters and the partitions](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
 [![The Slurm page, with its counters and the partitions](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)

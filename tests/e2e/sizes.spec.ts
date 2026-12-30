@@ -161,6 +161,33 @@ test.describe('at 10,000 hosts', () => {
     await page.setViewportSize({ width: 2560, height: 1440 });
   });
 
+  test('a long reason of a pending job is cut in its badge, with its count', async () => {
+    await nav(page, 'Slurm');
+    const reasons = card(page, 'Why jobs wait').getByRole('list', { name: 'By reason' });
+    await slow(reasons.getByRole('listitem').first()).toBeVisible();
+    for (const width of [390, 2560]) {
+      await page.setViewportSize({ width, height: 1440 });
+      // The simulator has short reasons: a long one is written in place, and measured at once.
+      const over = await reasons.evaluate((list) => {
+        const name = list.querySelector<HTMLElement>('[title]')!;
+        const short = name.textContent;
+        name.textContent = 'x'.repeat(200);
+        const right = (el: Element) => el.getBoundingClientRect().right;
+        const item = name.closest('li')!;
+        const by = {
+          list: right(item) - right(list),
+          count: right(item.querySelector('b')!) - right(item),
+          cut: name.scrollWidth > name.clientWidth,
+        };
+        name.textContent = short;
+        return by;
+      });
+      expect(over.cut, `${width} px`).toBe(true);
+      expect(over.list, `${width} px`).toBeLessThanOrEqual(0);
+      expect(over.count, `${width} px`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('nothing scrolls sideways at 390 px', async () => {
     for (const [name, region] of [
       ['Slurm', 'Node map'],

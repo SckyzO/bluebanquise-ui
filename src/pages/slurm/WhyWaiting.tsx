@@ -37,7 +37,8 @@ function Line({
       <ul aria-labelledby={id} className="flex min-w-0 flex-wrap items-center gap-2">
         {first.map(({ name, jobs }) => (
           <li key={name} className="flex max-w-full min-w-0">
-            <Badge size="sm" className="max-w-full">
+            {/* The badge puts what it holds in a `bdi`: the row whose text can be cut. */}
+            <Badge size="sm" className="max-w-full [&>bdi]:flex [&>bdi]:min-w-0">
               {/* A reason can be a sentence of Slurm's. */}
               <span className="max-w-72 min-w-0 truncate" title={name}>
                 {name}

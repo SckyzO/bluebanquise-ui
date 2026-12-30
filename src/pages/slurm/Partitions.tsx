@@ -126,12 +126,17 @@ const stateColumn = ([state, width]: (typeof STATE_COLUMNS)[number]) =>
   numberColumn(state, badgeLabel('slurm', state), width, (r) => countOf(r, state));
 
 // Above the size of a mark per host: what a partition has free and what it has lost.
-const LARGE_STATES = STATE_COLUMNS.filter(([state]) => ['idle', 'drain', 'down'].includes(state));
+const LARGE_STATES = ['idle', 'drain', 'down'];
+
+/** "8.3 %"; a share too small for that is not none. */
+const shareText = (share: number) => (share < 0.001 ? '< 0.1 %' : `${(100 * share).toFixed(1)} %`);
 
 /** The columns follow the style only through the bar. `waiting`: the pending jobs of each one. */
 const columnsFor = (
   lookOf: (id: string) => MarkStyle,
   large: boolean,
+  /** Some node has no state that can be said, from old data mostly: its column is not to miss. */
+  hasUnknown: boolean,
   waiting: ReadonlyMap<string, number> | null
 ): ColumnDef<PartitionRow>[] => [
   {
@@ -149,10 +154,10 @@ const columnsFor = (
     render: (r) => <StateBar states={r.states} lookOf={lookOf} fill />,
   },
   numberColumn('nodes', 'Nodes', '6.25rem', (r) => r.nodes),
-  ...(large ? LARGE_STATES : STATE_COLUMNS).map(stateColumn),
-  ...(large
-    ? [numberColumn('out', 'Out', '6rem', outShare, (share) => `${(100 * share).toFixed(1)} %`)]
-    : []),
+  ...STATE_COLUMNS.filter(
+    ([state]) => !large || LARGE_STATES.includes(state) || (state === 'unknown' && hasUnknown)
+  ).map(stateColumn),
+  ...(large ? [numberColumn('out', 'Out', '6rem', outShare, shareText)] : []),
   ...(large && waiting !== null
     ? [numberColumn('waiting', 'Jobs waiting', '9rem', (r) => waiting.get(r.name) ?? 0)]
     : []),
@@ -200,9 +205,10 @@ export function Partitions({
     () => (large && hasJobs && jobs !== null ? waitingIn(jobs.pending) : null),
     [large, hasJobs, jobs]
   );
+  const hasUnknown = rows.some((r) => countOf(r, 'unknown') > 0);
   const columns = useMemo(
-    () => columnsFor(lookOf, large, waitingJobs),
-    [lookOf, large, waitingJobs]
+    () => columnsFor(lookOf, large, hasUnknown, waitingJobs),
+    [lookOf, large, hasUnknown, waitingJobs]
   );
   // Those with as many out stay by name.
   const shown = useMemo(

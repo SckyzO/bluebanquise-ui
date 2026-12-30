@@ -801,6 +801,18 @@ describe('out of production, by reason', () => {
     expect(cells()[0]![3]).toMatch(/^5 nodes in \d racks?$/);
   });
 
+  it('counts the racks of a set of more than three', () => {
+    byReason(() =>
+      Object.fromEntries(
+        Array.from({ length: 128 }, (_, i) => [
+          `c${String(i + 1).padStart(3, '0')}`,
+          drained('CDU', ago(1)),
+        ])
+      )
+    );
+    expect(cells()[0]![3]).toBe('c[001-128] (128, 4 racks)');
+  });
+
   it('opens a row on its nodes, each a link', () => {
     byReason();
     fireEvent.click(table().getByRole('button', { name: /details for Drained, DIMM swap$/ }));
@@ -1463,6 +1475,36 @@ describe('the page of a large cluster', () => {
       'e 1',
       'and 2 more',
     ]);
+  });
+
+  it('has a column for the nodes of unknown state when old data leaves some', () => {
+    renderLarge((s) => ({
+      ...s,
+      hosts: s.hosts.map((h) => ({ ...h, packs: { ...h.packs, slurm: 'unknown' as const } })),
+    }));
+    expect(headers()).toContain('Unknown');
+  });
+
+  it('keeps what the form holds when the cluster crosses the size', () => {
+    vi.useFakeTimers();
+    try {
+      let few = true;
+      renderLarge((s) => (few ? { ...s, inventory: s.inventory.slice(0, 90) } : s));
+      type(nodes(), 'c[001-002]');
+      type(reason(), 'disk swap');
+      for (const [now, first] of [
+        [false, 'Node map'],
+        [true, 'Partitions'],
+      ] as const) {
+        few = now;
+        act(() => void vi.advanceTimersByTime(60_000));
+        expect(titles()[0]).toBe(first);
+        expect(nodes()).toHaveValue('c[001-002]');
+        expect(reason()).toHaveValue('disk swap');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says that no job waits', () => {

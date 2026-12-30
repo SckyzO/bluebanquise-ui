@@ -24,6 +24,8 @@ const keyOf = (r: ReasonRow) => r.key;
 
 // The longest set that Where says whole, in mono characters.
 const WHERE_MAX = 16;
+// Past that, the racks beside it are counted.
+const RACKS_MAX = 3;
 
 /** "Not responding, the whole rack r202"; empty when Slurm has no reason. */
 function reasonText({ reason, rack }: ReasonRow): string {
@@ -33,6 +35,7 @@ function reasonText({ reason, rack }: ReasonRow): string {
 
 /** "c[0033-0064] (32, r202)", or "58 nodes in 53 racks" for a long set. */
 function Where({ row: { hosts, racks } }: { row: ReasonRow }) {
+  const where = racks.length > RACKS_MAX ? [`${countText(racks.length)} racks`] : racks;
   if (isLongSet(hosts, fold(hosts), WHERE_MAX)) return <CountedSet hosts={hosts} />;
   return (
     <span className="flex min-w-0 gap-x-1.5">
@@ -40,7 +43,7 @@ function Where({ row: { hosts, racks } }: { row: ReasonRow }) {
       {hosts.length > 1 && (
         <>
           {' '}
-          <Cut text={`(${[hosts.length, ...racks].join(', ')})`} className="min-w-0" />
+          <Cut text={`(${[countText(hosts.length), ...where].join(', ')})`} className="min-w-0" />
         </>
       )}
     </span>

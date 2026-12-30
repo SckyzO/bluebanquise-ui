@@ -95,7 +95,7 @@ Above `maps.marksMax` hosts, the partitions are always a table, those with the l
 
 - `auto`, the default: by node while the map has a mark per host, up to `maps.marksMax`, and by reason above.
 - `node`: a row per node.
-- `reason`: a row per state and reason. A rack that is down has a row of its own, from `operations.stormRackPercent` of its nodes.
+- `reason`: a row per state and reason. A rack has a row of its own when more than [`operations.stormRackPercent`](tiles.md#operations-thresholds) of its nodes are down.
 
 A switch on the page lets each person choose the other one. The browser remembers it as it does [the view of the map](#the-view-you-choose), until the site changes `slurm.outOfProduction` or `maps.marksMax`.
 
