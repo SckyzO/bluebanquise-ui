@@ -136,7 +136,7 @@ describe('VisitLine', () => {
         `/operations?tab=journal&kind=notes&since=${encodeURIComponent(new Date(NOW - 16 * HOUR + 1).toISOString())}`,
       ],
     ]);
-    // Operations →, and none of the band's controls: they are the band's own (spec §10).
+    // Operations →, and none of the band's controls: they are the band's own.
     expect(within(line).getByRole('link', { name: 'Operations' })).toHaveAttribute(
       'href',
       '/operations'
@@ -148,7 +148,7 @@ describe('VisitLine', () => {
     expect(within(line).queryByRole('button', { name: 'Mark as read' })).toBeNull();
   });
 
-  it('the line shows the three counts of the mockup; the band keeps its four', () => {
+  it('the line leaves out the maintenances started; the band keeps its four counts', () => {
     // One new issue on c001, c002 back an hour ago, and what others wrote: a note and two
     // maintenances started.
     const snapshot = makeSnapshot({

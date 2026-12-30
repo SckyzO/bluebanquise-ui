@@ -47,7 +47,7 @@ export const METRICS: Metric[] = [
     format: (v) => `${v.toFixed(0)} °C`,
     empty: 'No sample',
     unit: '°C',
-    // The mockup's scale. The Metrics section keeps its scale fitted to the data.
+    // The tile shows this range at least. The Metrics section keeps its scale fitted to the data.
     tileScale: { min: 20, max: 90 },
     axisStep: 10,
     warnTop: 90,
