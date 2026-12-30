@@ -17,7 +17,7 @@ export const PLAN_KIND_LABELS: Record<PlanKind, string> = {
   update: 'Update',
 };
 
-/** The color of each kind, in the calendar (spec §9) and in the list below md. */
+/** The color of each kind, in the calendar and in the list below md. */
 export const PLAN_KIND_INTENTS: Record<PlanKind, EventCalendarIntent> = {
   maintenance: 'brand',
   drain: 'warning',
@@ -57,7 +57,7 @@ export const nodeCount = (n: number): string => (n === 1 ? '1 node' : `${countTe
 
 /**
  * A plan's event in the calendar, where a short block shows only its first words: "rack r02
- * firmware, 32 nodes, mlefevre". A drain says so first, then its nodes and its reason, as the mockup has it: "Drain
+ * firmware, 32 nodes, mlefevre". A drain says so first, then its nodes and its reason: "Drain
  * c[353-368], Storage move". A viewer's names the kind and the nodes (`planName`).
  */
 export function eventTitle(plan: Plan): string {

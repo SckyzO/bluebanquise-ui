@@ -36,7 +36,7 @@ test('the journal finds a logbook entry, the Notes chip filters it out, and a vi
   await expect(page.getByText('NVMe swapped')).toHaveCount(0);
 });
 
-// Now on the seeded world (spec section 3). A load builds the world again, so each test starts
+// Now on the seeded world. A load builds the world again, so each test starts
 // from it; Back today is left aside, as it depends on the time of day.
 test.describe('the Now tab', () => {
   const COLUMNS = ['Stage', 'Nodes', 'Age', 'What', 'Who', 'Last update', 'Action'];
@@ -478,7 +478,7 @@ test.describe('Planned', () => {
   });
 });
 
-// What Operations adds to the Overview (spec section 10), on the seeded world. A load builds the
+// What Operations adds to the Overview, on the seeded world. A load builds the
 // world again at the time of the run, so the times read here are the run's own.
 test.describe('Operations on the Overview', () => {
   /** A tile: the one link its label is in. */
@@ -624,7 +624,7 @@ test.describe('Operations on the Overview', () => {
   });
 });
 
-// The palette's node actions go through the shared dialog and its guards (spec section 7), on the
+// The palette's node actions go through the shared dialog and its guards, on the
 // seeded world: c[001-017] are on, so Power reset acts on the 17.
 test.describe('Actions from the palette', () => {
   test('as the admin, Power reset on c[001-017] with "17" typed goes in 3 batches, then 17 rows done, and the journal says so', async ({
@@ -698,9 +698,7 @@ test.describe('The issue panel', () => {
     return storm;
   }
 
-  test('the panel is 45rem wide, as O3 draws it, and takes the whole width at 390 px', async ({
-    page,
-  }) => {
+  test('the panel is 45rem wide, and takes the whole width at 390 px', async ({ page }) => {
     await page.setViewportSize({ width: 1340, height: 900 });
     await page.goto('/operations?issue=c330');
     const drawer = panel(page, /BMC answers/);
