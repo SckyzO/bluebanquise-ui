@@ -64,16 +64,16 @@ It measures the production image in live mode, on an SQLite database. No check r
 | `server`  | The time, the processor and the memory that the requests cost BBUI, for one reader, then for 20 who ask at the same moment     |
 | `worker`  | The processor and the reads of the worker, with 300 nodes claimed at most, and how long the other requests take while it works |
 
-It takes the machine lock for each part and gives it back between two. With its figures it gives the load of the machine, and the time of a computation that is always the same, before and after: when it says that the machine was busy, run that part again.
+Everything takes about 20 minutes on a 32-core machine, and a part that lasts more than 15 is stopped. The command takes the machine lock for each part and gives it back between two. With its figures it gives the load of the machine, and the time of a computation that is always the same, before and after: when it says that the machine was busy, run that part again.
 
-The figures go to `test-results/speed/`, which git ignores. To compare two versions, keep the first run, then name its folder:
+The figures go to `test-results/speed/`, which git ignores and which the end-to-end tests empty. To compare two versions, keep the first run somewhere else in the worktree, then name its folder:
 
 ```bash
-cp -r test-results/speed test-results/speed-before   # a name that is not there yet
-make measure-speed PART=load AGAINST=test-results/speed-before
+mkdir -p .cache && cp -r test-results/speed .cache/speed-before   # a name that is not there yet
+make measure-speed PART=load AGAINST=.cache/speed-before
 ```
 
-It refuses to compare two runs that differ in size, in settings or in number of cores. Two runs of the same code are never quite the same: the table says which changes are too small to count. For a time or a size in memory, that is under 10 %, or under half a millisecond or half a megabyte; for a download, under 3 %. A quick request can move more than that by itself, so believe a change only once a second run shows it. A change to the simulator changes the figures too.
+It refuses, before it measures, to compare two runs that differ in size, in settings or in number of cores. Two runs of the same code are never quite the same: the table says which changes are too small to count. For a time or a size in memory, that is under 10 %, or under half a millisecond or half a megabyte; for a download, under 3 %. A quick request can move more than that by itself, so believe a change only once a second run shows it. A change to the simulator changes the figures too.
 
 BBUI faces a stand-in: one process that plays the packs and the tools from the simulator, with the answers of today's packs, without what BBUI proposes to them. So the figures are BBUI's own, and leave this out:
 

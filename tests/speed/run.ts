@@ -12,6 +12,7 @@ import {
   medianOf,
   PARTS,
   tableOf,
+  type Head,
   type Part,
   type Result,
   type Row,
@@ -66,26 +67,30 @@ const folder = env('SPEED_RESULTS');
 const against = process.env.SPEED_AGAINST ?? '';
 const fileOf = (base: string, size: Size) => join(base, `${part}-${size}.json`);
 
-/** The kept run of this size, or null: said when it cannot be read or compared. */
-function keptRun(result: Result): Result | null {
-  if (against === '') return null;
-  const file = fileOf(against, result.size);
+/** The kept run to put beside this one, if one is named. It ends the run when it cannot be. */
+function keptRun(head: Head): Result | undefined {
+  if (against === '') return undefined;
+  const file = fileOf(against, head.size);
   let was: Result;
+  let why: string | null;
   try {
     was = JSON.parse(readFileSync(file, 'utf8')) as Result;
+    why = cannotCompare(head, was);
+    tableOf(was);
   } catch (error) {
-    console.log(`No comparison: ${file} cannot be read (${(error as Error).message})`);
-    return null;
+    throw new Error(`${file} is not a kept run: ${(error as Error).message}`, { cause: error });
   }
-  const why = cannotCompare(result, was);
-  if (why !== null) console.log(`No comparison with ${file}: ${why}`);
-  return why === null ? was : null;
+  if (why !== null) throw new Error(`No comparison with ${file}: ${why}`);
+  return was;
 }
 
-await Promise.all(measured.map(ready));
 const { settings, run } = MEASURES[part];
+// Read before anything is measured: these files may be the ones that this run writes again.
+const cores = availableParallelism();
+const kept = measured.map(({ size }) => keptRun({ part, size, settings, machine: { cores } }));
+await Promise.all(measured.map(ready));
 const machine = {
-  cores: availableParallelism(),
+  cores,
   freeMb: availableMb(),
   containers: Number(env('SPEED_CONTAINERS')),
 };
@@ -103,6 +108,6 @@ measured.forEach(({ size }, i) => {
     machine: { ...machine, load: [loadBefore, loadAfter], loopMs: [loopBefore, loopAfter] },
     rows: rows[i],
   };
-  console.log(tableOf(result, keptRun(result) ?? undefined));
   writeFileSync(fileOf(folder, size), `${JSON.stringify(result, null, 1)}\n`);
+  console.log(tableOf(result, kept[i]));
 });

@@ -111,9 +111,14 @@ function changeText({ values, unit }: Row, was: Row): string {
   return small ? `${text}, too small to count` : text;
 }
 
+/** What is known of a run before it measures. */
+export type Head = Pick<Result, 'part' | 'size' | 'settings'> & {
+  machine: Pick<Machine, 'cores'>;
+};
+
 /** Why `was` cannot stand beside `result`, or null. */
-export function cannotCompare(result: Result, was: Result): string | null {
-  const settings = (r: Result) => JSON.stringify(Object.entries(r.settings).sort());
+export function cannotCompare(result: Head, was: Head): string | null {
+  const settings = (r: Head) => JSON.stringify(Object.entries(r.settings).sort());
   const differ = [
     ['part', result.part, was.part],
     ['size', result.size, was.size],

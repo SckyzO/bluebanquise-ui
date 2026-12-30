@@ -158,7 +158,8 @@ test-screens: ## Picture the pages on SCREENS_BASE (origin/main) and on the work
 # How fast BBUI is, on a site that a process plays: figures to compare two states of the code on one
 # machine, never a test. The image first, then the lock taken again for each part, so that the other
 # runs of the machine get their turn in between. A part that lasts longer than SPEED_LIMIT is stopped.
-# AGAINST=<folder> puts the figures of a kept run beside these: a copy of test-results/speed/.
+# AGAINST=<folder> puts the figures of a kept run beside these: a copy of test-results/speed/, kept
+# out of test-results/, which the e2e runs empty.
 SPEED_PARTS := load refresh memory server worker
 SPEED_SIZES := 488 10000
 SPEED_LIMIT := 900
@@ -167,7 +168,11 @@ one-of = $(if $(filter-out $2,$($1))$(word 2,$($1)),$(error $1 must be one of: $
 measure-speed: ## Measure how fast BBUI is, at 488 and at 10,000 hosts (PART=load|refresh|memory|server|worker and SIZE=488|10000 for one of them, AGAINST=<folder of a kept run> to compare; never in make check, under the machine lock part by part)
 	$(call one-of,PART,$(SPEED_PARTS))$(call one-of,SIZE,$(SPEED_SIZES))tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	set -e; for part in $(or $(PART),$(SPEED_PARTS)); do \
-	  tests/e2e-lock.sh timeout --foreground -k 90 $(SPEED_LIMIT) tests/speed/speed.sh $(E2E_IMAGE) $$part $(SIZE); \
+	  tests/e2e-lock.sh timeout --foreground -k 90 $(SPEED_LIMIT) tests/speed/speed.sh $(E2E_IMAGE) $$part $(SIZE) || { \
+	    code=$$?; \
+	    [ $$code -ne 124 ] || echo "measure-speed: the part $$part was stopped after $(SPEED_LIMIT) s" >&2; \
+	    exit $$code; \
+	  }; \
 	done
 
 # The tags are per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name and LAB_BBUI_IMAGE=name override them).

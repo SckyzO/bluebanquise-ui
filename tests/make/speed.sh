@@ -15,7 +15,8 @@ export E2E_LOCK="$dir/lock" FAKE_LOG="$dir/docker.log"
 mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'FAKE'
 #!/usr/bin/env bash
-# Logs each call with the process that holds the lock. The runner of the part FAKE_FAILS fails.
+# Logs each call with the process that holds the lock. The runner of the part FAKE_FAILS fails, that
+# of the part FAKE_HANGS lasts 3 s.
 case "$1 ${2:-}" in
   'ps -q') exit 0 ;;
   'ps -aq') [[ "$*" != *'name=^'* ]] || echo left-behind; exit 0 ;;
@@ -25,6 +26,7 @@ holder=free
 flock -n "$E2E_LOCK" true || holder=held
 printf '%s | %s\n' "$holder" "$*" >> "$FAKE_LOG"
 [[ "$*" != *" SPEED_PART=${FAKE_FAILS:-none} "* ]] || exit 1
+[[ "$*" != *" SPEED_PART=${FAKE_HANGS:-none} "* ]] || sleep 3
 exit 0
 FAKE
 chmod +x "$dir/bin/docker"
@@ -91,7 +93,13 @@ FAKE_FAILS=refresh mk
 [ "$(calls ' \| rm -f left-behind')" -ge 2 ] || fail "a part that fails leaves its containers"
 [ "$(calls ' \| network rm bbui-speed-')" -eq 2 ] || fail "a part that fails leaves its network"
 
-# 5. What it does not know is refused before the build.
+# 5. A part that lasts too long is stopped, and named.
+FAKE_HANGS=refresh mk SPEED_LIMIT=1
+[ "$code" -ne 0 ] || fail "make measure-speed exits 0 when a part lasts too long"
+[ "$(parts)" = "load refresh " ] || fail "after a part that lasts too long: $(parts)"
+grep -q '^measure-speed: the part refresh was stopped after 1 s' "$dir/out" || fail "a part that lasts too long is not named"
+
+# 6. What it does not know is refused before the build.
 for bad in PART=other 'PART=load memory' SIZE=12; do
   mk "$bad"
   [ "$code" -ne 0 ] || fail "$bad: exits 0"
@@ -99,7 +107,7 @@ for bad in PART=other 'PART=load memory' SIZE=12; do
   [ ! -s "$FAKE_LOG" ] || fail "$bad runs docker"
 done
 
-# 6. A kept run that is not there, or that the runner would not see: said before anything is measured.
+# 7. A kept run that is not there, or that the runner would not see: said before anything is measured.
 for bad in test-results/none "$dir" ../copy; do
   mk PART=load AGAINST="$bad"
   [ "$code" -ne 0 ] || fail "AGAINST=$bad: exits 0"
