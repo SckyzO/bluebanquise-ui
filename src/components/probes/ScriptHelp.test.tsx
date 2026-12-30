@@ -151,6 +151,7 @@ it('gives nothing to copy before the scripts of the site have come', async () =>
   await renderScript(() => late.answer);
   type('ssh_check_lustre');
   expect(screen.getAllByText('No answer yet from Supervision.')).toHaveLength(1);
+  expect(panel()).toHaveTextContent(TYPED);
   expect(screen.queryAllByRole('group')).toEqual([]);
   expect(button('Copy the script')).toBeDisabled();
   await act(async () => late.resolve([script('ssh_check_lustre')]));
@@ -162,10 +163,14 @@ it('asks for the scripts again when Supervision did not answer', async () => {
   const ask = vi.fn(() => Promise.reject<ProbeScript[]>(new Error('Supervision is down.')));
   await renderScript(ask);
   expect(panel()).toHaveTextContent('Supervision is down.');
+  writeText.mockRejectedValue(new Error('denied'));
+  await press(button('Copy the script'));
+  expect(panel()).toHaveTextContent('The browser refused the copy.');
   ask.mockImplementation(() => Promise.resolve([script('check_prometheus', false)]));
   await press(button('Try again'));
   expect(ask).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('heading', { name: 'What it is' })).toHaveFocus();
+  expect(panel()).not.toHaveTextContent('The browser refused the copy.');
   expect(panel()).not.toHaveTextContent(UNSEEN);
   expect(panel()).toHaveTextContent(MARK);
 });

@@ -185,7 +185,13 @@ export function AddProbePanel({
                   failed={
                     scriptsError === null || scriptsError.kind === 'absent'
                       ? null
-                      : { message: scriptsError.message, retry: retryScripts }
+                      : {
+                          message: scriptsError.message,
+                          retry: () => {
+                            change({});
+                            retryScripts();
+                          },
+                        }
                   }
                   held={noScript}
                   skeleton={skeleton}
@@ -276,7 +282,7 @@ export function AddProbePanel({
               {isScript ? (
                 <ScriptInstall
                   name={skeleton === null ? null : form.script}
-                  listed={scriptsError === null}
+                  listed={scripts !== null}
                   onCopy={onCopy}
                 />
               ) : (
