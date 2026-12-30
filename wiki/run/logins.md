@@ -6,7 +6,7 @@ icon: lucide/key-round
 
 BBUI has no accounts of its own. People log in with the account they use for the packs, and its role decides what they see.
 
-On these pages, the container is called `bbui` (`docker ps` gives the name of yours) and the image `bluebanquise-ui:latest`. If you run the released image, write its name instead, such as `ghcr.io/sckyzo/bluebanquise-ui:v0.3.0`.
+On these pages, the container is called `bbui` (`docker ps` gives the name of yours) and the image `bluebanquise-ui:latest`. If you run the released image, write its name instead, such as `ghcr.io/sckyzo/bluebanquise-ui:v0.3.1`.
 
 ## Add an account or change a password
 
