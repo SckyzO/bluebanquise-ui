@@ -117,6 +117,11 @@ export function formatWithinWeek(t: number, now: number, timeZone: string | unde
   return formatWhen(t, now, timeZone);
 }
 
+/** A day within the last months: `11 Dec`. */
+export function formatDay(t: number, timeZone: string | undefined): string {
+  return dayOf(t, timeZone);
+}
+
 /** An absolute time within the last months, the day whatever it is: `11 Dec 08:59`, UTC says so. */
 export function formatDayTime(t: number, timeZone: string | undefined): string {
   return `${dayOf(t, timeZone)} ${clockOf(t, timeZone)}${zoneSuffix(timeZone)}`;

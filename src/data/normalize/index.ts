@@ -37,6 +37,7 @@ import {
   fromSupervisionConfig,
   fromSupervisionEvents,
   fromSupervisionGroups,
+  fromSupervisionProbes,
   fromSupervisionHost,
 } from './supervision';
 
@@ -59,6 +60,7 @@ export {
   fromSilences,
   fromSupervisionConfig,
   fromSupervisionGroups,
+  fromSupervisionProbes,
   fromSupervisionHost,
 };
 

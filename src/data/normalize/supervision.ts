@@ -1,5 +1,5 @@
 // Supervision events, probe configuration and last pass of a host.
-import { checkLabel } from '../checks';
+import { checkLabel, PACK_SCRIPTS, type ProbeScript } from '../checks';
 import { runsOverSsh } from '../rules';
 import type {
   ClusterEvent,
@@ -14,6 +14,7 @@ import type {
   SupervisionGroups,
   SupervisionHostConfig,
   SupervisionHostDetail,
+  SupervisionProbes,
   SupervisionSetting,
 } from '../wire';
 
@@ -97,6 +98,26 @@ export function fromSupervisionGroups(wire: SupervisionGroups): ProbeGroup[] {
     onFail: group.actions.on_fail ?? null,
     sshUser: group.ssh_username,
   }));
+}
+
+/** In the folder of the probes, but it gathers facts for the drift check and is not one. */
+const NOT_A_PROBE = 'ssh_gather';
+
+/** The scripts installed, from `GET /webui/supervision/api/probes`. */
+export function fromSupervisionProbes({ probes }: SupervisionProbes): ProbeScript[] {
+  return probes
+    .filter(({ name }) => name !== NOT_A_PROBE)
+    .map(({ name, runs_on, usage }) => {
+      // The line starts with the name of the script, which the page writes already.
+      const args = (usage ?? '').trim();
+      const own = args === name || args.startsWith(`${name} `) ? args.slice(name.length) : args;
+      return {
+        name,
+        onHost: runs_on === 'host',
+        usage: own.trim() || null,
+        needsArgs: PACK_SCRIPTS.some((s) => s.name === name && s.needsArgs),
+      };
+    });
 }
 
 type Check = { id: string; args: string };

@@ -106,7 +106,8 @@ export function runStepsOf(steps: ProductionStep[], when: (t: number) => string)
     const { pack } = RUN_ACTIONS[s.id];
     const stop =
       s.state === 'blocked'
-        ? (s.blockedBy ?? null)
+        ? // The page greys it with no reason beside it: a run does not send it either.
+          (s.blockedBy ?? 'An earlier step is not done.')
         : s.state === 'unknown' && s.stale !== undefined
           ? noFreshData(s.stale.pack, s.stale.since, when)
           : null;

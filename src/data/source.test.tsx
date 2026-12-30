@@ -37,6 +37,8 @@ function fakeSource(first: Snapshot) {
     queryGpus: () => Promise.resolve([]),
     rules: { subscribe: () => () => {}, get: () => NO_PART, refresh: () => {} },
     queryCovered: () => Promise.resolve(new Set()),
+    queryTrial: () => Promise.resolve({ label: null, values: new Map() }),
+    queryTrialPast: () => Promise.resolve({ points: [], failed: new Map() }),
     queryAlertsDay: () => Promise.resolve([]),
     act: {
       ack: unused,
@@ -52,6 +54,7 @@ function fakeSource(first: Snapshot) {
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
     queryThread: () => Promise.resolve({ entries: [], more: false }),
     queryProbeGroups: () => Promise.resolve([]),
+    queryProbeScripts: () => Promise.resolve([]),
     setTimeZone: () => {},
     store: {
       addNote: unused,

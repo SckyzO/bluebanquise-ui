@@ -1,5 +1,6 @@
 // What the settings are called, for the admin's form and for the read-only page of a live site.
 import type {
+  AlertsGroupBy,
   Config,
   KpiKey,
   MapLayoutSetting,
@@ -35,6 +36,13 @@ export const NODES_LAYOUT_OPTIONS: { value: NodesLayoutSetting; label: string }[
   { value: 'table', label: 'Table' },
   { value: 'tiles', label: 'Tiles' },
   { value: 'map', label: 'Map' },
+];
+
+export const GROUP_BY_LABEL = 'Group the alerts';
+
+export const GROUP_BY_OPTIONS: { value: AlertsGroupBy; label: string }[] = [
+  { value: 'name', label: 'By name' },
+  { value: 'cause', label: 'By cause' },
 ];
 
 export const OUT_OPTIONS: { value: OutOfProductionSetting; label: string }[] = [

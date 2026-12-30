@@ -34,6 +34,13 @@ const aroundHost = ({ bmcName }: HostRules) => bmcName.split('{host}') as [strin
  */
 const withoutPort = (instance: string) => instance.replace(/^(\[.*\]|[^:]*):\d+$/, '$1');
 
+/**
+ * The name that `label` gives, as Supervision's probe on a query reads it: an `instance` without its
+ * port. A BMC keeps its own name, which is no host's.
+ */
+export const nameIn = (labels: Record<string, string>, label: string): string =>
+  label === INSTANCE ? withoutPort(labels[label] ?? '') : (labels[label] ?? '');
+
 /** The host whose BMC has this name, or null when it does not read as a BMC's. */
 function hostOfBmc(name: string, rules: HostRules): string | null {
   const [before, after] = aroundHost(rules);

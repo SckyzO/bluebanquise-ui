@@ -120,6 +120,21 @@ A switch on the page lets each person choose another one. The browser remembers 
 
 A switch on the page lets each person choose the other one. The browser remembers it as it does [the view of the map](#the-view-you-choose), until the site changes `slurm.outOfProduction` or `maps.marksMax`.
 
+## The groups of alerts
+
+`alerts.groupBy` says how the Alerts page starts. It has no variable: write it in `config.json`.
+
+```json
+{
+  "alerts": { "groupBy": "cause" }
+}
+```
+
+- `name`, the default: a group per alert name.
+- `cause`: a group per issue, as Operations names them. A rack that is down is one line.
+
+A switch on the page lets each person choose the other one. The browser remembers it as it does [the view of the map](#the-view-you-choose), until the site changes `alerts.groupBy`.
+
 ## A host out of production
 
 `BBUI_HOST_VERDICT_COLOR` sets the color of the verdict beside the name of a host that is out of production:

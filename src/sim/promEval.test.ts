@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GPU_SERIES, HOST_SERIES, NODE_TEMPERATURE } from '../data/promql';
 import { NO_BMC } from './operation';
-import { demoValues } from './promEval';
+import { demoPast, demoValues, demoVector } from './promEval';
 import { rangeMatrix } from './serialize/metrics';
 import { gpuRangeMatrix } from './serialize/gpus';
 import { sampleMetrics } from './metrics';
@@ -14,6 +14,89 @@ const REFUSED = 'The demo reads a single series, or max by (host) of it.';
 /** The last point of an answer of the charts. */
 const last = (answer: ReturnType<typeof rangeMatrix>) =>
   answer.data.result.map(({ values }) => Number(values.at(-1)![1]));
+
+describe('demoVector', () => {
+  it('answers as Prometheus does: the name and the labels of a series, the host alone for max by', () => {
+    const w = at();
+    const metricOf = (query: string) =>
+      demoVector(w, query, NOW, [host(w, 'g042')]).data.result.map((r) => r.metric);
+    expect(metricOf('node_load1')).toEqual([
+      expect.objectContaining({ __name__: 'node_load1', host: 'g042', instance: 'g042:9100' }),
+    ]);
+    expect(metricOf(GPU_SERIES.gpuTemperature.name).map((m) => m.gpu)).toEqual([
+      '0',
+      '1',
+      '2',
+      '3',
+    ]);
+    expect(metricOf('max by (host) (node_load1)')).toEqual([{ host: 'g042' }]);
+  });
+});
+
+describe('demoPast', () => {
+  const past = (w: ReturnType<typeof at>, query: string, threshold: number, names: string[]) => {
+    const work = demoPast(
+      w,
+      { query, side: threshold < 0 ? 'below' : 'above', threshold: Math.abs(threshold) },
+      w.now,
+      names.map((name) => host(w, name))
+    );
+    for (;;) {
+      const step = work.next();
+      if (step.done) return step.value;
+    }
+  };
+
+  it('draws the highest of the hosts, the lowest for below, as their charts do', () => {
+    const w = at();
+    const names = ['c001', 'c002'];
+    const window = { start: NOW - 7 * 86_400_000, end: NOW, stepMs: 1_800_000 };
+    const charts = names.map((name) =>
+      rangeMatrix(w, { metric: 'temperature', host: name, ...window }).data.result[0]!.values.map(
+        ([, v]) => Number(v)
+      )
+    );
+    for (const [threshold, pick] of [
+      [55, Math.max],
+      [-55, Math.min],
+    ] as const) {
+      const { points, failed } = past(w, HOST_SERIES.temperature, threshold, names);
+      const [series] = points.data.result;
+      expect(series!.values).toHaveLength(336);
+      series!.values.forEach(([, v], i) =>
+        expect(Number(v)).toBeCloseTo(pick(...charts.map((c) => c[i]!)), 2)
+      );
+      const counts = charts.map((c) => c.filter((v) => (threshold > 0 ? v > 55 : v < 55)).length);
+      const counted = failed.data.result.map(({ metric, value }) => [metric.host, value[1]]);
+      expect(counted).toEqual(
+        names.map((name, i) => [name, String(counts[i])]).filter(([, n]) => n !== '0')
+      );
+    }
+  });
+
+  it('counts a pass of a host once, however many of its GPUs are over', () => {
+    const w = at();
+    const { failed } = past(w, `max by (host) (${GPU_SERIES.gpuTemperature.name})`, 10, ['g042']);
+    expect(failed.data.result).toEqual([{ metric: { host: 'g042' }, value: [NOW / 1000, '336'] }]);
+  });
+
+  it('has no value while a host had no power, and keeps those of before', () => {
+    const w = at();
+    const g001 = host(w, 'g001');
+    g001.power = { state: 'off', detail: '' };
+    w.now += 5000;
+    sampleMetrics(w, w.now);
+    w.now = NOW + 1_800_000;
+    // The samples of half an hour later: all of them without power.
+    for (let t = NOW + 10_000; t <= w.now; t += 5000) sampleMetrics(w, t);
+    const { points, failed } = past(w, 'node_load1', -1, ['g001']);
+    expect(failed.data.result).toEqual([]);
+    expect(points.data.result[0]!.values.at(-1)![0]).toBeLessThan(w.now / 1000);
+    // Its BMC still answers.
+    const power = past(w, HOST_SERIES.powerW, 1e6, ['g001']).points.data.result[0]!.values;
+    expect(power.at(-1)![0]).toBe(w.now / 1000);
+  });
+});
 
 describe('demoValues', () => {
   it('gives the value of each host that has the series, as its chart shows it', () => {
@@ -139,6 +222,12 @@ describe('demoValues', () => {
     'node_load1{host}',
     'node_load1{host=g042}',
     'node_load1{host=~"("}',
+    'node_load1{__name__="node_load1"}',
+    'node_load1{host=~"(?!c).*"}',
+    'node_load1{host=~"g(?<=g).*"}',
+    String.raw`node_load1{host=~"(.)\\1.*"}`,
+    String.raw`node_load1{host!~"\\u0063.*"}`,
+    'node_load1{host=~"[^]*"}',
     '{host="g042"}',
     'toString',
   ])('refuses %s', (query) => {

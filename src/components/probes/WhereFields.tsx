@@ -1,5 +1,5 @@
 import { AlertBanner, Button, Input, SegmentedControl, TagInput } from '@sckyzo/cosmos-react';
-import { useLayoutEffect, useReducer, useRef } from 'react';
+import { useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import { focusHeading } from '../../app/focus';
 import { MonoNames } from './InventoryLines';
 import { StepTitle } from './StepTitle';
@@ -78,6 +78,7 @@ export function WhereFields({
   texts,
   names,
   failed,
+  children,
 }: {
   where: Where;
   onWhere(where: Where): void;
@@ -100,6 +101,8 @@ export function WhereFields({
   names: string[];
   /** Why the groups could not be read, when asking again may help. */
   failed: { message: string; retry(): void } | null;
+  /** What the kind of probe adds under the texts. */
+  children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   return (
@@ -166,6 +169,7 @@ export function WhereFields({
           <MonoNames text={text} names={names} />
         </p>
       ))}
+      {children}
     </div>
   );
 }

@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openAtSize, openSettings } from '../e2e/helpers';
+import { openAtSize, openSettings, openStorm } from '../e2e/helpers';
 import { freeze } from '../still';
 
 type View = {
@@ -227,6 +227,18 @@ const VIEWS: Record<string, View> = {
       page.getByText('BlueBanquiseHostError', { exact: true }),
       page.getByRole('button', { name: /^Silence host/ }).first(),
       page.getByRole('heading', { name: 'Silences' }),
+    ],
+  },
+  'shots/alerts-storm': {
+    open: async (page) => {
+      await openStorm(page, () => freeze(page, SECOND));
+      await page.locator('[data-group="NodeDown"]').click();
+    },
+    shows: (page) => [
+      h1(page, 'Alerts'),
+      page.locator('[data-group="NodeDown"]').getByText(/^whole rack r202 \(32\), and /),
+      page.getByRole('button', { name: 'Silence rack r202 2 h' }),
+      page.getByRole('table', { name: 'NodeDown alerts' }),
     ],
   },
   'shots/logs': {

@@ -29,6 +29,7 @@ export function NodeActionDialogs({
   alertname = null,
   context,
   prefill,
+  hours,
   onClose,
   onConfirm,
   onSent,
@@ -44,6 +45,8 @@ export function NodeActionDialogs({
   context: string | null;
   /** The reason the action dialog opens with, and the silence's comment. */
   prefill: string;
+  /** How long the silence dialog opens on: see `SilenceDialog`. */
+  hours?: number;
   onClose(): void;
   /** Takes the reason, trimmed, in place of sending. */
   onConfirm?(reason: string): void;
@@ -78,6 +81,7 @@ export function NodeActionDialogs({
         alertname={alertname}
         context={context}
         prefill={prefill}
+        hours={hours}
         returnFocus={returnFocus}
         onClose={onClose}
       />

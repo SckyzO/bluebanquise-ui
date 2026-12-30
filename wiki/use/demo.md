@@ -54,6 +54,7 @@ Look at Operations: the plan in Planned, the nodes in Now while the maintenance 
 - A power change on more than 8 hosts goes in batches, sent by the page. Keep its tab open and in front until the last one. A new cluster (a reset, a step back or another size) drops the batches left.
 - A silence "until the maintenance ends" stops after 7 days.
 - "Back today", in Operations, has only what was done in BBUI.
+- "Add a probe" tries a query on one series of the demo at a time, such as `node_load1`, alone or in `max by (host) (…)`. It says so for any other query.
 
 ## The presenter's keys
 

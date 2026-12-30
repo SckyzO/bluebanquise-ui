@@ -6,13 +6,13 @@ export const STATE_MEANINGS: Record<Layer, Partial<Record<StateKey, string>>> = 
     ok: 'Every pack says OK',
     error: 'A pack reports an error',
     maintenance: 'In maintenance in Supervision',
-    unknown: 'No fresh data from a pack',
+    unknown: 'No fresh result from a pack',
   },
   sup: {
     ok: 'The last probes passed',
     error: 'A probe failed',
     maintenance: 'Out of production for a while',
-    unknown: 'No probe has run yet',
+    unknown: 'No fresh result of a probe',
   },
   power: {
     ok: 'Powered on',

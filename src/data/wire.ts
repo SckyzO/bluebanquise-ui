@@ -116,6 +116,18 @@ export interface SupervisionGroups {
   }[];
 }
 
+/** `GET /webui/supervision/api/probes`, a route proposed to the pack: the scripts installed. */
+export interface SupervisionProbes {
+  /** Whether the pack can run one probe alone. */
+  test: boolean;
+  probes: {
+    name: string;
+    runs_on: 'host' | 'management';
+    /** The script's first "# Usage:" line, which starts with its name; null for none. */
+    usage: string | null;
+  }[];
+}
+
 /**
  * A node as `GET /webui/slurm/api/hosts` gives it (bluebanquise-slurm-api node_answer). `reason`
  * is Slurm's, empty when it has none; `reason_time` is the sinfo `%H` time, local time of the
@@ -389,6 +401,28 @@ export interface PromQueryResponse {
     }[];
   };
 }
+
+/**
+ * What `query` answers to any expression: a scalar and a string are one sample, `[time, value]`. A
+ * series of native histograms has `histogram` in place of `value`.
+ */
+export type PromAnyResponse =
+  | {
+      status: 'success';
+      data: {
+        resultType: 'vector';
+        result: {
+          metric: Record<string, string>;
+          value?: [number, string];
+          histogram?: [number, object];
+        }[];
+      };
+    }
+  | PromQueryRangeResponse
+  | {
+      status: 'success';
+      data: { resultType: 'scalar' | 'string'; result: [number, string] };
+    };
 
 /**
  * The instant queries of a host's GPUs table. The numbers now, before the increases: these also

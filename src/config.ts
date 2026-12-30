@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import {
+  type ALERTS_GROUP_BY,
   DEFAULT_ALERTS,
   DEFAULT_HOST_RULES,
   isRecord,
@@ -25,6 +26,8 @@ export type OutOfProductionSetting = (typeof OUT_OF_PRODUCTION)[number];
 
 const NODES_LAYOUTS = ['auto', 'table', 'tiles', 'map'] as const;
 export type NodesLayoutSetting = (typeof NODES_LAYOUTS)[number];
+
+export type AlertsGroupBy = (typeof ALERTS_GROUP_BY)[number];
 
 export type KpiKey =
   'cpuAllocated' | 'gpuAllocated' | 'clusterPower' | 'jobsRunning' | 'jobsPending';
@@ -176,8 +179,14 @@ export type Config = {
   };
   kpis: Record<KpiKey, string>;
   // Which alert says that a host is down, and which ones BBUI leaves out (null: none). Text in
-  // config.json, parsed here. `clusterWide` names the alerts that are about no host.
-  alerts: { hostDown: AlertMatcher[]; ignore: AlertMatcher[] | null; clusterWide: string[] };
+  // config.json, parsed here. `clusterWide` names the alerts that are about no host, and `groupBy`
+  // says how the Alerts page starts.
+  alerts: {
+    hostDown: AlertMatcher[];
+    ignore: AlertMatcher[] | null;
+    clusterWide: string[];
+    groupBy: AlertsGroupBy;
+  };
   logs: LogsConfig;
   overview: OverviewConfig;
   maps: MapsConfig;

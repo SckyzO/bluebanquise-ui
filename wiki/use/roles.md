@@ -33,7 +33,7 @@ Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a
 
 ## Operator
 
-An operator opens every page but Settings. They can take an issue, write notes and logbook entries, and prepare the lines of a new probe with "Add a probe".
+An operator opens every page but Settings. They can take an issue, write notes and logbook entries, prepare the lines of a new probe with "Add a probe", and try a Prometheus query there before it becomes one.
 
 In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances, plans them and silences alerts. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
 

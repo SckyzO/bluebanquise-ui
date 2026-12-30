@@ -6,7 +6,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 - **Exists:** the `prometheus` or `loki` role has the variable today.
 - **Planned:** the rewrite of the `prometheus` role plans it.
-- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, proposal 6 adds two routes to it, proposal 7 adds a field to an answer of the federator, proposal 8 changes the status of a refusal of the Operation pack, and proposal 10 adds a third result to a probe of the Supervision pack: none of the five is a variable. Proposal 9 adds a probe to that pack, with two variables of its role that no file here sets.
+- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, proposal 6 adds two routes to it, proposal 7 adds a field to an answer of the federator, proposal 8 changes the status of a refusal of the Operation pack, proposal 10 adds a third result to a probe of the Supervision pack, and proposal 12 adds a route to that pack: none of the six is a variable. Proposal 9 adds a probe to that pack, with two variables of its role that no file here sets.
 - **Lab:** only the lab uses it, and it is not proposed.
 
 ## The files
@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does. Proposal 7 adds one field to the federator's list of hosts, and lets a viewer read the groups of every host. Proposal 8 fixes an error of the Operation pack, which no page of the pack causes. Proposals 9 and 10 go together: a probe on a Prometheus query, and a result for a probe that could check nothing. No result of a probe moves until a site uses them; proposal 10 says what a client of the API and a rule on the exporter meet then.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does. Proposal 7 adds one field to the federator's list of hosts, and lets a viewer read the groups of every host. Proposal 8 fixes an error of the Operation pack, which no page of the pack causes. Proposals 9 and 10 go together: a probe on a Prometheus query, and a result for a probe that could check nothing. No result of a probe moves until a site uses them; proposal 10 says what a client of the API and a rule on the exporter meet then. Proposal 12 adds one read route to the same pack and changes no existing answer. The number 11 is kept for a probe run once, alone, which nothing here uses yet.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -800,6 +800,33 @@ bluebanquise_supervision_probe_not_checked{host="g001",group="fn_gpu",probe="che
 - **An alert on `bluebanquise_supervision_probe_ok == 0` ends when the probe is no longer checked:** the series goes away, and Prometheus resolves the alert though nobody saw the fault end. `bluebanquise_supervision_host_state{state="error"}`, which proposal 3 uses, does not: the host stays in error until someone acknowledges it. A site with rules on `probe_ok` adds one on `bluebanquise_supervision_probe_not_checked == 1`, with a `for` longer than a pass. No rule of this reference reads `probe_ok`.
 - **A job of a probe ends `success` when nothing failed, and no longer only when every probe passed.** Its message then says `g001: 10 of 11 passed, 1 not checked`. A client of the API that waits for `success` before it brings a node back has to read that message, or `not_checked` of the host.
 - A client that reads `unknown` as "never probed" now meets it for a host that has a `last_probe`. When Prometheus stops, a host with nothing but a probe on a query is `unknown`, and so is the state of the whole cluster in `/api/summary`, unless a host is in error.
+
+### 12. The API lists the probe scripts installed (a Supervision pack PR)
+
+**What the pack does today.** A site puts its probe scripts in the folder of the pack's own, on the management host. Nothing in the API says which ones are there. Someone who writes a new probe in the inventory finds out at the first pass: a script that is missing is an error on every host of the group, and drains them where `on_fail` does so.
+
+**The change.** One read route, for operators, `GET /api/probes`:
+
+```json
+{
+  "test": false,
+  "probes": [
+    { "name": "check_bmc", "runs_on": "management", "usage": null },
+    { "name": "ssh_check_fs_usage", "runs_on": "host", "usage": "ssh_check_fs_usage /path 80" }
+  ]
+}
+```
+
+- `probes` has the executable files of the folder, by name. `ssh_gather` is among them, though it is no probe: a client leaves it out.
+- `runs_on` is `host` for a name that starts with `ssh_`, which the daemon runs over SSH, and `management` for any other.
+- `usage` is the text after the first `# Usage:` of the script, or null.
+- `test` says whether the pack can run one probe alone, on demand, which is proposal 11. It is `false` until then: a client cannot find that out by trying, since a trial that works runs a probe.
+
+**What BBUI does with it.** "Add a probe" lists the scripts of the site, its own among them. A probe on a Prometheus query gets its lines only when `check_prometheus` (proposal 9) is in the list. Without the route, BBUI lists the scripts that the pack ships, and takes the site as one without `check_prometheus`: a query can be tried, and has no lines to copy.
+
+**The simulator and the lab already do it.** `supervisionProbes` (`src/sim/serialize/supervision.ts`) writes the answer. With the proposals off, the site has no such route (`lab/tests/trial.test.ts`). Not tried: the route on the pack itself.
+
+**What changes for a site.** One more route to read. It shows names and usage lines to operators, and no argument, no path and no content of a script.
 
 ## What only the lab uses
 

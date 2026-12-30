@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import type { ProbeScript } from './checks';
 import type { LogQuery } from './logQuery';
 import type {
   AlertRule,
@@ -31,6 +32,7 @@ import type { PlanInput } from './plans';
 import type { GpuMetric, GpuRangeQuery, RangeMetric, RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
 import type { RuleLine } from './thresholds';
+import type { ProbeQuery, TrialNow, TrialPast } from './trial';
 import type { BbuiLogbookPost } from './wire';
 
 /** What a user may do in BBUI: a viewer reads states and names, an operator acts, an admin configures. */
@@ -283,6 +285,20 @@ export interface DataSource {
    */
   queryAlertsDay(q: { end: number } & Abandonable): Promise<AlertsHour[]>;
   /**
+   * What a probe on `query` would read at `end` on each of `hosts`: one `GET /api/v1/query`, with the
+   * query as it was typed. Rejects with a `TrialRefused` when it does not give one value for each
+   * host, and when Prometheus refuses it, with its message in a `ReadError` that is `rejected` or
+   * `answered`.
+   */
+  queryTrial(q: { query: string; hosts: string[]; end: number } & Abandonable): Promise<TrialNow>;
+  /**
+   * What it would have read over the 7 days before `end`, a point every 30 minutes, and the passes
+   * that would have failed. `label` is the one of `queryTrial`. Rejects when a part of it fails.
+   */
+  queryTrialPast(
+    q: ProbeQuery & { hosts: string[]; label: string; end: number } & Abandonable
+  ): Promise<TrialPast>;
+  /**
    * `POST /api/v1/journal/search`: a page of what was done through BBUI, newest first. Rejects for a
    * viewer, who reads no free text (phase 2: 403).
    */
@@ -297,6 +313,12 @@ export interface DataSource {
    * Rejects for a viewer, as the route needs the operator level (phase 2: 403).
    */
   queryProbeGroups(): Promise<ProbeGroup[]>;
+  /**
+   * `GET /webui/supervision/api/probes`: the probe scripts installed on the management host. Rejects
+   * for a viewer, as the route needs the operator level (phase 2: 403), and with an `absent`
+   * `ReadError` on a site whose Supervision does not have the route.
+   */
+  queryProbeScripts(): Promise<ProbeScript[]>;
   /**
    * The zone of the Times preference (`undefined`: the browser's own). The board's `today` is
    * midnight there, as phase 2's client sends `?today=`.
