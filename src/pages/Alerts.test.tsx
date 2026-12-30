@@ -9,11 +9,13 @@ import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
+import { BatchRunner } from '../components/actions/BatchRunner';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { NO_PART } from '../data/normalize/parts';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import { setWindowWidth } from '../test-window';
 import type { Director } from '../sim/director';
 import { Alerts } from './Alerts';
 import type { Alert, Host, Snapshot } from '../data/model';
@@ -82,7 +84,9 @@ function renderAlerts(
         <RoleContext value={roleValue({ user, role }, spied.can, () => {})}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
             <LinkProvider component={AppLink}>
-              <Alerts />
+              <BatchRunner>
+                <Alerts />
+              </BatchRunner>
               <Where />
               <Back />
               <GlobalKeys />
@@ -941,7 +945,7 @@ describe('the alert detail drawer', () => {
     expect(rowButton(alert.name, alert.host)).toHaveFocus();
   });
 
-  it('a deep link gives the focus to the page heading when the row is in a folded group', () => {
+  it('a deep link gives the focus to the group when it is folded over the row', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
@@ -950,7 +954,7 @@ describe('the alert detail drawer', () => {
       within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(document.activeElement).toHaveAttribute('data-group', 'LustreOSTSpaceLow');
   });
 
   it('opening, closing then going back does not reopen the drawer', () => {
@@ -1336,6 +1340,302 @@ describe('the alert list keys', () => {
       change(() => []);
       expect(screen.getByRole('heading', { name: 'Alerts', level: 2 })).toHaveFocus();
     });
+  });
+});
+
+describe('a group of more than 10 alerts', () => {
+  const base = createSimulatorSource();
+  const { hosts } = base.getSnapshot();
+  const inRack = (rack: string) => hosts.filter((h) => h.rack === rack).map((h) => h.name);
+  const R05 = inRack('r05');
+  /** The first five hosts of each large rack but r05, 59 in all. */
+  const ELSEWHERE = [...new Set(hosts.flatMap((h) => h.rack ?? []))]
+    .filter((rack) => rack !== 'r05' && inRack(rack).length > 8)
+    .flatMap((rack) => inRack(rack).slice(0, 5))
+    .slice(0, 59);
+  const down = (host: string, i = 0): Alert => ({
+    fp: `down-${host}`,
+    name: 'NodeDown',
+    severity: 'critical',
+    host,
+    summary: `${host} is not answering`,
+    since: 1000 * i,
+    state: 'firing',
+    labels: { alertname: 'NodeDown' },
+  });
+  const STORM = [...R05, ...ELSEWHERE].map(down);
+  const SMALL: Alert = {
+    ...down('login1'),
+    fp: 'load',
+    name: 'NodeHighLoad',
+    severity: 'warning',
+    summary: 'Load is high',
+  };
+
+  /** The page on these alerts. */
+  function show(alerts: Alert[], role: Role = 'operator', url = '/', over: object = {}) {
+    const { source, change } = controllable({ ...createSimulatorSource(), ...over });
+    change(() => alerts);
+    return { ...renderAlerts(role, source, url), change };
+  }
+  const header = (name: string) => document.querySelector<HTMLElement>(`[data-group="${name}"]`)!;
+  const table = () => screen.getByRole('table', { name: 'NodeDown alerts' });
+  const bodyRows = () => within(table()).getAllByRole('row').slice(1);
+  const rackButton = () => screen.queryByRole('button', { name: 'Silence rack r05 2 h' });
+
+  it('starts closed, the first one too, and says what is inside', () => {
+    expect(R05).toHaveLength(32);
+    expect(STORM).toHaveLength(91);
+    show([...STORM, SMALL]);
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'false');
+    expect(header('NodeDown')).toHaveTextContent(
+      /NodeDown91whole rack r05 \(32\), and 59 other hosts in \d+ racks$/
+    );
+    expect(
+      screen.getByText(/^92 alerts in 2 groups, by name\. A whole rack is one line\.$/)
+    ).toBeInTheDocument();
+  });
+
+  it('is as before up to 10, a whole rack included', () => {
+    const rack = R05.slice(0, 8);
+    const snap = base.getSnapshot();
+    const small = {
+      ...snap,
+      hosts: hosts.map((h) => (rack.includes(h.name) ? { ...h, rack: 'r99' } : h)),
+    };
+    show(rack.map(down), 'operator', '/', { getSnapshot: () => small });
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+    expect(header('NodeDown')).toHaveTextContent(/\d firing on /);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    cleanup();
+
+    show(STORM.slice(0, 10));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+    cleanup();
+    show(STORM.slice(0, 11));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps what a press chose, and what was open, through the next answers', () => {
+    const { change } = show(STORM.slice(0, 11));
+    fireEvent.click(header('NodeDown'));
+    change(() => STORM.slice(0, 12));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+    cleanup();
+
+    // Open by itself at 10: the eleventh alert does not fold it under the reader.
+    const { change: next } = show(STORM.slice(0, 10));
+    next(() => STORM.slice(0, 11));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('does the same for the group that stands in once the first one is over', () => {
+    const { change } = show([{ ...SMALL, severity: 'critical', name: 'A', fp: 'a' }]);
+    expect(header('A')).toHaveAttribute('aria-expanded', 'true');
+    change(() => STORM.slice(0, 10));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+    change(() => STORM.slice(0, 11));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('is open again once the storm is over', () => {
+    const { change } = show(STORM);
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'false');
+    change(() => STORM.slice(0, 3));
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('opens by itself when a search leaves 10 of its alerts or fewer', () => {
+    show(STORM);
+    fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: R05[3]! } });
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: '' } });
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('is, once open, a line per whole rack and a table of the others', () => {
+    show(STORM);
+    fireEvent.click(header('NodeDown'));
+    const line = rackButton()!.closest('li')!;
+    expect(line).toHaveTextContent(
+      /^Rack r05\s*c\[129-160\]\s*\(32, r05\)\s*Silence rack r05 2 h$/
+    );
+    expect(
+      within(table())
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent)
+    ).toEqual(['Host', 'Summary', 'State', 'Rack', 'For', 'Silence']);
+    expect(bodyRows()).toHaveLength(10);
+    expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 1 to 10 of 59');
+    fireEvent.click(bodyRows()[0]!);
+    expect(new URLSearchParams(search()!).get('alert')).toBe(`down-${ELSEWHERE[0]}`);
+  });
+
+  it('fits its columns in a narrow window', () => {
+    setWindowWidth(1440);
+    show(STORM);
+    fireEvent.click(header('NodeDown'));
+    const titles = () =>
+      within(table())
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent);
+    expect(titles()).toEqual(['Host', 'Summary', 'State', 'For', 'Silence']);
+    act(() => setWindowWidth(1024));
+    expect(titles()).toEqual(['Host', 'Summary', 'State', 'Silence']);
+  });
+
+  it('silences the whole rack from the dialog, for 2 h, once', () => {
+    const { source, change } = controllable(createSimulatorSource());
+    change(() => STORM);
+    const { silence } = renderAlerts('operator', source);
+    fireEvent.click(header('NodeDown'));
+    const button = rackButton()!;
+    button.focus();
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Silence NodeDown on 32 nodes' });
+    expect(within(dialog).getByRole('radio', { name: 'Only NodeDown' })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: '2 h' })).toBeChecked();
+    const create = within(dialog).getByRole('button', { name: 'Create silence' });
+    expect(create).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Comment/ }), {
+      target: { value: 'PDU swap' },
+    });
+    expect(create).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Type 32/ }), {
+      target: { value: '32' },
+    });
+    fireEvent.click(create);
+    expect(silence).toHaveBeenCalledExactlyOnceWith(
+      {
+        alertname: 'NodeDown',
+        hosts: R05,
+        endsAt: source.getSnapshot().now + 2 * 3600e3,
+        comment: 'PDU swap',
+      },
+      'jdoe'
+    );
+    // Alertmanager's next answer: the line says it, and its button has the focus again.
+    change((list) =>
+      list.map((a) => (R05.includes(a.host!) ? { ...a, state: 'silenced' as const } : a))
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(rackButton()).toBe(button);
+    expect(button).toHaveFocus();
+    expect(button.closest('li')).toHaveTextContent('Silenced');
+  });
+
+  it('says how many of a rack are silenced already, and what Alertmanager refused', () => {
+    const { change } = show(STORM, 'operator', '/', {
+      act: {
+        ...createSimulatorSource().act,
+        silence: () => {
+          throw new Error('bad matcher');
+        },
+      },
+    });
+    change((list) =>
+      list.map((a) => (R05.slice(0, 12).includes(a.host!) ? { ...a, state: 'silenced' } : a))
+    );
+    fireEvent.click(header('NodeDown'));
+    expect(rackButton()!.closest('li')).toHaveTextContent('20 firing, 12 silenced');
+    fireEvent.click(rackButton()!);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Comment/ }), {
+      target: { value: 'PDU swap' },
+    });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Type 32/ }), {
+      target: { value: '32' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create silence' }));
+    expect(dialog).toHaveTextContent('bad matcher');
+    expect(within(dialog).getByRole('textbox', { name: /^Comment/ })).toHaveValue('PDU swap');
+  });
+
+  it('keeps the dialog of a rack, and what was typed, when the storm ends under it', () => {
+    const { change } = show(STORM);
+    fireEvent.click(header('NodeDown'));
+    fireEvent.click(rackButton()!);
+    fireEvent.change(screen.getByRole('textbox', { name: /^Comment/ }), {
+      target: { value: 'PDU swap' },
+    });
+    change(() => [SMALL]);
+    expect(screen.getByRole('textbox', { name: /^Comment/ })).toHaveValue('PDU swap');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('heading', { name: 'Alerts', level: 1 })).toHaveFocus();
+  });
+
+  it.each([
+    ['a viewer', 'viewer', {}],
+    ['an operator of a site that cannot silence', 'operator', { can: CAN_NOTHING }],
+  ] as const)('has the same lines and no button for %s', (_, role, over) => {
+    show(STORM, role, '/', over);
+    fireEvent.click(header('NodeDown'));
+    expect(screen.getByText('Rack r05')).toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(10);
+    expect(screen.queryAllByRole('button', { name: /^Silence/ })).toEqual([]);
+  });
+
+  it('is under j, k, x, s and Shift + S as a small one', () => {
+    const { silence } = show([...STORM, SMALL]);
+    act(() => header('NodeDown').focus());
+    press('x');
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'true');
+    press('j');
+    expect(bodyRows()[0]).toHaveFocus();
+    press('j');
+    expect(bodyRows()[1]).toHaveFocus();
+    press('k');
+    expect(bodyRows()[0]).toHaveFocus();
+    press('s');
+    expect(silence).toHaveBeenLastCalledWith(
+      expect.objectContaining({ alertname: 'NodeDown', hosts: [ELSEWHERE[0]] }),
+      'jdoe'
+    );
+    press('S', { shiftKey: true });
+    expect(silence).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ alertname: 'NodeDown' }),
+      'jdoe'
+    );
+    press('x');
+    expect(header('NodeDown')).toHaveAttribute('aria-expanded', 'false');
+    expect(header('NodeDown')).toHaveFocus();
+    // From the button of a rack too.
+    press('x');
+    act(() => rackButton()!.focus());
+    press('j');
+    expect(bodyRows()[0]).toHaveFocus();
+    act(() => rackButton()!.focus());
+    press('x');
+    expect(header('NodeDown')).toHaveFocus();
+  });
+
+  it('gives the focus to its header when a drawer closes on an alert that is not drawn', () => {
+    const last = STORM.at(-1)!;
+    show([...STORM, SMALL], 'operator', `/?alert=${last.fp}`);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Close/ }));
+    expect(header('NodeDown')).toHaveFocus();
+  });
+
+  it('gives the focus back to the row of its table when the drawer closes', () => {
+    show(STORM);
+    fireEvent.click(header('NodeDown'));
+    fireEvent.click(bodyRows()[2]!);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Close/ }));
+    expect(bodyRows()[2]).toHaveFocus();
+  });
+
+  it('is a card per alert on a phone', () => {
+    setWindowWidth(390);
+    show(STORM);
+    fireEvent.click(header('NodeDown'));
+    const card = screen
+      .getAllByRole('listitem')
+      .find((li) => li.dataset.rowKey === `down-${ELSEWHERE[0]}`)!;
+    expect(card).toHaveTextContent(`${ELSEWHERE[0]} is not answering`);
+    expect(within(card).getByText('Firing')).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: `Silence 2 h: NodeDown on ${ELSEWHERE[0]}` })
+    ).toBeInTheDocument();
   });
 });
 
