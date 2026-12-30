@@ -1,9 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import type { ProbeGroup } from '../../data/model';
 import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
+import type { Director } from '../../sim/director';
 import { useProbeGroups } from './useProbeGroups';
 
 const group = (name: string): ProbeGroup => ({
@@ -135,6 +137,34 @@ describe('useProbeGroups', () => {
     expect(result.current.groups).toBeNull();
     expect(after.queryProbeGroups).toHaveBeenCalledTimes(1);
     await act(async () => after.asked[0].answer([group('new')]));
+    expect(names(result.current.groups)).toEqual(['new']);
+  });
+
+  it('asks again for a new cluster of the demo, whose groups are others', async () => {
+    const { asked, source } = heldAnswers();
+    let run = 1;
+    let changed = () => {};
+    const director = {
+      subscribe: (listener: () => void) => {
+        changed = listener;
+        return () => {};
+      },
+      runStart: () => run,
+    } as unknown as Director;
+    const { result } = renderHook(() => useProbeGroups(true), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <DirectorProvider director={director}>
+          <DataSourceProvider source={source}>{children}</DataSourceProvider>
+        </DirectorProvider>
+      ),
+    });
+    await act(async () => asked[0].answer([group('old')]));
+    act(() => {
+      run = 2;
+      changed();
+    });
+    expect(result.current.groups).toBeNull();
+    await act(async () => asked[1].answer([group('new')]));
     expect(names(result.current.groups)).toEqual(['new']);
   });
 });
