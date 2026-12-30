@@ -227,7 +227,7 @@ docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link or a mi
 	@tests/pictures/missing.sh
 	@mkdir -p .cache
 	$(DOCS_RUN) --network none $(DOCS_IMAGE) build --strict
-	@if grep -rq --include='*.html' 'data-md-component="source"' dist-wiki; then echo "docs: the theme's own repository link is in dist-wiki/, which asks api.github.com from each reader's browser: check overrides/partials/source.html" >&2; exit 1; fi
+	@tests/docs/site.sh
 
 docs-serve: ## Preview the site of wiki/ on http://127.0.0.1:8000, rebuilt on each change
 	@mkdir -p .cache

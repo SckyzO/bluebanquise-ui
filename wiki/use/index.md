@@ -29,8 +29,8 @@ The map follows the size of the cluster: [see its views](#the-map). The switch b
 
 For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone. A live site has the alerts since you opened the page, and [not the errors of Supervision yet](../install/live-site.md).
 
-[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
-[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, and the list of what needs someone](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
+[![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
 
 ### The map
 
@@ -109,8 +109,8 @@ The partitions, the nodes out of production with their reason, and the jobs, run
 
 On a cluster of more than 1,000 hosts, the map is right under the numbers, and the nodes out are listed by reason. The partitions with the largest share of their nodes out come first, and "Why jobs wait" counts the pending jobs by reason, by partition and by user, when the site has slurmrestd.
 
-[![The Slurm page, with its counters and the partitions](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
-[![The Slurm page, with its counters and the partitions](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)
+[![The Slurm page, with its counters, the partitions, the node map and the nodes out of production](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
+[![The Slurm page, with its counters, the partitions, the node map and the nodes out of production](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)
 
 ## Alerts
 
