@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import type { Director as DirectorModel } from '../sim/director';
 import { Director } from './Director';
 import { useDirectorState } from './directorContext';
@@ -26,19 +26,26 @@ function onView(view: string, here: { pathname: string; search: string }): boole
 }
 
 /**
- * The Director in the app: the card, hidden until Shift + D or `?director=1`, the keys that drive
+ * The Director in the app: the card, hidden or not (useDirectorShown), the keys that drive
  * it (they work with the card hidden), and the navigation to the page of each step while Follow is on.
  */
-export function DirectorHost({ director }: { director: DirectorModel }) {
-  const [params] = useSearchParams();
-  const [shown, setShown] = useState(params.get('director') === '1');
+export function DirectorHost({
+  director,
+  shown,
+  onToggle,
+  badge,
+}: {
+  director: DirectorModel;
+  shown: boolean;
+  onToggle: () => void;
+  badge: RefObject<HTMLButtonElement | null>;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
   const { scenario, step, error } = useDirectorState(director);
   const view = scenario?.steps[step]?.view;
 
-  const toggle = useCallback(() => setShown((was) => !was), []);
-  useDirectorKeys(director, toggle);
+  useDirectorKeys(director, onToggle);
 
   useEffect(() => {
     if (error !== null) toast.error('Step refused', { description: error });
@@ -64,7 +71,8 @@ export function DirectorHost({ director }: { director: DirectorModel }) {
       director={director}
       collapsed={collapsed}
       onCollapse={setCollapsed}
-      onClose={() => setShown(false)}
+      onClose={onToggle}
+      badge={badge}
     />
   ) : null;
 }

@@ -33,7 +33,13 @@ for (const { width, height, before, after } of [
     await page.setViewportSize({ width, height });
     const bell = page.getByRole('button', { name: /^Notifications/ });
     if (before === 'the bell') await bell.focus();
-    else await expect(page.locator(':focus')).toHaveCount(0);
+    else {
+      // The Director gave it to its badge as it closed.
+      const badge = page.getByRole('button', { name: /Simulated cluster$/ });
+      await expect(badge).toBeFocused();
+      await badge.blur();
+      await expect(page.locator(':focus')).toHaveCount(0);
+    }
     await toast(page, 'GPUThermal')
       .getByRole('button', { name: 'See alert' })
       .click({ timeout: 20_000 });
