@@ -13,8 +13,13 @@ import { freeze } from '../still';
 type View = {
   open: (page: Page) => Promise<unknown>;
   shows: (page: Page) => Locator[];
-  /** The picture is of this part alone, at two pixels for one, so that it fills a page and stays sharp. */
-  part?: (page: Page) => Locator;
+  /**
+   * The picture is of this part alone, at two pixels for one, so that it fills a page and stays sharp.
+   * With several, it is of the area that holds them all, and a small margin.
+   */
+  part?: (page: Page) => Locator | Locator[];
+  /** The window, when the one of the config would leave the part too wide for its place. */
+  window?: { width: number; height: number };
 };
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
@@ -73,6 +78,19 @@ async function drainG042(page: Page) {
   }
 }
 
+/** The page of g042 at that step, the Director closed. */
+async function openG042(page: Page) {
+  await drainG042(page);
+  await director(page).getByRole('button', { name: 'Close' }).click();
+  await expect(director(page)).toHaveCount(0);
+}
+
+const todo = (page: Page) =>
+  page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Back to production' }) });
+const issue = (page: Page) => page.getByRole('dialog', { name: /^Slurm: drained/ });
+
 const VIEWS: Record<string, View> = {
   'readme/overview': {
     open: at('/'),
@@ -86,11 +104,7 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'readme/host': {
-    open: async (page) => {
-      await drainG042(page);
-      await director(page).getByRole('button', { name: 'Close' }).click();
-      await expect(director(page)).toHaveCount(0);
-    },
+    open: openG042,
     shows: (page) => [
       page.getByText('Out of production: 2 to fix', { exact: true }),
       page.getByText('3 firing', { exact: true }),
@@ -100,15 +114,36 @@ const VIEWS: Record<string, View> = {
   },
   'readme/operations': {
     open: at('/operations?issue=c098'),
-    shows: (page) => {
-      const panel = page.getByRole('dialog', { name: /^Slurm: drained/ });
-      return [
-        page.getByRole('group', { name: 'Stages' }).getByText('Detected', { exact: true }),
-        panel.getByRole('heading', { name: 'What they have in common' }),
-        panel.getByText('IB port 1 errors climb, cable to check'),
-        panel.getByRole('button', { name: 'Comment', exact: true }),
-      ];
-    },
+    shows: (page) => [
+      page.getByRole('group', { name: 'Stages' }).getByText('Detected', { exact: true }),
+      issue(page).getByRole('heading', { name: 'What they have in common' }),
+      issue(page).getByText('IB port 1 errors climb, cable to check'),
+      issue(page).getByRole('button', { name: 'Comment', exact: true }),
+    ],
+  },
+  // The two close views of the wiki's first page, beside the map.
+  'shots/home-host': {
+    // Narrower: the cards of the page are then whole, and still readable at a third of its width.
+    window: { width: 1440, height: 1440 },
+    open: openG042,
+    part: (page) => [page.getByRole('main').getByRole('heading', { name: 'g042' }), todo(page)],
+    shows: (page) => [
+      page.getByText('Out of production: 2 to fix', { exact: true }),
+      todo(page).getByText('Resume in Slurm', { exact: true }),
+    ],
+  },
+  'shots/home-team': {
+    open: at('/operations?issue=c098'),
+    part: (page) => [
+      issue(page).getByRole('heading', { name: 'Nodes' }),
+      issue(page).getByRole('table', { name: 'Nodes' }),
+      issue(page).getByText('Took it'),
+    ],
+    shows: (page) => [
+      issue(page).getByRole('heading', { name: 'What they have in common' }),
+      issue(page).getByText('IB port 1 errors climb, cable to check'),
+      issue(page).getByText('Took it'),
+    ],
   },
   'shots/map': {
     open: async (page) => {
@@ -224,22 +259,39 @@ const openTooltips = (page: Page) =>
           .length
     );
 
+/** The area that holds these parts, and a margin. */
+async function areaOf(parts: Locator[]) {
+  const margin = 16;
+  const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+  const x = Math.min(...boxes.map((box) => box.x)) - margin;
+  const y = Math.min(...boxes.map((box) => box.y)) - margin;
+  const right = Math.max(...boxes.map((box) => box.x + box.width)) + margin;
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + margin;
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 /** The picture of the page or of a part of it, once two in a row are the same. */
-async function picture(of: Page | Locator): Promise<Buffer> {
+async function picture(page: Page, part?: Locator | Locator[]): Promise<Buffer> {
+  const still = { animations: 'disabled', caret: 'hide' } as const;
   let last: Buffer = Buffer.alloc(0);
   await expect
     .poll(async () => {
       const before = last;
-      last = await of.screenshot({ animations: 'disabled', caret: 'hide' });
+      if (Array.isArray(part)) {
+        last = await page.screenshot({ ...still, clip: await areaOf(part) });
+      } else {
+        last = await (part ?? page).screenshot(still);
+      }
       return last.equals(before);
     })
     .toBe(true);
   return last;
 }
 
-for (const [name, { open, shows, part }] of Object.entries(VIEWS)) {
+for (const [name, { open, shows, part, window }] of Object.entries(VIEWS)) {
   test.describe(() => {
     if (part) test.use({ deviceScaleFactor: 2 });
+    if (window) test.use({ viewport: window });
     for (const [suffix, theme] of Object.entries(THEMES)) {
       test(`${name}-${suffix}`, async ({ page }) => {
         await freeze(page);
@@ -258,7 +310,7 @@ for (const [name, { open, shows, part }] of Object.entries(VIEWS)) {
         for (const shown of shows(page)) await expect(shown).toBeInViewport({ ratio: 1 });
         const file = `${process.env.PICTURES_RESULTS}/images/${name}-${suffix}.png`;
         await mkdir(dirname(file), { recursive: true });
-        await writeFile(file, await picture(part?.(page) ?? page));
+        await writeFile(file, await picture(page, part?.(page)));
       });
     }
   });

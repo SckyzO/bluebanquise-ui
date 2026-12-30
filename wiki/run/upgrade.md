@@ -1,3 +1,7 @@
+---
+icon: lucide/circle-arrow-up
+---
+
 # Upgrade and go back
 
 An upgrade replaces the container. The data stays in the database, which a new version may have to change. A changed database no longer opens with the old version, so keep two things before you start: the old image and a backup.

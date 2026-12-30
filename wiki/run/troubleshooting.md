@@ -1,3 +1,7 @@
+---
+icon: lucide/life-buoy
+---
+
 # When something is wrong
 
 Search this page for the message you see. Start with the log, `docker logs bbui`: most faults have a line there.

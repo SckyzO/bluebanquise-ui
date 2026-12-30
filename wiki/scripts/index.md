@@ -1,3 +1,7 @@
+---
+icon: lucide/square-terminal
+---
+
 # Write from a script
 
 A script can leave a note, take nodes, write down a repair and read the journal. This page has one example of each with curl. The [API reference](api.md) has the limits and the errors.

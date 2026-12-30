@@ -1,3 +1,7 @@
+---
+icon: lucide/key-round
+---
+
 # Accounts and failed logins
 
 BBUI has no accounts of its own. People log in with the account they use for the packs, and its role decides what they see.

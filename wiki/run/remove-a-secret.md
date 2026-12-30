@@ -1,3 +1,7 @@
+---
+icon: lucide/eraser
+---
+
 # Remove a secret from a note
 
 **Change the password first.** People may have read it, and BBUI cannot reach every copy. Then remove the text, so that nobody else reads it.

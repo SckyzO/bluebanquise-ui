@@ -1,3 +1,7 @@
+---
+icon: lucide/component
+---
+
 # Cosmos gaps
 
 The UI is built with [Cosmos](https://github.com/SckyzO/cosmos), my design system, in version 0.22.0. This page lists what Cosmos lacks and what the UI does instead, so that you do not take a workaround for a mistake.

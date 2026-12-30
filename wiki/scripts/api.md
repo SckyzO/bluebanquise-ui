@@ -1,3 +1,7 @@
+---
+icon: lucide/braces
+---
+
 # API reference
 
 These are the calls a script can count on. [Write from a script](index.md) shows how to give the login, with examples.

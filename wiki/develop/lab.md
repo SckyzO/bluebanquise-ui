@@ -1,3 +1,7 @@
+---
+icon: lucide/flask-conical
+---
+
 # The lab
 
 The lab is a simulated BlueBanquise site on your machine. The simulator plays the packs, slurmrestd and the exporters, behind Apache. Prometheus, Alertmanager, Loki and Grafana are real, and BBUI runs there in live mode, from its image.

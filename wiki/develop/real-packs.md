@@ -1,3 +1,7 @@
+---
+icon: lucide/boxes
+---
+
 # The real packs
 
 [The lab](lab.md) plays the packs itself, and BBUI is written against it. `make lab-packs` checks that the lab answers as the real packs do:
