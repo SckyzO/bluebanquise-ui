@@ -181,10 +181,10 @@ describe('Probes', () => {
         return text;
       };
       expect(textWith({ ok: false, at })).toMatch(
-        /timeout after 10 s\)\. Failed when last checked, \d\d:\d\d/
+        /timeout after 10 s\)\. Failed when last checked, (\d+ \w{3} )?\d\d:\d\d/
       );
       expect(textWith({ ok: true, at })).toMatch(
-        /timeout after 10 s\)\. Passed when last checked, \d\d:\d\d/
+        /timeout after 10 s\)\. Passed when last checked, (\d+ \w{3} )?\d\d:\d\d/
       );
       expect(textWith({ ok: false, at: null })).toMatch(/\. Failed when last checked(?!,)/);
       expect(textWith(undefined)).not.toMatch(/when last checked/);
