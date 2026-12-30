@@ -37,6 +37,7 @@ function fakeSource(first: Snapshot) {
     queryGpus: () => Promise.resolve([]),
     rules: { subscribe: () => () => {}, get: () => NO_PART, refresh: () => {} },
     queryCovered: () => Promise.resolve(new Set()),
+    queryAlertsDay: () => Promise.resolve([]),
     act: {
       ack: unused,
       maintStart: unused,

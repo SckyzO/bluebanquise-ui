@@ -6,7 +6,7 @@ export type HostMetric = 'cpu' | 'memory' | 'temperature' | 'powerW';
  * The series of the cluster: its power, the share of its CPUs and of its GPUs allocated, and its
  * jobs.
  */
-const CLUSTER_METRICS = [
+export const CLUSTER_METRICS = [
   'clusterPowerW',
   'cpuAllocRatio',
   'gpuAllocRatio',

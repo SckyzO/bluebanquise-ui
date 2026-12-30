@@ -7,6 +7,7 @@ import { expand } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import { HOUR } from '../data/validate';
 import { recordAction } from './bbui';
+import { alertsDay } from './alertsDay';
 import { createSimulatorSource } from './index';
 import { cancelPlan, createPlan, startPlanNow } from './planner';
 import { boardOf } from './serialize/bbui';
@@ -1736,6 +1737,7 @@ describe('a Prometheus that is stopped', () => {
       source.queryGpuRange({ metric: 'gpuTemperature', host: 'g001', ...range }),
       source.queryGpus({ host: 'g001', start: NOW - 60_000, end: NOW }),
       source.queryCovered({ host: 'g001', lines: [], rangeMs: 60_000, end: NOW }),
+      source.queryAlertsDay({ end: NOW }),
     ];
     for (const question of questions()) {
       await expect(question).rejects.toMatchObject({
@@ -1746,7 +1748,7 @@ describe('a Prometheus that is stopped', () => {
     }
     source.director.stopPrometheus(false);
     expect((await Promise.allSettled(questions())).map((q) => q.status)).toEqual(
-      Array(4).fill('fulfilled')
+      Array(5).fill('fulfilled')
     );
     unsubscribe();
   });
@@ -1897,4 +1899,18 @@ describe('the hosts of the simulated alerts', () => {
     },
     SLOW
   );
+});
+
+describe('the day of alerts', () => {
+  it('is that of the world, through the answer of Prometheus', async () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const hours = await source.queryAlertsDay({ end: NOW });
+    expect(hours).toEqual(alertsDay(world, NOW));
+    expect(hours.some(({ counts }) => counts!.critical > 0)).toBe(true);
+    // An hour without an alert is at zero, and no hole.
+    world.alerts = [];
+    world.endedAlerts = [];
+    expect(await source.queryAlertsDay({ end: NOW })).toEqual(alertsDay(world, NOW));
+  });
 });

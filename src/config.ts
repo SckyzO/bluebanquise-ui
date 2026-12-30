@@ -20,13 +20,16 @@ import {
 const PARTITIONS_LAYOUTS = ['auto', 'cards', 'table'] as const;
 export type PartitionsLayoutSetting = (typeof PARTITIONS_LAYOUTS)[number];
 
-export type KpiKey = 'cpuAllocated' | 'gpuAllocated' | 'clusterPower';
+export type KpiKey =
+  'cpuAllocated' | 'gpuAllocated' | 'clusterPower' | 'jobsRunning' | 'jobsPending';
 
 // The PromQL behind each Prometheus-backed tile of the Overview.
 export const DEFAULT_KPI_EXPRESSIONS: Record<KpiKey, string> = {
   cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
   gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
   clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
+  jobsRunning: 'sum(slurm_jobs_running)',
+  jobsPending: 'sum(slurm_jobs_pending)',
 };
 
 export const KPI_EXPRESSION_MAX_LENGTH = 1000;

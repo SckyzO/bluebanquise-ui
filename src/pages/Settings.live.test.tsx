@@ -39,6 +39,8 @@ const FILE = {
     cpuAllocated: 'sum(my_cpus_used) / sum(my_cpus)',
     gpuAllocated: 'sum(my_gpus_used) / sum(my_gpus)',
     clusterPower: 'sum(my_watts)',
+    jobsRunning: 'sum(my_jobs)',
+    jobsPending: 'sum(my_queue)',
   },
   alerts: {
     hostDown: 'alertname="HostDown", job=~".+_node"',
@@ -185,6 +187,8 @@ describe('the settings of a live site', () => {
       ['CPU allocated', 'sum(my_cpus_used) / sum(my_cpus)'],
       ['GPU allocated', 'sum(my_gpus_used) / sum(my_gpus)'],
       ['Power', 'sum(my_watts)'],
+      ['Jobs running', 'sum(my_jobs)'],
+      ['Jobs pending', 'sum(my_queue)'],
     ]);
   });
 

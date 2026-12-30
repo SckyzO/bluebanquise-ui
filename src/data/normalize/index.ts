@@ -18,7 +18,7 @@ import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './
 import { fromFederator } from './federator';
 import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
-import { fromPromRange } from './metrics';
+import { fromAlertsDay, fromPromRange } from './metrics';
 import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
@@ -41,6 +41,7 @@ import {
 } from './supervision';
 
 export {
+  fromAlertsDay,
   fromAmAlerts,
   fromBbuiBoard,
   fromBbuiHost,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALERT_RULES, hostOf, type HostRules } from './hostOf';
 import { matches, parseMatchers } from './matchers';
 import {
+  alertsDayQuery,
   coverageQuery,
   GPU_INVENTORY,
   gpuNowQuery,
@@ -205,5 +206,24 @@ describe('the series a query picks', () => {
         }
       }
     }
+  });
+});
+
+describe('alertsDayQuery', () => {
+  const RAN = ' or 0 * count(present_over_time(prometheus_build_info[1h]))';
+
+  it('leaves out the alerts that the site ignores', () => {
+    expect(alertsDayQuery(parseMatchers('alertname="Watchdog"'))).toBe(
+      `count by (severity) (present_over_time(ALERTS{alertstate="firing"}[1h]) unless present_over_time(ALERTS{alertname="Watchdog"}[1h]))${RAN}`
+    );
+    expect(alertsDayQuery(parseMatchers('alertname=~"Dead.+", team="ops"'))).toContain(
+      'unless present_over_time(ALERTS{alertname=~"Dead.+", team="ops"}[1h]))'
+    );
+  });
+
+  it('counts them all when it ignores none', () => {
+    expect(alertsDayQuery(null)).toBe(
+      `count by (severity) (present_over_time(ALERTS{alertstate="firing"}[1h]))${RAN}`
+    );
   });
 });

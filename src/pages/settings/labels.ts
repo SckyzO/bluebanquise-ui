@@ -97,4 +97,6 @@ export const TILES: { key: KpiKey; label: string }[] = [
   { key: 'cpuAllocated', label: 'CPU allocated' },
   { key: 'gpuAllocated', label: 'GPU allocated' },
   { key: 'clusterPower', label: 'Power' },
+  { key: 'jobsRunning', label: 'Jobs running' },
+  { key: 'jobsPending', label: 'Jobs pending' },
 ];

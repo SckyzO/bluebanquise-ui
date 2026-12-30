@@ -26,11 +26,14 @@ A key that you leave out keeps its default. None has a variable.
 | `cpuAllocated` | The tile "CPU and GPU allocated" and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
 | `gpuAllocated` | The same tile and the GPU line of "Allocated by Slurm" on the Overview, GPUs allocated on the Slurm page                    | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
 | `clusterPower` | The Power chart of the Overview                                                                                             | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| `jobsRunning`  | The running curve of the tile "Jobs running" on the Overview, with the Mixed look                                           | `sum(slurm_jobs_running)`                       |
+| `jobsPending`  | The pending curve of the same tile                                                                                          | `sum(slurm_jobs_pending)`                       |
 
 Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 - For `cpuAllocated` and `gpuAllocated`, a ratio from 0 to 1. BBUI shows it as a percentage.
 - For `clusterPower`, watts. BBUI shows kilowatts.
+- For `jobsRunning` and `jobsPending`, a count of jobs. BBUI asks for them only while the first row has the Mixed look.
 
 If an expression gives several series, BBUI takes the first. If the one of the GPUs gives none, the Overview has the CPUs alone in its tile, with no GPU line, and the Slurm page has no GPU tile.
 

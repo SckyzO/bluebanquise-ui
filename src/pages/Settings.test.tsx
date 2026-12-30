@@ -890,14 +890,16 @@ describe('the Tile expressions section', () => {
     ['CPU allocated', 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)'],
     ['GPU allocated', 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)'],
     ['Power', 'sum(ipmi_dcmi_power_consumption_watts)'],
+    ['Jobs running', 'sum(slurm_jobs_running)'],
+    ['Jobs pending', 'sum(slurm_jobs_pending)'],
   ] as const;
   const stored = () => JSON.parse(localStorage.getItem('bbui.config') ?? '{}');
   const DATA = '/settings?tab=data';
 
-  it('lists three rows, each described by its default expression', () => {
+  it('lists five rows, each described by its default expression', () => {
     show('admin', DATA);
     const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
-    expect(within(section).getAllByRole('textbox')).toHaveLength(3);
+    expect(within(section).getAllByRole('textbox')).toHaveLength(5);
     for (const [label, expression] of ROWS) {
       expect(within(section).getByRole('textbox', { name: label })).toHaveValue(expression);
       expect(within(section).getByRole('textbox', { name: label })).toHaveAccessibleDescription(
@@ -908,7 +910,7 @@ describe('the Tile expressions section', () => {
 
   it('edits each expression in a monospace textarea of two rows', () => {
     show('admin', DATA);
-    for (const label of ['CPU allocated', 'GPU allocated', 'Power']) {
+    for (const [label] of ROWS) {
       const box = field(label);
       expect(box.tagName).toBe('TEXTAREA');
       expect(box).toHaveClass('font-mono');

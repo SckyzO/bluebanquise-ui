@@ -158,11 +158,13 @@ describe('loadConfig', () => {
   });
 
   describe('kpis', () => {
-    it('are the three default expressions when the key is absent, with no warning', async () => {
+    it('are the five default expressions when the key is absent, with no warning', async () => {
       expect(DEFAULT_CONFIG.kpis).toEqual({
         cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
         gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
         clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
+        jobsRunning: 'sum(slurm_jobs_running)',
+        jobsPending: 'sum(slurm_jobs_pending)',
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       const { config, warning } = await loadConfig();

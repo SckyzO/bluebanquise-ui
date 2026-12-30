@@ -154,6 +154,8 @@ describe('config overrides', () => {
       cpuAllocated: 'avg(cpu_busy)',
       gpuAllocated: DEFAULT_CONFIG.kpis.gpuAllocated,
       clusterPower: 'sum(deployed_watts)',
+      jobsRunning: DEFAULT_CONFIG.kpis.jobsRunning,
+      jobsPending: DEFAULT_CONFIG.kpis.jobsPending,
     });
   });
 
