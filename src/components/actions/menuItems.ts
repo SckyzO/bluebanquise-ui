@@ -109,7 +109,7 @@ const slurmInProduction = (n: NodeView) => isSlurm(n) && productionOf(n.input).s
 const supervisionSays = (n: NodeView) => !isStale(n.input, 'supervision');
 const slurmSays = (n: NodeView) => !isStale(n.input, 'slurm');
 
-/** Spec §7's table, in its order. */
+/** One rule per item, in the order of the menus. */
 const RULES: Rule[] = [
   {
     key: 'powerOn',
@@ -252,7 +252,7 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
 }
 
 /**
- * The items of Power and Actions for `hosts`, in spec §7's order. On one node, the host page's
+ * The items of Power and Actions for `hosts`, in the order of `RULES`. On one node, the host page's
  * menu: Start or End maintenance, Drain or Resume, whichever applies, Take out of production on a
  * Slurm node in production, Silence… and Expire silence…, and for the admin Edit inventory,
  * "Coming next". On more, every item, disabled with why when it acts on none of them; Power on,

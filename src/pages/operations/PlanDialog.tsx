@@ -1,4 +1,4 @@
-// Plan a maintenance (spec §9): its kind, its nodes, a reason, its start and end in the Times zone,
+// Plan a maintenance: its kind, its nodes, a reason, its start and end in the Times zone,
 // when the drain starts, and who intervenes. The dialog runs the store's own checks before it
 // sends, so a plan the store would refuse sends nothing: the times (`planWindowError`), the reason
 // (`planReasonMax`, a guide: the store checks it with the plan's own id), who intervenes, and what
@@ -40,7 +40,7 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectPlans = (s: Snapshot) => s.board.plans;
 const selectNow = (s: Snapshot) => s.now;
 
-/** The drain's default lead, in hours, so running jobs can end (spec §9). */
+/** The drain's default lead, in hours, so running jobs can end. */
 const DEFAULT_LEAD_H = 4;
 
 const KINDS = (Object.keys(PLAN_KIND_LABELS) as PlanKind[]).map((kind) => ({
@@ -48,7 +48,7 @@ const KINDS = (Object.keys(PLAN_KIND_LABELS) as PlanKind[]).map((kind) => ({
   label: PLAN_KIND_LABELS[kind],
 }));
 
-/** What each kind does, from spec §9. */
+/** What each kind does, step by step. */
 const KIND_STEPS: Record<PlanKind, string> = {
   maintenance: 'Drain, then maintenance, then back to production once the checks pass.',
   drain: 'Drain, then resume at the end.',

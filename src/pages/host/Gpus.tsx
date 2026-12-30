@@ -81,7 +81,7 @@ export function Gpus({
         const { value, error } = answers[key];
         return value === null ? error !== null : value.some((g) => g.series.points.length > 0);
       });
-  // Three charts a row from 117.5 rem of the section's width (the mockup's 1880 px of content), two
+  // Three charts a row from 117.5 rem of the section's width (1880 px of content), two
   // from 56 rem, where a chart has room for its axis, one under it.
   const charts = (
     <div className="@container/gpus">

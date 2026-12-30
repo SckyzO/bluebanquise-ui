@@ -66,7 +66,7 @@ export function ClaimLine({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {claim !== null && (
-        // The mockup's pill, as tall as the button: the avatar, then who and since when, a shade
+        // A pill as tall as the button: the avatar, then who and since when, a shade
         // brighter than the meta above it.
         <span className="inline-flex items-center gap-1.5 rounded-full border border-(--color-border) py-px ps-px pe-2.5 text-xs text-(--color-text-base)">
           {/* The sentence names who: the avatar is for the eye. */}

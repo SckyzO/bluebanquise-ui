@@ -1,4 +1,4 @@
-// The thread of an issue (spec §6): what was written and done on its nodes since it started, oldest
+// The thread of an issue: what was written and done on its nodes since it started, oldest
 // first, from the store's thread read, not the paged journal; under it, a comment, one note on every
 // node of the item, checked or not. Operators only: it holds notes and reasons.
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';

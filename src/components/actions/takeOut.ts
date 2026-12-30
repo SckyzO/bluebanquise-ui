@@ -1,4 +1,4 @@
-// Take out of production on a set of nodes (spec §7): Drain, then Start maintenance on the nodes
+// Take out of production on a set of nodes: Drain, then Start maintenance on the nodes
 // whose drain succeeded, as soon as the drain job ends. Pure: the Shell's `BatchRunner` reads it.
 import type { ActionJob } from '../../data/model';
 

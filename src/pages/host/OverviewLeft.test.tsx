@@ -391,7 +391,7 @@ describe('JobsCard', () => {
     expect(screen.getAllByRole('row')).toHaveLength(4);
   });
 
-  // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
+  // With no job, one line of text; the Jobs tab keeps its empty state.
   it('says why a node just resumed has no job', () => {
     const { detail, ...rest } = hostFixture('c017');
     const host = { ...detail.host, slurm: 'resuming' as const };
@@ -637,7 +637,7 @@ describe('the 2 x 2 block of the Overview', () => {
       ['Probes', ['col-start-1', 'row-start-1']],
       ['Metrics', ['col-start-2', 'row-start-1']],
       ['GPUs', ['col-start-2', 'row-start-2']],
-      // Jobs spans GPUs and Logs, at its own height, as the mockup's column keeps it.
+      // Jobs spans GPUs and Logs, at its own height.
       ['Jobs', ['col-start-1', 'row-start-2', 'row-span-2', 'self-start']],
       ['Logs', ['col-start-2', 'row-start-3']],
     ];

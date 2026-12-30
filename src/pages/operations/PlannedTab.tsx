@@ -1,4 +1,4 @@
-// The Planned tab (spec §9): the plans of a week in a calendar, colored by kind, or below md the
+// The Planned tab: the plans of a week in a calendar, colored by kind, or below md the
 // plans of the next 7 days in a list; a plan opens its panel, and for an operator an empty slot
 // opens the plan dialog at its time. The week (`?week=`) and the plan (`?plan=`) are in the URL;
 // the calendar's Month and Day views are the tab's own, out of it.
