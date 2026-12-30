@@ -33,6 +33,12 @@ export const resultOf = (type: 'vector' | 'matrix' | 'streams') => (body: unknow
   at(body, 'data', 'resultType') === type &&
   listAt('data', 'result')(body);
 
+/** An answer of Prometheus to any expression: a scalar or a string is one sample, `[time, value]`. */
+export const isExpression = (body: unknown) =>
+  at(body, 'status') === 'success' &&
+  ['vector', 'matrix', 'scalar', 'string'].includes(at(body, 'data', 'resultType') as string) &&
+  listAt('data', 'result')(body);
+
 /** The values of a label in Loki. */
 export function isLabelValues(body: unknown): body is LokiLabelValues {
   const data = at(body, 'data');

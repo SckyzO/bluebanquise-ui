@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isOwnActionName } from '../data/actionNames';
+import { PACK_SCRIPTS } from '../data/checks';
 import type { LogQuery } from '../data/logQuery';
 import { wholeDetail } from '../data/fixtures/hosts';
 import type { ConsoleRead, JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
+import type { DataSource } from '../data/source';
 import { HOUR } from '../data/validate';
 import { recordAction } from './bbui';
 import { alertsDay } from './alertsDay';
@@ -580,6 +582,18 @@ describe('createSimulatorSource actions', () => {
       await expect(source.queryProbeGroups()).rejects.toThrow('operators only');
       source.director.setIdentity({ user: 'jdoe', role: 'admin' });
       await expect(source.queryProbeGroups()).resolves.toEqual(groups);
+    });
+
+    it('queryProbeScripts gives the scripts installed, and refuses a viewer', async () => {
+      const source = createSimulatorSource();
+      const { scripts, test } = await source.queryProbeScripts();
+      expect(test).toBe(false);
+      expect(scripts.map((s) => s.name)).toEqual(
+        [...PACK_SCRIPTS.map((s) => s.name), 'check_prometheus'].sort()
+      );
+      for (const script of PACK_SCRIPTS) expect(scripts).toContainEqual(script);
+      source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+      await expect(source.queryProbeScripts()).rejects.toThrow('operators only');
     });
 
     it('publishes when the identity changes, and not when it stays', () => {
@@ -1712,6 +1726,84 @@ describe('the GPU answers of the source', () => {
   });
 });
 
+describe('the trial of a query', () => {
+  const GPU = 'DCGM_FI_DEV_MEMORY_TEMP_CELSIUS';
+  const hostsOf = (source: DataSource, group: string) =>
+    source
+      .getSnapshot()
+      .hosts.filter((h) => h.group === group)
+      .map((h) => h.name);
+
+  it('finds most of the compute nodes above a load of 60, at one time of the seeded world', async () => {
+    const source = createSimulatorSource();
+    const hosts = hostsOf(source, 'fn_compute');
+    const now = await source.queryTrial({ query: 'node_load1', hosts, end: NOW });
+    expect(now.label).toBe('host');
+    expect([...now.values.values()].filter((v) => v > 60)).toHaveLength(317);
+  });
+
+  it('refuses several values for a host, and what the demo cannot read', async () => {
+    const source = createSimulatorSource();
+    const hosts = hostsOf(source, 'fn_gpu');
+    const trial = (query: string) => source.queryTrial({ query, hosts, end: NOW });
+    await expect(trial(GPU)).rejects.toMatchObject({
+      name: 'TrialRefused',
+      message: 'Several values for g001. Keep one for each host, with max by (host) (…).',
+    });
+    await expect(trial('rate(x[5m])')).rejects.toMatchObject({
+      name: 'ReadError',
+      kind: 'rejected',
+      message: 'The demo reads a single series, or max by (host) of it.',
+    });
+    expect((await trial(`max by (host) (${GPU})`)).values.size).toBe(64);
+  });
+
+  it('gives 7 days of a point every 30 minutes, and lets the page go on meanwhile', async () => {
+    const source = createSimulatorSource();
+    const hosts = hostsOf(source, 'fn_compute');
+    const question = {
+      query: 'node_load1',
+      side: 'above' as const,
+      threshold: 60,
+      hosts,
+      label: 'host',
+      end: NOW,
+    };
+    const between = vi.fn();
+    const asked = source.queryTrialPast(question);
+    setTimeout(between);
+    let done = false;
+    void asked.then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(between).toHaveBeenCalled();
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    const { points, failed } = await asked;
+    expect(points).toHaveLength(336);
+    expect(points.at(-1)![0]).toBe(NOW);
+    expect(points.at(0)![0]).toBe(NOW - 7 * 24 * 3600_000 + 30 * 60_000);
+    expect(failed.size).toBeGreaterThan(300);
+    expect(Math.max(...failed.values())).toBeLessThanOrEqual(336);
+
+    const left = new AbortController();
+    const given = expect(
+      source.queryTrialPast({ ...question, signal: left.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    left.abort();
+    await vi.advanceTimersByTimeAsync(1000);
+    await given;
+  });
+
+  it('writes nothing in the world', async () => {
+    const source = createSimulatorSource();
+    const before = source.getSnapshot();
+    const hosts = hostsOf(source, 'fn_gpu');
+    await source.queryTrial({ query: 'node_load1', hosts, end: NOW });
+    expect(source.getSnapshot()).toBe(before);
+  });
+});
+
 describe('a Prometheus that is stopped', () => {
   const SILENT = 'Prometheus does not answer';
   const FAILURE = {
@@ -1738,6 +1830,15 @@ describe('a Prometheus that is stopped', () => {
       source.queryGpus({ host: 'g001', start: NOW - 60_000, end: NOW }),
       source.queryCovered({ host: 'g001', lines: [], rangeMs: 60_000, end: NOW }),
       source.queryAlertsDay({ end: NOW }),
+      source.queryTrial({ query: 'node_load1', hosts: ['g001'], end: NOW }),
+      source.queryTrialPast({
+        query: 'node_load1',
+        side: 'above',
+        threshold: 60,
+        hosts: ['g001'],
+        label: 'host',
+        end: NOW,
+      }),
     ];
     for (const question of questions()) {
       await expect(question).rejects.toMatchObject({
@@ -1748,7 +1849,7 @@ describe('a Prometheus that is stopped', () => {
     }
     source.director.stopPrometheus(false);
     expect((await Promise.allSettled(questions())).map((q) => q.status)).toEqual(
-      Array(5).fill('fulfilled')
+      Array(7).fill('fulfilled')
     );
     unsubscribe();
   });

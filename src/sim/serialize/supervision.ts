@@ -6,7 +6,9 @@ import type {
   SupervisionHostConfig,
   SupervisionHostDetail,
   SupervisionHosts,
+  SupervisionProbes,
 } from '../../data/wire';
+import { ON_QUERY, PACK_SCRIPTS } from '../../data/checks';
 import { supervisionState } from '../supervision';
 import { host, type World } from '../world';
 import { seconds, summary, counts } from './common';
@@ -154,6 +156,26 @@ export function supervisionGroups(w: World): SupervisionGroups {
       actions: { ...block.actions },
       ssh_username: block.ssh?.username ?? null,
     })),
+  };
+}
+
+// GET /webui/supervision/api/probes: what the folder of the probes holds, by name. The probe on a
+// query is proposed with the route.
+export function supervisionProbes(): SupervisionProbes {
+  const pack = PACK_SCRIPTS.map(({ name, onHost, usage }) => ({ name, onHost, usage }));
+  const others = [
+    { name: ON_QUERY, onHost: false, usage: "'<query>' above|below <threshold>" },
+    { name: 'ssh_gather', onHost: true, usage: null },
+  ];
+  return {
+    test: false,
+    probes: [...pack, ...others]
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .map(({ name, onHost, usage }) => ({
+        name,
+        runs_on: onHost ? 'host' : 'management',
+        usage: usage === null ? null : `${name} ${usage}`,
+      })),
   };
 }
 

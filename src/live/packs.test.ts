@@ -21,6 +21,7 @@ import {
   OPERATION_JOBS,
   PENDING,
   PROBE_GROUPS,
+  PROBE_SCRIPTS,
   QUERY,
   RANGE,
   refuse,
@@ -857,6 +858,43 @@ describe('the notifications of the jobs', () => {
     answers[SLURM_JOBS] = jobs('f', 'd', 'e');
     await pass(31 * SECOND);
     expect(snapshot().notifications.map((n) => n.job?.id)).toEqual(['f']);
+  });
+});
+
+describe('the probe scripts of Supervision', () => {
+  it('are asked once for the visits of ten minutes, apart from the groups', async () => {
+    const site = openedBy('operator', { [PROBE_GROUPS]: absent });
+    await pass(SECOND);
+    await expect(site.source.queryProbeGroups()).rejects.toMatchObject({ kind: 'absent' });
+    const first = await site.source.queryProbeScripts();
+    expect(first.scripts.map((s) => s.name)).toContain('check_prometheus');
+    expect(first.scripts.map((s) => s.name)).not.toContain('ssh_gather');
+    expect(first.test).toBe(false);
+    await pass(9 * MINUTE);
+    expect(await site.source.queryProbeScripts()).toBe(first);
+    expect(timesOf(site, PROBE_SCRIPTS)).toHaveLength(1);
+  });
+
+  it('of a pack without the route are absent, and not asked again before a minute', async () => {
+    const site = openedBy('operator', { [PROBE_SCRIPTS]: absent });
+    await pass(SECOND);
+    const isAbsent = () =>
+      expect(site.source.queryProbeScripts()).rejects.toMatchObject({ kind: 'absent' });
+    await isAbsent();
+    await isAbsent();
+    expect(timesOf(site, PROBE_SCRIPTS)).toHaveLength(1);
+    await pass(ABSENT_ONCE_MS);
+    await isAbsent();
+    expect(timesOf(site, PROBE_SCRIPTS)).toHaveLength(2);
+  });
+
+  it('are not for a viewer, nor asked of a pack that is not installed', async () => {
+    const viewer = openedBy('viewer');
+    const without = openedBy('operator', { [SUMMARIES.supervision]: absent });
+    await pass(SECOND);
+    await expect(viewer.source.queryProbeScripts()).rejects.toMatchObject({ kind: 'refused' });
+    await expect(without.source.queryProbeScripts()).rejects.toMatchObject({ kind: 'absent' });
+    for (const { asked } of [viewer, without]) expect(asked).not.toContain(PROBE_SCRIPTS);
   });
 });
 

@@ -40,6 +40,8 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
     queryGpus: () => Promise.resolve([]),
     rules: { subscribe: () => () => {}, get: () => NO_PART, refresh: () => {} },
     queryCovered: () => Promise.resolve(new Set()),
+    queryTrial: () => Promise.resolve({ label: null, values: new Map() }),
+    queryTrialPast: () => Promise.resolve({ points: [], failed: new Map() }),
     queryAlertsDay: () => Promise.resolve([]),
     act: {
       ack: unused,
@@ -55,6 +57,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
     queryThread: () => Promise.resolve({ entries: [], more: false }),
     queryProbeGroups: () => Promise.resolve([]),
+    queryProbeScripts: () => Promise.resolve({ scripts: [], test: false }),
     setTimeZone: () => {},
     store: {
       addNote: unused,

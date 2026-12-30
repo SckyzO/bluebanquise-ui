@@ -6,6 +6,7 @@ import {
   supervisionGroups,
   supervisionHost,
   supervisionHosts,
+  supervisionProbes,
   supervisionSummary,
 } from '../../../src/sim/serialize/supervision';
 import { ack, maintStart, maintStop, probe } from '../../../src/sim/supervision';
@@ -16,8 +17,9 @@ import type { Ctx, Reply, Route } from './router';
 // the inventory does not have is a 404, before the body is looked at. Acknowledge and maintenance
 // are done at once and answer 200 or 409 (`result()` in the pack): only the probe has a job to
 // follow. The configuration of a host and of the groups are two routes proposed to the pack
-// (proposal 6 of lab/reference/README.md): with the proposals off, the pack does not have them. The
-// probe on a Prometheus query, and what was not checked (proposals 9 and 10), leave its answers then.
+// (proposal 6 of lab/reference/README.md), and the scripts installed a third (proposal 12): with the
+// proposals off, the pack does not have them. The probe on a Prometheus query, and what was not
+// checked (proposals 9 and 10), leave its answers then.
 
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
 
@@ -144,6 +146,12 @@ const WITH_PROPOSED: readonly Route[] = [
     path: 'api/groups',
     level: 'operator',
     run: ({ world }) => ok(supervisionGroups(world)),
+  },
+  {
+    method: 'GET',
+    path: 'api/probes',
+    level: 'operator',
+    run: () => ok(supervisionProbes()),
   },
 ];
 

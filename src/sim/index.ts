@@ -27,6 +27,7 @@ import {
   fromSupervisionConfig,
   fromSupervisionGroups,
   fromSupervisionHost,
+  fromSupervisionProbes,
   fromWire,
   type Refresh,
 } from '../data/normalize';
@@ -38,6 +39,7 @@ import { ReadError } from '../data/readError';
 import { runAction, runEnvOf } from '../data/runAction';
 import { unsignedSilence } from '../data/silences';
 import type { DataSource, Identity } from '../data/source';
+import { countFailed, joinPoints, readTrial } from '../data/trial';
 import type { OperationConsole, PromAlertsResponse } from '../data/wire';
 import { readsText } from '../store/roles';
 import { expireSilence, silence } from './alerts';
@@ -47,9 +49,15 @@ import { consoleWire } from './serialize/console';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { packJobs } from './serialize/jobs';
 import { alertsDayMatrix, rangeMatrix } from './serialize/metrics';
-import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
+import {
+  supervisionConfig,
+  supervisionGroups,
+  supervisionHost,
+  supervisionProbes,
+} from './serialize/supervision';
 import { power } from './operation';
 import { SAMPLE_MS } from './metrics';
+import { DemoQueryError, demoPast, demoVector } from './promEval';
 import { queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
@@ -72,6 +80,7 @@ const REFRESH: Refresh = {
 };
 const PROMETHEUS_DOWN = 'Prometheus does not answer';
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
+const SCRIPTS_FOR_OPERATORS = 'The probe scripts are for operators only.';
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
 type SimulatorSource = DataSource & { director: Director };
@@ -462,11 +471,27 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
 
   // A question of a page to Prometheus. What `answer` throws rejects, as an error of Prometheus would.
-  const askPrometheus = <T>(answer: () => T): Promise<T> =>
+  const askPrometheus = <T>(answer: () => T | Promise<T>): Promise<T> =>
     new Promise((resolve) => {
       if (world.prometheusDownAt !== null) throw new ReadError('down', PROMETHEUS_DOWN);
       resolve(answer());
     });
+  // The same for a query that a reader typed: Prometheus says what is wrong with it.
+  const askTyped = <T>(answer: () => T | Promise<T>): Promise<T> =>
+    askPrometheus(answer).catch((error: unknown) => {
+      throw error instanceof DemoQueryError ? new ReadError('rejected', error.message) : error;
+    });
+  const hostsNamed = (names: readonly string[]) =>
+    names.flatMap((name) => world.byName.get(name) ?? []);
+  /** Runs `work` a slice at a time, and lets the page draw and answer between two of them. */
+  async function inSlices<T>(work: Generator<void, T>, signal?: AbortSignal): Promise<T> {
+    for (;;) {
+      signal?.throwIfAborted();
+      const step = work.next();
+      if (step.done) return step.value;
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  }
 
   const source: SimulatorSource = {
     director,
@@ -538,6 +563,20 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     queryCovered: (q) => askPrometheus(() => coveredSelectors(world, q)),
     queryAlertsDay: ({ end }) =>
       askPrometheus(() => fromAlertsDay(alertsDayMatrix(world, end), end)),
+    queryTrial: ({ query, hosts, end }) =>
+      askTyped(() => {
+        const answer = demoVector(world, query, end, hostsNamed(hosts));
+        return readTrial(answer, hosts, world.byName, DEFAULT_ALERT_RULES);
+      }),
+    queryTrialPast: ({ hosts, label, end, signal, ...q }) =>
+      askTyped(async () => {
+        const past = demoPast(world, q, end, hostsNamed(hosts));
+        const { points, failed } = await inSlices(past, signal);
+        return {
+          points: joinPoints([points], q.side),
+          failed: countFailed(failed, hosts, label),
+        };
+      }),
     // The store answers a viewer 403: the journal holds free text. Its refusal rejects.
     queryJournal: (q) =>
       new Promise((resolve) => resolve(fromBbuiJournal(simStore(world, identity).journal(q)))),
@@ -551,6 +590,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       new Promise((resolve) => {
         if (identity.role === 'viewer') throw new Error(GROUPS_FOR_OPERATORS);
         resolve(fromSupervisionGroups(supervisionGroups(world)));
+      }),
+    queryProbeScripts: () =>
+      new Promise((resolve) => {
+        if (identity.role === 'viewer') throw new Error(SCRIPTS_FOR_OPERATORS);
+        resolve(fromSupervisionProbes(supervisionProbes()));
       }),
     setTimeZone(zone) {
       if (zone === timeZone) return;

@@ -20,7 +20,7 @@ const PACKS = [
     pack: 'supervision',
     name: 'Supervision',
     routes: supervisionRoutes(proposed),
-    reads: ['api/summary', 'api/hosts', 'api/groups'],
+    reads: ['api/summary', 'api/hosts', 'api/groups', 'api/probes'],
   },
   { pack: 'operation', name: 'Operation', routes: OPERATION_ROUTES, reads: ['api/summary'] },
   { pack: 'slurm', name: 'Slurm', routes: SLURM_ROUTES, reads: ['api/summary'] },

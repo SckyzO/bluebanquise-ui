@@ -3,7 +3,17 @@ import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { parseMatchers } from '../data/matchers';
 import { fromRules } from '../data/normalize';
-import { alertsDayQuery, coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import {
+  alertsDayQuery,
+  coverageQuery,
+  gpuNowQuery,
+  gpuQuery,
+  hostQuery,
+  nameLots,
+  trialFailedQuery,
+  trialPastQuery,
+} from '../data/promql';
+import { TrialRefused } from '../data/trial';
 import { lineOf } from '../data/thresholds';
 import type { GpuNowQuery } from '../data/wire';
 import { rulesAnswer } from '../sim/rules';
@@ -258,6 +268,156 @@ describe('queryGpus', () => {
     const { source, answering } = await setup();
     answering(QUERY, () => json({ error: 'Prometheus does not answer' }, 502));
     await expect(source.queryGpus(question)).rejects.toThrow('Prometheus does not answer');
+  });
+});
+
+const answered = (resultType: string, result: unknown) =>
+  json({ status: 'success', data: { resultType, result } });
+/** A vector of these values, by the label `node` of this site. */
+const byNode = (values: Record<string, string>) =>
+  answered(
+    'vector',
+    Object.entries(values).map(([node, value]) => ({ metric: { node }, value: [1, value] }))
+  );
+
+describe('queryTrial', () => {
+  const question = { query: 'temp # as typed', hosts: ['c017', 'mg1'], end: window.end };
+
+  it('asks the query as it was typed, at that time, and reads the hosts by the labels of the site', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, () => byNode({ c017: '57', g001: '3' }));
+    expect(await source.queryTrial(question)).toEqual({
+      label: 'node',
+      values: new Map([['c017', 57]]),
+    });
+    expect(queries).toEqual([{ query: 'temp # as typed', time: '1798005931' }]);
+  });
+
+  it.each([
+    ['scalar', [1, '1'], 'No series names a host of the inventory.'],
+    ['matrix', [], 'This query gives a range. Wrap it, for example in max_over_time(…).'],
+    [
+      'vector',
+      [{ metric: { node: 'zz9' }, value: [1, '1'] }],
+      'No series names a host of the inventory.',
+    ],
+  ])('says why a %s is refused', async (type, result, message) => {
+    const { source, answering } = await setup();
+    answering(QUERY, () => answered(type, result));
+    const refusal = source.queryTrial(question);
+    await expect(refusal).rejects.toThrow(TrialRefused);
+    await expect(refusal).rejects.toThrow(message);
+  });
+
+  it('gives the message of Prometheus when it refuses the query', async () => {
+    const { source, answering } = await setup();
+    const error = 'invalid parameter "query": 1:5: parse error: unexpected end of input';
+    answering(QUERY, () => json({ status: 'error', errorType: 'bad_data', error }, 400));
+    await expect(source.queryTrial(question)).rejects.toMatchObject({
+      kind: 'rejected',
+      message: error,
+    });
+  });
+
+  it('does not read a body that is no answer', async () => {
+    const { source, answering } = await setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const body of [{}, { status: 'success', data: { resultType: 'vector', result: [{}] } }]) {
+      answering(QUERY, () => json(body));
+      await expect(source.queryTrial(question)).rejects.toMatchObject({ kind: 'unreadable' });
+    }
+  });
+});
+
+describe('queryTrialPast', () => {
+  const question = {
+    query: 'temp',
+    side: 'above' as const,
+    threshold: 95,
+    hosts: ['c017', 'mg1'],
+    label: 'node',
+    end: window.end,
+  };
+  const matrix = (...values: [number, string][]) =>
+    answered('matrix', values.length === 0 ? [] : [{ metric: {}, values }]);
+
+  it('asks for the points of 7 days, every 30 minutes, and for the passes that fail', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () => matrix([1_798_002_000, '60'], [1_798_003_800, '97']));
+    answering(QUERY, () => byNode({ c017: '2', g001: '9' }));
+    expect(await source.queryTrialPast(question)).toEqual({
+      points: [
+        [1_798_002_000_000, 60],
+        [1_798_003_800_000, 97],
+      ],
+      failed: new Map([['c017', 2]]),
+    });
+    expect(queries).toEqual(
+      expect.arrayContaining([
+        {
+          query: trialPastQuery('temp', 'above', 'node', ['c017', 'mg1']),
+          start: '1797402600',
+          end: '1798005600',
+          step: '1800',
+        },
+        { query: trialFailedQuery('temp', 'above', 95), time: '1798005931' },
+      ])
+    );
+  });
+
+  it.each([
+    ['above', '9'],
+    ['below', '1'],
+  ] as const)(
+    'asks for the hosts in lots, one at a time, and keeps the furthest %s',
+    async (side, kept) => {
+      const { source, answering, queries } = await setup();
+      const hosts = Array.from({ length: 900 }, (_, i) => `node-${1000 + i}`);
+      const lots = nameLots(hosts, 'node');
+      expect(lots).toHaveLength(3);
+      const values = ['5', '9', '1'];
+      let out = 0;
+      answering(RANGE, async () => {
+        expect(++out).toBe(1);
+        await Promise.resolve();
+        out--;
+        return matrix([1800, values.shift()!]);
+      });
+      answering(QUERY, () => byNode({}));
+      const { points } = await source.queryTrialPast({ ...question, side, hosts });
+      expect(points).toEqual([[1_800_000, Number(kept)]]);
+      const asked = queries.filter((q) => 'step' in q).map((q) => q.query);
+      expect(asked).toEqual(lots.map((lot) => trialPastQuery('temp', side, 'node', lot)));
+    }
+  );
+
+  it.each([
+    [RANGE, QUERY],
+    [QUERY, RANGE],
+  ])('fails as a whole when %s fails, and gives up the other half', async (failing, other) => {
+    const { source, answering } = await setup();
+    let given: AbortSignal | undefined;
+    answering(failing, down);
+    answering(other, (query, signal) => {
+      given = signal;
+      return hang(query, signal);
+    });
+    await expect(source.queryTrialPast(question)).rejects.toThrow('The tool does not answer');
+    expect(given?.aborted).toBe(true);
+  });
+
+  it('ends with its reader', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, hang);
+    answering(QUERY, hang);
+    const left = new AbortController();
+    const ended = expect(
+      source.queryTrialPast({ ...question, signal: left.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queries).toHaveLength(2);
+    left.abort();
+    await ended;
   });
 });
 

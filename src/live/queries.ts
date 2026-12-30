@@ -1,28 +1,32 @@
 // The questions a page asks. Of Prometheus: the charts of the cluster, of a host and of its GPUs,
-// the GPUs table, which rules cover a host, and the alerts of the day. Of Supervision: the groups of
-// its configuration.
+// the GPUs table, which rules cover a host, the alerts of the day, and the trial of a query. Of
+// Supervision: the groups of its configuration, and its probe scripts.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
-import type { HostGpu, ProbeGroup } from '../data/model';
+import type { HostGpu } from '../data/model';
+import { fromAlertsDay, fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
 import {
-  fromAlertsDay,
-  fromGpuNow,
-  fromGpuRange,
-  fromPromRange,
-  fromSupervisionGroups,
-} from '../data/normalize';
-import { alertsDayQuery, coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+  alertsDayQuery,
+  coverageQuery,
+  gpuNowQuery,
+  gpuQuery,
+  hostQuery,
+  nameLots,
+  trialFailedQuery,
+  trialPastQuery,
+} from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import { ReadError } from '../data/readError';
 import type { Abandonable, DataSource } from '../data/source';
+import { countFailed, joinPoints, readTrial, TRIAL_RANGE_MS, TRIAL_STEP_MS } from '../data/trial';
 import {
   GPU_NOW_QUERIES,
   type GpuNowWire,
+  type PromAnyResponse,
   type PromQueryRangeResponse,
   type PromQueryResponse,
-  type SupervisionGroups,
 } from '../data/wire';
-import { readable, resultOf } from './checks';
+import { isExpression, readable, resultOf } from './checks';
 import type { Clock } from './clock';
 import { endsWith } from './endsWith';
 import type { Gate } from './gate';
@@ -45,6 +49,10 @@ const gpusOf = (answers: Partial<GpuNowWire>): HostGpu[] =>
     ...answers,
   });
 const isVector = readable(resultOf('vector'), (r: PromQueryResponse) => gpusOf({ power: r }));
+
+const isAny = readable(isExpression, (r: PromAnyResponse) => {
+  if (r.data.resultType === 'vector') gpusOf({ power: r as PromQueryResponse });
+});
 
 export function createQueries({
   http,
@@ -71,7 +79,14 @@ export function createQueries({
   hasNoGpu(name: string): boolean;
 }): Pick<
   DataSource,
-  'refreshMs' | 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered' | 'queryAlertsDay'
+  | 'refreshMs'
+  | 'queryRange'
+  | 'queryGpuRange'
+  | 'queryGpus'
+  | 'queryCovered'
+  | 'queryAlertsDay'
+  | 'queryTrial'
+  | 'queryTrialPast'
 > {
   const api = `${basePath}relay/prometheus/api/v1/`;
 
@@ -173,25 +188,63 @@ export function createQueries({
       });
       return fromAlertsDay(await ask(`query_range?${params}`, isMatrix, signal), last * 1000);
     },
+    async queryTrial({ query, hosts, end, signal }) {
+      const params = new URLSearchParams({ query, time: String(end / 1000) });
+      const answer = await ask(`query?${params}`, isAny, signal);
+      return readTrial(answer, hosts, { has: hasHost }, rules);
+    },
+    async queryTrialPast({ query, side, threshold, hosts, label, end, signal: left }) {
+      // Either half is of no use without the other: the first that fails ends the rest.
+      const rest = new AbortController();
+      const ends = left === undefined ? [rest.signal] : [rest.signal, left];
+      const window = { start: end - TRIAL_RANGE_MS, end, stepMs: TRIAL_STEP_MS };
+      const pointsOf = async (signal: AbortSignal) => {
+        const answers: PromQueryRangeResponse[] = [];
+        // One lot at a time: together, those of a large cluster would hold every other question.
+        for (const lot of nameLots(hosts, label)) {
+          const past = trialPastQuery(query, side, label, lot);
+          answers.push(await range(past, { ...window, signal }));
+        }
+        return joinPoints(answers, side);
+      };
+      const failedOf = async (signal: AbortSignal) => {
+        const params = new URLSearchParams({
+          query: trialFailedQuery(query, side, threshold),
+          time: String(end / 1000),
+        });
+        return countFailed(await ask(`query?${params}`, isVector, signal), hosts, label);
+      };
+      return endsWith(ends, async (signal) => {
+        try {
+          const [points, failed] = await Promise.all([pointsOf(signal), failedOf(signal)]);
+          return { points, failed };
+        } catch (error) {
+          rest.abort(error);
+          throw error;
+        }
+      });
+    },
   };
 }
 
 /**
- * The groups of Supervision's configuration: one request for the visits that come together, and its
- * answer for those of the next minutes. The route is one proposed to the pack: a site without it is
+ * What Supervision's configuration says: one request for the visits that come together, and its
+ * answer for those of the next minutes. The routes are proposed to the pack: a site without one is
  * not asked again soon, once a second 404 in a row has said so.
  */
-export function createProbeGroups({
+export function createProposed<Wire, Model>({
   http,
   clock,
   read: { name, url, periodMs, check },
+  from,
 }: {
   http: HttpReader;
   clock: Clock;
-  read: Read<SupervisionGroups>;
-}): (signal: AbortSignal) => Promise<ProbeGroup[]> {
+  read: Read<Wire>;
+  from(wire: Wire): Model;
+}): (signal: AbortSignal) => Promise<Model> {
   let kept: {
-    groups: Promise<ProbeGroup[]>;
+    answer: Promise<Model>;
     signal: AbortSignal;
     since: number;
     ms: number;
@@ -202,13 +255,13 @@ export function createProbeGroups({
   return (signal) => {
     // Either way: the browser's clock can be set back. One given up may not have ended yet.
     const fresh = kept !== null && Math.abs(clock.now() - kept.since) < kept.ms;
-    if (kept !== null && fresh && !kept.signal.aborted) return kept.groups;
-    const groups = http.json(name, url, check, signal).then(fromSupervisionGroups);
+    if (kept !== null && fresh && !kept.signal.aborted) return kept.answer;
+    const answer = http.json(name, url, check, signal).then(from);
     // For as long as it takes, until it ends.
-    const asked = { groups, signal, since: clock.now(), ms: Infinity };
+    const asked = { answer, signal, since: clock.now(), ms: Infinity };
     kept = asked;
     const keep = (ms: number) => Object.assign(asked, { since: clock.now(), ms });
-    groups.then(
+    answer.then(
       () => {
         absences = 0;
         keep(periodMs);
@@ -218,6 +271,6 @@ export function createProbeGroups({
         keep(absences === 0 ? 0 : absences === 1 ? ABSENT_ONCE_MS : ABSENT_MS);
       }
     );
-    return groups;
+    return answer;
   };
 }

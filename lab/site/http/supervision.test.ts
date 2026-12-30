@@ -363,21 +363,36 @@ describe('the probe configuration', () => {
     expect(res.json().groups).toHaveLength(12);
   });
 
+  it('gives an operator the scripts installed, and says that none can be run alone', async () => {
+    const res = await call('GET', 'api/probes', { as: 'jdoe' });
+    expect(res.status).toBe(200);
+    expect(res.json()).toMatchObject({
+      test: false,
+      probes: expect.arrayContaining([
+        { name: 'check_bmc', runs_on: 'management', usage: null },
+        { name: 'ssh_check_fs_usage', runs_on: 'host', usage: 'ssh_check_fs_usage /path 80' },
+      ]),
+    });
+  });
+
   it('answers a host the inventory does not have with 404', async () => {
     const res = await call('GET', 'api/hosts/nope/config', { as: 'jdoe' });
     expect(res.status).toBe(404);
     expect(res.json()).toEqual({ error: 'nope is not a supervised host' });
   });
 
-  it.each(['api/hosts/g042/config', 'api/groups'])('refuses a viewer %s with 403', async (path) => {
-    const res = await call('GET', path, { as: 'akim' });
-    expect(res.status).toBe(403);
-    expect(res.json()).toEqual({ error: 'operator level needed, akim is viewer' });
-  });
+  it.each(['api/hosts/g042/config', 'api/groups', 'api/probes'])(
+    'refuses a viewer %s with 403',
+    async (path) => {
+      const res = await call('GET', path, { as: 'akim' });
+      expect(res.status).toBe(403);
+      expect(res.json()).toEqual({ error: 'operator level needed, akim is viewer' });
+    }
+  );
 });
 
 describe("today's packs, the proposals off", () => {
-  const ROUTES = ['api/hosts/g042/config', 'api/groups'];
+  const ROUTES = ['api/hosts/g042/config', 'api/groups', 'api/probes'];
   beforeEach(() => proposed.set(false));
 
   it.each(ROUTES)('has no %s, whatever the level, once logged in', async (path) => {

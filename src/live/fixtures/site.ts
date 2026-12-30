@@ -1,6 +1,7 @@
 // Test helpers: a live site whose answers a test changes as it goes, and the source that reads it.
 // The answers were taken from the lab once, but the rules, which are the demo's, and what
 // Supervision says of one host, which is the real pack's (lab/packs/recorded/supervision.real.json).
+import { supervisionProbes } from '../../sim/serialize/supervision';
 import { vi } from 'vitest';
 import { auditLine, type AuditFields } from '../../../server/auth/audit';
 import { blockageOf, type Blockage } from '../../app/blockage';
@@ -75,6 +76,7 @@ export const OPERATION_JOBS = '/webui/operation/api/jobs';
 export const SLURM_HOSTS = '/webui/slurm/api/hosts';
 export const SLURM_JOBS = '/webui/slurm/api/jobs';
 export const PROBE_GROUPS = '/webui/supervision/api/groups';
+export const PROBE_SCRIPTS = '/webui/supervision/api/probes';
 
 /** The routes of one host. */
 export const routesOf = (host: string) => ({
@@ -258,6 +260,7 @@ export function liveSite(
     [SLURM_HOSTS]: () => json(slurmList()),
     [SLURM_JOBS]: () => json(slurmJobs),
     [PROBE_GROUPS]: () => json(probeGroups),
+    [PROBE_SCRIPTS]: () => json(supervisionProbes()),
   };
   const asked: string[] = [];
   const requests: { path: string; method: string; at: number; out: string[] }[] = [];

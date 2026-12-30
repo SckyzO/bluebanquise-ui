@@ -81,13 +81,16 @@ export const PACK_SCRIPTS: readonly ProbeScript[] = Object.entries(CHECKS).flatM
     what === undefined ? [] : [{ name, onHost: runsOverSsh(name), usage, needsArgs }]
 );
 
+/** The probe scripts of a site, and whether its Supervision can run one alone. */
+export type ProbeScripts = { scripts: ProbeScript[]; test: boolean };
+
 /** "The file system is mounted, from the expected source.", or null for a script BBUI does not know. */
 export function whatItChecks(name: string): string | null {
   return Object.hasOwn(CHECKS, name) ? (CHECKS[name][2] ?? null) : null;
 }
 
-// The probe on a Prometheus query. It has no label of its own: the site names each one.
-const ON_QUERY = 'check_prometheus';
+/** The probe on a Prometheus query. It has no label of its own: the site names each one. */
+export const ON_QUERY = 'check_prometheus';
 const CAPITALS = new Set(['gpu', 'cpu', 'bmc', 'ib', 'ssh']);
 
 /**

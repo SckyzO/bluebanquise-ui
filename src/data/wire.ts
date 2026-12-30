@@ -116,6 +116,18 @@ export interface SupervisionGroups {
   }[];
 }
 
+/** `GET /webui/supervision/api/probes`, a route proposed to the pack: the scripts installed. */
+export interface SupervisionProbes {
+  /** Whether the pack can run one probe alone. */
+  test: boolean;
+  probes: {
+    name: string;
+    runs_on: 'host' | 'management';
+    /** The script's first "# Usage:" line, which starts with its name; null for none. */
+    usage: string | null;
+  }[];
+}
+
 /**
  * A node as `GET /webui/slurm/api/hosts` gives it (bluebanquise-slurm-api node_answer). `reason`
  * is Slurm's, empty when it has none; `reason_time` is the sinfo `%H` time, local time of the
