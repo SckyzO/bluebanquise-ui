@@ -1,7 +1,7 @@
 // The lines of the map by rack: one per island, then one per function group for what has none, each
 // with its racks and its slices. The hosts that Slurm does not know keep one mark each, below.
 import type { Host } from '../../data/model';
-import { unitsOf, type Unit } from '../../data/units';
+import { compare, firstOf, unitsOf, type Unit } from '../../data/units';
 import { mapGroups } from '../mapLayers';
 
 export interface Zone {
@@ -18,17 +18,6 @@ type Zones = { zones: Zone[]; marks: string[] };
 
 // A larger group of hosts out of Slurm would be as long to read as the nodes: it is cut like them.
 const MARKS_MAX = 200;
-
-const { compare } = new Intl.Collator(undefined, { numeric: true });
-
-const firstOf = (names: (string | null)[]): string | null =>
-  names.reduce<string | null>(
-    (first, name) =>
-      name !== null && name !== first && (first === null || compare(name, first) < 0)
-        ? name
-        : first,
-    null
-  );
 
 const nodes = (units: Zone['units']) => units.reduce((n, unit) => n + unit.hosts.length, 0);
 

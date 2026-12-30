@@ -1,5 +1,5 @@
 import { PageHeader, Tabs, type DataTableSort } from '@sckyzo/cosmos-react';
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
@@ -8,7 +8,6 @@ import { useProbeGroups } from '../components/probes/useProbeGroups';
 import { SavedFilters } from '../components/SavedFilters';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
-import { knownFacts } from '../data/inventoryFacts';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
@@ -18,9 +17,10 @@ import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { HostsTab } from './hosts/HostsTab';
+import { RacksTab, type RacksView } from './hosts/RacksTab';
 import { defineTabs } from './tabParam';
 
-const TABS = defineTabs(['hosts', 'groups']);
+const TABS = defineTabs(['hosts', 'racks', 'groups']);
 
 const VIEWER_NOTE = 'Host pages need the operator level, as in the BlueBanquise packs.';
 
@@ -37,15 +37,15 @@ const selectReads = (s: Snapshot) => s.reads;
 const selectSources = (s: Snapshot) => s.sources;
 
 /**
- * Every host of the cluster and, in a second tab, the inventory groups that have a
- * block in `bluebanquise_supervision_checks`.
+ * Every host of the cluster and, in tabs of their own, its racks, where the inventory gives them,
+ * and the inventory groups that have a block in `bluebanquise_supervision_checks`.
  * The `state` parameter holds the picked federated states (the watch list links here with the
  * states that need a look), `group` the inventory group whose hosts are listed. A viewer gets the
- * list, which says no more than the map, but may not read the groups: no tabs, and `tab` and
- * `group` do nothing. A site with no probe groups has no tabs either. Nothing is counted before the
- * host list answers, and no host that needs a look while the packs are waited for. Whoever can act
- * selects hosts, for one action on them all. "Add a probe" is beside the title over the groups, or
- * over the hosts where the site does not give its groups.
+ * list and the racks, which say no more than the map, but may not read the groups: `group` does
+ * nothing. A `tab` that is not there is the hosts, and with neither racks nor groups there are no
+ * tabs. Nothing is counted before the host list answers, and no host that needs a look while the
+ * packs are waited for. Whoever can act selects hosts, for one action on them all. "Add a probe" is
+ * beside the title over the groups, or over the hosts where the site does not give its groups.
  */
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
@@ -60,14 +60,19 @@ export function Hosts() {
   // No state can ever come there: the list has none, and no filter on one.
   const noPack = waiting === 'noPack';
   const absent = error?.kind === 'absent';
-  const tabbed = canRead && !absent;
+  const rackCount = useMemo(() => new Set(hosts.flatMap((h) => h.rack ?? [])).size, [hosts]);
+  const rack = rackCount > 0;
+  const probeGroups = canRead && !absent;
+  const tabbed = rack || probeGroups;
   const problem =
     error === null
       ? null
       : absent
         ? "This site does not give the groups' probes."
         : (refusalText(error, "the groups' probes") ?? error.message);
-  const tab = TABS.of(tabbed ? params.get('tab') : null);
+  const asked = TABS.of(params.get('tab'));
+  const isThere = { hosts: true, racks: rack, groups: probeGroups }[asked];
+  const tab = isThere ? asked : 'hosts';
   const group = (canRead && params.get('group')) || null;
   const stateParam = params.get('state');
   const states = useMemo(() => parseStates(noPack ? null : stateParam), [noPack, stateParam]);
@@ -87,20 +92,30 @@ export function Hosts() {
     return hostsInStates(hosts, states, nodes, members);
   }, [hosts, states, nodes, group, groups]);
 
-  // The state of the two tables, kept here: the other tab, or an error in its place, unmounts each.
+  // The state of the tables, kept here: another tab, or an error in its place, unmounts each.
   const navigation = useNavigationType();
   const [sort, setSort] = useState<DataTableSort>(null);
   const [page, setPage] = useState(1);
   const [showAll, setShowAll] = useState(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, Set<string>>>({});
   const [groupsView, setGroupsView] = useState<GroupsView>({ kind: null, search: '', sort: null });
+  const [racksView, setRacksView] = useState<RacksView>({
+    search: '',
+    sort: null,
+    page: 1,
+    showAll: false,
+  });
+  const changeRacksView = useCallback(
+    (change: Partial<RacksView>) => setRacksView((current) => ({ ...current, ...change })),
+    []
+  );
   const narrowing = JSON.stringify([group, stateParam, nodeParam]);
   const [seen, setSeen] = useState({ narrowing, tab });
   if (seen.narrowing !== narrowing || seen.tab !== tab) {
     setSeen({ narrowing, tab });
     // A link opens the hosts it counts from the first, with no filter left from before. A click on
     // the tab, which replaces the entry, and the back button give the table back as it was.
-    const followed = seen.tab === 'groups' && navigation === 'PUSH';
+    const followed = seen.tab !== 'hosts' && tab === 'hosts' && navigation === 'PUSH';
     // The table, while it shows, does so itself for its search, its sort and its column filters.
     if (seen.narrowing !== narrowing || followed) setPage(1);
     if (followed) setColumnFilters({});
@@ -120,7 +135,6 @@ export function Hosts() {
   const supervision = useSnapshot(hasSupervision);
   const operation = useSnapshot(hasOperation);
   const slurm = useSnapshot(hasSlurm);
-  const rack = useMemo(() => knownFacts(hosts).has('rack'), [hosts]);
   const { wide, roomy } = useWindow();
   const columnKeys = useMemo(
     () => hostColumnKeys({ supervision, operation, slurm, rack, wide, roomy }),
@@ -143,7 +157,7 @@ export function Hosts() {
   // leave it where it is.
   const [placed, setPlaced] = useState(false);
   if (!placed && (groups !== null || error !== null)) setPlaced(true);
-  const addsProbes = placed && supervision && (tab === 'groups' || absent);
+  const addsProbes = placed && supervision && (tab === 'groups' || (absent && tab === 'hosts'));
 
   // Hosts, the first tab, has no parameter. A tab change replaces the entry, as on Operations.
   const setTab = (next: string) =>
@@ -160,7 +174,7 @@ export function Hosts() {
   const total = countText(hosts.length);
   const attention = hosts.filter((h) => h.fed !== 'ok').length;
   const filtered = states.size > 0 || nodes !== null;
-  // The filters are the Hosts tab's: over the groups, the header counts the whole cluster. With a
+  // The filters are the Hosts tab's: over the others, the header counts the whole cluster. With a
   // group, the tab writes the count beside the group's tag.
   const count =
     tab === 'hosts' && filtered && group === null && shown !== null
@@ -212,7 +226,7 @@ export function Hosts() {
     />
   );
 
-  // The groups are as high as they are, and the page scrolls.
+  // The racks and the groups are as high as they are, and the page scrolls.
   const filled = tab === 'hosts';
 
   return (
@@ -232,16 +246,23 @@ export function Hosts() {
         }
       />
       {/* The list stays at one place in the tree, tabs or none: they go once the site turns out to
-          have no probe groups, and must leave the table as the reader has it. */}
+          have no probe groups, and no racks, and must leave the table as the reader has it. */}
       <Tabs value={tab} onChange={setTab} className={filled ? HANDS_ON : undefined}>
         {tabbed && (
           <Tabs.List>
             <Tabs.Trigger value="hosts" badge={listRead ? hosts.length : undefined}>
               <span id={tabName}>Hosts</span>
             </Tabs.Trigger>
-            <Tabs.Trigger value="groups" badge={groups?.length}>
-              Groups
-            </Tabs.Trigger>
+            {rack && (
+              <Tabs.Trigger value="racks" badge={rackCount}>
+                Racks
+              </Tabs.Trigger>
+            )}
+            {probeGroups && (
+              <Tabs.Trigger value="groups" badge={groups?.length}>
+                Groups
+              </Tabs.Trigger>
+            )}
           </Tabs.List>
         )}
         {tab === 'hosts' && (
@@ -250,7 +271,17 @@ export function Hosts() {
             {hostsTab}
           </div>
         )}
-        {tabbed && (
+        {rack && (
+          <Tabs.Panel value="racks">
+            <RacksTab
+              hosts={hosts}
+              waiting={waiting}
+              view={racksView}
+              onViewChange={changeRacksView}
+            />
+          </Tabs.Panel>
+        )}
+        {probeGroups && (
           <Tabs.Panel value="groups">
             <GroupsTab
               groups={groups}

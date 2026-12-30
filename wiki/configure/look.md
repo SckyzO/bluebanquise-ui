@@ -65,7 +65,7 @@ Everyone can also pick a style of their own in Profile, Node map. It stays in th
 | `hostsMax` | 60      | 0 to 200                                    | The most hosts shown as a tile each. With 0, `auto` never starts with them |
 | `marksMax` | 1000    | 100 to 20000                                | The most hosts shown as a mark each. Above it, by rack                     |
 
-With `auto`, the map has a tile per host up to `hostsMax`, a mark per host up to `marksMax`, and a tile per rack above. Above `marksMax`, the Overview also reads the cluster by rack: "What needs someone" puts the whole racks first in each stage, and the figures at the top are three to a row on a window that is wider than a phone and too narrow for one row.
+With `auto`, the map has a tile per host up to `hostsMax`, a mark per host up to `marksMax`, and a tile per rack above. Above `marksMax`, the watch list in the menu counts the hosts by state instead of naming them, and the Overview also reads the cluster by rack: "What needs someone" puts the whole racks first in each stage, and the figures at the top are three to a row on a window that is wider than a phone and too narrow for one row.
 
 In the demo, an admin can try other values in Settings, Pages.
 

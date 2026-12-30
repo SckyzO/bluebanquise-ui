@@ -485,7 +485,7 @@ describe('LatestLogs', () => {
     await act(async () => {});
     return queryLogs;
   }
-  const NONE = { host: '', group: '', unit: '', contains: '', only: 'c017' };
+  const NONE = { host: '', group: '', rack: '', unit: '', contains: '', only: 'c017' };
 
   it('is titled Logs, with the warnings and errors in a log named for the host', async () => {
     const queryLogs = await card(() => [line(1, 'one'), line(2, 'two', 'warning')]);

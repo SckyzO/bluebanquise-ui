@@ -21,6 +21,7 @@ const NEVER = new AbortController().signal;
 const ALL: LogQuery = {
   host: '',
   group: '',
+  rack: '',
   unit: '',
   levels: [],
   contains: '',
@@ -71,7 +72,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [],
     now: () => browserClock.now() + aheadMs,
     basePath: '/bbui/',
     logs: DEFAULT_CONFIG.logs,
-    hostsOf: () => hosts,
+    hostsOf: { group: () => hosts, rack: () => [] },
     hidden: {
       now: () => isHidden,
       subscribe(listener) {

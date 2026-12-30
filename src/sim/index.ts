@@ -3,7 +3,7 @@
 import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
-import { compileLogQuery } from '../data/logQuery';
+import { compileLogQuery, placesOf } from '../data/logQuery';
 import type {
   AlertRule,
   Board,
@@ -235,7 +235,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // The lines that came after `last`: all of the buffer when `last` was evicted from it.
   const arrivedAfter = (last: SimLog | undefined) =>
     world.logs.slice(world.logs.lastIndexOf(last as SimLog) + 1);
-  const groupOf = () => new Map(world.site.inventory.map((h) => [h.name, h.group]));
+  const placeOf = () => placesOf(world.site.inventory);
 
   // The consoles followed, each read on from its last answer, as a client of the pack does. A new
   // world has another log: the answer then starts it again.
@@ -439,8 +439,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     resize(size) {
       renew(Date.now(), size);
-      // The groups they ask for have other hosts.
-      for (const tail of tails) tail.matches = compileLogQuery(tail.query, groupOf());
+      // The groups and the racks they ask for have other hosts.
+      for (const tail of tails) tail.matches = compileLogQuery(tail.query, placeOf());
       skipTails();
       // The host of that name is another one: its console starts again.
       for (const tail of consoles) tail.last = undefined;
@@ -519,12 +519,12 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     // Every host is read at every tick.
     watchHosts: () => () => {},
-    queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
+    queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, placeOf(), world.now)),
     queryLogUnits: () => Promise.resolve(unitsOf(world.logs)),
     tailLogs(q, { onLines }) {
       const tail = {
         query: q,
-        matches: compileLogQuery(q, groupOf()),
+        matches: compileLogQuery(q, placeOf()),
         onLines,
         last: world.logs.at(-1),
       };

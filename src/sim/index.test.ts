@@ -857,6 +857,7 @@ describe('createSimulatorSource actions', () => {
     const query = (over: Partial<LogQuery> = {}): LogQuery => ({
       host: '',
       group: '',
+      rack: '',
       unit: '',
       levels: [],
       contains: '',
@@ -1252,12 +1253,18 @@ describe('the size of the cluster', () => {
     stop();
   });
 
-  it('follows the new lines of a group on the hosts it now has', () => {
+  it.each([
+    ['a group', { group: 'fn_compute' }, 'c[01-12]'],
+    // The 20 hosts of the small cluster are in one rack.
+    ['a rack', { rack: 'r01' }, 'c[01-12],g[01-04],io[1-2],login1,mg1'],
+  ])('follows the new lines of %s on the hosts it now has', (_, of, now) => {
     const { source, director, stop } = start();
     const hosts = new Set<string | null>();
     const query: LogQuery = {
       host: '',
-      group: 'fn_compute',
+      group: '',
+      rack: '',
+      ...of,
       unit: '',
       levels: [],
       contains: '',
@@ -1273,7 +1280,7 @@ describe('the size of the cluster', () => {
     expect([...hosts]).toEqual([]);
     vi.advanceTimersByTime(120_000);
     expect(hosts.size).toBeGreaterThan(0);
-    expect([...hosts].filter((h) => !expand('c[01-12]').includes(h!))).toEqual([]);
+    expect([...hosts].filter((h) => !expand(now).includes(h!))).toEqual([]);
     unfollow();
     stop();
   });
