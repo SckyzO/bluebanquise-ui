@@ -450,6 +450,9 @@ describe('Mixed', () => {
   const has = (label: string, chart: string) =>
     tile(label).querySelector(`[data-${chart}]`) !== null;
 
+  // Up to 5 minutes of the whole cluster: a second here, and a busy GitHub runner is far slower.
+  const MINUTES_TIMEOUT = 20_000;
+
   /** The demo, whose Prometheus refuses what is in `down`. */
   function mountDay(down: Set<string>, config = mixed) {
     const source = seeded();
@@ -538,7 +541,8 @@ describe('Mixed', () => {
       down.clear();
       await day.pass(30_000);
       expect(has(label, chart)).toBe(true);
-    }
+    },
+    MINUTES_TIMEOUT
   );
 
   it('has the bar when Prometheus refuses from the start', async () => {

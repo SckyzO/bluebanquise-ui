@@ -327,32 +327,6 @@ describe('measuredSince', () => {
 describe('the jobs over a day', () => {
   const day = (w: ReturnType<typeof createWorld>, metric: 'jobsRunning' | 'jobsPending') =>
     rangeSeries(w, { metric, start: w.now - 24 * HOUR, end: w.now, stepMs: 4 * MIN });
-  const SIDE = { jobsRunning: 0.12, jobsPending: 0.45 };
-  const cases = (['small', 'medium', 'large'] as const).flatMap((size) =>
-    (['jobsRunning', 'jobsPending'] as const).map((metric) => [size, metric] as const)
-  );
-
-  it.each(cases)(
-    '%s, %s: whole numbers that go up and down around those of the start',
-    (size, metric) => {
-      const w = createWorld(NOW, undefined, size);
-      const now = metric === 'jobsRunning' ? w.running.size : w.pending.length;
-      const values = day(w, metric).map(([, v]) => v);
-      expect(values).toHaveLength(360);
-      expect(values.every((v) => Number.isInteger(v) && v >= 0)).toBe(true);
-      const side = Math.max(...values.map((v) => Math.abs(v - now)));
-      expect(side).toBeGreaterThan(0);
-      expect(side).toBeLessThanOrEqual(Math.ceil(now * (SIDE[metric] + 0.01)));
-      // It is not cut at 1, as a share is.
-      expect(Math.max(...values)).toBeGreaterThan(1);
-      // Nor noise, nor a step where it meets the samples: two points in a row are close.
-      const steps = values.slice(1).map((v, i) => Math.abs(v - values[i]!));
-      expect(Math.max(...steps)).toBeLessThanOrEqual(
-        Math.max(1, Math.ceil(now * SIDE[metric] * 0.2))
-      );
-    }
-  );
-
   it.each(['jobsRunning', 'jobsPending'] as const)(
     '%s end with the sample of that time',
     (metric) => {

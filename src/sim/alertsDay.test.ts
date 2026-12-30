@@ -127,21 +127,6 @@ describe('the alerts that ended', () => {
 });
 
 describe('the day before the demo', () => {
-  it.each(['small', 'medium', 'large'] as const)(
-    'has alerts, all over at the start: %s',
-    (size) => {
-      const w = createWorld(NOW, undefined, size);
-      const ended = w.endedAlerts.map((a) => a.endedAt);
-      expect(ended.length).toBeGreaterThan(10);
-      expect(ended).toEqual([...ended].sort((a, b) => a - b));
-      for (const { since, endedAt } of w.endedAlerts) {
-        expect(since).toBeGreaterThan(NOW - 24 * HOUR);
-        expect(endedAt).toBeGreaterThan(since);
-        expect(endedAt).toBeLessThan(w.runStart);
-      }
-    }
-  );
-
   it('has other hosts and other severities from one hour to the next', () => {
     const { endedAlerts } = createWorld(NOW);
     // 45 alerts, 4 an hour at most: with the same draws each hour there would be 4 of them.

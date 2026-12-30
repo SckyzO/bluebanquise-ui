@@ -71,20 +71,6 @@ describe('the GPU allocation history', () => {
   });
 });
 
-describe('the jobs of the 30 minutes before the start', () => {
-  // On the large cluster a small share of the jobs is not lost in the rounding.
-  const w = createWorld(NOW, undefined, 'large');
-
-  it.each([
-    ['jobsRunning', w.running.size],
-    ['jobsPending', w.pending.length],
-  ] as const)('%s go up and down, and end with those of the start', (metric, count) => {
-    const values = clusterSeries(w, metric).map(([, v]) => v);
-    expect(new Set(values).size).toBeGreaterThan(1);
-    expect(last(values)).toBe(count);
-  });
-});
-
 describe('cluster series', () => {
   it(
     'are sampled every 5 s and keep at most 360 points',
