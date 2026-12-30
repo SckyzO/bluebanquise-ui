@@ -62,7 +62,9 @@ const field = (name: string | RegExp) => screen.getByRole('textbox', { name });
 const button = (name: string) => screen.getByRole('button', { name });
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const chart = () => charts.last as Chart;
-const lines = () => screen.queryAllByRole('group').map((el) => el.textContent);
+const FAILING = 'Hosts that would fail';
+const lines = () =>
+  screen.queryAllByRole('group', { name: (name) => name !== FAILING }).map((el) => el.textContent);
 const addGroup = (name: string) => {
   const groups = screen.getByRole('combobox', { name: 'Groups' });
   type(groups, name);
@@ -142,7 +144,11 @@ describe('a probe on a query', () => {
     expect(panel()).toHaveTextContent(`and ${Number(failing) - 9} more.`);
     fireEvent.click(button('Show them all'));
     expect(screen.queryByRole('button', { name: 'Show them all' })).toBeNull();
-    expect(document.activeElement).toHaveTextContent(/^They are: c\[/);
+    // A box that scrolls: the keyboard has to reach it.
+    const names = screen.getByRole('group', { name: FAILING });
+    expect(names).toHaveTextContent(/^They are: c\[/);
+    expect(names).toHaveFocus();
+    expect(names).toHaveAttribute('tabindex', '0');
 
     const count = () => field(`Type ${failing} to see the lines`);
     expect(count()).toHaveAccessibleDescription(

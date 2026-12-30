@@ -106,6 +106,10 @@ for (const viewport of [
       await page.goto('/hosts?tab=groups');
       await typeHighLoad(page);
       await expect(panel(page).getByText(/would have failed/)).toBeVisible(SETTLED);
+      // All the hosts, in a box that keeps step 4 near: 12 lines at most.
+      await panel(page).getByRole('button', { name: 'Show them all' }).click();
+      const names = panel(page).getByRole('group', { name: 'Hosts that would fail' });
+      expect((await names.boundingBox())!.height).toBeLessThanOrEqual(240);
       const moving = () => panel(page).evaluate((el) => el.getAnimations({ subtree: true }).length);
       await expect.poll(moving).toBe(0);
       expect(await axeViolations(page)).toEqual([]);

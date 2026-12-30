@@ -26,7 +26,14 @@ function Failing({ hosts }: { hosts: string[] }) {
   const more = all ? 0 : hosts.length - NAMES_SHOWN;
   const shown = more > 0 ? hosts.slice(0, NAMES_SHOWN) : hosts;
   return (
-    <p ref={names} tabIndex={-1} className="text-sm text-(--color-text-secondary) outline-none">
+    <p
+      ref={names}
+      // All of them take a screen and more on a large cluster: 12 lines, which the keyboard scrolls.
+      {...(all
+        ? { role: 'group', 'aria-label': 'Hosts that would fail', tabIndex: 0 }
+        : { tabIndex: -1 })}
+      className={`text-sm text-(--color-text-secondary) ${all ? 'max-h-60 overflow-y-auto' : 'outline-none'}`}
+    >
       {more > 0 ? 'Among them: ' : hosts.length === 1 ? 'It is: ' : 'They are: '}
       <span className="font-mono wrap-anywhere">{breakable(fold(shown))}</span>
       {more > 0 && (
