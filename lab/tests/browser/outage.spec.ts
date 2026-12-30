@@ -83,9 +83,10 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   outage.say('seen');
 
   await expect(banner).toHaveCount(0, { timeout: 60_000 });
-  // The restart lost every series: a number with no failed refresh beside it is a new one, which
-  // waits for a scrape of slurm_exporter, every 30 s.
-  await expect(allocated).not.toContainText('Could not refresh', { timeout: 30_000 });
+  // The restart lost every series: a number with no failed refresh beside it is a new one. Until
+  // then the tile has no GPU, nor the name it is found by. It waits for a scrape of slurm_exporter,
+  // every 30 s, then for a read of the page, every 15 s.
+  await expect(allocated).not.toContainText('Could not refresh', { timeout: 60_000 });
   await expect(allocated).toContainText(BOTH, { timeout: 60_000 });
   // Nor again of what it told of before the outage.
   expect(await told()).toEqual([DURING]);
