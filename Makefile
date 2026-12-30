@@ -34,7 +34,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens measure-speed lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -153,6 +153,21 @@ SCREENS_BASE ?= origin/main
 # it ends.
 test-screens: ## Picture the pages on SCREENS_BASE (origin/main) and on the working tree, fail on any pixel that differs (under the machine lock)
 	tests/e2e-lock.sh tests/screens/screens.sh $(SCREENS_BASE) $(E2E_IMAGE)
+
+# How fast BBUI is, on a site that a process plays: figures to compare two states of the code on one
+# machine, never a test. The image first, then the lock taken again for each part, so that the other
+# runs of the machine get their turn in between. A part that lasts longer than SPEED_LIMIT is stopped.
+# AGAINST=<folder> puts the figures of a kept run beside these: a copy of test-results/speed/.
+SPEED_PARTS := load refresh memory server worker
+SPEED_SIZES := 488 10000
+SPEED_LIMIT := 900
+export AGAINST
+one-of = $(if $(filter-out $2,$($1))$(word 2,$($1)),$(error $1 must be one of: $2))
+measure-speed: ## Measure how fast BBUI is, at 488 and at 10,000 hosts (PART=load|refresh|memory|server|worker and SIZE=488|10000 for one of them, AGAINST=<folder of a kept run> to compare; never in make check, under the machine lock part by part)
+	$(call one-of,PART,$(SPEED_PARTS))$(call one-of,SIZE,$(SPEED_SIZES))tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
+	set -e; for part in $(or $(PART),$(SPEED_PARTS)); do \
+	  tests/e2e-lock.sh timeout --foreground -k 90 $(SPEED_LIMIT) tests/speed/speed.sh $(E2E_IMAGE) $$part $(SIZE); \
+	done
 
 # The tags are per worktree, from lab/lab.sh (LAB_SITE_IMAGE=name and LAB_BBUI_IMAGE=name override them).
 lab-image: ## Build the lab's two images, the simulated site and BBUI (never published)

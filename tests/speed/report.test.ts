@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { cannotCompare, isBusy, tableOf, type Result } from './report';
+
+const result = (more: Partial<Result> = {}): Result => ({
+  part: 'load',
+  size: 488,
+  commit: 'abc1234',
+  settings: { runs: 5 },
+  machine: { cores: 32, load: [0.5, 0.7], freeMb: 8000, containers: 3, loopMs: [100, 104] },
+  rows: [{ what: 'Overview', measure: 'first data', unit: 'ms', values: [120, 100, 110] }],
+  ...more,
+});
+const withValues = (values: number[]) =>
+  result({ rows: [{ what: 'Overview', measure: 'first data', unit: 'ms', values }] });
+const lineOf = (text: string) => text.split('\n').find((line) => line.startsWith('Overview'))!;
+
+describe('the table', () => {
+  it('gives the median of the runs, with the lowest and the highest', () => {
+    expect(lineOf(tableOf(result()))).toMatch(/^Overview +first data +110 ms +100 to 120$/);
+  });
+
+  it('takes the middle of the two in an even number of runs', () => {
+    expect(lineOf(tableOf(withValues([1, 2, 4, 9])))).toMatch(/ 3 ms +1 to 9$/);
+  });
+
+  it('gives the 95th percentile of a long series, whose highest says little', () => {
+    const values = Array.from({ length: 100 }, (_, i) => i + 1);
+    expect(lineOf(tableOf(withValues(values)))).toMatch(/ 50\.5 ms +1 to 100, p95 95$/);
+  });
+
+  it('gives a value measured once alone', () => {
+    expect(lineOf(tableOf(withValues([42])))).toMatch(/ 42 ms$/);
+  });
+
+  it('puts a kept run beside this one, with the change', () => {
+    const text = lineOf(tableOf(withValues([50, 55, 60]), withValues([100, 110, 120])));
+    expect(text).toMatch(/ 55 ms +50 to 60 +was 110 ms +-50 %$/);
+  });
+
+  it('does not call a change what the runs of one side already differ by', () => {
+    const text = lineOf(tableOf(withValues([95, 105, 118]), withValues([100, 110, 120])));
+    expect(text).toMatch(/was 110 ms +within the spread$/);
+  });
+
+  it('says what a kept run did not measure', () => {
+    expect(lineOf(tableOf(result(), result({ rows: [] })))).toMatch(/was not measured$/);
+  });
+
+  it('says that the machine was busy', () => {
+    const { machine } = result();
+    expect(tableOf(result())).not.toContain('busy');
+    expect(tableOf(result({ machine: { ...machine, loopMs: [100, 115] } }))).toContain('busy');
+  });
+});
+
+describe('a busy machine', () => {
+  const { machine } = result();
+  it.each([
+    [[100, 109], false],
+    [[100, 111], true],
+    [[111, 100], true],
+  ] as const)('a loop of %j ms: %s', (loopMs, busy) => {
+    expect(isBusy({ ...machine, loopMs: [...loopMs] })).toBe(busy);
+  });
+});
+
+describe('a kept run that cannot be compared', () => {
+  const { machine } = result();
+  it.each([
+    ['another part', { part: 'server' as const }, 'part'],
+    ['another size', { size: 10000 as const }, 'size'],
+    ['other settings', { settings: { runs: 3 } }, 'settings'],
+    ['another number of cores', { machine: { ...machine, cores: 8 } }, 'cores'],
+  ])('%s', (_, more, named) => {
+    expect(cannotCompare(result(), result(more))).toContain(named);
+  });
+
+  it('is not one of another commit', () => {
+    expect(cannotCompare(result(), result({ commit: 'def5678' }))).toBeNull();
+  });
+});
