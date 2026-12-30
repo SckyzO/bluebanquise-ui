@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MAP_CHOICE_KEYS } from '../../app/keptChoice';
@@ -9,7 +9,8 @@ import { makeHosts } from '../../pages/operations/fixtures/ops';
 import { createSimulatorSource } from '../../sim';
 import { handTicked } from '../../test-ticks';
 import { mapsSiteKey } from './modes';
-import { useMapMode } from './useMapMode';
+import { renderOn } from './fixtures/render';
+import { useClickAdds, useMapMode, useModeSub } from './useMapMode';
 
 const KEY = MAP_CHOICE_KEYS.overview;
 
@@ -78,14 +79,14 @@ describe('useMapMode with no line of racks', () => {
   it('starts it in Racks once a group is too large for marks', () => {
     const hosts = [...marksOnly(), ...makeHosts('big[001-201]', { group: 'fn_big', slurm: null })];
     const page = show(withHosts(hosts), noSlurm);
-    expect(page.view()).toEqual([['marks', 'racks', 'bars'], 'racks']);
+    expect(page.view()).toEqual([['marks', 'racks', 'bars', 'dots'], 'racks']);
   });
 
   it('offers nothing before Slurm has answered, then starts in Racks', () => {
     const page = show(withHosts(racked()), slurmRead({}));
     expect(page.view()).toEqual([[], 'marks']);
     page.tick(answered(racked()));
-    expect(page.view()).toEqual([['marks', 'racks', 'bars'], 'racks']);
+    expect(page.view()).toEqual([['marks', 'racks', 'bars', 'dots'], 'racks']);
   });
 
   it('keeps the view chosen before, for when Slurm has answered', () => {
@@ -94,7 +95,7 @@ describe('useMapMode with no line of racks', () => {
     const page = show(withHosts(racked()), slurmRead({}));
     expect(page.view()).toEqual([[], 'marks']);
     page.tick(answered(racked()));
-    expect(page.view()).toEqual([['marks', 'racks', 'bars'], 'bars']);
+    expect(page.view()).toEqual([['marks', 'racks', 'bars', 'dots'], 'bars']);
     expect(localStorage.getItem(KEY)).toBe(kept);
   });
 
@@ -113,5 +114,32 @@ describe('useMapMode with no line of racks', () => {
   it('starts a small cluster in Hosts without waiting for Slurm', () => {
     const page = show(withHosts(makeHosts('c[01-20]', { slurm: null })), slurmRead({}));
     expect(page.view()).toEqual([['hosts', 'marks'], 'hosts']);
+  });
+});
+
+describe('the words of Dots', () => {
+  function Words() {
+    return [useModeSub('dots'), useModeSub('dots', true), useClickAdds('dots')].map((words) => (
+      <p key={words}>{words}</p>
+    ));
+  }
+  const words = () => screen.getAllByText(/./, { selector: 'p' }).map((p) => p.textContent);
+
+  it('say that a dot stands for its rack', () => {
+    renderOn(racked(), <Words />, withHosts(racked()));
+    expect(words()).toEqual([
+      'One dot per node. A click on one opens its rack',
+      'One dot per node. Click one to add the nodes of its rack to the form.',
+      'a rack',
+    ]);
+  });
+
+  it('name no rack where the inventory has none', () => {
+    renderOn(marksOnly(), <Words />, withHosts(marksOnly().map((h) => ({ ...h, rack: null }))));
+    expect(words()).toEqual([
+      'One dot per node. A click on one opens its slice of 32 names',
+      'One dot per node. Click one to add the nodes of its slice of 32 names to the form.',
+      'a slice of 32 names',
+    ]);
   });
 });

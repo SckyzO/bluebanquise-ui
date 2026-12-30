@@ -2,13 +2,14 @@
 import { MAPS_RANGES, type Config } from '../../config';
 import { sizeClass } from '../../data/clusterSize';
 
-export type MapMode = 'hosts' | 'marks' | 'racks' | 'bars';
+export type MapMode = 'hosts' | 'marks' | 'racks' | 'bars' | 'dots';
 
 export const MODE_LABELS: Record<MapMode, string> = {
   hosts: 'Hosts',
   marks: 'Marks',
   racks: 'Racks',
   bars: 'Bars',
+  dots: 'Dots',
 };
 
 type Place = 'overview' | 'slurm';
@@ -29,6 +30,7 @@ export function offeredModes(
     // Without racks, a large cluster is still read by slices of names.
     racks: hasLines && (size === 'large' || (size === 'medium' && hasRacks)),
     bars: hasLines && size !== 'small',
+    dots: hasLines && size === 'large',
   };
   return (Object.keys(MODE_LABELS) as MapMode[]).filter((mode) => offered[mode]);
 }

@@ -83,12 +83,18 @@ export function useModeSub(mode: MapMode, toForm = false): string | null {
         ? `${bar}. Click ${whole} to add its nodes to the form.`
         : `${bar}. A click on ${whole} opens its nodes`;
     }
+    case 'dots': {
+      const unit = racks ? 'rack' : `slice of ${SLICE_SIZE} names`;
+      return toForm
+        ? `One dot per node. Click one to add the nodes of its ${unit} to the form.`
+        : `One dot per node. A click on one opens its ${unit}`;
+    }
   }
 }
 
 /** What one click on the map of a form adds to it, or takes out. */
 export function useClickAdds(mode: MapMode): string {
   const racks = useSnapshot(selectRacks);
-  if (mode !== 'racks' && mode !== 'bars') return 'a node';
+  if (mode === 'marks' || mode === 'hosts') return 'a node';
   return racks ? 'a rack' : `a slice of ${SLICE_SIZE} names`;
 }

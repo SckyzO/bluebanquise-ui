@@ -70,18 +70,19 @@ The panel has three more options: whether "Firing alerts" turns red when a criti
 
 ### The map
 
-The map has four views. A switch beside its title offers those that make sense for the number of hosts, and BBUI starts with one of them. You can [choose another](../configure/look.md#the-view-you-choose).
+The map has five views. A switch beside its title offers those that make sense for the number of hosts, and BBUI starts with one of them. You can [choose another](../configure/look.md#the-view-you-choose).
 
-| View  | What it shows                                    | Offered                                        | Starts it, with `auto`          |
-| ----- | ------------------------------------------------ | ---------------------------------------------- | ------------------------------- |
-| Hosts | A tile per host, with its name and its state     | Up to 200 hosts, on the Overview               | Up to 60 hosts                  |
-| Marks | A mark per host                                  | At any size                                    | Up to 1,000 hosts               |
-| Racks | A tile per rack                                  | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts               |
-| Bars  | A line per island or group, its bar cut by state | Above 60 hosts                                 | When you or your site choose it |
+| View  | What it shows                                                       | Offered                                        | Starts it, with `auto`          |
+| ----- | ------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------- |
+| Hosts | A tile per host, with its name and its state                        | Up to 200 hosts, on the Overview               | Up to 60 hosts                  |
+| Marks | A mark per host                                                     | At any size                                    | Up to 1,000 hosts               |
+| Racks | A tile per rack                                                     | Above 60 hosts with racks, above 1,000 without | Above 1,000 hosts               |
+| Bars  | A line per island or group, its bar cut by state                    | Above 60 hosts                                 | When you or your site choose it |
+| Dots  | A dot per node, rack by rack. On trial: a later version may drop it | Above 1,000 hosts                              | When you or your site choose it |
 
 60 and 1,000 are [settings of your site](../configure/look.md#the-map-of-the-cluster). Your site can also [set the view](../configure/look.md#the-map-of-the-cluster) that the map starts with, in place of `auto`. The map of the Slurm page has no Hosts view: up to 200 hosts, that page has [tiles and a table](#slurm) of its own.
 
-Racks and Bars draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none, and gets neither view: above 1,000 hosts, it starts with Marks. On a live site above 60 hosts, a map with no such line yet waits for the first answer of Slurm: until then it shows the marks, with no switch.
+Racks, Bars and Dots draw lines of racks, so they need one. A site without Slurm whose function groups have 200 hosts or fewer has none, and gets none of the three: above 1,000 hosts, it starts with Marks. On a live site above 60 hosts, a map with no such line yet waits for the first answer of Slurm: until then it shows the marks, with no switch.
 
 **Hosts.** The card is then named "Hosts". Its tiles are sorted by function group. A tile also says why the host is out, or what it runs: the name of its job, or how many jobs. Viewers read the name and the state alone.
 
@@ -101,6 +102,8 @@ A click on a tile opens the rack at the side: its nodes, what is wrong on them, 
 [![The map of a cluster of 10,000 hosts, with a tile for each rack on the line of its island](../images/shots/map-racks-dark.png#only-dark)](../images/shots/map-racks-dark.png)
 
 **Bars.** Each line counts its states in words and names its whole racks. A click on a name opens the same panel.
+
+**Dots.** Point at a dot to read the name of its node and its state. A click opens its rack, as in Racks. Above the dots are the number of nodes in each state and a button for each whole rack. A dot has a color and no shape: when your style of marks gives one color to a node that is out and to one that works, the dots take the colors of Colorblind-safe, and the map says so.
 
 ## What an action did
 
@@ -154,7 +157,7 @@ Everything about one host: its probes, charts, jobs, logs, console and journal. 
 
 The partitions, the nodes out of production with their reason, and the jobs, running and pending. For [operators](roles.md).
 
-"Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks and Bars, a click on a rack adds its nodes. A second click takes them out.
+"Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks, Bars and Dots, a click on a rack adds its nodes. A second click takes them out.
 
 Up to 200 hosts, the switch at the top of the page chooses how it shows the nodes. Up to 60 hosts it starts with Table, above with Map. [Your site can choose](../configure/look.md#the-nodes-of-a-small-cluster), and so can you.
 
