@@ -173,6 +173,14 @@ export function explain({ open, lost }: Under, hosts: Iterable<string>, why: str
   for (const host of hosts) if (open.has(host) && !lost.has(host)) open.set(host, why);
 }
 
+/** Puts an open host behind the others: those that have no answer would keep the rest from their turn. */
+export function putBehind({ open }: Under, host: string): void {
+  const why = open.get(host);
+  if (why === undefined) return;
+  open.delete(host);
+  open.set(host, why);
+}
+
 /** What a pack last said of the open hosts of a step, or why it did not: the first that has it. */
 export const whyOpen = ({ open }: Under): string | undefined =>
   [...open.values()].find((why) => why !== NOT_ASKED && why !== WAS_DOWN);
@@ -245,8 +253,8 @@ export function failBusy(step: Under, hosts: string[], listed: Jobs['listed']): 
 }
 
 /**
- * Decides on these open hosts from what the packs say, and gives those to call for. `unfound`: those
- * whose job could not be looked for.
+ * Decides on these open hosts from what the packs say, and gives those to call for. A start waits for
+ * the job that resumes a node. `unfound`: those whose job could not be looked for.
  */
 export function settle(
   { plan, name, step }: { plan: PlanRow; name: TakeOut; step: Under },
@@ -256,6 +264,11 @@ export function settle(
 ): string[] {
   const { nodeOf, isSlurm, unanswered, jobs, readAt } = nodes;
   const isDone = name === 'drain' ? drainedByPlan : inPlanMaintenance;
+  // Slurm's pack lists a node that the plan drained as it was, until the end of the job that resumes it.
+  const drained = new Set(name === 'start' ? plan.drained : []);
+  const resumes = jobs.listed.filter((job) => job.state === 'running' && job.action === 'resume');
+  const isResumed = (host: string) =>
+    drained.has(host) && resumes.some(({ nodes: names }) => names?.has(host));
   const rest: string[] = [];
   for (const host of hosts) {
     const why = unanswered.get(host);
@@ -264,6 +277,7 @@ export function settle(
       end(step, host);
     } else if (why !== undefined) explain(step, [host], why);
     else if (isDone(nodeOf(host), plan)) take(step, host);
+    else if (isResumed(host)) explain(step, [host], BUSY);
     else if (isTold(step, host, readAt) && !unfound.has(host)) {
       step.lost.delete(host);
       rest.push(host);

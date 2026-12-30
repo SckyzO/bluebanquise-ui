@@ -1089,6 +1089,20 @@ describe('the calls of a return', () => {
     expect(out(all)).toEqual(NOBODY);
   });
 
+  it('goes on though reading all its nodes takes longer than a minute', async () => {
+    const all = nodes(18, 96);
+    const id = await cluster.plan(all, SHORT);
+    let reads = 0;
+    await cluster.run(9 * MINUTE);
+    cluster.site.intercept = async ({ method, path }) => {
+      if (method !== 'GET' || !/^supervision\/api\/hosts\/[^/]+$/.test(path)) return;
+      if (++reads % 8 === 0) await cluster.pass(6 * SECOND);
+    };
+    await cluster.run(40 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
+    expect(out(all)).toEqual(NOBODY);
+  });
+
   it('a node that somebody changed before the 409 was read is not sent again', async () => {
     const id = await cluster.plan(NODES, { ...SHORT, kind: 'drain' });
     let refusals = 0;
@@ -1211,6 +1225,22 @@ describe('a node that changes while the others come back', () => {
     expect(isTaken).toBe(true);
     expect(host(cluster.world, 'c018').sup.maintenance).toMatchObject({ by: 'jdoe' });
     expect(out(all).drained).toEqual(['c018']);
+    expect(resumed()).toEqual(['c[019-057]']);
+    expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
+  });
+
+  it('a person drains one again in Slurm itself before its resume: it stays drained', async () => {
+    const all = nodes(18, 40);
+    const id = await cluster.plan(all, SHORT);
+    const { slurm } = host(cluster.world, 'c018');
+    cluster.site.intercept = async ({ method }) => {
+      if (method !== 'DELETE') return;
+      if (sent(STOP) % 8 === 0) await cluster.pass(25 * SECOND);
+      // `scontrol update` leaves no job in the pack, and the second tick has read its lists.
+      if (sent(STOP) >= 25) slurm!.reason = 'Disk';
+    };
+    await cluster.run(13 * MINUTE);
+    expect(slurm).toMatchObject({ drain: true, reason: 'Disk' });
     expect(resumed()).toEqual(['c[019-057]']);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
   });
@@ -1513,6 +1543,19 @@ describe('a node that Supervision says nothing of', () => {
     await cluster.run(8 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
     expect(out(all)).toEqual(NOBODY);
+  });
+
+  it('eight nodes whose probe has no answer do not hold up the ninth', async () => {
+    const all = nodes(18, 9);
+    const mute = all.slice(0, 8);
+    const id = await cluster.plan(all, SHORT);
+    cluster.site.intercept = ({ method, path }) =>
+      method === 'POST' && mute.some((name) => path === `${hostOf(name)}/probe`)
+        ? new Response('', { status: 500 })
+        : undefined;
+    await cluster.run(40 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'held', held: mute });
+    expect(out(['c026'])).toEqual(NOBODY);
   });
 
   it('when it answers no call that changes something, the plan waits, and the log says so once', async () => {

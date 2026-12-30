@@ -93,11 +93,15 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     name: Back,
     hosts: readonly string[],
     reader: NodeReader,
-    judged?: ReadonlySet<string>
+    judged?: ReadonlySet<string>,
+    until?: number
   ) => {
     const slurmUntil = Math.max(plan.slurmUntil ?? 0, step.slurmUntil ?? 0);
-    return reader.read({ plan, step: name, hosts, judged, slurmUntil });
+    return reader.read({ plan, step: name, hosts, judged, slurmUntil, until });
   };
+
+  /** Until when to read: half of the time that is left, or none of it would be left for the calls. */
+  const halfOf = ({ until }: BackRun | Idle) => now() + (until - now()) / 2;
 
   /** The hosts of a resume whose job could not be looked for. The jobs that were found are followed. */
   const findJobs = async (run: BackRun, nodes: Nodes): Promise<ReadonlySet<string>> =>
@@ -167,8 +171,9 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
       // Without Slurm, nothing was asked of Supervision.
       return nodes.pack === 'slurm' ? new Set() : steps.overdue(plan, hosts, true, isMute);
     }
-    const { isDown, unanswered } = nodes;
-    return steps.overdue(plan, hosts, isDown, (host) => isMute(host) || unanswered.has(host));
+    const { isDown, unanswered, unread } = nodes;
+    const asked = hosts.filter((host) => isMute(host) || !unread.has(host));
+    return steps.overdue(plan, asked, isDown, (host) => isMute(host) || unanswered.has(host));
   }
 
   /** Goes on with a step that is open. Gives the silence that it waits for, null for none. */
@@ -194,7 +199,7 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     const hosts = [...step.open.keys(), ...mute];
     if (hosts.length === 0 || stop.aborted) return silence;
     const judged = name === 'probe' ? new Set(step.proofs.keys()) : new Set(hosts);
-    const nodes = await read(run, name, hosts, reader, judged);
+    const nodes = await read(run, name, hosts, reader, judged, halfOf(run));
     const late = overdue(run, hosts, nodes, (host) => mute.has(host));
     if ('silent' in nodes) return nodes;
     const unfound = await findJobs(run, nodes);
@@ -219,9 +224,11 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     run: BackRun | Idle,
     name: Back,
     hosts: string[],
-    reader: NodeReader
+    reader: NodeReader,
+    until?: number
   ): Promise<Nodes | Silent> {
-    const nodes = await read(run, name, hosts, reader, new Set(name === 'stop' ? hosts : []));
+    const judged = new Set(name === 'stop' ? hosts : []);
+    const nodes = await read(run, name, hosts, reader, judged, until);
     failMute(
       run.step,
       overdue(run, hosts, nodes, () => false)
@@ -237,7 +244,7 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     reader: NodeReader
   ): Promise<Next | Silent | null> {
     const { plan, step, until } = run;
-    const nodes = await look(run, name, hosts, reader);
+    const nodes = await look(run, name, hosts, reader, halfOf(run));
     if ('silent' in nodes) return nodes;
     const next = nextUnder(
       hosts.filter((host) => !step.failed.has(host)),

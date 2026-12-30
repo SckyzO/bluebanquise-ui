@@ -6,7 +6,7 @@ import { AT_ONCE, groupsOf, type Nodes } from './nodes';
 import type { Answer, PackClient } from './packs';
 import { silentOf, type Silent } from './silent';
 import { hostPath } from './supervision';
-import { fail, followJob, lose } from './under';
+import { fail, followJob, lose, putBehind } from './under';
 
 /** How long a probe may take, and how old a pass may be when it lets its node come back, ms. */
 export const PROBE_MS = 15 * 60_000;
@@ -149,6 +149,7 @@ export function createProbes({ packs, calls, now, keep }: Deps) {
       await calls.sendEach(run, targets, (host) => sendProbe(run, host), written);
       for (const [host, call] of [...step.lost]) {
         lose(step, host, { ...call, isOver: true }, step.open.get(host)!);
+        putBehind(step, host);
       }
     },
 

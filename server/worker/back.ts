@@ -27,6 +27,7 @@ import {
   isTold,
   loseAll,
   mark,
+  putBehind,
   take,
   underOf,
   type TakeOut,
@@ -186,15 +187,19 @@ export function failMute(step: Under, hosts: Iterable<string>): void {
 }
 
 /**
- * Those of these open hosts that can be decided on. One that the plan put in maintenance, and that
- * Supervision does not have any more, has failed: nobody can say that it is fit to come back.
+ * Those of these open hosts that can be decided on: the others are read at the next tick. One that
+ * the plan put in maintenance, and that Supervision does not have any more, has failed: nobody can say
+ * that it is fit to come back.
  */
 export function readable({ plan, step }: BackRun, nodes: Nodes, hosts: string[]): string[] {
   const maintained = new Set(plan.maintained);
   return hosts.filter((host) => {
     const why = nodes.unanswered.get(host);
-    if (why !== undefined) explain(step, [host], why);
-    else if (!maintained.has(host) || nodes.isSupervised(host)) return true;
+    if (nodes.unread.has(host)) return false;
+    if (why !== undefined) {
+      explain(step, [host], why);
+      putBehind(step, host);
+    } else if (!maintained.has(host) || nodes.isSupervised(host)) return true;
     else fail(step, host, UNKNOWN);
     return false;
   });

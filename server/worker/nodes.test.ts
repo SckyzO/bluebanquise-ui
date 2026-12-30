@@ -72,8 +72,9 @@ function site(answers: Record<string, Answer<unknown>> = {}, seen: number | null
     plan: PlanRow,
     step: StepName = 'start',
     hosts: readonly string[] = HOSTS,
-    judged?: ReadonlySet<string>
-  ) => reader.read({ plan, step, hosts, judged, slurmUntil: plan.slurmUntil });
+    judged?: ReadonlySet<string>,
+    until?: number
+  ) => reader.read({ plan, step, hosts, judged, slurmUntil: plan.slurmUntil, until });
   return { read, asked, presence, slurmSeen };
 }
 const slurm = (changes: object) =>
@@ -310,7 +311,30 @@ describe('the nodes of a plan', () => {
     const { read, asked } = site();
     for (const step of ['stop', 'resume', 'resume'] as const) await read(planOf(), step);
     expect(asked.filter((path) => path === 'supervision/api/hosts')).toHaveLength(3);
-    expect(asked.filter((path) => path === 'slurm/api/hosts')).toHaveLength(1);
+  });
+
+  it('reads the nodes of Slurm again for each drain and each resume, and once for the rest', async () => {
+    const { read, asked } = site();
+    const lists = () => asked.filter((path) => path === 'slurm/api/hosts').length;
+    for (const step of ['start', 'probe', 'stop'] as const) await read(planOf(), step);
+    expect(lists()).toBe(1);
+    for (const step of ['drain', 'resume', 'resume'] as const) await read(planOf(), step);
+    expect(lists()).toBe(4);
+  });
+
+  it('stops asking who holds the hosts once its time is over, and says which it left', async () => {
+    const hosts = nodesOf(9).concat('io01');
+    const detail = ok({ maintenance: { active: true, by: 'jdoe', reason: 'Fan' } });
+    const { read, asked } = site({
+      'supervision/api/hosts': ok({ hosts: hosts.map((host) => ({ host, maintenance: true })) }),
+      ...Object.fromEntries(hosts.map((host) => [`supervision/api/hosts/${host}`, detail])),
+    });
+    const details = () => asked.filter((path) => path.startsWith('supervision/api/hosts/')).length;
+    const { unread } = (await read(planOf({ hosts }), 'stop', hosts, undefined, NOW)) as Nodes;
+    // One group at least, or nothing would ever go on.
+    expect([details(), [...unread]]).toEqual([8, ['c009', 'io01']]);
+    const all = (await read(planOf({ hosts }), 'stop', hosts, undefined, NOW + 1)) as Nodes;
+    expect([details(), all.unread.size]).toEqual([18, 0]);
   });
 
   it('a host that has left Supervision since the list is in no maintenance', async () => {

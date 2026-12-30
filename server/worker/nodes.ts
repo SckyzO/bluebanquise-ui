@@ -54,6 +54,8 @@ export type Nodes = {
   /** Whether Supervision has the host. True on a site without Supervision. */
   isSupervised(host: string): boolean;
   unanswered: ReadonlyMap<string, string>;
+  /** Those in a maintenance that nobody was asked about: the time of the question was over. */
+  unread: ReadonlySet<string>;
   /** Whether Supervision did not answer for any other host either. */
   isDown: boolean;
   jobs: Jobs;
@@ -200,6 +202,8 @@ type Question = {
   judged?: ReadonlySet<string>;
   /** When the last job of the plan ended, ms: a list from before it is too old. */
   slurmUntil: number | null;
+  /** When to stop asking who holds the hosts, ms: a few are read even so. Never when not given. */
+  until?: number;
 };
 
 export type NodeReader = {
@@ -229,6 +233,7 @@ type HostSays = Pick<PlanNode, 'maintenance' | 'passes'> & { pass: Pass | null }
 type SupervisionSays = {
   said: ReadonlyMap<string, HostSays>;
   unanswered: ReadonlyMap<string, string>;
+  unread: ReadonlySet<string>;
   isDown: boolean;
   has(host: string): boolean;
 };
@@ -245,6 +250,7 @@ const SILENT_SLURM: SlurmSays = { ...NO_SLURM, reasonOf: () => null };
 const NO_SUPERVISION: SupervisionSays = {
   said: new Map(),
   unanswered: new Map(),
+  unread: new Set(),
   isDown: false,
   has: () => true,
 };
@@ -315,11 +321,13 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
   }
 
   async function readSlurm({ step, hosts, slurmUntil }: Question): Promise<SlurmSays | Silent> {
-    const list = await (slurmList ??= listSlurm());
+    // The calls of the other steps and plans take time, and a person may have drained a node since,
+    // with a command that leaves no job in the pack: a drain or a resume needs what it says now.
+    const isToAct = step === 'drain' || step === 'resume';
+    const list = await (isToAct ? listSlurm() : (slurmList ??= listSlurm()));
     if ('silent' in list) return list;
     const { slurmAsOf, refresh, nodes } = list;
     // After the list: a job that ended since then shows here.
-    const isToAct = step === 'drain' || step === 'resume';
     const jobs = await (isToAct ? readJobsToAct(packs) : readJobs(packs));
     if ('silent' in jobs) return jobs;
     // A person may have drained a node since: a drain would write its reason over theirs, and a resume
@@ -369,8 +377,10 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
     if ('silent' in list) return list;
     const said = new Map<string, HostSays>();
     const unanswered = new Map<string, string>();
+    const unread = new Set<string>();
     const gone = new Set<string>();
     const drained = new Set(question.plan.drained);
+    const { until = Infinity } = question;
     /**
      * Whether the pack answers for a host that has not been silent. A few are asked, far apart in the
      * list: one of them may have the same trouble.
@@ -390,6 +400,10 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
         for (const host of group) unanswered.set(host, down);
         continue;
       }
+      if (now() >= until && group[0] !== inMaintenance[0]) {
+        for (const host of group) unread.add(host);
+        continue;
+      }
       const answers = await Promise.all(
         group.map((host) => readOne(question, host, reasonOf, drained))
       );
@@ -404,7 +418,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       if (isMute && !(await answersForAnother())) down = unanswered.get(group[0]!)!;
     }
     const has = (host: string) => list.has(host) && !gone.has(host);
-    return { said, unanswered, isDown: down !== null, has };
+    return { said, unanswered, unread, isDown: down !== null, has };
   }
 
   /** What Slurm says for this question. */
@@ -438,7 +452,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
           ? NO_SUPERVISION
           : await readSupervision(question, reasonOf);
       if ('silent' in supervision) return supervision;
-      const { said, unanswered, isDown, has } = supervision;
+      const { said, unanswered, unread, isDown, has } = supervision;
       return {
         nodeOf: (host) => ({
           maintenance: said.get(host)?.maintenance ?? null,
@@ -452,6 +466,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
         isSlurm: (host) => nodes.has(host),
         isSupervised: has,
         unanswered,
+        unread,
         isDown,
         jobs,
         slurmAsOf,

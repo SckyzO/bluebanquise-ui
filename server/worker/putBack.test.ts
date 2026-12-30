@@ -138,4 +138,39 @@ describe('a node that somebody puts back in service before the start', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'running', maintained: NODES });
     expect((await said()).at(-1)).toEqual(['Start maintenance', 'c[001-004]', SIGNED]);
   });
+
+  it('waits for the end of a job that resumes it, while Slurm still lists it as drained', async () => {
+    const id = await cluster.plan(NODES);
+    await cluster.run(4 * MINUTE + 50 * SECOND);
+    const { at } = cluster.site;
+    const drained = { slurm_state: 'drained', reason: `[bbui] ${SIGNED}` };
+    const before = {
+      hosts: NODES.map((name) => ({ host: name, ...drained })),
+      as_of: at / 1000,
+      error: null,
+      refresh: 30,
+    };
+    const job = { job: 'x1', action: 'resume', by: 'jdoe', reason: '', hosts: 'c001,c[100-379]' };
+    // The pack reads nothing of Slurm while it runs the job of jdoe, which has c001 back by now.
+    resume(cluster.world, ['c001'], 'jdoe');
+    const isRunning = () => cluster.site.at < at + 2 * MINUTE;
+    cluster.site.intercept = ({ path }) => {
+      if (!isRunning()) return;
+      if (path === 'slurm/api/hosts') return Response.json(before);
+      if (path !== 'slurm/api/jobs') return;
+      const running = { ...job, state: 'running', started: at / 1000, ended: null, results: {} };
+      return Response.json({ jobs: [running] });
+    };
+    await cluster.run(MINUTE);
+    expect(sent(START)).toBe(3);
+    expect(await cluster.row(id)).toMatchObject({ step: { name: 'start' } });
+    await cluster.run(3 * MINUTE);
+    expect(sent(START)).toBe(3);
+    expect(await cluster.row(id)).toMatchObject({ state: 'running', maintained: NODES.slice(1) });
+    expect((await said()).at(-1)).toEqual([
+      'Start maintenance',
+      'c[001-004]',
+      `${SIGNED}. Already back in service, left as it was: c001.`,
+    ]);
+  });
 });
