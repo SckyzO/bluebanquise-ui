@@ -7,7 +7,8 @@ import { advance, type Site } from './sites';
 /**
  * Moves the page and its site on by `stepMs`, `steps` times. A timer of the page that is due runs once
  * a step, so a step is shorter than any period that counts, and under the 30 s after which the page
- * takes itself for asleep (src/app/hidden.ts).
+ * takes itself for asleep (src/app/hidden.ts). It asks for as much as in real time, but works less or
+ * more than it would: only what it holds in memory is to be read after this.
  */
 export async function skip(site: Site, opened: Opened, stepMs: number, steps: number) {
   for (let i = 0; i < steps; i++) {

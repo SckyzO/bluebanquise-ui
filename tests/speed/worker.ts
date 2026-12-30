@@ -32,7 +32,9 @@ async function measureSite(site: Site): Promise<Row[]> {
       .reduce((sum, [, count]) => sum + count.requests, 0);
     if (requests === 0) throw new Error('The worker read no pack: is its account there?');
     return [
-      row('BBUI, its worker on', 'processor', 'ms per min', [cpu / minutes]),
+      row('BBUI, its worker on', 'processor, the questions below included', 'ms per min', [
+        cpu / minutes,
+      ]),
       row('BBUI, its worker on', 'reads of the packs', 'per min', [requests / minutes]),
       row('Who is logged in', 'alone, meanwhile', 'ms', taken),
       row('Who is logged in', 'the longest', 'ms', [Math.max(...taken)]),

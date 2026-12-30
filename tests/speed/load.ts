@@ -1,6 +1,6 @@
 // The part `load`: how long a page takes to show its data, with an empty cache.
 import type { Browser } from '@playwright/test';
-import { longestTask, newPage, openPage, startBrowser, workOf, type Opened } from './browser';
+import { longestTask, newPage, openPage, startBrowser, watchDownloads, workOf } from './browser';
 import { LOADED, OVERVIEW, type PageOf } from './pages';
 import { createRows, type Row } from './report';
 import { advance, countsOf, type Site } from './sites';
@@ -11,40 +11,15 @@ const AT_REST = 10;
 
 export const LOAD_SETTINGS = { runs: RUNS };
 
-/** What the page downloads, in KB: its own files, and the answers it reads. */
-type Downloaded = { files: Bytes; reads: Bytes };
-type Bytes = { count: number; sent: number; whole: number };
-
-async function watchDownloads({ cdp }: Opened): Promise<Downloaded> {
-  const nothing = (): Bytes => ({ count: 0, sent: 0, whole: 0 });
-  const downloaded = { files: nothing(), reads: nothing() };
-  const kinds = new Map<string, Bytes>();
-  await cdp.send('Network.enable');
-  cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
-    const { pathname } = new URL(request.url);
-    const isFile =
-      pathname.startsWith('/webui/bbui/') && !/^\/webui\/bbui\/(?:relay|api)\//.test(pathname);
-    kinds.set(requestId, isFile ? downloaded.files : downloaded.reads);
-  });
-  cdp.on('Network.dataReceived', ({ requestId, dataLength }) => {
-    const kind = kinds.get(requestId);
-    if (kind !== undefined) kind.whole += dataLength / 1024;
-  });
-  cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
-    const kind = kinds.get(requestId);
-    if (kind === undefined) return;
-    kind.count += 1;
-    kind.sent += encodedDataLength / 1024;
-  });
-  return downloaded;
-}
+const kindOf = (path: string) =>
+  /^\/webui\/bbui\/(?!relay\/|api\/)/.test(path) ? 'files' : 'reads';
 
 async function loadOnce(browser: Browser, site: Site, of: PageOf) {
   // The world is at the hour, and its answers are ready.
   await advance(site, 0);
   const opened = await newPage(browser, site, of);
   try {
-    const downloaded = await watchDownloads(opened);
+    const downloaded = await watchDownloads(opened, kindOf);
     const shown = await openPage(opened, of);
     await opened.quiet(AT_REST);
     return { shown, longest: await longestTask(opened), work: await workOf(opened), downloaded };
@@ -69,7 +44,7 @@ export async function measureLoad(sites: readonly Site[]): Promise<Row[][]> {
           note(of.name, 'work until at rest', 'ms', work.all);
           note(of.name, 'of which scripts', 'ms', work.script);
           if (of !== OVERVIEW) continue;
-          for (const [kind, { count, sent, whole }] of Object.entries(downloaded)) {
+          for (const [kind, { count, sent, whole }] of downloaded) {
             note(of.name, `${kind} asked for`, '', count);
             note(of.name, `${kind}, as sent`, 'KB', sent);
             note(of.name, `${kind}, unpacked`, 'KB', whole);

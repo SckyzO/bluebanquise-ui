@@ -83,6 +83,43 @@ export async function openPage({ page }: Opened, of: PageOf): Promise<number> {
   return (await shown.jsonValue())!;
 }
 
+export type Bytes = { count: number; sent: number; whole: number };
+
+/**
+ * What the page downloads from now on, KB, under the name that `nameOf` gives to each address: as
+ * sent, and unpacked. The map fills as the answers come.
+ */
+export async function watchDownloads(
+  { cdp }: Opened,
+  nameOf: (path: string) => string
+): Promise<Map<string, Bytes>> {
+  const all = new Map<string, Bytes>();
+  const names = new Map<string, string>();
+  const of = (requestId: string): Bytes | undefined => {
+    const name = names.get(requestId);
+    if (name === undefined) return undefined;
+    const bytes = all.get(name) ?? { count: 0, sent: 0, whole: 0 };
+    all.set(name, bytes);
+    return bytes;
+  };
+  cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    names.set(requestId, nameOf(new URL(request.url).pathname));
+  });
+  cdp.on('Network.dataReceived', ({ requestId, dataLength }) => {
+    const bytes = of(requestId);
+    if (bytes !== undefined) bytes.whole += dataLength / 1024;
+  });
+  cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
+    const bytes = of(requestId);
+    if (bytes === undefined) return;
+    bytes.count += 1;
+    bytes.sent += encodedDataLength / 1024;
+    names.delete(requestId);
+  });
+  await cdp.send('Network.enable');
+  return all;
+}
+
 /** The longest task since the last call, ms: 0 when none passed 50 ms, which the browser calls long. */
 export const longestTask = ({ page }: Opened): Promise<number> =>
   page.evaluate(() => {

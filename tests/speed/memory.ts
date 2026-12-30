@@ -7,7 +7,8 @@ import type { Row } from './report';
 import { countsOf, type Site } from './sites';
 import { skip } from './skip';
 
-const STEP_MS = 10_000;
+/** Twelve a minute: the page shows what has come at each, and up to once a second on a site. */
+const STEP_MS = 5_000;
 const QUARTER_MS = 15 * 60_000;
 const QUARTERS = 4;
 

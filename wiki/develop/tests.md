@@ -82,7 +82,7 @@ BBUI faces a stand-in: one process that plays the packs and the tools from the s
 - PostgreSQL;
 - the drawing on a real graphics card.
 
-`refresh` and `memory` do not wait for the time that they measure: they move the clock of the page and of the stand-in on, a few seconds at a time, while BBUI's server keeps the real time. The page asks for as much as in real minutes. But BBUI keeps the jobs of slurmrestd 15 real seconds, and its board changes once a real minute, so the page gets the same ones more often than on a site.
+`refresh` and `worker` watch in real time. `memory` does not wait for its hour: it moves the clock of the page and of the stand-in on, 5 seconds at a time, while BBUI's server keeps the real time. The page asks for as much as in a real hour, but shows what has come less often, so a leak at each refresh would look smaller than it is, and what builds up over days does not show.
 
 ## This wiki
 
