@@ -86,7 +86,7 @@ export type Reads = {
   gapsSince(at: number): Promise<Gap[]>;
   /**
    * The plans, oldest first. `live`: scheduled, waiting, running, or returning. With `since`, those
-   * too whose planned end, or cancel, is at that time or later.
+   * too whose planned end, cancel or return is at that time or later.
    */
   plans(filter: 'live' | { since: number }): Promise<PlanRow[]>;
   /** The plan with this id, undefined when there is none. */
@@ -278,11 +278,14 @@ function needHosts(id: string, named: Iterable<string>, hosts: ReadonlySet<strin
 }
 
 function reads(query: Statements['query']): Reads {
-  /** The plans that `where` keeps. In one statement: a write may come between two. */
+  /**
+   * The plans that `where` keeps. In one statement: a write may come between two. CROSS JOIN: SQLite
+   * then reads the plans first, and the hosts of those alone. There are far more of the others.
+   */
   async function plansWhere(where: string, params: Value[] = []): Promise<PlanRow[]> {
     const rows = await query(
-      `SELECT plans.*, ${HOST_COLUMNS.join(', ')} FROM plans JOIN plan_hosts ON plan_id = id
-       WHERE ${where} ORDER BY id, position`,
+      `SELECT plans.*, ${HOST_COLUMNS.join(', ')} FROM plans CROSS JOIN plan_hosts
+       WHERE plan_id = id AND ${where} ORDER BY id, position`,
       params
     );
     const plans = new Map<number, PlanRow>();
@@ -406,7 +409,9 @@ function reads(query: Statements['query']): Reads {
     plans: (filter) =>
       filter === 'live'
         ? plansWhere(LIVE)
-        : plansWhere(`(${LIVE} OR COALESCE(cancelled_at, ends_at) >= $1)`, [filter.since]),
+        : plansWhere(`(${LIVE} OR COALESCE(cancelled_at, ends_at) >= $1 OR returning_at >= $1)`, [
+            filter.since,
+          ]),
     async plan(id) {
       if (!PLAN_ID.test(id)) return undefined;
       const [plan] = await plansWhere('id = $1', [planNumber(id)]);

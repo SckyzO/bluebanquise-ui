@@ -28,6 +28,7 @@ import {
   signed,
   startedNow,
   startRefusal,
+  stepAction,
   stepTargets,
   toEndMaintenance,
   toResume,
@@ -43,8 +44,7 @@ import { drain, resume } from './slurm-actions';
 import { maintStart, maintStop, probe } from './supervision';
 import { after, host, type SimHost, type SimAction, type Step, type World } from './world';
 
-// The pack actions' own names: a plan's start and return count as the people's do.
-const START_MAINTENANCE = actionName('supervision', 'maintenance start');
+// The pack actions' own names: a plan's return counts as the people's do.
 const END_MAINTENANCE = actionName('supervision', 'maintenance stop');
 const RESUME = actionName('slurm', 'resume');
 
@@ -162,7 +162,7 @@ function drainStep(w: World, plan: SimPlan): void {
   }
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
-  const targets = stepTargets(plan, slurm, nodesOf(w), left);
+  const targets = stepTargets(plan, slurm, nodesOf(w), left, () => true);
   const sent = sendToSlurm(
     w,
     targets,
@@ -172,7 +172,22 @@ function drainStep(w: World, plan: SimPlan): void {
   plan.drained = sent.took;
   plan.drainJob = sent.job?.id ?? null;
   plan.failed.push(...failedOn(failures));
-  record(w, plan, 'drained', slurm, noted(plan, left, failures), PLAN_USER);
+  recordStep(w, plan, 'drain', slurm, sent.took, left, failures);
+}
+
+// The entry of a drain or a start on these nodes, or the revision alone when it has nothing to say.
+function recordStep(
+  w: World,
+  plan: SimPlan,
+  step: 'drain' | 'start',
+  hosts: string[],
+  took: string[],
+  left: Map<string, string[]>,
+  failures: Failures
+): void {
+  const action = stepAction(step, took.length, left, failures);
+  if (action === null) w.bbui.revision++;
+  else record(w, plan, action, hosts, noted(plan, left, failures), PLAN_USER);
 }
 
 // The start: maintenance on every node, as bbui, under the pack action's name, so the band counts
@@ -183,13 +198,14 @@ function startStep(w: World, plan: SimPlan): void {
   const left = new Map<string, string[]>();
   const failures: Failures = new Map();
   if (plan.kind !== 'drain') {
-    const targets = stepTargets(plan, plan.hosts, nodesOf(w), left);
+    // Until the drain has ended, a node that is not drained may only wait for its turn.
+    const isRead = (name: string) => host(w, name).slurm !== null && !running(w, plan.drainJob);
+    const targets = stepTargets(plan, plan.hosts, nodesOf(w), left, isRead);
     const start = (names: string[]) => maintStart(w, names, signed(plan), PLAN_USER);
     plan.maintained = send(targets, start, failures).took;
     plan.failed.push(...failedOn(failures));
   }
-  if (plan.maintained.length === 0) w.bbui.revision++;
-  else record(w, plan, START_MAINTENANCE, plan.hosts, noted(plan, left, failures), PLAN_USER);
+  recordStep(w, plan, 'start', plan.hosts, plan.maintained, left, failures);
 }
 
 // The end: Probe now on the nodes still in the plan's maintenance, then the finish, once that job

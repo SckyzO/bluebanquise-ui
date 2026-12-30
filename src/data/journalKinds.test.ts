@@ -50,6 +50,8 @@ describe('journal kinds', () => {
       ['plan', 'ended', 'Ended'],
       ['plan', 'held', 'Held'],
       ['plan', 'cancelled', 'Cancelled'],
+      ['plan', 'failed', 'Failed'],
+      ['plan', 'not started', 'Not started'],
       // A pack action's name reads as it does for an action; an unknown event reads its text alone.
       ['plan', 'Start maintenance', 'Start maintenance'],
       ['plan', 'End maintenance', 'End maintenance'],

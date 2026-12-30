@@ -3,6 +3,7 @@ import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createServerStore, type Caller } from '../../store/store';
 import { testLease } from '../../testing/lease';
+import { wordsOf } from '../../worker/words';
 import { openDatabase, type Database } from '../database';
 import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
@@ -10,6 +11,7 @@ import { createRepository, type Repository } from '../repository';
 import {
   ADD_NOTE,
   MANY_HOSTS_TIMEOUT,
+  NEW_PLAN,
   OLD_NOTE,
   testManyHosts,
   testPlans,
@@ -219,6 +221,23 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
 
     describe('the plans', () => {
       testPlans(() => repository);
+
+      it('take what a pack says of a node, a null character in it or not', async () => {
+        const said = 'c001: bad\0thing';
+        const keep = (note: string) =>
+          repository.write(async (rows) => {
+            await rows.setWork('p-1', new Map([['c001', { job: null, note }]]));
+            await rows.addEntry({ ...NOTE, hosts: ['c001'], text: note });
+          });
+        await repository.write((rows) => rows.addPlan(NEW_PLAN));
+        await expect(keep(said)).rejects.toThrow();
+        await keep(wordsOf(said, 'c001'));
+        const { work } = (await repository.plan('p-1'))!;
+        expect(work.get('c001')?.note).toBe('the node: bad thing');
+        expect(await repository.entriesOn(['c001'])).toMatchObject([
+          { text: 'the node: bad thing' },
+        ]);
+      });
     });
 
     describe('the lease of the worker', () => {

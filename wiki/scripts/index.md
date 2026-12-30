@@ -168,7 +168,7 @@ curl --netrc-file ~/.bbui-netrc "$api/journal?plan=p-1" |
 2026-12-28T16:25:30.512Z created, c[001-004]: PDU swap
 ```
 
-The text also names the nodes that the step left as they were, and those it failed on, with the reason. The Journal tab of Operations has the same entries.
+The text also names the nodes that the step left as they were, and those it failed on, with the reason. A drain or a start that failed on every node it tried reads `failed`. The Journal tab of Operations has the same entries.
 
 For the [state](api.md#the-states-of-a-plan) of every plan, ask for the board. It has the plans to come, those that run, and those of the last 7 days:
 
@@ -235,6 +235,7 @@ A node on which a step failed is in `held` too, even if it is back since. The jo
 
 The plan brings back only what is still as it left it:
 
+- **You resume a node between the drain and the start.** It is yours: the plan does not put it in maintenance, and does nothing on it at the end. The journal says that it was already back in service. If you want it in after all, cancel the plan and make another one.
 - **You drain a node again, or put it in a maintenance of your own.** It is yours: the plan does not resume it.
 - **You restart it with `scontrol reboot` and a `reason=` of your own.** This replaces the reason of the drain, so the node is yours too. The plan ends its maintenance if the checks pass, and leaves it drained.
 - **You end its maintenance by hand, and nothing else.** At the end, the plan resumes it in Slurm with no new check. To keep it out, drain it with a reason of your own.

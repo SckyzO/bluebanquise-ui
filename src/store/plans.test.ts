@@ -14,6 +14,7 @@ import {
   readyAt,
   startedNow,
   startRefusal,
+  stepAction,
   stepTargets,
   toEndMaintenance,
   toResume,
@@ -55,6 +56,7 @@ const node = (change: Partial<PlanNode> = {}): PlanNode => ({
 });
 
 const nodesOf = (nodes: Record<string, PlanNode>) => (name: string) => nodes[name];
+const inSlurm = () => true;
 
 // How p-7's steps sign, and what they leave on a node.
 const SIGNED = 'PDU swap (plan p-7, alice)';
@@ -324,7 +326,7 @@ describe('the steps', () => {
     const p = plan({ drained: ['c1'] });
     const nodes = nodesOf({ c1: node({ drain: PLAN_DRAIN + added }) });
     const left = new Map<string, string[]>();
-    expect(stepTargets(p, ['c1'], nodes, left)).toEqual(isOwn ? ['c1'] : []);
+    expect(stepTargets(p, ['c1'], nodes, left, inSlurm)).toEqual(isOwn ? ['c1'] : []);
     expect(toResume(p, nodes)).toEqual(isOwn ? ['c1'] : []);
   });
 
@@ -344,11 +346,56 @@ describe('the steps', () => {
       c5: node(),
     };
     const left = new Map<string, string[]>();
-    expect(stepTargets(p, p.hosts, nodesOf(nodes), left)).toEqual(['c1', 'c4']);
+    expect(stepTargets(p, p.hosts, nodesOf(nodes), left, inSlurm)).toEqual(['c1', 'c4']);
     expect([...left]).toEqual([
       ['in maintenance', ['c2']],
       ['drained', ['c3']],
     ]);
+  });
+
+  it('a start leaves a node that somebody has put back in service since the drain', () => {
+    const p = plan({ drainRan: true, drained: ['c1', 'c2', 'c3'] });
+    const nodes = {
+      c1: node({ drain: PLAN_DRAIN }),
+      c2: node(),
+      // Put back, then taken by somebody: what holds it now is what the entry says.
+      c3: node({ drain: '[jdoe] fan' }),
+      // It was never in Slurm.
+      c4: node(),
+    };
+    const left = new Map<string, string[]>();
+    const isRead = (name: string) => name !== 'c4';
+    expect(stepTargets(p, p.hosts, nodesOf(nodes), left, isRead)).toEqual(['c1', 'c4']);
+    expect([...left]).toEqual([
+      ['back in service', ['c2']],
+      ['drained', ['c3']],
+    ]);
+    expect(noted(p, new Map([['back in service', ['c2']]]), new Map())).toBe(
+      `${SIGNED}. Already back in service, left as it was: c2.`
+    );
+  });
+
+  it('nor does it take a node for one put back while Slurm does not say how it is', () => {
+    const p = plan({ drainRan: true, drained: ['c1', 'c2', 'c3', 'c4'] });
+    const nodes = nodesOf({ c1: node(), c2: node(), c3: node(), c4: node() });
+    const left = new Map<string, string[]>();
+    expect(stepTargets(p, p.hosts, nodes, left, () => false)).toEqual(p.hosts);
+    expect(left.size).toBe(0);
+  });
+
+  it.each<[string, 'drain' | 'start', number, string[], string[], string | null]>([
+    ['a drain that nodes took', 'drain', 2, [], ['c4'], 'drained'],
+    ['one that found them all held', 'drain', 0, ['drained'], [], 'drained'],
+    ['one that failed on all it tried', 'drain', 0, ['drained'], ['c4'], 'failed'],
+    ['a start that nodes took', 'start', 2, [], ['c4'], 'Start maintenance'],
+    ['one that failed on all it tried', 'start', 0, ['back in service'], ['c4'], 'failed'],
+    ['one whose nodes are all back', 'start', 0, ['back in service'], [], 'not started'],
+    // The entry of the drain has said it.
+    ['one that found them all held', 'start', 0, ['in maintenance'], [], null],
+  ])('the entry of %s (%s)', (_, step, took, left, failed, action) => {
+    const notes = new Map(left.map((why) => [why, ['c1']]));
+    const failures = new Map(failed.map((name) => ['Node busy', [name]]));
+    expect(stepAction(step, took, notes, failures)).toBe(action);
   });
 
   it('a step signs, and says what it left and where it failed', () => {

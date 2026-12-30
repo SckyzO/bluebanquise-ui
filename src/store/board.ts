@@ -106,12 +106,21 @@ export function planToWire(p: StorePlan, canRead: boolean): BbuiPlan {
   };
 }
 
+/** A plan, and when its return began, for a store that keeps it: long after its end, maybe. */
+type BoardPlan = StorePlan & { returningAt?: number | null };
+
+/** When a plan was over: its end or its cancel, or its return when that began later. */
+function overAt({ state, cancelledAt, endsAt, returningAt }: BoardPlan): number {
+  const at = state === 'cancelled' ? (cancelledAt ?? endsAt) : endsAt;
+  return Math.max(at, returningAt ?? at);
+}
+
 /** What the board reads of the store. */
 export interface BoardStore {
   /** Newest first. */
   entries: readonly StoreEntry[];
   claims: readonly StoreClaim[];
-  plans: readonly StorePlan[];
+  plans: readonly BoardPlan[];
   /** By user. */
   lastVisit: ReadonlyMap<string, number>;
   /** By `<host>|<cause>`. */
@@ -178,14 +187,10 @@ export function buildBoard(
       user: c.by,
       since: iso(c.since),
     })),
-    // The scheduled, waiting and running plans, and those that ended or were held in the last 7 days,
-    // or were cancelled in them (a cancelled plan keeps its planned end).
+    // The scheduled, waiting and running plans, those that still return, and those over since 7 days
+    // at most (a cancelled plan keeps its planned end).
     plans: store.plans
-      .filter(
-        (p) =>
-          isLivePlan(p) ||
-          (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= plansFrom(now)
-      )
+      .filter((p) => isLivePlan(p) || p.returning || overAt(p) >= plansFrom(now))
       .map((p) => planToWire(p, canRead)),
     me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
     last_updates: lastUpdates,

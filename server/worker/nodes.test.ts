@@ -111,6 +111,26 @@ describe('the nodes of a plan', () => {
     }
   });
 
+  it('goes over them once, however many times nodes are read', async () => {
+    let looks = 0;
+    const listed = <T extends object>(node: T, field: string, value: unknown) =>
+      Object.defineProperty(node, field, { get: () => (looks++, value) });
+    const { read } = site({
+      'slurm/api/hosts': slurm({
+        hosts: HOSTS.map((host) => listed({ host, reason: '' }, 'slurm_state', 'idle')),
+      }),
+      'supervision/api/hosts': ok({
+        hosts: HOSTS.map((host) => listed({ host }, 'maintenance', false)),
+      }),
+    });
+    await read(planOf());
+    expect(looks).toBeGreaterThan(0);
+    looks = 0;
+    const { nodeOf } = (await read(planOf(), 'stop', ['c001'])) as Nodes;
+    expect(nodeOf('c001')).toEqual({ maintenance: null, drain: null, passes: false });
+    expect(looks).toBe(0);
+  });
+
   it.each([
     ['cannot read Slurm', slurm({ error: 'sinfo: timeout' })],
     ['has not read Slurm yet', slurm({ as_of: null })],

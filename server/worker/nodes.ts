@@ -3,7 +3,7 @@ import { expand, NodesetError } from '../../src/data/nodeset';
 import { slurmNodeOf } from '../../src/data/normalize/slurmNodes';
 import { slurmOf } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
-import type { PackJob, SupervisionHosts } from '../../src/data/wire';
+import type { PackJob, SlurmHosts, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
 import { inPlanMaintenance, type PlanNode } from '../../src/store/plans';
 import type { PlanRow, StepName } from '../db/repository';
@@ -12,6 +12,8 @@ import type { Answer, PackClient } from './packs';
 import type { PlanPack, Presence } from './reads';
 import { silentOf, type Silent } from './silent';
 import { maintenanceOf, passOf, readHost, readPasses, type Pass } from './supervision';
+import { isTakeOut } from './under';
+import { wordsOf } from './words';
 
 /** How many hosts Supervision is asked for at once, one a call. */
 export const AT_ONCE = 8;
@@ -77,10 +79,7 @@ function nodesOf({ hosts }: PackJob): SlurmJob['nodes'] {
 }
 
 /** The jobs of Slurm's pack, newest first, 50 at most: of every node, or of `host`. */
-export async function readJobs(
-  packs: Pick<PackClient, 'get'>,
-  host?: string
-): Promise<Jobs | Silent> {
+async function readJobs(packs: Pick<PackClient, 'get'>, host?: string): Promise<Jobs | Silent> {
   const query = host === undefined ? '' : `?host=${encodeURIComponent(host)}`;
   const answer = await packs.get<{ jobs?: unknown } | null>('slurm', `api/jobs${query}`);
   if ('silent' in answer) return silentOf('slurm', answer.silent);
@@ -106,22 +105,49 @@ export async function readJobsToAct(
   if ('silent' in jobs) return jobs;
   const unread = jobs.listed.find(({ state, nodes }) => state === 'running' && nodes === null);
   if (unread === undefined) return jobs;
-  const silent = `BBUI cannot read the node set of job ${unread.job}, which Slurm's pack still runs`;
+  const job = wordsOf(String(unread.job));
+  const silent = `BBUI cannot read the node set of job ${job}, which Slurm's pack still runs`;
   return { pack: 'slurm', silent };
 }
 
-/** By host, whether it is in maintenance. null when the answer is no such list. */
-function maintenancesOf(answer: Answer<unknown>): ReadonlyMap<string, boolean> | null {
-  if ('silent' in answer || answer.status !== 200 || !isHostList(answer.body)) return null;
+/** By host, whether it is in maintenance. */
+function maintenancesOf(answer: Answer<unknown>): ReadonlyMap<string, boolean> | Silent {
+  if ('silent' in answer) return silentOf('supervision', answer.silent);
+  if (answer.status !== 200 || !isHostList(answer.body)) return silentOf('supervision');
   const { hosts } = answer.body as unknown as SupervisionHosts;
   const isKnown = hosts.every(({ maintenance }) => typeof maintenance === 'boolean');
-  if (!isKnown) return null;
+  if (!isKnown) return silentOf('supervision');
   return new Map(hosts.map(({ host, maintenance }) => [host, maintenance]));
+}
+
+/** What Slurm's pack lists. */
+type SlurmList = Pick<SlurmSays, 'slurmAsOf' | 'drains'> & {
+  /** Every how many seconds it reads Slurm. */
+  refresh: number;
+  byHost: ReadonlyMap<string, SlurmHosts['hosts'][number]>;
+};
+
+function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
+  if ('silent' in answer) return silentOf('slurm', answer.silent);
+  const list = answer.status === 200 ? slurmListOf(answer.body) : '';
+  if (typeof list === 'string' || !list.hosts.every(({ slurm_state: state }) => isText(state))) {
+    return silentOf('slurm');
+  }
+  const { hosts, refresh } = list;
+  const drains = new Map(
+    hosts.map(({ host, slurm_state: state, reason }) => [
+      host,
+      // With no reason, it is drained all the same.
+      slurmOf(state) === 'drain' ? (reason ?? '') : null,
+    ])
+  );
+  const byHost = new Map(hosts.map((node) => [node.host, node]));
+  return { slurmAsOf: list.as_of * 1000, refresh, drains, byHost };
 }
 
 /** Whether the plan gives its nodes back: its drain or its start, still open, closes first. */
 const isReturning = ({ returning, step }: PlanRow) =>
-  returning && step?.name !== 'drain' && step?.name !== 'start';
+  returning && (step === null || !isTakeOut(step.name));
 
 /**
  * Whether the plan needs the pack. For a return, when it has nodes there. Before it, Supervision for
@@ -205,12 +231,12 @@ const NO_SUPERVISION: SupervisionSays = {
 /** Reads the nodes for the plans of one tick, which share the lists of the packs. */
 export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeReader {
   const readAt = now();
-  const lists = new Map<PlanPack, Promise<Answer<unknown>>>();
-  const listOf = (name: PlanPack) => {
-    const list = lists.get(name) ?? packs.get<unknown>(name, 'api/hosts');
-    lists.set(name, list);
-    return list;
-  };
+  // Kept as they are read, by host: a step that changes thousands of nodes reads a few at a time.
+  let slurmList: Promise<SlurmList | Silent> | undefined;
+  const listSlurm = async () => slurmListIn(await packs.get<unknown>('slurm', 'api/hosts'));
+  let supervisionList: ReturnType<typeof listSupervision> | undefined;
+  const listSupervision = async () =>
+    maintenancesOf(await packs.get<unknown>('supervision', 'api/hosts'));
 
   let lastSeen: Promise<number | null> | undefined;
   /**
@@ -268,39 +294,27 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
   }
 
   async function readSlurm({ step, hosts, slurmUntil }: Question): Promise<SlurmSays | Silent> {
-    const answer = await listOf('slurm');
-    if ('silent' in answer) return silentOf('slurm', answer.silent);
-    const list = answer.status === 200 ? slurmListOf(answer.body) : '';
-    if (typeof list === 'string' || !list.hosts.every(({ slurm_state: state }) => isText(state))) {
-      return silentOf('slurm');
-    }
+    const list = await (slurmList ??= listSlurm());
+    if ('silent' in list) return list;
+    const { slurmAsOf, refresh, drains, byHost } = list;
     // After the list: a job that ended since then shows here.
     const isToAct = step === 'drain' || step === 'resume';
     const jobs = await (isToAct ? readJobsToAct(packs) : readJobs(packs));
     if ('silent' in jobs) return jobs;
-    const slurmAsOf = list.as_of * 1000;
     // A person may have drained a node since: a drain would write its reason over theirs, and a resume
     // would undo it. They need a recent list. The others can do with an old one while a job runs.
     const isHeld = !isToAct && jobs.listed.some(({ state }) => state === 'running');
-    if (!isHeld && isStale(slurmAsOf, list.refresh, now())) return silentOf('slurm');
+    if (!isHeld && isStale(slurmAsOf, refresh, now())) return silentOf('slurm');
     // What was read before the end of a job says nothing of its nodes, whoever asked for it. One
     // whose set BBUI cannot read is left aside, or no read would do until it leaves the list.
     const ends = jobs.listed
       .filter(({ nodes }) => nodes !== null && hosts.some((host) => nodes.has(host)))
       .map(({ ended }) => (ended ?? 0) * 1000);
     if (slurmAsOf <= Math.max(slurmUntil ?? 0, ...ends)) return silentOf('slurm');
-    const drains = new Map(
-      list.hosts.map(({ host, slurm_state: state, reason }) => [
-        host,
-        // With no reason, it is drained all the same.
-        slurmOf(state) === 'drain' ? (reason ?? '') : null,
-      ])
-    );
-    const byHost = new Map(list.hosts.map((node) => [node.host, node]));
     const reasonOf = (host: string) => {
       const node = byHost.get(host);
       if (node === undefined) return '';
-      const said = { text: node.slurm_state, as_of: list.as_of };
+      const said = { text: node.slurm_state, as_of: slurmAsOf / 1000 };
       const listed = { reason: node.reason ?? '', reasonAt: null };
       return slurmNodeOf(host, said, listed, new Map()).slurmReason;
     };
@@ -334,13 +348,10 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
   ): Promise<SupervisionSays | Silent> {
     // Ending the maintenance of the others takes time, and a person may have put a node in one since
     // the list of this tick: a resume would give Slurm a node that somebody works on.
-    const answer = await (question.step === 'resume'
-      ? packs.get<unknown>('supervision', 'api/hosts')
-      : listOf('supervision'));
-    const list = maintenancesOf(answer);
-    if (list === null) {
-      return silentOf('supervision', 'silent' in answer ? answer.silent : '');
-    }
+    const list = await (question.step === 'resume'
+      ? listSupervision()
+      : (supervisionList ??= listSupervision()));
+    if ('silent' in list) return list;
     const said = new Map<string, HostSays>();
     const unanswered = new Map<string, string>();
     const gone = new Set<string>();

@@ -32,6 +32,7 @@ import {
   type TakeOut,
   type Under,
 } from './under';
+import { entryText } from './words';
 
 /** The steps of a return, in their order. */
 export type Back = Exclude<StepName, TakeOut>;
@@ -336,12 +337,15 @@ function lateness({ returningAt, endsAt }: PlanRow): string {
  * already: it has another one only for the nodes that stay out.
  */
 export function lastEntry(row: PlanRow, step: BackUnder, at: number) {
-  const said = noted(row, new Map(), byReason(row, step.failed));
+  const noteOf = (room = 0) => entryText(noted(row, new Map(), byReason(row, step.failed)), room);
   if (row.state === 'cancelled') {
-    return row.held.length === 0 ? null : planEvent(row, row.held, 'held', said, PLAN_USER, at);
+    const { held } = row;
+    return held.length === 0 ? null : planEvent(row, held, 'held', noteOf(), PLAN_USER, at);
   }
   const late = lateness(row);
-  const text = late === '' || said.endsWith('.') ? said + late : `${said}.${late}`;
+  // With its full stop.
+  const said = noteOf(late.length + 1);
+  const text = late === '' || /[.…]$/.test(said) ? said + late : `${said}.${late}`;
   const hosts = row.state === 'held' ? row.held : row.hosts;
   return planEvent(row, hosts, row.state, text, PLAN_USER, at);
 }

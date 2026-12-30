@@ -309,6 +309,26 @@ describe('the steps of a return', () => {
     ]);
   });
 
+  it('says it too after reasons that are cut', async () => {
+    const all = nodes(1, 6);
+    const id = await cluster.plan(all, SHORT);
+    await cluster.run(9 * MINUTE);
+    cluster.site.at += 75 * MINUTE;
+    await cluster.restart();
+    cluster.site.intercept = ({ method, path }) => {
+      if (!PROBE.test(`${method} ${path}`)) return;
+      const error = `fault ${/c00(\d)/.exec(path)![1]}: ${'x'.repeat(5000)}`;
+      return Response.json({ error }, { status: 400 });
+    };
+    await cluster.run(2 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'held', held: all });
+    const [action, , text] = (await back()).at(-1)!;
+    expect(action).toBe('held');
+    expect(text).toMatch(/x… The end ran 74 minutes late\.$/);
+    expect(text!.length).toBeLessThanOrEqual(1000);
+    for (const number of [1, 2, 3, 4]) expect(text).toContain(`Failed on c00${number}: fault`);
+  });
+
   it.each([
     [10, ''],
     [40, '. The end ran 40 seconds late.'],
@@ -1894,6 +1914,27 @@ describe('a return without Slurm', () => {
       maintained: NODES,
       failed: [],
     });
+  });
+
+  it('and takes the nodes that are left: no word of Slurm is not a node back in service', async () => {
+    const id = await cluster.plan(NODES);
+    let isDeaf = true;
+    cluster.site.intercept = ({ method, path }) =>
+      isDeaf && method === 'POST' && path === `${hostOf('c003')}/maintenance`
+        ? noAnswer()
+        : undefined;
+    await cluster.run(5 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ step: { name: 'start' } });
+    expect(out(NODES).inMaintenance).toEqual(['c001', 'c002', 'c004']);
+    await loseSlurm();
+    isDeaf = false;
+    await cluster.run(5 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({
+      state: 'running',
+      step: null,
+      maintained: NODES,
+    });
+    expect((await cluster.entries()).at(-1)!.text).toBe(SIGNED);
   });
 
   it('a node that had failed before keeps its own reason', async () => {

@@ -534,8 +534,8 @@ export interface BbuiBoard {
   /** One per "Take it": the nodes taken together. */
   claims: { id: string; hosts: string; user: string; since: string }[];
   /**
-   * The scheduled, waiting and running plans, and those that ended, were held or were cancelled in
-   * the last 7 days.
+   * The scheduled, waiting and running plans, those whose nodes are still to come back, and those
+   * that ended, were held or were cancelled in the last 7 days.
    */
   plans: BbuiPlan[];
   /** The user of the request. */

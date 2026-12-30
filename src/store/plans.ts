@@ -1,7 +1,7 @@
-// The plan state machine (store design, section 7): which step of a plan is due, why a cancel or an
-// End now is refused, the nodes a step acts on, what the return brings back and how the plan
-// finishes. It reads the nodes as `PlanNode`s and sends nothing: the caller calls the packs. It also
-// makes the plan and its entries.
+// The plan state machine: which step of a plan is due, why a cancel or an End now is refused, the
+// nodes a step acts on, what the return brings back and how the plan finishes. It reads the nodes as
+// `PlanNode`s and sends nothing: the caller calls the packs. It also makes the plan and its entries.
+import { actionName } from '../data/actionNames';
 import type { ProbeResult } from '../data/model';
 import { fold } from '../data/nodeset';
 import { drainFrom, isLivePlan, type PlanInput, type PlanKind } from '../data/plans';
@@ -324,17 +324,23 @@ export const inPlanMaintenance = (
 const drainedBySupervision = (node: PlanNode) =>
   node.drain !== null && supervisionReason(node.drain) !== null && node.maintenance === null;
 
+const BACK_IN_SERVICE = 'back in service';
+
 /**
  * The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already
- * in maintenance, or drained by someone else, is left as it was, under why.
+ * in maintenance, or drained by someone else, is left as it was, under why. So is one that the plan
+ * drained and that is not drained any more: a person has put it back in service, and it is theirs.
+ * `isRead`: whether Slurm says how the node is since that drain. Without its word, nobody has.
  */
 export function stepTargets(
   plan: StorePlan,
   names: readonly string[],
   nodeOf: (name: string) => PlanNode,
-  left: Map<string, string[]>
+  left: Map<string, string[]>,
+  isRead: (name: string) => boolean
 ): string[] {
   const failed = new Set(plan.failed);
+  const drained = new Set(plan.drained);
   return names.filter((name) => {
     if (failed.has(name)) return false;
     const node = nodeOf(name);
@@ -343,10 +349,29 @@ export function stepTargets(
         ? 'in maintenance'
         : node.drain !== null && !drainedByPlan(node, plan)
           ? 'drained'
-          : null;
+          : node.drain === null && drained.has(name) && isRead(name)
+            ? BACK_IN_SERVICE
+            : null;
     if (why !== null) fileUnder(left, why, [name]);
     return why === null;
   });
+}
+
+/**
+ * The action of the entry of a drain or a start that `took` nodes took, null for no entry. A step that
+ * no node took and that failed on some has done nothing. Nor has a start that no node took: the entry
+ * of the drain names the nodes that others hold, but only the start knows of those put back since.
+ */
+export function stepAction(
+  step: 'drain' | 'start',
+  took: number,
+  left: ReadonlyMap<string, string[]>,
+  failures: Failures
+): string | null {
+  if (took === 0 && failures.size > 0) return 'failed';
+  if (step === 'drain') return 'drained';
+  if (took > 0) return actionName('supervision', 'maintenance start');
+  return left.has(BACK_IN_SERVICE) ? 'not started' : null;
 }
 
 /**

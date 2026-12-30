@@ -83,6 +83,8 @@ const CLAIM_LABELS: Record<string, string> = {
 const PLAN_LABELS: Record<string, string> = {
   created: 'Planned',
   drained: 'Drained',
+  failed: 'Failed',
+  'not started': 'Not started',
   'start now': 'Started now',
   'end now': 'Ended early',
   ended: 'Ended',

@@ -647,11 +647,11 @@ export function testPlans(open: () => Repository): void {
     expect((await plans('live')).map(({ id }) => id)).not.toContain(back.id);
   });
 
-  it('gives the plans since a time: by their end, or by when they were cancelled', async () => {
+  it('gives the plans since a time: by their end, their cancel or their return', async () => {
     const { plans, write } = open();
     const since = PLANNED_AT;
     const old = { startsAt: since - 3, endsAt: since - 1 };
-    const cases: [Partial<StorePlan>, boolean][] = [
+    const cases: [Partial<PlanRow>, boolean][] = [
       [{ ...old, state: 'running' }, true],
       [{ ...old, state: 'waiting' }, true],
       [{ ...old, state: 'ended' }, false],
@@ -660,17 +660,24 @@ export function testPlans(open: () => Repository): void {
       [{ ...old, state: 'cancelled', cancelledAt: since }, true],
       [{ state: 'cancelled', cancelledAt: since - 1 }, false],
       [{ state: 'cancelled', cancelledAt: since - 1, returning: true }, true],
+      // Its nodes came back long after its end, or its cancel.
+      [{ ...old, state: 'held', returningAt: since }, true],
+      [{ ...old, state: 'ended', returningAt: since - 1 }, false],
+      [{ ...old, state: 'cancelled', cancelledAt: since - 1, returningAt: since }, true],
     ];
     const made = cases.map(([fields], index) => ({
-      ...NEW_PLAN,
+      ...planRow(NEW_PLAN),
       ...fields,
       id: `p-${index + 1}`,
     }));
     await write(async (rows) => {
-      for (const plan of made) await rows.addPlan(plan);
+      for (const plan of made) {
+        await rows.addPlan(plan);
+        await rows.savePlan(plan);
+      }
     });
     const given = made.filter((_, index) => cases[index]![1]);
-    expect(await plans({ since })).toEqual(given.map(planRow));
+    expect(await plans({ since })).toEqual(given);
   });
 
   it('gives the plans of a board: it is the same as with all of them', async () => {

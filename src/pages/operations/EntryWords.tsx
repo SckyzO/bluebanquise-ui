@@ -10,7 +10,10 @@ const isSaid = (part: string | null): part is string => part !== null && part !=
  * part, serial and ticket. In place of a text that was removed, who removed it, `when` it was.
  */
 export function EntryWords({ entry, when }: { entry: JournalEntry; when: (at: number) => string }) {
-  const lead = [eventLabel(entry.kind, entry.action), entry.text].filter(isSaid).join(': ');
+  const label = eventLabel(entry.kind, entry.action);
+  // The text of a plan that was not started says so by itself: it is also read without its label.
+  const isInText = label !== null && entry.text.startsWith(`${label}: `);
+  const lead = [isInText ? null : label, entry.text].filter(isSaid).join(': ');
   const details = [
     entry.part === null ? null : `part ${entry.part}`,
     entry.serial === null ? null : `serial ${entry.serial}`,

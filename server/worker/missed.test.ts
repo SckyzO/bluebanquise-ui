@@ -213,8 +213,9 @@ describe('the entry of a plan that was not started', () => {
       path === 'slurm/api/jobs' ? Response.json({ jobs: [job] }) : undefined;
     await runTo(16 * MINUTE);
     const [text] = await texts();
-    expect(text).toMatch(/UTC, BBUI cannot read the node set of job j9 9+…$/);
-    expect(text).toHaveLength(1000);
+    expect(text).toMatch(
+      /UTC, BBUI cannot read the node set of job j9 9{190,200}…, which Slurm's pack still runs$/
+    );
   });
 
   it('gives those of a drain that was refused at each call', async () => {

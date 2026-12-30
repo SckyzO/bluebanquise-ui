@@ -1,6 +1,5 @@
 // A plan that has not started in time: it is left to a person, whose journal says why, or given up
 // once its end has passed.
-import { STORE_TEXT_MAX } from '../../src/data/validate';
 import { minute } from '../../src/store/checks';
 import {
   CATCH_UP_MS,
@@ -11,6 +10,7 @@ import {
 } from '../../src/store/plans';
 import type { Gap, PlanRow, Reads, Writes } from '../db/repository';
 import { moveOf, type Steps } from './steps';
+import { entryText } from './words';
 
 /** A shorter time without BBUI is a restart, and one minute would be both its ends. */
 const MIN_GAP_MS = 60_000;
@@ -26,15 +26,8 @@ function outageOf(gaps: readonly Gap[], dueAt: number): Gap | undefined {
     .sort((a, b) => taken(b, dueAt) - taken(a, dueAt))[0];
 }
 
-/**
- * What a pack said, or why it said nothing, within a sentence: on one line, whatever it has in it, and
- * with no end of its own.
- */
-const within = (why: string) =>
-  why
-    .replace(/[\s\p{Cc}]+/gu, ' ')
-    .replace(/^The /, 'the ')
-    .replace(/\.$/, '');
+/** What a pack said, or why it said nothing, within a sentence: with no end of its own. */
+const within = (why: string) => why.replace(/^The /, 'the ').replace(/\.$/, '');
 
 /**
  * Why the plan has not started, as its entry says it. `why`: what kept its step from running last, when
@@ -48,8 +41,7 @@ function notStarted(dueAt: number, gaps: readonly Gap[], why: string | undefined
   }
   if (why !== undefined) reasons.push(within(why));
   const due = `Not started: due at ${minute(dueAt)} UTC`;
-  const text = reasons.length === 0 ? due : `${due}, ${reasons.join(', and ')}`;
-  return text.length <= STORE_TEXT_MAX ? text : `${text.slice(0, STORE_TEXT_MAX - 1)}…`;
+  return entryText(reasons.length === 0 ? due : `${due}, ${reasons.join(', and ')}`);
 }
 
 type Deps = {

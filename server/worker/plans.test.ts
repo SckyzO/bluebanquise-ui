@@ -1379,7 +1379,116 @@ describe('what a step says', () => {
     await cluster.run(3 * MINUTE);
     expect(drainsSent()).toBe(2);
     expect(await cluster.row(id)).toMatchObject({ drained: [], failed: NODES, step: null });
-    expect((await said())[0]![2]).toContain('Failed on c[001-004]: A reason is needed.');
+    // The start has nothing left to do, and nothing to say.
+    await cluster.run(4 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'running', maintained: [] });
+    expect(await said()).toEqual([
+      [
+        'failed',
+        'c[001-004]',
+        'PDU swap (plan p-1, alice). Failed on c[001-004]: A reason is needed.',
+      ],
+    ]);
+  });
+
+  it('a start that failed on every node is no maintenance started', async () => {
+    const id = await cluster.plan(NODES);
+    cluster.site.intercept = ({ method, path }) =>
+      START.test(`${method} ${path}`)
+        ? Response.json({ error: 'No room' }, { status: 400 })
+        : undefined;
+    await cluster.run(6 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({
+      state: 'running',
+      maintained: [],
+      failed: NODES,
+    });
+    expect(await said()).toEqual([
+      ['drained', 'c[001-004]', 'PDU swap (plan p-1, alice)'],
+      ['failed', 'c[001-004]', 'PDU swap (plan p-1, alice). Failed on c[001-004]: No room.'],
+    ]);
+  });
+
+  it.each([
+    [
+      'a call',
+      (error: string) => {
+        cluster.site.intercept = ({ path }) =>
+          path === startOf('c001') ? Response.json({ error }, { status: 400 }) : undefined;
+      },
+    ],
+    [
+      'a job',
+      (detail: string) => {
+        cluster.site.intercept = ({ path }) => {
+          const [, job] = /^slurm\/api\/jobs\/(.+)$/.exec(path) ?? [];
+          if (job === undefined) return;
+          const results = Object.fromEntries(
+            NODES.map((name) => [name, { ok: name !== 'c001', detail }])
+          );
+          const ended = cluster.site.at / 1000;
+          return Response.json({ job, state: 'failed', message: 'x', started: 0, ended, results });
+        };
+      },
+    ],
+  ])('a null character in what a pack says of %s stops nothing', async (_, answer) => {
+    // PostgreSQL takes no text that holds one.
+    const { write } = cluster.repository;
+    const check = (written: unknown) => {
+      if (JSON.stringify(written).includes('\\u0000')) throw new Error('invalid byte sequence');
+    };
+    cluster.repository.write = (work) =>
+      write((rows) =>
+        work({
+          ...rows,
+          addEntry: (entry) => (check(entry), rows.addEntry(entry)),
+          savePlan: (plan) => (check([...plan.work]), rows.savePlan(plan)),
+          setWork: (id, work) => (check([...work]), rows.setWork(id, work)),
+        })
+      );
+    const id = await cluster.plan(NODES);
+    answer('c001:\tbad\0\nthing \u001b[31mhere\u2028');
+    await cluster.run(7 * MINUTE);
+    expect(cluster.site.lines).toEqual([]);
+    expect(await cluster.row(id)).toMatchObject({ state: 'running', failed: ['c001'] });
+    const texts = (await said()).map(([, , text]) => text);
+    expect(texts).toContain(
+      'PDU swap (plan p-1, alice). Failed on c001: the node: bad thing [31mhere.'
+    );
+  });
+
+  it('long reasons are cut, and so is an entry that has many', async () => {
+    const all = nodes(1, 6);
+    await cluster.plan(all);
+    cluster.site.intercept = ({ method, path }) => {
+      const name = all.find((one) => method === 'POST' && path === startOf(one));
+      if (name === undefined) return;
+      const error = `${name} has fault ${name.at(-1)}: ${'x'.repeat(5000)}`;
+      return Response.json({ error }, { status: 400 });
+    };
+    await cluster.run(4.9 * MINUTE);
+    // What the store keeps of each node, while the step is open.
+    const notes: string[] = [];
+    const { write } = cluster.repository;
+    cluster.repository.write = (work) =>
+      write((rows) =>
+        work({
+          ...rows,
+          setWork: (id, work) => {
+            for (const { note } of work.values()) if (note !== null) notes.push(note);
+            return rows.setWork(id, work);
+          },
+        })
+      );
+    await cluster.run(MINUTE);
+    expect(notes).toHaveLength(6);
+    for (const note of notes) expect(note).toMatch(/^the node has fault \d: x+…$/);
+    expect(Math.max(...notes.map(({ length }) => length))).toBeLessThanOrEqual(200);
+    const { text } = (await cluster.entries()).at(-1)!;
+    expect(text).toHaveLength(1000);
+    expect(text).toMatch(/…$/);
+    for (const number of [1, 2, 3, 4])
+      expect(text).toContain(`Failed on c00${number}: the node has`);
   });
 
   it('one line for the nodes that failed for the same reason, and five lines at most', async () => {

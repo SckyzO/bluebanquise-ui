@@ -849,6 +849,98 @@ describe('the planner', () => {
   );
 
   it(
+    'a node put back in service before the start is left as it was, and the plan does nothing more on it',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN + 1000);
+      resume(w, ['c035'], 'jdoe');
+      for (const at of [DRAIN + 2000, START]) to(w, at);
+      expect(plan).toMatchObject({ state: 'running', maintained: ['c033', 'c034', 'c036'] });
+      expect([maintenanceBy(w, 'c035'), drained(w, 'c035')]).toEqual([null, false]);
+      for (const at of [END, END + 1000, END + 2000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(entriesOf(w, plan).map((e) => [e.action, fold(e.hosts), e.text])).toEqual([
+        ['created', 'c[033-036]', 'PDU swap'],
+        ['drained', 'c[033-036]', SIGNED],
+        [
+          START_MAINTENANCE,
+          'c[033-036]',
+          `${SIGNED}. Already back in service, left as it was: c035.`,
+        ],
+        ['End maintenance', 'c[033-034,036]', SIGNED],
+        ['Resume', 'c[033-034,036]', SIGNED],
+        ['ended', 'c[033-036]', SIGNED],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'so is one put back while the drain still ran, and the journal says it once',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN);
+      // The first of the four has had its turn, 160 ms after the drain began.
+      advance(w, DRAIN + 200);
+      expect(NODES.map((name) => drained(w, name))).toEqual([true, false, false, false]);
+      host(w, 'c033').slurm!.drain = false;
+      for (const at of [DRAIN + 1000, START]) to(w, at);
+      expect(plan).toMatchObject({ drained: NODES, maintained: ['c034', 'c035', 'c036'] });
+      expect([maintenanceBy(w, 'c033'), drained(w, 'c033')]).toEqual([null, false]);
+      const texts = entriesOf(w, plan).map((e) => e.text);
+      expect(texts.filter((text) => text.includes('c033'))).toEqual([
+        `${SIGNED}. Already back in service, left as it was: c033.`,
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'so are all of them after a Start now, which starts no maintenance',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN + 1000);
+      missPlan(w, plan.id);
+      resume(w, NODES, 'jdoe');
+      for (const at of [DRAIN + 2000, START]) to(w, at);
+      startPlan(w, plan.id, 'mlefevre');
+      for (const at of [1000, 2000]) to(w, START + at);
+      expect(plan).toMatchObject({ state: 'running', maintained: [], failed: [] });
+      expect(NODES.some((name) => drained(w, name) || maintenanceBy(w, name) !== null)).toBe(false);
+      const last = entriesOf(w, plan).at(-1)!;
+      expect([last.action, last.text]).toEqual([
+        'not started',
+        `${SIGNED}. Already back in service, left as they were: c[033-036].`,
+      ]);
+      expect(isStart(last.action)).toBe(false);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a drain that failed on every node has drained none',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, DRAIN - 1000);
+      advance(w, DRAIN - 100);
+      resume(w, NODES, 'jdoe');
+      to(w, DRAIN + 1000);
+      expect(plan).toMatchObject({ drainRan: true, drained: [], failed: NODES });
+      to(w, START);
+      // Nothing is left for the start, which says nothing.
+      expect(entriesOf(w, plan).map((e) => [e.action, e.text])).toEqual([
+        ['created', 'PDU swap'],
+        ['failed', `${SIGNED}. Failed on c[033-036]: already in a running job.`],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'a busy node is named in held, and the others go on',
     () => {
       const w = createWorld(NOW);

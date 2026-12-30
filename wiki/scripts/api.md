@@ -157,21 +157,22 @@ The `text` of a note may hold line breaks. If your script writes one line for ea
 
 ### The entries of a plan
 
-| `action`            | By                  | What happened                                                                                  |
-| ------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| `created`           | a person            | The plan was made. `text` is its reason                                                        |
-| `drained`           | `bbui`              | The drain is done                                                                              |
-| `Start maintenance` | `bbui`              | The maintenance has started                                                                    |
-| `not started`       | `bbui`              | The plan is now `waiting`. `text` says when it was due, and why it did not start if BBUI knows |
-| `start now`         | a person            | Somebody started a `waiting` plan                                                              |
-| `end now`           | a person            | Somebody ended it early. `text` is the reason                                                  |
-| `cancelled`         | a person, or `bbui` | `text` is the reason. That of BBUI is "Not started before its end"                             |
-| `End maintenance`   | `bbui`              | `hosts` passed their checks and are out of maintenance                                         |
-| `Resume`            | `bbui`              | `hosts` are back in Slurm                                                                      |
-| `ended`             | `bbui`              | All the nodes are back. `text` says how late the end ran, if it did                            |
-| `held`              | `bbui`              | The plan is over, and `hosts` are the nodes to look at                                         |
+| `action`            | By                  | What happened                                                                                                                                                                                           |
+| ------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `created`           | a person            | The plan was made. `text` is its reason                                                                                                                                                                 |
+| `drained`           | `bbui`              | The drain is done                                                                                                                                                                                       |
+| `Start maintenance` | `bbui`              | The maintenance has started                                                                                                                                                                             |
+| `failed`            | `bbui`              | The drain or the start failed on every node it tried. `text` gives the reasons                                                                                                                          |
+| `not started`       | `bbui`              | The plan is now `waiting`. `text` says when it was due, and why it did not start if BBUI knows. Or the plan runs with no maintenance: somebody had put its nodes back in service, and `text` names them |
+| `start now`         | a person            | Somebody started a `waiting` plan                                                                                                                                                                       |
+| `end now`           | a person            | Somebody ended it early. `text` is the reason                                                                                                                                                           |
+| `cancelled`         | a person, or `bbui` | `text` is the reason. That of BBUI is "Not started before its end"                                                                                                                                      |
+| `End maintenance`   | `bbui`              | `hosts` passed their checks and are out of maintenance                                                                                                                                                  |
+| `Resume`            | `bbui`              | `hosts` are back in Slurm                                                                                                                                                                               |
+| `ended`             | `bbui`              | All the nodes are back. `text` says how late the end ran, if it did                                                                                                                                     |
+| `held`              | `bbui`              | The plan is over, and `hosts` are the nodes to look at                                                                                                                                                  |
 
-After the reason, `text` gives the nodes that were `Already drained` or `Already in maintenance`, and those that the step `Failed on`. The probes have no entry.
+After the reason, `text` gives the nodes that were `Already drained`, `Already in maintenance` or `Already back in service`, and those that the step `Failed on`. The probes have no entry.
 
 ## A text that is missing
 

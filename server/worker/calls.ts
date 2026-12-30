@@ -22,6 +22,7 @@ import {
   take,
   type Under,
 } from './under';
+import { wordsOf } from './words';
 
 /** The longest node set that Slurm's pack takes, in characters. */
 const MAX_SET = 1000;
@@ -67,24 +68,13 @@ type Deps = {
   stop: AbortSignal;
 };
 
-/**
- * What a pack says of a host, or of a set, on one line. An entry names the hosts beside it: those
- * that failed for the same reason then have one line.
- */
-function textOf(text: string, host?: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  if (host === undefined) return line;
-  const name = host.replaceAll('.', '\\.');
-  return line.replace(new RegExp(`(?<![\\w.-])${name}(?![\\w-]|\\.\\w)`, 'g'), 'the node');
-}
-
 /** What a pack says when it refuses. */
 export function refusalOf(
   { status, body }: { status: number; body: unknown },
   host?: string
 ): string {
   const { error } = (body ?? {}) as { error?: unknown };
-  return typeof error === 'string' ? textOf(error, host) : `the pack answered ${status}`;
+  return typeof error === 'string' ? wordsOf(error, host) : `the pack answered ${status}`;
 }
 
 /** The names in as few sets as it takes, each short enough for Slurm's pack. */
@@ -121,11 +111,11 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
         const result = results?.[host];
         if (result?.ok === true) take(step, host);
         else if (result !== undefined && name !== 'resume') {
-          fail(step, host, textOf(String(result.detail), host));
+          fail(step, host, wordsOf(String(result.detail), host));
         } else if (result !== undefined) {
           // A person may have resumed it meanwhile: its state tells.
           step.refused.add(host);
-          lose(step, host, { at: now(), isOver: true }, textOf(String(result.detail), host));
+          lose(step, host, { at: now(), isOver: true }, wordsOf(String(result.detail), host));
           cut.push(host);
         } else {
           lose(step, host, { at: now(), isOver: true }, 'its job ended with no result');

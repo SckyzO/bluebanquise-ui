@@ -103,6 +103,30 @@ describe('createRepository on a SQLite file', () => {
     await db.close();
   });
 
+  it('goes over the hosts of the plans it gives, and of no other', async () => {
+    const asked: Parameters<Database['query']>[] = [];
+    const query: Database['query'] = (...statement) => {
+      asked.push(statement);
+      return db.query(...statement);
+    };
+    const { plan, plans } = createRepository({ ...db, query }, log);
+    await plans('live');
+    await plans({ since: 1 });
+    await plan('p-1');
+    const looks: unknown[] = [];
+    for (const [sql, params] of asked) {
+      const steps = await db.query(`EXPLAIN QUERY PLAN ${sql}`, params);
+      looks.push(steps.map(({ detail }) => detail).slice(0, 2));
+    }
+    const hostsOfOne = expect.stringMatching(/^SEARCH plan_hosts USING INDEX \S+ \(plan_id=\?\)$/);
+    expect(looks).toEqual([
+      ['SCAN plans', hostsOfOne],
+      ['SCAN plans', hostsOfOne],
+      ['SEARCH plans USING INTEGER PRIMARY KEY (rowid=?)', hostsOfOne],
+    ]);
+    await db.close();
+  });
+
   it('a save of a plan writes the hosts that changed, and no other', async () => {
     const written: unknown[][] = [];
     const counted: Database = {

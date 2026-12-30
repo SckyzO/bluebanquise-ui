@@ -1,5 +1,4 @@
 // A step of a plan under way, as the server that runs it knows it, and what the store keeps of it.
-import { actionName } from '../../src/data/actionNames';
 import {
   drainedByPlan,
   fileUnder,
@@ -9,19 +8,21 @@ import {
   PLAN_USER,
   planEvent,
   signed,
+  stepAction,
   stepTargets,
   type Failures,
   type StorePlan,
 } from '../../src/store/plans';
 import type { HostWork, PlanRow, StepName } from '../db/repository';
 import type { Jobs, Nodes, SlurmJob } from './nodes';
+import { entryText } from './words';
 
 const BUSY = 'already in a running job';
 /**
  * How long after a call with no answer the pack may still do it, ms. BBUI waits 30 s for an answer,
  * and the pack may only have the call in a queue by then.
  */
-export const LATE_CALL_MS = 2 * 60_000;
+const LATE_CALL_MS = 2 * 60_000;
 /** The most reasons that an entry gives for the nodes that failed. */
 const MAX_REASONS = 5;
 const OTHER_REASONS = "other errors, in the pack's log";
@@ -269,7 +270,7 @@ export function settle(
       rest.push(host);
     }
   }
-  const targets = stepTargets(plan, rest, nodeOf, step.left);
+  const targets = stepTargets(plan, rest, nodeOf, step.left, isSlurm);
   const isTarget = new Set(targets);
   for (const host of rest) if (!isTarget.has(host)) end(step, host);
   return name === 'drain' ? failBusy(step, targets, jobs.listed) : targets;
@@ -309,14 +310,14 @@ export function byReason({ hosts }: PlanRow, byHost: ReadonlyMap<string, string>
   return failures;
 }
 
-/** The entry of the step, as the simulator writes it: none when it concerned no node. */
+/** The entry of the step, as the simulator writes it: none when it has nothing to say. */
 export function entryOf(row: PlanRow, name: TakeOut, step: Under, at: number) {
   const byHost = failuresOf(row, step);
   const failures = byReason(row, byHost);
   const notAsked = (host: string) => step.open.has(host) && !byHost.has(host);
   const hosts = row.hosts.filter((host) => !step.aside.has(host) && !notAsked(host));
-  // A start that put no node in maintenance started none.
-  if (name === 'start' ? step.took.size === 0 : hosts.length === 0) return null;
-  const action = name === 'drain' ? 'drained' : actionName('supervision', 'maintenance start');
-  return planEvent(row, hosts, action, noted(row, step.left, failures), PLAN_USER, at);
+  const action = stepAction(name, step.took.size, step.left, failures);
+  if (action === null || hosts.length === 0) return null;
+  const text = entryText(noted(row, step.left, failures));
+  return planEvent(row, hosts, action, text, PLAN_USER, at);
 }
