@@ -329,7 +329,7 @@ describe('config overrides', () => {
       });
     });
 
-    it.each([{ layout: 'dots' }, { hostsMax: 201 }, { marksMax: 99 }, 'bars'])(
+    it.each([{ layout: 'rings' }, { hostsMax: 201 }, { marksMax: 99 }, 'bars'])(
       'keeps the deployed values for a stored %j',
       (maps) => {
         localStorage.setItem('bbui.config', JSON.stringify({ maps }));

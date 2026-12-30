@@ -97,6 +97,7 @@ export const MAP_LAYOUT_OPTIONS: { value: MapLayoutSetting; label: string }[] = 
   { value: 'marks', label: 'Marks' },
   { value: 'racks', label: 'Racks' },
   { value: 'bars', label: 'Bars' },
+  { value: 'dots', label: 'Dots' },
 ];
 
 // `rule`: what the range alone does not say.

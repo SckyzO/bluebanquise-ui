@@ -102,7 +102,7 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
 
-const MAP_LAYOUTS = ['auto', 'hosts', 'marks', 'racks', 'bars'] as const;
+const MAP_LAYOUTS = ['auto', 'hosts', 'marks', 'racks', 'bars', 'dots'] as const;
 export type MapLayoutSetting = (typeof MAP_LAYOUTS)[number];
 
 /** How the map of the cluster starts, by its number of hosts. */
@@ -540,7 +540,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   if (isRecord(rawMaps)) {
     if (rawMaps.layout !== undefined) {
       if (isMapLayout(rawMaps.layout)) maps.layout = rawMaps.layout;
-      else problems.push('maps.layout must be auto, hosts, marks, racks or bars');
+      else problems.push('maps.layout must be auto, hosts, marks, racks, bars or dots');
     }
     for (const key of ['hostsMax', 'marksMax'] as const) {
       if (rawMaps[key] === undefined) continue;

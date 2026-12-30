@@ -138,6 +138,8 @@ On a live site, BBUI asks the packs for their summaries alone when the login is 
 
 Every state has its own fill or shape, besides its color. The presets of the node map style keep the rule. In the style editor, two states of a layer that differ by color alone give a warning, and two drawn the same cannot be saved.
 
+Dots is the exception: a dot of 4 px has room for a color alone. The counts by state, the names of the whole racks and the tooltip say it in words, and a node that is out never has the color of one that is fine (`src/components/maps/dotColors.ts`).
+
 **Code:** `findings` and `blocksSave` in `src/components/nodeMapStyle.ts`.
 **Test:** `src/components/nodeMapStyle.test.ts`.
 

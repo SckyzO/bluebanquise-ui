@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import type { Unit } from '../../data/units';
 import { ClusterMap } from '../ClusterMap';
 import type { Layer } from '../mapLayers';
+import { Dots } from './Dots';
 import { HostTiles } from './HostTiles';
 import type { MapMode } from './modes';
 import { RackBars } from './RackBars';
@@ -43,6 +44,7 @@ export function MapView({ mode, layer, groups, picked, onHostClick, onNodes }: M
       {mode === 'bars' && (
         <RackBars layer={layer} groups={groups} picked={picked} onUnit={onUnit} />
       )}
+      {mode === 'dots' && <Dots layer={layer} groups={groups} picked={picked} onUnit={onUnit} />}
       {unit !== null && <RackPanel unit={unit} layer={layer} onClose={close} />}
     </>
   );
