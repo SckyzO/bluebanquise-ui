@@ -1,8 +1,10 @@
 // The plan state machine (store design, section 7): which step of a plan is due, why a cancel or an
 // End now is refused, the nodes a step acts on, what the return brings back and how the plan
 // finishes. It reads the nodes as `PlanNode`s and sends nothing: the caller calls the packs.
+import type { ProbeResult } from '../data/model';
 import { fold } from '../data/nodeset';
 import type { PlanKind } from '../data/plans';
+import { uncheckedErrors } from '../data/production';
 import { supervisionReason } from '../data/slurmReason';
 import { planSuffix } from '../data/validate';
 
@@ -88,6 +90,43 @@ export interface PlanNode {
    * checked again.
    */
   passes: boolean;
+}
+
+/** What the last pass of a node says, and what its past says of the probes it could not check. */
+export interface PassFacts {
+  /** How many probes failed, and how many passed. */
+  failed: number;
+  passed: number;
+  notChecked: readonly Pick<ProbeResult, 'id' | 'lastChecked'>[];
+  latched: boolean;
+  /** Supervision's events of the host, null while they are not read. */
+  events: Parameters<typeof uncheckedErrors>[0]['events'] | null;
+  /** Why Slurm holds the node out, without what Slurm adds to it. Empty when it does not. */
+  slurmReason: string;
+  /** When its maintenance began, and when Slurm got its reason: null for one it is not in, or not known. */
+  outSince: readonly (number | null)[];
+  now: number;
+}
+
+/**
+ * `PlanNode.passes`: no check fails and one passes at least, no error is latched, and no probe that
+ * the pass could not check holds the node, by the rule of the host's page. null when only the events,
+ * not read yet, can tell.
+ */
+export function passes(facts: PassFacts): boolean | null {
+  const { failed, passed, notChecked, latched, events, slurmReason, outSince, now } = facts;
+  if (failed > 0 || passed === 0 || latched) return false;
+  if (notChecked.length === 0) return true;
+  const { waits } = uncheckedErrors({
+    events: events ?? [],
+    notChecked,
+    latched,
+    slurmReason,
+    outSince,
+    now,
+  });
+  if (waits) return false;
+  return events === null ? null : true;
 }
 
 /** How the steps sign: the reason, then " (plan p-3, alice)". */

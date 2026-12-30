@@ -6,9 +6,11 @@ import {
   finishOf,
   heldBySupervision,
   noted,
+  passes,
   stepTargets,
   toEndMaintenance,
   toResume,
+  type PassFacts,
   type PlanNode,
   type StorePlan,
 } from './plans';
@@ -174,5 +176,71 @@ describe('the return', () => {
       held: ['c1', 'c3'],
     });
     expect(finishOf(plan(), [])).toEqual({ state: 'ended', held: [] });
+  });
+});
+
+describe('a node passes', () => {
+  const NOW = 1_000_000;
+  const facts = (change: Partial<PassFacts> = {}): PassFacts => ({
+    failed: 0,
+    passed: 3,
+    notChecked: [],
+    latched: false,
+    events: null,
+    slurmReason: '',
+    outSince: [NOW - 5000],
+    now: NOW,
+    ...change,
+  });
+  const notChecked = [{ id: 'check_bmc' }];
+  const error = (text: string, ts = NOW - 1000) => ({
+    ts,
+    src: 'supervision' as const,
+    kind: 'Error' as const,
+    text,
+  });
+
+  it.each<[string, Partial<PassFacts>, boolean | null]>([
+    ['nothing failed and one passed, with no event needed', {}, true],
+    ['one failed', { failed: 1 }, false],
+    ['an error is latched', { latched: true }, false],
+    ['nothing passed', { passed: 0 }, false],
+    ['nothing was checked', { passed: 0, notChecked, events: [] }, false],
+    ['a probe was not checked, the events not read', { notChecked }, null],
+    [
+      'an error of this outage names it',
+      { notChecked, events: [error('Failed: check_bmc')] },
+      false,
+    ],
+    ['the events do not concern it', { notChecked, events: [error('Failed: ssh')] }, true],
+    ['there was no event', { notChecked, events: [] }, true],
+    [
+      'Supervision drained the node for it, the events not read',
+      { notChecked, slurmReason: '[supervision] check_bmc' },
+      false,
+    ],
+    [
+      'Supervision drained the node for it, and no event names it',
+      { notChecked, slurmReason: 'supervision: check_bmc', events: [] },
+      false,
+    ],
+    ['the plan drained the node', { notChecked, slurmReason: PLAN_DRAIN, events: [] }, true],
+    [
+      'it failed when it was last checked, the events not read',
+      { notChecked: [{ id: 'check_bmc', lastChecked: { ok: false, at: 1 } }] },
+      false,
+    ],
+    [
+      'it failed when it was last checked, and no event names it',
+      { notChecked: [{ id: 'check_bmc', lastChecked: { ok: false, at: 1 } }], events: [] },
+      false,
+    ],
+    [
+      'it passed when it was last checked',
+      { notChecked: [{ id: 'check_bmc', lastChecked: { ok: true, at: 1 } }], events: [] },
+      true,
+    ],
+  ])('%s', (_, change, expected) => {
+    expect(passes(facts(change))).toBe(expected);
   });
 });

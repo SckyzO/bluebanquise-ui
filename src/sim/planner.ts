@@ -6,7 +6,6 @@
 import { actionName } from '../data/actionNames';
 import { ownReason } from '../data/normalize/slurmNodes';
 import { drainFrom, type PlanInput } from '../data/plans';
-import { uncheckedErrors } from '../data/production';
 import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
 import { NO_FIELDS } from '../store/entries';
 import { StoreError } from '../store/errors';
@@ -22,6 +21,7 @@ import {
   inPlanMaintenance,
   inPlanOrder,
   noted,
+  passes,
   signed,
   stepTargets,
   toEndMaintenance,
@@ -118,33 +118,27 @@ function sendToSlurm(
   );
 }
 
-// Whether a node waits for a probe that the last pass could not check, for one of its errors or for
-// the failure that its last check found: nothing says that the fault is over. The rule of the
-// host's page.
-function awaitsCheck(w: World, h: SimHost): boolean {
+// Whether the last pass of a node lets it come back. The world has its events at hand.
+function hostPasses(w: World, h: SimHost): boolean {
+  const failed = Object.keys(h.sup.failed).length;
   const notChecked = Object.keys(h.sup.notChecked).map((id) => {
     const last = h.sup.lastChecked[id];
     return { id, ...(last && { lastChecked: { ok: !last.error, at: last.at } }) };
   });
-  if (notChecked.length === 0) return false;
   const isOut = h.slurm !== null && (h.slurm.drain || h.slurm.down);
-  return uncheckedErrors({
-    events: w.events.filter((e) => e.host === h.inv.name),
-    notChecked,
-    latched: h.sup.latched,
-    slurmReason: isOut ? ownReason(h.slurm!.reason) : '',
-    outSince: [h.sup.maintenance?.since ?? null, isOut ? h.slurm!.reasonAt : null],
-    now: w.now,
-  }).waits;
+  return (
+    passes({
+      failed,
+      passed: h.checks.probes.length - failed - notChecked.length,
+      notChecked,
+      latched: h.sup.latched,
+      events: w.events.filter((e) => e.host === h.inv.name),
+      slurmReason: isOut ? ownReason(h.slurm!.reason) : '',
+      outSince: [h.sup.maintenance?.since ?? null, isOut ? h.slurm!.reasonAt : null],
+      now: w.now,
+    }) === true
+  );
 }
-
-// A node back from its probe: no check fails, one passes at least, and no error is latched, nor one
-// left to check again.
-const passes = (w: World, h: SimHost) =>
-  Object.keys(h.sup.failed).length === 0 &&
-  Object.keys(h.sup.notChecked).length < h.checks.probes.length &&
-  !h.sup.latched &&
-  !awaitsCheck(w, h);
 
 // What a step reads of a host: its maintenance, its drain reason and whether its checks pass.
 function planNode(w: World, h: SimHost): PlanNode {
@@ -152,7 +146,7 @@ function planNode(w: World, h: SimHost): PlanNode {
     maintenance: h.sup.maintenance,
     // A node the plan drained is still its own once Slurm no longer hears it.
     drain: h.slurm?.drain === true ? ownReason(h.slurm.reason) : null,
-    passes: passes(w, h),
+    passes: hostPasses(w, h),
   };
 }
 
