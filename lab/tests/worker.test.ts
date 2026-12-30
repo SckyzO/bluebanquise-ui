@@ -1,8 +1,20 @@
-import { expect, it } from 'vitest';
-import { call, HTTP, PASSWORDS } from './lab';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { BbuiPlan } from '../../src/data/wire';
+import {
+  bbui,
+  bbuiPlans,
+  call,
+  control,
+  HTTP,
+  PASSWORDS,
+  planEntries,
+  resetWorld,
+  stopPlans,
+} from './lab';
 
 // BBUI's worker, with its own account on the packs behind Apache. The claims it ends take more than
-// 2 minutes: slow/claims.test.ts has them.
+// 2 minutes, and a plan starts 5 minutes after it is made at the earliest: slow/claims.test.ts and
+// slow/plans.test.ts have them.
 
 /** The reads of the worker that gave nothing, by source, as Prometheus has them. */
 async function readErrors(): Promise<string[]> {
@@ -34,3 +46,45 @@ it('holds the lease, reads every source with its account and ticks', async () =>
     .toBeGreaterThan(since + 35_000);
   expect(await readErrors()).toEqual(errors);
 }, 150_000);
+
+describe('the plan scenario', () => {
+  const NODES = 'c[065-068]';
+  const startAgain = async () => {
+    await stopPlans(NODES);
+    await resetWorld();
+  };
+  beforeAll(startAgain);
+  afterAll(startAgain);
+
+  it("leaves jdoe's plan in BBUI, which a cancel ends before its time", async () => {
+    const before = new Set((await bbuiPlans()).map(({ id }) => id));
+    const added = async () => (await bbuiPlans()).filter(({ id }) => !before.has(id));
+    expect((await control('scenario', { id: 'plan' })).status).toBe(200);
+    expect(await (await control('scenario/next', {})).json()).toMatchObject({ error: null });
+    // The step does not wait for BBUI.
+    await expect.poll(async () => (await added()).length).toBe(1);
+
+    const [plan] = await added();
+    const { id, drain_at: drainAt, starts_at: startsAt, ends_at: endsAt } = plan!;
+    const update: Partial<BbuiPlan> = {
+      kind: 'update',
+      hosts: NODES,
+      reason: 'BIOS 2.19 update',
+      assignee: 'jdoe',
+      author: 'jdoe',
+    };
+    expect(plan).toMatchObject({ ...update, state: 'scheduled', held: null });
+    expect(drainAt).toBe(startsAt);
+    expect(Date.parse(endsAt) - Date.parse(startsAt)).toBe(10 * 60_000);
+
+    const reason = 'Cancelled by the lab test';
+    const cancelled = await bbui(`plans/${id}/cancel`, { reason });
+    expect(cancelled.status, await cancelled.clone().text()).toBe(200);
+    expect(await cancelled.json()).toMatchObject({ id, state: 'cancelled', held: null });
+    const entries = await planEntries(id);
+    expect(entries.map(({ action, author, text }) => [action, author, text])).toEqual([
+      ['created', 'jdoe', 'BIOS 2.19 update'],
+      ['cancelled', 'jdoe', reason],
+    ]);
+  });
+});

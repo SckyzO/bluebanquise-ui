@@ -54,6 +54,7 @@ import { queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
 import { catchUp, pumpDelay, TICK_MS } from './drive';
+import { endScenarioPlan, startScenarioPlan } from './scenarios';
 import { drain, resume } from './slurm-actions';
 import { simStore } from './store';
 import { ack, maintStart, maintStop, probe } from './supervision';
@@ -418,6 +419,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       claim: (hosts, user, takeOver) => as(user).claim(hosts, takeOver),
       addLogbookEntry: (host, entry, user) => as(user).addLogbookEntry(host, entry),
       plan: (input, user) => as(user).plan(input),
+      planStarts: () => startScenarioPlan(world),
+      planEnds: () => endScenarioPlan(world),
     },
     publish,
     rebuild() {

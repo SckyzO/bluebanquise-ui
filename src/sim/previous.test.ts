@@ -431,7 +431,13 @@ describe('previous on a bare environment', () => {
     const director = createDirector({
       world: () => world,
       run,
-      store: { claim: vi.fn(), addLogbookEntry: vi.fn(), plan: vi.fn() },
+      store: {
+        claim: vi.fn(),
+        addLogbookEntry: vi.fn(),
+        plan: vi.fn(),
+        planStarts: vi.fn(),
+        planEnds: vi.fn(),
+      },
       publish: () => {},
       rebuild: () => renew(NOW),
       replay: (ms, play) => {
