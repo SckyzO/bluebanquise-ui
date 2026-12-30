@@ -464,7 +464,7 @@ test.describe('Planned', () => {
   }) => {
     await page.goto('/operations?director=1');
     const director = page.getByRole('region', { name: 'Director' });
-    await director.getByRole('button', { name: 'A plan that did not start' }).click();
+    await director.getByRole('button', { name: 'Missed plan' }).click();
     await director.getByRole('button', { name: 'Start', exact: true }).click();
     // Follow opened Planned. The banner is on Now too.
     await expect(page).toHaveURL(/\/operations\?tab=planned$/);

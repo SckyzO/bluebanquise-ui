@@ -509,7 +509,7 @@ function missedPlan(w: World) {
 // nothing stops.
 const missed: Scenario = {
   id: 'missed',
-  title: 'A plan that did not start',
+  title: 'Missed plan',
   desc: 'BBUI was stopped when a maintenance was due: the plan waits for a person, who starts it or cancels it.',
   steps: [
     {

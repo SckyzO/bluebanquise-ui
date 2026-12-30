@@ -128,7 +128,7 @@ for (const viewport of VIEWPORTS) {
           }, theme);
           await page.goto('/operations?tab=planned&director=1');
           const director = page.getByRole('region', { name: 'Director' });
-          await director.getByRole('button', { name: 'A plan that did not start' }).click();
+          await director.getByRole('button', { name: 'Missed plan' }).click();
           await director.getByRole('button', { name: 'Start', exact: true }).click();
           await director.getByRole('button', { name: 'Close', exact: true }).click();
           await expect(page.getByText('rack r02 firmware did not start')).toBeVisible();

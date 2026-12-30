@@ -49,7 +49,7 @@ Look at the Overview: "Rack r05 is down" comes first in "What needs someone", th
 
 Look at Operations: the plan in Planned, the nodes in Now while the maintenance runs, then "Back today".
 
-### A plan that did not start
+### Missed plan
 
 BBUI was stopped when the maintenance of `c[033-064]` was due, and is back 80 minutes later. The plan waits for someone.
 
