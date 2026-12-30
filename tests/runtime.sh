@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Sourced beside tests/teardown.sh by the scripts that take pictures of the runtime image
 # (tests/screens/screens.sh, tests/pictures/pictures.sh), and by the one that measures it
-# (tests/speed/speed.sh): starts the image and runs Playwright in front of it, on the script's private network, $network. The script names its containers after
-# $run_id and removes them, and says what goes wrong under its own name.
+# (tests/speed/speed.sh): starts the image and runs Playwright in front of it, on the script's
+# private network, $network. The script names its containers after $run_id and removes them, and
+# says what goes wrong under its own name.
 script=$(basename "$0" .sh)
 
 # The Playwright image of make test-e2e, from its one pin.
