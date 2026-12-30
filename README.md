@@ -9,10 +9,12 @@ BlueBanquise UI (BBUI) is a web page for the people who look after a cluster man
 
 This is a proof of concept. By default it is a demo, with a simulated cluster of 488 hosts that runs in your browser. The same image can also read a real cluster: that is live mode.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-dark.png">
-  <img alt="The Overview: the issues that nobody is on, the nodes in production, the jobs, and the list of what needs someone" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-light.png">
-</picture>
+<a href="https://sckyzo.github.io/bluebanquise-ui/use/#overview">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-dark.png">
+    <img alt="The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-light.png">
+  </picture>
+</a>
 
 ## What you can do
 
@@ -29,17 +31,21 @@ In the demo alone, for now: run a check, drain a host, put it in maintenance, po
 
 A host out of production, with the steps to bring it back:
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/host-dark.png">
-  <img alt="The page of g042, out of production, with the steps to bring it back" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/host-light.png">
-</picture>
+<a href="https://sckyzo.github.io/bluebanquise-ui/use/#a-hosts-page">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/host-dark.png">
+    <img alt="The page of g042, out of production, with the steps to bring it back" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/host-light.png">
+  </picture>
+</a>
 
 What needs someone, and who is on it:
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/operations-dark.png">
-  <img alt="Operations, on the Now tab, with the panel of an issue open beside the list" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/operations-light.png">
-</picture>
+<a href="https://sckyzo.github.io/bluebanquise-ui/use/#operations">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/operations-dark.png">
+    <img alt="Operations, on the Now tab, with the panel of an issue open beside the list" src="https://sckyzo.github.io/bluebanquise-ui/images/readme/operations-light.png">
+  </picture>
+</a>
 
 ## Try the demo
 
