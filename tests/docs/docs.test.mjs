@@ -1,5 +1,5 @@
-// The cases of docs.mjs, each on a small tree made in a temporary directory. make test-docs runs
-// them before it checks the repository, so that the checker cannot stop checking unnoticed.
+// The cases of docs.mjs and site.sh, each on a small tree made in a temporary directory. make test-docs
+// runs them before it checks the repository, so that the checkers cannot stop checking unnoticed.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -267,5 +267,35 @@ for (const [name, block] of [
   test(`fails on ${name}`, () => {
     const files = tree({ [page('a/b.md')]: ['# B', '', ...block].join('\n') });
     fails(files, `${page('a/b.md')}:3`, /json|closed/i);
+  });
+}
+
+/** Runs site.sh on a built site that has this page and nothing else. */
+function checkSite(html) {
+  const root = mkdtempSync(join(tmpdir(), 'site-'));
+  roots.push(root);
+  if (html !== null) writeFileSync(join(root, 'index.html'), html);
+  const run = spawnSync(join(import.meta.dirname, 'site.sh'), [root], { encoding: 'utf8' });
+  return { status: run.status, out: run.stdout + run.stderr };
+}
+
+test('passes a built site as overrides/ makes it', () => {
+  const { status, out } = checkSite('<html><p>A <img loading="lazy" src="a.png"> picture.</p></html>');
+  assert.equal(status, 0, out);
+});
+
+for (const [name, html, reason] of [
+  ['with no page', null, /no page/],
+  ["with the theme's repository link", '<html><a data-md-component="source">', /api\.github\.com/],
+  [
+    'with a picture that loads at once, beside one that waits',
+    '<html><img loading="lazy" src="a.png"><img src="b.png">',
+    /loading="lazy"/,
+  ],
+]) {
+  test(`fails on a built site ${name}`, () => {
+    const { status, out } = checkSite(html);
+    assert.equal(status, 1, out);
+    assert.match(out, reason);
   });
 }
