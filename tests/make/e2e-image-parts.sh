@@ -21,6 +21,7 @@ case "$*" in
   inspect*ExitCode*) echo 0 ;;
   inspect*) echo healthy ;;
   exec*licenses.txt) echo OFL-1.1 ;;
+  exec*process.versions.node) echo "${FAKE_NODE:-26.15.1}" ;;
   exec*-good*) printf '%s' '{"nodeMapStyle":{"preset":"bluebanquise"}}' ;;
   exec*) printf '%s' '{"kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' ;;
   logs*-kpi) echo 'stops being read two releases from now' ;;
@@ -44,8 +45,8 @@ runs() { # <what the mode is> <mode, or nothing>
   : > "$FAKE_LOG"
   docker/e2e-image.sh image ${2:+"$2"} > "$dir/out" 2>&1 || fail "$what: exits $?"
 }
-# One line of each check of the image: the licenses, the two templates, the node map style, the early stop.
-checks=('/app/dist/licenses.txt' 'run .*-mounted ' 'run .*-kpi ' 'exec .*-good .*config.json' 'kill -s TERM .*-early')
+# One line of each check of the image: the version of Node, the licenses, the two templates, the node map style, the early stop.
+checks=('exec .*-good .*process.versions.node' '/app/dist/licenses.txt' 'run .*-mounted ' 'run .*-kpi ' 'exec .*-good .*config.json' 'kill -s TERM .*-early')
 does() { grep -qE -- "$1" "$FAKE_LOG" || fail "$what: does not do '$1'"; }
 leaves_out() { if grep -qE -- "$1" "$FAKE_LOG"; then fail "$what: does '$1'"; fi; }
 
@@ -64,6 +65,11 @@ for part in '' 2/4; do
     fail "${part:-whole}: exits 0 when a browser test fails"
   fi
 done
+
+# A Node 26 with CVE-2026-143945 fails the checks.
+if FAKE_NODE=26.13.0 docker/e2e-image.sh image check > "$dir/out" 2>&1; then
+  fail 'check: exits 0 with Node 26.13.0'
+fi
 
 [ "$status" -eq 0 ] && echo "ok: docker/e2e-image.sh runs everything, one part of the browser tests, or every check of the image"
 exit "$status"
