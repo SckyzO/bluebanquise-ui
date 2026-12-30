@@ -1,19 +1,22 @@
 // What the packs say of the nodes of a plan, for the worker to act on.
-import { PACK_NAMES } from '../../src/data/actionNames';
 import { expand, NodesetError } from '../../src/data/nodeset';
+import { slurmNodeOf } from '../../src/data/normalize/slurmNodes';
 import { slurmOf } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
-import type { PackJob, SupervisionHostDetail, SupervisionHosts } from '../../src/data/wire';
+import type { PackJob, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
-import type { PlanNode } from '../../src/store/plans';
-import type { PlanRow } from '../db/repository';
+import { inPlanMaintenance, type PlanNode } from '../../src/store/plans';
+import type { PlanRow, StepName } from '../db/repository';
 import { isHostList, slurmListOf } from '../store/inventory';
-import { isOwnSilence, type Answer, type PackClient } from './packs';
+import type { Answer, PackClient } from './packs';
 import type { PlanPack, Presence } from './reads';
-import type { TakeOut } from './under';
+import { silentOf, type Silent } from './silent';
+import { maintenanceOf, passOf, readHost, readPasses, type Pass } from './supervision';
 
 /** How many hosts Supervision is asked for at once, one a call. */
 export const AT_ONCE = 8;
+/** How many hosts say whether Supervision answers, when it does not for those of a question. */
+const WITNESSES = 3;
 /** The most jobs that Slurm's pack lists: with fewer, it has listed them all. */
 const MAX_JOBS = 50;
 /**
@@ -21,9 +24,6 @@ const MAX_JOBS = 50;
  * it back, a week-end included. The site does without it from then on.
  */
 const SLURM_GONE_MS = 7 * 86_400_000;
-
-/** No answer of `pack` to act on, and why, as an entry says it. */
-export type Silent = { silent: string; pack: PlanPack };
 
 /** A job of Slurm's pack, and the nodes of its set: null for a set that BBUI cannot read. */
 export type SlurmJob = PackJob & { nodes: ReadonlySet<string> | null };
@@ -36,12 +36,19 @@ export type Jobs = { listed: readonly SlurmJob[]; since: number | null };
 
 /**
  * What the packs say now of the plan's hosts. `unanswered`: those in a maintenance, when Supervision
- * did not say whose, and why.
+ * did not say whose, or whether the checks of one that is judged pass, and why.
  */
 export type Nodes = {
+  /** Its `passes` is false for a host that is not judged. */
   nodeOf(host: string): PlanNode;
+  /** The last pass of a host in maintenance, null for none. */
+  passOf(host: string): Pass | null;
   isSlurm(host: string): boolean;
+  /** Whether Supervision has the host. True on a site without Supervision. */
+  isSupervised(host: string): boolean;
   unanswered: ReadonlyMap<string, string>;
+  /** Whether Supervision did not answer for any other host either. */
+  isDown: boolean;
   jobs: Jobs;
   /** When the pack last read Slurm, ms, on its own clock. */
   slurmAsOf: number;
@@ -49,25 +56,14 @@ export type Nodes = {
   readAt: number;
 };
 
-/**
- * No answer of `pack`. `silent`, when the client gave it, is a line of the log, unless BBUI or its
- * account is why.
- */
-export const silentOf = (pack: PlanPack, silent = ''): Silent => ({
-  pack,
-  silent: isOwnSilence(silent) ? silent : `${PACK_NAMES[pack]} did not answer`,
-});
-
-/** `names` in groups of `size`, in their order. */
-export function groupsOf(names: readonly string[], size: number): string[][] {
-  const groups: string[][] = [];
-  for (let from = 0; from < names.length; from += size) {
-    groups.push(names.slice(from, from + size));
+/** `items` in groups of `size`, in their order. */
+export function groupsOf<T>(items: readonly T[], size: number): T[][] {
+  const groups: T[][] = [];
+  for (let from = 0; from < items.length; from += size) {
+    groups.push(items.slice(from, from + size));
   }
   return groups;
 }
-
-export const hostPath = (host: string) => `api/hosts/${encodeURIComponent(host)}`;
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
@@ -99,10 +95,10 @@ export async function readJobs(
 }
 
 /**
- * The same, for a drain. While a job runs on a set that BBUI cannot read, any node may be in it:
- * nothing can be said of them.
+ * The same, to change a node in Slurm. While a job runs on a set that BBUI cannot read, any node may
+ * be in it: nothing can be said of them.
  */
-export async function readJobsForDrain(
+export async function readJobsToAct(
   packs: Pick<PackClient, 'get'>,
   host?: string
 ): Promise<Jobs | Silent> {
@@ -114,22 +110,6 @@ export async function readJobsForDrain(
   return { pack: 'slurm', silent };
 }
 
-/** The maintenance of a host, null for none, or why Supervision does not say. */
-export async function readMaintenance(
-  packs: Pick<PackClient, 'get'>,
-  host: string
-): Promise<PlanNode['maintenance'] | Silent> {
-  const answer = await packs.get<Partial<SupervisionHostDetail>>('supervision', hostPath(host));
-  if ('silent' in answer) return silentOf('supervision', answer.silent);
-  // It has left Supervision since the list.
-  if (answer.status === 404) return null;
-  const said = answer.body?.maintenance;
-  if (answer.status !== 200 || typeof said?.active !== 'boolean') {
-    return silentOf('supervision');
-  }
-  return said.active ? { by: said.by ?? '', reason: said.reason ?? '' } : null;
-}
-
 /** By host, whether it is in maintenance. null when the answer is no such list. */
 function maintenancesOf(answer: Answer<unknown>): ReadonlyMap<string, boolean> | null {
   if ('silent' in answer || answer.status !== 200 || !isHostList(answer.body)) return null;
@@ -139,14 +119,25 @@ function maintenancesOf(answer: Answer<unknown>): ReadonlyMap<string, boolean> |
   return new Map(hosts.map(({ host, maintenance }) => [host, maintenance]));
 }
 
+/** Whether the plan gives its nodes back: its drain or its start, still open, closes first. */
+const isReturning = ({ returning, step }: PlanRow) =>
+  returning && step?.name !== 'drain' && step?.name !== 'start';
+
 /**
- * Whether the plan needs the pack: Supervision for a maintenance; Slurm for a Drain only plan, which
- * had a node there when it was made, and for one that has drained nodes, or asked for it.
+ * Whether the plan needs the pack. For a return, when it has nodes there. Before it, Supervision for
+ * a maintenance; Slurm for a Drain only plan, which had a node there when it was made, and for one
+ * that has drained nodes, or asked for it.
  */
-const needs = ({ kind, drained, step }: PlanRow, pack: PlanPack): boolean =>
-  pack === 'slurm'
+function needs(plan: PlanRow, pack: PlanPack): boolean {
+  const { kind, drained, maintained, step } = plan;
+  if (isReturning(plan)) return (pack === 'slurm' ? drained : maintained).length > 0;
+  return pack === 'slurm'
     ? kind === 'drain' || drained.length > 0 || step?.name === 'drain'
     : kind !== 'drain';
+}
+
+/** Whether the plan can do without what Slurm says: it returns, and has nothing to resume. */
+const doesWithoutSlurm = (plan: PlanRow) => isReturning(plan) && !needs(plan, 'slurm');
 
 type Deps = {
   packs: Pick<PackClient, 'get' | 'fault'>;
@@ -160,16 +151,55 @@ type Deps = {
 /** What a step asks of the packs: what they say now of these hosts of the plan. */
 type Question = {
   plan: PlanRow;
-  step: TakeOut;
+  step: StepName;
   hosts: readonly string[];
+  /** Those whose last pass says whether they come back: what it says is read too. */
+  judged?: ReadonlySet<string>;
   /** When the last job of the plan ended, ms: a list from before it is too old. */
   slurmUntil: number | null;
 };
 
 export type NodeReader = {
+  /**
+   * Why a return, or a step that is open, can wait for Slurm no more: the site has none any more.
+   * null while it has one, and when the plan has no node there.
+   */
+  slurmGone(plan: PlanRow): Promise<string | null>;
   /** Why the plan cannot go on for now, whatever its nodes: a pack it needs is not there. */
   missing(plan: PlanRow): Promise<Silent | null>;
   read(question: Question): Promise<Nodes | Silent>;
+};
+
+type SlurmSays = Pick<Nodes, 'jobs' | 'slurmAsOf'> & {
+  drains: ReadonlyMap<string, string | null>;
+  /**
+   * Why Slurm holds the host out, without what it adds to the reason. Empty when it does not, null
+   * when Slurm did not say.
+   */
+  reasonOf(host: string): string | null;
+};
+type HostSays = Pick<PlanNode, 'maintenance' | 'passes'> & { pass: Pass | null };
+type SupervisionSays = {
+  said: ReadonlyMap<string, HostSays>;
+  unanswered: ReadonlyMap<string, string>;
+  isDown: boolean;
+  has(host: string): boolean;
+};
+
+/** What a pack that the site does without says of the nodes. */
+const NO_SLURM: SlurmSays = {
+  drains: new Map(),
+  jobs: { listed: [], since: null },
+  slurmAsOf: 0,
+  reasonOf: () => '',
+};
+/** The same for a Slurm that does not answer, when the plan can do without it. */
+const SILENT_SLURM: SlurmSays = { ...NO_SLURM, reasonOf: () => null };
+const NO_SUPERVISION: SupervisionSays = {
+  said: new Map(),
+  unanswered: new Map(),
+  isDown: false,
+  has: () => true,
 };
 
 /** Reads the nodes for the plans of one tick, which share the lists of the packs. */
@@ -182,43 +212,55 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
     return list;
   };
 
-  let goneSlurm: Promise<Silent | null> | undefined;
-  /** Why Slurm's pack, which is not found, is not one that the site does without; null when it is. */
-  async function readGoneSlurm(): Promise<Silent | null> {
-    const seen = await slurmSeen();
+  let lastSeen: Promise<number | null> | undefined;
+  /**
+   * When Slurm's pack, which is not found, last answered, null when it never has. `isGone`: long
+   * enough ago for a site that has no Slurm any more.
+   */
+  async function readGoneSlurm(): Promise<{ seen: number; isGone: boolean } | null> {
+    const seen = await (lastSeen ??= slurmSeen());
     // A time far ahead is from before a clock was set back.
-    if (seen === null || Math.abs(readAt - seen) >= SLURM_GONE_MS) return null;
-    return {
-      pack: 'slurm',
-      silent:
-        `Slurm's pack is not found, though it answered on ${minute(seen)} UTC: put it back, ` +
-        `or wait until ${minute(seen + SLURM_GONE_MS)} UTC if the site no longer has Slurm`,
-    };
+    return seen === null ? null : { seen, isGone: Math.abs(readAt - seen) >= SLURM_GONE_MS };
+  }
+
+  const notFound = (seen: number): Silent => ({
+    pack: 'slurm',
+    silent:
+      `Slurm's pack is not found, though it answered on ${minute(seen)} UTC: put it back, ` +
+      `or wait until ${minute(seen + SLURM_GONE_MS)} UTC if the site no longer has Slurm`,
+  });
+
+  async function slurmGone(plan: PlanRow): Promise<string | null> {
+    const isUnderWay = plan.returning || plan.step !== null;
+    if (!isUnderWay || pack('slurm') !== 'absent' || !needs(plan, 'slurm')) return null;
+    const last = await readGoneSlurm();
+    if (last?.isGone !== true) return null;
+    return `Slurm's pack is not found and last answered on ${minute(last.seen)} UTC`;
   }
 
   /**
    * Whether the site has the pack, for this plan. One that the plan needs, and that Apache says is
    * not there, only does not answer. Nor does Slurm's, for a while after its last answer: the drain
    * would find no node to drain, and the maintenance would start without it. That is for a step still
-   * to open: one under way, and what comes after it, need Slurm for what the plan drained.
+   * to open: one under way, and what comes after it, need Slurm for what the plan drained. Both do
+   * without Slurm once it is gone for good, or the plan would hold its nodes for ever: a start that is
+   * open then goes on, and puts in maintenance the nodes that are left.
    */
   async function presenceFor(plan: PlanRow, name: PlanPack): Promise<'there' | 'absent' | Silent> {
     const presence = pack(name);
     // The account may be why it has never answered.
     if (presence === 'unknown') return silentOf(name, packs.fault() ?? '');
     if (presence === 'there') return presence;
-    if (needs(plan, name)) return silentOf(name);
+    if (needs(plan, name)) {
+      const isGone = name === 'slurm' && (await slurmGone(plan)) !== null;
+      return isGone ? presence : silentOf(name);
+    }
     if (name !== 'slurm' || plan.state !== 'scheduled' || plan.step !== null) return presence;
-    return (await (goneSlurm ??= readGoneSlurm())) ?? presence;
+    const last = await readGoneSlurm();
+    return last === null || last.isGone ? presence : notFound(last.seen);
   }
 
-  async function readSlurm({
-    step,
-    hosts,
-    slurmUntil,
-  }: Question): Promise<
-    (Pick<Nodes, 'jobs' | 'slurmAsOf'> & { drains: Map<string, string | null> }) | Silent
-  > {
+  async function readSlurm({ step, hosts, slurmUntil }: Question): Promise<SlurmSays | Silent> {
     const answer = await listOf('slurm');
     if ('silent' in answer) return silentOf('slurm', answer.silent);
     const list = answer.status === 200 ? slurmListOf(answer.body) : '';
@@ -226,12 +268,13 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       return silentOf('slurm');
     }
     // After the list: a job that ended since then shows here.
-    const jobs = await (step === 'drain' ? readJobsForDrain(packs) : readJobs(packs));
+    const isToAct = step === 'drain' || step === 'resume';
+    const jobs = await (isToAct ? readJobsToAct(packs) : readJobs(packs));
     if ('silent' in jobs) return jobs;
     const slurmAsOf = list.as_of * 1000;
-    // A drain writes its reason over the one of a person, who may have drained a node since: it needs
-    // a recent list. A start can do with an old one while a job runs.
-    const isHeld = step === 'start' && jobs.listed.some(({ state }) => state === 'running');
+    // A person may have drained a node since: a drain would write its reason over theirs, and a resume
+    // would undo it. They need a recent list. The others can do with an old one while a job runs.
+    const isHeld = !isToAct && jobs.listed.some(({ state }) => state === 'running');
     if (!isHeld && isStale(slurmAsOf, list.refresh, now())) return silentOf('slurm');
     // What was read before the end of a job says nothing of its nodes, whoever asked for it. One
     // whose set BBUI cannot read is left aside, or no read would do until it leaves the list.
@@ -246,44 +289,105 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
         slurmOf(state) === 'drain' ? (reason ?? '') : null,
       ])
     );
-    return { drains, jobs, slurmAsOf };
+    const byHost = new Map(list.hosts.map((node) => [node.host, node]));
+    const reasonOf = (host: string) => {
+      const node = byHost.get(host);
+      if (node === undefined) return '';
+      const said = { text: node.slurm_state, as_of: list.as_of };
+      const listed = { reason: node.reason ?? '', reasonAt: null };
+      return slurmNodeOf(host, said, listed, new Map()).slurmReason;
+    };
+    return { drains, jobs, slurmAsOf, reasonOf };
   }
 
-  async function readSupervision({
-    hosts,
-  }: Question): Promise<
-    { maintenances: Map<string, PlanNode['maintenance']>; unanswered: Map<string, string> } | Silent
-  > {
-    const answer = await listOf('supervision');
+  /** What Supervision says of a host in maintenance, null for one that has left it since the list. */
+  async function readOne(
+    { plan, judged }: Question,
+    host: string,
+    reasonOf: SlurmSays['reasonOf'],
+    drained: ReadonlySet<string>
+  ): Promise<HostSays | null | Silent> {
+    const detail = await readHost(packs, host);
+    if (detail === null || 'silent' in detail) return detail;
+    const maintenance = maintenanceOf(detail);
+    const pass = passOf(detail);
+    const isJudged = judged?.has(host) && inPlanMaintenance({ maintenance }, plan);
+    if (!isJudged) return { maintenance, pass, passes: false };
+    const passes = await readPasses(packs, host, detail, {
+      slurmReason: reasonOf(host),
+      drainedAt: drained.has(host) ? plan.drainAt : null,
+      now: now(),
+    });
+    return typeof passes === 'boolean' ? { maintenance, pass, passes } : passes;
+  }
+
+  async function readSupervision(
+    question: Question,
+    reasonOf: SlurmSays['reasonOf']
+  ): Promise<SupervisionSays | Silent> {
+    // Ending the maintenance of the others takes time, and a person may have put a node in one since
+    // the list of this tick: a resume would give Slurm a node that somebody works on.
+    const answer = await (question.step === 'resume'
+      ? packs.get<unknown>('supervision', 'api/hosts')
+      : listOf('supervision'));
     const list = maintenancesOf(answer);
     if (list === null) {
       return silentOf('supervision', 'silent' in answer ? answer.silent : '');
     }
-    const maintenances = new Map<string, PlanNode['maintenance']>();
+    const said = new Map<string, HostSays>();
     const unanswered = new Map<string, string>();
+    const gone = new Set<string>();
+    const drained = new Set(question.plan.drained);
+    /**
+     * Whether the pack answers for a host that has not been silent. A few are asked, far apart in the
+     * list: one of them may have the same trouble.
+     */
+    const answersForAnother = async (): Promise<boolean> => {
+      const others = [...list.keys()].filter((host) => !unanswered.has(host));
+      const gap = others.length / WITNESSES;
+      const asked = others.filter((_, i) => i % gap < 1);
+      const details = await Promise.all(asked.map((host) => readHost(packs, host)));
+      return details.some((detail) => detail === null || !('silent' in detail));
+    };
     // The list does not say whose they are.
-    const inMaintenance = hosts.filter((host) => list.get(host) === true);
+    const inMaintenance = question.hosts.filter((host) => list.get(host) === true);
     let down: string | null = null;
     for (const group of groupsOf(inMaintenance, AT_ONCE)) {
-      // One group with no answer is enough: the pack is down.
       if (down !== null) {
         for (const host of group) unanswered.set(host, down);
         continue;
       }
-      const said = await Promise.all(group.map((host) => readMaintenance(packs, host)));
+      const answers = await Promise.all(
+        group.map((host) => readOne(question, host, reasonOf, drained))
+      );
       group.forEach((host, i) => {
-        const one = said[i]!;
-        if (one !== null && 'silent' in one) unanswered.set(host, one.silent);
-        else maintenances.set(host, one);
+        const one = answers[i]!;
+        if (one === null) gone.add(host);
+        else if ('silent' in one) unanswered.set(host, one.silent);
+        else said.set(host, one);
       });
-      if (group.every((host) => unanswered.has(host))) down = unanswered.get(group[0]!)!;
+      // The pack may be down: other hosts tell, and those of the next groups are not asked then.
+      const isMute = group.every((host) => unanswered.has(host));
+      if (isMute && !(await answersForAnother())) down = unanswered.get(group[0]!)!;
     }
-    return { maintenances, unanswered };
+    const has = (host: string) => list.has(host) && !gone.has(host);
+    return { said, unanswered, isDown: down !== null, has };
+  }
+
+  /** What Slurm says for this question. */
+  async function askSlurm(question: Question): Promise<SlurmSays | Silent> {
+    const { plan } = question;
+    const presence = pack('slurm');
+    if (presence === 'absent') return NO_SLURM;
+    const said = presence === 'there' ? await readSlurm(question) : silentOf('slurm');
+    return 'silent' in said && doesWithoutSlurm(plan) ? SILENT_SLURM : said;
   }
 
   return {
+    slurmGone,
     async missing(plan) {
       for (const name of ['slurm', 'supervision'] as const) {
+        if (name === 'slurm' && doesWithoutSlurm(plan)) continue;
         const presence = await presenceFor(plan, name);
         if (typeof presence !== 'string') return presence;
       }
@@ -293,26 +397,26 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
       const { plan } = question;
       const missing = await this.missing(plan);
       if (missing !== null) return missing;
-      const [slurm, supervision] = await Promise.all([
-        pack('slurm') === 'absent'
-          ? { drains: new Map<string, null>(), jobs: { listed: [], since: null }, slurmAsOf: 0 }
-          : readSlurm(question),
-        pack('supervision') === 'absent'
-          ? { maintenances: new Map<string, never>(), unanswered: new Map<string, string>() }
-          : readSupervision(question),
-      ]);
+      const slurm = await askSlurm(question);
       if ('silent' in slurm) return slurm;
+      const { drains, jobs, slurmAsOf, reasonOf } = slurm;
+      const supervision =
+        pack('supervision') === 'absent'
+          ? NO_SUPERVISION
+          : await readSupervision(question, reasonOf);
       if ('silent' in supervision) return supervision;
-      const { drains, jobs, slurmAsOf } = slurm;
+      const { said, unanswered, isDown, has } = supervision;
       return {
         nodeOf: (host) => ({
-          maintenance: supervision.maintenances.get(host) ?? null,
+          maintenance: said.get(host)?.maintenance ?? null,
           drain: drains.get(host) ?? null,
-          // Nothing here has read its checks.
-          passes: false,
+          passes: said.get(host)?.passes ?? false,
         }),
+        passOf: (host) => said.get(host)?.pass ?? null,
         isSlurm: (host) => drains.has(host),
-        unanswered: supervision.unanswered,
+        isSupervised: has,
+        unanswered,
+        isDown,
         jobs,
         slurmAsOf,
         readAt,

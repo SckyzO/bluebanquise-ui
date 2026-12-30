@@ -136,9 +136,15 @@ export async function startCluster() {
   }
   let server = start();
 
+  /** The time of the last tick, and how far BBUI's clock is behind that of the packs since it was set back. */
+  let lastAt = CLUSTER_NOW;
+  let behind = 0;
   /** A tick, now. */
   async function tick(): Promise<void> {
-    if (site.at > world.now) advance(world, site.at);
+    // The packs go on, on their own clock.
+    if (site.at < lastAt) behind += lastAt - site.at;
+    lastAt = site.at;
+    if (site.at + behind > world.now) advance(world, site.at + behind);
     if (!(await server.lease.hold())) throw new Error('another server has the lease');
     if (server.ticks++ % 3 === 0) server.seen = await server.reads.read();
     for (const step of server.steps) await step(server.seen);

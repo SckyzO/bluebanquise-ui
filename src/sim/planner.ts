@@ -222,8 +222,14 @@ function returnWhenIdle(w: World, plan: SimPlan, failures: Failures): void {
 
 function runReturn(w: World, plan: SimPlan, failures: Failures): void {
   plan.returning = false;
-  if (plan.state === 'cancelled') plan.held = inPlanOrder(plan, bringBack(w, plan, failures));
-  else finish(w, plan, failures);
+  if (plan.state !== 'cancelled') {
+    finish(w, plan, failures);
+    return;
+  }
+  plan.held = inPlanOrder(plan, bringBack(w, plan, failures));
+  // Its own entry has said that it was cancelled: only the nodes that stay out are news.
+  if (plan.held.length === 0) return;
+  record(w, plan, 'held', plan.held, noted(plan, new Map(), failures), PLAN_USER);
 }
 
 /**

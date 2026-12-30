@@ -11,8 +11,9 @@ import {
   signed,
   stepTargets,
   type Failures,
+  type StorePlan,
 } from '../../src/store/plans';
-import type { HostWork, PlanRow } from '../db/repository';
+import type { HostWork, PlanRow, StepName } from '../db/repository';
 import type { Jobs, Nodes } from './nodes';
 
 const BUSY = 'already in a running job';
@@ -25,8 +26,9 @@ export const LATE_CALL_MS = 2 * 60_000;
 const MAX_REASONS = 5;
 const OTHER_REASONS = "other errors, in the pack's log";
 
-/** The steps that take nodes out. */
+/** The steps that take nodes out. The others are the return's (back.ts). */
 export type TakeOut = 'drain' | 'start';
+export const isTakeOut = (name: StepName): name is TakeOut => name === 'drain' || name === 'start';
 
 /**
  * A call for a host that nobody knows the outcome of. `at`: when BBUI gave it up, ms. `isOver`: the
@@ -36,7 +38,7 @@ type Lost = { at: number; isOver: boolean };
 
 /**
  * A step under way, as this server knows it. Each host of the plan is in one of `open`, `jobs`,
- * `took` and `failed`, or the step has nothing to do with it.
+ * `took`, `failed` and `marks`, or the step has nothing to do with it.
  */
 export type Under = {
   /** Those with no outcome yet, and why. */
@@ -54,28 +56,44 @@ export type Under = {
   left: Map<string, string[]>;
   /** Those the step does not concern: not Slurm nodes, for a drain. */
   aside: Set<string>;
+  /** Those that a return leaves as they are, and why: it goes in the row, and in no entry. */
+  marks: Map<string, string>;
+  /** Those of `open` that a resume failed on: they have failed, unless someone else has them back. */
+  refused: Set<string>;
   /** When the last job that ended did, on the clock of the pack, ms. */
   slurmUntil: number | null;
   /** When Slurm was read, for the set that its pack has just refused as a whole, ms. */
   refusedOn: number | null;
 };
 
-const under = ({ hosts, failed, work }: PlanRow, why: string): Under => {
+/** A step with no outcome for these hosts yet, and why. */
+export const underOf = (hosts: readonly string[], why: string): Under => ({
+  open: new Map(hosts.map((host) => [host, why])),
+  lost: new Map(),
+  jobs: new Map(),
+  took: new Set(),
+  failed: new Map(),
+  left: new Map(),
+  aside: new Set(),
+  marks: new Map(),
+  refused: new Set(),
+  slurmUntil: null,
+  refusedOn: null,
+});
+
+function under({ hosts, failed, work }: PlanRow, why: string): Under {
   // A node that an earlier step failed on goes no further.
   const out = new Set(failed);
-  const open = hosts.filter((host) => !work.has(host) && !out.has(host));
-  return {
-    open: new Map(open.map((host) => [host, why])),
-    lost: new Map(),
-    jobs: new Map(),
-    took: new Set(),
-    failed: new Map(),
-    left: new Map(),
-    aside: new Set(),
-    slurmUntil: null,
-    refusedOn: null,
-  };
-};
+  return underOf(
+    hosts.filter((host) => !work.has(host) && !out.has(host)),
+    why
+  );
+}
+
+/** The outcome of each open host is not known: the server that opened the step has stopped. */
+export function loseAll(step: Under, at: number): void {
+  for (const host of step.open.keys()) step.lost.set(host, { at, isOver: false });
+}
 
 /** A step that this server opens: nobody has been called. */
 export const opened = (plan: PlanRow): Under => under(plan, 'not asked in time');
@@ -87,21 +105,22 @@ export function pickedUp(plan: PlanRow, at: number): Under {
     if (note !== null) step.failed.set(host, note);
     else if (job !== null) step.jobs.set(host, job);
   }
-  for (const host of step.open.keys()) step.lost.set(host, { at, isOver: false });
+  loseAll(step, at);
   return step;
 }
 
 /**
  * What the store keeps of these hosts, for the server that takes over: the job that does them, or why
- * they failed. The packs say the rest.
+ * they failed or were left. The packs say the rest.
  */
 export function workOf(
-  { jobs, failed, lost }: Under,
+  { jobs, failed, marks, lost }: Under,
   hosts: readonly string[]
 ): Map<string, HostWork> {
   const work = new Map<string, HostWork>();
   for (const host of hosts) {
-    const [job, note] = [jobs.get(host) ?? null, failed.get(host) ?? null];
+    const job = jobs.get(host) ?? null;
+    const note = failed.get(host) ?? marks.get(host) ?? null;
     // The job that the store has for the host is over.
     if (job !== null || note !== null || lost.get(host)?.isOver) work.set(host, { job, note });
   }
@@ -111,7 +130,7 @@ export function workOf(
 // ─── What becomes of a host ──────────────────────────────────────────────────────
 
 /** Takes the host out of those with no outcome. */
-function end({ open, lost }: Under, host: string): void {
+export function end({ open, lost }: Under, host: string): void {
   open.delete(host);
   lost.delete(host);
 }
@@ -123,6 +142,12 @@ export function take(step: Under, host: string): void {
 
 export function fail(step: Under, host: string, why: string): void {
   step.failed.set(host, why);
+  end(step, host);
+}
+
+/** The return leaves the host as it is. */
+export function mark(step: Under, host: string, why: string): void {
+  step.marks.set(host, why);
   end(step, host);
 }
 
@@ -158,14 +183,29 @@ export function isTold({ lost }: Under, host: string, at: number): boolean {
   return call === undefined || call.isOver || at >= call.at + LATE_CALL_MS;
 }
 
+/** Whether the job is the plan's own drain: nobody else signs as it does. */
+const isDrainOf =
+  (plan: StorePlan) =>
+  ({ action, by, reason }: Jobs['listed'][number]) =>
+    action === 'drain' && by === PLAN_USER && reason === signed(plan);
+
+/**
+ * The jobs under way that a plan which returns has asked for. A resume has no reason: nobody else
+ * resumes a node of the plan as bbui while it returns.
+ */
+export const ownJobs = (plan: StorePlan, listed: Jobs['listed']): Jobs['listed'] =>
+  listed.filter(
+    (job) =>
+      job.state === 'running' &&
+      (isDrainOf(plan)(job) || (job.action === 'resume' && job.by === PLAN_USER))
+  );
+
 /**
  * Follows the jobs of the plan's own drain among these: those that run, and those that ended with a
  * word on a node whose call had no answer.
  */
 export function adoptJobs(plan: PlanRow, step: Under, listed: Jobs['listed']): void {
-  const own = listed.filter(
-    ({ action, by, reason }) => action === 'drain' && by === PLAN_USER && reason === signed(plan)
-  );
+  const own = listed.filter(isDrainOf(plan));
   if (own.length === 0) return;
   for (const host of [...step.open.keys()]) {
     const job = own.find(({ state, results, nodes }) =>
@@ -239,16 +279,22 @@ export function closed(row: PlanRow, name: TakeOut, step: Under, at: number): Pl
   return { ...next, drainRan: true, drainEnded: at, slurmUntil, drained: taken };
 }
 
-/** The entry of the step, as the simulator writes it: none when it concerned no node. */
-export function entryOf(row: PlanRow, name: TakeOut, step: Under, at: number) {
-  const byHost = failuresOf(row, step);
+/** The nodes that failed, by reason, as an entry gives them. */
+export function byReason({ hosts }: PlanRow, byHost: ReadonlyMap<string, string>): Failures {
   const failures: Failures = new Map();
-  for (const host of row.hosts) {
+  for (const host of hosts) {
     const why = byHost.get(host);
     if (why === undefined) continue;
     const isGiven = failures.has(why) || failures.size < MAX_REASONS;
     fileUnder(failures, isGiven ? why : OTHER_REASONS, [host]);
   }
+  return failures;
+}
+
+/** The entry of the step, as the simulator writes it: none when it concerned no node. */
+export function entryOf(row: PlanRow, name: TakeOut, step: Under, at: number) {
+  const byHost = failuresOf(row, step);
+  const failures = byReason(row, byHost);
   const notAsked = (host: string) => step.open.has(host) && !byHost.has(host);
   const hosts = row.hosts.filter((host) => !step.aside.has(host) && !notAsked(host));
   // A start that put no node in maintenance started none.

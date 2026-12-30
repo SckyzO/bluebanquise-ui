@@ -741,6 +741,7 @@ describe('the planner', () => {
       expect(steps(w, plan).slice(2)).toEqual([
         ['cancelled', 'c[033-036]', 'mlefevre'],
         ['Resume', 'c[033,035-036]', 'bbui'],
+        ['held', 'c034', 'bbui'],
       ]);
     },
     PLAN_TIMEOUT

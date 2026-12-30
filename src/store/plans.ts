@@ -315,8 +315,10 @@ export function drainedByPlan({ drain }: PlanNode, plan: StorePlan): boolean {
   const own = `[${PLAN_USER}] ${signed(plan)}`;
   return drain !== null && (drain === own || drain.startsWith(`${own} : `));
 }
-export const inPlanMaintenance = (node: PlanNode, plan: StorePlan) =>
-  node.maintenance?.by === PLAN_USER && node.maintenance.reason === signed(plan);
+export const inPlanMaintenance = (
+  { maintenance }: Pick<PlanNode, 'maintenance'>,
+  plan: StorePlan
+): boolean => maintenance?.by === PLAN_USER && maintenance.reason === signed(plan);
 // Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail
 // drains a failing node out of maintenance, under its own name. That node has not come back.
 const drainedBySupervision = (node: PlanNode) =>

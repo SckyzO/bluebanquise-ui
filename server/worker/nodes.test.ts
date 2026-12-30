@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newPlan } from '../../src/store/plans';
-import type { PlanRow } from '../db/repository';
+import type { PlanRow, StepName } from '../db/repository';
 import { planInput } from '../testing/cluster';
 import { createNodeReader, type Nodes } from './nodes';
 import type { Answer } from './packs';
 import type { PlanPack, Presence } from './reads';
-import type { TakeOut } from './under';
 
 const NOW = Date.UTC(2026, 11, 28, 9);
 const HOSTS = ['c001', 'c002', 'io01'];
+const nodesOf = (count: number) => Array.from({ length: count }, (_, i) => `c00${i + 1}`);
 
 const planOf = (changes: Partial<PlanRow> = {}): PlanRow => ({
   ...newPlan(planInput(NOW, HOSTS, {}), 'p-1', HOSTS, 'alice', NOW),
@@ -68,8 +68,12 @@ function site(answers: Record<string, Answer<unknown>> = {}, seen: number | null
     slurmSeen,
     now: () => NOW,
   });
-  const read = (plan: PlanRow, step: TakeOut = 'start', hosts: readonly string[] = HOSTS) =>
-    reader.read({ plan, step, hosts, slurmUntil: plan.slurmUntil });
+  const read = (
+    plan: PlanRow,
+    step: StepName = 'start',
+    hosts: readonly string[] = HOSTS,
+    judged?: ReadonlySet<string>
+  ) => reader.read({ plan, step, hosts, judged, slurmUntil: plan.slurmUntil });
   return { read, asked, presence, slurmSeen };
 }
 const slurm = (changes: object) =>
@@ -128,25 +132,29 @@ describe('the nodes of a plan', () => {
     expect(await read(planOf())).toEqual({ silent: 'Slurm did not answer', pack: 'slurm' });
   });
 
-  it('an old read of Slurm will do for a start while a job runs, and never for a drain', async () => {
+  it('an old read of Slurm will do while a job runs, but for a drain and a resume', async () => {
     const { read } = site({
       'slurm/api/hosts': slurm({ as_of: NOW / 1000 - 600 }),
       'slurm/api/jobs': ok({ jobs: [job('c300', null)] }),
     });
-    expect(await read(planOf(), 'start')).toMatchObject({ slurmAsOf: NOW - 600_000 });
-    expect(await read(planOf(), 'drain')).toEqual({
-      silent: 'Slurm did not answer',
-      pack: 'slurm',
-    });
+    for (const step of ['start', 'probe', 'stop'] as const) {
+      expect(await read(planOf(), step), step).toMatchObject({ slurmAsOf: NOW - 600_000 });
+    }
+    const silent = { silent: 'Slurm did not answer', pack: 'slurm' };
+    for (const step of ['drain', 'resume'] as const) {
+      expect(await read(planOf(), step), step).toEqual(silent);
+    }
   });
 
-  it('a job whose set nobody can read says nothing for a drain while it runs', async () => {
-    const answer = (step: TakeOut, ended: number | null) =>
+  it('a job whose set nobody can read says nothing for these two while it runs', async () => {
+    const answer = (step: StepName, ended: number | null) =>
       site({ 'slurm/api/jobs': ok({ jobs: [job('c[001', ended)] }) }).read(planOf(), step);
-    expect(await answer('drain', null)).toEqual({
+    const silent = {
       silent: "BBUI cannot read the node set of job j1, which Slurm's pack still runs",
       pack: 'slurm',
-    });
+    };
+    expect(await answer('drain', null)).toEqual(silent);
+    expect(await answer('resume', null)).toEqual(silent);
     // It takes nothing from a start, and no node once it has ended: else no read would do until it
     // leaves the list.
     expect(await answer('start', null)).toHaveProperty('nodeOf');
@@ -197,6 +205,43 @@ describe('the nodes of a plan', () => {
     const { read } = site({ 'supervision/api/hosts/io01': SILENT });
     const { unanswered } = (await read(planOf())) as Nodes;
     expect([...unanswered]).toEqual([['io01', 'Supervision did not answer']]);
+  });
+
+  it('three more hosts, far apart, say whether Supervision answers for nobody', async () => {
+    const others = nodesOf(9);
+    const list = ['io01', ...others].map((host) => ({ host, maintenance: host === 'io01' }));
+    /** Every other host is silent, but for one. */
+    const isDown = async (host: string, answer: Answer<unknown>) => {
+      const { read, asked } = site({
+        'supervision/api/hosts': ok({ hosts: list }),
+        ...Object.fromEntries(
+          list.map(({ host }) => [`supervision/api/hosts/${host}`, SILENT] as const)
+        ),
+        [`supervision/api/hosts/${host}`]: answer,
+      });
+      const nodes = (await read(planOf(), 'start', ['io01'])) as Nodes;
+      return [nodes.isDown, asked.filter((path) => /hosts\/c/.test(path)).length];
+    };
+    expect(await isDown('c001', SILENT)).toEqual([true, 3]);
+    for (const host of ['c001', 'c004', 'c007']) {
+      expect(await isDown(host, ok({ maintenance: { active: false } }))).toEqual([false, 3]);
+      expect(await isDown(host, { status: 404, body: { error: 'unknown' } })).toEqual([false, 3]);
+    }
+  });
+
+  it('says which hosts Supervision has', async () => {
+    const { read } = site({
+      'supervision/api/hosts/io01': { status: 404, body: { error: 'unknown' } },
+    });
+    const { isSupervised } = (await read(planOf(), 'start', [...HOSTS, 'c009'])) as Nodes;
+    expect([...HOSTS, 'c009'].map(isSupervised)).toEqual([true, true, false, false]);
+  });
+
+  it('reads who is in maintenance again for each resume', async () => {
+    const { read, asked } = site();
+    for (const step of ['stop', 'resume', 'resume'] as const) await read(planOf(), step);
+    expect(asked.filter((path) => path === 'supervision/api/hosts')).toHaveLength(3);
+    expect(asked.filter((path) => path === 'slurm/api/hosts')).toHaveLength(1);
   });
 
   it('a host that has left Supervision since the list is in no maintenance', async () => {
@@ -284,5 +329,117 @@ describe('the nodes of a plan', () => {
       await read(planOf());
       expect(slurmSeen).not.toHaveBeenCalled();
     });
+  });
+
+  describe('the last pass of a node', () => {
+    const probeOf = (exit: number) => ({
+      error: exit === 1,
+      exit_code: exit,
+      stdout: '',
+      stderr: '',
+    });
+    /** io01 in the maintenance of the plan, or in the one of `by`. */
+    const detail = (changes: object = {}, by = 'bbui') =>
+      ok({
+        summary: { host: 'io01', latched: false, last_probe: null },
+        maintenance: { active: true, since: null, by, reason: 'PDU swap (plan p-1, alice)' },
+        probes: {
+          started: '2026-12-28T08:59:00Z',
+          finished: '2026-12-28T08:59:30Z',
+          request_id: 'j7',
+          ssh: true,
+          probes: { check_bmc: probeOf(0) },
+        },
+        ...changes,
+      });
+    const judge = (
+      answer: Answer<unknown>,
+      events: Answer<unknown> = SILENT,
+      judged = ['io01']
+    ) => {
+      const { read, asked } = site({
+        'supervision/api/hosts/io01': answer,
+        'supervision/api/hosts/io01/events': events,
+      });
+      const nodes = read(planOf({ returning: true }), 'stop', ['io01'], new Set(judged));
+      return { asked, nodes: nodes as Promise<Nodes> };
+    };
+
+    it('says whether the node may come back, and when it was', async () => {
+      const { asked, nodes } = judge(detail());
+      const { nodeOf, passOf } = await nodes;
+      expect(nodeOf('io01').passes).toBe(true);
+      expect(passOf('io01')).toEqual({ job: 'j7', startedAt: NOW - 60_000, endedAt: NOW - 30_000 });
+      expect(passOf('c001')).toBeNull();
+      expect(asked).not.toContain('supervision/api/hosts/io01/events');
+    });
+
+    it.each([
+      ['was never made', detail({ probes: null }), ['io01']],
+      ['is not asked for', detail(), []],
+      ['is of a node that jdoe holds', detail({}, 'jdoe'), ['io01']],
+      ['is beside an error', detail({ summary: { latched: true, last_probe: null } }), ['io01']],
+    ])('lets no node back when it %s', async (_, answer, judged) => {
+      const { nodeOf, unanswered } = await judge(answer, SILENT, judged).nodes;
+      expect([nodeOf('io01').passes, unanswered.size]).toEqual([false, 0]);
+    });
+
+    it.each([
+      ['no latch', detail({ summary: {} })],
+      ['no pass', detail({ probes: undefined })],
+    ])('a detail with %s is no answer', async (_, answer) => {
+      const { unanswered } = await judge(answer).nodes;
+      expect([...unanswered]).toEqual([['io01', 'Supervision did not answer']]);
+    });
+
+    it('needs the events when a probe could not check', async () => {
+      const probes = {
+        started: '2026-12-28T08:59:00Z',
+        finished: '2026-12-28T08:59:30Z',
+        request_id: null,
+        ssh: true,
+        probes: { check_bmc: probeOf(0), check_prometheus: probeOf(3) },
+      };
+      const answer = detail({ probes });
+      expect((await judge(answer).nodes).unanswered.size).toBe(1);
+      expect((await judge(answer, ok({})).nodes).unanswered.size).toBe(1);
+      // Nothing drained: the return does without Slurm, which alone could say why the node was out.
+      const silent = site({
+        'slurm/api/hosts': SILENT,
+        'supervision/api/hosts/io01': answer,
+        'supervision/api/hosts/io01/events': ok({ events: [] }),
+      });
+      const nodes = (await silent.read(
+        planOf({ returning: true }),
+        'stop',
+        ['io01'],
+        new Set(['io01'])
+      )) as Nodes;
+      expect([nodes.nodeOf('io01').passes, nodes.unanswered.size]).toEqual([false, 0]);
+      const read = await judge(answer, ok({ events: [] })).nodes;
+      expect([read.nodeOf('io01').passes, read.unanswered.size]).toEqual([true, 0]);
+    });
+  });
+
+  it('a return needs the packs where the plan has nodes, and no other', async () => {
+    const { read, presence } = site({}, NOW - 86_400_000);
+    presence.slurm = 'absent';
+    const back = { state: 'running', returning: true } as const;
+    expect(await read(planOf(back), 'stop')).toHaveProperty('nodeOf');
+    expect(await read(planOf({ ...back, kind: 'drain' }), 'stop')).toHaveProperty('nodeOf');
+    expect(await read(planOf({ ...back, drained: ['c001'] }), 'resume')).toHaveProperty('silent');
+    presence.slurm = 'there';
+    presence.supervision = 'absent';
+    expect(await read(planOf(back), 'resume')).toHaveProperty('nodeOf');
+    expect(await read(planOf({ ...back, maintained: ['io01'] }), 'resume')).toEqual({
+      silent: 'Supervision did not answer',
+      pack: 'supervision',
+    });
+    // Its drain is still open: that one closes first.
+    presence.slurm = 'absent';
+    const step = { name: 'drain', at: NOW } as const;
+    expect(await read(planOf({ ...back, state: 'cancelled', step }), 'drain')).toHaveProperty(
+      'silent'
+    );
   });
 });

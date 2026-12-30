@@ -1,20 +1,14 @@
-// What a step of a plan asks of the packs: how its jobs end, then its drains and its maintenances.
+// What a step of a plan asks of the packs: how its jobs end, then the drains and the resumes, and the
+// maintenances to start and to end.
 import { fold } from '../../src/data/nodeset';
 import type { PackJob } from '../../src/data/wire';
 import { drainedByPlan, inPlanMaintenance, signed } from '../../src/store/plans';
-import type { PlanRow } from '../db/repository';
-import {
-  AT_ONCE,
-  groupsOf,
-  hostPath,
-  readJobsForDrain,
-  readMaintenance,
-  silentOf,
-  type Nodes,
-  type Silent,
-} from './nodes';
+import type { PlanRow, StepName } from '../db/repository';
+import { AT_ONCE, groupsOf, readJobsToAct, type Jobs, type Nodes } from './nodes';
 import { isOwnSilence, type PackClient } from './packs';
 import type { PlanPack } from './reads';
+import { silentOf, type Silent } from './silent';
+import { hostPath, maintenanceOf, readHost } from './supervision';
 import {
   adoptJobs,
   explain,
@@ -23,8 +17,9 @@ import {
   followJob,
   isTold,
   lose,
+  mark,
+  ownJobs,
   take,
-  type TakeOut,
   type Under,
 } from './under';
 
@@ -35,16 +30,30 @@ const MAX_REFUSALS = 3;
 /** How much older than the step its first job may look, ms: the clock of the pack is another one. */
 const CLOCKS_MS = 5 * 60_000;
 
+/** Why a return leaves a node: it is no longer as the plan left it. */
+export const CHANGED = 'someone has changed it since';
+
 /** A step of a plan, for one tick. */
-export type Run = {
+export type Run<Name extends StepName = StepName, Step extends Under = Under> = {
   plan: PlanRow;
-  name: TakeOut;
+  name: Name;
   /** When the step was opened. */
   at: number;
-  step: Under;
+  step: Step;
   /** When the calls stop, to go on at the next tick, ms. */
   until: number;
 };
+
+/**
+ * Reads the hosts again just before a call, and gives those that it still suits: null when a pack does
+ * not say.
+ */
+export type Recheck = (hosts: string[]) => Promise<string[] | null>;
+/** What the step has just read will do. */
+const asRead: Recheck = async (hosts) => hosts;
+
+/** Hears of the hosts of a group of calls that had an answer, and of those that had none. */
+export type Written = (answered: string[], lost: string[]) => void;
 
 type Deps = {
   packs: PackClient;
@@ -52,7 +61,7 @@ type Deps = {
   now(): number;
   /** Writes what became of these hosts, for the server that takes over. */
   keep(run: Run, hosts: readonly string[]): Promise<void>;
-  /** Whether the step still wants its calls, now: it is due, and nobody has cancelled the plan. */
+  /** Whether the step still wants its calls, now. */
   isWanted(run: Run): Promise<boolean>;
   /** The server stops. */
   stop: AbortSignal;
@@ -70,7 +79,10 @@ function textOf(text: string, host?: string): string {
 }
 
 /** What a pack says when it refuses. */
-function refusalOf({ status, body }: { status: number; body: unknown }, host?: string): string {
+export function refusalOf(
+  { status, body }: { status: number; body: unknown },
+  host?: string
+): string {
   const { error } = (body ?? {}) as { error?: unknown };
   return typeof error === 'string' ? textOf(error, host) : `the pack answered ${status}`;
 }
@@ -88,7 +100,7 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
 
   /** Asks the jobs under way how they end. Gives the silence of the pack, null when it answers. */
   async function follow(run: Run): Promise<Silent | null> {
-    const { step } = run;
+    const { step, name } = run;
     let silence: Silent | null = null;
     const cut: string[] = [];
     for (const id of new Set(step.jobs.values())) {
@@ -108,8 +120,14 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
         step.jobs.delete(host);
         const result = results?.[host];
         if (result?.ok === true) take(step, host);
-        else if (result !== undefined) fail(step, host, textOf(String(result.detail), host));
-        else {
+        else if (result !== undefined && name !== 'resume') {
+          fail(step, host, textOf(String(result.detail), host));
+        } else if (result !== undefined) {
+          // A person may have resumed it meanwhile: its state tells.
+          step.refused.add(host);
+          lose(step, host, { at: now(), isOver: true }, textOf(String(result.detail), host));
+          cut.push(host);
+        } else {
           lose(step, host, { at: now(), isOver: true }, 'its job ended with no result');
           cut.push(host);
         }
@@ -137,7 +155,7 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
     );
     while (unfound.size > 0 && mayGoOn(run)) {
       const group = [...unfound].slice(0, AT_ONCE);
-      const older = await Promise.all(group.map((host) => readJobsForDrain(packs, host)));
+      const older = await Promise.all(group.map((host) => readJobsToAct(packs, host)));
       for (const [i, host] of group.entries()) {
         const said = older[i]!;
         if ('silent' in said) return unfound;
@@ -159,8 +177,27 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
     return silent;
   }
 
-  async function sendDrains(run: Run, targets: string[], { slurmAsOf }: Nodes): Promise<void> {
-    const { plan, step } = run;
+  /**
+   * Those of `hosts` that no job of the plan itself holds: a resume that the pack does late, or a
+   * drain. The others wait for its end, and their state tells then.
+   */
+  function withoutOwn({ plan, step }: Run, hosts: string[], listed: Jobs['listed']): string[] {
+    const own = ownJobs(plan, listed);
+    return hosts.filter((host) => {
+      const isOwn = own.some(({ nodes }) => nodes?.has(host));
+      if (isOwn) lose(step, host, { at: now(), isOver: true }, 'a job of the plan holds it');
+      return !isOwn;
+    });
+  }
+
+  /** Sends the drain or the resume of these nodes. */
+  async function sendToSlurm(
+    run: Run,
+    targets: string[],
+    { slurmAsOf }: Pick<Nodes, 'slurmAsOf'>,
+    recheck = asRead
+  ): Promise<void> {
+    const { plan, name, step } = run;
     const { refusedOn } = step;
     // A node may have left Slurm since: the pack has to read it again first.
     if (refusedOn !== null && slurmAsOf <= refusedOn) return;
@@ -169,10 +206,16 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
     for (const set of setsOf(targets)) {
       let names = set;
       while (names.length > 0) {
-        if (!mayGoOn(run) || !(await isWanted(run))) return;
-        const answer = await packs.send<{ job?: unknown }>('POST', 'slurm', 'api/drain', {
+        if (!mayGoOn(run)) return;
+        const still = await recheck(names);
+        await keep(run, names);
+        if (still === null) return;
+        names = still;
+        if (names.length === 0) break;
+        if (!(await isWanted(run))) return;
+        const answer = await packs.send<{ job?: unknown }>('POST', 'slurm', `api/${name}`, {
           hosts: fold(names),
-          reason: signed(plan),
+          ...(name === 'drain' && { reason: signed(plan) }),
         });
         if ('silent' in answer) {
           explain(step, targets, unheard(step, 'slurm', names, answer.silent));
@@ -203,32 +246,43 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
   /**
    * After the refusal of a whole call: follows the job of the plan when it is the one that runs,
    * fails the nodes that another job holds, and gives those to send again. A node whose job has ended
-   * since Slurm was read may be drained by somebody: it waits for the next read.
+   * since Slurm was read may have been changed by somebody: it waits for the next read.
    */
   async function withoutBusy(run: Run, names: string[], slurmAsOf: number): Promise<string[]> {
-    const { plan, step } = run;
-    const jobs = await readJobsForDrain(packs);
+    const { plan, name, step } = run;
+    const jobs = await readJobsToAct(packs);
     if ('silent' in jobs) {
       explain(step, names, jobs.silent);
       return [];
     }
     const { listed } = jobs;
-    adoptJobs(plan, step, listed);
-    const rest = failBusy(
-      step,
-      names.filter((host) => step.open.has(host)),
-      listed
-    );
+    if (name === 'drain') adoptJobs(plan, step, listed);
+    const open = names.filter((host) => step.open.has(host));
+    const free = name === 'resume' ? withoutOwn(run, open, listed) : open;
+    const rest = failBusy(step, free, listed);
     await keep(run, names);
     const changed = listed.filter(({ ended }) => ended !== null && ended * 1000 >= slurmAsOf);
     return rest.filter((host) => !changed.some(({ nodes }) => nodes === null || nodes.has(host)));
   }
 
-  async function sendStarts(run: Run, targets: string[]): Promise<void> {
+  /** Asks Supervision for these hosts, one a call. `sendOne` gives why it has no outcome, or null. */
+  async function sendEach(
+    run: Run,
+    targets: string[],
+    sendOne: (host: string) => Promise<string | null>,
+    written: Written = () => {},
+    recheck = asRead
+  ): Promise<void> {
     const { step } = run;
     for (const group of groupsOf(targets, AT_ONCE)) {
-      if (!mayGoOn(run) || !(await isWanted(run))) return;
-      const silences = await Promise.all(group.map((host) => sendStart(run, host)));
+      if (!mayGoOn(run)) return;
+      const names = await recheck(group);
+      if (names === null || !(await isWanted(run))) return;
+      const silences = await Promise.all(names.map(sendOne));
+      written(
+        names.filter((_, i) => silences[i] === null),
+        names.filter((host, i) => silences[i] !== null && step.lost.has(host))
+      );
       await keep(run, group);
       const [silent, another] = silences.filter((line) => line !== null);
       // The pack is in trouble: the other plans go on meanwhile.
@@ -239,25 +293,41 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
     }
   }
 
-  /** Puts the host in maintenance. Gives why it has no outcome, or null. */
-  async function sendStart({ plan, step }: Run, host: string): Promise<string | null> {
+  /** Puts the host in maintenance, or ends the one it is in, for a return. */
+  async function sendMaintenance({ plan, name, step }: Run, host: string): Promise<string | null> {
+    const method = name === 'stop' ? 'DELETE' : 'POST';
     const path = `${hostPath(host)}/maintenance`;
-    const answer = await packs.send('POST', 'supervision', path, { reason: signed(plan) });
+    const answer = await packs.send(method, 'supervision', path, { reason: signed(plan) });
     if ('silent' in answer) return unheard(step, 'supervision', [host], answer.silent);
     if (answer.status === 409) {
-      // It may be in the maintenance of the plan: an earlier call, whose answer came too late.
-      const maintenance = await readMaintenance(packs, host);
-      if (maintenance !== null && 'silent' in maintenance) {
-        lose(step, host, { at: now(), isOver: true }, maintenance.silent);
-        return maintenance.silent;
+      // It may be as the step wants it: an earlier call, whose answer came too late, or a person.
+      const detail = await readHost(packs, host);
+      if (detail !== null && 'silent' in detail) {
+        lose(step, host, { at: now(), isOver: true }, detail.silent);
+        return detail.silent;
       }
-      const isOwn = inPlanMaintenance({ maintenance, drain: null, passes: false }, plan);
-      if (isOwn) take(step, host);
+      const isOwn = inPlanMaintenance({ maintenance: detail && maintenanceOf(detail) }, plan);
+      if (isOwn && name !== 'stop') take(step, host);
+      else if (!isOwn && name === 'stop') mark(step, host, CHANGED);
       else fail(step, host, refusalOf(answer, host));
     } else if (answer.status >= 400) fail(step, host, refusalOf(answer, host));
     else take(step, host);
     return null;
   }
 
-  return { follow, findJobs, sendDrains, sendStarts };
+  const sendMaintenances = (run: Run, targets: string[], written?: Written, recheck?: Recheck) =>
+    sendEach(run, targets, (host) => sendMaintenance(run, host), written, recheck);
+
+  return {
+    mayGoOn,
+    follow,
+    findJobs,
+    unheard,
+    withoutOwn,
+    sendToSlurm,
+    sendEach,
+    sendMaintenances,
+  };
 }
+
+export type Calls = ReturnType<typeof createCalls>;
