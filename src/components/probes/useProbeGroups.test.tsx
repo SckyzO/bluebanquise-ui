@@ -85,7 +85,10 @@ describe('useProbeGroups', () => {
     const { asked, wrapper } = heldSource();
     const { result } = renderHook(() => useProbeGroups(true), { wrapper });
     await act(async () => asked[0].refuse('boom'));
-    expect(result.current.error).toEqual({ message: 'The groups could not be read.', kind: null });
+    expect(result.current.error).toEqual({
+      message: 'Supervision gave no answer that BBUI can read.',
+      kind: null,
+    });
   });
 
   it('gives the kind of a read that failed', async () => {
