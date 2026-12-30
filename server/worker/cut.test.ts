@@ -159,8 +159,11 @@ describe('a resume whose server stopped', () => {
     expect(resumed.flatMap(({ names }) => names).sort()).toEqual(all);
   });
 
-  /** What its job says once it has ended: c003 has failed, and is still drained. */
-  function failOnC003() {
+  /**
+   * What its job says once it has ended: c003 has failed, and is still drained. `late`: by how many
+   * seconds the clock of the pack is behind BBUI's.
+   */
+  function failOnC003(late = 0) {
     cluster.site.intercept = ({ path }) => {
       const job = cluster.world.actions.find(({ action }) => action === 'resume');
       if (job === undefined || job.ended === null) return;
@@ -172,26 +175,32 @@ describe('a resume whose server stopped', () => {
       );
       const listed = {
         ...{ job: id, action: 'resume', by, reason: '', hosts: 'c[001-004]', state: 'failed' },
-        ...{ started: Math.floor(started / 1000), ended: ended / 1000, results },
+        ...{ started: Math.floor(started / 1000) - late, ended: ended / 1000 - late, results },
       };
       if (path === `slurm/api/jobs/${id}`) return Response.json(listed);
       if (path.startsWith('slurm/api/jobs')) return Response.json({ jobs: [listed] });
     };
   }
 
-  it('is found by its time, in whole seconds: a node that it failed on is not asked for again', async () => {
-    const id = await cluster.plan(NODES, SHORT);
-    // The step begins at the end of a second, and its job at the beginning of the same one.
-    cluster.site.at += 990;
-    await cutAt(RESUME);
-    failOnC003();
-    await cluster.run(5 * MINUTE);
-    expect(sent(RESUME)).toBe(1);
-    expect(await cluster.row(id)).toMatchObject({ state: 'held', held: ['c003'] });
-    expect((await cluster.entries()).at(-1)!.text).toBe(
-      `${SIGNED}. Failed on c003: the node refused.`
-    );
-  });
+  it.each([
+    ['in whole seconds', 0],
+    ['on a clock 30 seconds behind', 30],
+  ])(
+    'is found by its time, %s: a node that it failed on is not asked for again',
+    async (_, late) => {
+      const id = await cluster.plan(NODES, SHORT);
+      // The step begins at the end of a second, and its job at the beginning of the same one.
+      cluster.site.at += 990;
+      await cutAt(RESUME);
+      failOnC003(late);
+      await cluster.run(5 * MINUTE);
+      expect(sent(RESUME)).toBe(1);
+      expect(await cluster.row(id)).toMatchObject({ state: 'held', held: ['c003'] });
+      expect((await cluster.entries()).at(-1)!.text).toBe(
+        `${SIGNED}. Failed on c003: the node refused.`
+      );
+    }
+  );
 
   it('is found behind 60 newer jobs of other nodes', async () => {
     const id = await cluster.plan(NODES, SHORT);
@@ -206,6 +215,28 @@ describe('a resume whose server stopped', () => {
     await cluster.run(5 * MINUTE);
     expect(sent(RESUME)).toBe(1);
     expect(await cluster.row(id)).toMatchObject({ state: 'held', held: ['c003'] });
+  });
+
+  it('is not taken for that of another plan, which gave the nodes back a moment before', async () => {
+    const { site } = cluster;
+    const minute = (n: number) => CLUSTER_NOW + n * MINUTE;
+    const drainOnly = { kind: 'drain' } as const;
+    const first = { drainAt: minute(1), startsAt: minute(2), endsAt: minute(6) };
+    const second = { drainAt: minute(6), startsAt: minute(12), endsAt: minute(20) };
+    await cluster.plan(NODES, { ...drainOnly, ...first });
+    const id = await cluster.plan(NODES, { ...drainOnly, ...second });
+    await cluster.run(6 * MINUTE);
+    while (!(await cluster.row(id)).drainRan) await cluster.run(10 * SECOND);
+    expect(sent(RESUME)).toBe(1);
+    const cancel = { cancelledAt: site.at, returning: true, returningAt: site.at };
+    await cluster.change(id, { state: 'cancelled', ...cancel });
+    await cutAt(RESUME, false);
+    // Less than a minute after the resume of the first.
+    expect(site.at - minute(6)).toBeLessThan(MINUTE);
+    await cluster.run(5 * MINUTE);
+    expect(sent(RESUME)).toBe(3);
+    expect(await cluster.row(id)).toMatchObject({ returning: false, held: [] });
+    expect(out(NODES)).toEqual(NOBODY);
   });
 
   it('is not taken for an older one of the same nodes', async () => {

@@ -192,9 +192,6 @@ export function isTold({ lost }: Under, host: string, at: number): boolean {
   return call === undefined || call.isOver || at >= call.at + LATE_CALL_MS;
 }
 
-/** How much older than its step the job of a resume may look, ms: the pack gives whole seconds. */
-const SAME_SECOND_MS = 60_000;
-
 /** Whether the job is the plan's own drain: nobody else signs as it does. */
 const isDrainOf =
   (plan: StorePlan) =>
@@ -202,15 +199,17 @@ const isDrainOf =
     action === 'drain' && by === PLAN_USER && reason === signed(plan);
 
 /**
- * Whether the job is a resume of the step opened at `at`. It has no reason: nobody else resumes a node
- * of the plan as bbui while it returns, but another plan may have done it before.
+ * Whether the job is the plan's own resume, of a step opened at `at`. It has no reason: nobody else
+ * resumes a node of the plan as bbui once the plan has drained it, but the plan before may have done it
+ * a moment earlier. The end of the drain is on the clock of the pack, as the job is, which gives whole
+ * seconds.
  */
-const isResumeSince =
-  (at: number) =>
+const isResumeOf =
+  ({ slurmUntil }: PlanRow, at: number) =>
   ({ action, by, state, started }: SlurmJob) =>
     action === 'resume' &&
     by === PLAN_USER &&
-    (state === 'running' || started * 1000 >= at - SAME_SECOND_MS);
+    (state === 'running' || started >= Math.floor((slurmUntil ?? at) / 1000));
 
 /** The drains of the plan that still run. */
 export const runningDrains = (plan: StorePlan, listed: Jobs['listed']): Jobs['listed'] =>
@@ -224,7 +223,7 @@ export function adoptJobs(
   { plan, name, at, step }: { plan: PlanRow; name: StepName; at: number; step: Under },
   listed: Jobs['listed']
 ): void {
-  const own = listed.filter(name === 'resume' ? isResumeSince(at) : isDrainOf(plan));
+  const own = listed.filter(name === 'resume' ? isResumeOf(plan, at) : isDrainOf(plan));
   if (own.length === 0) return;
   for (const host of [...step.open.keys()]) {
     const isUnheard = step.lost.get(host)?.isOver === false;
