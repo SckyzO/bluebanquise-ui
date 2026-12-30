@@ -236,7 +236,7 @@ const VIEWS: Record<string, View> = {
     },
     shows: (page) => [
       h1(page, 'Alerts'),
-      page.getByText(/^whole rack r202 \(32\), and /),
+      page.locator('[data-group="NodeDown"]').getByText(/^whole rack r202 \(32\), and /),
       page.getByRole('button', { name: 'Silence rack r202 2 h' }),
       page.getByRole('table', { name: 'NodeDown alerts' }),
     ],
