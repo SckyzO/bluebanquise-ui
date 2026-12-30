@@ -47,6 +47,44 @@ flock /tmp/bbui-e2e.lock <command>
 
 A run stopped with Ctrl-C removes its containers and its network. After a `kill -9`, the next run removes those of the browser and database tests.
 
+## How fast it is
+
+```bash
+make measure-speed                        # everything, at 488 and at 10,000 hosts
+make measure-speed PART=load SIZE=10000   # one part, one size
+```
+
+It measures the production image in live mode, on an SQLite database. No check runs it, because its figures depend on the machine: read them side by side, never against a limit.
+
+| Part      | What it measures                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `load`    | The time until a page shows its data, with an empty cache, the longest task of the browser, and what the Overview downloads    |
+| `refresh` | The work of a page that stays open, and what it asks for, per minute                                                           |
+| `memory`  | What the Overview holds in memory during an hour open                                                                          |
+| `server`  | The time, the processor and the memory that the requests cost BBUI, for one reader, then for 20 who ask at the same moment     |
+| `worker`  | The processor and the reads of the worker, with 300 nodes claimed at most, and how long the other requests take while it works |
+
+Everything takes about 20 minutes on a 32-core machine, and a part that lasts more than 15 is stopped. The command takes the machine lock for each part and gives it back between two. With its figures it gives the load of the machine, and the time of a computation that is always the same, before and after: when it says that the machine was busy, run that part again.
+
+The figures go to `test-results/speed/`, which git ignores and which the end-to-end tests empty. To compare two versions, keep the first run somewhere else in the worktree, then name its folder:
+
+```bash
+mkdir -p .cache && cp -r test-results/speed .cache/speed-before   # a name that is not there yet
+make measure-speed PART=load AGAINST=.cache/speed-before
+```
+
+It refuses, before it measures, to compare two runs that differ in size, in settings or in number of cores. Two runs of the same code are never quite the same: the table says which changes are too small to count. For a time or a size in memory, that is under 10 %, or under half a millisecond or half a megabyte; for a download, under 3 %. A quick request can move more than that by itself, so believe a change only once a second run shows it. A change to the simulator changes the figures too.
+
+BBUI faces a stand-in: one process that plays the packs and the tools from the simulator, with the answers of today's packs, without what BBUI proposes to them. So the figures are BBUI's own, and leave this out:
+
+- the time that the real packs, Prometheus, Alertmanager, Loki and slurmrestd take to answer, and the network;
+- the demo, whose browser also runs the simulator;
+- PostgreSQL, and the disk: the SQLite database is in memory;
+- the drawing on a real graphics card;
+- a store of several months: the pages have the notes and the claims of one busy day, the server's part those of a busy week.
+
+`refresh` and `worker` watch in real time. `memory` does not wait for its hour: it moves the clock of the page and of the stand-in on, 5 seconds at a time, while BBUI's server keeps the real time. The page asks for as much as in a real hour, but shows what has come less often, so a leak at each refresh would look smaller than it is, and what builds up over days does not show.
+
 ## This wiki
 
 ```bash

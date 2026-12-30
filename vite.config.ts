@@ -91,6 +91,8 @@ export default defineConfig({
           environment: 'node',
         },
       },
+      // The report of make measure-speed, whose measures run apart.
+      { test: { name: 'speed', include: ['tests/speed/**/*.test.ts'], environment: 'node' } },
     ],
   },
 });
