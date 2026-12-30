@@ -44,6 +44,24 @@ export async function scrollWidths(page: Page, width: number): Promise<string[]>
   }, width);
 }
 
+/**
+ * Waits for the clipboard to hold `text`, as pasted in a page of its own. The tests reach the app
+ * over plain http, as many a site does: the browser gives such a page no `navigator.clipboard`, to
+ * write nor to read.
+ */
+export async function expectCopied(page: Page, text: string) {
+  const reader = await page.context().newPage();
+  await reader.setContent('<textarea></textarea>');
+  const area = reader.getByRole('textbox');
+  await expect(async () => {
+    await area.fill('');
+    await area.press('ControlOrMeta+v');
+    expect(await area.inputValue()).toBe(text);
+  }).toPass({ timeout: 5_000 });
+  await reader.close();
+  await page.bringToFront();
+}
+
 /** The tabs of Settings, by their key in the URL, with the label each one shows. */
 export const SETTINGS_TAB_LABELS = {
   general: 'General',
