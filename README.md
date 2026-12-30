@@ -27,7 +27,7 @@ On the demo and on a real cluster:
 - Read the alerts of Alertmanager and the logs of Loki, filtered by host or by group.
 - See what is left to do before a host goes back to production.
 
-From its pages, in the demo alone for now: run a check, drain a host, put it in maintenance, power it off, silence an alert, or plan a maintenance for later. On a real cluster, the pages do not act on the hosts yet. BBUI does in one case: a maintenance that an operator [plans with curl](https://sckyzo.github.io/bluebanquise-ui/scripts/#plan-a-maintenance). [What works on a live site](https://sckyzo.github.io/bluebanquise-ui/install/live-site/) has the details.
+From its pages, in the demo alone for now: run a check, drain a host, put it in maintenance, power it off, or silence an alert. On a real cluster, the pages do not act on the hosts yet, except for one thing: they [plan a maintenance](https://sckyzo.github.io/bluebanquise-ui/use/#planned-maintenances), and BBUI runs it at its time. [What works on a live site](https://sckyzo.github.io/bluebanquise-ui/install/live-site/) has the details.
 
 A host out of production, with the steps to bring it back:
 
