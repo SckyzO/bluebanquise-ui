@@ -13,6 +13,20 @@ export type Row = {
   values: number[];
 };
 
+/** The rows of a site, which each run adds its values to. */
+export function createRows() {
+  const rows = new Map<string, Row>();
+  return {
+    note(what: string, measure: string, unit: string, value: number) {
+      const key = `${what}|${measure}`;
+      const row = rows.get(key) ?? { what, measure, unit, values: [] };
+      row.values.push(value);
+      rows.set(key, row);
+    },
+    all: (): Row[] => [...rows.values()],
+  };
+}
+
 export type Machine = {
   cores: number;
   /** The load average, before and after. */

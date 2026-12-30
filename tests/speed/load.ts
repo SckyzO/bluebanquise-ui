@@ -2,7 +2,7 @@
 import type { Browser } from '@playwright/test';
 import { longestTask, newPage, openPage, startBrowser, workOf, type Opened } from './browser';
 import { LOADED, OVERVIEW, type PageOf } from './pages';
-import type { Row } from './report';
+import { createRows, type Row } from './report';
 import { advance, countsOf, type Site } from './sites';
 
 const RUNS = 5;
@@ -55,13 +55,7 @@ async function loadOnce(browser: Browser, site: Site, of: PageOf) {
 
 export async function measureLoad(sites: readonly Site[]): Promise<Row[][]> {
   const browser = await startBrowser();
-  const all = sites.map((): Map<string, Row> => new Map());
-  const note = (i: number, what: string, measure: string, unit: string, value: number) => {
-    const key = `${what} ${measure}`;
-    const row = all[i].get(key) ?? { what, measure, unit, values: [] };
-    row.values.push(value);
-    all[i].set(key, row);
-  };
+  const tables = sites.map(createRows);
   try {
     // The first turn warms the servers up, and is not counted.
     for (let run = 0; run <= RUNS; run++) {
@@ -69,15 +63,16 @@ export async function measureLoad(sites: readonly Site[]): Promise<Row[][]> {
         for (const [i, site] of sites.entries()) {
           const { shown, longest, work, downloaded } = await loadOnce(browser, site, of);
           if (run === 0) continue;
-          note(i, of.name, 'its data on screen', 'ms', shown);
-          note(i, of.name, 'longest task', 'ms', longest);
-          note(i, of.name, 'work until at rest', 'ms', work.all);
-          note(i, of.name, 'of which scripts', 'ms', work.script);
+          const { note } = tables[i];
+          note(of.name, 'its data on screen', 'ms', shown);
+          note(of.name, 'longest task', 'ms', longest);
+          note(of.name, 'work until at rest', 'ms', work.all);
+          note(of.name, 'of which scripts', 'ms', work.script);
           if (of !== OVERVIEW) continue;
           for (const [kind, { count, sent, whole }] of Object.entries(downloaded)) {
-            note(i, of.name, `${kind} asked for`, '', count);
-            note(i, of.name, `${kind}, as sent`, 'KB', sent);
-            note(i, of.name, `${kind}, unpacked`, 'KB', whole);
+            note(of.name, `${kind} asked for`, '', count);
+            note(of.name, `${kind}, as sent`, 'KB', sent);
+            note(of.name, `${kind}, unpacked`, 'KB', whole);
           }
         }
       }
@@ -86,5 +81,5 @@ export async function measureLoad(sites: readonly Site[]): Promise<Row[][]> {
     await browser.close();
   }
   for (const site of sites) await countsOf(site);
-  return all.map((rows) => [...rows.values()]);
+  return tables.map((rows) => rows.all());
 }

@@ -3,7 +3,7 @@
 // in front of them and of BBUI. It answers from memory, so that the time measured is BBUI's.
 //
 // Its time is the machine's, plus what it was told to skip: the runner moves the clock of the page by
-// as much (browser.spec.ts), and the `Date` of each answer is this time, which the page follows. BBUI's
+// as much (skip.ts), and the `Date` of each answer is this time, which the page follows. BBUI's
 // server keeps the machine's own time. The world stands still between two calls of /speed/advance:
 // every read between them finds its answer made.
 import { Agent, createServer, request, type IncomingMessage, type ServerResponse } from 'node:http';
