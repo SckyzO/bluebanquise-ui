@@ -1,7 +1,7 @@
 // The part `memory`: what the Overview holds after an hour open, an hour that is skipped and not
 // waited for (skip.ts).
 import type { CDPSession } from '@playwright/test';
-import { newPage, openPage, startBrowser } from './browser';
+import { newPage, openPage, startBrowser, stillShows } from './browser';
 import { OVERVIEW } from './pages';
 import type { Row } from './report';
 import { countsOf, type Site } from './sites';
@@ -41,6 +41,7 @@ export async function measureMemory(sites: readonly Site[]): Promise<Row[][]> {
       const heaps: number[] = [];
       for (let quarter = 0; quarter <= QUARTERS; quarter++) {
         if (quarter > 0) await skip(site, opened, STEP_MS, QUARTER_MS);
+        await stillShows(opened, OVERVIEW);
         const { heap, nodes, listeners } = await heldBy(opened.cdp);
         heaps.push(heap);
         const what = `Overview, after ${quarter * 15} min`;

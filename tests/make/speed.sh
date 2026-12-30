@@ -33,6 +33,14 @@ export PATH="$dir/bin:$PATH"
 copy="$dir/copy"
 mkdir "$copy"
 cp -r Makefile docker-compose.yml tests "$copy/"
+# Logs each time the lock is asked for, then takes it.
+mv "$copy/tests/e2e-lock.sh" "$copy/tests/e2e-lock.real.sh"
+cat > "$copy/tests/e2e-lock.sh" << 'LOCK'
+#!/usr/bin/env bash
+echo "lock: $*" >> "$FAKE_LOG"
+exec "$(dirname "$0")/e2e-lock.real.sh" "$@"
+LOCK
+chmod +x "$copy/tests/e2e-lock.sh"
 git -C "$copy" init -q
 git -C "$copy" -c user.name=test -c user.email=test@example.org commit -q --allow-empty -m test
 
@@ -53,8 +61,8 @@ mk() {
 calls() { grep -cE "$1" "$FAKE_LOG" || true; }
 parts() { sed -n 's/.* SPEED_PART=\([a-z]*\) .*/\1/p' "$FAKE_LOG" | uniq | tr '\n' ' '; }
 
-# 1. All of it: one build, then the five parts, all under the lock. Each part has a network of its own,
-#    which it removes.
+# 1. All of it: one build, then the five parts, all under the lock, which is taken for each of the six.
+#    Each part has a network of its own, which it removes.
 mk
 [ "$code" -eq 0 ] || fail "make measure-speed exits $code"
 [ "$(calls ' \| build ')" -eq 1 ] || fail "make measure-speed does not build one image"
@@ -62,7 +70,7 @@ mk
 [ "$(calls '^free')" -eq 0 ] || fail "make measure-speed calls docker without the lock"
 [ "$(calls ' \| network create ')" -eq 5 ] || fail "each part does not have its network"
 [ "$(calls ' \| network rm bbui-speed-')" -eq 5 ] || fail "a part leaves its network"
-[ "$(calls 'lock\.sh.*lock\.sh')" -eq 0 ] || fail "the lock is taken inside itself"
+[ "$(calls '^lock: ')" -eq 6 ] || fail "the lock is not taken once for the build and once for each part"
 [ "$(calls ' (-p|--publish) ')" -eq 0 ] || fail "a port is published"
 
 # 2. The parts of the server see the processes of BBUI, and the worker has its account in its own part

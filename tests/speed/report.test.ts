@@ -10,8 +10,8 @@ const result = (more: Partial<Result> = {}): Result => ({
   rows: [{ what: 'Overview', measure: 'first data', unit: 'ms', values: [120, 100, 110] }],
   ...more,
 });
-const withValues = (values: number[]) =>
-  result({ rows: [{ what: 'Overview', measure: 'first data', unit: 'ms', values }] });
+const withValues = (values: number[], unit = 'ms') =>
+  result({ rows: [{ what: 'Overview', measure: 'first data', unit, values }] });
 const lineOf = (text: string) => text.split('\n').find((line) => line.startsWith('Overview'))!;
 
 describe('the table', () => {
@@ -37,9 +37,36 @@ describe('the table', () => {
     expect(text).toMatch(/ 55 ms +50 to 60 +was 110 ms +-50 %$/);
   });
 
-  it('does not call a change what the runs of one side already differ by', () => {
-    const text = lineOf(tableOf(withValues([95, 105, 118]), withValues([100, 110, 120])));
+  it.each([
+    ['this run', [50, 80, 120], [109, 110, 111]],
+    ['the kept run', [79, 80, 81], [70, 110, 121]],
+  ])('does not call a change what the values of %s already differ by', (_, now, before) => {
+    const text = lineOf(tableOf(withValues(now), withValues(before)));
     expect(text).toMatch(/was 110 ms +within the spread$/);
+  });
+
+  // Two runs of the same code differ by as much, each with values close to one another.
+  it.each([
+    ['under 10 %', [101, 102, 103], [109, 110, 111], '-7 %'],
+    ['under half a millisecond', [0.35, 0.36, 0.37], [0.47, 0.48, 0.49], '-25 %'],
+  ])('says that a change of time is too small to count: %s', (_, now, before, change) => {
+    const text = lineOf(tableOf(withValues(now), withValues(before)));
+    expect(text).toMatch(new RegExp(` ${change}, too small to count$`));
+  });
+
+  it('says the same of what an answer weighs, under 3 %', () => {
+    const text = lineOf(tableOf(withValues([102], 'KB'), withValues([100], 'KB')));
+    expect(text).toMatch(/ \+2 %, measured once, too small to count$/);
+  });
+
+  it('takes a count as it is, however small its change', () => {
+    const text = lineOf(tableOf(withValues([21, 21], 'per min'), withValues([22, 22], 'per min')));
+    expect(text).toMatch(/was 22 per min +-5 %$/);
+  });
+
+  it('says that nothing changed, or that there was nothing before', () => {
+    expect(lineOf(tableOf(result(), result()))).toMatch(/was 110 ms +the same$/);
+    expect(lineOf(tableOf(withValues([60, 61]), withValues([0, 0])))).toMatch(/ from nothing$/);
   });
 
   it('says what a kept run did not measure', () => {

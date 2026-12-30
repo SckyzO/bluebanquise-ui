@@ -26,9 +26,12 @@ type Measure = {
   run(sites: readonly Site[]): Promise<Row[][]>;
 };
 
+const measured = sites();
+
 const MEASURES: Record<Part, Measure> = {
   load: { settings: LOAD_SETTINGS, run: measureLoad },
-  refresh: { settings: REFRESH_SETTINGS, run: measureRefresh },
+  // It watches the pages of every size at once: with one size, they have the browser to themselves.
+  refresh: { settings: { ...REFRESH_SETTINGS, sizes: measured.length }, run: measureRefresh },
   memory: { settings: MEMORY_SETTINGS, run: measureMemory },
   server: { settings: SERVER_SETTINGS, run: measureServer },
   worker: { settings: WORKER_SETTINGS, run: measureWorker },
@@ -79,7 +82,6 @@ function keptRun(result: Result): Result | null {
   return why === null ? was : null;
 }
 
-const measured = sites();
 await Promise.all(measured.map(ready));
 const { settings, run } = MEASURES[part];
 const machine = {

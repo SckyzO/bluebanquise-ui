@@ -54,7 +54,7 @@ const steady = new Set<string>();
 
 /** How many reads, by who was asked: `pack slurm`, `tool prometheus`. */
 const counts = new Map<string, number>();
-/** What was asked and got no answer, or an error of BBUI's: the run is worth nothing. */
+/** What was asked and got no answer, or an error or a refusal of BBUI's: the run is worth nothing. */
 const faults = new Set<string>();
 
 function make(address: string): Reply | null {
@@ -112,7 +112,7 @@ function forward(req: IncomingMessage, res: ServerResponse) {
     (from) => {
       const headers = { ...from.headers, date: new Date(now()).toUTCString() };
       const { statusCode = 502 } = from;
-      if (statusCode >= 500) faults.add(`${path}: BBUI answered ${statusCode}`);
+      if (statusCode >= 400) faults.add(`${path}: BBUI answered ${statusCode}`);
       const isJson = from.headers['content-type']?.startsWith('application/json') === true;
       const zips =
         path.startsWith('/webui/bbui/relay/') && isJson && !from.headers['content-encoding'];

@@ -26,6 +26,8 @@ const packReads = (counts: Counts) =>
 
 /** Resolves a little after a whole round: the next one is far. */
 async function afterWholeRound(site: Site) {
+  // What filled the store read the packs too.
+  await countsOf(site);
   const end = performance.now() + SETTLING_MS;
   while (performance.now() < end) {
     if (packReads(await countsOf(site)) === 0) {

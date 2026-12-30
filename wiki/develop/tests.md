@@ -73,13 +73,13 @@ cp -r test-results/speed test-results/speed-before   # a name that is not there 
 make measure-speed PART=load AGAINST=test-results/speed-before
 ```
 
-It refuses to compare two runs that differ in size, in settings or in number of cores.
+It refuses to compare two runs that differ in size, in settings or in number of cores. Two runs of the same code are never quite the same: the table says which changes are too small to count. For a time or a size in memory, that is under 10 %, or under half a millisecond or half a megabyte; for a download, under 3 %. A quick request can move more than that by itself, so believe a change only once a second run shows it. A change to the simulator changes the figures too.
 
 BBUI faces a stand-in: one process that plays the packs and the tools from the simulator, with the answers of today's packs, without what BBUI proposes to them. So the figures are BBUI's own, and leave this out:
 
 - the time that the real packs, Prometheus, Alertmanager, Loki and slurmrestd take to answer, and the network;
 - the demo, whose browser also runs the simulator;
-- PostgreSQL;
+- PostgreSQL, and the disk: the SQLite database is in memory;
 - the drawing on a real graphics card;
 - a store of several months: the pages have the notes and the claims of one busy day, the server's part those of a busy week.
 

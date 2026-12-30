@@ -84,6 +84,13 @@ export async function openPage({ page }: Opened, of: PageOf): Promise<number> {
   return (await shown.jsonValue())!;
 }
 
+/** Throws when the page has lost its data since: a page that broke works less than one that shows it. */
+export async function stillShows({ page }: Opened, of: PageOf): Promise<void> {
+  if ((await page.locator(of.shows).count()) === 0) {
+    throw new Error(`${of.name} no longer shows its data: ${await page.title()}, ${page.url()}`);
+  }
+}
+
 export type Bytes = { count: number; sent: number; whole: number };
 
 /**

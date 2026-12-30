@@ -50,6 +50,15 @@ export type Result = {
 };
 
 const BUSY_PERCENT = 10;
+/**
+ * What two runs of the same code differ by, each with values close to one another: a change under
+ * either of these says nothing. In percent, then in the unit. A count has none.
+ */
+const LEAST: [unit: RegExp, percent: number, change: number][] = [
+  [/^(?:ms|MB)\b/, 10, 0.5],
+  // The figures in the answers change, and so does what they weigh.
+  [/^KB\b/, 3, 0],
+];
 /** From this many runs on, the 95th percentile says more than the highest. */
 const P95_FROM = 20;
 
@@ -83,7 +92,7 @@ function spreadText(values: readonly number[]): string {
   return values.length < P95_FROM ? range : `${range}, p95 ${short(p95Of(values))}`;
 }
 
-function changeText({ values }: Row, was: Row): string {
+function changeText({ values, unit }: Row, was: Row): string {
   const before = medianOf(was.values);
   const change = medianOf(values) - before;
   // One figure says nothing of how much it moves by itself.
@@ -93,8 +102,13 @@ function changeText({ values }: Row, was: Row): string {
     return 'within the spread';
   }
   if (before === 0) return `from nothing${once}`;
-  const percent = Math.round((change / Math.abs(before)) * 100);
-  return `${percent > 0 ? '+' : ''}${percent} %${once}`;
+  const percent = (change / Math.abs(before)) * 100;
+  const small = LEAST.some(
+    ([of, leastPercent, leastChange]) =>
+      of.test(unit) && (Math.abs(percent) < leastPercent || Math.abs(change) < leastChange)
+  );
+  const text = `${percent > 0 ? '+' : ''}${Math.round(percent)} %${once}`;
+  return small ? `${text}, too small to count` : text;
 }
 
 /** Why `was` cannot stand beside `result`, or null. */

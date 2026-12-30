@@ -146,6 +146,8 @@ async function measureSite(site: Site): Promise<Row[]> {
       if (left < 15_000) await wait(left + 100);
       const { etag = '' } = await must(bbui, board);
       ask = { ...board, headers: { 'if-none-match': etag } };
+      const { status } = await must(bbui, ask);
+      if (status !== 304) throw new Error(`The board, not changed, answered ${status}`);
     }
     await alone(ask, WARM_UP);
     const taken: number[] = [];
@@ -157,6 +159,8 @@ async function measureSite(site: Site): Promise<Row[]> {
       cpu.push(batch.cpu);
       bytes = batch.bytes;
     }
+    // BBUI may have asked slurmrestd again during its row.
+    if (asked.path === jobs.path) jobsAt = performance.now();
     rows.push(row(name, 'alone', 'ms', taken));
     if (direct !== undefined) {
       const straight: number[] = [];

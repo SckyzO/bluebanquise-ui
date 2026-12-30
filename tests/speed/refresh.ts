@@ -2,7 +2,15 @@
 // real time: the page shows what has come once a second at most, so a clock that skips would give the
 // right questions and the wrong work (skip.ts).
 import type { Browser } from '@playwright/test';
-import { longestTask, newPage, openPage, startBrowser, watchDownloads, workOf } from './browser';
+import {
+  longestTask,
+  newPage,
+  openPage,
+  startBrowser,
+  stillShows,
+  watchDownloads,
+  workOf,
+} from './browser';
 import { REFRESHED, type PageOf } from './pages';
 import { createRows, type Row } from './report';
 import { advance, countsOf, wait, type Site } from './sites';
@@ -45,6 +53,7 @@ async function watchPage(browser: Browser, site: Site, of: PageOf, { note }: Row
     const before = await workOf(opened);
     await wait(WATCHED_MS);
     const after = await workOf(opened);
+    await stillShows(opened, of);
     note(of.name, 'processor', 'ms per min', (after.all - before.all) / MINUTES);
     note(of.name, 'of which scripts', 'ms per min', (after.script - before.script) / MINUTES);
     note(of.name, 'longest task', 'ms', await longestTask(opened));
