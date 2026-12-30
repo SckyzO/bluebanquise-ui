@@ -7,6 +7,7 @@ import { installLine, scriptSkeleton } from '../../data/probeScript';
 import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { heldAnswer } from '../../test-answer';
 import { AddProbeButton } from './AddProbeButton';
 import { AddProbePanel } from './AddProbePanel';
 
@@ -146,13 +147,13 @@ it('says so when the browser refuses the copy, until the name changes', async ()
 });
 
 it('gives nothing to copy before the scripts of the site have come', async () => {
-  const answer = Promise.withResolvers<ProbeScript[]>();
-  await renderScript(() => answer.promise);
+  const late = heldAnswer<ProbeScript[]>();
+  await renderScript(() => late.answer);
   type('ssh_check_lustre');
   expect(screen.getAllByText('No answer yet from Supervision.')).toHaveLength(1);
   expect(screen.queryAllByRole('group')).toEqual([]);
   expect(button('Copy the script')).toBeDisabled();
-  await act(async () => answer.resolve([script('ssh_check_lustre')]));
+  await act(async () => late.resolve([script('ssh_check_lustre')]));
   expect(panel()).not.toHaveTextContent('No answer yet');
   expect(panel()).toHaveTextContent('The site has a script of this name already.');
 });
