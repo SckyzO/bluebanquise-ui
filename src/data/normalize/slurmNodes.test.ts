@@ -310,6 +310,22 @@ describe('isRefused', () => {
     ['drained', 'CoreSpec differ'],
     ['drained', 'gres/gpu count reported lower than configured (3 < 4)'],
     ['drained', 'gres/gpu:h100 count too low (3 < 4)'],
+    ['drained', 'gres/gpu type (a100) reported but not configured'],
+    ['drained', 'gres/gpu count changed and jobs are using them (3 != 4)'],
+    ['drained', 'gres/gpu type changed and jobs are using them'],
+    ['drained', "Invalid GRES Links value (-3) on node c001: Link value '-3' < -2"],
+    ['drained', 'Could not unpack gres data'],
+    ['drained', 'Could not unpack gres data, Low CPUs'],
+    ['drained', 'RestrictedCoresPerGPU=4 but no gpus on node c001'],
+    ['drained', "RestrictedCoresPerGPU: We can't restrict 4 core(s) per gpu."],
+    [
+      'drained',
+      'Reported active features (a) are not a superset of currently active changeable features (b)',
+    ],
+    ['drained', 'Failed to parse dynamic_conf nodeline'],
+    ['drained', "Failed to set topology 'default:s1'"],
+    ['inval', ''],
+    ['drained', ''],
   ])('is so of %s, %s', (text, reason) => {
     expect(isRefused(text, reason)).toBe(true);
   });
@@ -319,7 +335,9 @@ describe('isRefused', () => {
     ['down', 'Node unexpectedly rebooted'],
     ['drained', `[jdoe] ${LOW}`],
     ['drained', 'Lower the fans'],
-    ['drained', ''],
+    ['drained', 'Failed to boot'],
+    ['reboot^', ''],
+    ['idle', ''],
   ])('is not so of %s, %s', (text, reason) => {
     expect(isRefused(text, reason)).toBe(false);
   });

@@ -177,23 +177,31 @@ describe('a node that Slurm refuses, as it has less memory than its configuratio
 
   // It registers well: Slurm still drains it, with the same reason.
   it.each([
-    ['before the start', 3],
-    ['in the maintenance', 6],
-  ])('is held though it is corrected since: %s', async (_, minutes) => {
-    const id = await cluster.plan(NODES, SHORT);
-    await cluster.run(minutes * MINUTE);
-    cluster.site.slurmSays.set('c001', REFUSED);
-    await cluster.run(MINUTE);
-    cluster.site.slurmSays.set('c001', { slurm_state: 'drained', reason: LOW });
-    await cluster.run((12 - minutes) * MINUTE);
-    expect(await cluster.row(id)).toMatchObject({
-      state: 'held',
-      maintained: NODES,
-      held: ['c001'],
-    });
-    const start = (await said()).find(([action]) => action === 'Start maintenance');
-    expect(start).toEqual(['Start maintenance', 'c[001-004]', SIGNED]);
-  });
+    ['before the start', 3, LOW],
+    ['in the maintenance', 6, LOW],
+    ['in the maintenance', 6, 'Could not unpack gres data, Low CPUs'],
+    ['in the maintenance', 6, 'RestrictedCoresPerGPU=4 but no gpus on node c001'],
+    // Some versions refuse it with no text, and clear the reason of the plan.
+    ['before the start', 3, ''],
+    ['in the maintenance', 6, ''],
+  ])(
+    'is held though it is corrected since: %s (minute %i), with the reason %j',
+    async (_, minutes, reason) => {
+      const id = await cluster.plan(NODES, SHORT);
+      await cluster.run(minutes * MINUTE);
+      cluster.site.slurmSays.set('c001', { slurm_state: 'inval', reason });
+      await cluster.run(MINUTE);
+      cluster.site.slurmSays.set('c001', { slurm_state: 'drained', reason });
+      await cluster.run((12 - minutes) * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({
+        state: 'held',
+        maintained: NODES,
+        held: ['c001'],
+      });
+      const start = (await said()).find(([action]) => action === 'Start maintenance');
+      expect(start).toEqual(['Start maintenance', 'c[001-004]', SIGNED]);
+    }
+  );
 
   it('is held by a plan that only drains', async () => {
     const id = await cluster.plan(NODES, { ...SHORT, kind: 'drain' });
@@ -203,8 +211,12 @@ describe('a node that Slurm refuses, as it has less memory than its configuratio
     expect(await cluster.row(id)).toMatchObject({ state: 'held', held: ['c001'] });
   });
 
-  it('is left alone when it was so before the drain', async () => {
-    cluster.site.slurmSays.set('c001', REFUSED);
+  it.each([
+    ['inval', LOW],
+    ['inval', ''],
+    ['inval*', `${LOW} : Not responding`],
+  ])('is left alone when it was so before the drain: %s, %j', async (slurm_state, reason) => {
+    cluster.site.slurmSays.set('c001', { slurm_state, reason });
     const id = await cluster.plan(NODES, SHORT);
     await cluster.run(12 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', drained: OTHERS, held: [] });

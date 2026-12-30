@@ -6,7 +6,7 @@ import {
   slurmNodeOf,
   type SlurmChanges,
 } from '../../src/data/normalize/slurmNodes';
-import { isRebooting } from '../../src/data/normalize/summaries';
+import { isInvalid, isRebooting } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
 import type { PackJob, SupervisionHosts } from '../../src/data/wire';
 import { minute } from '../../src/store/checks';
@@ -154,7 +154,9 @@ function slurmListIn(answer: Answer<unknown>): SlurmList | Silent {
       const drain = node.slurm === 'drain' ? reason : null;
       const reboot = isRebooting(text) ? reason : null;
       const refused = isRefused(text, reason);
-      return [host, { drain, reboot, down: downOf(node), refused, reason: node.slurmReason }];
+      // A node that Slurm refuses is not a silent one, though its reason can be empty.
+      const down = isInvalid(text) ? 'other' : downOf(node);
+      return [host, { drain, reboot, down, refused, reason: node.slurmReason }];
     })
   );
   return { slurmAsOf: list.as_of * 1000, refresh, nodes };

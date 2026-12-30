@@ -161,15 +161,30 @@ export function downOf({
   return slurmReason === '' || slurmReason === NOT_RESPONDING ? 'silent' : 'other';
 }
 
-// The first reason that Slurm writes of a node that has less than its configuration says
-// (validate_node_specs, slurmctld/node_mgr.c, and the counts of interfaces/gres.c).
-const REFUSAL =
-  /^(Low (socket\*core\*thread count|CPUs|RealMemory|TmpDisk)|CoreSpec differ|\S+ count (too low|reported lower than configured) \()/;
+// The first reason that Slurm writes of a node it refuses (validate_node_specs in slurmctld/node_mgr.c,
+// and the checks of interfaces/gres.c, up to 26.05).
+const REFUSAL = new RegExp(
+  `^(${[
+    'Low (socket\\*core\\*thread count|CPUs|RealMemory|TmpDisk)',
+    'CoreSpec differ',
+    '\\S+ count (too low|reported lower than configured) \\(',
+    '\\S+ type \\(.*\\) reported but not configured',
+    '\\S+ (count|type) changed and jobs are using them',
+    'Invalid GRES Links value',
+    'Could not unpack gres data',
+    'RestrictedCoresPerGPU[=:]',
+    'Reported active features \\(',
+    'Failed to (parse dynamic_conf nodeline|set topology)',
+  ].join('|')})`
+);
 
 /**
  * Whether Slurm refused the node as it registered, with less memory or fewer CPUs than its
  * configuration says. It says "inval" until the node registers well. The node stays drained after
- * that, with the reason of Slurm over the one there was.
+ * that, with the reason of Slurm over the one there was, or with none: it refuses some nodes with no
+ * text, which clears the reason, and a person's drain has one.
  */
 export const isRefused = (text: string, reason: string): boolean =>
-  isInvalid(text) || ((slurmOf(text) === 'drain' || isRebooting(text)) && REFUSAL.test(reason));
+  isInvalid(text) ||
+  (slurmOf(text) === 'drain' && (reason === '' || REFUSAL.test(reason))) ||
+  (isRebooting(text) && REFUSAL.test(reason));

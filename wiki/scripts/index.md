@@ -227,7 +227,7 @@ A plan that could not bring back all its nodes ends as `held`, and `held` names 
 {"id":"p-1","kind":"maintenance","hosts":"c[001-004]",…,"state":"held","held":"c003"}
 ```
 
-The plan is over, and does nothing more on these nodes. A node that Slurm refused after the work is one of them: it had less memory or fewer CPUs than `slurm.conf` says. Slurm shows it as `inval`, then keeps it drained once this is corrected. Bring each one back by hand:
+The plan is over, and does nothing more on these nodes. A node that Slurm refused after the work is one of them: for example, it had less memory or fewer CPUs than `slurm.conf` says. Slurm shows it as `inval`, then keeps it drained once this is corrected. Bring each one back by hand:
 
 1. Open its page in BBUI: it says what is wrong, and which steps are left.
 2. Correct the fault.
