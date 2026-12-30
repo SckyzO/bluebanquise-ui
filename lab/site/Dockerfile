@@ -4,7 +4,7 @@
 #   make lab-image
 
 # Build stage: the toolchain of the root Dockerfile (same base, same corepack).
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 RUN npm install -g corepack@0.36.0 \
  && corepack enable
 USER node
@@ -16,7 +16,7 @@ COPY --chown=node:node . .
 RUN pnpm exec vite build --config vite.lab.config.ts
 
 # Runtime stage: the same Node as the build, without npm. The bundle needs no node_modules.
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
 
