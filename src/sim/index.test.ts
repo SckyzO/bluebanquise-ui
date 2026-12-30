@@ -1876,6 +1876,49 @@ describe('a Prometheus that is stopped', () => {
     unsubscribe();
   });
 
+  it('never says that the rules were read after the stop, once the Director goes back', () => {
+    const { source, unsubscribe } = stopped();
+    const { director } = source;
+    vi.advanceTimersByTime(10_000);
+    director.select('gpu');
+    director.next();
+    vi.advanceTimersByTime(60_000);
+    // Read just now, and the step back stops Prometheus again, before that.
+    director.stopPrometheus(false);
+    expect(source.rules.get().at).toBe(Date.now());
+    director.next();
+    director.previous();
+    expect(director.getState().prometheusDown).toBe(true);
+    const { at, failure } = source.rules.get();
+    expect(failure!.since).toBeLessThan(Date.now());
+    expect(at).toBe(failure!.since);
+    unsubscribe();
+  });
+
+  it('is silent since the last stop, in the world of now', () => {
+    const { source, unsubscribe } = stopped();
+    const { director } = source;
+    const since = () => source.getSnapshot().sources.prometheus.failure?.since;
+    expect(since()).toBe(NOW + 5000);
+    director.stopPrometheus(false);
+    vi.advanceTimersByTime(1000);
+    director.stopPrometheus(true);
+    expect(since()).toBe(NOW + 6000);
+    director.select('gpu');
+    vi.advanceTimersByTime(60_000);
+    director.next();
+    vi.advanceTimersByTime(3600_000);
+    director.next();
+    director.previous();
+    // The hour is not played again: the stop is that much later.
+    expect(since()).toBeGreaterThan(NOW + 60_000);
+    director.reset();
+    expect(since()).toBeUndefined();
+    director.stopPrometheus(true);
+    expect(since()).toBe(Date.now());
+    unsubscribe();
+  });
+
   it('says so of the source, and leaves the alerts and Alertmanager as they are', () => {
     const { source, unsubscribe } = stopped();
     const other = createSimulatorSource(createWorld(NOW));

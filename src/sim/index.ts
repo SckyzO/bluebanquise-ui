@@ -115,11 +115,12 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
   // What the pages keep of a Prometheus that is stopped: its last answer and its failure, the same
   // object until it answers again. The other reads, and the feed, follow the world.
-  let silent: { world: World; pending: PromAlertsResponse; failure: ReadFailure } | null = null;
+  // A new world starts with a Prometheus that answers, which `changed` or `runTo` sees before it stops.
+  let silent: { pending: PromAlertsResponse; failure: ReadFailure } | null = null;
   function silentOf(w: World) {
     const since = w.prometheusDownAt;
     if (since === null) return (silent = null);
-    if (silent === null || silent.world !== w || silent.failure.since !== since) {
+    if (silent === null) {
       const failure: ReadFailure = {
         kind: 'down',
         message: PROMETHEUS_DOWN,
@@ -127,7 +128,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         count: 2,
         refusedLogin: false,
       };
-      silent = { world: w, pending: promAlerts(w), failure };
+      silent = { pending: promAlerts(w), failure };
     }
     // One that fires meanwhile comes from Alertmanager: it is not pending any more, now or later.
     const idOf = (labels: Record<string, string>) => JSON.stringify(labels);
