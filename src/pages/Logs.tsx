@@ -77,7 +77,7 @@ export function Logs() {
   const [opened, setOpened] = useState<LogLine | null>(null);
 
   const groups = useMemo(() => [...new Set(hosts.map((h) => h.group))].sort(), [hosts]);
-  // So does the rack of a link show in its list, whatever the inventory has now.
+  // The rack of a link shows in its list, whatever the inventory has now.
   const racks = useMemo(() => {
     const names = new Set(hosts.flatMap((h) => h.rack ?? []));
     if (filters.rack !== '') names.add(filters.rack);

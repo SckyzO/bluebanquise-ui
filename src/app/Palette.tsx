@@ -57,7 +57,10 @@ const rackValue = (name: string) => `rack ${name}`;
 function racksNamed(hosts: readonly Host[], text: string): Unit[] {
   const begins = ({ name }: Unit) => Number(name.toLowerCase().startsWith(text));
   return unitsOf(hosts.filter((h) => h.rack !== null))
-    .filter(({ name }) => rackValue(name).toLowerCase().includes(text))
+    .filter(
+      ({ name }) =>
+        name.toLowerCase().includes(text) || rackValue(name).toLowerCase().startsWith(text)
+    )
     .sort((a, b) => begins(b) - begins(a))
     .slice(0, RACK_LIMIT);
 }

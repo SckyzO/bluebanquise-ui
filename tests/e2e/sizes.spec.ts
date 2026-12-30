@@ -258,11 +258,20 @@ test.describe('at 10,000 hosts', () => {
   });
 
   test('the sidebar counts the hosts that need a look by state', async () => {
-    const line = page.locator('aside').getByRole('link', { name: /^Error \d+$/ });
-    const count = /\d+$/.exec(await line.innerText())![0];
-    await line.click();
+    await page
+      .locator('aside')
+      .getByRole('link', { name: /^Error \d+$/ })
+      .click();
     await slow(page).toHaveURL(/\/hosts\?state=error$/);
-    await slow(page.getByText(`${count} of 10\u00a0000 hosts`)).toBeVisible();
+    // Both read at once: the cluster goes on, and a host may enter or leave the state.
+    const agree = () =>
+      page.evaluate(() => {
+        const link = document.querySelector<HTMLElement>('aside a[href$="/hosts?state=error"]');
+        const inMenu = /\d+$/.exec(link!.innerText)![0];
+        const listed = document.querySelector('main h1')!.parentElement!.textContent;
+        return listed.startsWith(`Hosts${inMenu} of 10\u00a0000 hosts`);
+      });
+    await slow.poll(agree).toBe(true);
   });
 
   test('the rack that is down is on the first page of the racks, whose columns have room', async () => {

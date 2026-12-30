@@ -325,6 +325,14 @@ describe('the command palette', () => {
       expect(screen.getByTestId('path')).toHaveTextContent('/hosts/gpu-r05-n1');
     });
 
+    it('are not listed for the letters of the word "rack"', () => {
+      open();
+      type('a');
+      expect(screen.queryByRole('group', { name: 'Racks' })).toBeNull();
+      type('rac');
+      expect(racks()).toHaveLength(5);
+    });
+
     it('put those that the text begins first', () => {
       open(
         'operator',

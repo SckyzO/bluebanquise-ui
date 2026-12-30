@@ -133,7 +133,7 @@ The Racks tab has a line per rack, when your inventory gives racks: its hosts, a
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-light.png#only-light)](../images/shots/racks-light.png)
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-dark.png#only-dark)](../images/shots/racks-dark.png)
 
-The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, it counts them by state instead: click "Error" to list the hosts in error.
+The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, unless your site [says otherwise](../configure/look.md), it counts them by state instead: click "Error" to list the hosts in error.
 
 An operator can prepare a new probe for Supervision with "Add a probe": a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
 
