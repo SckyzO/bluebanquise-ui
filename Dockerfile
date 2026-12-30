@@ -5,7 +5,7 @@
 #   docker run --rm --read-only --tmpfs /tmp -p 8080:8080 -e BBUI_CLUSTER_NAME=atlas bluebanquise-ui
 
 # Build stage: the toolchain of docker/Dockerfile.dev (same base, same corepack), without the user remap.
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 RUN npm install -g corepack@0.36.0 \
  && corepack enable
 USER node
@@ -17,7 +17,7 @@ COPY --chown=node:node . .
 RUN pnpm build
 
 # Runtime stage: the same Node as the build, without npm. The server bundle needs no node_modules.
-FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 # GHCR links the package to the repository in `source`, and the release workflow can push
 # only to a package linked to this one.
