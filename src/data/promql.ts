@@ -154,7 +154,7 @@ const LOT_LENGTH = 4000;
 
 /**
  * The names in lots whose regex, encoded for an address, is 4000 characters at most. Prometheus reads
- * the whole query again for each lot, so there are as few as can be: names that start alike go
+ * the whole query again for each lot, so there are few of them: names that start alike go
  * together, and those of a large cluster most often hold in one.
  */
 export function nameLots(names: string[], label: string): string[][] {

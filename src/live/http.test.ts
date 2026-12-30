@@ -123,13 +123,24 @@ describe('an answer', () => {
   it.each<[number, object, boolean]>([
     [400, { error: 'parse error' }, true],
     [414, {}, true],
+    [422, { status: 'error', errorType: 'execution', error: 'many-to-many matching' }, true],
     [503, { status: 'error', errorType: 'timeout', error: 'query timed out' }, true],
     [503, { error: 'Prometheus is starting' }, false],
     [502, { error: 'Prometheus does not answer' }, false],
-  ])('of status %i with %j says whether the tool answered: %s', async (status, body, answered) => {
-    const { read } = setup(() => json(body, status));
-    await expect(read(ALERTS)).rejects.toMatchObject({ answered });
-  });
+    // Of the site, not of the question: a wrong address, a storage that fails, a tool that stops.
+    [403, {}, false],
+    [404, {}, false],
+    [429, {}, false],
+    [500, { status: 'error', errorType: 'internal', error: 'opening storage failed' }, false],
+    [503, { status: 'error', errorType: 'unavailable', error: 'TSDB not ready' }, false],
+    [503, { status: 'error', errorType: 'canceled', error: 'query was canceled' }, false],
+  ])(
+    'of status %i with %j says whether the tool refused the question: %s',
+    async (status, body, answered) => {
+      const { read } = setup(() => json(body, status));
+      await expect(read(ALERTS)).rejects.toMatchObject({ answered });
+    }
+  );
 
   it.each<[string, () => Response]>([
     ['a page', () => new Response('<h1>Bad gateway</h1>', { status: 502 })],

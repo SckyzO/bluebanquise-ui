@@ -88,13 +88,18 @@ function errorOf(body: unknown): string | null {
   return typeof error === 'string' && error !== '' ? error : null;
 }
 
+/** A question that is wrong, or too long for an address or a header. */
+const REFUSALS = [400, 414, 422, 431];
 /**
- * Whether a failure is the tool's own answer to the question. Prometheus gives a 503 to a query that
- * takes too long, and names the type of each of its errors, which the relay does not of its own.
+ * The types of Prometheus' errors that are about the query. It gives a 503 to one that takes too
+ * long, as to any while it starts: the type tells them apart.
  */
+const QUERY_ERRORS: unknown[] = ['bad_data', 'execution', 'timeout'];
+
+/** Whether a failure is the tool's no to the question, which would get another answer if changed. */
 const saidNo = (status: number, body: unknown): boolean =>
-  (status >= 400 && status < 500) ||
-  typeof ((body ?? {}) as { errorType?: unknown }).errorType === 'string';
+  REFUSALS.includes(status) ||
+  QUERY_ERRORS.includes(((body ?? {}) as { errorType?: unknown }).errorType);
 
 /** How much of a tool's plain text a message holds. */
 const PLAIN_MAX = 300;
