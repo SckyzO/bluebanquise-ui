@@ -105,6 +105,10 @@ export const isDraining = (text: string): boolean =>
 export const isDrainSilent = (text: string): boolean =>
   slurmOf(text) === 'drain' && isSilent(slurmWord(text).state);
 
+/** Whether Slurm hears nothing from a node that is down: "down* (not responding)". */
+export const isDownSilent = (text: string): boolean =>
+  slurmOf(text) === 'down' && isSilent(slurmWord(text).state);
+
 /** Whether a node is down for BBUI since it does not answer, and for nothing else: "idle*". */
 export const isOnlySilent = (text: string): boolean =>
   slurmOf(text) === 'down' && !SLURM_ERROR.includes(slurmWord(text).base);

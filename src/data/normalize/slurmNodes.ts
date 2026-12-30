@@ -3,7 +3,7 @@
 import { fromWallClock } from '../day';
 import type { ActionJob, Host } from '../model';
 import type { SlurmHosts, SummaryV1 } from '../wire';
-import { isDraining, isDrainSilent, isOnlySilent, slurmOf } from './summaries';
+import { isDownSilent, isDraining, isDrainSilent, isOnlySilent, slurmOf } from './summaries';
 
 const TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
 
@@ -33,13 +33,17 @@ export function fromSlurmHosts(
 }
 
 const NOT_RESPONDING = 'Not responding';
-// Slurm 23.11 and later: what it adds to the reason of a node it loses (set_node_reason,
-// slurmctld/node_mgr.c). It gives the reason a new time as well, and keeps both once the node answers.
+// What Slurm adds to the reason of a drained node: when it loses it (23.11 and later), and when it
+// comes back from a reboot (set_node_reason, slurmctld/node_mgr.c). It gives the reason a new time as
+// well, and keeps both.
 const LOST = ` : ${NOT_RESPONDING}`;
+const ADDED = [LOST, ' : reboot complete'];
 
-/** The reason somebody gave, without what Slurm adds when it loses the node. */
-export const ownReason = (reason: string): string =>
-  reason.endsWith(LOST) ? reason.slice(0, -LOST.length) : reason;
+/** The reason somebody gave, without what Slurm adds when it loses the node, or when it rebooted. */
+export function ownReason(reason: string): string {
+  const added = ADDED.find((text) => reason.endsWith(text));
+  return added === undefined ? reason : ownReason(reason.slice(0, -added.length));
+}
 
 /** What the jobs of the Slurm pack did to a node. */
 interface Changes {
@@ -95,17 +99,21 @@ type Why = Pick<Host, 'slurmReason' | 'slurmReasonAt'>;
 const NO_WHY: Why = { slurmReason: '', slurmReasonAt: null };
 
 /**
- * Why Slurm keeps the node out, and since when, without what it adds when it loses the node. It
- * writes the time of the loss over the one of the drain, which the job of that drain still has: with
- * no such job, no time is better than the wrong one.
+ * Why Slurm keeps the node out, and since when: for a drain, without what it adds to the reason. It
+ * writes the time of the loss, or of the reboot, over the one of the drain, which the job of that
+ * drain still has: with no such job, no time is better than the wrong one.
  */
 function whyOf(text: string, { reason, reasonAt }: Listed, { drains }: Changes) {
   // Slurm keeps the reason of a drain that is over: it is not why a node in production is silent.
   if (isOnlySilent(text)) return NO_WHY;
   const own = ownReason(reason);
-  if (own === reason) return { slurmReason: reason, slurmReasonAt: reasonAt };
+  const isDown = slurmOf(text) === 'down';
+  // It adds each text once: with the reboot added since, only the state says that the node is lost.
+  const isLost =
+    reason.endsWith(LOST) || (isDownSilent(text) && reason.slice(own.length).includes(LOST));
   // Drained no more, the node is out since Slurm lost it.
-  if (slurmOf(text) === 'down') return { slurmReason: NOT_RESPONDING, slurmReasonAt: reasonAt };
+  if (isDown && isLost) return { slurmReason: NOT_RESPONDING, slurmReasonAt: reasonAt };
+  if (isDown || own === reason) return { slurmReason: reason, slurmReasonAt: reasonAt };
   return { slurmReason: own, slurmReasonAt: drains.find((d) => d.reason === own)?.at ?? null };
 }
 

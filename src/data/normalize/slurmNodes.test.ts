@@ -171,6 +171,37 @@ describe('slurmNodeOf', () => {
     });
   });
 
+  it.each([' : reboot complete', ' : Not responding : reboot complete'])(
+    'gives a drained node that rebooted (%j) its reason and the time of its drain',
+    (added) => {
+      expect(read(`drained: ${REASON}${added}`, REASON + added)).toMatchObject({
+        slurm: 'drain',
+        slurmReason: REASON,
+        slurmReasonAt: 2000,
+      });
+    }
+  );
+
+  it('says that a node down after a reboot does not respond only when Slurm says so', () => {
+    const rebooted = `${REASON} : reboot complete`;
+    expect(read(`down: ${rebooted}`, rebooted)).toMatchObject({
+      slurm: 'down',
+      slurmReason: rebooted,
+      slurmReasonAt: LOST_AT,
+    });
+    const lost = `${LOST} : reboot complete`;
+    expect(read(`down: ${lost}`, lost)).toMatchObject({
+      slurm: 'down',
+      slurmReason: lost,
+      slurmReasonAt: LOST_AT,
+    });
+    expect(read(`down* (not responding): ${lost}`, lost)).toMatchObject({
+      slurm: 'down',
+      slurmReason: 'Not responding',
+      slurmReasonAt: LOST_AT,
+    });
+  });
+
   describe('a node that was just resumed', () => {
     const resume = job({ action: 'resume', reason: '', started: 100_000, ended: 101_000 });
     // Slurm's own SlurmdTimeout, 300 s.
@@ -248,6 +279,10 @@ describe('ownReason', () => {
     ['[jdoe] DIMM swap : Not responding', '[jdoe] DIMM swap'],
     ['[jdoe] DIMM swap', '[jdoe] DIMM swap'],
     ['[jdoe] BMC : Not responding to ping', '[jdoe] BMC : Not responding to ping'],
+    ['[jdoe] DIMM swap : reboot complete', '[jdoe] DIMM swap'],
+    ['[jdoe] DIMM swap : Not responding : reboot complete', '[jdoe] DIMM swap'],
+    ['[jdoe] DIMM swap : reboot complete : Not responding', '[jdoe] DIMM swap'],
+    ['[jdoe] DIMM swap : reboot timed out', '[jdoe] DIMM swap : reboot timed out'],
     ['Not responding', 'Not responding'],
   ])('%s', (reason, own) => {
     expect(ownReason(reason)).toBe(own);
