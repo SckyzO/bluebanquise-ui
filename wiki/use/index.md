@@ -135,6 +135,12 @@ The Racks tab has a line per rack, when your inventory gives racks: its hosts, a
 
 The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, it counts them by state instead: click "Error" to list the hosts in error.
 
+An operator can prepare a new probe for Supervision with "Add a probe": a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
+
+On a live site, a query has 30 seconds to answer. After that, it may be too heavy, or Prometheus may be down: BBUI cannot tell which. It still gives the lines where Supervision has a probe on a Prometheus query ([today's packs do not](../install/live-site.md#what-depends-on-your-site)), and above 16 hosts it asks you to type their number first.
+
+The last 7 days are a second question, heavier than the first, so it can fail when the first one works. What BBUI shows for now stays, and it says that it could not read the last 7 days, and why.
+
 ## A host's page
 
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).

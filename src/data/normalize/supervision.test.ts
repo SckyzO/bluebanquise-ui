@@ -11,6 +11,7 @@ import {
   fromSupervisionConfig,
   fromSupervisionEvents,
   fromSupervisionGroups,
+  fromSupervisionProbes,
   fromSupervisionHost,
   groupKind,
 } from './supervision';
@@ -485,6 +486,28 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
       probes: [],
       maintenance: null,
     });
+  });
+});
+
+describe('fromSupervisionProbes', () => {
+  const read = (name: string, usage: string | null, runs_on: 'host' | 'management' = 'host') =>
+    fromSupervisionProbes({ test: false, probes: [{ name, runs_on, usage }] })[0];
+
+  it('takes the name of the script off its usage', () => {
+    expect(read('ssh_check_fs_usage', 'ssh_check_fs_usage /path 80')).toEqual({
+      name: 'ssh_check_fs_usage',
+      onHost: true,
+      usage: '/path 80',
+      needsArgs: true,
+    });
+    expect(read('ssh_check_x', 'ssh_check_xy 1')).toMatchObject({ usage: 'ssh_check_xy 1' });
+    expect(read('ssh_check_x', 'ssh_check_x')).toMatchObject({ usage: null, needsArgs: false });
+    expect(read('check_bmc', null, 'management')).toMatchObject({ onHost: false, usage: null });
+  });
+
+  it('leaves out ssh_gather, which is no probe', () => {
+    const gather = { name: 'ssh_gather', runs_on: 'host' as const, usage: null };
+    expect(fromSupervisionProbes({ test: false, probes: [gather] })).toEqual([]);
   });
 });
 

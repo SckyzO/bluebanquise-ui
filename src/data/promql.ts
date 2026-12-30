@@ -1,6 +1,7 @@
 // The one place that writes PromQL. A site names a host in one of several labels, so a query for one
 // host is a union with a branch for each of them.
 import { hostBranches, type HostRules } from './hostOf';
+import { nameRegex } from './nameRegex';
 import { formatMatchers, type AlertMatcher } from './matchers';
 import type { GpuMetric, HostMetric } from './range';
 import type { RuleLine } from './thresholds';
@@ -115,4 +116,52 @@ export function alertsDayQuery(ignore: readonly AlertMatcher[] | null): string {
   const seen = (series: string) => `present_over_time(${series}[1h])`;
   const left = ignore === null ? '' : ` unless ${seen(`ALERTS{${formatMatchers(ignore)}}`)}`;
   return `count by (severity) (${seen('ALERTS{alertstate="firing"}')}${left}) or 0 * count(${seen('prometheus_build_info')})`;
+}
+
+/** The side of its threshold on which a probe on a query fails. */
+export type Side = 'above' | 'below';
+
+// In parentheses, whose end is on a line of its own: a query may end in a comment.
+const inside = (query: string) => `(${query}\n)`;
+
+const quoted = (text: string) => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')}"`;
+
+/** These hosts as a regex on `label`, which PromQL anchors at both ends. */
+const anyOf = (names: readonly string[], label: string) =>
+  nameRegex(names) + (label === 'instance' ? '(:[0-9]+)?' : '');
+
+/** The highest value of these hosts, or the lowest: what a range query draws over the past. */
+export function trialPastQuery(query: string, side: Side, label: string, names: string[]): string {
+  const marked = `label_replace(${inside(query)}, "bbui_in", "1", "${label}", ${quoted(anyOf(names, label))})`;
+  const kept = 'label_replace(vector(1), "bbui_in", "1", "", "")';
+  return `${side === 'above' ? 'max' : 'min'}(${marked} and on (bbui_in) ${kept})`;
+}
+
+/** How many of the passes of 7 days would have failed, by series. */
+export function trialFailedQuery(query: string, side: Side, threshold: number): string {
+  const failing = `${inside(query)} ${side === 'above' ? '>' : '<'} ${threshold}`;
+  // The count drops the name of a series. One that was renamed in these days, `new or old`, would be
+  // twice the same, which Prometheus refuses: another label keeps the name.
+  return `count_over_time(label_replace(${failing}, "bbui_name", "$1", "__name__", "(.*)")[7d:30m])`;
+}
+
+/** How many characters a text takes in an address. */
+export const encodedLength = (text: string) =>
+  new URLSearchParams([['', text]]).toString().length - 1;
+
+/** How much of an address the names of a lot take: Apache refuses a request line over 8190 bytes. */
+const LOT_LENGTH = 4000;
+
+/**
+ * The names in lots whose regex, encoded for an address, is 4000 characters at most. Prometheus reads
+ * the whole query again for each lot, so there are few of them: names that start alike go
+ * together, and those of a large cluster most often hold in one.
+ */
+export function nameLots(names: string[], label: string): string[][] {
+  const cut = (lot: string[]): string[][] => {
+    if (lot.length <= 1 || encodedLength(quoted(anyOf(lot, label))) <= LOT_LENGTH) return [lot];
+    const half = Math.ceil(lot.length / 2);
+    return [...cut(lot.slice(0, half)), ...cut(lot.slice(half))];
+  };
+  return names.length === 0 ? [] : cut([...names].sort());
 }

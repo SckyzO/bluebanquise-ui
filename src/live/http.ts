@@ -88,6 +88,19 @@ function errorOf(body: unknown): string | null {
   return typeof error === 'string' && error !== '' ? error : null;
 }
 
+/** A question that is wrong, or too long for an address or a header. */
+const REFUSALS = [400, 414, 422, 431];
+/**
+ * The types of Prometheus' errors that are about the query. It gives a 503 to one that takes too
+ * long, as to any while it starts: the type tells them apart.
+ */
+const QUERY_ERRORS: unknown[] = ['bad_data', 'execution', 'timeout'];
+
+/** Whether a failure is the tool's no to the question, which would get another answer if changed. */
+const saidNo = (status: number, body: unknown): boolean =>
+  REFUSALS.includes(status) ||
+  QUERY_ERRORS.includes(((body ?? {}) as { errorType?: unknown }).errorType);
+
 /** How much of a tool's plain text a message holds. */
 const PLAIN_MAX = 300;
 
@@ -225,7 +238,10 @@ export function createHttp({
         // the next try would open the window again. A 401 of BBUI says that the login is over.
         const waitMs = unheard && !ofBbui ? HUNG_WAIT_MS : undefined;
         const seconds = READ_TIMEOUT_MS / 1000;
-        return new ReadError('down', `${name} took more than ${seconds} seconds.`, { waitMs });
+        return new ReadError('down', `${name} took more than ${seconds} seconds.`, {
+          waitMs,
+          late,
+        });
       };
       const answer = await exchange(url, {}, ofBbui, signal, READ_TIMEOUT_MS, silence);
       const { ok, status, headers, text } = answer;
@@ -242,7 +258,11 @@ export function createHttp({
         const isPlain = plainErrors && status === 400 && body === undefined;
         const plain = isPlain ? plainErrorOf(text, headers) : null;
         const message = errorOf(body) ?? plain ?? `${name} answered HTTP ${status}.`;
-        throw new ReadError(kindOf(status), message);
+        throw new ReadError(kindOf(status), message, {
+          answered: saidNo(status, body),
+          // The relay's, which waits less than the page.
+          late: status === 504,
+        });
       }
       if (body === undefined || !check(body)) {
         throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`);

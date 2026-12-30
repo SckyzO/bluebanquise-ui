@@ -431,9 +431,10 @@ lab/lab.sh clean-image > "$dir/out" 2>&1 || fail "clean-image: fails"
 expect_calls "clean-image: removes both tags and nothing else" "image rm $site_tag $bbui_tag"
 grep -q '^	-lab/lab\.sh clean-image$' Makefile || fail "make clean-lab-image fails when an image does not exist"
 
-# 11. check: promtool and amtool on the render, at the pinned versions and at the floors, then alloy
-#     validate on the render's config.alloy and loki -verify-config on lab/config/loki.yml, at the
-#     versions the lab runs. Every check runs, and one failure fails the lot.
+# 11. check: promtool and amtool on the render, and promtool on the questions of a trial, at the
+#     pinned versions and at the floors, then alloy validate on the render's config.alloy and loki
+#     -verify-config on lab/config/loki.yml, at the versions the lab runs. Every check runs, and one
+#     failure fails the lot.
 prom=prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
 prom_floor=prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
 am=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
@@ -458,6 +459,8 @@ expected_checks=(
   "$t $prom_floor check config /etc/prometheus/prometheus.yml"
   "$p $prom check rules $rules"
   "$p $prom_floor check rules $rules"
+  "run --rm -v $here/lab/tests/trial.promtool.yml:/trial.promtool.yml:ro --entrypoint promtool $prom test rules /trial.promtool.yml"
+  "run --rm -v $here/lab/tests/trial.promtool.yml:/trial.promtool.yml:ro --entrypoint promtool $prom_floor test rules /trial.promtool.yml"
   "$a $am check-config /etc/alertmanager/alertmanager.yml"
   "$a $am_floor check-config /etc/alertmanager/alertmanager.yml"
   "run --rm -v $render_dir/alloy:/etc/alloy:ro $alloy validate /etc/alloy/config.alloy"
@@ -467,15 +470,15 @@ expected_checks=(
 code=0
 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 0 ] || fail "check: exits 0, lab.sh exits $code"
-expect_calls "check: ten runs, current then floor, config, the config of the tests, rules, amtool, then alloy and loki" "${expected_checks[@]}"
-for line in "promtool v3.17.0 check config" "promtool v3.17.0 check config, for the lab tests" "promtool v2.55.1 check rules" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config" "alloy v1.23.0 validate" "loki 3.7.11 verify-config"; do
+expect_calls "check: twelve runs, current then floor, config, the config of the tests, rules, the questions of a trial, amtool, then alloy and loki" "${expected_checks[@]}"
+for line in "promtool v3.17.0 check config" "promtool v3.17.0 check config, for the lab tests" "promtool v2.55.1 check rules" "promtool v2.55.1 test rules, the questions of a trial" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config" "alloy v1.23.0 validate" "loki 3.7.11 verify-config"; do
   grep -qF "lab-check: $line" "$dir/out" || fail "check: no line 'lab-check: $line'"
 done
 : > "$FAKE_LOG"
 code=0
 FAKE_RUN_STATUS=1 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 1 ] || fail "check fails: exits 1, lab.sh exits $code"
-expect_calls "check fails: all ten still run" "${expected_checks[@]}"
+expect_calls "check fails: all twelve still run" "${expected_checks[@]}"
 mkdir "$dir/empty"
 : > "$FAKE_LOG"
 code=0

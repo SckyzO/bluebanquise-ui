@@ -18,9 +18,10 @@
 #         health is awaited.
 #   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
 #         and at the floors (the oldest the rules and the configuration must still load in), with
-#         the variant of the lab tests, then config.alloy by alloy validate and
-#         lab/config/loki.yml by loki -verify-config, at the versions the lab runs. Every check
-#         runs; the exit status is 1 when one failed.
+#         the variant of the lab tests, then the questions of a trial (lab/tests/trial.promtool.yml)
+#         by promtool, config.alloy by alloy validate and lab/config/loki.yml by loki
+#         -verify-config, at the versions the lab runs. Every check runs; the exit status is 1 when
+#         one failed.
 #   scenario <id> [auto], reset, logs
 #         The running demo driven and followed from the terminal (make lab-scenario, lab-reset,
 #         lab-logs): the next step of a scenario, or its autoplay; a new world; the site's log. Each
@@ -296,6 +297,11 @@ lab_check() {
     echo "lab-check: promtool $(version "$image") check rules"
     docker run --rm -v "$render/prometheus:/etc/prometheus:ro" --entrypoint promtool "$image" \
       check rules "${rules[@]}" || failed=1
+  done
+  for image in "$LAB_PROMETHEUS_IMAGE" "$PROMETHEUS_FLOOR_IMAGE"; do
+    echo "lab-check: promtool $(version "$image") test rules, the questions of a trial"
+    docker run --rm -v "$LAB_WORKTREE/lab/tests/trial.promtool.yml:/trial.promtool.yml:ro" \
+      --entrypoint promtool "$image" test rules /trial.promtool.yml || failed=1
   done
   for image in "$LAB_ALERTMANAGER_IMAGE" "$ALERTMANAGER_FLOOR_IMAGE"; do
     echo "lab-check: amtool $(version "$image") check-config"

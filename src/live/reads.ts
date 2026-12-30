@@ -13,6 +13,7 @@ import {
   fromSilences,
   fromSupervisionConfig,
   fromSupervisionGroups,
+  fromSupervisionProbes,
   fromSupervisionHost,
 } from '../data/normalize';
 import { appendConsole, NO_CONSOLE } from '../data/normalize/console';
@@ -41,6 +42,7 @@ import type {
   SummaryV1,
   SupervisionEvents,
   SupervisionGroups,
+  SupervisionProbes,
   SupervisionHostConfig,
   SupervisionHostDetail,
   SupervisionHosts,
@@ -123,6 +125,7 @@ export type Reads = {
   batchJobs: Read<SlurmrestdJobs>;
   /** Asked by a page: its period is how long an answer is kept. */
   probeGroups: Read<SupervisionGroups>;
+  probeScripts: Read<SupervisionProbes>;
   alerts: Read<AmAlertV2[]>;
   silences: Read<AmSilenceV2[]>;
   prometheusAlerts: Read<PromAlertsResponse>;
@@ -227,6 +230,12 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       url: `${apiOf('supervision')}groups`,
       periodMs: INVENTORY_PERIOD_MS,
       check: readable(listAt('groups'), fromSupervisionGroups),
+    },
+    probeScripts: {
+      name: nameOf('supervision'),
+      url: `${apiOf('supervision')}probes`,
+      periodMs: INVENTORY_PERIOD_MS,
+      check: readable(listAt('probes'), fromSupervisionProbes),
     },
     alerts: {
       name: 'Alertmanager',

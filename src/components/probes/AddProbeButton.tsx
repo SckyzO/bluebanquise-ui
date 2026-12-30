@@ -38,8 +38,8 @@ const AddProbePanel = lazy<(props: PanelProps) => ReactNode>(() =>
 );
 
 /**
- * "Add a probe", with the panel it opens, for an operator: it asks nothing of the source, since BBUI
- * only prepares the lines. A viewer has neither, and a panel already open closes with the role.
+ * "Add a probe", with the panel it opens, for an operator: BBUI only prepares the lines, and what it
+ * tries is read. A viewer has neither, and a panel already open closes with the role.
  */
 export function AddProbeButton({
   variant,

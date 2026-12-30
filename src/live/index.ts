@@ -13,6 +13,8 @@ import {
   fromGpuInventory,
   fromRuleAlerts,
   fromRules,
+  fromSupervisionGroups,
+  fromSupervisionProbes,
   fromWire,
   type Refresh,
 } from '../data/normalize';
@@ -35,7 +37,7 @@ import { withLatched } from './latched';
 import { AUDIT_PERIOD_MS, createLoki } from './loki';
 import { createPacks, hostsChanged, nodesSilent } from './packs';
 import { createPoller, type Poller } from './poller';
-import { createProbeGroups, createQueries } from './queries';
+import { createProposed, createQueries } from './queries';
 import {
   ALERTMANAGER_PERIOD_MS,
   PROMETHEUS_PERIOD_MS,
@@ -718,11 +720,28 @@ export function createLiveSource({
   session.subscribe(sessionChanged);
   sessionChanged();
 
-  const askProbeGroups = createProbeGroups({
-    http: packs('supervision'),
-    clock,
+  const ofSupervision = { http: packs('supervision'), clock };
+  const askProbeGroups = createProposed({
+    ...ofSupervision,
     read: reads.probeGroups,
+    from: fromSupervisionGroups,
   });
+  const askProbeScripts = createProposed({
+    ...ofSupervision,
+    read: reads.probeScripts,
+    from: fromSupervisionProbes,
+  });
+  /** One of the two, for an operator. */
+  function proposed<T>(what: string, ask: (role: AbortSignal) => Promise<T>): Promise<T> {
+    const { signal: role } = operator;
+    return asOperator(role, what, async () => {
+      const { failure } = given.supervision;
+      // The routes of a pack that is not installed are not asked.
+      if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
+      // Not the signal of this call: the answer is kept for as long as the role lasts.
+      return ask(role);
+    });
+  }
 
   /** The hosts, once read: before that, a group or a rack is not one with no host, which has no line. */
   const hostsRead = () => {
@@ -843,16 +862,8 @@ export function createLiveSource({
       asOperator(operator.signal, STORE_NAME, (signal) => store.journal(q, signal), left),
     queryThread: (names, since, left) =>
       asOperator(operator.signal, STORE_NAME, (signal) => store.thread(names, since, signal), left),
-    queryProbeGroups() {
-      const { signal: role } = operator;
-      return asOperator(role, "the groups' probes", async () => {
-        const { failure } = given.supervision;
-        // The routes of a pack that is not installed are not asked.
-        if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
-        // Not the signal of this call: the answer is kept for as long as the role lasts.
-        return askProbeGroups(role);
-      });
-    },
+    queryProbeGroups: () => proposed("the groups' probes", askProbeGroups),
+    queryProbeScripts: () => proposed('the probe scripts', askProbeScripts),
     setTimeZone: store.setTimeZone,
     act: ACT,
     store: {

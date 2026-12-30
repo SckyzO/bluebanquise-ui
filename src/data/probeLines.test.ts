@@ -6,6 +6,7 @@ import {
   groupPiece,
   hostArgsError,
   probePiece,
+  quoteArg,
   takeBackText,
   templateError,
   wholeBlock,
@@ -37,6 +38,75 @@ const readBack = (args: string, version: '1.1' | '1.2' = '1.2'): unknown => {
   const { code } = probePiece({ key: 'p', args }, 'fn_gpu', 'none');
   return parse(code, { version, uniqueKeys: true }).bluebanquise_supervision_checks.fn_gpu.probes.p;
 };
+
+/** As Python's `shlex.split`, for the quotes that `quoteArg` writes. */
+const shlexSplit = (text: string): string[] =>
+  (text.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []).map((word) =>
+    word.replace(/"([^"]*)"|'([^']*)'/g, (_, double?: string, single?: string) => double ?? single!)
+  );
+
+describe('a folded value', () => {
+  const folded = (query: string): ProbeEntry => ({
+    key: 'check_prometheus@x',
+    args: `${quoteArg(query)} above 95`,
+    folded: true,
+  });
+  const GPU = 'max by (host) (DCGM_FI_DEV_MEMORY_TEMP_CELSIUS)';
+  const LINES = ['      check_prometheus@x: >-', `        '${GPU}' above 95`];
+
+  it('goes on a line of its own, both lines marked and copied', () => {
+    const has = { name: 'fn_gpu', kind: 'function' as const, hosts: ['g001'] };
+    const none = { probes: [], driftCheck: null, onFail: null, sshUser: null };
+    const probes = [{ id: 'ssh', args: '' }];
+    const copy = `${LINES.join('\n')}\n`;
+    expect(probePiece(folded(GPU), 'fn_gpu', { ...has, ...none, probes })).toMatchObject({
+      code: [...HEAD, ...LINES].join('\n'),
+      marked: [4, 5],
+      copy,
+    });
+    expect(probePiece(folded(GPU), 'fn_gpu', null)).toMatchObject({ marked: [4, 5], copy });
+    expect(probePiece(folded(GPU), 'fn_gpu', { ...has, ...none })).toMatchObject({
+      marked: [3, 5],
+      copy: `    probes:\n${copy}`,
+    });
+    expect(probePiece(folded(GPU), 'fn_gpu', 'none')).toMatchObject({
+      marked: [3, 6],
+      copy: `  fn_gpu:\n    probes:\n${copy}`,
+    });
+  });
+
+  it.each([
+    GPU,
+    `up{a='b', c="d"} # note`,
+    `'`,
+    String.raw`x{y=~"\\d+: .*"}`,
+    `sum(${'a'.repeat(300)}) by (host)`,
+    'x{y="é"}',
+    'a\u0085b',
+    'a\u2028b\tc',
+  ])('reads back as the query typed, one argument for the pack: %s', (query) => {
+    const entry = folded(query);
+    for (const version of ['1.1', '1.2'] as const) {
+      const both = [
+        probePiece(entry, 'fn_gpu', 'none').code,
+        wholeBlock(entry, ['fn_gpu', 'fn_login']),
+      ];
+      for (const code of both) {
+        const read = parse(code, { version, uniqueKeys: true });
+        const value: string =
+          read.bluebanquise_supervision_checks.fn_gpu.probes['check_prometheus@x'];
+        expect(value).toBe(`${quoteArg(query)} above 95`);
+        expect(shlexSplit(value)).toEqual([query, 'above', '95']);
+      }
+    }
+  });
+
+  it('is quoted instead when it holds what PyYAML refuses as it is', () => {
+    expect(probePiece(folded('a\u0085b'), 'fn_gpu', null).copy).toContain(
+      '"\'a\\u0085b\' above 95"'
+    );
+  });
+});
 
 describe('probePiece', () => {
   const other = [{ id: 'ssh', args: '' }];
