@@ -1033,7 +1033,7 @@ describe('the host page', () => {
     expect(acts.probe).toHaveBeenCalledWith(['c211'], 'jdoe');
     cleanup();
 
-    // All four left: the spec's words.
+    // All four left: each is named, in order.
     const real = createSimulatorSource();
     real.act.maintStart(['c017'], 'disk swap', 'mlefevre');
     real.store.addNote(['c017'], 'Kernel updated', 'jdoe');

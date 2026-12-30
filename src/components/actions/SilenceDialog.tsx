@@ -1,4 +1,4 @@
-// The silence dialog (spec §7): the action dialog's frame, with what Alertmanager asks of a
+// The silence dialog: the action dialog's frame, with what Alertmanager asks of a
 // silence, its scope, its matchers, how long it lasts and a comment; then the silence it made.
 import { Button, DatePicker, Input, Modal, RadioGroup, TimePicker } from '@sckyzo/cosmos-react';
 import { TriangleAlert } from 'lucide-react';
@@ -214,7 +214,7 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
 }
 
 /**
- * Silences alerts on the item's nodes (spec §7), in the action dialog's frame: the nodes as
+ * Silences alerts on the item's nodes, in the action dialog's frame: the nodes as
  * removable tags, the scope, one alert name firing, silenced or inhibited there, the item's first,
  * or every alert, the matchers they make, what it mutes now, how long, a required comment, and the
  * count typed above 16 nodes. "Until the maintenance ends" is offered when every node is in

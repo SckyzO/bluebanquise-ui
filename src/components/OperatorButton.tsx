@@ -1,4 +1,4 @@
-// A button only an operator can press (spec §12): for a viewer it stays in place, disabled, and
+// A button only an operator can press: for a viewer it stays in place, disabled, and
 // says why in a tooltip. Where the source cannot do what it asks, it is absent for every role.
 import { Button, Tooltip, type ButtonProps } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';

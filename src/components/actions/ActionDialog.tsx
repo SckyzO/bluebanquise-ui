@@ -165,7 +165,7 @@ export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLi
       {lines.map((line, i) => (
         <li
           key={line.text}
-          // The first line is the main consequence: it leads, as the mockup sets it in bold.
+          // The first line is the main consequence: it leads, in bold.
           className={
             [
               i === 0 && 'font-medium',
@@ -353,7 +353,7 @@ function ActionForm({
 }
 
 /**
- * The one dialog of an action on one node or many (spec §7): the nodes, removable but the last,
+ * The one dialog of an action on one node or many: the nodes, removable but the last,
  * folded past 16, and the ones left out; a required reason, prefilled; the impact; the batches of
  * a power change; the count typed above 16 nodes. Confirm sends it through `useNodeAction`, and
  * the dialog turns into its result. A refusal at send shows the message under Confirm: nothing is

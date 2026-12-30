@@ -1,5 +1,5 @@
 // The rows of Now's table, as the focus finds them: Escape on the issue panel gives the focus back
-// to the row that holds its node, and a claim to the row that holds the first node it took (R-F3).
+// to the row that holds its node, and a claim to the row that holds the first node it took.
 // `DataTable` puts each row's key on it, and the key of Now's rows is their node set.
 import { expand, fold } from '../../data/nodeset';
 

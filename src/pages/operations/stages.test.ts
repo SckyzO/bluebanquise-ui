@@ -302,7 +302,7 @@ describe('the counters', () => {
         line: '3 nodes, 2 ready to finish',
         overdue: false,
       },
-      // Spec §10's copy, short enough for one line at 1280 px.
+      // Short enough for one line at 1280 px.
       back: { label: 'Back today', count: 3, line: 'median time out 2 h 06', overdue: false },
     });
   });

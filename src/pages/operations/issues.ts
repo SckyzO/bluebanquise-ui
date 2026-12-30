@@ -1,4 +1,4 @@
-// The items of the Now tab (spec §3): the signals the packs and Alertmanager give on each node, one
+// The items of the Now tab: the signals the packs and Alertmanager give on each node, one
 // cause per node, the whole racks of a cause in items of their own, named by them, and its other
 // nodes grouped by the storm rule. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
@@ -384,7 +384,7 @@ function alsoOf(nodes: Node[]): Item['also'] {
 }
 
 /**
- * The title of the nodes a plan held at its end (spec section 9): still in its maintenance, signed
+ * The title of the nodes a plan held at its end: still in its maintenance, signed
  * with its id, and in its `held`. "Plan ended: still fails Kernel errors (dmesg)", by the first
  * check that fails on them, or "Plan ended: still fails" with none failing now. "Plan ended: not
  * checked" when the last pass left a probe unchecked and nothing else holds them. Null for any other

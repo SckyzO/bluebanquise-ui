@@ -23,7 +23,7 @@ import type { Row } from './stages';
 
 const PAGE_SIZE = 25;
 
-// The table fits a 1280 px page with the sidebar open, with no inner scroll (R-F4): about 950 px,
+// The table fits a 1280 px page with the sidebar open, with no inner scroll: about 950 px,
 // less the 15 to 17 px main's scrollbar takes on Windows and Linux, so 933. Stage, Nodes, Age
 // and Who take lengths; What and Last update, the only auto columns, share the rest, each at least
 // this (DataTable gives every auto column the largest minWidth).

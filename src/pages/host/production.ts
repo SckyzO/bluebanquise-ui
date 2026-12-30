@@ -50,7 +50,7 @@ export function stillRunning(kind: 'back' | 'takeOut'): string {
     : 'Back to production is still running.';
 }
 
-/** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
+/** Why "Run the remaining steps" is disabled, the first reason that holds; null when it is not. */
 export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
   const record = steps.find((s) => s.id === 'record');
   // An unknown one may well be written: what is stale says so below.

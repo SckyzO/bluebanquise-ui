@@ -1,4 +1,4 @@
-// The plan dialog's pure parts (spec §9): its times as the pickers hold them, where it opens, and
+// The plan dialog's pure parts: its times as the pickers hold them, where it opens, and
 // what it says under the nodes and for a conflict.
 // The pickers' times are `src/app/time.ts`'s, which the silence dialog reads too.
 import { pickerClock, pickerDay, timeOf, zoneSuffix } from '../../app/time';

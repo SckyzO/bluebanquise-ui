@@ -6,7 +6,7 @@ import { handoverOf, type HandoverCount } from '../operations/handover';
 import { HandoverLine } from '../operations/HandoverBand';
 import { useNowData } from './nowData';
 
-/** The band's counts that the line shows, as the mockup has them: no maintenances started. */
+/** The band's counts that the line shows: all but the maintenances started. */
 const LINE_COUNTS: readonly HandoverCount['key'][] = ['issues', 'returned', 'notes'];
 
 /** The news since the reader's last visit, in one line: the band of Operations, and a link to it. */
