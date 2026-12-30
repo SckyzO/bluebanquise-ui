@@ -7,7 +7,14 @@ import { openDatabase, type Database } from '../database';
 import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
 import { createRepository, type Repository } from '../repository';
-import { ADD_NOTE, MANY_HOSTS_TIMEOUT, OLD_NOTE, testManyHosts, testRemovedText } from '../testing';
+import {
+  ADD_NOTE,
+  MANY_HOSTS_TIMEOUT,
+  OLD_NOTE,
+  testManyHosts,
+  testPlans,
+  testRemovedText,
+} from '../testing';
 
 // The repository's SQL where PostgreSQL may differ from SQLite: many rows in one statement, the
 // numbers of BIGINT, ON CONFLICT, and two connections that write at once.
@@ -158,8 +165,9 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
         return db;
       };
       await (await start(2)).query(ADD_NOTE);
-      const moved = await start(3);
-      expect(moved.opened).toEqual({ from: 2, schema: 3, copy: null });
+      const last = POSTGRES_MIGRATIONS.length;
+      const moved = await start(last);
+      expect(moved.opened).toEqual({ from: 2, schema: last, copy: null });
       const log = (line: string) => void logs.push(line);
       expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
     });
@@ -207,6 +215,10 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       }
       expect(await repository.lastVisit('jdoe')).toBe(NOW + 1);
       expect(await repository.revision()).toBe(2);
+    });
+
+    describe('the plans', () => {
+      testPlans(() => repository);
     });
 
     describe('the lease of the worker', () => {

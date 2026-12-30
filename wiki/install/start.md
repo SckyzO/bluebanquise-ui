@@ -85,7 +85,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
     ```
 
     ```text
-    bbui: serving live on 127.0.0.1:8099 under /webui/bbui/, 4 WebUI user(s), new SQLite database at schema 4
+    bbui: serving live on 127.0.0.1:8099 under /webui/bbui/, 4 WebUI user(s), new SQLite database at schema 5
     bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves
     ```
 

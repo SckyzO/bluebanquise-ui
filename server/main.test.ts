@@ -474,7 +474,7 @@ describe('main in live mode', () => {
       });
       await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
-        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 4`,
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 5`,
       ]);
       out = [];
       if (more.BBUI_SERVICE_PASSWORD_FILE === undefined) {
@@ -539,7 +539,7 @@ describe('main in live mode', () => {
         const status = await get('/api/v1/status', { headers });
         expect(await status.json()).toEqual({
           version: expect.stringMatching(/^\d+\.\d+\.\d+/),
-          schema: 4,
+          schema: 5,
           engine: 'sqlite',
           worker: null,
         });

@@ -56,7 +56,7 @@ Then `docker start bbui` brings BBUI back as it was, and you can try again.
 
 Once the block has gone through, check:
 
-1. `docker logs --tail 5 bbui` shows a line that ends with `SQLite database at schema 4`, or `moved from schema` if the backup is from an older version. If it says `new SQLite database`, BBUI did not find the file.
+1. `docker logs --tail 5 bbui` shows a line that ends with `SQLite database at schema 5`, or `moved from schema` if the backup is from an older version. If it says `new SQLite database`, BBUI did not find the file.
 2. The notes are on the pages.
 3. Once you trust the result, delete the `aside.*` directory.
 

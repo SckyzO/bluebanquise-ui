@@ -130,7 +130,7 @@ curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
 ```
 
 ```text
-{"version":"0.3.0","schema":4,"engine":"sqlite","worker":{"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null}}
+{"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null}}
 ```
 
 `worker` is `null` when BBUI has [no account on the packs](../install/packs.md#let-bbui-end-the-claims). Else it has:
