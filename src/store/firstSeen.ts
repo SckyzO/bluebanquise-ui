@@ -1,4 +1,4 @@
-// The first-seen times' rule (store design, section 10): which keys a report drops, adds and keeps.
+// The first-seen times' rule: which keys a report drops, adds and keeps.
 
 // A first-seen key not sent for this long goes.
 const FIRST_SEEN_KEPT = 86_400_000;

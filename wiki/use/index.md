@@ -25,7 +25,7 @@ The bar of a tile is cut by state, and the words under it give the count of each
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
-"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. [You can have 5](#the-display-button). Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
+"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. [You can have 5](#the-display-button). They come in [the same order](#the-order-of-the-list), without the nodes that are back in production. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
 The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
@@ -123,6 +123,21 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)
+
+### The order of the list
+
+The issues that nobody is on come first, then those that somebody took, the maintenances, and the nodes that are back in production. Among the issues of each part, the most serious come first, by what the row says in "What":
+
+1. a critical alert, such as a node that is down;
+2. a probe that failed, or a node that Slurm says is down;
+3. a warning alert;
+4. an alert for information, or a node drained in Slurm.
+
+A node with a failed probe and an alert is listed by its probe, even when the alert is critical, unless the alert says that the node is down.
+
+Of two issues that are as serious, the older comes first. In Operations, you can sort by a column instead.
+
+Above 1,000 hosts, unless your site [says otherwise](../configure/look.md#the-map-of-the-cluster), the list of the Overview changes this a little, since it has room for a few rows only. Among the issues of each part, whole racks come first. Then, of two rows that are as serious, the one with more nodes comes first.
 
 ## Hosts
 

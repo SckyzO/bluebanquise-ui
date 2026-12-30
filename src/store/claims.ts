@@ -115,7 +115,7 @@ export interface ClearFacts {
  * inhibited or neither: a silence mutes the alert, not the problem, and Now keeps its item. A stale
  * Slurm holds its own nodes only. Operation does not count, as for the host page's production state:
  * a host powered off fails its SSH check, so Supervision says it.
- * The worker's rule of the store design, section 7.
+ * The worker ends a claim once every host of it is clear.
  */
 export function isClear({ supervision, slurm, alerting }: ClearFacts): boolean {
   // A host that neither pack knows is one nobody vouches for.

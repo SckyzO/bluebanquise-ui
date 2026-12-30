@@ -239,7 +239,7 @@ function choose(id: string): void {
 }
 
 describe('the control page', () => {
-  it("shows the mockup's state: the GPU scenario after its second step, its alert pending", async () => {
+  it('shows the GPU scenario after its second step, its alert pending', async () => {
     await open();
     expect(text('scenario-title')).toBe('GPU failure on g042');
     expect(text('scenario-where')).toBe('Step 2 of 8');
