@@ -59,6 +59,8 @@ export const agesText = (columns: readonly Column[]): string =>
 const MAX_RACKS = 40;
 /** Up to this many, it is a host. */
 const FEW_RACKS = 2;
+/** Above this many hosts, no host has a mark or a column of its own: a tile has not the room. */
+export const MAX_MARKS = 200;
 
 interface Place {
   name: string;
@@ -69,7 +71,7 @@ const { compare } = new Intl.Collator(undefined, { numeric: true });
 
 function placesOf(hosts: readonly Host[]): { per: string; places: Place[] } {
   const units = unitsOf(hosts);
-  if (units.length <= FEW_RACKS) {
+  if (units.length <= FEW_RACKS && hosts.length <= MAX_MARKS) {
     const places = units.flatMap((unit) => unit.hosts.map((h) => ({ name: h.name, hosts: [h] })));
     return { per: 'host', places };
   }
@@ -115,9 +117,6 @@ export const infrastructureColumns = (hosts: readonly Host[]) =>
   columnsOf(hosts, (some) => infrastructureParts(infrastructureOf(some, false, COUNTS)));
 
 // ─── A mark a host ───────────────────────────────────────────────────────────────
-
-/** Above this many hosts, a column a rack. */
-export const MAX_MARKS = 200;
 
 export interface MarkGroup {
   group: string;

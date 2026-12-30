@@ -77,6 +77,18 @@ describe('the nodes by rack', () => {
     expect(columns[0]!.title).toBe('c0001: 1 working');
   });
 
+  it('has a column a rack with two racks of more nodes than a tile can draw', () => {
+    expect(computeColumns(nodes(200, rackOf(100))).per).toBe('host');
+    const { per, columns } = computeColumns(
+      nodes(202, (i) => ({ ...rackOf(101)(i), ...(i === 0 && { slurm: 'down' }) }))
+    );
+    expect(per).toBe('rack');
+    expect(columns.map(({ title }) => title)).toEqual([
+      'r1: 100 working, 1 down',
+      'r2: 101 working',
+    ]);
+  });
+
   it('has a column an island above 40 racks, and a function with no island', () => {
     const many = (over: (i: number) => Partial<Host>) =>
       computeColumns(nodes(308 * 4, (i) => ({ ...rackOf(4)(i), ...over(i) })));

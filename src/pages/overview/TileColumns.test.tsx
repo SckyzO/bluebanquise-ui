@@ -31,6 +31,18 @@ it('has the number over a column and its label under it', () => {
   expect(screen.getByText('> 1 d')).toBeInTheDocument();
 });
 
+it('leaves no space between the columns when they need it all', () => {
+  // Two racks of 72 nodes, in a tile of about 150 px: a space of 1 px would leave nothing to see.
+  const spaceOf = (count: number) => {
+    const columns = Array.from({ length: count }, (_, i) => column(`n${i}`, 1));
+    const { unmount } = render(<TileColumns columns={columns} whole />);
+    const { paddingInline } = screen.getByTitle('n0').style;
+    unmount();
+    return paddingInline;
+  };
+  expect([40, 60, 144].map(spaceOf)).toEqual(['1px', '0.5px', '0px']);
+});
+
 it('has a line under an hour with nothing, and none under a hole', () => {
   const { container } = render(<TileColumns columns={[column('quiet', 0), null]} />);
   expect(screen.getByTitle('quiet')).toHaveClass('border-b');

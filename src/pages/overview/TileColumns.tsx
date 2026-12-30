@@ -5,8 +5,11 @@ import { TONE_COLOR } from './tileParts';
 const HEIGHT = 40;
 /** The number over a column. */
 const NUMBER = 13;
-/** Above this many columns, they are closer. */
-const MANY = 60;
+/** The space beside a column, for as many columns as a tile of 150 px still shows. */
+const sideOf = (columns: number, gap: number) => {
+  if (columns <= 40) return gap / 2;
+  return columns <= 60 ? 0.5 : 0;
+};
 
 /** The words under a chart of a tile, one at each end of it. */
 export function Ends({ start, end }: { start: string; end?: string }) {
@@ -37,7 +40,7 @@ export function TileColumns({
   const totals = columns.map((c) => c?.parts.reduce((sum, part) => sum + part.value, 0) ?? 0);
   const top = Math.max(1, ...totals);
   const room = HEIGHT - (labels === undefined ? 0 : NUMBER);
-  const side = columns.length > MANY ? 0.5 : gap / 2;
+  const side = sideOf(columns.length, gap);
   return (
     <span
       aria-hidden="true"

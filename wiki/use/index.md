@@ -56,7 +56,7 @@ With Mixed, point at a column or a mark to read what it counts:
 - **Issues**: how many there are of each age. The colors say whether somebody is on them.
 - **Firing alerts**: how many fired in each of the last 24 hours, by severity. The silenced ones are in the columns, though not in the number. An alert that fires for several hours is in each of them, and one whose labels change counts twice. An hour that Prometheus knows nothing of stays empty.
 - **Infrastructure OK**: a mark per host, by function. Above 200 hosts, a column per rack.
-- **Compute in production**: a column per rack, cut by state. The demo has 16. With one or two racks, it is a column per node, and above 40 racks a column per island.
+- **Compute in production**: a column per rack, cut by state. The demo has 16. With one or two racks and up to 200 nodes, it is a column per node, and above 40 racks a column per island.
 - **Jobs running**: the jobs that ran and those that waited, over the last 24 hours. This one has nothing to point at.
 
 The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.

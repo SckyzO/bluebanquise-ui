@@ -137,7 +137,7 @@ Mixed answers a question of its own in each tile:
 | Issues | Four columns by age: under 1 h, 1 to 4 h, 4 to 24 h, over a day. The count is on each |
 | Firing alerts | A column an hour over 24 h: how many alerts fired in it, by severity |
 | Infrastructure | A mark a host, by function. A column a rack above 200 hosts |
-| Compute | A column a rack, cut by state. A column a node with two racks or fewer, an island above 40 racks, or a function group where there is no island. A run of 32 names counts as a rack where there is none |
+| Compute | A column a rack, cut by state. A column a node with two racks or fewer and up to 200 nodes, an island above 40 racks, or a function group where there is no island. A run of 32 names counts as a rack where there is none |
 | Jobs | Running and pending over 24 h, two curves on one scale from zero |
 | CPU and GPU | The two bars of Bars |
 

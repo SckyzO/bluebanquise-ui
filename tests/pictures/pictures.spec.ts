@@ -116,6 +116,7 @@ const VIEWS: Record<string, View> = {
       await expect(firstNeed(page)).toBeVisible();
       await page.getByRole('button', { name: 'Display', exact: true }).click();
     },
+    part: (page) => page.getByRole('dialog', { name: 'Display' }),
     shows: (page) => {
       const panel = page.getByRole('dialog', { name: 'Display' });
       return [
