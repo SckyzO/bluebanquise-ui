@@ -78,6 +78,7 @@ describe('loadConfig', () => {
         partitionsLayout: 'auto',
         partitionsCardsMax: 4,
         timeZone: null,
+        outOfProduction: 'auto',
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       expect(await loadConfig()).toEqual({
@@ -92,6 +93,7 @@ describe('loadConfig', () => {
         partitionsLayout: 'table',
         partitionsCardsMax: 6,
         timeZone: null,
+        outOfProduction: 'auto',
       });
       respond(JSON.stringify({ slurm: { partitionsLayout: 'cards', partitionsCardsMax: 6 } }));
       const { config, warning } = await loadConfig();
@@ -104,6 +106,23 @@ describe('loadConfig', () => {
       const { config, warning } = await loadConfig();
       expect(config.slurm).toMatchObject({ partitionsLayout: 'auto', partitionsCardsMax: 6 });
       expect(warning).toMatch(/slurm\.partitionsLayout/);
+    });
+
+    it.each(['auto', 'node', 'reason'] as const)(
+      'lists the nodes out of production by %s',
+      (outOfProduction) => {
+        const { config, warning } = validateConfig({ slurm: { outOfProduction } });
+        expect(config.slurm).toEqual({ ...DEFAULT_CONFIG.slurm, outOfProduction });
+        expect(warning).toBeNull();
+      }
+    );
+
+    it.each(['nodes', 'Reason', 1, null])('refuses %j for that list', (outOfProduction) => {
+      const { config, warning } = validateConfig({ slurm: { outOfProduction } });
+      expect(config.slurm.outOfProduction).toBe('auto');
+      expect(warning).toBe(
+        'config.json has invalid values (slurm.outOfProduction must be auto, node or reason): the defaults are used for them.'
+      );
     });
 
     it.each([0, -1, 'x', ' ', '2.5', 1.5])(

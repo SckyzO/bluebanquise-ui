@@ -2,7 +2,7 @@
 # Checks the runtime image, then runs the Playwright suite against it, on a private docker network: no
 # host port is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner, a
 # third runs under a base path, and two more read a mounted template, at the new and the legacy path.
-# The image must carry the licenses of what it holds.
+# The image must carry the licenses of what it holds, and a Node without CVE-2026-143945.
 # Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image> [part]
 # A part, 1/4 for the first quarter, runs that part of the Playwright tests, then stops the server they
 # used, and leaves the other checks out. `check` runs every check and no Playwright test.
@@ -64,6 +64,15 @@ start "$good" -e BBUI_CLUSTER_NAME=zephyr
 start "$base" -e BBUI_BASE_PATH=/webui/bbui/ -e BBUI_CLUSTER_NAME=quartz
 
 check_served() {
+  # In Node 26 before 26.15.1, JSON.parse corrupts the memory on some malformed documents, and
+  # catching the error does not help (CVE-2026-143945): a digest moved back must not ship.
+  local node
+  node=$(docker exec "$good" node -p process.versions.node)
+  if [[ "$node" == 26.* ]] && [ "$(printf '%s\n' 26.15.1 "$node" | sort -V | head -n 1)" != 26.15.1 ]; then
+    echo "the image runs Node $node: CVE-2026-143945 needs 26.15.1 or later" >&2
+    exit 1
+  fi
+
   # The licenses travel with the copies: this repository's, Node's, and those of the packages in the
   # two bundles (tests/build/licenses.sh reads what they say). The page's are served too, since the
   # browser gets a copy of its code and fonts.

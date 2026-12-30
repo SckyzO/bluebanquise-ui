@@ -5,6 +5,7 @@ import {
   MAPS_RANGES,
   TILES_LOOKS,
   type MapLayoutSetting,
+  type OutOfProductionSetting,
   type PartitionsLayoutSetting,
 } from '../../../config';
 import type { VerdictColor } from '../../../data/verdict';
@@ -15,6 +16,7 @@ import {
   MAP_LAYOUT_OPTIONS,
   MAPS,
   NEEDS_ROWS_OPTIONS,
+  OUT_OPTIONS,
   OVERVIEW,
   VERDICT_COLOR_OPTIONS,
   YES_NO,
@@ -30,6 +32,7 @@ import {
   MAP_LAYOUT,
   MARKS_MAX,
   NEEDS_ROWS_FIELD,
+  OUT_OF_PRODUCTION,
   PARTITIONS_LAYOUT,
   TILES_LOOK,
   VERDICT_COLOR,
@@ -40,6 +43,9 @@ const VERDICT_COLOR_DESCRIPTION =
   'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise';
 
 const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More than that, a table.';
+
+const OUT_DESCRIPTION =
+  'With Auto, by node while the map has a mark per host, by reason on a larger cluster';
 
 const { min, max } = DOWN_RED_RANGE;
 const { hostsMax, marksMax } = MAPS_RANGES;
@@ -163,7 +169,7 @@ export function PagesTab({
       <SettingsSection
         id="slurm"
         title="Slurm"
-        description="How the partitions of the Slurm page are laid out"
+        description="How the Slurm page lists the partitions and the nodes out of production"
       >
         <FormRow label="Partitions layout">
           <SegmentedControl
@@ -174,6 +180,13 @@ export function PagesTab({
         </FormRow>
         <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
           {text(CARDS_MAX)}
+        </FormRow>
+        <FormRow label="Nodes out of production" description={OUT_DESCRIPTION}>
+          <SegmentedControl
+            options={OUT_OPTIONS}
+            value={draft[OUT_OF_PRODUCTION] as OutOfProductionSetting}
+            onChange={(view) => pick(OUT_OF_PRODUCTION, view)}
+          />
         </FormRow>
       </SettingsSection>
       <SettingsSection

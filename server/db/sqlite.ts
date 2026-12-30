@@ -135,6 +135,10 @@ async function copyDatabase(path: string, to: string, publish = replace): Promis
   // A second connection: the one that holds a write transaction cannot be copied from.
   const source = new DatabaseSync(path, { readOnly: true });
   try {
+    // Since Node 26.14, `backup` tries a locked database again for ever, at full speed. This read fails
+    // at once on one, and its transaction keeps the source readable until the copy is done.
+    source.exec('BEGIN');
+    source.prepare('PRAGMA schema_version').get();
     await backup(source, partial, { rate: ALL_PAGES });
     chmodSync(partial, statSync(path).mode & 0o777);
     publish(partial, to);

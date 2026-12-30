@@ -110,6 +110,84 @@ test.describe('at 10,000 hosts', () => {
     await slow(rack).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('a Pick on a reason puts its nodes in the form of Slurm', async () => {
+    await nav(page, 'Slurm');
+    const reasons = page.getByRole('table', { name: 'Out of production by reason' });
+    const row = reasons.getByRole('row').filter({ hasText: 'Not responding, the whole rack r202' });
+    await slow(row).toContainText('c[0033-0064] (32, r202)');
+    const pick = row.getByRole('button', { name: 'Pick Rack r202', exact: true });
+    const nodes = page.getByRole('textbox', { name: 'Nodes' });
+    // The rack that the test before this one may have left in the form is the same.
+    await nodes.fill('');
+    await pick.click();
+    await slow(nodes).toHaveValue('c[0033-0064]');
+    await row.getByRole('button', { name: 'Picked Rack r202', pressed: true }).click();
+    await slow(nodes).toHaveValue('');
+  });
+
+  test('the search of the partitions finds one', async () => {
+    await nav(page, 'Slurm');
+    const partitions = card(page, 'Partitions');
+    const rows = partitions.getByRole('table').locator('tbody tr');
+    await slow(rows).toHaveCount(10);
+    await partitions.getByPlaceholder('Search a partition').fill('ai-lab');
+    await slow(rows).toHaveCount(1);
+    await slow(rows).toContainText('ai-lab');
+  });
+
+  test('the tables of Slurm have room for every column, on rows of one line', async () => {
+    await nav(page, 'Slurm');
+    for (const width of [1440, 2560]) {
+      await page.setViewportSize({ width, height: 1440 });
+      // The button that opens a row is a little higher than a line.
+      for (const [name, highest] of [
+        ['Out of production by reason', 53],
+        ['Partitions by node state', 51],
+      ] as const) {
+        const table = page.getByRole('table', { name });
+        await slow(table).toBeVisible();
+        const over = () =>
+          table.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth);
+        await slow.poll(over, `${name} at ${width} px`).toBeLessThanOrEqual(0);
+        const heights = await table
+          .locator('tbody tr')
+          .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height));
+        for (const height of heights) {
+          expect(height, name).toBeGreaterThanOrEqual(48);
+          expect(height, name).toBeLessThanOrEqual(highest);
+        }
+      }
+    }
+    await page.setViewportSize({ width: 2560, height: 1440 });
+  });
+
+  test('a long reason of a pending job is cut in its badge, with its count', async () => {
+    await nav(page, 'Slurm');
+    const reasons = card(page, 'Why jobs wait').getByRole('list', { name: 'By reason' });
+    await slow(reasons.getByRole('listitem').first()).toBeVisible();
+    for (const width of [390, 2560]) {
+      await page.setViewportSize({ width, height: 1440 });
+      // The simulator has short reasons: a long one is written in place, and measured at once.
+      const over = await reasons.evaluate((list) => {
+        const name = list.querySelector<HTMLElement>('[title]')!;
+        const short = name.textContent;
+        name.textContent = 'x'.repeat(200);
+        const right = (el: Element) => el.getBoundingClientRect().right;
+        const item = name.closest('li')!;
+        const by = {
+          list: right(item) - right(list),
+          count: right(item.querySelector('b')!) - right(item),
+          cut: name.scrollWidth > name.clientWidth,
+        };
+        name.textContent = short;
+        return by;
+      });
+      expect(over.cut, `${width} px`).toBe(true);
+      expect(over.list, `${width} px`).toBeLessThanOrEqual(0);
+      expect(over.count, `${width} px`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('nothing scrolls sideways at 390 px', async () => {
     for (const [name, region] of [
       ['Slurm', 'Node map'],

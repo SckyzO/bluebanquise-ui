@@ -95,5 +95,6 @@ it('names the key of each view', () => {
     'bbui.overview.cpuGpuTile',
     'bbui.overview.alertsRed',
     'bbui.overview.needsRows',
+    'bbui.slurm.outOfProduction',
   ]);
 });

@@ -27,7 +27,12 @@ const FILE = {
     { name: 'Wiki', url: 'https://wiki.example.org/cluster' },
     { name: 'Ticketing', url: 'https://tickets.example.org', operatorsOnly: true },
   ],
-  slurm: { partitionsLayout: 'table', partitionsCardsMax: '7', timeZone: 'Europe/Paris' },
+  slurm: {
+    partitionsLayout: 'table',
+    partitionsCardsMax: '7',
+    timeZone: 'Europe/Paris',
+    outOfProduction: 'reason',
+  },
   hosts: {
     verdictColor: 'worst',
     labels: ['nodename', 'host'],
@@ -142,6 +147,7 @@ describe('the settings of a live site', () => {
       ['A mark per host up to', '500 hosts'],
       ['Partitions layout', 'Table'],
       ['Cards limit', '7, with Auto'],
+      ['Nodes out of production', 'By reason'],
       ['Slurm time zone', 'Europe/Paris'],
       ['Verdict colour out of production', 'Worst system'],
     ]);
@@ -213,6 +219,7 @@ describe('the settings of a live site', () => {
       ['A mark per host up to', '1000 hosts'],
       ['Partitions layout', 'Auto'],
       ['Cards limit', '4, with Auto'],
+      ['Nodes out of production', 'Auto'],
       ['Slurm time zone', "Not set, the browser's own"],
       ['Verdict colour out of production', 'By risk'],
     ]);

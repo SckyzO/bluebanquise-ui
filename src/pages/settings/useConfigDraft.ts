@@ -29,6 +29,7 @@ import {
   type MapLayoutSetting,
   type NeedsRows,
   type OperationsConfig,
+  type OutOfProductionSetting,
   type PartitionsLayoutSetting,
   type TilesLook,
 } from '../../config';
@@ -38,6 +39,7 @@ import type { VerdictColor } from '../../data/verdict';
 export const CLUSTER_NAME = 'clusterName';
 export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
+export const OUT_OF_PRODUCTION = 'slurm.outOfProduction';
 export const VERDICT_COLOR = 'hosts.verdictColor';
 export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
@@ -204,6 +206,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [CLUSTER_NAME]: config.clusterName,
     [PARTITIONS_LAYOUT]: config.slurm.partitionsLayout,
     [CARDS_MAX]: String(config.slurm.partitionsCardsMax),
+    [OUT_OF_PRODUCTION]: config.slurm.outOfProduction,
   };
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
@@ -324,6 +327,11 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, partitionsCardsMax: Number(value) },
+        };
+      } else if (field === OUT_OF_PRODUCTION) {
+        nextOverrides = {
+          ...nextOverrides,
+          slurm: { ...nextOverrides.slurm, outOfProduction: value as OutOfProductionSetting },
         };
       } else if (field === CUSTOM_LINKS) {
         nextOverrides = { ...nextOverrides, customLinks: parseCustomLinks(value) };

@@ -1306,6 +1306,26 @@ describe('how the first row of the Overview starts', () => {
   });
 });
 
+describe('the nodes out of production of the Slurm page', () => {
+  const view = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Nodes out of production' })).getByRole('radio', {
+      name,
+    });
+
+  it('starts as Auto, and keeps By reason through a reload', () => {
+    const first = show('admin', '/settings?tab=pages');
+    expect(view('Auto')).toBeChecked();
+    fireEvent.click(view('By reason'));
+    fireEvent.click(saveButton());
+    expect(JSON.parse(localStorage.getItem('bbui.config')!)).toEqual({
+      slurm: { outOfProduction: 'reason' },
+    });
+    first.unmount();
+    show('admin', '/settings?tab=pages');
+    expect(view('By reason')).toBeChecked();
+  });
+});
+
 describe('the cluster map', () => {
   const PAGES = '/settings?tab=pages';
   const layout = (name: string) =>

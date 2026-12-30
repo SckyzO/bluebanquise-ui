@@ -6,6 +6,7 @@ import type {
   MapsConfig,
   NeedsRows,
   OperationsConfig,
+  OutOfProductionSetting,
   OverviewConfig,
   PartitionsLayoutSetting,
   TilesLook,
@@ -24,6 +25,12 @@ export const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'cards', label: 'Cards' },
   { value: 'table', label: 'Table' },
+];
+
+export const OUT_OPTIONS: { value: OutOfProductionSetting; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'node', label: 'By node' },
+  { value: 'reason', label: 'By reason' },
 ];
 
 export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [

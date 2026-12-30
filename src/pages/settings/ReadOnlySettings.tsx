@@ -26,6 +26,7 @@ import {
   LOOK_LABELS,
   MAP_LAYOUT_OPTIONS,
   MAPS,
+  OUT_OPTIONS,
   OVERVIEW,
   SERVICES,
   TILES,
@@ -104,6 +105,9 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
             <DescriptionList.Item label="Cards limit">
               {`${slurm.partitionsCardsMax}, with Auto`}
+            </DescriptionList.Item>
+            <DescriptionList.Item label="Nodes out of production">
+              {labelOf(OUT_OPTIONS, slurm.outOfProduction)}
             </DescriptionList.Item>
             <DescriptionList.Item label="Slurm time zone">
               {slurm.timeZone ?? "Not set, the browser's own"}
