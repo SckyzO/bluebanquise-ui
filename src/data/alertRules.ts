@@ -19,10 +19,14 @@ export const DEFAULT_HOST_RULES: HostNaming = {
   islandPrefix: DEFAULT_GROUP_PREFIXES.island,
 };
 
+/** What groups the alerts of the Alerts page. */
+export const ALERTS_GROUP_BY = ['name', 'cause'] as const;
+
 export const DEFAULT_ALERTS: Config['alerts'] = {
   hostDown: [{ name: 'alertname', op: '=', value: 'NodeDown' }],
   ignore,
   clusterWide,
+  groupBy: 'name',
 };
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -124,6 +128,11 @@ export function readAlerts(
     const names = toStrings(raw.clusterWide, /\S/);
     if (names !== null) alerts.clusterWide = names;
     else problems.push('alerts.clusterWide must be a list of alert names');
+  }
+  if (raw.groupBy !== undefined) {
+    const groupBy = ALERTS_GROUP_BY.find((by) => by === raw.groupBy);
+    if (groupBy !== undefined) alerts.groupBy = groupBy;
+    else problems.push('alerts.groupBy must be name or cause');
   }
   return { alerts, problems };
 }

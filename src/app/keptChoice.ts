@@ -8,6 +8,9 @@ export const OUT_CHOICE_KEY = 'bbui.slurm.outOfProduction';
 /** The nodes of a small cluster on the Slurm page: a table, tiles or the map. */
 export const NODES_CHOICE_KEY = 'bbui.slurm.nodes';
 
+/** The alerts by name or by cause. */
+export const ALERTS_CHOICE_KEY = 'bbui.alerts.groupBy';
+
 /** The view of the map, on each page that has one. */
 export const MAP_CHOICE_KEYS = {
   overview: 'bbui.map.overview',
@@ -29,6 +32,7 @@ export const CHOICE_KEYS: readonly string[] = [
   ...Object.values(OVERVIEW_CHOICE_KEYS),
   OUT_CHOICE_KEY,
   NODES_CHOICE_KEY,
+  ALERTS_CHOICE_KEY,
 ];
 
 /**

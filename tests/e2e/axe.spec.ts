@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { bootFromNetwork, openAtSize, switchRole } from './helpers';
+import { bootFromNetwork, openAtSize, openStorm, switchRole } from './helpers';
 
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
@@ -143,6 +143,25 @@ for (const viewport of VIEWPORTS) {
           }
           const region = page.getByRole('region', { name: map, exact: true });
           await expect(region.getByLabel(mark).first()).toBeVisible();
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
+      for (const by of ['By name', 'By cause']) {
+        test(`axe finds nothing on a storm of alerts, ${by}, in the ${theme} theme`, async ({
+          page,
+        }) => {
+          // As above: that cluster takes some seconds.
+          test.setTimeout(90_000);
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await openStorm(page);
+          await page.getByRole('radio', { name: by, exact: true }).click();
+          const group = by === 'By name' ? 'NodeDown' : 'Rack r202 is down';
+          await page.locator(`[data-group="${group}"]`).click();
+          await expect(page.getByRole('button', { name: 'Silence rack r202 2 h' })).toBeVisible();
           await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
           expect(await axeViolations(page)).toEqual([]);
         });

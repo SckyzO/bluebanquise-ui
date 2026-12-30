@@ -42,7 +42,8 @@ function mount(
     alertname = null,
     prefill = PREFILL,
     can = CAN_ALL,
-  }: { alertname?: string | null; prefill?: string; can?: Can } = {}
+    hours,
+  }: { alertname?: string | null; prefill?: string; can?: Can; hours?: number } = {}
 ) {
   const harness = dialogSource(undefined, can);
   vi.mocked(harness.packs.silence).mockReturnValue(ID);
@@ -54,6 +55,7 @@ function mount(
         alertname={alertname}
         context={CONTEXT}
         prefill={prefill}
+        hours={hours}
         onClose={onClose}
       />
     )
@@ -170,6 +172,32 @@ describe('SilenceDialog', () => {
     mount(['c211', 'c212']);
     expect(until()).toBeChecked();
     expect(until()).toBeEnabled();
+  });
+
+  it('opens on the length asked, among the others when they lack it', () => {
+    // In maintenance, where it would open on "Until the maintenance ends".
+    const { packs } = mount(['c211', 'c212'], { hours: 2 });
+    expectChoices('For', [
+      '1 h',
+      '2 h',
+      '4 h',
+      '12 h',
+      '24 h',
+      '48 h',
+      'Until the maintenance ends',
+      'Custom',
+    ]);
+    expect(radio('2 h')).toBeChecked();
+    fireEvent.click(confirm());
+    expect(packs.silence).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ endsAt: SENT_AT + 2 * HOUR }),
+      'jdoe'
+    );
+    cleanup();
+
+    mount(['c301'], { hours: 12 });
+    expect(within(dialog()).getAllByRole('radio', { name: '12 h' })).toHaveLength(1);
+    expect(radio('12 h')).toBeChecked();
   });
 
   it('without plans, no "Until the maintenance ends", and 4 h even when every host is in maintenance', () => {

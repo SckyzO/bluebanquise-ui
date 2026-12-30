@@ -23,6 +23,7 @@ import {
   toExpression,
   toIntInRange,
   useConfig,
+  type AlertsGroupBy,
   type Config,
   type CustomLink,
   type KpiKey,
@@ -42,6 +43,7 @@ export const PARTITIONS_LAYOUT = 'slurm.partitionsLayout';
 export const CARDS_MAX = 'slurm.partitionsCardsMax';
 export const OUT_OF_PRODUCTION = 'slurm.outOfProduction';
 export const NODES_LAYOUT = 'slurm.nodesLayout';
+export const ALERTS_GROUP = 'alerts.groupBy';
 export const VERDICT_COLOR = 'hosts.verdictColor';
 export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
@@ -211,6 +213,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
     [OUT_OF_PRODUCTION]: config.slurm.outOfProduction,
     [NODES_LAYOUT]: config.slurm.nodesLayout,
   };
+  values[ALERTS_GROUP] = config.alerts.groupBy;
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[DOWN_RED_PERCENT] = String(config.overview.downRedPercent);
   values[DOWN_RED_RACK] = String(config.overview.downRedRack);
@@ -236,7 +239,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
 }
 
 /**
- * The admin configuration as a draft: the overrides of `bbui.config` (the cluster, Slurm, the links,
+ * The admin configuration as a draft: the overrides of `bbui.config` (the cluster, Slurm, the alerts, the links,
  * the tile expressions, the cluster map, the thresholds of the Overview and of Operations) and the
  * data sources of `bbui.sources`, edited as text and applied together by `save`. A field the admin
  * has not touched follows what is applied, also when another tab saves; one typed in keeps its text.
@@ -335,6 +338,11 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           slurm: { ...nextOverrides.slurm, outOfProduction: value as OutOfProductionSetting },
+        };
+      } else if (field === ALERTS_GROUP) {
+        nextOverrides = {
+          ...nextOverrides,
+          alerts: { ...nextOverrides.alerts, groupBy: value as AlertsGroupBy },
         };
       } else if (field === NODES_LAYOUT) {
         nextOverrides = {

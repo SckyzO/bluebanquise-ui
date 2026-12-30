@@ -97,5 +97,6 @@ it('names the key of each view', () => {
     'bbui.overview.needsRows',
     'bbui.slurm.outOfProduction',
     'bbui.slurm.nodes',
+    'bbui.alerts.groupBy',
   ]);
 });

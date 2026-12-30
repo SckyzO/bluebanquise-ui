@@ -24,7 +24,7 @@ for (const { width, height, before, after } of [
   // The detail gives the focus back to what had it before the toast.
   { width: 1440, height: 900, before: 'the bell', after: 'the bell' },
   // Nothing had it, and the row of the alert is in a folded group.
-  { width: 390, height: 844, before: 'nothing', after: 'the heading' },
+  { width: 390, height: 844, before: 'nothing', after: 'its group' },
 ]) {
   test(`the button of an alert opens its detail, with the focus in it, then on ${after}, at ${width} px`, async ({
     page,
@@ -54,8 +54,8 @@ for (const { width, height, before, after } of [
 
     await page.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);
-    const heading = page.getByRole('heading', { name: 'Alerts', level: 1 });
-    await expect(after === 'the bell' ? bell : heading).toBeFocused();
+    const group = page.locator('[data-group="GPUThermalThrottling"]');
+    await expect(after === 'the bell' ? bell : group).toBeFocused();
   });
 }
 

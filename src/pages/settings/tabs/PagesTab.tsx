@@ -4,6 +4,7 @@ import {
   DOWN_RED_RANGE,
   MAPS_RANGES,
   TILES_LOOKS,
+  type AlertsGroupBy,
   type MapLayoutSetting,
   type NodesLayoutSetting,
   type OutOfProductionSetting,
@@ -12,6 +13,8 @@ import {
 import type { VerdictColor } from '../../../data/verdict';
 import type { SettingsFields } from '../fields';
 import {
+  GROUP_BY_LABEL,
+  GROUP_BY_OPTIONS,
   LAYOUTS,
   LOOK_LABELS,
   MAP_LAYOUT_OPTIONS,
@@ -26,6 +29,7 @@ import {
 } from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import {
+  ALERTS_GROUP,
   ALERTS_RED,
   CARDS_MAX,
   CPU_GPU_TILE,
@@ -74,7 +78,7 @@ const MAP_NUMBERS = [
   },
 ];
 
-/** How the Overview, the cluster map, the Slurm page and the host page lay out and colour it all. */
+/** How the Overview, the cluster map, the Slurm page, the Alerts page and the host page lay out and colour it all. */
 export function PagesTab({
   fields,
   headingRef,
@@ -200,6 +204,22 @@ export function PagesTab({
             options={OUT_OPTIONS}
             value={draft[OUT_OF_PRODUCTION] as OutOfProductionSetting}
             onChange={(view) => pick(OUT_OF_PRODUCTION, view)}
+          />
+        </FormRow>
+      </SettingsSection>
+      <SettingsSection
+        id="alerts"
+        title="Alerts"
+        description="How the Alerts page starts, for whoever has not changed it"
+      >
+        <FormRow
+          label={GROUP_BY_LABEL}
+          description="By cause, as Operations groups the nodes: a rack that is down is one line"
+        >
+          <SegmentedControl
+            options={GROUP_BY_OPTIONS}
+            value={draft[ALERTS_GROUP] as AlertsGroupBy}
+            onChange={(by) => pick(ALERTS_GROUP, by)}
           />
         </FormRow>
       </SettingsSection>

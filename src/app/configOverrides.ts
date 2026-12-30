@@ -21,6 +21,7 @@ export type ConfigOverrides = {
   slurm?: Partial<Omit<Config['slurm'], 'timeZone'>>;
   hosts?: Partial<Pick<Config['hosts'], 'verdictColor'>>;
   kpis?: Partial<Record<KpiKey, string>>;
+  alerts?: Partial<Pick<Config['alerts'], 'groupBy'>>;
   overview?: Partial<OverviewConfig>;
   maps?: Partial<MapsConfig>;
   operations?: Partial<OperationsConfig>;
@@ -50,6 +51,7 @@ export function loadOverrides(): ConfigOverrides {
   if (isRecord(stored.slurm)) out.slurm = stored.slurm as ConfigOverrides['slurm'];
   if (isRecord(stored.hosts)) out.hosts = stored.hosts as ConfigOverrides['hosts'];
   if (isRecord(stored.kpis)) out.kpis = stored.kpis as ConfigOverrides['kpis'];
+  if (isRecord(stored.alerts)) out.alerts = stored.alerts as ConfigOverrides['alerts'];
   if (isRecord(stored.overview)) out.overview = stored.overview as ConfigOverrides['overview'];
   if (isRecord(stored.maps)) out.maps = stored.maps as ConfigOverrides['maps'];
   if (isRecord(stored.operations)) {
@@ -87,6 +89,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     slurm: { ...config.slurm, ...o.slurm },
     hosts: { ...config.hosts, ...o.hosts },
     kpis: { ...config.kpis, ...o.kpis },
+    // The others are matchers here, and text in what is validated.
+    alerts: { groupBy: o.alerts?.groupBy ?? config.alerts.groupBy },
     overview: { ...config.overview, ...o.overview },
     maps: { ...config.maps, ...o.maps },
     operations: { ...config.operations, ...o.operations },
@@ -143,16 +147,17 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
         merged.hosts.verdictColor === valid.hosts.verdictColor
           ? valid.hosts.verdictColor
           : config.hosts.verdictColor,
-      // Settings has no field for these, nor for the alerts and the logs.
+      // Settings has no field for these, nor for the other alert rules and the logs.
       labels: config.hosts.labels,
       bmcName: config.hosts.bmcName,
       rackPrefix: config.hosts.rackPrefix,
       islandPrefix: config.hosts.islandPrefix,
     },
     kpis,
-    alerts: config.alerts,
-    logs: config.logs,
     // An invalid value has already taken the deployed one, which was the base.
+    alerts: { ...config.alerts, groupBy: valid.alerts.groupBy },
+    logs: config.logs,
+    // As for `groupBy`.
     overview: valid.overview,
     maps: valid.maps,
     operations,
@@ -187,6 +192,7 @@ export function configFile(config: Config): string {
         // Matchers cannot say "none": the key is left out.
         ...(config.alerts.ignore !== null && { ignore: formatMatchers(config.alerts.ignore) }),
         clusterWide: config.alerts.clusterWide,
+        groupBy: config.alerts.groupBy,
       },
       logs: { ...config.logs, selector: selectorText(config.logs) },
       overview: config.overview,

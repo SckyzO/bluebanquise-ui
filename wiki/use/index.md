@@ -174,6 +174,13 @@ The alerts, grouped by name, and the silences. Click an alert to see its details
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-light.png#only-light)](../images/shots/alerts-light.png)
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-dark.png#only-dark)](../images/shots/alerts-dark.png)
 
+A group of more than 10 alerts starts closed. Its line says the racks where most nodes have the alert, then how many other hosts have it. Once it is open, each of these racks has one line, and the other alerts are in a table. "Silence rack r202 2 h" opens the silence of [an operator](roles.md) on the nodes of the rack that its line names, those that have the alert: you can change its length, and it asks for a comment. A node of the rack that gets the alert later is not silenced.
+
+[![The alert NodeDown on a cluster of 10,000 hosts, open: a line for the whole rack, then a table of the other alerts](../images/shots/alerts-storm-light.png#only-light)](../images/shots/alerts-storm-light.png)
+[![The alert NodeDown on a cluster of 10,000 hosts, open: a line for the whole rack, then a table of the other alerts](../images/shots/alerts-storm-dark.png#only-dark)](../images/shots/alerts-storm-dark.png)
+
+"By cause" puts each alert under the issue of its host, as [Operations](#operations) names it. A rack that is down is one line with all the alerts of its nodes, where "By name" has them in several groups. The hosts with the same issue share a line. Those in maintenance have a line for each reason, or one line for all when you cannot read the reason or BBUI has not read it yet. The alerts that no issue explains are at the end, under "No cause known". The filters work in both, the browser remembers your choice, and [your site chooses how the page starts](../configure/look.md#the-groups-of-alerts).
+
 ## Logs
 
 The logs of every host, filtered by host, group, unit, level or text. New lines come in while you watch. For [operators](roles.md), on a site with Loki.
