@@ -148,6 +148,25 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
+      for (const by of ['By name', 'By cause']) {
+        test(`axe finds nothing on a storm of alerts, ${by}, in the ${theme} theme`, async ({
+          page,
+        }) => {
+          // As above: that cluster takes some seconds.
+          test.setTimeout(90_000);
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await openAtSize(page, 'Large', '/alerts');
+          await page.getByRole('radio', { name: by, exact: true }).click();
+          const group = by === 'By name' ? 'NodeDown' : 'Rack r202 is down';
+          await page.locator(`[data-group="${group}"]`).click();
+          await expect(page.getByRole('button', { name: 'Silence rack r202 2 h' })).toBeVisible();
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
       // The bar with all it can hold: the search hides one of the two hosts.
       test(`axe finds nothing on /hosts with hosts selected in the ${theme} theme`, async ({
         page,

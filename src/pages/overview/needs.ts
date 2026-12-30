@@ -7,23 +7,10 @@ import { fold } from '../../data/nodeset';
 import { waitingForStates } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { nodeCount, upcomingPlans } from '../operations/planned';
-import { STAGE_ORDER, byDefaultOrder } from '../operations/rows';
+import { byLargeOrder } from '../operations/rows';
 import { CARD_SET_MAX, type Row, type Stages } from '../operations/stages';
 import type { NowData } from '../operations/useOperations';
 import { firingAlerts } from './stats';
-
-const holdsRacks = (row: Row) => row.item !== null && row.item.racks.length > 0;
-
-/** The stage first, as Now; in each, the whole racks, then the rank, the most nodes and the oldest. */
-function byLargeOrder(a: Row, b: Row): number {
-  return (
-    STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] ||
-    Number(holdsRacks(b)) - Number(holdsRacks(a)) ||
-    (a.item?.rank ?? 0) - (b.item?.rank ?? 0) ||
-    b.hosts.length - a.hosts.length ||
-    byDefaultOrder(a, b)
-  );
-}
 
 /** What needs someone: the rows of Now, but the returns. On a large cluster, in an order of its own. */
 export function needsRows({ rows }: Stages, large: boolean): Row[] {

@@ -224,7 +224,7 @@ const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.te
 
 const TABS: [key: string, label: string, cards: string[]][] = [
   ['general', 'General', ['Cluster', 'Services', 'Custom links']],
-  ['pages', 'Pages', ['Overview', 'Cluster map', 'Slurm', 'Host page']],
+  ['pages', 'Pages', ['Overview', 'Cluster map', 'Slurm', 'Alerts', 'Host page']],
   ['node-map', 'Node map', ['Node map style']],
   ['operations', 'Operations', ['Grouping', 'Age colours']],
   ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
@@ -1328,6 +1328,26 @@ describe('the nodes out of production of the Slurm page', () => {
     first.unmount();
     show('admin', '/settings?tab=pages');
     expect(view('By reason')).toBeChecked();
+  });
+});
+
+describe('what groups the alerts', () => {
+  const by = (name: string) =>
+    within(screen.getByRole('radiogroup', { name: 'Group the alerts' })).getByRole('radio', {
+      name,
+    });
+
+  it('starts by name, and keeps by cause through a reload', () => {
+    const first = show('admin', '/settings?tab=pages');
+    expect(by('By name')).toBeChecked();
+    fireEvent.click(by('By cause'));
+    fireEvent.click(saveButton());
+    expect(JSON.parse(localStorage.getItem('bbui.config')!)).toEqual({
+      alerts: { groupBy: 'cause' },
+    });
+    first.unmount();
+    show('admin', '/settings?tab=pages');
+    expect(by('By cause')).toBeChecked();
   });
 });
 

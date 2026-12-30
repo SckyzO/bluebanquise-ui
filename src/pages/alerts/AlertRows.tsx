@@ -15,6 +15,7 @@ import { countText } from '../../data/clusterSize';
 import type { Alert, Host } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { alertTitle } from './alertTitle';
+import { mainName } from './causes';
 import type { RackLine } from './groupLines';
 import { SILENCE_HOURS } from './useAlertActions';
 
@@ -22,8 +23,8 @@ import { SILENCE_HOURS } from './useAlertActions';
 export interface SilenceHandlers {
   alert: (a: Alert) => void;
   host: (host: string) => void;
-  /** `name`: the alert that the dialog opens on, null for none. */
-  rack: (line: RackLine, name: string | null, opener: HTMLElement) => void;
+  /** `name`: the alert that the dialog opens on. */
+  rack: (line: RackLine, name: string, opener: HTMLElement) => void;
 }
 
 /** What the rows of a group need, whatever the group. */
@@ -38,7 +39,17 @@ export interface RowsProps {
 }
 
 /** A line per alert, for a group of a few. */
-export function GroupRows({ alerts, hosts, now, silence, onOpen }: RowsProps) {
+export function GroupRows({
+  alerts,
+  hosts,
+  now,
+  silence,
+  onOpen,
+  named = false,
+}: RowsProps & {
+  /** Whether a line says the name of its alert, where they are of several. */
+  named?: boolean;
+}) {
   const { hosts: rules } = useConfig();
   return (
     <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
@@ -64,7 +75,15 @@ export function GroupRows({ alerts, hosts, now, silence, onOpen }: RowsProps) {
             className="focus-visible:focus-indicator flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start hover:underline"
           >
             <span className="sr-only">{alertTitle(a, rules)}: </span>
-            <span className="min-w-48 flex-1 break-words">{a.summary}</span>
+            <span className="min-w-48 flex-1 break-words">
+              {named && (
+                // The words before these say it to a screen reader.
+                <span aria-hidden className="me-2 font-semibold">
+                  {a.name}
+                </span>
+              )}
+              {a.summary}
+            </span>
             <AlertStateBadge state={a.state} />
             <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">
               <RelativeTime value={a.since} now={now} />
@@ -159,7 +178,7 @@ const RackLines = memo(function RackLines({
               variant="secondary"
               icon={VolumeX}
               className="ms-auto"
-              onClick={(e) => silence.rack(line, name, e.currentTarget)}
+              onClick={(e) => silence.rack(line, name ?? mainName(line.alerts), e.currentTarget)}
             >
               Silence rack {line.rack} {SILENCE_HOURS} h
             </Button>
@@ -180,7 +199,8 @@ function AlertsTable({
   now,
   silence,
   onOpen,
-}: RowsProps & { label: string }) {
+  named,
+}: RowsProps & { label: string; named: boolean }) {
   const { roomy, wide } = useWindow();
   const hostWidth = useMemo(
     () =>
@@ -225,7 +245,12 @@ function AlertsTable({
         key: 'summary',
         label: 'Summary',
         minWidth: '6rem',
-        render: (a) => <Cut text={a.summary} />,
+        render: (a) => (
+          <span className="flex min-w-0 gap-x-2">
+            {named && <span className="shrink-0 font-semibold">{a.name}</span>}
+            <Cut text={a.summary} />
+          </span>
+        ),
       },
       {
         key: 'state',
@@ -276,7 +301,7 @@ function AlertsTable({
             },
           ]),
     ],
-    [hostWidth, host, wide, roomy, hosts, now, silence, button]
+    [hostWidth, host, wide, roomy, hosts, now, silence, button, named]
   );
   const phone = useCallback(
     (a: Alert) => ({
@@ -289,9 +314,9 @@ function AlertsTable({
           {button(a)}
         </>
       ),
-      second: `${formatDuration(now - a.since)} · ${a.summary}`,
+      second: `${named ? `${a.name} · ` : ''}${formatDuration(now - a.since)} · ${a.summary}`,
     }),
-    [host, button, now]
+    [host, button, now, named]
   );
   const open = useCallback((a: Alert) => onOpen(a.fp), [onOpen]);
   return (
@@ -312,13 +337,16 @@ export function AlertRows({
   label,
   racks,
   name,
+  named = false,
   ...rows
 }: RowsProps & {
   /** What the table is of, for a screen reader: "NodeDown". */
   label: string;
   racks: RackLine[];
-  /** The alert that the silence of a rack opens on, null for none. */
+  /** The alert that the silence of a rack opens on, null for the one that most of its nodes have. */
   name: string | null;
+  /** Whether a row says the name of its alert, where they are of several. */
+  named?: boolean;
 }) {
   return (
     <>
@@ -326,7 +354,7 @@ export function AlertRows({
       {rows.alerts.length > 0 && (
         // Under the names of the groups, where the window has room for it.
         <div className="border-t border-(--color-border) min-[1400px]:ps-8">
-          <AlertsTable label={label} {...rows} />
+          <AlertsTable label={label} named={named} {...rows} />
         </div>
       )}
     </>

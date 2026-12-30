@@ -16,6 +16,7 @@ const TAB_OF_PREFIX: readonly (readonly [string, SettingsTab])[] = [
   ['overview.', 'pages'],
   ['maps.', 'pages'],
   ['slurm.', 'pages'],
+  ['alerts.', 'pages'],
   ['hosts.', 'pages'],
   ['nodeMapStyle.', 'node-map'],
   ['operations.', 'operations'],

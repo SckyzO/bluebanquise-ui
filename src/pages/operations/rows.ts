@@ -41,6 +41,19 @@ export function byDefaultOrder(a: Row, b: Row): number {
   );
 }
 
+const holdsRacks = (row: Row) => row.item !== null && row.item.racks.length > 0;
+
+/** The stage first, as Now; in each, the whole racks, then the rank, the most nodes and the oldest. */
+export function byLargeOrder(a: Row, b: Row): number {
+  return (
+    STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage] ||
+    Number(holdsRacks(b)) - Number(holdsRacks(a)) ||
+    (a.item?.rank ?? 0) - (b.item?.rank ?? 0) ||
+    b.hosts.length - a.hosts.length ||
+    byDefaultOrder(a, b)
+  );
+}
+
 /**
  * Detected, or the part of a Taken item nobody holds (Group by): Take it, on those nodes. `finish`,
  * a one-node maintenance ready to finish on a source that can act: Finish. Every node someone

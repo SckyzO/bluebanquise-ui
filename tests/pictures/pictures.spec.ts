@@ -229,6 +229,18 @@ const VIEWS: Record<string, View> = {
       page.getByRole('heading', { name: 'Silences' }),
     ],
   },
+  'shots/alerts-storm': {
+    open: async (page) => {
+      await atSize(page, 'Large', '/alerts');
+      await page.locator('[data-group="NodeDown"]').click();
+    },
+    shows: (page) => [
+      h1(page, 'Alerts'),
+      page.getByText(/^whole rack r202 \(32\), and /),
+      page.getByRole('button', { name: 'Silence rack r202 2 h' }),
+      page.getByRole('table', { name: 'NodeDown alerts' }),
+    ],
+  },
   'shots/logs': {
     open: at('/logs'),
     shows: (page) => [

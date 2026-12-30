@@ -15,10 +15,13 @@ import { NO_PART } from '../data/normalize/parts';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import { catchUp } from '../sim/drive';
+import { createWorld } from '../sim/world';
 import { setWindowWidth } from '../test-window';
 import type { Director } from '../sim/director';
 import { Alerts } from './Alerts';
 import type { Alert, Host, Snapshot } from '../data/model';
+import * as operations from './operations/useOperations';
 import { relatedAlerts } from './alerts/related';
 import { SILENCE_COMMENT } from './alerts/useAlertActions';
 
@@ -1636,6 +1639,142 @@ describe('a group of more than 10 alerts', () => {
     expect(
       within(card).getByRole('button', { name: `Silence 2 h: NodeDown on ${ELSEWHERE[0]}` })
     ).toBeInTheDocument();
+  });
+});
+
+describe('the alerts by cause', () => {
+  const pick = (name: 'By name' | 'By cause') =>
+    fireEvent.click(screen.getByRole('radio', { name }));
+  const causes = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-group]')].map((h) => h.dataset.group);
+  const lineOf = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-group="${key}"]`)!.closest('li')!;
+  /** The demo a minute and a half after r05 lost its power. */
+  function fallen() {
+    const world = createWorld(Date.now() - 90_000);
+    const { director } = createSimulatorSource(world);
+    director.select('rack');
+    director.next();
+    catchUp(world, world.now, Date.now());
+    return createSimulatorSource(world);
+  }
+
+  afterEach(() => localStorage.clear());
+
+  it('asks nothing of what Operations reads while it is by name', () => {
+    const spy = vi.spyOn(operations, 'useOperations');
+    renderAlerts();
+    expect(screen.getByRole('radio', { name: 'By name' })).toBeChecked();
+    expect(spy).not.toHaveBeenCalled();
+    pick('By cause');
+    expect(spy).toHaveBeenCalledWith('today', 'cause', { watch: false });
+    spy.mockRestore();
+  });
+
+  it('has a rack that is down as one line, first, and each alert once', () => {
+    const source = fallen();
+    renderAlerts('operator', source);
+    pick('By cause');
+    expect(causes()[0]).toBe('Rack r05 is down');
+    const line = lineOf('Rack r05 is down');
+    expect(line).toHaveTextContent('NodeDown (32)');
+    expect(line).toHaveTextContent('c[129-160] (32, r05)');
+    // Its set leads to the hosts, beside the button and not in it.
+    expect(within(line).getByRole('link').closest('button')).toBeNull();
+    const counts = headers().map((h) => Number(/(\d+)$/.exec(h.textContent!)![1]));
+    expect(counts.reduce((a, b) => a + b)).toBe(source.getSnapshot().alerts.length);
+    expect(
+      screen.getByText(/^\d+ alerts from \d+ causes, as Operations groups them/)
+    ).toBeInTheDocument();
+  });
+
+  it('silences the rack of a cause on the alert that names it', () => {
+    renderAlerts('operator', fallen());
+    pick('By cause');
+    fireEvent.click(document.querySelector('[data-group="Rack r05 is down"]')!);
+    const table = screen.getByRole('table', { name: 'Rack r05 is down alerts' });
+    expect(within(table).getAllByText('NodeDown').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Silence rack r05 2 h' }));
+    expect(screen.getByRole('radio', { name: 'Only NodeDown' })).toBeChecked();
+  });
+
+  it('has last the alerts that no issue explains', () => {
+    const { source, change } = controllable(createSimulatorSource());
+    change((all) => [
+      { ...all[0]!, fp: 'none', host: null, name: 'QueueFull', labels: {} },
+      ...all,
+    ]);
+    renderAlerts('operator', source);
+    pick('By cause');
+    expect(causes().at(-1)).toBe('No cause known');
+    expect(lineOf('No cause known')).toHaveTextContent('QueueFull');
+  });
+
+  it('holds the filters of the page', () => {
+    renderAlerts('operator', fallen(), '/?rack=r05');
+    pick('By cause');
+    expect(causes()).toEqual(['Rack r05 is down']);
+    fireEvent.click(screen.getByRole('button', { name: 'Critical' }));
+    // The warnings of the same nodes stay, under the same cause.
+    expect(causes()).toEqual(['Rack r05 is down']);
+    expect(lineOf('Rack r05 is down')).not.toHaveTextContent('NodeDown');
+  });
+
+  it('gives a viewer no reason of a drain, in the page or in its attributes', () => {
+    const base = createSimulatorSource();
+    const drained = base
+      .getSnapshot()
+      .hosts.find((h) => h.slurm === 'drain' && h.packs.supervision === 'ok')!;
+    const { source, change } = controllable(base);
+    change((all) => [{ ...all[0]!, fp: 'on-drained', host: drained.name, state: 'pending' }]);
+    // Without who wrote it, which no title says.
+    const reason = drained.slurmReason.replace(/^\[\w+\] /, '');
+    renderAlerts('operator', source);
+    pick('By cause');
+    expect(causes()).toEqual([`Slurm: drained, ${reason}`]);
+    cleanup();
+    renderAlerts('viewer', source);
+    expect(causes()).toEqual(['Slurm: drained']);
+    expect(document.body.innerHTML).not.toContain(reason);
+  });
+
+  it('says the name of each alert of a small cause', () => {
+    renderAlerts();
+    pick('By cause');
+    // The first group, of a few alerts, is open.
+    const names = rowsOf(lineOf('BMC answers (bmc)')).map((r) => r.textContent);
+    expect(names).toHaveLength(2);
+    expect(names.some((text) => text.includes('NodeBMCUnreachable'))).toBe(true);
+    expect(names.some((text) => text.includes('BlueBanquiseHostError'))).toBe(true);
+  });
+
+  it('waits for a pack that has never answered, and by name does not', () => {
+    const { source: base } = controllable(createSimulatorSource());
+    const snap = base.getSnapshot();
+    const never = {
+      ...snap,
+      sources: { ...snap.sources, supervision: { ...snap.sources.supervision, asOf: null } },
+      reads: {
+        ...snap.reads,
+        supervisionSummary: { ...snap.reads.supervisionSummary, asOf: null },
+      },
+    };
+    renderAlerts('operator', { ...base, getSnapshot: () => never } as unknown as DataSource);
+    expect(headers().length).toBeGreaterThan(0);
+    pick('By cause');
+    expect(headers()).toEqual([]);
+    expect(screen.getByText('No data yet')).toBeInTheDocument();
+    expect(screen.getByText('No answer yet from Supervision.')).toBeInTheDocument();
+  });
+
+  it('keeps the choice', () => {
+    renderAlerts();
+    pick('By cause');
+    cleanup();
+    renderAlerts();
+    expect(screen.getByRole('radio', { name: 'By cause' })).toBeChecked();
+    pick('By name');
+    expect(localStorage.getItem('bbui.alerts.groupBy')).toBeNull();
   });
 });
 

@@ -24,6 +24,8 @@ import {
   GROUPING,
   LAYOUTS,
   LOOK_LABELS,
+  GROUP_BY_LABEL,
+  GROUP_BY_OPTIONS,
   MAP_LAYOUT_OPTIONS,
   MAPS,
   NODES_LAYOUT_LABEL,
@@ -116,6 +118,9 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
             <DescriptionList.Item label="Slurm time zone">
               {slurm.timeZone ?? "Not set, the browser's own"}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={GROUP_BY_LABEL}>
+              {labelOf(GROUP_BY_OPTIONS, alerts.groupBy)}
             </DescriptionList.Item>
             <DescriptionList.Item label="Verdict colour out of production">
               {labelOf(VERDICT_COLOR_OPTIONS, hosts.verdictColor)}

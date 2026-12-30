@@ -207,11 +207,12 @@ describe('config overrides', () => {
     const config = applyOverrides(deployed, { clusterName: 'orion' });
     expect(config.alerts).toEqual(deployed.alerts);
     const written = JSON.parse(configFile(config));
-    expect(written.alerts).toEqual({ hostDown, clusterWide: [] });
+    expect(written.alerts).toEqual({ hostDown, clusterWide: [], groupBy: 'name' });
     expect(validateConfig(written)).toEqual({ config, warning: null });
     expect(JSON.parse(configFile(DEFAULT_CONFIG)).alerts).toEqual({
       hostDown: 'alertname="NodeDown"',
       clusterWide: [],
+      groupBy: 'name',
     });
   });
 
@@ -228,6 +229,7 @@ describe('config overrides', () => {
         hostDown: 'alertname="HostGone"',
         ignore: String.raw`alertname=~"Watch\\.dog|\"x\""`,
         clusterWide: ['SlurmJobsPendingHigh'],
+        groupBy: 'cause',
       },
     };
     const { config: deployed } = validateConfig(rules);
@@ -240,6 +242,17 @@ describe('config overrides', () => {
     expect(written.hosts).toEqual({ ...rules.hosts, verdictColor: 'worst' });
     expect(written.alerts).toEqual(rules.alerts);
     expect(validateConfig(written)).toEqual({ config, warning: null });
+  });
+
+  it('takes how the alerts are grouped, beside the rules of the deployment', () => {
+    const { config: deployed } = validateConfig({
+      alerts: { hostDown: 'alertname="HostGone"', groupBy: 'name' },
+    });
+    const config = applyOverrides(deployed, { alerts: { groupBy: 'cause' } });
+    expect(config.alerts).toEqual({ ...deployed.alerts, groupBy: 'cause' });
+    // A value that is wrong leaves the deployed one.
+    const wrong = { alerts: { groupBy: 'rack', hostDown: 'x="y"' } } as never;
+    expect(applyOverrides(config, wrong).alerts).toEqual(config.alerts);
   });
 
   it('leaves the logs of the deployment alone, and writes them back', () => {

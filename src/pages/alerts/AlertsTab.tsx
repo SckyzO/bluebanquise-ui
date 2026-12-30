@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { focusableHeading, focusIfLost, focusIsLost, pageHeading } from '../../app/focus';
+import { ALERTS_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
 import { withParams } from '../../app/withParams';
 import { backToOpener } from '../../components/actions/backToOpener';
@@ -11,6 +12,8 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
+import { useConfig } from '../../config';
+import { ALERTS_GROUP_BY } from '../../data/alertRules';
 import type { Snapshot } from '../../data/model';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
@@ -20,6 +23,7 @@ import { AlertFilters } from './AlertFilters';
 import { AlertGroups } from './AlertGroups';
 import type { SilenceHandlers } from './AlertRows';
 import type { SectionsHandle } from './AlertSections';
+import { ByCause } from './ByCause';
 import { ALERT_FILTER_KEYS, alertFilterFromParams, alertFilterToParams } from './filterParams';
 import { filterAlerts, groupAlerts, type AlertFilter } from './groups';
 import { Routing } from './Routing';
@@ -131,6 +135,13 @@ export function AlertsTab() {
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
+  const site = useConfig().alerts.groupBy;
+  const [groupBy, setGroupBy] = useKeptChoice({
+    key: ALERTS_CHOICE_KEY,
+    site,
+    offered: ALERTS_GROUP_BY,
+    start: site,
+  });
   const waiting = unanswered(filter, reads, shown.length, canRead, slurmInstalled);
   // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
   // others.
@@ -142,9 +153,9 @@ export function AlertsTab() {
     (filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')) ??
     pendingError;
   // The dialog that silences a rack: here, so that it stays when its line goes, with what was typed.
-  const [rack, setRack] = useState<
-    (NodeActionRequest & { name: string | null; where: string }) | null
-  >(null);
+  const [rack, setRack] = useState<(NodeActionRequest & { name: string; where: string }) | null>(
+    null
+  );
   const closeRack = useCallback(() => setRack(null), []);
   const silence = useMemo<SilenceHandlers | null>(
     () =>
@@ -166,7 +177,7 @@ export function AlertsTab() {
               setRack({
                 item,
                 name,
-                where: `${name === null ? '' : `${name} `}in rack ${line.rack}`,
+                where: `${name} in rack ${line.rack}`,
                 returnFocus: backToOpener({ current: opener }, () =>
                   group?.isConnected ? group : focusableHeading(pageHeading())
                 ),
@@ -176,31 +187,36 @@ export function AlertsTab() {
         : null,
     [canSilence, actions, source, role, can]
   );
+  const shared = {
+    ref: list,
+    scope,
+    inventory: hosts,
+    hosts: byName,
+    now,
+    pendingUnknown: filter.state === 'all' && reads.pending.asOf === null,
+    refreshError,
+    unknown: unknownLabel(filter, reads, alerts, byName),
+    onOpen: open,
+    silence,
+  };
   return (
     <div className="flex flex-col gap-6">
-      <AlertFilters filter={filter} onChange={setFilter} />
+      <AlertFilters filter={filter} onChange={setFilter} groupBy={groupBy} onGroupBy={setGroupBy} />
       <Unreached unreached={unreached} />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {waiting === null ? (
-          <AlertGroups
-            ref={list}
-            scope={scope}
-            groups={groups}
-            inventory={hosts}
-            hosts={byName}
-            now={now}
-            total={shown.length}
-            pendingOnly={reads.alerts.asOf === null}
-            pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
-            refreshError={refreshError}
-            unknown={unknownLabel(filter, reads, alerts, byName)}
-            onOpen={open}
-            silence={silence}
-          />
-        ) : (
+        {waiting !== null ? (
           <Panel title="Alerts" flush>
             <NoDataYet waiting={waiting} />
           </Panel>
+        ) : groupBy === 'cause' ? (
+          <ByCause alerts={shown} {...shared} />
+        ) : (
+          <AlertGroups
+            groups={groups}
+            total={shown.length}
+            pendingOnly={reads.alerts.asOf === null}
+            {...shared}
+          />
         )}
         <div className="flex flex-col gap-6">
           {reads.silences.asOf === null ? (
