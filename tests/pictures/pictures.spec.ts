@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openAtSize, openSettings } from '../e2e/helpers';
+import { openAtSize, openSettings, openStorm } from '../e2e/helpers';
 import { freeze } from '../still';
 
 type View = {
@@ -231,7 +231,7 @@ const VIEWS: Record<string, View> = {
   },
   'shots/alerts-storm': {
     open: async (page) => {
-      await atSize(page, 'Large', '/alerts');
+      await openStorm(page, () => freeze(page, SECOND));
       await page.locator('[data-group="NodeDown"]').click();
     },
     shows: (page) => [

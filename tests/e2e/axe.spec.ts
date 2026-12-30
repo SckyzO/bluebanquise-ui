@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { bootFromNetwork, openAtSize, switchRole } from './helpers';
+import { bootFromNetwork, openAtSize, openStorm, switchRole } from './helpers';
 
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
@@ -157,7 +157,7 @@ for (const viewport of VIEWPORTS) {
           await page.addInitScript((theme) => {
             localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
           }, theme);
-          await openAtSize(page, 'Large', '/alerts');
+          await openStorm(page);
           await page.getByRole('radio', { name: by, exact: true }).click();
           const group = by === 'By name' ? 'NodeDown' : 'Rack r202 is down';
           await page.locator(`[data-group="${group}"]`).click();
