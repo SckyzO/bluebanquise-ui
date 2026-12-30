@@ -16,11 +16,11 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
     docker tag bluebanquise-ui:latest bluebanquise-ui:previous
     ```
 
-    Then get the new version, `v0.3.0` in this example, and build it:
+    Then get the new version, `v0.3.1` in this example, and build it:
 
     ```bash
     git fetch --tags
-    git checkout v0.3.0
+    git checkout v0.3.1
     make image
     ```
 
@@ -30,7 +30,7 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
     docker inspect -f '{{.Config.Image}}' bbui
     ```
 
-    Always run a version, such as `v0.3.0`. `latest` moves at each release, so it cannot take you back.
+    Always run a version, such as `v0.3.1`. `latest` moves at each release, so it cannot take you back.
 
 2. [Back up the database](backup.md). With PostgreSQL this is the only copy you will have.
 
