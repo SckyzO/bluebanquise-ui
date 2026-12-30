@@ -24,9 +24,12 @@ const spec = 'tests/pictures/pictures.spec.ts';
 
 /** A zensical.toml whose nav has these pages, one a line from the second. */
 const nav = (...pages) =>
-  ['nav = [', ...pages.map((name) => `  { "Part" = ["${name}"] },`), ']', '[project.theme]'].join(
-    '\n'
-  );
+  [
+    'nav = [',
+    ...pages.map((name) => `  { "Part" = ["${name}"] },`),
+    ']',
+    '# Defaults of Zensical 0.1.8.',
+  ].join('\n');
 
 /** A tree that passes, with `files` written over it (null removes one). */
 function tree(files = {}) {
@@ -34,6 +37,7 @@ function tree(files = {}) {
     'README.md': 'A UI.\n',
     'package.json': '{ "version": "1.2.0" }\n',
     'CHANGELOG.md': '# Changelog\n\n## 1.2.0 (2026-12-29)\n\n## 1.1.0 (2026-12-12)\n',
+    Makefile: 'DOCS_IMAGE := zensical/zensical:0.1.8@sha256:0a\n',
     [page('index.md')]: '# Home\n',
     [variables]: '# All the variables\n\n`BBUI_MODE` and `BBUI_GRAFANA_URL`.\n',
     [settings]: 'const mode = env.BBUI_MODE;\n',
@@ -193,10 +197,23 @@ test('fails on a page that is not in the nav', () => {
   fails(files, 'wiki/run/watch.md:1', /not in the nav/);
 });
 
+test('fails on a part with no page', () => {
+  const text = nav('index.md', 'configure/variables.md').replace(']\n#', '  { "Run" = [\n  ] },\n]\n#');
+  fails(tree({ [toml]: text }), `${toml}:5`, /no page/);
+});
+
+test('fails when the Markdown extensions are the ones of another version of Zensical', () => {
+  const image = 'DOCS_IMAGE := zensical/zensical:0.2.0@sha256:0a\n';
+  fails(tree({ Makefile: image }), `${toml}:5`, /0\.1\.8.*0\.2\.0/);
+  fails(tree({ Makefile: 'DOCS_IMAGE :=\n' }), 'Makefile:0', /DOCS_IMAGE/);
+  const silent = nav('index.md', 'configure/variables.md').replace(/#.*/, '');
+  fails(tree({ [toml]: silent }), `${toml}:0`, /Defaults of Zensical/);
+});
+
 for (const [name, text, reason] of [
   ['no zensical.toml', null, /not found/],
-  ['a zensical.toml with no nav', '[project]\n', /no nav/],
-  ['an empty nav', 'nav = [\n]\n', /no page/],
+  ['a zensical.toml with no nav', '[project]\n# Defaults of Zensical 0.1.8.\n', /no nav/],
+  ['an empty nav', 'nav = [\n]\n# Defaults of Zensical 0.1.8.\n', /no page/],
 ]) {
   test(`fails on ${name}`, () => {
     fails(tree({ [toml]: text }), `${toml}:0`, reason);
@@ -270,19 +287,44 @@ for (const [name, block] of [
   });
 }
 
-/** Runs site.sh on a built site that has this page and nothing else. */
-function checkSite(html) {
+/** Runs site.sh on a built site that has this page, and this style sheet if any, and nothing else. */
+function checkSite(html, css) {
   const root = mkdtempSync(join(tmpdir(), 'site-'));
   roots.push(root);
   if (html !== null) writeFileSync(join(root, 'index.html'), html);
+  if (css) writeFileSync(join(root, 'a.css'), css);
   const run = spawnSync(join(import.meta.dirname, 'site.sh'), [root], { encoding: 'utf8' });
   return { status: run.status, out: run.stdout + run.stderr };
 }
 
+const link = (href, icon = '') =>
+  `<a href="${href}" class="md-nav__link">\n${icon}\n<span class="md-ellipsis">Name</span></a>\n`;
+
+const built = [
+  '<html><link rel="canonical" href="https://example.org/"><link rel="stylesheet" href="a.css">',
+  '<nav class="md-path" aria-label="Breadcrumb"></nav>',
+  // The menu's links have an icon, those of the page's own titles have none.
+  link('./use/', '<svg></svg>') + link('#title'),
+  '<p>A <img loading="lazy" src="a.png"> picture, a <a href="https://example.org/">link</a>.</p>',
+].join('\n');
+
 test('passes a built site as overrides/ makes it', () => {
-  const { status, out } = checkSite('<html><p>A <img loading="lazy" src="a.png"> picture.</p></html>');
+  const { status, out } = checkSite(built);
   assert.equal(status, 0, out);
 });
+
+// The theme may write its pages another way: the check must say that it no longer finds what it reads.
+for (const [name, from, to, reason] of [
+  ['the links of the menu', 'href="./use/" class="md-nav__link"', 'class="menu" href="./use/"', /no link/],
+  ['the path', 'class="md-path" aria-label="Breadcrumb"', 'aria-label="Navigation"', /screen reader/],
+]) {
+  test(`fails on a built site where ${name} cannot be found`, () => {
+    assert.ok(built.includes(from));
+    const { status, out } = checkSite(built.replace(from, to));
+    assert.equal(status, 1, out);
+    assert.match(out, reason);
+  });
+}
 
 for (const [name, html, reason] of [
   ['with no page', null, /no page/],
@@ -293,6 +335,35 @@ for (const [name, html, reason] of [
     /loading="lazy"/,
   ],
   ['with a tag that goes on the next line', '<html><img\nsrc="a.png">', /loading="lazy"/],
+  [
+    'with a page of the menu that has no icon',
+    `<html>${link('./use/', '<svg></svg>')}${link('./run/')}`,
+    /no icon.*\.\/run\/$/m,
+  ],
+  ['with a first page that has no icon', `<html>${link('')}`, /no icon.*: \.\/$/m],
+  [
+    "with the theme's name for the path of the page",
+    '<html><nav class="md-path" aria-label="Navigation">',
+    /screen reader/,
+  ],
+  ['with a script from elsewhere', '<html><script src="https://example.org/a.js">', /another site/],
+  [
+    'with a font from elsewhere',
+    '<html><link href="//example.org/a.css" rel="stylesheet">',
+    /another site/,
+  ],
+  ['with a style from elsewhere', '<html><style>@import "//example.org/a.css";</style>', /another site/],
+  [
+    'with a second size of a picture from elsewhere',
+    "<html><img loading='lazy' srcset='a.png 1x, https://example.org/b.png 2x'>",
+    /another site/,
+  ],
+  [
+    'with a frame from elsewhere, its tag on two lines',
+    '<html><iframe width="560"\n  src="https://example.org/a">',
+    /another site/,
+  ],
+  ['with a diagram', '<html><pre class="mermaid">', /another site/],
 ]) {
   test(`fails on a built site ${name}`, () => {
     const { status, out } = checkSite(html);
@@ -300,3 +371,9 @@ for (const [name, html, reason] of [
     assert.match(out, reason);
   });
 }
+
+test('fails on a built site with a style sheet that loads from elsewhere', () => {
+  const { status, out } = checkSite('<html></html>', '@import "https://example.org/a.css";');
+  assert.equal(status, 1, out);
+  assert.match(out, /another site/);
+});

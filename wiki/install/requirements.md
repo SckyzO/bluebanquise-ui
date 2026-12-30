@@ -1,3 +1,7 @@
+---
+icon: lucide/list-checks
+---
+
 # What your site needs
 
 BBUI is one container, on the management node or on a machine that reaches it. It reads the tools you already run, and has a database of its own.

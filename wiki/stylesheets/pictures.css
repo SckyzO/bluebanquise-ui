@@ -6,7 +6,7 @@
 }
 /* A picture loads when the reader gets near it (overrides/main.html). It has its place before: the
    text below does not move, and a link to a title lands on it. */
-.md-typeset img[src*='/images/'][src*='#only-'] {
+.md-typeset img[src*='images/'][src*='#only-'] {
   width: 100%;
   aspect-ratio: auto 16 / 9;
 }

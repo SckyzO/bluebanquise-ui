@@ -1,3 +1,7 @@
+---
+icon: lucide/layers
+---
+
 # How it is built
 
 The same pages show the demo and a live site. Only the source of the data changes:

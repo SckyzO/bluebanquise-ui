@@ -1,3 +1,7 @@
+---
+icon: lucide/settings
+---
+
 # How the configuration works
 
 BBUI takes its settings from environment variables and, for what a variable cannot hold, from a JSON template that you mount. It reads both when it starts.

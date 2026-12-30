@@ -1,3 +1,7 @@
+---
+icon: lucide/palette
+---
+
 # Look and links
 
 The preset of the node map, the partitions and the color of a host out of production each have [a variable](variables.md). The rest goes in [your template](index.md#use-a-template), as here:

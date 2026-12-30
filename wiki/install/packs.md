@@ -1,3 +1,7 @@
+---
+icon: lucide/package
+---
+
 # Connect the packs
 
 BBUI meets the packs in three ways:
