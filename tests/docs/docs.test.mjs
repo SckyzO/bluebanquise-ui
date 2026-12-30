@@ -292,6 +292,7 @@ for (const [name, html, reason] of [
     '<html><img loading="lazy" src="a.png"><img src="b.png">',
     /loading="lazy"/,
   ],
+  ['with a tag that goes on the next line', '<html><img\nsrc="a.png">', /loading="lazy"/],
 ]) {
   test(`fails on a built site ${name}`, () => {
     const { status, out } = checkSite(html);

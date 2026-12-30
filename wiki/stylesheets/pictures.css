@@ -10,3 +10,10 @@
   width: 100%;
   aspect-ratio: auto 16 / 9;
 }
+/* The pictures of the map show its card alone, which is less wide for its height. */
+.md-typeset img[src*='/shots/map-'][src*='#only-'] {
+  aspect-ratio: auto 882 / 660;
+}
+.md-typeset img[src*='/shots/map-hosts-'][src*='#only-'] {
+  aspect-ratio: auto 882 / 567;
+}

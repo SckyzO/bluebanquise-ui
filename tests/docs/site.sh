@@ -19,7 +19,7 @@ if pages -q 'data-md-component="source"'; then
   fail "the theme's own repository link is in $site/, which asks api.github.com from each reader's browser: check overrides/partials/source.html"
 fi
 # Read whole: grep -q would end the pipe early, and pipefail would take that for no picture at all.
-if [ -n "$(pages -ohE '<img [^>]*>' | grep -v ' loading="lazy"')" ]; then
+if [ -n "$(pages -ohE '<img.{0,15}' | grep -v '^<img loading="lazy"')" ]; then
   fail "a picture in $site/ has no loading=\"lazy\": each reader would load them all, those of the other theme too: check overrides/main.html"
 fi
 exit "$status"
