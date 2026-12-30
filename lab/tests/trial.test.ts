@@ -56,11 +56,16 @@ describe('a query, on the Prometheus of the site', () => {
     readTrial(body, HOSTS, new Set(HOSTS), DEFAULT_ALERT_RULES);
 
   it('gives a value to each GPU node', async () => {
-    const { status, body } = await ask<PromAnyResponse>('query', { query: QUERY });
-    expect(status).toBe(200);
-    const { label, values } = read(body);
-    expect(label).toBe('host');
-    expect([...values.keys()].sort()).toEqual(HOSTS);
+    const answer = async () => {
+      const { status, body } = await ask<PromAnyResponse>('query', { query: QUERY });
+      expect(status).toBe(200);
+      return read(body);
+    };
+    // A node that another test has just restarted has no value until Prometheus reads it again.
+    await expect
+      .poll(async () => [...(await answer()).values.keys()].sort(), { timeout: 45_000 })
+      .toEqual(HOSTS);
+    expect((await answer()).label).toBe('host');
   });
 
   it('is refused with a reason: by Prometheus, or for several values and for a range', async () => {

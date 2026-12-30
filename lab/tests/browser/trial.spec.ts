@@ -28,7 +28,10 @@ test('says what a query would do on the hosts, and gives its lines', async ({ pa
   await expect(panel(page)).toContainText(
     /No host would fail\. 10 of 10 have a value\. The highest now is g0\d\d, at \d+/
   );
-  await expect(panel(page)).toContainText('No pass would have failed.');
+  // The points are those of each half hour: a lab that has just started may have none yet.
+  await expect(panel(page)).toContainText(
+    /No pass would have failed\.|Prometheus has no point of the last 7 days\./
+  );
   await expect(copyLines(page)).toBeEnabled();
 
   // The words of Prometheus, under the query.

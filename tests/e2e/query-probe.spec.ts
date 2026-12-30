@@ -63,6 +63,9 @@ test('leaves no event and no line in the journal', async ({ page }) => {
   await page.goto('/hosts?tab=groups');
   await typeHighLoad(page);
   await expect(panel(page).getByText(/would have failed/)).toBeVisible(SETTLED);
+  // The list of the groups is still open: the first press closes it, the next one the panel.
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden();
   // Through the menu: a reload would start another cluster.
