@@ -5,9 +5,11 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { OPTIONAL_TOOLS } from '../app/mode';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
 import { RoleContext, roleValue } from '../app/role';
+import { ToolsContext } from '../app/site';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { legendStates } from '../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf, type NodeMapStyle } from '../components/nodeMapStyle';
@@ -34,7 +36,9 @@ function renderSlurm(
   shape: (snapshot: Snapshot) => Snapshot = (s) => s,
   user = 'jdoe',
   can: Can = CAN_ALL,
-  sim = createSimulatorSource()
+  sim = createSimulatorSource(),
+  maps: Partial<Config['maps']> = {},
+  tools: { slurmrestd: boolean } = { slurmrestd: true }
 ) {
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
   let last: { from: Snapshot; to: Snapshot } | null = null;
@@ -58,20 +62,28 @@ function renderSlurm(
     act: { ...real.act, drain, resume },
     store: { ...real.store, recordAction },
   } as DataSource;
-  const config = { ...DEFAULT_CONFIG, slurm: { ...DEFAULT_CONFIG.slurm, ...slurm } };
+  const config = {
+    ...DEFAULT_CONFIG,
+    slurm: { ...DEFAULT_CONFIG.slurm, ...slurm },
+    maps: { ...DEFAULT_CONFIG.maps, ...maps },
+  };
   const ui = (
-    <ConfigContext value={{ config, warning: null }}>
-      <DataSourceProvider source={source}>
-        <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
-          <MemoryRouter>
-            <Routes>
-              <Route path="/" element={<Slurm />} />
-              <Route path="/hosts/:name" element={<p>Host page</p>} />
-            </Routes>
-          </MemoryRouter>
-        </RoleContext>
-      </DataSourceProvider>
-    </ConfigContext>
+    <ToolsContext
+      value={new Set(OPTIONAL_TOOLS.filter((t) => t !== 'slurmrestd' || tools.slurmrestd))}
+    >
+      <ConfigContext value={{ config, warning: null }}>
+        <DataSourceProvider source={source}>
+          <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
+            <MemoryRouter>
+              <Routes>
+                <Route path="/" element={<Slurm />} />
+                <Route path="/hosts/:name" element={<p>Host page</p>} />
+              </Routes>
+            </MemoryRouter>
+          </RoleContext>
+        </DataSourceProvider>
+      </ConfigContext>
+    </ToolsContext>
   );
   const { unmount } = render(ui);
   return { drain, resume, recordAction, unmount, ui };
@@ -674,6 +686,255 @@ describe('the tables', () => {
   });
 });
 
+describe('out of production, by reason', () => {
+  const HOUR = 3_600_000;
+  const view = (name: string) => screen.getByRole('radio', { name });
+  const panel = () => screen.getByRole('region', { name: 'Out of production' });
+  const table = () => within(screen.getByRole('table', { name: 'Out of production by reason' }));
+  /** The cells of each row, but for the button that opens it. */
+  const cells = () =>
+    table()
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .slice(1)
+          .map((c) => c.textContent)
+      );
+  /** The nodes that Slurm keeps out, and no other. */
+  type Out = Record<string, Partial<Snapshot['hosts'][number]>>;
+  const outOnly = (out: () => Out) => (s: Snapshot) => ({
+    ...s,
+    hosts: s.hosts.map((h) => ({
+      ...h,
+      ...(h.slurm !== null && { slurm: 'idle' as const, slurmReason: '', slurmReasonAt: null }),
+      notResponding: false,
+      ...out()[h.name],
+    })),
+  });
+  const down = (at: number): Out[string] => ({
+    slurm: 'down',
+    slurmReason: 'Not responding',
+    slurmReasonAt: at,
+  });
+  const drained = (slurmReason: string, at: number): Out[string] => ({
+    slurm: 'drain',
+    slurmReason,
+    slurmReasonAt: at,
+  });
+  // Half a minute more, as the simulated clock can be a little behind.
+  const ago = (hours: number) => Date.now() - hours * HOUR - 30_000;
+  const three = (): Out => ({
+    c001: down(ago(1)),
+    c002: drained('[jdoe] DIMM swap', ago(2)),
+    c003: drained('[alice] DIMM swap', ago(5)),
+    c100: drained('', ago(1)),
+  });
+  const byReason = (out: () => Out = three, can: Can = CAN_ALL) =>
+    renderSlurm({ outOfProduction: 'reason' }, undefined, outOnly(out), 'jdoe', can);
+  const pick = (key: string) =>
+    table().getByRole('button', { name: new RegExp(`^Pick.* ${key}$`) });
+
+  it('starts by node at 488 hosts, and keeps the view chosen', () => {
+    const { unmount, ui } = renderSlurm();
+    expect(view('By node')).toBeChecked();
+    expect(
+      within(panel()).getByText(
+        'Drained and down nodes, with the reason Slurm keeps and when it set it.'
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(view('By reason'));
+    expect(table().getAllByRole('row').length).toBeGreaterThan(1);
+    unmount();
+    render(ui);
+    expect(view('By reason')).toBeChecked();
+    fireEvent.click(view('By node'));
+    expect(localStorage.getItem('bbui.slurm.outOfProduction')).toBeNull();
+  });
+
+  it('starts by reason above 1,000 hosts, a rack that is down in a row of its own', () => {
+    renderSlurm(
+      {},
+      undefined,
+      undefined,
+      'jdoe',
+      CAN_ALL,
+      createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, 'large'))
+    );
+    const [first, second] = table()
+      .getAllByRole('row')
+      .slice(1, 3)
+      .map((row) => row.textContent);
+    const title = screen.getByText(/^\d+ nodes, by reason\. Open a line for its nodes, or pick/);
+    expect(title).toBeInTheDocument();
+    expect(first).toMatch(/^Down\d+Not responding\d+ nodes in \d+ racksSlurm/);
+    expect(second).toContain('Not responding, the whole rack r202c[0033-0064] (32, r202)Slurm');
+  }, 30_000);
+
+  it('has a row per state and reason, down first, and says where, by whom and since when', () => {
+    byReason();
+    expect(
+      table()
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent)
+        .slice(1)
+    ).toEqual(['State', 'Nodes', 'Reason', 'Where', 'By', 'Newest', 'Oldest', 'Pick']);
+    expect(cells()).toEqual([
+      ['Down', '1', 'Not responding', 'c001', 'Slurm', '1 h', '1 h', 'Pick'],
+      ['Drained', '2', 'DIMM swap', 'c[002-003] (2)', 'alice, jdoe', '2 h', '5 h', 'Pick'],
+      ['Drained', '1', '—none', 'c100', 'Slurm', '1 h', '1 h', 'Pick'],
+    ]);
+    expect(
+      within(panel()).getByText(
+        '4 nodes, by reason. Open a line for its nodes, or pick them for the form.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('counts the nodes of a set too long for its place', () => {
+    byReason(() =>
+      Object.fromEntries(
+        ['c001', 'c011', 'c021', 'c031', 'c041'].map((name) => [name, down(Date.now())])
+      )
+    );
+    expect(cells()[0]![3]).toMatch(/^5 nodes in \d racks?$/);
+  });
+
+  it('counts the racks of a set of more than three', () => {
+    byReason(() =>
+      Object.fromEntries(
+        Array.from({ length: 128 }, (_, i) => [
+          `c${String(i + 1).padStart(3, '0')}`,
+          drained('CDU', ago(1)),
+        ])
+      )
+    );
+    expect(cells()[0]![3]).toBe('c[001-128] (128, 4 racks)');
+  });
+
+  it('opens a row on its nodes, each a link', () => {
+    byReason();
+    fireEvent.click(table().getByRole('button', { name: /details for Drained, DIMM swap$/ }));
+    const links = within(
+      screen.getByRole('list', { name: 'Nodes: Drained, DIMM swap' })
+    ).getAllByRole('link');
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['c002', '/hosts/c002'],
+      ['c003', '/hosts/c003'],
+    ]);
+  });
+
+  it('puts the nodes of a row in the form, in place of the ones before, and empties it', () => {
+    byReason();
+    type(nodes(), 'c200');
+    fireEvent.click(pick('Down, Not responding'));
+    expect(nodes()).toHaveValue('c001');
+    expect(pick('Down, Not responding')).toHaveTextContent('Picked');
+    expect(pick('Down, Not responding')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(pick('Drained, DIMM swap'));
+    expect(nodes()).toHaveValue('c[002-003]');
+    expect(pick('Drained, DIMM swap')).toHaveAttribute('aria-pressed', 'true');
+    expect(pick('Down, Not responding')).toHaveAttribute('aria-pressed', 'false');
+    expect(pick('Down, Not responding')).toHaveTextContent(/^Pick$/);
+    // One node more in the form: it is no longer what the row holds.
+    type(nodes(), 'c[002-004]');
+    expect(pick('Drained, DIMM swap')).toHaveAttribute('aria-pressed', 'false');
+    type(nodes(), 'c[002-003]');
+    fireEvent.click(pick('Drained, DIMM swap'));
+    expect(nodes()).toHaveValue('');
+  });
+
+  it('has no Pick for who cannot act, who reads the rest', () => {
+    byReason(three, CAN_NOTHING);
+    expect(screen.queryByRole('button', { name: /^Pick/ })).toBeNull();
+    expect(cells()[1]).toEqual([
+      'Drained',
+      '2',
+      'DIMM swap',
+      'c[002-003] (2)',
+      'alice, jdoe',
+      '2 h',
+      '5 h',
+    ]);
+    expect(
+      within(panel()).getByText('4 nodes, by reason. Open a line for its nodes.')
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['its Pick', () => pick('Down, Not responding')],
+    [
+      'a node of it, open',
+      () => {
+        fireEvent.click(table().getByRole('button', { name: /details for Down, Not responding$/ }));
+        return screen.getByRole('list', { name: /^Nodes: / }).querySelector('a')!;
+      },
+    ],
+  ])('moves the focus to the heading when the row that has it on %s goes', (_, target) => {
+    vi.useFakeTimers();
+    try {
+      let out = three();
+      byReason(() => out);
+      const has = target();
+      act(() => has.focus());
+      const { c002, c003, c100 } = out;
+      out = { c002: c002!, c003: c003!, c100: c100! };
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(cells()).toHaveLength(2);
+      expect(screen.getByRole('heading', { name: 'Out of production' })).toHaveFocus();
+      act(() => nodes().focus());
+      // The reader has the focus elsewhere when another row goes: it stays there.
+      out = { c100: c100! };
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(cells()).toHaveLength(1);
+      expect(nodes()).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says no state from old data', () => {
+    renderSlurm({ outOfProduction: 'reason' }, undefined, (s) => {
+      const old = outOnly(three)(s);
+      return { ...old, sources: { ...s.sources, slurm: { ...s.sources.slurm, asOf: 1 } } };
+    });
+    expect(cells().map(([state]) => state)).toEqual(['Unknown', 'Unknown', 'Unknown']);
+  });
+
+  it('says that every node is in production when none is out', () => {
+    byReason(() => ({}));
+    expect(within(panel()).getByText('Every node is in production')).toBeInTheDocument();
+    expect(within(panel()).getByText('Drained and down nodes, by reason.')).toBeInTheDocument();
+  });
+
+  it('has no switch while Slurm has not answered', () => {
+    renderSlurm({}, undefined, (s) => ({
+      ...s,
+      reads: { ...s.reads, slurmSummary: { asOf: null, failure: null } },
+    }));
+    expect(screen.queryByRole('radiogroup', { name: 'Out of production view' })).toBeNull();
+  });
+
+  it('leaves out the oldest where the window is narrow', () => {
+    setWindowWidth(1280);
+    byReason();
+    expect(table().queryByRole('columnheader', { name: /^Oldest/ })).toBeNull();
+    expect(table().getByRole('columnheader', { name: /^Newest/ })).toBeInTheDocument();
+  });
+
+  it('is a card a reason on a phone, with its Pick', () => {
+    setWindowWidth(390);
+    byReason();
+    const card = screen
+      .getAllByRole('listitem')
+      .find((li) => li.hasAttribute('data-row-key') && li.textContent.includes('DIMM swap'))!;
+    expect(card).toHaveTextContent(/DIMM swap\s*Pick\s*Drained · 2 nodes in rack r01 · 2 h/);
+    fireEvent.click(within(card).getByRole('button', { name: 'Pick Drained, DIMM swap' }));
+    expect(nodes()).toHaveValue('c[002-003]');
+  });
+});
+
 describe('the Jobs table', () => {
   const base = {
     account: 'ml',
@@ -1049,6 +1310,240 @@ describe('the partitions panel', () => {
     fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Table' }));
     expect(screen.getByRole('table', { name: 'Partitions by node state' })).toBeInTheDocument();
   });
+});
+
+describe('the partitions, when there are many', () => {
+  /** Each Slurm node in one of `count` partitions, p01 and on. */
+  const split = (count: number) => (s: Snapshot) => ({
+    ...s,
+    hosts: s.hosts.map((h, i) => ({
+      ...h,
+      partitions: h.slurm === null ? [] : [`p${String((i % count) + 1).padStart(2, '0')}`],
+    })),
+  });
+  const search = () => screen.queryByPlaceholderText('Search a partition');
+
+  it('has a search on the name above 20 of them, and draws them all', () => {
+    const { unmount } = renderSlurm({}, undefined, split(20));
+    expect(search()).toBeNull();
+    unmount();
+    renderSlurm({}, undefined, split(21));
+    const names = () =>
+      within(screen.getByRole('table', { name: 'Partitions by node state' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => within(r).getAllByRole('cell')[0]!.textContent);
+    expect(names()).toHaveLength(21);
+    fireEvent.change(search()!, { target: { value: 'p07' } });
+    expect(names()).toEqual(['p07']);
+    fireEvent.change(search()!, { target: { value: 'nope' } });
+    expect(screen.getByText('No partition matches')).toBeInTheDocument();
+  });
+});
+
+describe('the page of a large cluster', () => {
+  const LARGE_TIMEOUT = 30_000;
+  // A copy of the page at 10,000 hosts, cheap to draw: the size is the site's number.
+  const renderLarge = (
+    shape: (s: Snapshot) => Snapshot = (s) => s,
+    tools?: { slurmrestd: boolean }
+  ) => renderSlurm({}, undefined, shape, 'jdoe', CAN_ALL, undefined, { marksMax: 100 }, tools);
+  const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+  const table = () => within(screen.getByRole('table', { name: 'Partitions by node state' }));
+  const headers = () =>
+    table()
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+  const waiting = () => screen.getByRole('region', { name: 'Why jobs wait' });
+  const job = (id: number, over: Partial<Snapshot['jobs']['pending'][number]>) => ({
+    id,
+    name: 'train',
+    user: 'jdoe',
+    account: 'ml',
+    partition: 'cpu',
+    nodes: '',
+    cpus: 1,
+    start: null,
+    submit: null,
+    reason: 'Priority',
+    ...over,
+  });
+  const pending = (jobs: Partial<Snapshot['jobs']['pending'][number]>[]) => (s: Snapshot) => ({
+    ...s,
+    jobs: { running: [], pending: jobs.map((over, i) => job(i + 1, over)) },
+  });
+
+  it('puts the map first and the partitions after the nodes out, and says why jobs wait', () => {
+    const { unmount } = renderSlurm();
+    expect(titles()).toEqual([
+      'Partitions',
+      'Node map',
+      'Drain or resume',
+      'Out of production',
+      'Jobs',
+      'Last Slurm actions',
+    ]);
+    unmount();
+    renderLarge();
+    expect(titles()).toEqual([
+      'Node map',
+      'Drain or resume',
+      'Out of production',
+      'Partitions',
+      'Why jobs wait',
+      'Jobs',
+      'Last Slurm actions',
+    ]);
+  });
+
+  it('is a table of the partitions alone, those with the most nodes out first', () => {
+    localStorage.setItem(
+      'bbui.slurm.partitionsLayout',
+      JSON.stringify({ layout: 'cards', site: 'auto/4' })
+    );
+    renderLarge((s) => {
+      const nodes = s.hosts.filter((h) => h.slurm !== null).slice(0, 12);
+      const partitionOf = (i: number) => ['b', 'a', 'z'][Math.floor(i / 4)]!;
+      const out = new Map([
+        [8, 'drain'],
+        [9, 'down'],
+      ] as const);
+      return {
+        ...s,
+        hosts: nodes.map((h, i) => ({
+          ...h,
+          slurm: out.get(i as 8 | 9) ?? ('idle' as const),
+          partitions: [partitionOf(i)],
+        })),
+        jobs: { running: [], pending: [job(1, { partition: 'a,z' }), job(2, { partition: 'z' })] },
+      };
+    });
+    expect(screen.queryByRole('radiogroup', { name: 'Partitions layout' })).toBeNull();
+    expect(headers()).toEqual([
+      'Partition',
+      'States',
+      'Nodes',
+      'Idle',
+      'Drained',
+      'Down',
+      'Out',
+      'Jobs waiting',
+    ]);
+    expect(
+      screen.getByText(
+        '3 partitions, those with the most nodes out first. A node can be in several.'
+      )
+    ).toBeInTheDocument();
+    const rows = table().getAllByRole('row').slice(1);
+    expect(
+      rows.map((r) =>
+        within(r)
+          .getAllByRole('cell')
+          .map((c) => c.textContent)
+          .filter((_, i) => i !== 1)
+      )
+    ).toEqual([
+      ['z', '4', '2', '1', '1', '50.0 %', '2'],
+      ['a', '4', '4', '—none', '—none', '—none', '1'],
+      ['b', '4', '4', '—none', '—none', '—none', '—none'],
+    ]);
+  });
+
+  it('counts why jobs wait, by reason, by partition and by user', () => {
+    const reason = 'x'.repeat(200);
+    renderLarge(
+      pending([
+        ...Array.from({ length: 1200 }, () => ({})),
+        ...['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((user) => ({ user, reason: '' })),
+        { reason, partition: 'cpu,gpu' },
+      ])
+    );
+    expect(within(waiting()).getByText(/^1\s208 pending$/)).toBeInTheDocument();
+    const said = (name: string) =>
+      within(within(waiting()).getByRole('list', { name }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent);
+    expect(said('By reason')).toEqual([`Priority 1\u00a0200`, 'None 7', `${reason} 1`]);
+    expect(within(waiting()).getByTitle(reason)).toBeInTheDocument();
+    expect(said('By partition')).toEqual([`cpu 1\u00a0208`, 'gpu 1']);
+    expect(said('By user')).toEqual([
+      `jdoe 1\u00a0201`,
+      'a 1',
+      'b 1',
+      'c 1',
+      'd 1',
+      'e 1',
+      'and 2 more',
+    ]);
+  });
+
+  it('has a column for the nodes of unknown state when old data leaves some', () => {
+    renderLarge((s) => ({
+      ...s,
+      hosts: s.hosts.map((h) => ({ ...h, packs: { ...h.packs, slurm: 'unknown' as const } })),
+    }));
+    expect(headers()).toContain('Unknown');
+  });
+
+  it('keeps what the form holds when the cluster crosses the size', () => {
+    vi.useFakeTimers();
+    try {
+      let few = true;
+      renderLarge((s) => (few ? { ...s, inventory: s.inventory.slice(0, 90) } : s));
+      type(nodes(), 'c[001-002]');
+      type(reason(), 'disk swap');
+      for (const [now, first] of [
+        [false, 'Node map'],
+        [true, 'Partitions'],
+      ] as const) {
+        few = now;
+        act(() => void vi.advanceTimersByTime(60_000));
+        expect(titles()[0]).toBe(first);
+        expect(nodes()).toHaveValue('c[001-002]');
+        expect(reason()).toHaveValue('disk swap');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says that no job waits', () => {
+    renderLarge(pending([]));
+    expect(within(waiting()).getByText('No pending job')).toBeInTheDocument();
+  });
+
+  it('says why there is no job to count while slurmrestd is silent, and has no column for them', () => {
+    renderLarge((s) => ({
+      ...s,
+      reads: { ...s.reads, jobs: { asOf: null, failure: null } },
+    }));
+    expect(within(waiting()).getByText('No data yet')).toBeInTheDocument();
+    expect(headers()).not.toContain('Jobs waiting');
+  });
+
+  it('has neither the card nor the column on a site without slurmrestd', () => {
+    renderLarge(undefined, { slurmrestd: false });
+    expect(titles()).not.toContain('Why jobs wait');
+    expect(headers()).not.toContain('Jobs waiting');
+  });
+
+  it(
+    'writes the numbers of 10,000 nodes with their thousands apart',
+    () => {
+      renderSlurm(
+        {},
+        undefined,
+        undefined,
+        'jdoe',
+        CAN_ALL,
+        createSimulatorSource(createWorld(Date.now(), DEFAULT_SEED, 'large'))
+      );
+      expect(screen.getByText(/^\d\s\d{3} \/ 9\s856$/)).toBeInTheDocument();
+      expect(screen.getByText(/^of the CPUs of 9\s856 Slurm nodes$/)).toBeInTheDocument();
+      expect(table().getAllByRole('row').length).toBeGreaterThan(1);
+    },
+    LARGE_TIMEOUT
+  );
 });
 
 describe('the KPI row', () => {

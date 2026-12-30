@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
-import { partitionRows } from './partitions';
+import { outShare, partitionRows } from './partitions';
 import { slurmGroups } from './stats';
 
 const snapshot = createSimulatorSource().getSnapshot();
@@ -42,6 +42,32 @@ describe('partitionRows', () => {
       expect(counts.unknown).toBe(row.nodes);
       expect(row.states.filter((s) => s.key !== 'unknown').every((s) => s.count === 0)).toBe(true);
     }
+  });
+});
+
+describe('outShare', () => {
+  const [host] = snapshot.hosts;
+  const shareOf = (states: (typeof host)['slurm'][], pack: 'ok' | 'unknown' = 'ok') => {
+    const hosts = states.map((slurm, i) => ({
+      ...host!,
+      name: `n${i}`,
+      slurm,
+      partitions: ['x'],
+      packs: { ...host!.packs, slurm: pack },
+    }));
+    return outShare(partitionRows({ ...snapshot, hosts })[0]!);
+  };
+
+  it('is the drained and the down nodes over all of them', () => {
+    expect(shareOf(['drain', 'down', 'idle', 'resuming', 'alloc', 'mix', 'idle', 'idle'])).toBe(
+      0.25
+    );
+    expect(shareOf(['idle'])).toBe(0);
+    expect(shareOf(['down'])).toBe(1);
+  });
+
+  it('says none out from old data', () => {
+    expect(shareOf(['drain', 'down'], 'unknown')).toBe(0);
   });
 });
 

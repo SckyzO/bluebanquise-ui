@@ -127,6 +127,10 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
         merged.slurm.partitionsCardsMax === valid.slurm.partitionsCardsMax
           ? valid.slurm.partitionsCardsMax
           : config.slurm.partitionsCardsMax,
+      outOfProduction:
+        merged.slurm.outOfProduction === valid.slurm.outOfProduction
+          ? valid.slurm.outOfProduction
+          : config.slurm.outOfProduction,
       // Settings has no field for it.
       timeZone: config.slurm.timeZone,
     },
@@ -157,7 +161,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `logs`, `overview`, `maps`, `operations`, four of `hosts` and one of `slurm`): the file
+// `alerts`, `logs`, `overview`, `maps`, `operations`, four of `hosts` and two of `slurm`): the file
 // drops into a deployment as is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
@@ -169,6 +173,7 @@ export function configFile(config: Config): string {
         partitionsLayout: config.slurm.partitionsLayout,
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),
         timeZone: config.slurm.timeZone,
+        outOfProduction: config.slurm.outOfProduction,
       },
       hosts: config.hosts,
       kpis: config.kpis,

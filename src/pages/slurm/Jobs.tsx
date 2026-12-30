@@ -5,6 +5,7 @@ import { Panel } from '../../components/Panel';
 import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import { useWindow } from '../../components/table/widths';
+import { countText } from '../../data/clusterSize';
 import { knownJobs } from '../../data/jobsOnHosts';
 import type { SlurmJob, Snapshot } from '../../data/model';
 import { SLURMRESTD } from '../../data/noData';
@@ -46,7 +47,7 @@ export function Jobs() {
   return (
     <Panel
       title="Jobs"
-      sub={`${jobs.running.length} running and ${jobs.pending.length} pending, from slurmrestd`}
+      sub={`${countText(jobs.running.length)} running and ${countText(jobs.pending.length)} pending, from slurmrestd`}
       action={
         <SegmentedControl
           aria-label="Jobs"
