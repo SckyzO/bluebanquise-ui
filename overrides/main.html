@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+  {#- A picture loads when the reader gets near it, and the one of the other theme never does. -#}
+  {{ super() | replace('<img ', '<img loading="lazy" ') | safe }}
+{% endblock %}

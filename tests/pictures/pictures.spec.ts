@@ -13,24 +13,21 @@ import { freeze } from '../still';
 type View = {
   open: (page: Page) => Promise<unknown>;
   shows: (page: Page) => Locator[];
+  /** The picture is of this part alone, at two pixels for one, so that it fills a page and stays sharp. */
+  part?: (page: Page) => Locator;
 };
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
 const at = (url: string) => (page: Page) => page.goto(url);
 const director = (page: Page) => page.getByRole('region', { name: 'Director' });
 const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
+const hostsMap = (page: Page) => page.getByRole('region', { name: 'Hosts', exact: true });
 /**
  * The Overview at that size. The clock moves on before the change: the charts know a cluster by the
  * time it starts, and at the same one they would keep the numbers of the 488 hosts.
  */
 const atSize = (page: Page, size: 'Small' | 'Large') =>
   openAtSize(page, size, '/', () => freeze(page, SECOND));
-/** At the top, less the space between two cards: the ones above are out of the picture. */
-const scrollToTop = (card: Locator) =>
-  card.evaluate((el) => {
-    el.style.scrollMarginTop = '24px';
-    el.scrollIntoView({ block: 'start' });
-  });
 /** What the Overview's list has first, once it has its rows. */
 const firstNeed = (page: Page) => inTable(page, 'What needs someone', 'c330');
 const inTable = (page: Page, name: string, text: string) =>
@@ -82,8 +79,10 @@ const VIEWS: Record<string, View> = {
     shows: (page) => [
       h1(page, 'Overview'),
       page.getByText('Issues, nobody on it', { exact: true }),
-      page.getByText('Compute', { exact: true }),
+      page.getByText('Compute in production', { exact: true }),
       firstNeed(page),
+      clusterMap(page),
+      page.getByRole('heading', { name: 'Load and power' }),
     ],
   },
   'readme/host': {
@@ -130,10 +129,10 @@ const VIEWS: Record<string, View> = {
   'shots/map': {
     open: async (page) => {
       await page.goto('/');
-      // The list above has its height: the card stays where the scroll leaves it.
+      // The card is as high as the list beside it.
       await expect(firstNeed(page)).toBeVisible();
-      await scrollToTop(clusterMap(page));
     },
+    part: clusterMap,
     shows: (page) => [
       clusterMap(page),
       clusterMap(page).getByRole('heading', { name: 'Cluster map' }),
@@ -143,24 +142,17 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/map-hosts': {
-    open: async (page) => {
-      await atSize(page, 'Small');
-      await scrollToTop(page.getByRole('region', { name: 'Hosts', exact: true }));
-    },
-    shows: (page) => {
-      const card = page.getByRole('region', { name: 'Hosts', exact: true });
-      return [
-        card.getByRole('heading', { name: 'Hosts' }),
-        card.getByRole('link', { name: /^c01, / }),
-        card.getByRole('link', { name: /^io2, / }),
-      ];
-    },
+    open: (page) => atSize(page, 'Small'),
+    part: hostsMap,
+    shows: (page) => [
+      hostsMap(page).getByRole('heading', { name: 'Hosts' }),
+      hostsMap(page).getByRole('link', { name: /^c01, / }),
+      hostsMap(page).getByRole('link', { name: /^io2, / }),
+    ],
   },
   'shots/map-racks': {
-    open: async (page) => {
-      await atSize(page, 'Large');
-      await scrollToTop(clusterMap(page));
-    },
+    open: (page) => atSize(page, 'Large'),
+    part: clusterMap,
     shows: (page) => [
       clusterMap(page).getByRole('radiogroup', { name: 'Map view' }),
       clusterMap(page).getByRole('group', { name: 'Iceberg 2', exact: true }),
@@ -180,6 +172,7 @@ const VIEWS: Record<string, View> = {
       h1(page, 'Slurm'),
       page.getByText('Out of production', { exact: true }).first(),
       ...['cpu', 'gpu'].map((name) => inTable(page, 'Partitions by node state', name)),
+      page.getByRole('heading', { name: 'Node map' }),
     ],
   },
   'shots/alerts': {
@@ -238,39 +231,42 @@ const openTooltips = (page: Page) =>
           .length
     );
 
-/** The picture of the page, once two in a row are the same. */
-async function picture(page: Page): Promise<Buffer> {
+/** The picture of the page or of a part of it, once two in a row are the same. */
+async function picture(of: Page | Locator): Promise<Buffer> {
   let last: Buffer = Buffer.alloc(0);
   await expect
     .poll(async () => {
       const before = last;
-      last = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+      last = await of.screenshot({ animations: 'disabled', caret: 'hide' });
       return last.equals(before);
     })
     .toBe(true);
   return last;
 }
 
-for (const [name, { open, shows }] of Object.entries(VIEWS)) {
-  for (const [suffix, theme] of Object.entries(THEMES)) {
-    test(`${name}-${suffix}`, async ({ page }) => {
-      await freeze(page);
-      await page.addInitScript((theme) => {
-        localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
-      }, theme);
-      await open(page);
-      await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
-      // A click leaves the mouse on its button, which then draws as hovered.
-      await page.mouse.move(0, 0);
-      await page.evaluate(async () => void (await document.fonts.ready));
-      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
-      await expect.poll(() => openTooltips(page)).toBe(0);
-      await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
-      await expect(page.getByText(/^Loading/).locator('visible=true')).toHaveCount(0);
-      for (const part of shows(page)) await expect(part).toBeInViewport({ ratio: 1 });
-      const file = `${process.env.PICTURES_RESULTS}/images/${name}-${suffix}.png`;
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, await picture(page));
-    });
-  }
+for (const [name, { open, shows, part }] of Object.entries(VIEWS)) {
+  test.describe(() => {
+    if (part) test.use({ deviceScaleFactor: 2 });
+    for (const [suffix, theme] of Object.entries(THEMES)) {
+      test(`${name}-${suffix}`, async ({ page }) => {
+        await freeze(page);
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await open(page);
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        // A click leaves the mouse on its button, which then draws as hovered.
+        await page.mouse.move(0, 0);
+        await page.evaluate(async () => void (await document.fonts.ready));
+        await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+        await expect.poll(() => openTooltips(page)).toBe(0);
+        await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
+        await expect(page.getByText(/^Loading/).locator('visible=true')).toHaveCount(0);
+        for (const shown of shows(page)) await expect(shown).toBeInViewport({ ratio: 1 });
+        const file = `${process.env.PICTURES_RESULTS}/images/${name}-${suffix}.png`;
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, await picture(part?.(page) ?? page));
+      });
+    }
+  });
 }

@@ -4,3 +4,16 @@
 [data-md-color-scheme='slate'] a:has(> img[src$='#only-light']) {
   display: none;
 }
+/* A picture loads when the reader gets near it (overrides/main.html). It has its place before: the
+   text below does not move, and a link to a title lands on it. */
+.md-typeset img[src*='/images/'][src*='#only-'] {
+  width: 100%;
+  aspect-ratio: auto 16 / 9;
+}
+/* The pictures of the map show its card alone, which is less wide for its height. */
+.md-typeset img[src*='/shots/map-'][src*='#only-'] {
+  aspect-ratio: auto 882 / 660;
+}
+.md-typeset img[src*='/shots/map-hosts-'][src*='#only-'] {
+  aspect-ratio: auto 882 / 567;
+}
