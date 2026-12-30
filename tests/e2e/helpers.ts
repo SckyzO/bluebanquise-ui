@@ -86,6 +86,18 @@ export async function openAtSize(
   await expect(director).toHaveCount(0);
 }
 
+/**
+ * The Alerts page of the large cluster, as whoever comes to it finds it: a group that was open on
+ * the 488 hosts stays open as it grows, so the list is left and opened again. `loaded`: as above.
+ */
+export async function openStorm(page: Page, loaded?: () => Promise<void>): Promise<void> {
+  await openAtSize(page, 'Large', '/alerts', loaded);
+  await page.getByRole('tab', { name: /^Rules/ }).click();
+  await expect(page.locator('[data-group]')).toHaveCount(0);
+  await page.getByRole('tab', { name: /^Alerts/ }).click();
+  await expect(page.locator('[data-group="NodeDown"]')).toBeVisible();
+}
+
 /** On a page with the Director open: rack r05 (c[129-160]) without power, and the Director hidden. */
 export async function cutRackR05(page: Page): Promise<void> {
   const director = page.getByRole('region', { name: 'Director' });

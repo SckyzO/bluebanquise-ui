@@ -42,6 +42,7 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   overview: [LayoutDashboard, 'green'],
   maps: [MapIcon, 'violet'],
   slurm: [SquareStack, 'blue'],
+  alerts: [TriangleAlert, 'amber'],
   'host-page': [Server, 'red'],
   grouping: [Workflow, 'amber'],
   ages: [Hourglass, 'amber'],

@@ -201,6 +201,62 @@ test.describe('at 10,000 hosts', () => {
     }
   });
 
+  test('the Alerts page is on a screen, and a storm opens with the keyboard', async () => {
+    await nav(page, 'Alerts');
+    const header = page.locator('[data-group="NodeDown"]');
+    await slow(header).toHaveAttribute('aria-expanded', 'false');
+    await slow(header).toContainText('whole rack r202 (32), and ');
+    await slow.poll(() => belowFold(page)).toBe(0);
+    await header.focus();
+    await page.keyboard.press('x');
+    const table = page.getByRole('table', { name: 'NodeDown alerts' });
+    await slow(table.locator('tbody tr')).toHaveCount(10);
+    await slow(page.getByText('Rack r202', { exact: true })).toBeVisible();
+    // Every column has its room, and a row is one line.
+    for (const width of [1024, 1440, 1600, 2560]) {
+      await page.setViewportSize({ width, height: 1440 });
+      const over = () =>
+        table.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth);
+      await slow.poll(over, `${width} px`).toBeLessThanOrEqual(0);
+      const heights = await table
+        .locator('tbody tr')
+        .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height));
+      for (const height of heights) {
+        expect(height, `${width} px`).toBeGreaterThanOrEqual(48);
+        expect(height, `${width} px`).toBeLessThanOrEqual(53);
+      }
+    }
+    await page.setViewportSize({ width: 2560, height: 1440 });
+  });
+
+  test('a rack is silenced at once from the group', async () => {
+    await nav(page, 'Alerts');
+    const button = page.getByRole('button', { name: 'Silence rack r202 2 h' });
+    const header = page.locator('[data-group="NodeDown"]');
+    if ((await header.getAttribute('aria-expanded')) === 'false') await header.click();
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: 'Silence NodeDown on 32 nodes' });
+    await slow(dialog.getByRole('radio', { name: '2 h', exact: true })).toBeChecked();
+    await dialog.getByRole('textbox', { name: /^Comment/ }).fill('PDU swap');
+    await dialog.getByRole('textbox', { name: /^Type 32/ }).fill('32');
+    await dialog.getByRole('button', { name: 'Create silence' }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await slow(button).toBeFocused();
+    await slow(page.getByRole('listitem').filter({ has: button }).last()).toContainText('Silenced');
+  });
+
+  test('by cause, the rack that is down is the first line', async () => {
+    await nav(page, 'Alerts');
+    await page.getByRole('radio', { name: 'By cause', exact: true }).click();
+    const first = page.locator('[data-group]').first();
+    await slow(first).toHaveAttribute('data-group', 'Rack r202 is down');
+    await slow(page.locator('li[data-section]').first()).toContainText('c[0033-0064] (32, r202)');
+    // A line per cause, whatever the hour its nodes fell at: they are on the screen.
+    await slow.poll(() => belowFold(page)).toBe(0);
+    // The choice is this browser's: the tests after this one start by name.
+    await page.getByRole('radio', { name: 'By name', exact: true }).click();
+  });
+
   test('nothing scrolls sideways at 390 px', async () => {
     for (const [name, region] of [
       ['Slurm', 'Node map'],

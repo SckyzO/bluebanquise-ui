@@ -337,6 +337,21 @@ describe('loadConfig', () => {
       }
     );
 
+    it('groups the alerts by name by default, and by cause when the site says so', () => {
+      expect(DEFAULT_CONFIG.alerts.groupBy).toBe('name');
+      const { config, warning } = validateConfig({ alerts: { groupBy: 'cause' } });
+      expect(config.alerts).toEqual({ ...DEFAULT_CONFIG.alerts, groupBy: 'cause' });
+      expect(warning).toBeNull();
+    });
+
+    it.each(['rack', 'Cause', '', 1, null])('refuses to group the alerts by %j', (groupBy) => {
+      const { config, warning } = validateConfig({ alerts: { groupBy } });
+      expect(config.alerts).toEqual(DEFAULT_CONFIG.alerts);
+      expect(warning).toBe(
+        'config.json has invalid values (alerts.groupBy must be name or cause): the defaults are used for them.'
+      );
+    });
+
     it.each([['SlurmJobsPendingHigh'], [['']], [['A', 1]], [null], [{}]])(
       'a clusterWide that is %j gives the default and a warning naming the key',
       (clusterWide) => {

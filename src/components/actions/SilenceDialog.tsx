@@ -218,17 +218,18 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
  * removable tags, the scope, one alert name firing, silenced or inhibited there, the item's first,
  * or every alert, the matchers they make, what it mutes now, how long, a required comment, and the
  * count typed above 16 nodes. "Until the maintenance ends" is offered when every node is in
- * maintenance, and is then the default: Alertmanager gets a 7-day end and the store a link that
- * expires it once the maintenance ends. It is absent where the source ends nothing with a
- * maintenance (`can.plans`). Confirm sends it through `useNodeAction`, under its role gate, and the
- * dialog turns into the silence made, once the store has answered for the link. `NodeActionDialogs`
- * opens it, so a role change closes it.
+ * maintenance, and is then the default unless `hours` says another: Alertmanager gets a 7-day end
+ * and the store a link that expires it once the maintenance ends. It is absent where the source ends
+ * nothing with a maintenance (`can.plans`). Confirm sends it through `useNodeAction`, under its role
+ * gate, and the dialog turns into the silence made, once the store has answered for the link.
+ * `NodeActionDialogs` opens it, so a role change closes it.
  */
 export function SilenceDialog({
   item,
   alertname,
   context,
   prefill,
+  hours,
   onClose,
   returnFocus,
 }: {
@@ -239,6 +240,8 @@ export function SilenceDialog({
   context: string | null;
   /** The comment the field opens with. */
   prefill: string;
+  /** The length it opens on, before "Until the maintenance ends", offered with the others. */
+  hours?: number;
   onClose(): void;
   /** Where the focus goes back to when it closes; by default, what had it when it opened. */
   returnFocus?: RefObject<HTMLElement | null>;
@@ -280,7 +283,9 @@ export function SilenceDialog({
   });
   const [scope, setScope] = useState(names[0] ?? EVERY);
   const [choice, setChoice] = useState(() =>
-    source.can.plans && outOf(item.hosts).length === 0 ? UNTIL : String(DEFAULT_HOURS)
+    hours === undefined && source.can.plans && outOf(item.hosts).length === 0
+      ? UNTIL
+      : String(hours ?? DEFAULT_HOURS)
   );
   const [custom, setCustom] = useState({ day: new Date(NaN), clock: '' });
   const [comment, setComment] = useState(prefill);
@@ -373,8 +378,10 @@ export function SilenceDialog({
     });
   };
 
+  const lengths =
+    hours === undefined || HOURS.includes(hours) ? HOURS : [...HOURS, hours].sort((a, b) => a - b);
   const forOptions = [
-    ...HOURS.map((h) => ({ value: String(h), label: `${h} h` })),
+    ...lengths.map((h) => ({ value: String(h), label: `${h} h` })),
     ...(source.can.plans
       ? [
           {

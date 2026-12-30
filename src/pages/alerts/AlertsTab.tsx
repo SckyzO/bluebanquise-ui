@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { focusIfLost, focusIsLost } from '../../app/focus';
+import { focusableHeading, focusIfLost, focusIsLost, pageHeading } from '../../app/focus';
+import { ALERTS_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
 import { withParams } from '../../app/withParams';
+import { backToOpener } from '../../components/actions/backToOpener';
+import { menuItems } from '../../components/actions/menuItems';
+import {
+  NodeActionDialogs,
+  type NodeActionRequest,
+} from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
+import { useConfig } from '../../config';
+import { ALERTS_GROUP_BY } from '../../data/alertRules';
 import type { Snapshot } from '../../data/model';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
@@ -12,13 +21,16 @@ import { useSnapshot, useSource } from '../../data/source';
 import { AlertDetail } from './AlertDetail';
 import { AlertFilters } from './AlertFilters';
 import { AlertGroups } from './AlertGroups';
+import type { SilenceHandlers } from './AlertRows';
+import type { SectionsHandle } from './AlertSections';
+import { ByCause } from './ByCause';
 import { ALERT_FILTER_KEYS, alertFilterFromParams, alertFilterToParams } from './filterParams';
 import { filterAlerts, groupAlerts, type AlertFilter } from './groups';
 import { Routing } from './Routing';
 import { Silences } from './Silences';
 import { unanswered, unknownLabel } from './unanswered';
 import { Unreached } from './Unreached';
-import { useAlertActions } from './useAlertActions';
+import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
@@ -38,8 +50,9 @@ export function AlertsTab() {
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
   const unreached = useSnapshot(selectUnreached);
-  const { can } = useSource();
-  const { canRead, canSilence } = useRole();
+  const source = useSource();
+  const { can } = source;
+  const { role, canRead, canSilence } = useRole();
   const slurmInstalled = useSnapshot(hasSlurm);
   const actions = useAlertActions();
   const [params, setParams] = useSearchParams();
@@ -54,6 +67,7 @@ export function AlertsTab() {
   // replaces the entry (typing is not a step to go back through) and keeps its marker.
   const paramsKey = params.toString();
   const filter = useMemo(() => alertFilterFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
+  const scope = useMemo(() => alertFilterToParams(filter).toString(), [filter]);
   const setFilter = useCallback(
     (next: AlertFilter) =>
       setParams((current) => withParams(current, ALERT_FILTER_KEYS, alertFilterToParams(next)), {
@@ -98,9 +112,11 @@ export function AlertsTab() {
     else setAlert(null, { replace: true, state });
   }, [marked, navigate, setAlert, state]);
   // When the drawer closes, the focus goes to the row of the alert it showed last (after related
-  // navigation that is not always the row it was opened from), if that row is still there. This
-  // matters most for a deep link, where nothing was focused before the drawer.
+  // navigation that is not always the row it was opened from). While that row is not drawn, it stays
+  // on what the drawer gave it back to, or goes to the group when that is nothing: a deep link, where
+  // nothing was focused before the drawer.
   const lastFp = useRef<string | null>(null);
+  const list = useRef<SectionsHandle>(null);
   useEffect(() => {
     if (openFp !== null) {
       // The button of a notification changes the alert under an open drawer: like a related one, it
@@ -112,14 +128,21 @@ export function AlertsTab() {
       return;
     }
     if (lastFp.current === null) return;
-    document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
+    list.current?.focusAlert(lastFp.current);
     lastFp.current = null;
-    // Its row is not in the page when its group is folded, or the filters leave it out.
+    // It has no group when it is over, or the filters leave it out.
     focusIfLost();
   }, [openFp]);
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
+  const site = useConfig().alerts.groupBy;
+  const [groupBy, setGroupBy] = useKeptChoice({
+    key: ALERTS_CHOICE_KEY,
+    site,
+    offered: ALERTS_GROUP_BY,
+    start: site,
+  });
   const waiting = unanswered(filter, reads, shown.length, canRead, slurmInstalled);
   // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
   // others.
@@ -130,28 +153,71 @@ export function AlertsTab() {
   const refreshError =
     (filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')) ??
     pendingError;
+  // The dialog that silences a rack: here, so that it stays when its line goes, with what was typed.
+  const [rack, setRack] = useState<(NodeActionRequest & { name: string; where: string }) | null>(
+    null
+  );
+  const closeRack = useCallback(() => setRack(null), []);
+  const silence = useMemo<SilenceHandlers | null>(
+    () =>
+      canSilence
+        ? {
+            alert: actions.silence,
+            host: actions.silenceHost,
+            rack: (line, name, opener) => {
+              const snapshot = source.getSnapshot();
+              const names = new Set(line.hosts);
+              const item = menuItems(
+                snapshot.hosts.filter((h) => names.has(h.name)),
+                { role, can, sources: snapshot.sources, silences: snapshot.silences }
+              ).find((i) => i.key === 'silence');
+              if (item === undefined) return;
+              const group = opener
+                .closest('[data-section]')
+                ?.querySelector<HTMLElement>('[data-group]');
+              setRack({
+                item,
+                name,
+                where: `${name} in rack ${line.rack}`,
+                returnFocus: backToOpener({ current: opener }, () =>
+                  group?.isConnected ? group : focusableHeading(pageHeading())
+                ),
+              });
+            },
+          }
+        : null,
+    [canSilence, actions, source, role, can]
+  );
+  const shared = {
+    ref: list,
+    scope,
+    inventory: hosts,
+    hosts: byName,
+    now,
+    pendingUnknown: filter.state === 'all' && reads.pending.asOf === null,
+    refreshError,
+    unknown: unknownLabel(filter, reads, alerts, byName),
+    onOpen: open,
+    silence,
+  };
   return (
     <div className="flex flex-col gap-6">
-      <AlertFilters filter={filter} onChange={setFilter} />
+      <AlertFilters filter={filter} onChange={setFilter} groupBy={groupBy} onGroupBy={setGroupBy} />
       <Unreached unreached={unreached} />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {waiting === null ? (
-          <AlertGroups
-            groups={groups}
-            hosts={byName}
-            now={now}
-            total={shown.length}
-            pendingOnly={reads.alerts.asOf === null}
-            pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
-            refreshError={refreshError}
-            unknown={unknownLabel(filter, reads, alerts, byName)}
-            onOpen={open}
-            silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
-          />
-        ) : (
+        {waiting !== null ? (
           <Panel title="Alerts" flush>
             <NoDataYet waiting={waiting} />
           </Panel>
+        ) : groupBy === 'cause' ? (
+          <ByCause alerts={shown} {...shared} />
+        ) : (
+          <AlertGroups
+            groups={groups}
+            total={shown.length}
+            pendingOnly={reads.alerts.asOf === null}
+            {...shared}
+          />
         )}
         <div className="flex flex-col gap-6">
           {reads.silences.asOf === null ? (
@@ -169,6 +235,14 @@ export function AlertsTab() {
           {can.routing && <Routing />}
         </div>
       </div>
+      <NodeActionDialogs
+        request={rack}
+        alertname={rack?.name}
+        context={rack?.where ?? null}
+        prefill=""
+        hours={SILENCE_HOURS}
+        onClose={closeRack}
+      />
       {openFp !== null && (
         <AlertDetail
           key={instance}

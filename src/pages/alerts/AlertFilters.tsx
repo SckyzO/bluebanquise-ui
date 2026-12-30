@@ -2,6 +2,7 @@ import { SearchInput, SegmentedControl, Tag } from '@sckyzo/cosmos-react';
 import { useRef } from 'react';
 import { ToggleChip } from '../../components/ToggleChip';
 import { SEVERITY } from '../../components/severity';
+import type { AlertsGroupBy } from '../../config';
 import type { Alert } from '../../data/model';
 import { FILTER_LABELS, SEVERITIES, type AlertFilter, type StateFilter } from './groups';
 import type { HostLabel } from './related';
@@ -21,16 +22,25 @@ const STATES: { value: StateFilter; label: string }[] = [
   { value: 'inhibited', label: 'Inhibited' },
 ];
 
+const GROUP_BY: { value: AlertsGroupBy; label: string }[] = [
+  { value: 'name', label: 'By name' },
+  { value: 'cause', label: 'By cause' },
+];
+
 /**
  * Severity chips (pressed ones show a check, not only a color), the state, the label filters a
- * link set (removable tags), and a search.
+ * link set (removable tags), a search, and what groups the alerts, which filters none.
  */
 export function AlertFilters({
   filter,
   onChange,
+  groupBy,
+  onGroupBy,
 }: {
   filter: AlertFilter;
   onChange: (next: AlertFilter) => void;
+  groupBy: AlertsGroupBy;
+  onGroupBy: (next: AlertsGroupBy) => void;
 }) {
   const toggle = (severity: Alert['severity']) => {
     const next = new Set(filter.severities);
@@ -70,6 +80,13 @@ export function AlertFilters({
         options={STATES}
         value={filter.state}
         onChange={(state) => onChange({ ...filter, state })}
+      />
+      <SegmentedControl
+        aria-label="Group"
+        size="sm"
+        options={GROUP_BY}
+        value={groupBy}
+        onChange={onGroupBy}
       />
       {FILTER_LABELS.map((label) => {
         const value = filter[label];

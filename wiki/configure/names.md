@@ -89,6 +89,8 @@ A live site has racks and islands only if its federator gives the groups of each
 | `alerts.ignore`      | none                   | The alerts BBUI leaves out of its lists, counts and notifications. The Rules tab still lists [their rules](alert-rules.md#the-rules-tab) |
 | `alerts.clusterWide` | `[]`                   | The names of the alerts that are about no host, though a label names the machine that measures                                           |
 
+`alerts.groupBy` is about the look of the Alerts page: [see its values](look.md#the-groups-of-alerts).
+
 On the Operations page, the `hostDown` alert names the problem of its node before a failed check does: "Node down", or "Rack r05 is down" when [most of a rack](tiles.md#operations-thresholds) is.
 
 `hostDown` and `ignore` take what goes between the braces of a PromQL selector: one or more matchers, separated by commas, which must all hold. The operators are `=`, `!=`, `=~` and `!~`. A regex must match the whole label, and a label that the alert does not have reads as empty. For `ignore`, choose labels that the alert rules give, and not the `external_labels` of Prometheus: "Firing alerts" with [the Mixed look](../use/index.md#the-display-button) counts the last 24 hours in Prometheus, where the alerts do not have those. With `cluster!="zephyr"`, its columns would all be empty. Mind [the quotes](index.md#quoting-traps).

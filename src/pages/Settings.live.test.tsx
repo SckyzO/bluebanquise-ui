@@ -49,6 +49,7 @@ const FILE = {
     jobsPending: 'sum(my_queue)',
   },
   alerts: {
+    groupBy: 'cause',
     hostDown: 'alertname="HostDown", job=~".+_node"',
     ignore: 'alertname="Watchdog"',
     clusterWide: ['QueueFull', 'NoGpuLeft'],
@@ -151,6 +152,7 @@ describe('the settings of a live site', () => {
       ['Cards limit', '7, with Auto'],
       ['Nodes out of production', 'By reason'],
       ['Slurm time zone', 'Europe/Paris'],
+      ['Group the alerts', 'By cause'],
       ['Verdict colour out of production', 'Worst system'],
     ]);
     expect(rows('Node map')).toEqual([
@@ -224,6 +226,7 @@ describe('the settings of a live site', () => {
       ['Cards limit', '4, with Auto'],
       ['Nodes out of production', 'Auto'],
       ['Slurm time zone', "Not set, the browser's own"],
+      ['Group the alerts', 'By name'],
       ['Verdict colour out of production', 'By risk'],
     ]);
     expect(rows('Node map')).toEqual([
