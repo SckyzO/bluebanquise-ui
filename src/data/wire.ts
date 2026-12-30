@@ -497,9 +497,10 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since, batches }`                     | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only, `batches` for a power change sent in batches |
  * | `PUT /api/v1/me/last-visit`         | none                                                              | 200, `{ last_visit }`: now                                                                             |
  * | `PUT /api/v1/first-seen`            | `{ at, keys, ended, held_only }`                                  | 204: a key held keeps its time, a new one takes `at`, or now when `at` is later; a key not sent for a day goes, and one of `ended`, `{ key, at }`, at once; with `held_only`, none is added. 5000 keys at most, each of 1000 characters and 2000 bytes in UTF-8: a larger set goes in several reports, and a key left out of one keeps its time |
- * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | With S5: 201, `BbuiPlan`                                                                               |
- * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | With S5: 200, `BbuiPlan`; 409 unless scheduled                                                         |
- * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | With S5: 200, `BbuiPlan`; 409 unless running and not already ending                                    |
+ * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`; 503 on a site with no service account                                                |
+ * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled or waiting                                                       |
+ * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
+ * | `POST /api/v1/plans/<id>/start`     | none                                                              | 200, `BbuiPlan`; 409 unless waiting                                                                    |
  * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | With S5: 201; expired once none of these nodes is in maintenance; 404 for an unknown silence           |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
@@ -532,8 +533,8 @@ export interface BbuiBoard {
   /** One per "Take it": the nodes taken together. */
   claims: { id: string; hosts: string; user: string; since: string }[];
   /**
-   * The scheduled and running plans, and those that ended, were held or were cancelled in the last
-   * 7 days.
+   * The scheduled, waiting and running plans, and those that ended, were held or were cancelled in
+   * the last 7 days.
    */
   plans: BbuiPlan[];
   /** The user of the request. */
@@ -576,7 +577,8 @@ export interface BbuiPlan {
   assignee: string;
   author: string;
   created_at: string;
-  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** `waiting`: its drain or its start was missed. It holds its nodes until it is started or cancelled. */
+  state: 'scheduled' | 'waiting' | 'running' | 'ended' | 'held' | 'cancelled';
   /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }

@@ -3,6 +3,7 @@
 import { isOwnActionName } from '../data/actionNames';
 import { isReturn, isStart } from '../data/journalKinds';
 import { fold } from '../data/nodeset';
+import { isLivePlan } from '../data/plans';
 import type { Identity } from '../data/source';
 import { onOneLine } from '../data/validate';
 import type { BbuiBoard, BbuiBoardEntry, BbuiPlan } from '../data/wire';
@@ -172,13 +173,12 @@ export function buildBoard(
       user: c.by,
       since: iso(c.since),
     })),
-    // The scheduled and running plans, and those that ended or were held in the last 7 days, or
-    // were cancelled in them (a cancelled plan keeps its planned end).
+    // The scheduled, waiting and running plans, and those that ended or were held in the last 7 days,
+    // or were cancelled in them (a cancelled plan keeps its planned end).
     plans: store.plans
       .filter(
         (p) =>
-          p.state === 'scheduled' ||
-          p.state === 'running' ||
+          isLivePlan(p) ||
           (p.state === 'cancelled' ? (p.cancelledAt ?? p.endsAt) : p.endsAt) >= now - WEEK
       )
       .map((p) => planToWire(p, canRead)),

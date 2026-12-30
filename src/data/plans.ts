@@ -17,9 +17,13 @@ export interface PlanInput {
   assignee: string;
 }
 
+/** The states of a plan that holds its nodes: a waiting one may still be started. */
+const LIVE_STATES = ['scheduled', 'waiting', 'running'];
+export const isLivePlan = ({ state }: { state: string }): boolean => LIVE_STATES.includes(state);
+
 /**
- * The first of `hosts` that a scheduled or running plan holds during `when`, with that plan's id,
- * or null. A plan holds its nodes from its drain to its end, `[drainAt, endsAt)`, so two plans that
+ * The first of `hosts` that a scheduled, waiting or running plan holds during `when`, with that
+ * plan's id, or null. A plan holds its nodes from its drain to its end, `[drainAt, endsAt)`, so two plans that
  * touch do not overlap; an ended, held or cancelled plan holds nothing.
  */
 export function planOverlap(
@@ -29,8 +33,7 @@ export function planOverlap(
 ): { host: string; plan: string } | null {
   const holder = new Map<string, string>();
   for (const p of plans) {
-    const live = p.state === 'scheduled' || p.state === 'running';
-    if (!live || p.endsAt <= when.drainAt || when.endsAt <= p.drainAt) continue;
+    if (!isLivePlan(p) || p.endsAt <= when.drainAt || when.endsAt <= p.drainAt) continue;
     for (const name of p.hosts) if (!holder.has(name)) holder.set(name, p.id);
   }
   for (const name of hosts) {

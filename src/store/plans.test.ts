@@ -5,8 +5,11 @@ import {
   endRefusal,
   finishOf,
   heldBySupervision,
+  nextMove,
   noted,
   passes,
+  startedNow,
+  startRefusal,
   stepTargets,
   toEndMaintenance,
   toResume,
@@ -74,7 +77,7 @@ describe('the step due', () => {
     expect(dueStep(running, 29)).toBeNull();
     expect(dueStep(running, 30)).toBe('end');
     expect(dueStep({ ...running, returning: true }, 30)).toBeNull();
-    for (const state of ['ended', 'held', 'cancelled'] as const) {
+    for (const state of ['waiting', 'ended', 'held', 'cancelled'] as const) {
       for (const drainRan of [false, true]) {
         for (const now of [0, 10, 20, 30, 40])
           expect(dueStep(plan({ state, drainRan }), now)).toBeNull();
@@ -82,13 +85,21 @@ describe('the step due', () => {
     }
   });
 
-  it('only a scheduled plan is cancelled, only a running one ended', () => {
+  it('only a scheduled or waiting plan is cancelled, only a waiting one started, only a running one ended', () => {
     expect(cancelRefusal(plan())).toBeNull();
+    expect(cancelRefusal(plan({ state: 'waiting' }))).toBeNull();
+    expect(startRefusal(plan({ state: 'waiting', endsAt: 40 }), 39)).toBeNull();
+    expect(startRefusal(plan({ state: 'waiting', endsAt: 40 }), 40)).toBe(
+      'The end of plan p-7 has passed: it cannot be started.'
+    );
+    expect(startRefusal(plan({ id: 'p-3' }), 0)).toBe(
+      'Plan p-3 is scheduled: only a waiting plan can be started.'
+    );
     expect(cancelRefusal(plan({ state: 'running' }))).toBe(
-      'Plan p-7 is running: only a scheduled plan can be cancelled.'
+      'Plan p-7 is running: only a scheduled or waiting plan can be cancelled.'
     );
     expect(cancelRefusal(plan({ state: 'held' }))).toBe(
-      'Plan p-7 is held: only a scheduled plan can be cancelled.'
+      'Plan p-7 is held: only a scheduled or waiting plan can be cancelled.'
     );
     expect(endRefusal(plan())).toBe('Plan p-7 is scheduled: only a running plan can be ended.');
     expect(endRefusal(plan({ state: 'held' }))).toBe(
@@ -101,7 +112,100 @@ describe('the step due', () => {
   });
 });
 
+describe('what the worker does with a plan', () => {
+  const MIN = 60_000;
+  // It drains at 4:00, starts at 5:00 and ends at 8:00, all in minutes of a day.
+  const at = (hours: number, minutes = 0) => (hours * 60 + minutes) * MIN;
+  const night = (change: Partial<StorePlan> = {}) =>
+    plan({ drainAt: at(4), startsAt: at(5), endsAt: at(8), ...change });
+
+  it('runs a drain up to 15 minutes late, then leaves it to a person', () => {
+    expect(nextMove(night(), at(3, 59), null)).toBeNull();
+    const run = (late: number) => ({ type: 'run', step: 'drain', late: late * MIN });
+    expect(nextMove(night(), at(4), null)).toEqual(run(0));
+    expect(nextMove(night(), at(4, 14), null)).toEqual(run(14));
+    expect(nextMove(night(), at(4, 15), null)).toEqual(run(15));
+    const wait = { type: 'wait', step: 'drain', dueAt: at(4) };
+    expect(nextMove(night(), at(4, 15) + 1, null)).toEqual(wait);
+    expect(nextMove(night(), at(4, 16), null)).toEqual(wait);
+  });
+
+  it('runs a start up to 15 minutes late, from the end of the drain when it comes after its time', () => {
+    const drained = night({ drainRan: true });
+    const run = (late: number) => ({ type: 'run', step: 'start', late: late * MIN });
+    expect(nextMove(drained, at(4, 59), at(4, 1))).toBeNull();
+    expect(nextMove(drained, at(5, 14), at(4, 1))).toEqual(run(14));
+    expect(nextMove(drained, at(5, 14), null)).toEqual(run(14));
+    expect(nextMove(drained, at(5, 16), at(4, 1))).toEqual({
+      type: 'wait',
+      step: 'start',
+      dueAt: at(5),
+    });
+    const late = night({ drainRan: true, startsAt: at(4) });
+    expect(nextMove(late, at(4, 54), at(4, 40))).toEqual(run(14));
+    expect(nextMove(late, at(4, 56), at(4, 40))).toEqual({
+      type: 'wait',
+      step: 'start',
+      dueAt: at(4, 40),
+    });
+  });
+
+  it('runs the end at any lateness, once', () => {
+    const running = night({ state: 'running', drainRan: true });
+    expect(nextMove(running, at(8), null)).toEqual({ type: 'run', step: 'end', late: 0 });
+    expect(nextMove(running, at(9, 14), null)).toEqual({
+      type: 'run',
+      step: 'end',
+      late: 74 * MIN,
+    });
+    expect(nextMove({ ...running, returning: true }, at(9), null)).toBeNull();
+    expect(nextMove(night({ state: 'cancelled', returning: true }), at(9), null)).toBeNull();
+  });
+
+  it('gives up a plan whose end passes before its start', () => {
+    for (const drainRan of [false, true]) {
+      for (const state of ['scheduled', 'waiting'] as const) {
+        expect(nextMove(night({ state, drainRan }), at(8), null)).toEqual({ type: 'expire' });
+      }
+      expect(nextMove(night({ state: 'waiting', drainRan }), at(7, 59), null)).toBeNull();
+    }
+  });
+
+  it('Start now moves the start to now, and the drain only when it has not run', () => {
+    const waiting = night({ state: 'waiting' });
+    expect(startedNow(waiting, at(6))).toEqual({
+      state: 'scheduled',
+      drainAt: at(6),
+      startsAt: at(6),
+    });
+    expect(startedNow({ ...waiting, drainRan: true }, at(6))).toEqual({
+      state: 'scheduled',
+      drainAt: at(4),
+      startsAt: at(6),
+    });
+  });
+});
+
 describe('the steps', () => {
+  it.each([
+    [' : Not responding', true],
+    [' : reboot complete', true],
+    [' : Not responding : reboot complete', true],
+    [', then more', false],
+  ])("a node whose drain reason ends in %j since is the plan's: %s", (added, isOwn) => {
+    const p = plan({ drained: ['c1'] });
+    const nodes = nodesOf({ c1: node({ drain: PLAN_DRAIN + added }) });
+    const left = new Map<string, string[]>();
+    expect(stepTargets(p, ['c1'], nodes, left)).toEqual(isOwn ? ['c1'] : []);
+    expect(toResume(p, nodes)).toEqual(isOwn ? ['c1'] : []);
+  });
+
+  it('the drain of another plan of the same reason is not its own', () => {
+    const p = plan({ id: 'p-3', drained: ['c1'] });
+    const nodes = nodesOf({ c1: node({ drain: '[bbui] PDU swap (plan p-30, alice)' }) });
+    expect(toResume(p, nodes)).toEqual([]);
+  });
+
   it('a step leaves a node already in maintenance or drained by someone else, and goes no further with a failed one', () => {
     const p = plan({ hosts: ['c1', 'c2', 'c3', 'c4', 'c5'], failed: ['c5'] });
     const nodes = {

@@ -11,7 +11,9 @@ import {
   createPlan,
   endPlan,
   endPlanNow,
+  missPlan,
   planWorker,
+  startPlan,
   startPlanNow,
   type SimPlan,
 } from './planner';
@@ -493,7 +495,7 @@ describe('the planner', () => {
         ['cancelled', 'mlefevre', 'Vendor late', NOW + MIN],
       ]);
       expect(() => cancelPlan(w, plan.id, 'again', 'mlefevre')).toThrow(
-        `Plan ${plan.id} is cancelled: only a scheduled plan can be cancelled.`
+        `Plan ${plan.id} is cancelled: only a scheduled or waiting plan can be cancelled.`
       );
     },
     PLAN_TIMEOUT
@@ -931,6 +933,82 @@ describe('the planner', () => {
     },
     PLAN_TIMEOUT
   );
+
+  const LATE = START + 10 * MIN;
+
+  it(
+    'a plan missed before its drain does nothing until Start now, which drains, starts, and keeps the end',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      expect(() => missPlan(w, 'p-999999')).toThrow();
+      missPlan(w, plan.id);
+      expect(() => missPlan(w, plan.id)).toThrow(/only a scheduled plan can be missed/);
+      for (const at of [DRAIN + 1000, START, LATE]) to(w, at);
+      expect(steps(w, plan)).toEqual([['created', 'c[033-036]', 'alice']]);
+      expect(NODES.some((name) => drained(w, name) || maintenanceBy(w, name) !== null)).toBe(false);
+
+      startPlan(w, plan.id, 'mlefevre');
+      for (const at of [1000, 2000, 3000]) to(w, LATE + at);
+      expect(plan).toMatchObject({
+        state: 'running',
+        drainAt: LATE,
+        startsAt: LATE,
+        endsAt: END,
+      });
+      expect(NODES.every((name) => drained(w, name) && maintenanceBy(w, name) === 'bbui')).toBe(
+        true
+      );
+      for (const at of [END - 1000, END, END + 5 * MIN, END + 6 * MIN]) to(w, at);
+      expect(steps(w, plan).map(([action, , by]) => [action, by])).toEqual([
+        ['created', 'alice'],
+        ['start now', 'mlefevre'],
+        ['drained', 'bbui'],
+        [START_MAINTENANCE, 'bbui'],
+        ['End maintenance', 'bbui'],
+        ['Resume', 'bbui'],
+        ['ended', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a plan missed after its drain starts without a second drain, or gives its nodes back when cancelled',
+    () => {
+      for (const cancel of [false, true]) {
+        const w = createWorld(NOW);
+        const plan = createPlan(w, input(), 'alice');
+        to(w, DRAIN + 1000);
+        missPlan(w, plan.id);
+        for (const at of [START, LATE]) to(w, at);
+        expect(NODES.some((name) => maintenanceBy(w, name) !== null)).toBe(false);
+        if (cancel) cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
+        else startPlan(w, plan.id, 'mlefevre');
+        for (const at of [1000, 2000, 3000]) to(w, LATE + at);
+        expect(NODES.every((name) => drained(w, name))).toBe(!cancel);
+        expect(plan).toMatchObject({ state: cancel ? 'cancelled' : 'running', drainAt: DRAIN });
+        expect(entriesOf(w, plan).filter((e) => e.action === 'drained')).toHaveLength(1);
+      }
+    },
+    PLAN_TIMEOUT
+  );
+
+  it('refuses Start now once the end has passed, and changes nothing', () => {
+    const w = createWorld(NOW);
+    const plan = createPlan(w, input(), 'alice');
+    missPlan(w, plan.id);
+    w.now = END;
+    const { revision, entries } = w.bbui;
+    const before = { ...plan };
+    const written = entries.length;
+    expect(() => startPlan(w, plan.id, 'mlefevre')).toThrow(
+      `The end of plan ${plan.id} has passed: it cannot be started.`
+    );
+    expect(plan).toEqual(before);
+    expect(w.bbui).toMatchObject({ revision });
+    expect(w.bbui.entries).toHaveLength(written);
+  });
 
   it(
     'startPlanNow drains before it starts, and a move moves the revision',

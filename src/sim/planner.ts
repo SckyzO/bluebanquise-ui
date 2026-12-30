@@ -6,7 +6,7 @@
 import { actionName } from '../data/actionNames';
 import { ownReason } from '../data/normalize/slurmNodes';
 import { drainFrom, type PlanInput } from '../data/plans';
-import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
+import { checkPlan, checkPlanChange, needUser, planConflictError } from '../store/checks';
 import { NO_FIELDS } from '../store/entries';
 import { StoreError } from '../store/errors';
 import {
@@ -23,6 +23,8 @@ import {
   noted,
   passes,
   signed,
+  startedNow,
+  startRefusal,
   stepTargets,
   toEndMaintenance,
   toResume,
@@ -144,8 +146,7 @@ function hostPasses(w: World, h: SimHost): boolean {
 function planNode(w: World, h: SimHost): PlanNode {
   return {
     maintenance: h.sup.maintenance,
-    // A node the plan drained is still its own once Slurm no longer hears it.
-    drain: h.slurm?.drain === true ? ownReason(h.slurm.reason) : null,
+    drain: h.slurm?.drain === true ? h.slurm.reason : null,
     passes: hostPasses(w, h),
   };
 }
@@ -337,10 +338,10 @@ function endable(plan: SimPlan): void {
 }
 
 /**
- * Cancels a scheduled plan: `cancelled` by the user, with the reason they typed. Its timers do
- * nothing from now on, and a plan that drained already resumes the nodes it drained, once its drain
- * has ended. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan that is
- * not scheduled.
+ * Cancels a plan that has not started: `cancelled` by the user, with the reason they typed. Its
+ * timers do nothing from now on, and a plan that drained already resumes the nodes it drained, once
+ * its drain has ended. Throws, and changes nothing, for an unknown plan, no user or reason, or a plan
+ * that is neither scheduled nor waiting.
  */
 export function cancelPlan(w: World, id: string, reason: string, user: string): void {
   const plan = planOf(w, id);
@@ -369,6 +370,35 @@ export function endPlan(w: World, id: string, reason: string, user: string): voi
   endStep(w, plan);
 }
 
+/**
+ * What the store's worker does with a plan whose drain or start it missed: the plan waits for a
+ * person. The world's own timers miss nothing.
+ */
+export function missPlan(w: World, id: string): void {
+  const plan = planOf(w, id);
+  if (plan.state !== 'scheduled') {
+    throw new Error(`Plan ${id} is ${plan.state}: only a scheduled plan can be missed.`);
+  }
+  plan.state = 'waiting';
+  plan.epoch++;
+  w.bbui.revision++;
+}
+
+/**
+ * Start now: `start now` by the user, then what the plan missed, at once: its drain unless it ran,
+ * then its start. Its end does not move. Throws, and changes nothing, for an unknown plan, no user,
+ * a plan that is not waiting, or one whose end has passed.
+ */
+export function startPlan(w: World, id: string, user: string): void {
+  const plan = planOf(w, id);
+  needUser(user, 'A plan change');
+  const refused = startRefusal(plan, w.now);
+  if (refused !== null) throw new StoreError('conflict', refused);
+  Object.assign(plan, startedNow(plan, w.now));
+  record(w, plan, 'start now', plan.hosts, '', user);
+  moved(w, plan);
+}
+
 // A plan whose times moved: its old timers do nothing, and the board shows the new times.
 function moved(w: World, plan: SimPlan): void {
   plan.epoch++;
@@ -385,8 +415,7 @@ export function startPlanNow(w: World, id: string): void {
   if (plan.state !== 'scheduled') {
     throw new Error(`Plan ${id} is ${plan.state}: only a scheduled plan can start now.`);
   }
-  if (!plan.drainRan) plan.drainAt = w.now;
-  plan.startsAt = w.now;
+  Object.assign(plan, startedNow(plan, w.now));
   moved(w, plan);
 }
 

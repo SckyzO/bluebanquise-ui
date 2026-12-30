@@ -27,7 +27,8 @@ export interface StorePlan {
   /** Its author. */
   by: string;
   createdAt: number;
-  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** `waiting`: its drain or its start was missed, and a person starts it now or cancels it. */
+  state: 'scheduled' | 'waiting' | 'running' | 'ended' | 'held' | 'cancelled';
   /** The nodes not brought back, or that a step failed on, once it finished. */
   held: string[];
   /** When it was cancelled, null otherwise: its end stays as planned, so the calendar keeps its slot. */
@@ -50,7 +51,7 @@ export type PlanStep = 'drain' | 'start' | 'end';
 /**
  * The step of the plan due at `now`, or null. A scheduled plan drains from its drain time, then
  * starts from its start once its drain ran; a running plan ends from its end, once: not while it
- * returns. An ended, held or cancelled plan has no step due.
+ * returns. A waiting, ended, held or cancelled plan has no step due.
  */
 export function dueStep(plan: StorePlan, now: number): PlanStep | null {
   if (plan.state === 'scheduled') {
@@ -61,11 +62,60 @@ export function dueStep(plan: StorePlan, now: number): PlanStep | null {
   return null;
 }
 
-/** Why a cancel is refused, or null: only a scheduled plan can be cancelled. */
-export function cancelRefusal(plan: StorePlan): string | null {
-  if (plan.state === 'scheduled') return null;
-  return `Plan ${plan.id} is ${plan.state}: only a scheduled plan can be cancelled.`;
+/** How late a drain or a start still runs, ms. */
+export const CATCH_UP_MS = 15 * 60_000;
+
+/** What the store's worker does with a plan: it runs a step, leaves it to a person, or gives it up. */
+export type PlanMove =
+  | { type: 'run'; step: PlanStep; late: number }
+  | { type: 'wait'; step: 'drain' | 'start'; dueAt: number }
+  | { type: 'expire' };
+
+/** Why a plan whose end passes before its start is cancelled. */
+export const NOT_STARTED = 'Not started before its end';
+
+/**
+ * What the worker does with the plan at `now`, or null. The start is late from its time or from
+ * `drainEnded`, the later of the two: a drain that ran past the start has missed nothing. The end
+ * runs however late.
+ */
+export function nextMove(plan: StorePlan, now: number, drainEnded: number | null): PlanMove | null {
+  const { state, drainAt, startsAt, endsAt } = plan;
+  if ((state === 'scheduled' || state === 'waiting') && now >= endsAt) return { type: 'expire' };
+  const step = dueStep(plan, now);
+  if (step === null) return null;
+  if (step === 'end') return { type: 'run', step, late: now - endsAt };
+  const dueAt = step === 'drain' ? drainAt : Math.max(startsAt, drainEnded ?? startsAt);
+  const late = now - dueAt;
+  return late <= CATCH_UP_MS ? { type: 'run', step, late } : { type: 'wait', step, dueAt };
 }
+
+/** Why a cancel is refused, or null: a plan that runs or is over cannot be cancelled. */
+export function cancelRefusal(plan: StorePlan): string | null {
+  if (plan.state === 'scheduled' || plan.state === 'waiting') return null;
+  return `Plan ${plan.id} is ${plan.state}: only a scheduled or waiting plan can be cancelled.`;
+}
+
+/**
+ * Why Start now is refused, or null: the other plans start at their time, and a waiting one whose end
+ * has passed is given up at the worker's next tick.
+ */
+export function startRefusal(plan: StorePlan, now: number): string | null {
+  if (plan.state !== 'waiting') {
+    return `Plan ${plan.id} is ${plan.state}: only a waiting plan can be started.`;
+  }
+  return now < plan.endsAt ? null : `The end of plan ${plan.id} has passed: it cannot be started.`;
+}
+
+/** The plan as Start now leaves it: what it missed is due now, and its end does not move. */
+export const startedNow = (
+  plan: StorePlan,
+  now: number
+): Pick<StorePlan, 'state' | 'drainAt' | 'startsAt'> => ({
+  state: 'scheduled',
+  drainAt: plan.drainRan ? plan.drainAt : now,
+  startsAt: now,
+});
 
 /** Why End now is refused, or null: a running plan whose end has not run yet can be ended. */
 export function endRefusal(plan: StorePlan): string | null {
@@ -165,9 +215,12 @@ export function inPlanOrder(plan: StorePlan, names: string[]): string[] {
 }
 
 // Whether a node is still as the plan left it: drained, or in maintenance, by bbui with the plan's
-// signed reason. The plan leaves a node changed since: a person's is theirs, and counts as back.
-const drainedByPlan = (node: PlanNode, plan: StorePlan) =>
-  node.drain === `[${PLAN_USER}] ${signed(plan)}`;
+// signed reason. Slurm adds " : <message>" to the reason of a drained node that it loses, or that
+// rebooted. The plan leaves a node changed since: a person's is theirs, and counts as back.
+function drainedByPlan({ drain }: PlanNode, plan: StorePlan): boolean {
+  const own = `[${PLAN_USER}] ${signed(plan)}`;
+  return drain !== null && (drain === own || drain.startsWith(`${own} : `));
+}
 export const inPlanMaintenance = (node: PlanNode, plan: StorePlan) =>
   node.maintenance?.by === PLAN_USER && node.maintenance.reason === signed(plan);
 // Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail

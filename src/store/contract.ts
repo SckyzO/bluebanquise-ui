@@ -1,8 +1,8 @@
 // The store's contract: what any store answers to the operations of operations.ts, as the lab's
 // accounts call them. src/sim/store.test.ts runs it on the simulated store,
 // server/http/store.test.ts over HTTP on SQLite, and server/db/pg/contract.pg.ts on PostgreSQL. The
-// plans have a suite of their own, which a store without them leaves out. It reads no clock of its
-// own: every time comes from the harness.
+// plans and the silence links have a suite each, which a store without them leaves out. It reads no
+// clock of its own: every time comes from the harness.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
 import { expand, fold } from '../data/nodeset';
@@ -13,7 +13,12 @@ import { NOTE_LINE_END } from '../data/validate';
 import type { BbuiBoard } from '../data/wire';
 import { NO_FIELDS } from './entries';
 import { StoreError, type RefusalKind } from './errors';
-import type { Awaitable, PlanOperations, StoreOperations } from './operations';
+import type {
+  Awaitable,
+  PlanOperations,
+  SilenceLinkOperations,
+  StoreOperations,
+} from './operations';
 
 /**
  * One store to run the suite on, made fresh for each case. The store's worker does not run during
@@ -31,11 +36,18 @@ export interface StoreHarness {
   unknown: string;
 }
 
-/** One store that also keeps plans and silence links, to run their suite on. */
+/** One store that also keeps plans, to run their suite on. */
 export interface PlanHarness extends StoreHarness {
   as(who: Identity): StoreOperations & PlanOperations;
   /** A node the store knows that is not a Slurm node, named by no claim, plan or entry. */
   notSlurm: string;
+  /** Leaves the plan as if the store's worker had been stopped until 16 minutes after its drain. */
+  miss(id: string): Awaitable<void>;
+}
+
+/** One store that also keeps silence links, to run their suite on. */
+export interface SilenceLinkHarness extends StoreHarness {
+  as(who: Identity): StoreOperations & SilenceLinkOperations;
   /** Makes a silence Alertmanager keeps, on these nodes, and gives its id. */
   silence(hosts: string[]): Awaitable<string>;
 }
@@ -978,7 +990,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
   });
 }
 
-/** Registers the suite of the plans and the silence links under `name`, as `storeContract` does. */
+/** Registers the suite of the plans under `name`, as `storeContract` does. */
 export function planContract(name: string, harness: () => Awaitable<PlanHarness>): void {
   describe(name, () => {
     let h: PlanHarness;
@@ -1096,7 +1108,7 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
         created_at: within(entries[0]?.created_at, span),
       });
       expect(await refusal(() => op.cancelPlan(id, 'Postponed'))).toEqual(
-        conflict(`Plan ${id} is cancelled: only a scheduled plan can be cancelled.`)
+        conflict(`Plan ${id} is cancelled: only a scheduled or waiting plan can be cancelled.`)
       );
     });
 
@@ -1114,22 +1126,59 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
       expect(await refusal(() => op.endPlan('p-999999', 'Done early'))).toEqual(
         unknown('There is no plan p-999999.')
       );
+      expect(await refusal(() => op.startPlan('p-999999'))).toEqual(
+        unknown('There is no plan p-999999.')
+      );
     });
 
-    it('links a silence without moving the revision, and refuses no node, an unknown node or silence', async () => {
-      const silence = await h.silence([a]);
-      const before = await revision();
-      await op.linkSilence(silence, [a]);
-      expect(await revision()).toBe(before);
-      expect(await refusal(() => op.linkSilence(silence, []))).toEqual(
-        invalid('A silence link needs a node.')
+    it('a plan that was missed waits, and Start now runs it from now to the same end', async () => {
+      const since = h.now();
+      const id = await op.plan(pduSwap(since, [a, b]));
+      const planNow = async () => (await boardOf(op)).plans.find((p) => p.id === id);
+      const refusedStart = (state: string) =>
+        conflict(`Plan ${id} is ${state}: only a waiting plan can be started.`);
+      expect(await refusal(() => other.startPlan(id))).toEqual(refusedStart('scheduled'));
+      const before = await planNow();
+      await h.miss(id);
+      expect(await planNow()).toEqual({ ...before, state: 'waiting' });
+      // It holds its nodes until then.
+      const soon = h.now() + 10 * MINUTE;
+      const again = { ...pduSwap(since, [a]), drainAt: soon, startsAt: soon };
+      expect(await refusal(() => op.plan(again))).toMatchObject({ kind: 'conflict' });
+      expect(await refusal(() => op.endPlan(id, 'Done early'))).toEqual(
+        conflict(`Plan ${id} is waiting: only a running plan can be ended.`)
       );
-      expect(await refusal(() => op.linkSilence(silence, [h.unknown]))).toEqual(
-        unknown(`${h.unknown} is not in the inventory`)
-      );
-      expect(await refusal(() => op.linkSilence('no-such-silence', [a]))).toEqual(
-        unknown('No silence has the id no-such-silence')
-      );
+
+      const [, span] = await during(() => other.startPlan(id));
+      const started = await planNow();
+      expect(started).toEqual({
+        ...before,
+        drain_at: within(started?.drain_at, span),
+        starts_at: started?.drain_at,
+      });
+      const { entries } = await op.journal(query(since, { plan: id, by: 'mlefevre' }));
+      expect(entries).toEqual([
+        {
+          id: entries[0]?.id,
+          kind: 'plan',
+          hosts: fold([a, b]),
+          action: 'start now',
+          text: '',
+          redacted: null,
+          ...NO_FIELDS,
+          plan: id,
+          author: 'mlefevre',
+          created_at: within(entries[0]?.created_at, span),
+        },
+      ]);
+      expect(await refusal(() => op.startPlan(id))).toEqual(refusedStart('scheduled'));
+    });
+
+    it('cancels a plan that was missed', async () => {
+      const id = await op.plan(pduSwap(h.now(), [a, b]));
+      await h.miss(id);
+      await op.cancelPlan(id, 'Postponed');
+      expect((await boardOf(op)).plans.find((p) => p.id === id)?.state).toBe('cancelled');
     });
 
     it('a plan made and a plan cancelled move the revision', async () => {
@@ -1169,17 +1218,60 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
     it('a viewer writes nothing', async () => {
       const input = pduSwap(h.now(), [a, b]);
       const id = await op.plan(input);
-      const silence = await h.silence([a]);
       const before = await revision();
       expect(await refusal(() => viewer.plan({ ...input, hosts: [h.notSlurm] }))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.cancelPlan(id, 'Postponed'))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.endPlan(id, 'Done early'))).toEqual(TOO_LOW);
-      expect(await refusal(() => viewer.linkSilence(silence, [a]))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.startPlan(id))).toEqual(TOO_LOW);
       expect(await revision()).toBe(before);
       // Before anything else is checked.
       expect(await refusal(() => viewer.plan({ ...input, hosts: [] }))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.cancelPlan('p-999999', ' '))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.endPlan('p-999999', ' '))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.startPlan('p-999999'))).toEqual(TOO_LOW);
+    });
+  });
+}
+
+/** Registers the suite of the silence links under `name`, as `storeContract` does. */
+export function silenceLinkContract(
+  name: string,
+  harness: () => Awaitable<SilenceLinkHarness>
+): void {
+  describe(name, () => {
+    let h: SilenceLinkHarness;
+    let a: string;
+    let op: StoreOperations & SilenceLinkOperations;
+
+    beforeEach(async () => {
+      h = await harness();
+      [a] = h.free;
+      op = h.as(JDOE);
+    });
+
+    const revision = async () => (await readBoard(h, op)).revision;
+
+    it('links a silence without moving the revision, and refuses no node, an unknown node or silence', async () => {
+      const silence = await h.silence([a]);
+      const before = await revision();
+      await op.linkSilence(silence, [a]);
+      expect(await revision()).toBe(before);
+      expect(await refusal(() => op.linkSilence(silence, []))).toEqual(
+        invalid('A silence link needs a node.')
+      );
+      expect(await refusal(() => op.linkSilence(silence, [h.unknown]))).toEqual(
+        unknown(`${h.unknown} is not in the inventory`)
+      );
+      expect(await refusal(() => op.linkSilence('no-such-silence', [a]))).toEqual(
+        unknown('No silence has the id no-such-silence')
+      );
+    });
+
+    it('a viewer links nothing', async () => {
+      const viewer = h.as(AKIM);
+      const silence = await h.silence([a]);
+      expect(await refusal(() => viewer.linkSilence(silence, [a]))).toEqual(TOO_LOW);
+      // Before anything else is checked.
       expect(await refusal(() => viewer.linkSilence('no-such-silence', []))).toEqual(TOO_LOW);
     });
   });

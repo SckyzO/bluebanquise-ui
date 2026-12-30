@@ -45,6 +45,7 @@ describe('journal kinds', () => {
       ['future', 'x', null],
       ['plan', 'created', 'Planned'],
       ['plan', 'drained', 'Drained'],
+      ['plan', 'start now', 'Started now'],
       ['plan', 'end now', 'Ended early'],
       ['plan', 'ended', 'Ended'],
       ['plan', 'held', 'Held'],

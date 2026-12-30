@@ -365,7 +365,7 @@ describe('the board', () => {
     expect(board.me).toEqual({ user: 'jdoe', last_visit: '2026-12-11T07:00:00.000Z' });
   });
 
-  it('the plans: scheduled and running ones, and those ended or cancelled in the last 7 days', () => {
+  it('the plans: scheduled, waiting and running ones, and those ended or cancelled in the last 7 days', () => {
     const s = store({
       plans: [
         plan('p-1', SCHEDULED),
@@ -377,10 +377,12 @@ describe('the board', () => {
         plan('p-5', { ...SCHEDULED, state: 'cancelled', cancelledAt: NOW - 8 * DAY }),
         plan('p-6', { ...SCHEDULED, state: 'cancelled', cancelledAt: NOW - DAY }),
         plan('p-7', { state: 'held', held: ['c3', 'c4'] }),
+        // Waiting whatever its end: it holds its nodes until the worker gives it up.
+        plan('p-8', { state: 'waiting', endsAt: NOW - 8 * DAY }),
       ],
     });
     const { plans } = buildBoard(s, JDOE, TODAY, NOW);
-    expect(plans.map((p) => p.id)).toEqual(['p-1', 'p-2', 'p-3', 'p-6', 'p-7']);
+    expect(plans.map((p) => p.id)).toEqual(['p-1', 'p-2', 'p-3', 'p-6', 'p-7', 'p-8']);
     expect(plans.find((p) => p.id === 'p-7')).toEqual({
       id: 'p-7',
       kind: 'maintenance',
