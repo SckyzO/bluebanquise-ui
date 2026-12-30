@@ -214,10 +214,10 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
 
   let lastSeen: Promise<number | null> | undefined;
   /**
-   * When Slurm's pack, which is not found, last answered, null when it never has. `isGone`: long
-   * enough ago for a site that has no Slurm any more.
+   * When Slurm's pack last answered a server, this one or another, null when it never has. `isGone`:
+   * long enough ago for a site that has no Slurm any more.
    */
-  async function readGoneSlurm(): Promise<{ seen: number; isGone: boolean } | null> {
+  async function readLastSlurm(): Promise<{ seen: number; isGone: boolean } | null> {
     const seen = await (lastSeen ??= slurmSeen());
     // A time far ahead is from before a clock was set back.
     return seen === null ? null : { seen, isGone: Math.abs(readAt - seen) >= SLURM_GONE_MS };
@@ -233,7 +233,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
   async function slurmGone(plan: PlanRow): Promise<string | null> {
     const isUnderWay = plan.returning || plan.step !== null;
     if (!isUnderWay || pack('slurm') !== 'absent' || !needs(plan, 'slurm')) return null;
-    const last = await readGoneSlurm();
+    const last = await readLastSlurm();
     if (last?.isGone !== true) return null;
     return `Slurm's pack is not found and last answered on ${minute(last.seen)} UTC`;
   }
@@ -248,15 +248,22 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
    */
   async function presenceFor(plan: PlanRow, name: PlanPack): Promise<'there' | 'absent' | Silent> {
     const presence = pack(name);
-    // The account may be why it has never answered.
-    if (presence === 'unknown') return silentOf(name, packs.fault() ?? '');
+    if (presence === 'unknown') {
+      // The account may be why it has never answered.
+      const fault = packs.fault();
+      if (fault !== null) return silentOf(name, fault);
+      const last = name === 'slurm' ? await readLastSlurm() : null;
+      return last !== null && !last.isGone
+        ? silentOf(name)
+        : { ...silentOf(name), isUnproven: true };
+    }
     if (presence === 'there') return presence;
     if (needs(plan, name)) {
       const isGone = name === 'slurm' && (await slurmGone(plan)) !== null;
       return isGone ? presence : silentOf(name);
     }
     if (name !== 'slurm' || plan.state !== 'scheduled' || plan.step !== null) return presence;
-    const last = await readGoneSlurm();
+    const last = await readLastSlurm();
     return last === null || last.isGone ? presence : notFound(last.seen);
   }
 

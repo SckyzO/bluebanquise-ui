@@ -10,7 +10,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer as createHttpServer, type Server, type ServerResponse } from 'node:http';
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,7 +35,9 @@ import {
   type Io,
   type Paths,
 } from './main';
+import { PACKS_URL, quietWorld } from './testing/cluster';
 import { send } from './testing/http';
+import { playedPacks } from './testing/packs';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
 
@@ -922,7 +929,7 @@ describe('main in live mode', () => {
         headers: { ...JDOE, 'Content-Type': 'application/json' },
         body: NOTE,
       });
-    const addPlan = (get: Get) => {
+    const addPlan = (get: Get, drainIn = 1) => {
       const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
       return get('/api/v1/plans', {
         method: 'POST',
@@ -931,7 +938,7 @@ describe('main in live mode', () => {
           kind: 'drain',
           hosts: 'c017',
           reason: 'PDU swap',
-          drain_at: at(1),
+          drain_at: at(drainIn),
           starts_at: at(1),
           ends_at: at(2),
           assignee: 'jdoe',
@@ -1016,6 +1023,39 @@ describe('main in live mode', () => {
           'AUDIT user="jdoe" pack="bbui" action="plan.add" hosts="c017" result="ok" job="" message="p-1, 8 characters"',
         ]);
       });
+
+      it('drains at once for a plan that is due as it is made', async () => {
+        const played = playedPacks(quietWorld(Date.now()));
+        const alerts = new Map<string | undefined, unknown>([
+          ['/api/v1/alerts', { status: 'success', data: { alerts: [] } }],
+          ['/api/v2/alerts', []],
+        ]);
+        const answer = async (req: IncomingMessage): Promise<Response> => {
+          if (alerts.has(req.url)) return Response.json(alerts.get(req.url));
+          const { method = '', headers } = req;
+          const body = method === 'GET' ? null : await text(req);
+          return played(`${PACKS_URL}${req.url}`, {
+            method,
+            headers: { ...headers } as Record<string, string>,
+            body,
+          });
+        };
+        packs.on('request', (req: IncomingMessage, res: ServerResponse) => {
+          void answer(req).then(async (said) => {
+            res.writeHead(said.status, { 'Content-Type': 'application/json' });
+            res.end(await said.text());
+          });
+        });
+        const drains = () => asked.filter(([url]) => url === '/slurm/api/drain');
+        await serving(env, async (get) => {
+          await expect.poll(async () => (await statusOf(get)).last_tick).not.toBeNull();
+          expect((await addPlan(get, 0)).status).toBe(201);
+          // The next tick is 10 s after the first one.
+          await expect.poll(() => drains().length, { timeout: 5000 }).toBe(1);
+        });
+        expect(drains()).toEqual([['/slurm/api/drain', login('bbui').Authorization]]);
+        expect(err).toEqual([]);
+      }, 20_000);
 
       it('says why the account cannot be used, and shows the ticks and the errors', async () => {
         packs.on('request', () => {

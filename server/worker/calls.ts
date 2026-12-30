@@ -18,7 +18,7 @@ import {
   isTold,
   lose,
   mark,
-  ownJobs,
+  runningDrains,
   take,
   type Under,
 } from './under';
@@ -138,33 +138,42 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
   }
 
   /**
-   * Finds the jobs of the drains whose answer was lost, and those that a late call has started.
-   * Gives the hosts whose job could not be looked for.
+   * Finds the jobs of the drains or the resumes whose answer was lost, and those that a late call has
+   * started. Gives the hosts whose job could not be looked for, and whether it has asked node by node:
+   * that takes time, and what was read before it is old.
    */
-  async function findJobs(run: Run, nodes: Nodes): Promise<Set<string>> {
-    const { plan, at, step } = run;
+  async function findJobs(
+    run: Run,
+    nodes: Nodes
+  ): Promise<{ unfound: ReadonlySet<string>; hasAsked: boolean }> {
+    const { plan, name, at, step } = run;
     const { jobs, isSlurm, nodeOf, readAt } = nodes;
-    adoptJobs(plan, step, jobs.listed);
+    adoptJobs(run, jobs.listed);
     // The list goes back to before the step: it has every job of it.
-    if (jobs.since === null || jobs.since <= at - CLOCKS_MS) return new Set();
-    // A node that is drained tells enough, and a call that may still come has no job to find.
+    if (jobs.since === null || jobs.since <= at - CLOCKS_MS) {
+      return { unfound: new Set(), hasAsked: false };
+    }
+    // A node that is as the step wants it tells enough, and a call that may still come has no job to
+    // find.
+    const isDone = (host: string) => drainedByPlan(nodeOf(host), plan) === (name === 'drain');
     const unfound = new Set(
       [...step.lost.keys()].filter(
-        (host) => isTold(step, host, readAt) && isSlurm(host) && !drainedByPlan(nodeOf(host), plan)
+        (host) => isTold(step, host, readAt) && isSlurm(host) && !isDone(host)
       )
     );
+    const found = { unfound, hasAsked: unfound.size > 0 };
     while (unfound.size > 0 && mayGoOn(run)) {
       const group = [...unfound].slice(0, AT_ONCE);
       const older = await Promise.all(group.map((host) => readJobsToAct(packs, host)));
       for (const [i, host] of group.entries()) {
         const said = older[i]!;
-        if ('silent' in said) return unfound;
-        adoptJobs(plan, step, said.listed);
+        if ('silent' in said) return found;
+        adoptJobs(run, said.listed);
         unfound.delete(host);
       }
       for (const host of unfound) if (!step.open.has(host)) unfound.delete(host);
     }
-    return unfound;
+    return found;
   }
 
   /** The call for `hosts` had no answer. When BBUI or its account is why, the pack did nothing. */
@@ -178,11 +187,11 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
   }
 
   /**
-   * Those of `hosts` that no job of the plan itself holds: a resume that the pack does late, or a
-   * drain. The others wait for its end, and their state tells then.
+   * Those of these hosts of a resume that no drain of the plan holds, which the pack does late. The
+   * others wait for its end, and their state tells then.
    */
   function withoutOwn({ plan, step }: Run, hosts: string[], listed: Jobs['listed']): string[] {
-    const own = ownJobs(plan, listed);
+    const own = runningDrains(plan, listed);
     return hosts.filter((host) => {
       const isOwn = own.some(({ nodes }) => nodes?.has(host));
       if (isOwn) lose(step, host, { at: now(), isOver: true }, 'a job of the plan holds it');
@@ -249,14 +258,14 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
    * since Slurm was read may have been changed by somebody: it waits for the next read.
    */
   async function withoutBusy(run: Run, names: string[], slurmAsOf: number): Promise<string[]> {
-    const { plan, name, step } = run;
+    const { name, step } = run;
     const jobs = await readJobsToAct(packs);
     if ('silent' in jobs) {
       explain(step, names, jobs.silent);
       return [];
     }
     const { listed } = jobs;
-    if (name === 'drain') adoptJobs(plan, step, listed);
+    adoptJobs(run, listed);
     const open = names.filter((host) => step.open.has(host));
     const free = name === 'resume' ? withoutOwn(run, open, listed) : open;
     const rest = failBusy(step, free, listed);

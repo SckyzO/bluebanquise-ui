@@ -14,7 +14,7 @@ import {
   type StorePlan,
 } from '../../src/store/plans';
 import type { HostWork, PlanRow, StepName } from '../db/repository';
-import type { Jobs, Nodes } from './nodes';
+import type { Jobs, Nodes, SlurmJob } from './nodes';
 
 const BUSY = 'already in a running job';
 /**
@@ -95,12 +95,16 @@ export function loseAll(step: Under, at: number): void {
   for (const host of step.open.keys()) step.lost.set(host, { at, isOver: false });
 }
 
+/** Why a host is open that nothing was said of yet: in a new step, and in one that was picked up. */
+const NOT_ASKED = 'not asked in time';
+const WAS_DOWN = 'BBUI was down';
+
 /** A step that this server opens: nobody has been called. */
-export const opened = (plan: PlanRow): Under => under(plan, 'not asked in time');
+export const opened = (plan: PlanRow): Under => under(plan, NOT_ASKED);
 
 /** The step that another server left open, from its row, picked up at `at`. */
 export function pickedUp(plan: PlanRow, at: number): Under {
-  const step = under(plan, 'BBUI was down');
+  const step = under(plan, WAS_DOWN);
   for (const [host, { job, note }] of plan.work) {
     if (note !== null) step.failed.set(host, note);
     else if (job !== null) step.jobs.set(host, job);
@@ -168,6 +172,10 @@ export function explain({ open, lost }: Under, hosts: Iterable<string>, why: str
   for (const host of hosts) if (open.has(host) && !lost.has(host)) open.set(host, why);
 }
 
+/** What a pack last said of the open hosts of a step, or why it did not: the first that has it. */
+export const whyOpen = ({ open }: Under): string | undefined =>
+  [...open.values()].find((why) => why !== NOT_ASKED && why !== WAS_DOWN);
+
 /** Counts from `at` a call given up later than that: the clock was set back since. */
 export function countFrom({ lost }: Under, at: number): void {
   for (const [host, call] of lost) if (call.at > at) lost.set(host, { ...call, at });
@@ -183,33 +191,44 @@ export function isTold({ lost }: Under, host: string, at: number): boolean {
   return call === undefined || call.isOver || at >= call.at + LATE_CALL_MS;
 }
 
+/** How much older than its step the job of a resume may look, ms: the pack gives whole seconds. */
+const SAME_SECOND_MS = 60_000;
+
 /** Whether the job is the plan's own drain: nobody else signs as it does. */
 const isDrainOf =
   (plan: StorePlan) =>
-  ({ action, by, reason }: Jobs['listed'][number]) =>
+  ({ action, by, reason }: SlurmJob) =>
     action === 'drain' && by === PLAN_USER && reason === signed(plan);
 
 /**
- * The jobs under way that a plan which returns has asked for. A resume has no reason: nobody else
- * resumes a node of the plan as bbui while it returns.
+ * Whether the job is a resume of the step opened at `at`. It has no reason: nobody else resumes a node
+ * of the plan as bbui while it returns, but another plan may have done it before.
  */
-export const ownJobs = (plan: StorePlan, listed: Jobs['listed']): Jobs['listed'] =>
-  listed.filter(
-    (job) =>
-      job.state === 'running' &&
-      (isDrainOf(plan)(job) || (job.action === 'resume' && job.by === PLAN_USER))
-  );
+const isResumeSince =
+  (at: number) =>
+  ({ action, by, state, started }: SlurmJob) =>
+    action === 'resume' &&
+    by === PLAN_USER &&
+    (state === 'running' || started * 1000 >= at - SAME_SECOND_MS);
+
+/** The drains of the plan that still run. */
+export const runningDrains = (plan: StorePlan, listed: Jobs['listed']): Jobs['listed'] =>
+  listed.filter((job) => job.state === 'running' && isDrainOf(plan)(job));
 
 /**
- * Follows the jobs of the plan's own drain among these: those that run, and those that ended with a
- * word on a node whose call had no answer.
+ * Follows the jobs of the step among these: those that run, and those that ended with a word on a node
+ * whose call had no answer. One that was followed to its end has said what it had to.
  */
-export function adoptJobs(plan: PlanRow, step: Under, listed: Jobs['listed']): void {
-  const own = listed.filter(isDrainOf(plan));
+export function adoptJobs(
+  { plan, name, at, step }: { plan: PlanRow; name: StepName; at: number; step: Under },
+  listed: Jobs['listed']
+): void {
+  const own = listed.filter(name === 'resume' ? isResumeSince(at) : isDrainOf(plan));
   if (own.length === 0) return;
   for (const host of [...step.open.keys()]) {
+    const isUnheard = step.lost.get(host)?.isOver === false;
     const job = own.find(({ state, results, nodes }) =>
-      state === 'running' ? nodes?.has(host) : step.lost.has(host) && results?.[host] !== undefined
+      state === 'running' ? nodes?.has(host) : isUnheard && results?.[host] !== undefined
     );
     if (job !== undefined) followJob(step, host, job.job);
   }
@@ -226,20 +245,19 @@ export function failBusy(step: Under, hosts: string[], listed: Jobs['listed']): 
 }
 
 /**
- * Decides on the open hosts from what the packs say, and gives those to call for. `unfound`: those
+ * Decides on these open hosts from what the packs say, and gives those to call for. `unfound`: those
  * whose job could not be looked for.
  */
 export function settle(
-  plan: PlanRow,
-  name: TakeOut,
-  step: Under,
+  { plan, name, step }: { plan: PlanRow; name: TakeOut; step: Under },
   nodes: Nodes,
+  hosts: readonly string[],
   unfound: ReadonlySet<string>
 ): string[] {
   const { nodeOf, isSlurm, unanswered, jobs, readAt } = nodes;
   const isDone = name === 'drain' ? drainedByPlan : inPlanMaintenance;
   const rest: string[] = [];
-  for (const host of [...step.open.keys()]) {
+  for (const host of hosts) {
     const why = unanswered.get(host);
     if (name === 'drain' && !isSlurm(host)) {
       step.aside.add(host);

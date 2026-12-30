@@ -606,22 +606,6 @@ describe('a cancel', () => {
     ]);
   });
 
-  it('by BBUI itself brings back what was drained too', async () => {
-    const id = await cluster.plan(NODES);
-    await cluster.run(3 * MINUTE);
-    const { at } = cluster.site;
-    await cluster.change(id, { state: 'waiting' });
-    await cluster.change(id, {
-      state: 'cancelled',
-      cancelledAt: at,
-      returning: true,
-      returningAt: at,
-    });
-    await cluster.run(MINUTE);
-    expect(await cluster.row(id)).toMatchObject({ state: 'cancelled', returning: false });
-    expect(out(NODES)).toEqual(NOBODY);
-  });
-
   it('that nothing had been drained for ends its return', async () => {
     const id = await cluster.plan(NODES);
     cluster.site.intercept = ({ path }) => (path === 'slurm/api/drain' ? noAnswer() : undefined);
@@ -730,6 +714,26 @@ describe('the resume of a return', () => {
     await cluster.run(MINUTE);
     expect(sent(RESUME)).toBe(2);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
+  });
+
+  it('that the pack does just before it is sent again is followed, and fails nobody', async () => {
+    const id = await cluster.plan(NODES, SHORT);
+    const { site, played } = cluster;
+    const run = played.delay('slurm/api/resume');
+    let lists = { at: 0, count: 0 };
+    let isDone = false;
+    site.intercept = async ({ path }) => {
+      if (path !== 'slurm/api/jobs' || isDone) return;
+      lists = { at: site.at, count: lists.at === site.at ? lists.count + 1 : 1 };
+      // The second list of a tick is the one that is read before a call.
+      if (lists.count < 2 || sent(RESUME) === 0) return;
+      isDone = true;
+      await run();
+    };
+    await cluster.run(15 * MINUTE);
+    expect([isDone, sent(RESUME)]).toEqual([true, 1]);
+    expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [], failed: [] });
+    expect(out(NODES)).toEqual(NOBODY);
   });
 
   it('that the pack does late is waited for, and fails nobody', async () => {

@@ -4,7 +4,7 @@
 // makes the plan and its entries.
 import type { ProbeResult } from '../data/model';
 import { fold } from '../data/nodeset';
-import { drainFrom, type PlanInput, type PlanKind } from '../data/plans';
+import { drainFrom, isLivePlan, type PlanInput, type PlanKind } from '../data/plans';
 import { uncheckedErrors } from '../data/production';
 import { supervisionReason } from '../data/slurmReason';
 import { planSuffix } from '../data/validate';
@@ -141,12 +141,15 @@ export function readyAt(row: { drainEnded: number | null; freedAt: number | null
 
 /**
  * What the worker does with the plan at `now`, or null. The drain and the start are late from their
- * time or from `ready`, which `readyAt` gives, the later of the two. The end runs however late.
+ * time or from `ready`, which `readyAt` gives, the later of the two. The end runs however late, and so
+ * does the start of a Drain only plan, even past its end: its drain has taken its nodes out, and the
+ * start changes nothing on them.
  */
 export function nextMove(plan: StorePlan, now: number, ready: number | null): PlanMove | null {
   const { state, drainAt, startsAt, endsAt } = plan;
-  if ((state === 'scheduled' || state === 'waiting') && now >= endsAt) return { type: 'expire' };
   const step = dueStep(plan, now);
+  if (step === 'start' && plan.kind === 'drain') return { type: 'run', step, late: now - startsAt };
+  if ((state === 'scheduled' || state === 'waiting') && now >= endsAt) return { type: 'expire' };
   if (step === null) return null;
   if (step === 'end') return { type: 'run', step, late: now - endsAt };
   const planned = step === 'drain' ? drainAt : startsAt;
@@ -155,12 +158,9 @@ export function nextMove(plan: StorePlan, now: number, ready: number | null): Pl
   return late <= CATCH_UP_MS ? { type: 'run', step, late } : { type: 'wait', step, dueAt };
 }
 
-/** Whether the plan has nodes to give back: it returns, or its end is due and has not run yet. */
-export function givesBack(plan: StorePlan, now: number): boolean {
-  if (plan.returning) return true;
-  const move = nextMove(plan, now, null);
-  return move?.type === 'expire' || (move?.type === 'run' && move.step === 'end');
-}
+/** Whether the plan has nodes to give back: it returns, or its end has passed and has not run yet. */
+export const givesBack = (plan: StorePlan, now: number): boolean =>
+  plan.returning || (isLivePlan(plan) && now >= plan.endsAt);
 
 /**
  * Whether the drain or the start that is due in the plan waits for one of `plans` to give back a node

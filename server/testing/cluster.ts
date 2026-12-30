@@ -18,14 +18,16 @@ import { playedPacks } from './packs';
 export const CLUSTER_NOW = Date.UTC(2026, 11, 28, 9);
 const TICK_MS = 10_000;
 export const MINUTE = 60_000;
+/** Where the played packs are. */
+export const PACKS_URL = 'http://packs.invalid/webui';
 
 type Call = { method: string; path: string; body: unknown };
 /** Answers a call in the place of the packs, or does something before they do. */
 type Intercept = (call: Call) => Response | void | Promise<Response | void>;
 
 /** A world with nothing out of production, no job of the packs, and no plan of its own. */
-export function quietWorld(): World {
-  const world = createWorld(CLUSTER_NOW);
+export function quietWorld(now = CLUSTER_NOW): World {
+  const world = createWorld(now);
   for (const { slurm, sup } of world.hosts) {
     if (slurm !== null) Object.assign(slurm, { drain: false, down: false, reason: '' });
     Object.assign(sup, { maintenance: null, latched: false, failed: {} });
@@ -33,6 +35,42 @@ export function quietWorld(): World {
   world.actions = [];
   Object.assign(world.bbui, { plans: [], entries: [], claims: [], nextId: 1 });
   return world;
+}
+
+type WorkerDeps = {
+  repository: Repository;
+  holder: string;
+  fetch: typeof globalThis.fetch;
+  now(): number;
+  audit(line: string): void;
+  log(line: string): void;
+  stop: AbortSignal;
+};
+
+/** What the worker of a server is made of, for a caller that runs its steps itself. */
+export function createWorkerParts({ holder, audit, ...shared }: WorkerDeps) {
+  const { repository, now } = shared;
+  const lease = createLease({ repository, holder, now });
+  const packs = createPackClient({
+    ...shared,
+    packsUrl: PACKS_URL,
+    service: { passwordFile: '/run/secret' },
+    readFile: () => 'bbui-pw',
+    mayWrite: () => lease.fresh(),
+  });
+  const reads = createReads({
+    ...shared,
+    packs,
+    alertmanager: 'http://am.invalid',
+    prometheus: 'http://prometheus.invalid',
+    rules: { ...DEFAULT_HOST_RULES, ...DEFAULT_ALERTS },
+  });
+  const steps = [
+    createClaimStep({ lease, repository, now, audit }),
+    createSlurmSeenStep({ lease, answeredAt: reads.slurmAnsweredAt }),
+    createPlanStep({ ...shared, lease, packs, pack: reads.pack, audit }),
+  ];
+  return { lease, packs, reads, steps };
 }
 
 /**
@@ -48,6 +86,8 @@ export async function startCluster() {
     /** What the worker asked of the packs. */
     calls: [] as Call[],
     intercept: (() => {}) as Intercept,
+    /** Runs once the packs have answered a call, before the worker hears of it. */
+    answered: (() => {}) as (call: Call) => void | Promise<void>,
     /** Runs after each write of the worker that the database took. */
     written: () => {},
     prometheus: () => Response.json({ status: 'success', data: { alerts: [] } }),
@@ -62,8 +102,7 @@ export async function startCluster() {
     { appVersion: '0.5.0', now, log: () => {} }
   );
   const repository = createRepository(db, () => {});
-  const watched: Repository = {
-    ...repository,
+  const writes: Pick<Repository, 'write'> = {
     async write(work) {
       const result = await repository.write((rows) =>
         work({
@@ -78,6 +117,8 @@ export async function startCluster() {
       return result;
     },
   };
+  // The rest is read from `repository`, where a test may put another answer.
+  const watched = Object.assign(Object.create(repository) as Repository, writes);
 
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const { pathname } = new URL(String(input));
@@ -89,50 +130,25 @@ export async function startCluster() {
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
     };
     site.calls.push(call);
-    return (await site.intercept(call)) ?? played(input, init);
+    const answer = (await site.intercept(call)) ?? (await played(input, init));
+    await site.answered(call);
+    return answer;
   };
 
   let started = 0;
   /** A server that has just started. */
   function start() {
     const stop = new AbortController();
-    const log = (line: string) => void site.lines.push(line);
-    const audit = (line: string) => void site.audits.push(line);
-    const lease = createLease({ repository: watched, holder: `server ${++started}`, now });
-    const packs = createPackClient({
-      packsUrl: 'http://packs.invalid/webui',
-      service: { passwordFile: '/run/secret' },
+    const worker = createWorkerParts({
+      repository: watched,
+      holder: `server ${++started}`,
       fetch,
-      readFile: () => 'bbui-pw',
       now,
-      mayWrite: () => lease.fresh(),
-      log,
+      audit: (line) => void site.audits.push(line),
+      log: (line) => void site.lines.push(line),
       stop: stop.signal,
     });
-    const reads = createReads({
-      packs,
-      alertmanager: 'http://am.invalid',
-      prometheus: 'http://prometheus.invalid',
-      fetch,
-      rules: { ...DEFAULT_HOST_RULES, ...DEFAULT_ALERTS },
-      now,
-      log,
-      stop: stop.signal,
-    });
-    const claims = createClaimStep({ lease, repository, now, audit });
-    const slurmSeen = createSlurmSeenStep({ lease, answeredAt: reads.slurmAnsweredAt });
-    const plans = createPlanStep({
-      lease,
-      repository,
-      packs,
-      pack: (name) => reads.pack(name),
-      now,
-      audit,
-      log,
-      stop: stop.signal,
-    });
-    const steps = [claims, slurmSeen, plans];
-    return { stop, lease, packs, reads, steps, ticks: 0, seen: null as Seen | null };
+    return { ...worker, stop, ticks: 0, seen: null as Seen | null };
   }
   let server = start();
 

@@ -201,6 +201,43 @@ describe('what the worker does with a plan', () => {
     }
   });
 
+  it('starts a Drain only plan however late once its drain ran: its nodes are out', () => {
+    const drained = night({ kind: 'drain', drainRan: true });
+    const run = (late: number) => ({ type: 'run', step: 'start', late: late * MIN });
+    expect(nextMove(drained, at(4, 59), at(4, 1))).toBeNull();
+    expect(nextMove(drained, at(5), at(4, 1))).toEqual(run(0));
+    expect(nextMove(drained, at(5, 16), at(4, 1))).toEqual(run(16));
+    expect(nextMove(drained, at(8), null)).toEqual(run(180));
+    expect(nextMove(drained, at(9), null)).toEqual(run(240));
+    // Its drain may be missed, as any other.
+    const planned = night({ kind: 'drain' });
+    expect(nextMove(planned, at(4, 16), null)).toMatchObject({ type: 'wait', step: 'drain' });
+    expect(nextMove(planned, at(8), null)).toEqual({ type: 'expire' });
+  });
+
+  it('gives its nodes back from its end, or while it returns, whatever is left to run', () => {
+    const states = ['scheduled', 'waiting', 'running', 'ended', 'held', 'cancelled'] as const;
+    for (const state of states) {
+      for (const kind of ['maintenance', 'drain'] as const) {
+        for (const [drainRan, returning] of [
+          [false, false],
+          [true, false],
+          [true, true],
+        ] as const) {
+          for (const now of [at(3), at(4), at(5), at(8) - 1, at(8), at(9)]) {
+            const one = night({ state, kind, drainRan, returning });
+            const move = nextMove(one, now, null);
+            const isOver = move?.type === 'expire' || (move?.type === 'run' && move.step === 'end');
+            // The one plan whose start is still to run past its end.
+            const isLate = move?.type === 'run' && move.step === 'start' && now >= at(8);
+            const label = `${state} ${kind} ${drainRan} ${returning} ${now / MIN}`;
+            expect(givesBack(one, now), label).toBe(returning || isOver || isLate);
+          }
+        }
+      }
+    }
+  });
+
   it('Start now moves the start to now, and the drain only when it has not run', () => {
     const waiting = night({ state: 'waiting' });
     expect(startedNow(waiting, at(6))).toEqual({
@@ -228,6 +265,11 @@ describe('two plans on the same nodes', () => {
     ['returns after a cancel', { state: 'cancelled', returning: true, endsAt: 40 }, true],
     ['has never started, its end passed', { state: 'waiting' }, true],
     ['has never drained, its end passed', { state: 'scheduled' }, true],
+    [
+      'has drained alone and not started, its end passed',
+      { kind: 'drain', state: 'scheduled', drainRan: true },
+      true,
+    ],
     ['comes later', { drainAt: 30, startsAt: 31, endsAt: 40 }, false],
     ['has ended', { state: 'ended' }, false],
     ['is held', { state: 'held' }, false],

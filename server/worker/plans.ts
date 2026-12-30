@@ -1,18 +1,22 @@
-// The planned maintenances: their drain and their start, then their return (return.ts). A step is
-// written before the packs are called, and closed once they have answered. What is due, on which
-// nodes, and what the entries say come from src/store/plans.ts.
+// The planned maintenances: their drain and their start, then their return (return.ts), or what
+// becomes of one that was missed (missed.ts). A step is written before the packs are called, and
+// closed once they have answered. What is due, on which nodes, and what the entries say come from
+// src/store/plans.ts.
 import { waitsForNodes } from '../../src/store/plans';
 import { Outage } from '../db/database';
 import type { PlanRow, Repository } from '../db/repository';
 import { oneLine } from '../oneLine';
 import { createCalls, type Run } from './calls';
 import { LeaseLost, type Lease } from './lease';
+import { createMissed } from './missed';
 import { createNodeReader, type NodeReader, type Nodes } from './nodes';
 import type { PackClient } from './packs';
 import type { PlanPack, Presence } from './reads';
 import { createReturn } from './return';
+import type { Silent } from './silent';
 import { CALLS_MS, createSteps, isDue, moveOf } from './steps';
 import {
+  adoptJobs,
   closed,
   countFrom,
   entryOf,
@@ -24,6 +28,7 @@ import {
   opened,
   pickedUp,
   settle,
+  whyOpen,
   workOf,
   type TakeOut,
   type Under,
@@ -54,35 +59,77 @@ export function createPlanStep(deps: Deps): WorkerStep {
   const known = new Map<string, Known>();
   /** What each plan failed with, the last time. */
   const failures = new Map<string, string>();
+  /** The last silence that the step due in each plan has met, and the lease it is known under. */
+  const silences = new Map<string, { term: number; silent: string }>();
 
   const calls = createCalls({ packs, now, keep, isWanted, stop });
   const { follow, findJobs, sendToSlurm, sendMaintenances } = calls;
   const bringBack = createReturn({ lease, steps, calls, packs, now, stop });
+  const missed = createMissed({ steps, now });
 
-  /** Decides on the open hosts, and gives those to call for. */
-  async function decide(run: Run<TakeOut>, nodes: Nodes): Promise<string[]> {
-    const { plan, name, step } = run;
-    const unfound = name === 'drain' ? await findJobs(run, nodes) : new Set<string>();
-    return settle(plan, name, step, nodes, unfound);
+  function keepSilence({ id }: PlanRow, { silent, isUnproven }: Silent): void {
+    if (!isUnproven) silences.set(id, { term: lease.term(), silent });
   }
 
-  const call = (run: Run<TakeOut>, targets: string[], nodes: Nodes) =>
-    run.name === 'drain' ? sendToSlurm(run, targets, nodes) : sendMaintenances(run, targets);
+  /** The silence that made the plan late, as far as this server knows. */
+  function silenceOf({ id }: PlanRow): string | undefined {
+    const last = silences.get(id);
+    return last?.term === lease.term() ? last.silent : undefined;
+  }
+
+  const newReader = () =>
+    createNodeReader({ packs, pack, slurmSeen: () => repository.slurmSeen(), now });
+
+  const slurmUntilOf = ({ plan, step }: Run) =>
+    Math.max(plan.slurmUntil ?? 0, step.slurmUntil ?? 0);
+
+  /** Decides on the open hosts, and gives what calls for those that need it. */
+  async function decide(run: Run<TakeOut>, nodes: Nodes): Promise<() => Promise<void>> {
+    const { unfound, hasAsked } =
+      run.name === 'drain'
+        ? await findJobs(run, nodes)
+        : { unfound: new Set<string>(), hasAsked: false };
+    const targets = settle(run, nodes, [...run.step.open.keys()], unfound);
+    if (run.name === 'start') return () => sendMaintenances(run, targets);
+    if (!hasAsked) return () => sendToSlurm(run, targets, nodes);
+    // Somebody may have taken a node meanwhile: the lists are read anew before each call. The older
+    // jobs of these nodes are known by now.
+    return () =>
+      sendToSlurm(run, targets, nodes, async (hosts) => {
+        const { plan, name, step } = run;
+        const slurmUntil = slurmUntilOf(run);
+        const again = await newReader().read({ plan, step: name, hosts, slurmUntil });
+        if ('silent' in again) {
+          explain(step, hosts, again.silent);
+          return null;
+        }
+        adoptJobs(run, again.jobs.listed);
+        const open = hosts.filter((host) => step.open.has(host));
+        return settle(run, again, open, new Set());
+      });
+  }
 
   /** Opens the step when the packs answer, or closes it at once when it has nothing to call. */
   async function open(plan: PlanRow, name: TakeOut, reader: NodeReader): Promise<void> {
     const step = opened(plan);
     const run: Run<TakeOut> = { plan, name, at: now(), step, until: now() + CALLS_MS };
-    if ((await reader.missing(plan)) !== null) return;
     if (name === 'start' && plan.kind === 'drain') {
       step.open.clear();
       await close(run, null);
       return;
     }
+    const missing = await reader.missing(plan);
+    if (missing !== null) {
+      keepSilence(plan, missing);
+      return;
+    }
     const { slurmUntil } = plan;
     const nodes = await reader.read({ plan, step: name, hosts: [...step.open.keys()], slurmUntil });
-    if ('silent' in nodes) return;
-    const targets = await decide(run, nodes);
+    if ('silent' in nodes) {
+      keepSilence(plan, nodes);
+      return;
+    }
+    const call = await decide(run, nodes);
     if (step.open.size === 0 && step.jobs.size === 0) {
       await close(run, null);
       return;
@@ -98,7 +145,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
     });
     if (!isOpen) return;
     known.set(plan.id, { at, term: lease.term(), step });
-    await call(run, targets, nodes);
+    await call();
     await conclude(run);
   }
 
@@ -127,9 +174,8 @@ export function createPlanStep(deps: Deps): WorkerStep {
     /** The hosts that hold up the step no more: Supervision has not answered for them for long. */
     let late = new Set<string>();
     if (step.open.size > 0 && (mayCall || step.lost.size > 0)) {
-      const slurmUntil = Math.max(plan.slurmUntil ?? 0, step.slurmUntil ?? 0);
       const hosts = [...step.open.keys()];
-      const nodes = await reader.read({ plan, step: name, hosts, slurmUntil });
+      const nodes = await reader.read({ plan, step: name, hosts, slurmUntil: slurmUntilOf(run) });
       if ('silent' in nodes) {
         silence = nodes;
         explain(step, hosts, nodes.silent);
@@ -138,14 +184,15 @@ export function createPlanStep(deps: Deps): WorkerStep {
       } else {
         const { unanswered, isDown } = nodes;
         late = steps.overdue(plan, hosts, isDown, (host) => unanswered.has(host));
-        const targets = await decide(run, nodes);
+        const call = await decide(run, nodes);
         await keep(run, hosts);
-        if (mayCall) await call(run, targets, nodes);
+        if (mayCall) await call();
         const unsaid = [...unanswered].find(([host]) => step.lost.has(host));
         if (unsaid !== undefined) silence = { pack: 'supervision', silent: unsaid[1] };
       }
     }
     sayWaiting(plan, name, silence);
+    if (silence !== null) keepSilence(plan, silence);
     await conclude(run, late);
   }
 
@@ -167,7 +214,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
       // step, it is enough that none of them can still come: the return looks at them all.
       if (took.size > 0 ? mayComeLate(step, now()) : isUntold) return;
       if (took.size === 0 && lost.size === 0) {
-        await giveUp(plan, { name, at });
+        await giveUp(plan, { name, at }, whyOpen(step) ?? silenceOf(plan));
         return;
       }
     } else if (isUntold) return;
@@ -193,24 +240,19 @@ export function createPlanStep(deps: Deps): WorkerStep {
       return failed === 0 ? row.id : `${row.id}, ${failed} failed`;
     });
     known.delete(plan.id);
+    silences.delete(plan.id);
     forgetWait(plan);
   }
 
   /**
-   * Leaves to a person a plan whose step is too late, and that no node took. One whose end has passed
-   * meanwhile only loses its step. `from`: the step in the row, null for none.
+   * Gives up a plan that no node has started: its step is too late, or its end has passed. `from`: the
+   * step in the row, null for none.
    */
-  async function giveUp(plan: PlanRow, from: PlanRow['step']): Promise<void> {
-    await audited(plan, 'plan.wait', async (rows) => {
-      const row = await rowOf(rows, plan.id, from);
-      if (row?.state !== 'scheduled') return null;
-      const isLate = moveOf(row, now())?.type === 'wait';
-      const state = isLate ? 'waiting' : row.state;
-      await rows.savePlan({ ...row, state, step: null, work: new Map() });
-      await rows.moveRevision();
-      return isLate ? row.id : null;
-    });
+  async function giveUp(plan: PlanRow, from: PlanRow['step'], why?: string): Promise<void> {
+    if (moveOf(plan, now())?.type === 'expire') await missed.expire(plan, from);
+    else await missed.leave(plan, from, why);
     known.delete(plan.id);
+    silences.delete(plan.id);
     forgetWait(plan);
   }
 
@@ -231,11 +273,10 @@ export function createPlanStep(deps: Deps): WorkerStep {
       return;
     }
     const move = moveOf(plan, at);
-    if (move === null || move.type === 'expire' || move.step === 'end') return;
     // It misses nothing meanwhile: it is late from when they are free.
-    if (waitsForNodes(plan, plans, at)) return;
-    if (move.type === 'wait') await giveUp(plan, null);
-    else await open(plan, move.step, reader);
+    if (move === null || waitsForNodes(plan, plans, at)) return;
+    if (move.type !== 'run') await giveUp(plan, null, silenceOf(plan));
+    else if (move.step !== 'end') await open(plan, move.step, reader);
   }
 
   /** A plan that fails has its line, until it works again, and does not hold up the others. */
@@ -250,7 +291,9 @@ export function createPlanStep(deps: Deps): WorkerStep {
 
   return async () => {
     const plans = await repository.plans('live');
-    const reader = createNodeReader({ packs, pack, slurmSeen: () => repository.slurmSeen(), now });
+    const live = new Set(plans.map(({ id }) => id));
+    for (const id of silences.keys()) if (!live.has(id)) silences.delete(id);
+    const reader = newReader();
     for (const plan of plans) {
       if (stop.aborted) return;
       try {

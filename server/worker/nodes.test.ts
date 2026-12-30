@@ -258,8 +258,24 @@ describe('the nodes of a plan', () => {
     expect(await read(planOf())).toEqual({
       silent: 'Supervision did not answer',
       pack: 'supervision',
+      isUnproven: true,
     });
     expect(asked).toEqual([]);
+  });
+
+  it('knows that the site has Slurm once it has answered, to this server or another', async () => {
+    const { read, presence, slurmSeen } = site();
+    presence.slurm = 'unknown';
+    slurmSeen.mockResolvedValueOnce(NOW - 60_000);
+    expect(await read(planOf())).toEqual({ silent: 'Slurm did not answer', pack: 'slurm' });
+    const { read: readNew, presence: unheard } = site();
+    unheard.slurm = 'unknown';
+    expect(await readNew(planOf())).toMatchObject({ pack: 'slurm', isUnproven: true });
+    // Nor when it answered last so long ago that the site may have it no more.
+    const { read: readLate, presence: gone, slurmSeen: longAgo } = site();
+    gone.slurm = 'unknown';
+    longAgo.mockResolvedValueOnce(NOW - 90 * 86_400_000);
+    expect(await readLate(planOf())).toMatchObject({ pack: 'slurm', isUnproven: true });
   });
 
   it('does without a pack that the site does not have, unless the plan needs it', async () => {

@@ -25,7 +25,9 @@ function routesOf(isProposed: boolean): Record<WorkerPack, readonly Route[]> {
 // The password check is a stand-in, `<user>-pw`, so the hashes are never read.
 const user = (role: StoredUser['role']): StoredUser => ({ passwordHash: 'stand-in', role });
 const USERS = new Map([
+  ['alice', user('admin')],
   ['jdoe', user('operator')],
+  ['mlefevre', user('operator')],
   ['akim', user('viewer')],
 ]);
 

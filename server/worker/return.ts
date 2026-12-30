@@ -33,7 +33,7 @@ import type { PackClient } from './packs';
 import { createProbes } from './probes';
 import type { Silent } from './silent';
 import { CALLS_MS, isDue, type Steps } from './steps';
-import { explain, fail } from './under';
+import { adoptJobs, explain, fail } from './under';
 
 /** A step to open, or the nodes that are not back once there is none left. */
 type Next = { name: Back; step: BackUnder; send: Send } | { name: null; out: string[] };
@@ -99,12 +99,23 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     return reader.read({ plan, step: name, hosts, judged, slurmUntil });
   };
 
-  /** Decides on these open hosts, and gives those to call for. */
-  function settle(run: BackRun, nodes: Nodes, hosts: string[]): string[] {
+  /** The hosts of a resume whose job could not be looked for. The jobs that were found are followed. */
+  const findJobs = async (run: BackRun, nodes: Nodes): Promise<ReadonlySet<string>> =>
+    run.name === 'resume' ? (await calls.findJobs(run, nodes)).unfound : new Set();
+
+  /** Decides on these open hosts, but for those of `unfound`, and gives those to call for. */
+  function settle(
+    run: BackRun,
+    nodes: Nodes,
+    hosts: string[],
+    unfound: ReadonlySet<string>
+  ): string[] {
     const known = readable(run, nodes, hosts);
     if (run.name === 'probe') return settleProbes(run, nodes, known);
     if (run.name === 'stop') return settleStops(run, nodes, known, now());
-    return settleResumes(run, nodes, calls.withoutOwn(run, known, nodes.jobs.listed));
+    // The others have their job.
+    const left = known.filter((host) => run.step.open.has(host) && !unfound.has(host));
+    return settleResumes(run, nodes, calls.withoutOwn(run, left, nodes.jobs.listed));
   }
 
   /** Counts the calls of the step that had an answer, and fails the hosts to wait for no more. */
@@ -127,9 +138,14 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     const { name, step } = run;
     const recheck: Recheck = async (hosts) => {
       const again = await read(run, name, hosts, reader, new Set(hosts));
-      if (!('silent' in again)) return settle(run, again, hosts);
-      explain(step, hosts, again.silent);
-      return null;
+      if ('silent' in again) {
+        explain(step, hosts, again.silent);
+        return null;
+      }
+      // Their older jobs were looked for before. Doing it again would take time, and somebody may take
+      // a node meanwhile.
+      if (name === 'resume') adoptJobs(run, again.jobs.listed);
+      return settle(run, again, hosts, new Set());
     };
     const written = writtenOf(run);
     if (name === 'probe') await probes.send(run, targets, nodes, written);
@@ -181,7 +197,8 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     const nodes = await read(run, name, hosts, reader, judged);
     const late = overdue(run, hosts, nodes, (host) => mute.has(host));
     if ('silent' in nodes) return nodes;
-    const targets = settle(run, nodes, [...step.open.keys()]);
+    const unfound = await findJobs(run, nodes);
+    const targets = settle(run, nodes, [...step.open.keys()], unfound);
     failMute(
       step,
       [...late].filter((host) => step.open.has(host) || step.jobs.has(host))
@@ -227,7 +244,8 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
       step
     );
     const opened = { plan, name, at: now(), step: next, until };
-    const targets = settle(opened, nodes, [...next.open.keys()]);
+    const unfound = await findJobs(opened, nodes);
+    const targets = settle(opened, nodes, [...next.open.keys()], unfound);
     // It has a note no more: a server that takes over goes on with it.
     for (const host of next.open.keys()) next.marks.delete(host);
     if (isOver(next)) return null;

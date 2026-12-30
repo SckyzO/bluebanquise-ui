@@ -292,14 +292,6 @@ describe('the drain and the start of a plan', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'running', maintained: NODES });
     expect([drainsSent(), startsSent()]).toEqual([1, 4]);
   });
-
-  it('leaves a plan past its end alone', async () => {
-    const id = await cluster.plan(['io01'], { endsAt: cluster.site.at });
-    const row = await cluster.row(id);
-    await cluster.run(20 * MINUTE);
-    expect(await cluster.row(id)).toEqual(row);
-    expect(cluster.writes()).toEqual([]);
-  });
 });
 
 describe('a pack that does not answer', () => {
@@ -469,6 +461,70 @@ describe('a pack that does not answer', () => {
     expect(out(NODES).drained).toEqual(['c001', 'c003', 'c004']);
   });
 
+  it.each([
+    [
+      'in Slurm itself',
+      async () => {
+        Object.assign(host(cluster.world, 'c002').slurm!, { drain: true, reason: '[root] DIMM' });
+      },
+      '[root] DIMM',
+    ],
+    [
+      'with the pack',
+      async () => {
+        drain(cluster.world, ['c002'], 'DIMM', 'jdoe');
+        await cluster.pass(2 * SECOND);
+        advance(cluster.world, cluster.site.at);
+      },
+      '[jdoe] DIMM',
+    ],
+  ])('leaves a node drained %s while older jobs are looked for', async (_, take, reason) => {
+    const id = await cluster.plan(NODES);
+    // The first call never arrives.
+    cluster.played.delay('slurm/api/drain');
+    await cluster.run(MINUTE);
+    cluster.world.caps.actions = 200;
+    for (const name of nodes(100, 60)) drain(cluster.world, [name], 'Kernel', 'jdoe');
+    const named: unknown[] = [];
+    let isTaken = false;
+    cluster.site.intercept = async ({ method, path, body }) => {
+      if (`${method} ${path}` === 'POST slurm/api/drain') {
+        named.push((body as { hosts: string }).hosts);
+      }
+      if (path !== 'slurm/api/jobs?host=c003' || isTaken) return;
+      isTaken = true;
+      await take();
+    };
+    await cluster.run(3 * MINUTE);
+    expect(isTaken).toBe(true);
+    expect(named).toEqual(['c[001,003-004]']);
+    expect(reasonOf('c002')).toBe(reason);
+    expect(await cluster.row(id)).toMatchObject({ drained: ['c001', 'c003', 'c004'], failed: [] });
+    expect((await said())[0]![2]).toMatch(
+      /^PDU swap \(plan p-1, alice\)\. Already drained.*, left as it was: c002\.$/
+    );
+  });
+
+  it('one that the pack does while older jobs are looked for is followed, and fails nobody', async () => {
+    const id = await cluster.plan(NODES);
+    const run = cluster.played.delay('slurm/api/drain');
+    await cluster.run(MINUTE);
+    cluster.world.caps.actions = 200;
+    for (const name of nodes(100, 60)) drain(cluster.world, [name], 'Kernel', 'jdoe');
+    let lookedAt = 0;
+    let isDone = false;
+    cluster.site.intercept = async ({ path }) => {
+      if (path === 'slurm/api/jobs?host=c003') lookedAt = cluster.site.at;
+      // The first list after them, in the same tick.
+      if (path !== 'slurm/api/jobs' || lookedAt !== cluster.site.at || isDone) return;
+      isDone = true;
+      await run();
+    };
+    await cluster.run(3 * MINUTE);
+    expect([isDone, drainsSent()]).toEqual([true, 1]);
+    expect(await cluster.row(id)).toMatchObject({ drained: NODES, failed: [] });
+  });
+
   it('a job that ended with no result: its nodes are looked at, and the others sent again', async () => {
     const id = await cluster.plan(NODES);
     let ended: number | null = null;
@@ -587,6 +643,12 @@ describe('a pack that the site does not have', () => {
       await cluster.run(10 * SECOND);
       expect(await cluster.row(id)).toMatchObject({ state: 'waiting', drainRan: false });
       expect(cluster.writes()).toEqual([]);
+      const why =
+        "Slurm's pack is not found, though it answered on 2026-12-28 09:00 UTC: put it back, or " +
+        'wait until 2027-01-04 09:00 UTC if the site no longer has Slurm';
+      expect(await said()).toEqual([
+        ['not started', 'c[001-004]', `Not started: due at 2026-12-28 10:00 UTC, ${why}`],
+      ]);
 
       // Start now: the plan waits again, until the site is taken to do without Slurm.
       const startNow = async () =>
@@ -758,19 +820,23 @@ describe('two plans that touch', () => {
     expect(await cluster.row(second)).toMatchObject({ drained: NODES, failed: [] });
   });
 
-  it('or which was never started, once it is cancelled', async () => {
-    const second = await cluster.plan(NODES, LATER);
-    const first = await cluster.plan(NODES, EARLIER);
-    await cluster.change(first, { state: 'waiting' });
-    await cluster.run(35 * MINUTE);
-    expect(await cluster.row(first)).toMatchObject({ state: 'waiting' });
-    expect(await cluster.row(second)).toMatchObject({ state: 'scheduled', step: null });
-    expect(cluster.writes()).toEqual([]);
-    const { at } = cluster.site;
-    const cancel = { cancelledAt: at, returning: true, returningAt: at };
-    await cluster.change(first, { state: 'cancelled', ...cancel });
+  it('or which never started, once its end has passed', async () => {
+    const end = CLUSTER_NOW + 30 * MINUTE;
+    const times = { drainAt: end, startsAt: end + 10 * MINUTE, endsAt: end + 120 * MINUTE };
+    const second = await cluster.plan(NODES, times);
+    const first = await cluster.plan(NODES, { endsAt: end });
+    await cluster.run(4 * MINUTE);
+    const speak = cluster.played.silence('supervision');
+    await cluster.run(25 * MINUTE);
+    expect(await cluster.row(first)).toMatchObject({ state: 'waiting', drained: NODES });
+    speak();
     await cluster.run(MINUTE);
+    expect(await cluster.row(first)).toMatchObject({ state: 'cancelled', returning: true });
+    expect(await cluster.row(second)).toMatchObject({ drainRan: false, step: null });
+    await cluster.run(2 * MINUTE);
+    expect(await cluster.row(first)).toMatchObject({ returning: false, held: [] });
     expect(await cluster.row(second)).toMatchObject({ drained: NODES });
+    expect(reasonOf('c001')).toBe('[bbui] PDU swap (plan p-1, alice)');
   });
 
   it('it has 15 minutes from there', async () => {
@@ -1152,8 +1218,14 @@ describe('the time a step takes', () => {
     const id = await cluster.plan(NODES, { drainAt: CLUSTER_NOW + 10 * MINUTE });
     await cluster.run(9 * MINUTE);
     cluster.played.delay('slurm/api/drain');
+    const readAt: number[] = [];
+    cluster.site.intercept = ({ path }) => {
+      if (path === 'slurm/api/hosts') readAt.push(cluster.site.at);
+    };
     await cluster.run(5 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ drained: NODES });
+    // With no such question, what a tick has read is not read again.
+    expect(new Set(readAt).size).toBe(readAt.length);
     // Each round asks about the first node, for the level of the account.
     const asked = cluster.site.calls.map(({ path }) => path);
     expect(asked.filter((path) => /^slurm\/api\/jobs\?host=c00[234]$/.test(path))).toEqual([]);
