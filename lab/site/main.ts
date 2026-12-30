@@ -101,7 +101,7 @@ async function serve(): Promise<number> {
   const proposed = createProposed(process.env.LAB_PROPOSED !== '0');
   // Read before any listener starts: a missing file stops the site here, not at the first request.
   const page = readPage(fileURLToPath(new URL('./control/', import.meta.url)));
-  const store = labStore(world, bbuiStore(bbui), log);
+  const store = labStore(bbuiStore(bbui), log);
   const director = createLabDirector({ ref, now: Date.now, store, afterWrite });
   const control = createControlHandler({
     world,

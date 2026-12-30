@@ -22,7 +22,12 @@ const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'control');
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 // Nothing here reads what the scenarios write in BBUI.
-const bbui = () => ({ claim: () => [], addLogbookEntry: () => 'l-1' });
+const bbui = () => ({
+  claim: () => [],
+  addLogbookEntry: () => 'l-1',
+  plan: () => 'p-1',
+  endPlan: () => undefined,
+});
 
 // What a test reads out of an answer: the assertions that follow check its shape.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +65,7 @@ beforeEach(async () => {
     Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
   stepAlert = () => Promise.resolve(ALERT_STATE);
   const now = () => clock;
-  const store = labStore(ref.get, bbui, (line) => logged.push(line));
+  const store = labStore(bbui, (line) => logged.push(line));
   director = createLabDirector({ ref, now, store, afterWrite: () => afterWrite() });
   proposed = createProposed(true);
   server = createServer(

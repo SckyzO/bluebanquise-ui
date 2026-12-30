@@ -3,11 +3,20 @@ import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createServerStore, type Caller } from '../../store/store';
 import { testLease } from '../../testing/lease';
+import { wordsOf } from '../../worker/words';
 import { openDatabase, type Database } from '../database';
 import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
 import { createRepository, type Repository } from '../repository';
-import { ADD_NOTE, MANY_HOSTS_TIMEOUT, OLD_NOTE, testManyHosts, testRemovedText } from '../testing';
+import {
+  ADD_NOTE,
+  MANY_HOSTS_TIMEOUT,
+  NEW_PLAN,
+  OLD_NOTE,
+  testManyHosts,
+  testPlans,
+  testRemovedText,
+} from '../testing';
 
 // The repository's SQL where PostgreSQL may differ from SQLite: many rows in one statement, the
 // numbers of BIGINT, ON CONFLICT, and two connections that write at once.
@@ -158,8 +167,9 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
         return db;
       };
       await (await start(2)).query(ADD_NOTE);
-      const moved = await start(3);
-      expect(moved.opened).toEqual({ from: 2, schema: 3, copy: null });
+      const last = POSTGRES_MIGRATIONS.length;
+      const moved = await start(last);
+      expect(moved.opened).toEqual({ from: 2, schema: last, copy: null });
       const log = (line: string) => void logs.push(line);
       expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
     });
@@ -209,20 +219,71 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(await repository.revision()).toBe(2);
     });
 
+    describe('the plans', () => {
+      testPlans(() => repository);
+
+      it('take what a pack says of a node, a null character in it or not', async () => {
+        const said = 'c001: bad\0thing';
+        const keep = (note: string) =>
+          repository.write(async (rows) => {
+            await rows.setWork('p-1', new Map([['c001', { job: null, note }]]));
+            await rows.addEntry({ ...NOTE, hosts: ['c001'], text: note });
+          });
+        await repository.write((rows) => rows.addPlan(NEW_PLAN));
+        await expect(keep(said)).rejects.toThrow();
+        await keep(wordsOf(said, 'c001'));
+        const { work } = (await repository.plan('p-1'))!;
+        expect(work.get('c001')?.note).toBe('the node: bad thing');
+        expect(await repository.entriesOn(['c001'])).toMatchObject([
+          { text: 'the node: bad thing' },
+        ]);
+      });
+    });
+
     describe('the lease of the worker', () => {
       testLease(async () => [repository, await open()]);
     });
 
-    it('two takes at once, from two BBUI, give one claim', async () => {
+    /** The stores of two BBUI on the database, and a writer for each. */
+    async function twoStores() {
       const inventory = { knows: async () => () => true };
+      const plans = { isRun: true, slurmNodes: async () => new Set<string>() };
       const stores = [repository, await open()].map((rows) =>
-        createServerStore({ repository: rows, inventory, now: () => NOW })
+        createServerStore({ repository: rows, inventory, plans, now: () => NOW })
       );
       const users = ['jdoe', 'alice'].map((user): Caller => ({
         user,
         role: 'operator',
         authorization: '',
       }));
+      return { stores, users };
+    }
+
+    it('of two plans at once on one host, from two BBUI, one is taken', async () => {
+      const { stores, users } = await twoStores();
+      for (let round = 0; round < 10; round += 1) {
+        const input = {
+          kind: 'maintenance' as const,
+          hosts: [`c${round}`],
+          reason: 'PDU swap',
+          drainAt: NOW,
+          startsAt: NOW + 3_600_000,
+          endsAt: NOW + 7_200_000,
+          assignee: 'akim',
+        };
+        const asked = await Promise.allSettled(
+          stores.map((store, at) => store.plan(users[at]!, input))
+        );
+        expect(asked.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+        expect(asked.find(({ status }) => status === 'rejected')).toMatchObject({
+          reason: { kind: 'conflict' },
+        });
+      }
+      expect(await repository.plans('live')).toHaveLength(10);
+    });
+
+    it('two takes at once, from two BBUI, give one claim', async () => {
+      const { stores, users } = await twoStores();
       for (let round = 0; round < 20; round += 1) {
         const [a, b, c] = ['a', 'b', 'c'].map((host) => `${host}${round}`) as [
           string,

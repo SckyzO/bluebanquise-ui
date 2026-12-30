@@ -4,21 +4,27 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStoreHttp, type Send } from '../../src/data/storeHttp';
-import type { StoreHarness } from '../../src/store/contract';
+import type { PlanHarness } from '../../src/store/contract';
+import { CATCH_UP_MS } from '../../src/store/plans';
 import { createUsersSource } from '../auth/users';
 import type { Database } from '../db/database';
 import { createRepository } from '../db/repository';
 import { createLiveHandler } from '../http/live';
 import { createMetrics } from '../http/metrics';
 import { loadSite, makeAsset } from '../http/site';
-import { createInventory } from '../store/inventory';
+import { createInventory, createSlurmNodes } from '../store/inventory';
 import { createServerStore } from '../store/store';
+import { createWorkerParts, PACKS_URL, quietWorld } from './cluster';
+import { playedPacks } from './packs';
 import { writeFixtureDist } from './site';
 
 const START = Date.UTC(2026, 11, 24, 9, 30);
 // The accounts of the contract. The password check is a stand-in, so their hashes are never read.
 const USERS = { alice: 'admin', jdoe: 'operator', mlefevre: 'operator', akim: 'viewer' };
-const HOSTS = ['c001', 'c002', 'c003'];
+const SLURM_NODES = ['c001', 'c002', 'c003'];
+const NOT_SLURM = 'io01';
+// The packs are only read: one world does for every case.
+const PACKS = playedPacks(quietWorld());
 
 // What a refused level logs, which the cases of a viewer ask for.
 const REFUSED = /^\S+ \S+ refused to \S+: \S+ level needed, user is \S+$/;
@@ -26,14 +32,14 @@ const REFUSED = /^\S+ \S+ refused to \S+: \S+ level needed, user is \S+$/;
 const passwordOf = (user: string) => `${user}-pw`;
 
 /**
- * The live handler on the database `open` gives, on an empty directory, with a stand-in for the
- * packs' host list. Its clock moves `step` ms at each read. The harness calls it over HTTP, as the
- * pages will. `close` rejects with any other line the handler logged, so that a 500 says why.
+ * The live handler on the database `open` gives, on an empty directory, with played packs and a worker
+ * that waits. Its clock moves `step` ms at each read. The harness calls it over HTTP, as the pages
+ * will. `close` rejects with any other line the handler logged, so that a 500 says why.
  */
 export async function startStore(
   open: (dir: string) => Promise<Database>,
   step = 1
-): Promise<{ harness: StoreHarness; close(): Promise<void> }> {
+): Promise<{ harness: PlanHarness; close(): Promise<void> }> {
   const dir = mkdtempSync(join(tmpdir(), 'bbui-store-'));
   writeFixtureDist(dir);
   const users = Object.entries(USERS).map(
@@ -51,13 +57,17 @@ export async function startStore(
 
   const database = await open(dir);
   const repository = createRepository(database, log);
-  const inventory = createInventory({
-    packsUrl: 'http://packs.invalid',
-    fetch: async () => Response.json({ hosts: HOSTS.map((host) => ({ host })) }),
+  const packs = { packsUrl: PACKS_URL, fetch: PACKS, log, stop: stop.signal };
+  const worker = createWorkerParts({
+    ...packs,
+    repository,
+    holder: 'here',
     now,
-    log,
-    stop: stop.signal,
+    audit: () => {},
   });
+  // It has the lease once, then nothing until a case misses a plan.
+  await worker.lease.hold();
+  const inventory = createInventory({ ...packs, now });
   const live = createLiveHandler({
     site: loadSite(dir, { basePath: '/', mode: 'live', tools: [] }),
     config: makeAsset(Buffer.from('{}'), 'application/json'),
@@ -68,11 +78,17 @@ export async function startStore(
     clientOf: () => null,
     relay: () => Promise.reject(new Error('The store relays nothing.')),
     repository,
-    store: createServerStore({ repository, inventory, now }),
+    store: createServerStore({
+      repository,
+      inventory,
+      plans: { isRun: true, slurmNodes: createSlurmNodes(packs) },
+      now,
+    }),
     inventory,
     now,
     status: { version: '0.0.0', schema: database.opened.schema, engine: database.engine },
-    worker: null,
+    // Nothing runs a plan during a case, but for `miss`.
+    worker: { state: () => ({ leader: false, lastTick: null, fault: null }), wake: () => {} },
     audit: () => {},
     log,
   });
@@ -95,8 +111,16 @@ export async function startStore(
     harness: {
       now,
       as: ({ user }) => createStoreHttp(sendAs(user)),
-      free: HOSTS,
+      free: SLURM_NODES,
+      notSlurm: NOT_SLURM,
       unknown: 'c999',
+      async miss(id) {
+        const plan = await repository.plan(id);
+        if (plan === undefined) throw new Error(`There is no plan ${id}.`);
+        time = plan.drainAt + CATCH_UP_MS + 60_000;
+        await worker.lease.hold();
+        for (const step of worker.steps) await step(null);
+      },
     },
     async close() {
       stop.abort();

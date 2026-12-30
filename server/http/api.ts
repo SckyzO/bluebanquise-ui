@@ -3,6 +3,7 @@
 import { JOURNAL_CHIPS, type JournalChip } from '../../src/data/journalKinds';
 import type { JournalQuery } from '../../src/data/model';
 import { expand, expandBounded, fold, NodesetError } from '../../src/data/nodeset';
+import type { PlanInput, PlanKind } from '../../src/data/plans';
 import type { ActionRecord } from '../../src/data/runAction';
 import {
   FIRST_SEEN_KEY_BYTES,
@@ -11,17 +12,18 @@ import {
   isFirstSeenKey,
 } from '../../src/data/validate';
 import type { BbuiLogbookEntry, BbuiNote } from '../../src/data/wire';
-import { iso } from '../../src/store/board';
+import { iso, planToWire } from '../../src/store/board';
 import { ENTRY_ID, type StoreEntry } from '../../src/store/entries';
 import { StoreError, type RefusalKind } from '../../src/store/errors';
 import type { EndedKey } from '../../src/store/firstSeen';
+import { dueStep, PLAN_ID, type StorePlan } from '../../src/store/plans';
 import { entryToWire } from '../../src/store/reads';
 import type { AuditFields } from '../auth/audit';
 import type { Level } from '../auth/users';
-import type { WorkerState } from '../worker/worker';
+import type { Worker } from '../worker/worker';
 import { CommitUnknown, Outage, type Database } from '../db/database';
 import { NoInventory, type Inventory } from '../store/inventory';
-import type { Caller, ServerStore } from '../store/store';
+import { NoWorker, type Caller, type ServerStore } from '../store/store';
 import { BadBody } from './body';
 import { opaqueTags } from './pages';
 
@@ -62,8 +64,8 @@ type Deps = {
   lastVisit(user: string): Promise<number | null>;
   /** What `/status` answers, but for the worker. */
   status: { version: string; schema: number; engine: Database['engine'] };
-  /** The worker as it is now, or null on a site with no service account. */
-  worker: (() => WorkerState) | null;
+  /** null on a site with no service account. */
+  worker: Pick<Worker, 'state' | 'wake'> | null;
   /** The times without a worker that end at `at` or later. */
   gapsSince(at: number): Promise<readonly unknown[]>;
   now(): number;
@@ -74,8 +76,8 @@ type Method = 'GET' | 'POST' | 'PUT';
 type Route = Access & { run(request: ApiRequest, name: string): Promise<ApiAnswer> };
 
 const PREFIX = '/api/v1';
-/** A path with a host or an entry's id in it, `<name>` in the routes. */
-const NAMED_PATH = /^\/(hosts|entries)\/([^/]+)(\/[^/]+)?$/;
+/** A path with a host, an entry's id or a plan's in it, `<name>` in the routes. */
+const NAMED_PATH = /^\/(hosts|entries|plans)\/([^/]+)(\/[^/]+)?$/;
 
 const PAGE = 50;
 const MAX_PAGE = 200;
@@ -252,6 +254,23 @@ function actionOf(fields: Fields): ActionRecord {
   return record;
 }
 
+const PLAN_KINDS: readonly unknown[] = ['maintenance', 'drain', 'update'] satisfies PlanKind[];
+const isPlanKind = (value: unknown): value is PlanKind => PLAN_KINDS.includes(value);
+
+/** The plan of a body, field by field, as `actionOf`. */
+function planOf(fields: Fields): PlanInput {
+  const timeIn = (name: string) => timeOf(textIn(fields, name), name);
+  return {
+    kind: field(fields, 'kind', isPlanKind, 'maintenance, drain or update'),
+    hosts: nodesOf(textIn(fields, 'hosts')),
+    reason: textIn(fields, 'reason'),
+    drainAt: timeIn('drain_at'),
+    startsAt: timeIn('starts_at'),
+    endsAt: timeIn('ends_at'),
+    assignee: textIn(fields, 'assignee'),
+  };
+}
+
 function needKeys(keys: string[]): void {
   if (keys.length > FIRST_SEEN_MAX_KEYS) {
     throw invalid(`A report has at most ${FIRST_SEEN_MAX_KEYS} keys: this one has ${keys.length}.`);
@@ -336,7 +355,7 @@ function refusalOf(error: unknown): ApiAnswer | null {
     // What is left of the body may be long: the connection closes rather than wait for its end.
     return error.status === 413 ? { ...answer, headers: { Connection: 'close' } } : answer;
   }
-  if (error instanceof NoInventory) return say(503, error.message);
+  if (error instanceof NoInventory || error instanceof NoWorker) return say(503, error.message);
   if (error instanceof Outage) {
     return say(503, "BBUI's database does not answer. Try again later.");
   }
@@ -560,6 +579,58 @@ export function createApi(deps: Deps): {
     }));
   }
 
+  /** Gives the plan. What is due now is done now: the worker's next tick may be 10 s away. */
+  function planned(status: number, plan: StorePlan): ApiAnswer {
+    const answer = { status, body: planToWire(plan, true) };
+    const isDue = plan.returning || dueStep(plan, now()) !== null;
+    return worker !== null && isDue ? { ...answer, after: async () => worker.wake() } : answer;
+  }
+
+  async function addPlan(request: ApiRequest): Promise<ApiAnswer> {
+    const input = planOf(await fieldsOf(request));
+    return audited(request.who, 'plan.add', input.hosts, async () => {
+      const plan = await store.plan(request.who, input);
+      const message = `${plan.id}, ${lengthOf(plan.reason)}`;
+      return { answer: planned(201, plan), hosts: plan.hosts, message };
+    });
+  }
+
+  /** A change to the plan `id`, whose line has the length of the reason when it takes one. */
+  const changing = (
+    who: Caller,
+    action: string,
+    id: string,
+    change: () => Promise<StorePlan>,
+    reason?: string
+  ) =>
+    audited(
+      who,
+      action,
+      [],
+      async () => {
+        const plan = await change();
+        const length = reason === undefined ? '' : `, ${lengthOf(reason.trim())}`;
+        return { answer: planned(200, plan), hosts: plan.hosts, message: plan.id + length };
+      },
+      // A path may hold anything that was typed.
+      PLAN_ID.test(id) ? `${id}, ` : ''
+    );
+
+  async function cancelPlan(request: ApiRequest, id: string): Promise<ApiAnswer> {
+    const reason = textIn(await fieldsOf(request), 'reason');
+    const cancel = () => store.cancelPlan(request.who, id, reason);
+    return changing(request.who, 'plan.cancel', id, cancel, reason);
+  }
+
+  async function endPlan(request: ApiRequest, id: string): Promise<ApiAnswer> {
+    const reason = textIn(await fieldsOf(request), 'reason');
+    const end = () => store.endPlan(request.who, id, reason);
+    return changing(request.who, 'plan.end', id, end, reason);
+  }
+
+  const startPlan = ({ who }: ApiRequest, id: string) =>
+    changing(who, 'plan.start', id, () => store.startPlan(who, id));
+
   const markRead = ({ who }: ApiRequest) =>
     audited(who, 'visit.mark', [], async () => ({
       answer: { status: 200, body: { last_visit: iso(await store.markRead(who)) } },
@@ -588,7 +659,7 @@ export function createApi(deps: Deps): {
 
   async function workerStatus() {
     if (worker === null) return null;
-    const { leader, lastTick, fault } = worker();
+    const { leader, lastTick, fault } = worker.state();
     return {
       leader,
       last_tick: lastTick === null ? null : iso(lastTick),
@@ -627,6 +698,10 @@ export function createApi(deps: Deps): {
     ['/claims/release', { POST: operator(release) }],
     ['/me/last-visit', { PUT: open(markRead) }],
     ['/first-seen', { PUT: operator(reportFirstSeen) }],
+    ['/plans', { POST: operator(addPlan) }],
+    ['/plans/<name>/cancel', { POST: operator(cancelPlan) }],
+    ['/plans/<name>/end', { POST: operator(endPlan) }],
+    ['/plans/<name>/start', { POST: operator(startPlan) }],
   ]);
 
   return {

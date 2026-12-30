@@ -29,6 +29,11 @@ vi.mock('@sckyzo/cosmos-charts', () => ({
 
 const NO_PROBE = "This site's Supervision has no probe on a Prometheus query yet.";
 const SILENT = 'BBUI could not try this query: Prometheus does not answer.';
+/**
+ * For the test that plays 5 minutes of the simulated cluster, 488 hosts at each tick. CPU bound, it
+ * takes 3 to 4 s on a GitHub runner, and went over the default 5 s once.
+ */
+const FIVE_MINUTES = { timeout: 30_000 };
 const PAST: TrialPast = { points: [[Date.UTC(2026, 11, 20), 50]], failed: new Map() };
 
 Element.prototype.scrollTo ??= () => {};
@@ -400,7 +405,7 @@ describe('a probe on a query', () => {
     );
   });
 
-  it('keeps what it said of the jobs until the next try', async () => {
+  it('keeps what it said of the jobs until the next try', FIVE_MINUTES, async () => {
     const { real, queryTrial } = await renderQuery();
     highLoad();
     await pass(2000);

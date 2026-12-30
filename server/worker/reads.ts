@@ -16,6 +16,8 @@ import type { Answer, PackClient, WorkerPack } from './packs';
 /** How often the worker reads, s. */
 const ROUND_S = 30;
 const TOOL_TIMEOUT_MS = 10_000;
+/** The 404 in a row that says that the site does without a pack which never answered. */
+const ABSENT_AFTER = 2;
 
 type Source = WorkerPack | 'alertmanager' | 'prometheus';
 export const SOURCES: readonly Source[] = [
@@ -37,17 +39,27 @@ export type Seen = {
    */
   alerting: ReadonlySet<string>;
   /**
-   * The time of what the packs say of a host, ms. A Slurm node has the one of its own line: the
-   * pack does not read Slurm again during a job.
+   * The time of the oldest of what the packs say of a host, ms. Supervision may have probed it long
+   * before it failed, and Slurm's pack does not read Slurm again during a job. Supervision gives the
+   * time of its answer for a host that it has never probed.
    */
   dataAt(host: string): number;
 };
+
+/** Whether the site has a pack: `unknown` until it answers, or gives two 404s in a row. */
+export type Presence = 'there' | 'absent' | 'unknown';
+/** The packs that a plan acts on. */
+export type PlanPack = 'supervision' | 'slurm';
 
 export type Reads = {
   /** One round, null when a source did not answer. It never rejects. */
   read(): Promise<Seen | null>;
   /** The reads that gave nothing since the start, by source. */
   errors(): ReadonlyMap<Source, number>;
+  /** What the rounds have found of a pack, whatever the other sources do. */
+  pack(name: PlanPack): Presence;
+  /** When Slurm's pack last answered a round, ms, though it could not read Slurm; null before. */
+  slurmAnsweredAt(): number | null;
 };
 
 type Deps = {
@@ -69,6 +81,8 @@ type Got<T> = { data: T } | 'absent' | null;
 
 const NOT_JSON = 'it did not answer in JSON';
 const NO_SENSE = 'the answer makes no sense';
+
+const isRead = <T>(got: Got<T>): got is { data: T } => got !== null && got !== 'absent';
 
 /** What the pages have for a pack that the site does without. */
 const ABSENT: Part<never> = {
@@ -107,8 +121,11 @@ export function createReads(deps: Deps): Reads {
   const logged = new Map<Source, 'failed' | 'absent'>();
   /** The packs that have answered since the start. */
   const known = new Set<WorkerPack>();
+  let slurmAnsweredAt: number | null = null;
   /** The 404s in a row of the others. */
   const missing = new Map<WorkerPack, number>();
+  /** By pack that has answered, a question that only an operator may ask. */
+  const forOperators = new Map<PlanPack, string>();
 
   function answered<T>(source: Source, data: T): { data: T } {
     if (logged.delete(source)) log(`the worker reads ${source} again`);
@@ -133,7 +150,7 @@ export function createReads(deps: Deps): Reads {
   function notFound(pack: WorkerPack): Got<never> {
     const count = (missing.get(pack) ?? 0) + 1;
     missing.set(pack, count);
-    if (count < 2) return null;
+    if (count < ABSENT_AFTER) return null;
     if (logged.get(pack) !== 'absent' && !stop.aborted) {
       logged.set(pack, 'absent');
       log(`the worker takes ${pack} as not installed: it answers 404`);
@@ -157,6 +174,7 @@ export function createReads(deps: Deps): Reads {
     if (answer.status !== 200) return failed(pack, `the packs answered ${answer.status}`);
     if (!isAnswer(answer.body)) return failed(pack, NO_SENSE);
     known.add(pack);
+    if (pack === 'slurm') slurmAnsweredAt = now();
     const fault = faultOf(answer.body);
     return fault === null ? answered(pack, answer.body) : failed(pack, fault);
   }
@@ -201,6 +219,9 @@ export function createReads(deps: Deps): Reads {
 
   return {
     errors: () => errors,
+    slurmAnsweredAt: () => slurmAnsweredAt,
+    pack: (name) =>
+      known.has(name) ? 'there' : (missing.get(name) ?? 0) < ABSENT_AFTER ? 'unknown' : 'absent',
     async read() {
       const startedAt = now();
       const [cluster, supervision, slurm, alerts, waiting] = await Promise.all([
@@ -216,7 +237,18 @@ export function createReads(deps: Deps): Reads {
         readTool<PromAlertsResponse>('prometheus', `${prometheus}/api/v1/alerts`, (body) =>
           inPrometheus(body, null)
         ),
+        // For /status alone: a level too low shows there before a plan needs it. No claim does.
+        ...[...forOperators].map(([pack, path]) => packs.get(pack, path)),
       ]);
+      const firstOf = (got: Got<SummaryV1>) =>
+        isRead(got) ? Object.keys(got.data.hosts)[0] : undefined;
+      const [node, supervised] = [firstOf(slurm), firstOf(supervision)];
+      if (node !== undefined) {
+        forOperators.set('slurm', `api/jobs?host=${encodeURIComponent(node)}`);
+      }
+      if (supervised !== undefined) {
+        forOperators.set('supervision', `api/hosts/${encodeURIComponent(supervised)}`);
+      }
       if (cluster === null || cluster === 'absent') return null;
       if (supervision === null || slurm === null || alerts === null || waiting === null)
         return null;
@@ -243,12 +275,13 @@ export function createReads(deps: Deps): Reads {
       );
       const byName = new Map(inventory.map((host) => [host.name, host]));
       const holding = [...snapshot.alerts, ...inPrometheus(waiting.data, byName)];
-      const nodes = slurm === 'absent' ? {} : slurm.data.hosts;
+      const said = [supervision, slurm].map((got) => (got === 'absent' ? {} : got.data.hosts));
       return {
         snapshot,
         startedAt,
         alerting: new Set(holding.flatMap(({ host }) => (host === null ? [] : [host]))),
-        dataAt: (host) => Math.min(startedAt, (nodes[host]?.as_of ?? Infinity) * 1000),
+        dataAt: (host) =>
+          Math.min(startedAt, ...said.map((hosts) => (hosts[host]?.as_of ?? Infinity) * 1000)),
       };
     },
   };

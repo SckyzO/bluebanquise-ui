@@ -4,7 +4,7 @@ icon: lucide/archive
 
 # Back up and restore
 
-BBUI's database holds what your team writes: notes, claims, the logbook and the journal. By default it is one SQLite file, `/var/lib/bluebanquise-ui/bbui.db`. For PostgreSQL, go to [the end of the page](#postgresql).
+BBUI's database holds what your team writes: notes, claims, the logbook, the planned maintenances and the journal. By default it is one SQLite file, `/var/lib/bluebanquise-ui/bbui.db`. For PostgreSQL, go to [the end of the page](#postgresql).
 
 `bbui` is the name of the container here: `docker ps` gives the name of yours.
 
@@ -60,11 +60,13 @@ Then `docker start bbui` brings BBUI back as it was, and you can try again.
 
 Once the block has gone through, check:
 
-1. `docker logs --tail 5 bbui` shows a line that ends with `SQLite database at schema 4`, or `moved from schema` if the backup is from an older version. If it says `new SQLite database`, BBUI did not find the file.
+1. `docker logs --tail 5 bbui` shows a line that ends with `SQLite database at schema 5`, or `moved from schema` if the backup is from an older version. If it says `new SQLite database`, BBUI did not find the file.
 2. The notes are on the pages.
 3. Once you trust the result, delete the `aside.*` directory.
 
 A backup made before you [removed a text](remove-a-secret.md) brings that text back. Remove it again.
+
+A planned maintenance that somebody cancelled since the backup is back too, and BBUI runs it at its time. [Look at the plans](../scripts/index.md#follow-it) as soon as BBUI is up, and cancel it again.
 
 An older BBUI refuses the backup of a newer one. See [Upgrade and go back](upgrade.md).
 

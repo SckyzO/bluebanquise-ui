@@ -380,7 +380,8 @@ export interface Plan {
   by: string;
   /** When it was made, in ms. */
   at: number;
-  state: 'scheduled' | 'running' | 'ended' | 'held' | 'cancelled';
+  /** `waiting`: its drain or its start was missed. */
+  state: 'scheduled' | 'waiting' | 'running' | 'ended' | 'held' | 'cancelled';
   /** The nodes not brought back, or that a step failed on; empty otherwise. */
   held: string[];
 }
@@ -413,7 +414,7 @@ export interface Board {
   claims: Claim[];
   /** The claim that holds each host held. */
   claimByHost: ReadonlyMap<string, Claim>;
-  /** Scheduled and running plans, and those that ended, were held or cancelled in the last 7 days. */
+  /** Scheduled, waiting and running plans, and those that ended, were held or cancelled in 7 days. */
   plans: Plan[];
   /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };

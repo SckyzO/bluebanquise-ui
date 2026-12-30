@@ -163,6 +163,8 @@ describe('openSqlite', () => {
       'entry_hosts',
       'first_seen',
       'gaps',
+      'plan_hosts',
+      'plans',
       'revision',
       'schema_migrations',
       'users',

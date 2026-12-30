@@ -20,7 +20,12 @@ const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const NO_STEP_LEFT = 'lab-scenario: GPU failure on g042 has no step left';
 const STEP_1 = 'GPU failure on g042: step 1 of 8, GPU 2 of g042 overheats';
 // Nothing here reads what the scenarios write in BBUI.
-const bbui = () => ({ claim: () => [], addLogbookEntry: () => 'l-1' });
+const bbui = () => ({
+  claim: () => [],
+  addLogbookEntry: () => 'l-1',
+  plan: () => 'p-1',
+  endPlan: () => undefined,
+});
 
 let server: Server;
 let base: string;
@@ -32,7 +37,7 @@ beforeEach(async () => {
   ref = createWorldRef(createWorld(NOW));
   lines = [];
   const now = () => NOW;
-  const store = labStore(ref.get, bbui, () => undefined);
+  const store = labStore(bbui, () => undefined);
   director = createLabDirector({ ref, now, store, afterWrite: () => undefined });
   server = createServer(
     createControlHandler({

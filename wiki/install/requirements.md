@@ -25,7 +25,7 @@ BBUI is one container, on the management node or on a machine that reaches it. I
 | Loki                                                | optional | The Logs page, the logs of a host, and the actions of the packs in the activity and in the Journal of a host |
 | slurmrestd                                          | optional | The Slurm jobs, running and pending. The Slurm page stays                                                    |
 
-BBUI only reads them. A pack that is not there says "Not installed on this site". When Alertmanager or Prometheus does not answer, a banner on every page says so.
+BBUI reads them. It acts on Slurm and Supervision in one case, the [planned maintenances](live-site.md#planned-maintenances). A pack that is not there says "Not installed on this site". When Alertmanager or Prometheus does not answer, a banner on every page says so.
 
 To see whether a pack answers, ask for its summary with one of the packs' accounts:
 

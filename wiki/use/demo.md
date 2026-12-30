@@ -18,7 +18,7 @@ Then open <http://localhost:8080/?director=1>. To build the image yourself, see 
 
 To stop the demo, press `Ctrl` + `C` in the terminal.
 
-You are `jdoe`, an operator. The user menu, at the top right, switches to another [role](roles.md). The demo sends actions, which a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
+You are `jdoe`, an operator. The user menu, at the top right, switches to another [role](roles.md). The demo sends actions, which the pages of a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
 
 ## Play a scenario
 

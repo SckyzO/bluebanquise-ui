@@ -290,7 +290,7 @@ describe('createClaimStep', () => {
     };
 
     /** What each source answers now. The packs' data is of now. */
-    function site() {
+    function site(isViewer = false) {
       const summary = (pack: string, text: string): Answer<unknown> => {
         const as_of = at / 1000;
         const host = { state: 'ok', text, url: 'hosts/c017', as_of };
@@ -320,7 +320,11 @@ describe('createClaimStep', () => {
       };
       const reads = createReads({
         packs: {
-          get: async (pack: WorkerPack) => answers[pack]() as Answer<never>,
+          get: async (pack: WorkerPack, path: string) =>
+            (isViewer && pack !== 'cluster' && path !== 'api/summary'
+              ? { silent: 'bbui needs the operator level.' }
+              : answers[pack]()) as Answer<never>,
+          send: async () => ({ silent: 'no write here' }),
           fault: () => null,
         },
         alertmanager: 'http://am:9093',
@@ -377,6 +381,13 @@ describe('createClaimStep', () => {
       await run(2 * MINUTE);
       expect(await held()).toEqual(['c-1']);
       await run(MINUTE / 2);
+      expect(await held()).toEqual([]);
+    });
+
+    it('an account of level viewer still ends claims', async () => {
+      const { run } = site(true);
+      await take(['c017']);
+      await run(2.5 * MINUTE);
       expect(await held()).toEqual([]);
     });
 

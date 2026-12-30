@@ -7,7 +7,16 @@ import { CommitUnknown, openDatabase, Outage, type Database, type Statements } f
 import { SQLITE_MIGRATIONS } from './migrations';
 import { createRepository } from './repository';
 import { openSqlite } from './sqlite';
-import { ADD_NOTE, MANY_HOSTS_TIMEOUT, OLD_NOTE, testManyHosts, testRemovedText } from './testing';
+import {
+  ADD_NOTE,
+  MANY_HOSTS_TIMEOUT,
+  NEW_PLAN,
+  OLD_NOTE,
+  planRow,
+  testManyHosts,
+  testPlans,
+  testRemovedText,
+} from './testing';
 
 describe('createRepository on a SQLite file', () => {
   let dir: string;
@@ -62,6 +71,89 @@ describe('createRepository on a SQLite file', () => {
     MANY_HOSTS_TIMEOUT
   );
 
+  describe('the plans', () => {
+    afterEach(() => db.close());
+    testPlans(() => createRepository(db, log));
+  });
+
+  it('reads no host for the state of a plan nor for its work', async () => {
+    const asked: string[] = [];
+    const seen =
+      (query: Statements['query']): Statements['query'] =>
+      (sql, params) => {
+        asked.push(sql);
+        return query(sql, params);
+      };
+    const { planState, write } = createRepository(
+      {
+        ...db,
+        query: seen(db.query),
+        write: (work) => db.write((tx) => work({ query: seen(tx.query) })),
+      },
+      log
+    );
+    await write((rows) => rows.addPlan(NEW_PLAN));
+    asked.length = 0;
+    await planState('p-1');
+    await write((rows) => rows.setWork('p-1', new Map([['c001', { job: 'a', note: null }]])));
+    expect(asked).toEqual([
+      expect.stringMatching(/^SELECT .* FROM plans WHERE id = \$1$/),
+      expect.stringMatching(/^UPDATE plan_hosts /),
+    ]);
+    await db.close();
+  });
+
+  it('goes over the hosts of the plans it gives, and of no other', async () => {
+    const asked: Parameters<Database['query']>[] = [];
+    const query: Database['query'] = (...statement) => {
+      asked.push(statement);
+      return db.query(...statement);
+    };
+    const { plan, plans } = createRepository({ ...db, query }, log);
+    await plans('live');
+    await plans({ since: 1 });
+    await plan('p-1');
+    const looks: unknown[] = [];
+    for (const [sql, params] of asked) {
+      const steps = await db.query(`EXPLAIN QUERY PLAN ${sql}`, params);
+      looks.push(steps.map(({ detail }) => detail).slice(0, 2));
+    }
+    const hostsOfOne = expect.stringMatching(/^SEARCH plan_hosts USING INDEX \S+ \(plan_id=\?\)$/);
+    expect(looks).toEqual([
+      ['SCAN plans', hostsOfOne],
+      ['SCAN plans', hostsOfOne],
+      ['SEARCH plans USING INTEGER PRIMARY KEY (rowid=?)', hostsOfOne],
+    ]);
+    await db.close();
+  });
+
+  it('a save of a plan writes the hosts that changed, and no other', async () => {
+    const written: unknown[][] = [];
+    const counted: Database = {
+      ...db,
+      write: (work) =>
+        db.write((tx) =>
+          work({
+            query: (sql, params = []) => {
+              if (/^INSERT INTO plan_hosts/.test(sql)) written.push(params);
+              return tx.query(sql, params);
+            },
+          })
+        ),
+    };
+    const { write } = createRepository(counted, log);
+    const hosts = Array.from({ length: 1500 }, (_, index) => `c${index + 1}`);
+    const plan = { ...NEW_PLAN, hosts };
+    await write((rows) => rows.addPlan(plan));
+    written.length = 0;
+    const work = new Map([['c7', { job: 'a1b2', note: null }]]);
+    await write((rows) => rows.savePlan({ ...planRow(plan), work }));
+    expect(written).toEqual([[1, 6, 'c7', 0, 0, 0, 0, 'a1b2', null]]);
+    await write((rows) => rows.savePlan({ ...planRow(plan), work }));
+    expect(written).toHaveLength(1);
+    await db.close();
+  });
+
   // SQLite holds the whole server while a statement runs, and its driver is slow with many.
   it('gives no statement more than 1,002 parameters', async () => {
     let most = 0;
@@ -87,6 +179,7 @@ describe('createRepository on a SQLite file', () => {
     }
     const names = Array.from({ length: 1500 }, (_, index) => `c${index + 1}`);
     const claim = { by: 'jdoe', since: 1 };
+    const plan = { ...NEW_PLAN, hosts: names };
     const sent = {
       addEntry: await longest(() =>
         write((rows) => rows.addEntry({ ...OLD_NOTE, kind: 'note', hosts: names }))
@@ -95,6 +188,15 @@ describe('createRepository on a SQLite file', () => {
       addClaim: await longest(() => write((rows) => rows.addClaim({ ...claim, hosts: names }))),
       sendFirstSeen: await longest(() => write((rows) => rows.sendFirstSeen(names, 1, 1))),
       dropFirstSeen: await longest(() => write((rows) => rows.dropFirstSeen(names))),
+      addPlan: await longest(() => write((rows) => rows.addPlan(plan))),
+      savePlan: await longest(() =>
+        write((rows) => rows.savePlan({ ...planRow(plan), drained: names }))
+      ),
+      setWork: await longest(() =>
+        write((rows) =>
+          rows.setWork('p-1', new Map(names.map((name) => [name, { job: name, note: null }])))
+        )
+      ),
     };
     expect(await firstSeen()).toEqual(new Map());
     await write(async (rows) => rows.leaveClaims(names, await rows.claims()));
@@ -112,6 +214,9 @@ describe('createRepository on a SQLite file', () => {
       addClaim: 1001,
       sendFirstSeen: 1002,
       dropFirstSeen: 1000,
+      addPlan: 51,
+      savePlan: 201,
+      setWork: 76,
       leaveClaims: 1000,
     });
     await db.close();
@@ -141,8 +246,8 @@ describe('createRepository on a SQLite file', () => {
     const old = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS.slice(0, 2) });
     await old.query(ADD_NOTE);
     await old.close();
-    const moved = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS.slice(0, 3) });
-    expect(moved.opened).toMatchObject({ from: 2, schema: 3 });
+    const moved = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS });
+    expect(moved.opened).toMatchObject({ from: 2, schema: SQLITE_MIGRATIONS.length });
     expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
     await moved.close();
   });

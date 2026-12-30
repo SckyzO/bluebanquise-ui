@@ -17,6 +17,11 @@ export type WorkerState = { leader: boolean; lastTick: number | null; fault: str
 export type Worker = {
   start(): void;
   state(): WorkerState;
+  /**
+   * Ticks now, as after a write that made a step due, or once more after the tick under way, whose
+   * steps may have read the store before that write. It does nothing without the lease.
+   */
+  wake(): void;
   /** Starts nothing more, waits 3 s at most for the tick under way, gives the lease back: 5 s in all. */
   stop(): Promise<void>;
 };
@@ -45,6 +50,8 @@ export function createWorker(deps: Deps): Worker {
   let holding = Promise.resolve();
   /** The tick under way, null when there is none. */
   let ticking: Promise<void> | null = null;
+  /** Whether `wake` was called since that tick began. */
+  let woken = false;
   let seen: Seen | null = null;
   /** The ticks before the next read. */
   let untilRead = 0;
@@ -71,6 +78,7 @@ export function createWorker(deps: Deps): Worker {
   }
 
   async function tick(): Promise<void> {
+    woken = false;
     if (untilRead <= 0) {
       untilRead = TICKS_PER_READ;
       await run(read, read);
@@ -87,6 +95,14 @@ export function createWorker(deps: Deps): Worker {
     }
   }
 
+  /** Starts a tick, unless one is under way. */
+  function startTick(): void {
+    ticking ??= tick().finally(() => {
+      ticking = null;
+      if (woken && leader && !stopped) startTick();
+    });
+  }
+
   async function hold(): Promise<void> {
     const had = leader;
     let held = false;
@@ -99,7 +115,7 @@ export function createWorker(deps: Deps): Worker {
     // What was seen before another server had the lease is too old.
     if (!had) untilRead = 0;
     // A slow pack holds up the tick, never the lease.
-    ticking ??= tick().finally(() => (ticking = null));
+    startTick();
   }
 
   function beat(): void {
@@ -122,6 +138,11 @@ export function createWorker(deps: Deps): Worker {
   return {
     start: beat,
     state: () => ({ leader: leader && !stopped, lastTick, fault: fault() }),
+    wake() {
+      if (!leader || stopped) return;
+      woken = true;
+      startTick();
+    },
     async stop() {
       stopped = true;
       cancelNext();

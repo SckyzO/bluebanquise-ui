@@ -1,10 +1,17 @@
-// The hosts a write may name: the federator's list, read with the writer's login.
-import type { FederatorHosts } from '../../src/data/wire';
-import { CHECK_URL, failureLine } from '../packsFailure';
+// The hosts a write may name, and the Slurm nodes among them: the lists of the federator and of
+// Slurm's pack, read with the writer's login.
+import type { FederatorHosts, SlurmHosts } from '../../src/data/wire';
+import { CHECK_URL, failureLine, isNotInstalled, parseJson } from '../packsFailure';
 
 const KEPT_MS = 10 * 60_000;
 const BETWEEN_READS_MS = 30_000;
-const TIMEOUT_MS = 5000;
+/** The federator's list is short, and most writes wait for it. */
+const HOSTS_LIMIT_MS = 5000;
+/**
+ * Slurm's list has the state of each node, and is longer. Well under the 20 s after which a page gives
+ * up a write: the plan would be made once the page has said that it is not confirmed.
+ */
+const SLURM_LIMIT_MS = 10_000;
 
 const NOT_A_LIST = `the packs did not answer with a host list${CHECK_URL}`;
 
@@ -16,10 +23,13 @@ function refusalLine(status: number): string {
   return line + CHECK_URL;
 }
 
-/** No list was ever read. The message is the 503's. */
+/**
+ * A write needs a list of the packs that BBUI does not have: `what`, in the message, which is the
+ * 503's.
+ */
 export class NoInventory extends Error {
-  constructor() {
-    super("BBUI cannot read the cluster's host list. Try again later.");
+  constructor(what = "the cluster's host list") {
+    super(`BBUI cannot read ${what}. Try again later.`);
   }
 }
 
@@ -42,7 +52,46 @@ export function isHostList(answer: unknown): answer is FederatorHosts {
   return Array.isArray(hosts) && hosts.every((entry) => typeof entry?.host === 'string');
 }
 
-export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inventory {
+/**
+ * The list that Slurm's pack answers, or the line that says why it says nothing: when the pack cannot
+ * read Slurm, it goes on with the nodes it read last.
+ */
+export function slurmListOf(body: unknown): (SlurmHosts & { as_of: number }) | string {
+  if (!isHostList(body)) return NOT_A_LIST;
+  const list = body as SlurmHosts;
+  if (list.error !== null || typeof list.as_of !== 'number') return 'the pack does not read Slurm';
+  return { ...list, as_of: list.as_of };
+}
+
+/** `line` says why there is no answer, for the log. `isGone`: `isNotInstalled` of the answer. */
+type NoAnswer = { line: string; isGone: boolean };
+
+/** The JSON the packs answer at `path` within `limitMs`, undefined when it is none. */
+async function askPacks(
+  { packsUrl, fetch, stop }: Pick<Deps, 'packsUrl' | 'fetch' | 'stop'>,
+  path: string,
+  authorization: string,
+  limitMs: number
+): Promise<{ body: unknown } | NoAnswer> {
+  const timeout = AbortSignal.timeout(limitMs);
+  try {
+    const response = await fetch(`${packsUrl}/${path}`, {
+      // Followed, a redirect would take the writer's login to an address nobody configured.
+      redirect: 'manual',
+      headers: { Accept: 'application/json', Authorization: authorization },
+      signal: AbortSignal.any([timeout, stop]),
+    });
+    const { status } = response;
+    const body = parseJson(await response.text());
+    if (status === 200) return { body };
+    return { line: refusalLine(status), isGone: isNotInstalled(status, body) };
+  } catch (error) {
+    return { line: failureLine(error, timeout.aborted ? limitMs : null), isGone: false };
+  }
+}
+
+export function createInventory(deps: Deps): Inventory {
+  const { now, log, stop } = deps;
   let list: ReadonlySet<string> | null = null;
   let listAt = 0;
   /** When the last read ended, whether it worked or failed. */
@@ -53,31 +102,13 @@ export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inve
 
   /** The names, or the log line that says why there are none. */
   async function ask(authorization: string): Promise<Set<string> | string> {
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    const signal = AbortSignal.any([timeout, stop]);
-    try {
-      const response = await fetch(`${packsUrl}/cluster/api/hosts`, {
-        // Followed, a redirect would take the writer's login to an address nobody configured.
-        redirect: 'manual',
-        headers: { Accept: 'application/json', Authorization: authorization },
-        signal,
-      });
-      const { status } = response;
-      if (status !== 200) {
-        // Left unread, the body would hold its connection.
-        response.body?.cancel().catch(() => {});
-        return refusalLine(status);
-      }
-      const answer: unknown = await response.json();
-      if (!isHostList(answer)) return NOT_A_LIST;
-      // A cluster has hosts: with none, every write that names one would be refused.
-      if (answer.hosts.length === 0) return 'the packs gave an empty host list';
-      return new Set(answer.hosts.map(({ host }) => host));
-    } catch (error) {
-      const isLate = timeout.aborted;
-      if (!isLate && error instanceof SyntaxError) return NOT_A_LIST;
-      return failureLine(error, isLate ? TIMEOUT_MS : null);
-    }
+    const answer = await askPacks(deps, 'cluster/api/hosts', authorization, HOSTS_LIMIT_MS);
+    if ('line' in answer) return answer.line;
+    if (!isHostList(answer.body)) return NOT_A_LIST;
+    const { hosts } = answer.body;
+    // A cluster has hosts: with none, every write that names one would be refused.
+    if (hosts.length === 0) return 'the packs gave an empty host list';
+    return new Set(hosts.map(({ host }) => host));
   }
 
   async function read(authorization: string): Promise<void> {
@@ -108,5 +139,28 @@ export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inve
       if (known === null) throw new NoInventory();
       return (host) => known.has(host);
     },
+  };
+}
+
+/**
+ * Reads the names of the Slurm nodes, each time it is called: none on a site without Slurm's pack.
+ * Rejects with a `NoInventory` when the pack does not answer, or has not read Slurm: its list then
+ * says nothing.
+ */
+export function createSlurmNodes(
+  deps: Omit<Deps, 'now'>
+): (authorization: string) => Promise<ReadonlySet<string>> {
+  async function ask(authorization: string): Promise<Set<string> | string> {
+    const answer = await askPacks(deps, 'slurm/api/hosts', authorization, SLURM_LIMIT_MS);
+    if ('line' in answer) return answer.isGone ? new Set() : answer.line;
+    const list = slurmListOf(answer.body);
+    return typeof list === 'string' ? list : new Set(list.hosts.map(({ host }) => host));
+  }
+
+  return async (authorization) => {
+    const answer = await ask(authorization);
+    if (typeof answer !== 'string') return answer;
+    if (!deps.stop.aborted) deps.log(`cannot read the Slurm nodes: ${answer}`);
+    throw new NoInventory('the Slurm nodes');
   };
 }

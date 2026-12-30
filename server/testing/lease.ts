@@ -37,6 +37,22 @@ export function testLease(open: () => Promise<readonly [Repository, Repository]>
     expect((await Promise.all([a.hold(), b.hold()])).sort()).toEqual([false, true]);
   });
 
+  it('a heartbeat, a release and a new leader leave the time Slurm was seen', async () => {
+    const repositories = await open();
+    const { clock, a, b } = twoServers(repositories);
+    const [repository] = repositories;
+    await a.hold();
+    expect(await repository.slurmSeen()).toBeNull();
+    await a.asLeader((rows) => rows.setSlurmSeen(LEASE_NOW - 5));
+    clock.at += 10_000;
+    await a.hold();
+    expect(await repository.slurmSeen()).toBe(LEASE_NOW - 5);
+    await a.release();
+    await b.hold();
+    expect(await repository.slurmSeen()).toBe(LEASE_NOW - 5);
+    expect(await repository.worker()).toEqual({ holder: 'b', heartbeatAt: LEASE_NOW + 10_000 });
+  });
+
   it('a lease lost during a call writes nothing', async () => {
     const repositories = await open();
     const { clock, a, b } = twoServers(repositories);

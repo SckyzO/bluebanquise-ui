@@ -1,7 +1,7 @@
-// The scenarios of the Director (spec 6.5). A step that only the world can do (a GPU overheating, a
-// log line, a rack losing power, a plan's time coming) acts on the world; a step the presenter does
-// in the UI goes through `runAction` as a click does, by `jdoe`, so it lands in the journal, and a
-// plan goes through the store as the plan dialog sends it.
+// The scenarios of the Director. A step that only the world can do (a GPU overheating, a log line, a
+// rack losing power) acts on the world; a step the presenter does in the UI goes through `runAction`
+// as a click does, by `jdoe`, so it lands in the journal. A plan goes through the store, as the plan
+// dialog sends it, and so do its start and its end: the store that has the plan runs them.
 import { expand, fold } from '../data/nodeset';
 import { actionName } from '../data/actionNames';
 import type { PlanInput } from '../data/plans';
@@ -59,6 +59,10 @@ export interface ScenarioStore {
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
   /** The id of the plan. */
   plan(input: PlanInput, user: string): string;
+  /** The scenario's plan, the last it made, starts now. One that has started is left as it is. */
+  planStarts(): void;
+  /** The scenario's plan ends now, if it runs. */
+  planEnds(): void;
 }
 
 interface ScenarioContext {
@@ -409,8 +413,31 @@ function scenarioPlan(w: World) {
   return plan;
 }
 
-// Spec section 11: the plan's own steps run on world timers, as BBUI's backend runs them, and its
-// signed reason is the written record that brings its nodes back. The Director only moves its times.
+/**
+ * "The plan starts", in the simulated store. Its drain and its start move to now and run with the
+ * step, the drain first, as the world runs what is due: the step ends with the plan running, however
+ * soon Next comes. Ten minutes after it was made the plan has started on its own: there is nothing
+ * left to do.
+ */
+export function startScenarioPlan(w: World): void {
+  const plan = scenarioPlan(w);
+  if (plan.state !== 'scheduled') return;
+  startPlanNow(w, plan.id);
+  advance(w, w.now);
+}
+
+/**
+ * "The plan ends", in the simulated store: its nodes are probed, and those that pass come back once
+ * the probe ends. Once its own end has come, the plan ends or has ended: there is nothing left to do.
+ */
+export function endScenarioPlan(w: World): void {
+  const plan = scenarioPlan(w);
+  if (plan.state === 'running' && !plan.returning) endPlanNow(w, plan.id);
+}
+
+// The plan's own steps run on world timers, as BBUI's worker runs them on a site, and its signed
+// reason is the written record that brings its nodes back. The Director only moves its times, and
+// only in the simulated store: in the lab the plan is BBUI's, which starts it at its time.
 const planned: Scenario = {
   id: 'plan',
   title: `Planned maintenance on ${PLAN_HOSTS}`,
@@ -422,7 +449,7 @@ const planned: Scenario = {
       expect: {
         text: `The plan on ${PLAN_HOSTS} waits in BBUI's store, 10 minutes ahead: nothing changes on the nodes yet.`,
       },
-      // It drains at its start (spec section 11).
+      // It drains at its start.
       run: ({ w, store }) => {
         const startsAt = w.now + 10 * MINUTE;
         store.plan(
@@ -443,36 +470,23 @@ const planned: Scenario = {
       label: 'The plan starts',
       view: '/operations?stage=maintenance',
       expect: {
-        text: `${PLAN_HOSTS} draining in Slurm, drained once their jobs end, and in maintenance in Supervision.`,
+        text: `Nothing before the plan's time, 10 minutes after the first step: BBUI then drains ${PLAN_HOSTS} in Slurm and starts their maintenance in Supervision.`,
       },
-      // Its drain and its start move to now and run with the step, the drain first, as the world
-      // runs what is due: the step ends with the plan running, however soon Next comes. Ten
-      // minutes after step 1 the plan has started on its own: the step has nothing left to do.
-      run: ({ w }) => {
-        const plan = scenarioPlan(w);
-        if (plan.state !== 'scheduled') return;
-        startPlanNow(w, plan.id);
-        advance(w, w.now);
-      },
+      run: ({ store }) => store.planStarts(),
     },
     {
       label: 'The plan ends',
       view: '/operations?tab=journal',
       expect: {
-        text: `${PLAN_HOSTS} probed at the plan's end, and those that pass come back.`,
+        text: `BBUI ends the plan now if it runs, else at its time, 20 minutes after the first step: ${PLAN_HOSTS} probed, and those that pass come back.`,
       },
-      // The end probes the nodes; those that pass come back once the probe ends. Once its own end
-      // has come, the plan ends or has ended: the step has nothing left to do.
-      run: ({ w }) => {
-        const plan = scenarioPlan(w);
-        if (plan.state === 'running' && !plan.returning) endPlanNow(w, plan.id);
-      },
+      run: ({ store }) => store.planEnds(),
     },
     {
       label: 'Back in production',
       view: '/operations?stage=back',
       expect: {
-        text: `${PLAN_HOSTS} back in production: out of maintenance and resumed in Slurm.`,
+        text: `${PLAN_HOSTS} back in production once the plan has ended: out of maintenance and resumed in Slurm.`,
       },
     },
   ],

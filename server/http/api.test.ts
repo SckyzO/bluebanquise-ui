@@ -3,10 +3,11 @@ import { fold } from '../../src/data/nodeset';
 import type { BbuiBoard } from '../../src/data/wire';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
+import type { StorePlan } from '../../src/store/plans';
 import { auditLine } from '../auth/audit';
 import { CommitUnknown, Outage } from '../db/database';
 import { NoInventory, type Inventory } from '../store/inventory';
-import type { Caller, ServerStore } from '../store/store';
+import { NoWorker, type Caller, type ServerStore } from '../store/store';
 import { createApi, type ApiAnswer } from './api';
 import { BadBody } from './body';
 
@@ -31,6 +32,28 @@ const entry = (over: Partial<StoreEntry> = {}): StoreEntry => ({
   ...over,
 });
 const board = (revision: number) => ({ revision }) as BbuiBoard;
+const HOUR = 3_600_000;
+const plan = (over: Partial<StorePlan> = {}): StorePlan => ({
+  id: 'p-3',
+  kind: 'update',
+  hosts: ['c002', 'c001'],
+  reason: 'PDU swap',
+  drainAt: NOW + HOUR,
+  startsAt: NOW + 2 * HOUR,
+  endsAt: NOW + 3 * HOUR,
+  assignee: 'akim',
+  by: 'jdoe',
+  createdAt: NOW,
+  state: 'scheduled',
+  held: [],
+  cancelledAt: null,
+  returning: false,
+  drainRan: false,
+  drained: [],
+  maintained: [],
+  failed: [],
+  ...over,
+});
 
 const makeStore = () => ({
   revision: vi.fn<ServerStore['revision']>(async () => 7),
@@ -64,6 +87,10 @@ const makeStore = () => ({
   release: vi.fn<ServerStore['release']>(async () => ['c002', 'c001']),
   markRead: vi.fn<ServerStore['markRead']>(async () => NOW),
   reportFirstSeen: vi.fn<ServerStore['reportFirstSeen']>(async () => {}),
+  plan: vi.fn<ServerStore['plan']>(async () => plan()),
+  cancelPlan: vi.fn<ServerStore['cancelPlan']>(async () => plan({ state: 'cancelled' })),
+  endPlan: vi.fn<ServerStore['endPlan']>(async () => plan({ state: 'running', returning: true })),
+  startPlan: vi.fn<ServerStore['startPlan']>(async () => plan({ drainAt: NOW, startsAt: NOW })),
 });
 
 let store: ReturnType<typeof makeStore>;
@@ -71,11 +98,13 @@ let lastVisit: ReturnType<typeof vi.fn<(user: string) => Promise<number | null>>
 let clock: number;
 /** The inventory: `c001` to `c003`. */
 let knows: ReturnType<typeof vi.fn<Inventory['knows']>>;
+let worker: Parameters<typeof createApi>[0]['worker'];
 
 beforeEach(() => {
   store = makeStore();
   lastVisit = vi.fn(async () => null);
   clock = NOW;
+  worker = null;
   knows = vi.fn(async () => (host) => ['c001', 'c002', 'c003'].includes(host));
 });
 
@@ -87,7 +116,7 @@ const match = (method: string, path: string) =>
     inventory: { knows },
     lastVisit,
     status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
-    worker: null,
+    worker,
     gapsSince: async () => [],
     now: () => clock,
   }).match(method, `/api/v1${path}`);
@@ -116,6 +145,15 @@ const THREAD = { hosts: 'c[001-002]', since: AT };
 const FIRST_SEEN = { at: AT, keys: ['c001|down'] };
 
 const REMOVAL = { reason: ' It held a key ' };
+const PLAN = {
+  kind: 'update',
+  hosts: 'c[001-002]',
+  reason: ' PDU swap ',
+  drain_at: '2026-12-24T10:30:12.345Z',
+  starts_at: '2026-12-24T11:30:12.345Z',
+  ends_at: '2026-12-24T12:30:12.345Z',
+  assignee: 'akim',
+};
 
 const invalid = (error: string) => ({ status: 400, body: { error } });
 
@@ -139,6 +177,10 @@ describe('the routes', () => {
     ['PUT /me/last-visit', null],
     ['PUT /first-seen', 'operator'],
     ['POST /entries/n-412/redact', 'admin'],
+    ['POST /plans', 'operator'],
+    ['POST /plans/p-3/cancel', 'operator'],
+    ['POST /plans/p-3/end', 'operator'],
+    ['POST /plans/p-3/start', 'operator'],
   ])('%s asks for the level %s', (route, level) => {
     const [method = '', path = ''] = route.split(' ');
     expect(match(method, path)).toMatchObject({ level });
@@ -148,7 +190,8 @@ describe('the routes', () => {
     expect(match('POST', '/journal/search')).toMatchObject({ reads: true });
     expect(match('POST', '/thread/search')).toMatchObject({ reads: true });
     expect(match('POST', '/records/search')).toMatchObject({ reads: true });
-    for (const path of ['/journal', '/notes', '/claims/release', '/hosts/c001/logbook']) {
+    const writes = ['/journal', '/notes', '/claims/release', '/hosts/c001/logbook', '/plans'];
+    for (const path of [...writes, '/plans/p-3/start']) {
       expect(match('POST', path)).not.toMatchObject({ reads: true });
     }
   });
@@ -165,6 +208,9 @@ describe('the routes', () => {
     ['HEAD /claims', 'PUT'],
     ['GET /hosts/c001/logbook', 'POST'],
     ['GET /entries/n-412/redact', 'POST'],
+    // The board has the plans.
+    ['GET /plans', 'POST'],
+    ['GET /plans/p-3/cancel', 'POST'],
   ])('%s is allowed as %s only', (route, allow) => {
     const [method = '', path = ''] = route.split(' ');
     expect(match(method, path)).toEqual({ allow });
@@ -190,7 +236,13 @@ describe('the routes', () => {
     '/hosts/c001/redact',
     // The pages ask for a thread by POST, and no script did.
     '/thread',
-    '/plans',
+    '/plans/',
+    '/plans/p-3',
+    '/plans/p-3/',
+    '/plans/p-3/redact',
+    '/plans/p-3/start/now',
+    '/plans/a%2Fb/start',
+    '/hosts/c001/start',
     '/silence-links',
     '/hosts/a%2Fb',
     '/hosts/%2F/logbook',
@@ -663,6 +715,113 @@ describe('the writes', () => {
   });
 });
 
+describe('the plans', () => {
+  const WIRE = {
+    id: 'p-3',
+    kind: 'update',
+    hosts: 'c[001-002]',
+    reason: 'PDU swap',
+    drain_at: PLAN.drain_at,
+    starts_at: PLAN.starts_at,
+    ends_at: PLAN.ends_at,
+    assignee: 'akim',
+    author: 'jdoe',
+    created_at: AT,
+    state: 'scheduled',
+    held: null,
+  };
+  const line = { hosts: 'c[001-002]', result: 'ok' };
+
+  it('POST /plans', async () => {
+    expect(await call('POST /plans', { body: { ...PLAN, by: 'root', id: 'p-1' } })).toEqual({
+      status: 201,
+      body: WIRE,
+      audit: { ...line, action: 'plan.add', message: 'p-3, 8 characters' },
+    });
+    const input = {
+      kind: 'update',
+      hosts: ['c001', 'c002'],
+      reason: ' PDU swap ',
+      drainAt: NOW + HOUR,
+      startsAt: NOW + 2 * HOUR,
+      endsAt: NOW + 3 * HOUR,
+      assignee: 'akim',
+    };
+    expect(store.plan.mock.calls).toStrictEqual([[JDOE, input]]);
+  });
+
+  it('refuses a time that is none', async () => {
+    for (const name of ['drain_at', 'starts_at', 'ends_at']) {
+      expect(await call('POST /plans', { body: { ...PLAN, [name]: 'NaN' } })).toEqual(
+        invalid(`"${name}" is not a time in ISO 8601, as 2026-12-24T09:30:00Z.`)
+      );
+    }
+    expect(store.plan).not.toHaveBeenCalled();
+  });
+
+  it('POST /plans/<id>/cancel and /end, whose line counts the reason as it is kept', async () => {
+    const body = { reason: ' Postponed ' };
+    expect(await call('POST /plans/p-3/cancel', { body })).toEqual({
+      status: 200,
+      body: { ...WIRE, state: 'cancelled' },
+      audit: { ...line, action: 'plan.cancel', message: 'p-3, 9 characters' },
+    });
+    expect(store.cancelPlan.mock.calls).toEqual([[JDOE, 'p-3', ' Postponed ']]);
+    expect(await call('POST /plans/p-3/end', { body })).toEqual({
+      status: 200,
+      body: { ...WIRE, state: 'running' },
+      audit: { ...line, action: 'plan.end', message: 'p-3, 9 characters' },
+    });
+    expect(store.endPlan.mock.calls).toEqual([[JDOE, 'p-3', ' Postponed ']]);
+  });
+
+  it('POST /plans/<id>/start reads no body', async () => {
+    expect(await call('POST /plans/p-3/start', { body: new Error('the body was read') })).toEqual({
+      status: 200,
+      body: { ...WIRE, drain_at: AT, starts_at: AT },
+      audit: { ...line, action: 'plan.start', message: 'p-3' },
+    });
+    expect(store.startPlan.mock.calls).toEqual([[JDOE, 'p-3']]);
+  });
+
+  describe('wake the worker', () => {
+    let wake: ReturnType<typeof vi.fn<() => void>>;
+    beforeEach(() => {
+      wake = vi.fn();
+      worker = { state: () => ({ leader: true, lastTick: null, fault: null }), wake };
+    });
+    const reason = { reason: 'Postponed' };
+
+    it.each<[string, keyof ServerStore, StorePlan, unknown]>([
+      ['POST /plans', 'plan', plan({ drainAt: NOW }), PLAN],
+      [
+        'POST /plans/p-3/cancel',
+        'cancelPlan',
+        plan({ state: 'cancelled', returning: true }),
+        reason,
+      ],
+      ['POST /plans/p-3/end', 'endPlan', plan({ state: 'running', returning: true }), reason],
+      ['POST /plans/p-3/start', 'startPlan', plan({ drainRan: true, startsAt: NOW }), undefined],
+    ])(
+      '%s, once its line is printed, when a step is due',
+      async (route, operation, given, body) => {
+        store[operation].mockResolvedValue(given as never);
+        const { after } = await call(route, { body });
+        expect(wake).not.toHaveBeenCalled();
+        await after?.();
+        expect(wake).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('not when nothing is due yet', async () => {
+      expect(await call('POST /plans', { body: PLAN })).not.toHaveProperty('after');
+      // Its drain never ran: nothing is to be brought back.
+      const cancelled = await call('POST /plans/p-3/cancel', { body: reason });
+      expect(cancelled).not.toHaveProperty('after');
+    });
+  });
+});
+
 describe('a body', () => {
   it.each([null, [], [NOTE], 'x', 3, true])('is no object: %j', async (body) => {
     expect(await call('POST /notes', { body })).toEqual(invalid('The body must be a JSON object.'));
@@ -691,6 +850,15 @@ describe('a body', () => {
     ['POST /thread/search', THREAD, 'since', NOW, 'a string'],
     ['POST /records/search', { hosts: 'c001' }, 'hosts', ['c001'], 'a string'],
     ['POST /entries/n-412/redact', REMOVAL, 'reason', null, 'a string'],
+    ['POST /plans', PLAN, 'kind', 'reboot', 'maintenance, drain or update'],
+    ['POST /plans', PLAN, 'hosts', ['c001'], 'a string'],
+    ['POST /plans', PLAN, 'reason', null, 'a string'],
+    ['POST /plans', PLAN, 'drain_at', NOW, 'a string'],
+    ['POST /plans', PLAN, 'starts_at', null, 'a string'],
+    ['POST /plans', PLAN, 'ends_at', null, 'a string'],
+    ['POST /plans', PLAN, 'assignee', 3, 'a string'],
+    ['POST /plans/p-3/cancel', { reason: 'Postponed' }, 'reason', null, 'a string'],
+    ['POST /plans/p-3/end', { reason: 'Done early' }, 'reason', 3, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'at', null, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'keys', 'c001', 'a list of strings'],
   ])('%s %j names %s when it is missing or %j', async (route, whole, field, wrong, kind) => {
@@ -720,6 +888,7 @@ describe('a body', () => {
     ['POST /journal/search', {}],
     ['POST /thread/search', THREAD],
     ['POST /records/search', {}],
+    ['POST /plans', PLAN],
   ])('%s takes a node set that can be read, and no more', async (route, whole) => {
     const refused = async (hosts: string) => call(route, { body: { ...whole, hosts } });
     expect(await refused('c[1-9999999]')).toEqual(
@@ -840,6 +1009,7 @@ describe('a refusal of the store', () => {
     ['PUT /claims', 'claim', { ...TAKE, take_over: true }, 'claim.take-over', 'c[001-002]'],
     ['POST /claims/release', 'release', { hosts: 'c002,c001' }, 'claim.release', 'c[001-002]'],
     ['PUT /me/last-visit', 'markRead', undefined, 'visit.mark', ''],
+    ['POST /plans', 'plan', PLAN, 'plan.add', 'c[001-002]'],
   ];
   const DOWN = "BBUI's database does not answer. Try again later.";
   const UNSURE = 'The database did not confirm the write. Check before you try again.';
@@ -985,6 +1155,45 @@ describe('a refusal of the store', () => {
         expect(knows).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe.each([
+    ['cancel', 'cancelPlan', 'plan.cancel'],
+    ['end', 'endPlan', 'plan.end'],
+    ['start', 'startPlan', 'plan.start'],
+  ] as const)('the %s of a plan', (verb, operation, action) => {
+    const body = { reason: 'hunter2' };
+
+    it('has a status, and no line', async () => {
+      for (const [error, status] of [
+        [new StoreError('unknown', 'no'), 404],
+        [new StoreError('conflict', 'no'), 409],
+      ] as const) {
+        store[operation].mockRejectedValue(error);
+        const answer = await call(`POST /plans/p-3/${verb}`, { body });
+        expect(answer).toEqual({ status, body: { error: 'no' } });
+      }
+    });
+
+    it('lost by the database, has a line with the id, no node and no reason', async () => {
+      store[operation].mockRejectedValue(new Outage('gone'));
+      const lost = async (id: string) => (await call(`POST /plans/${id}/${verb}`, { body })).audit;
+      const line = { action, hosts: '', result: 'failed' };
+      const message = 'the database does not answer';
+      expect(await lost('p-3')).toEqual({ ...line, message: `p-3, ${message}` });
+      // What is no id is not written there.
+      expect(await lost('hunter2')).toEqual({ ...line, message });
+      expect(knows).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a site that runs no plan says so', async () => {
+    store.plan.mockRejectedValue(new NoWorker());
+    store.startPlan.mockRejectedValue(new NoWorker());
+    const error = 'BBUI runs no plan here: its service account is not set.';
+    for (const route of ['POST /plans', 'POST /plans/p-3/start']) {
+      expect(await call(route, { body: PLAN })).toEqual({ status: 503, body: { error } });
+    }
   });
 
   it('a first-seen report that the database lost has none', async () => {

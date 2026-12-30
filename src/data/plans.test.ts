@@ -34,15 +34,17 @@ describe('planOverlap', () => {
     expect(planOverlap([RACK], ['c034'], early)).toBeNull();
   });
 
-  it('a cancelled plan does not count, nor an ended or held one; a running one does', () => {
+  it('a cancelled plan does not count, nor an ended or held one; a waiting or running one does', () => {
     const same = { drainAt: T8, endsAt: T8 + HOUR };
     for (const state of ['cancelled', 'ended', 'held']) {
       expect(planOverlap([{ ...RACK, state }], ['c033'], same)).toBeNull();
     }
-    expect(planOverlap([{ ...RACK, state: 'running' }], ['c033'], same)).toEqual({
-      host: 'c033',
-      plan: 'p-26',
-    });
+    for (const state of ['waiting', 'running']) {
+      expect(planOverlap([{ ...RACK, state }], ['c033'], same)).toEqual({
+        host: 'c033',
+        plan: 'p-26',
+      });
+    }
   });
 
   it('names the first of the hosts asked for that a plan holds, and nothing for other nodes', () => {

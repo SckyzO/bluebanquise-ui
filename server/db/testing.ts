@@ -1,8 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it } from 'vitest';
+import { isLivePlan } from '../../src/data/plans';
+import { buildBoard } from '../../src/store/board';
+import type { StorePlan } from '../../src/store/plans';
 import { DbError, Outage, type Database, type Statements, type Value } from './database';
 import type { Migration, OpenOptions } from './migrations';
-import type { Repository } from './repository';
+import type { PlanRow, Repository } from './repository';
 
 // What the tests of both engines share.
 
@@ -322,6 +325,17 @@ export function testTables(open: () => Promise<Database>): void {
     await expectRefused(db.query(sql), /foreign key/i);
   });
 
+  it('refuses the host and the entry of no plan', async () => {
+    const db = await open();
+    const host = `INSERT INTO plan_hosts
+      (plan_id, position, host, drained, maintained, failed, held)
+      VALUES (1, 0, 'c017', 0, 0, 0, 0)`;
+    await expectRefused(db.query(host), /foreign key/i);
+    const entry = `INSERT INTO entries (kind, hosts, text, author, created_at, plan_id)
+      VALUES ('plan', 'c017', '', 'jdoe', 1, 1)`;
+    await expectRefused(db.query(entry), /foreign key/i);
+  });
+
   it('starts at revision 0, in the only row there can be', async () => {
     const db = await open();
     expect(await db.query('SELECT id, value FROM revision')).toEqual([{ id: 1, value: 0 }]);
@@ -331,8 +345,8 @@ export function testTables(open: () => Promise<Database>): void {
 
   it('starts with no worker, in the only row there can be', async () => {
     const db = await open();
-    const empty = { id: 1, holder: null, heartbeat_at: null };
-    expect(await db.query('SELECT id, holder, heartbeat_at FROM worker')).toEqual([empty]);
+    const empty = { id: 1, holder: null, heartbeat_at: null, slurm_seen_at: null };
+    expect(await db.query('SELECT * FROM worker')).toEqual([empty]);
     await expectRefused(db.query('INSERT INTO worker (id) VALUES (1)'), /unique/i);
     await expectRefused(db.query('INSERT INTO worker (id) VALUES (2)'), /check/i);
   });
@@ -406,4 +420,347 @@ export async function testManyHosts(repository: Repository): Promise<void> {
   const second = { hosts: [...nodes(20_001, 21_500), 'c20000'], by: 'alice', since: at };
   await expect(repository.write((rows) => rows.addClaim(second))).rejects.toThrow(/unique/i);
   expect(await repository.claims()).toEqual([first]);
+}
+
+const PLANNED_AT = 1_766_000_000_000;
+
+/** A plan as it is made. Its hosts are in no order that the database could give by itself. */
+export const NEW_PLAN: StorePlan = {
+  id: 'p-1',
+  kind: 'maintenance',
+  hosts: ['c010', 'c002', 'gpu1', 'c001'],
+  reason: 'PDU swap',
+  drainAt: PLANNED_AT + 1000,
+  startsAt: PLANNED_AT + 2000,
+  endsAt: PLANNED_AT + 3000,
+  assignee: 'akim',
+  by: 'jdoe',
+  createdAt: PLANNED_AT,
+  state: 'scheduled',
+  held: [],
+  cancelledAt: null,
+  returning: false,
+  drainRan: false,
+  drained: [],
+  maintained: [],
+  failed: [],
+};
+
+/** The plan as the repository gives it before any step. */
+export const planRow = (plan: StorePlan): PlanRow => ({
+  ...plan,
+  returningAt: null,
+  drainEnded: null,
+  freedAt: null,
+  step: null,
+  slurmUntil: null,
+  work: new Map(),
+});
+
+/** What the repository does with the plans. `open` gives it on an empty database. */
+export function testPlans(open: () => Repository): void {
+  it('gives back a plan as it was written, its hosts in its order', async () => {
+    const { plan, plans, write } = open();
+    await write((rows) => rows.addPlan(NEW_PLAN));
+    expect(await plan('p-1')).toEqual(planRow(NEW_PLAN));
+    const saved: PlanRow = {
+      ...NEW_PLAN,
+      drainAt: PLANNED_AT + 1,
+      startsAt: PLANNED_AT + 2,
+      endsAt: PLANNED_AT + 3,
+      state: 'cancelled',
+      held: ['c002', 'c001'],
+      cancelledAt: PLANNED_AT + 4,
+      returning: true,
+      drainRan: true,
+      drained: ['c010', 'c001'],
+      maintained: ['c010', 'gpu1'],
+      failed: ['c002'],
+      returningAt: PLANNED_AT + 7,
+      drainEnded: PLANNED_AT + 8,
+      freedAt: null,
+      step: { name: 'resume', at: PLANNED_AT + 5 },
+      slurmUntil: PLANNED_AT + 6,
+      work: new Map([
+        ['c010', { job: 'a1b2', note: null }],
+        ['c002', { job: null, note: 'already in a running job' }],
+        ['c001', { job: 'a1b2', note: 'Slurm did not answer' }],
+      ]),
+    };
+    await write((rows) => rows.savePlan(saved));
+    expect(await plan('p-1')).toEqual(saved);
+    expect(await plans('live')).toEqual([saved]);
+    await write((rows) => rows.savePlan(planRow(NEW_PLAN)));
+    expect(await plan('p-1')).toEqual(planRow(NEW_PLAN));
+  });
+
+  it('gives the plan of an id, and none for another text', async () => {
+    const { plan, write } = open();
+    await write((rows) => rows.addPlan(NEW_PLAN));
+    // The last one is over a BIGINT.
+    for (const id of ['p-2', 'n-1', 'p-01', 'p-', '1', '', 'p-1 ', 'p-99999999999999999999']) {
+      expect(await plan(id), id).toBeUndefined();
+    }
+  });
+
+  it('a save changes the hosts of its plan alone', async () => {
+    const { plan, plans, write } = open();
+    const added = { ...NEW_PLAN, id: 'p-2', hosts: ['c001', 'c010'] };
+    const other = { ...planRow(added), drained: ['c001'] };
+    await write(async (rows) => {
+      await rows.addPlan(NEW_PLAN);
+      await rows.addPlan(added);
+      await rows.savePlan(other);
+    });
+    const saved: PlanRow = {
+      ...planRow(NEW_PLAN),
+      state: 'running',
+      maintained: ['c010', 'c001'],
+      work: new Map([['c001', { job: 'a1b2', note: null }]]),
+    };
+    await write((rows) => rows.savePlan(saved));
+    expect(await plan('p-2')).toEqual(other);
+    expect(await plans('live')).toEqual([saved, other]);
+  });
+
+  it('sets the work of the hosts given, and of no other', async () => {
+    const { plan, write } = open();
+    const hosts = Array.from({ length: 60 }, (_, index) => `c${index + 1}`);
+    const first = { ...NEW_PLAN, hosts };
+    const other = { ...first, id: 'p-2' };
+    const work = new Map([
+      ['c1', { job: 'a1b2', note: null }],
+      ['c2', { job: null, note: 'its probe failed' }],
+      ['c3', { job: 'a1b2', note: null }],
+    ]);
+    const saved = { ...planRow(first), drained: ['c1'], work };
+    await write(async (rows) => {
+      await rows.addPlan(first);
+      await rows.addPlan(other);
+      await rows.savePlan(saved);
+      await rows.setWork('p-1', new Map([['c3', { job: null, note: null }]]));
+      await rows.setWork('p-1', new Map());
+    });
+    work.delete('c3');
+    expect(await plan('p-1')).toEqual({ ...saved, work });
+    // More than one statement, one of its hosts with nothing.
+    const all = new Map(
+      hosts.map((host) => [host, { job: host === 'c1' ? null : `job-${host}`, note: null }])
+    );
+    await write((rows) => rows.setWork('p-1', all));
+    all.delete('c1');
+    expect(await plan('p-1')).toEqual({ ...saved, work: all });
+    expect(await plan('p-2')).toEqual(planRow(other));
+  });
+
+  it('gives the state of a plan by its id', async () => {
+    const { planState, write } = open();
+    await write((rows) => rows.addPlan(NEW_PLAN));
+    expect(await planState('p-1')).toEqual({ state: 'scheduled', returning: false, step: null });
+    const step = { name: 'start', at: PLANNED_AT } as const;
+    await write((rows) =>
+      rows.savePlan({ ...planRow(NEW_PLAN), state: 'cancelled', returning: true, step })
+    );
+    expect(await planState('p-1')).toEqual({ state: 'cancelled', returning: true, step });
+    for (const id of ['p-2', 'n-1', 'p-01', 'p-99999999999999999999']) {
+      expect(await planState(id), id).toBeUndefined();
+    }
+  });
+
+  it('refuses a plan there is not, and a host that is not of the plan', async () => {
+    const { plan, plans, write } = open();
+    const row = planRow(NEW_PLAN);
+    const job = { job: 'a1b2', note: null };
+    await expect(write((rows) => rows.savePlan(row))).rejects.toThrow('there is no plan p-1');
+    await expect(write((rows) => rows.setWork('p-1', new Map([['c001', job]])))).rejects.toThrow(
+      'plan p-1 does not have c001'
+    );
+    await write((rows) => rows.addPlan(NEW_PLAN));
+    const changes: Partial<PlanRow>[] = [
+      ...(['drained', 'maintained', 'failed', 'held'] as const).map((list) => ({
+        [list]: ['c001', 'c9'],
+      })),
+      { work: new Map([['c9', job]]) },
+    ];
+    for (const change of changes) {
+      const saved = write((rows) => rows.savePlan({ ...row, state: 'running', ...change }));
+      await expect(saved, Object.keys(change)[0]).rejects.toThrow('plan p-1 does not have c9');
+    }
+    const work = new Map(['c001', 'c9'].map((host) => [host, job]));
+    await expect(write((rows) => rows.setWork('p-1', work))).rejects.toThrow(
+      'plan p-1 does not have c9'
+    );
+    // Nothing of what was refused stays.
+    expect(await plan('p-1')).toEqual(row);
+    // A new plan has done nothing yet.
+    const done = { ...NEW_PLAN, id: 'p-2', drained: ['c001'] };
+    await expect(write((rows) => rows.addPlan(done))).rejects.toThrow(
+      'the new plan p-2 has already changed c001'
+    );
+    expect(await plans('live')).toEqual([row]);
+  });
+
+  it('a plan that finishes frees the live ones that share a node, and no other', async () => {
+    const { plan, plans, write } = open();
+    const made: [string, Partial<StorePlan>][] = [
+      ['p-1', { state: 'ended' }],
+      ['p-2', { hosts: ['gpu1', 'c099'] }],
+      ['p-3', { hosts: ['c001', 'c002'], state: 'waiting' }],
+      ['p-4', { hosts: ['c099'] }],
+      ['p-5', { state: 'cancelled' }],
+      ['p-6', { hosts: ['c010'], state: 'running' }],
+    ];
+    await write(async (rows) => {
+      for (const [id, fields] of made) await rows.addPlan({ ...NEW_PLAN, ...fields, id });
+      await rows.freePlans('p-1', PLANNED_AT);
+    });
+    const freed = async () =>
+      (await plans({ since: 0 })).flatMap(({ id, freedAt }) => (freedAt === null ? [] : [id]));
+    expect(await freed()).toEqual(['p-2', 'p-3', 'p-6']);
+    const row = (await plan('p-2'))!;
+    expect(row.freedAt).toBe(PLANNED_AT);
+    // A save leaves it, whatever its row says.
+    await write((rows) => rows.savePlan({ ...row, drainRan: true, freedAt: null }));
+    expect(await plan('p-2')).toEqual({ ...row, drainRan: true });
+    // Nor does a plan free itself.
+    await write((rows) => rows.freePlans('p-6', PLANNED_AT + 1));
+    for (const id of ['p-2', 'p-6']) expect((await plan(id))!.freedAt, id).toBe(PLANNED_AT);
+    await write((rows) => rows.freePlans('p-4', PLANNED_AT + 2));
+    expect((await plan('p-2'))!.freedAt).toBe(PLANNED_AT + 2);
+  });
+
+  it('gives the live plans, and those that return', async () => {
+    const { plans, write } = open();
+    const states = ['scheduled', 'waiting', 'running', 'ended', 'held', 'cancelled'] as const;
+    const all = [false, true].flatMap((returning) =>
+      states.map((state) => ({ ...NEW_PLAN, state, returning }))
+    );
+    const made = all.map((plan, index) => ({ ...plan, id: `p-${index + 1}` }));
+    await write(async (rows) => {
+      for (const plan of made) await rows.addPlan(plan);
+    });
+    const expected = made.filter((plan) => isLivePlan(plan) || plan.returning);
+    expect(await plans('live')).toEqual(expected.map(planRow));
+    // One that has come back.
+    const back = { ...planRow(made.at(-1)!), returning: false };
+    await write((rows) => rows.savePlan(back));
+    expect((await plans('live')).map(({ id }) => id)).not.toContain(back.id);
+  });
+
+  it('gives the plans since a time: by their end, their cancel or their return', async () => {
+    const { plans, write } = open();
+    const since = PLANNED_AT;
+    const old = { startsAt: since - 3, endsAt: since - 1 };
+    const cases: [Partial<PlanRow>, boolean][] = [
+      [{ ...old, state: 'running' }, true],
+      [{ ...old, state: 'waiting' }, true],
+      [{ ...old, state: 'ended' }, false],
+      [{ ...old, state: 'held', endsAt: since }, true],
+      // The planned end of a cancelled plan says nothing, before or after.
+      [{ ...old, state: 'cancelled', cancelledAt: since }, true],
+      [{ state: 'cancelled', cancelledAt: since - 1 }, false],
+      [{ state: 'cancelled', cancelledAt: since - 1, returning: true }, true],
+      // Its nodes came back long after its end, or its cancel.
+      [{ ...old, state: 'held', returningAt: since }, true],
+      [{ ...old, state: 'ended', returningAt: since - 1 }, false],
+      [{ ...old, state: 'cancelled', cancelledAt: since - 1, returningAt: since }, true],
+    ];
+    const made = cases.map(([fields], index) => ({
+      ...planRow(NEW_PLAN),
+      ...fields,
+      id: `p-${index + 1}`,
+    }));
+    await write(async (rows) => {
+      for (const plan of made) {
+        await rows.addPlan(plan);
+        await rows.savePlan(plan);
+      }
+    });
+    const given = made.filter((_, index) => cases[index]![1]);
+    expect(await plans({ since })).toEqual(given);
+  });
+
+  it('gives the plans of a board: it is the same as with all of them', async () => {
+    const { plans, write } = open();
+    const now = PLANNED_AT;
+    const week = 7 * 86_400_000;
+    const states = ['scheduled', 'waiting', 'running', 'ended', 'held', 'cancelled'] as const;
+    const times = [now - week - 1, now - week, now + 1000];
+    const made = states.flatMap((state) =>
+      times.flatMap((endsAt) =>
+        (state === 'cancelled' ? times.slice(0, 2) : [null]).map((cancelledAt) => ({
+          ...NEW_PLAN,
+          startsAt: endsAt - 1000,
+          endsAt,
+          state,
+          cancelledAt,
+        }))
+      )
+    );
+    const all = made.map((plan, index) => ({ ...plan, id: `p-${index + 1}` }));
+    await write(async (rows) => {
+      for (const plan of all) await rows.addPlan(plan);
+    });
+    const boardOf = (of: StorePlan[]) =>
+      buildBoard(
+        {
+          entries: [],
+          claims: [],
+          plans: of,
+          lastVisit: new Map(),
+          firstSeen: new Map(),
+          revision: 1,
+        },
+        { user: 'jdoe', role: 'operator' },
+        now,
+        now
+      );
+    const given = await plans({ since: now - week });
+    expect(boardOf(given)).toEqual(boardOf(all));
+    // The ended, the held and three of the cancelled plans are too old.
+    expect(all.length - given.length).toBe(5);
+  });
+
+  it('an entry of a plan keeps its plan, and another has none', async () => {
+    const { entriesOn, entry, write } = open();
+    const event = { ...OLD_NOTE, kind: 'plan', action: 'planned', plan: 'p-1' } as const;
+    const added = await write(async (rows) => {
+      await rows.addPlan(NEW_PLAN);
+      await rows.addEntry({ ...OLD_NOTE, kind: 'note' });
+      return rows.addEntry(event);
+    });
+    expect(added).toEqual({ ...event, id: 'j-2' });
+    expect(await entry('j-2')).toEqual(added);
+    expect(await entriesOn(['c017'])).toEqual([added, OLD_NOTE]);
+    expect(await entry('n-1')).not.toHaveProperty('plan');
+  });
+
+  it('gives the id of the next plan', async () => {
+    const { nextPlanId, write } = open();
+    expect(await nextPlanId()).toBe('p-1');
+    const given = await write(async (rows) => {
+      const ids: string[] = [];
+      for (let made = 0; made < 10; made += 1) {
+        const id = await rows.nextPlanId();
+        await rows.addPlan({ ...NEW_PLAN, id });
+        ids.push(id);
+      }
+      return ids;
+    });
+    expect(given.at(-1)).toBe('p-10');
+    // As text, "p-9" comes after "p-10".
+    expect(await nextPlanId()).toBe('p-11');
+  });
+
+  it('takes a plan of 5000 hosts, each with a job of its own', async () => {
+    const { plan, write } = open();
+    const hosts = Array.from({ length: 5000 }, (_, index) => `c${5000 - index}`);
+    const large = { ...NEW_PLAN, hosts };
+    await write((rows) => rows.addPlan(large));
+    expect(await plan('p-1')).toEqual(planRow(large));
+    const work = new Map(hosts.map((host) => [host, { job: `job-${host}`, note: null }]));
+    const saved: PlanRow = { ...planRow(large), state: 'running', maintained: hosts, work };
+    await write((rows) => rows.savePlan(saved));
+    expect(await plan('p-1')).toEqual(saved);
+  });
 }

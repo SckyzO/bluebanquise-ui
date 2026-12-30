@@ -4,7 +4,7 @@ icon: lucide/circle-check
 
 # What works on a live site
 
-BBUI reads the whole cluster and keeps what your team writes. It does not act on the cluster yet: no page probes, drains, powers off or silences anything.
+BBUI reads the whole cluster and keeps what your team writes. Its pages do not act on the cluster yet: none probes, drains, powers off or silences anything. BBUI acts in one case, the [planned maintenances](#planned-maintenances).
 
 ## What works
 
@@ -21,11 +21,17 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 
 [A script](../scripts/index.md) can read and write the notes, the claims and the logbook too. A viewer reads no note and no reason, and has no page of a host.
 
+## Planned maintenances
+
+BBUI drains nodes, puts them in maintenance and brings them back, at the times an operator gives. The server does it, with no page open. It needs [an account on the packs](packs.md#let-bbui-end-the-claims).
+
+Only the screens are missing: until they come, [plan a maintenance with curl](../scripts/index.md#plan-a-maintenance). The Journal of Operations shows each step, and Now has the nodes while they are in maintenance.
+
 ## What waits
 
 - The actions on the hosts: probe, maintenance, drain, resume and power.
 - Silences made from BBUI.
-- Planned maintenances, and the list of what came back today.
+- The screens of the planned maintenances, and the list of what came back today.
 
 ## What depends on your site
 

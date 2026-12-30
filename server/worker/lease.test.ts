@@ -59,6 +59,47 @@ describe('the lease, on a SQLite file', () => {
     expect(terms).toEqual([0, 1, 1, 1, 1, 2]);
   });
 
+  it('is fresh for 30 s after each heartbeat, by the time of day', async () => {
+    const { clock, a } = servers();
+    expect(a.fresh()).toBe(false);
+    await a.hold();
+    clock.at += 30_000;
+    expect(a.fresh()).toBe(true);
+    clock.at += 1;
+    expect(a.fresh()).toBe(false);
+    await a.hold();
+    expect(a.fresh()).toBe(true);
+    // Set back by an hour, the clock no longer tells how old the heartbeat is.
+    clock.at -= 3_600_000;
+    expect(a.fresh()).toBe(false);
+  });
+
+  it('is not fresh once another server has the lease, or once given back', async () => {
+    const { clock, a, b } = servers();
+    await a.hold();
+    clock.at += 60_000;
+    await b.hold();
+    expect(await a.hold()).toBe(false);
+    expect([a.fresh(), b.fresh()]).toEqual([false, true]);
+    await b.release();
+    expect(b.fresh()).toBe(false);
+  });
+
+  it('is no fresher after a heartbeat that the database did not take', async () => {
+    const clock = { at: LEASE_NOW };
+    let isDown = false;
+    const write: Repository['write'] = (work) =>
+      isDown ? Promise.reject(new Error('no')) : repository.write(work);
+    const a = createLease({ repository: { write }, holder: 'a', now: () => clock.at });
+    await a.hold();
+    isDown = true;
+    clock.at += 20_000;
+    await expect(a.hold()).rejects.toThrow('no');
+    expect(a.fresh()).toBe(true);
+    clock.at += 10_001;
+    expect(a.fresh()).toBe(false);
+  });
+
   it('a clock that was set back does not keep the lease for ever', async () => {
     const { clock, a, b } = servers();
     await a.hold();

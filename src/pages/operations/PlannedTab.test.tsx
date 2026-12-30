@@ -476,7 +476,7 @@ describe('PlannedTab', () => {
     const { cancelPlan, source } = renderTab(`/operations?tab=planned&plan=${id}`);
     // As the store answers 409 when the plan started meanwhile.
     cancelPlan.mockRejectedValueOnce(
-      new Error(`Plan ${id} is running: only a scheduled plan can be cancelled.`)
+      new Error(`Plan ${id} is running: only a scheduled or waiting plan can be cancelled.`)
     );
     fireEvent.click(within(panel('rack r02 firmware')).getByRole('button', { name: 'Cancel…' }));
     const ask = panel('Cancel "rack r02 firmware"');
@@ -484,7 +484,7 @@ describe('PlannedTab', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel the plan' }));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Not saved', {
-        description: `Plan ${id} is running: only a scheduled plan can be cancelled.`,
+        description: `Plan ${id} is running: only a scheduled or waiting plan can be cancelled.`,
       })
     );
     expect(toast.success).not.toHaveBeenCalled();
