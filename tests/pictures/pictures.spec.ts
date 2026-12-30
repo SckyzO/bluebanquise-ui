@@ -202,6 +202,15 @@ const VIEWS: Record<string, View> = {
       ...['c145', 'Error', 'Unknown', 'Maintenance'].map((text) => inTable(page, 'Hosts', text)),
     ],
   },
+  'shots/racks': {
+    open: (page) => atSize(page, 'Large', '/hosts?tab=racks'),
+    shows: (page) => [
+      h1(page, 'Hosts'),
+      page.getByRole('tab', { name: /^Racks/ }),
+      ...['r202', 'Iceberg 2', '32 / 32'].map((text) => inTable(page, 'Racks', text)),
+      page.locator('aside').getByRole('link', { name: /^Error/ }),
+    ],
+  },
   'shots/slurm': {
     open: at('/slurm'),
     shows: (page) => [

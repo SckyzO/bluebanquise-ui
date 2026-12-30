@@ -1,6 +1,6 @@
 import { expandBounded, NodesetError } from './nodeset';
 import type { LogLevel } from './logLevels';
-import type { LogLine } from './model';
+import type { InventoryHost, LogLine } from './model';
 
 /** Lines one query asks the source for at most; the view keeps fewer (`MAX_LINES`). */
 export const LOG_QUERY_LIMIT = 1000;
@@ -16,6 +16,8 @@ export interface LogQuery {
   only?: string;
   /** Function group: the site's label when its streams have one, or else the hosts of the group. */
   group: string;
+  /** The rack, by the name shown. Loki knows none: the names of its hosts stand for it. */
+  rack: string;
   unit: string;
   /** The levels to keep; empty keeps every line, those of no known level too. */
   levels: LogLevel[];
@@ -71,17 +73,29 @@ export function hostFilter(text: string): HostFilter | null {
 }
 
 /** The part of a query that picks lines; the window and the limit are the source's. */
-export type LogFilter = Pick<LogQuery, 'host' | 'only' | 'group' | 'unit' | 'levels' | 'contains'>;
+export type LogFilter = Pick<
+  LogQuery,
+  'host' | 'only' | 'group' | 'rack' | 'unit' | 'levels' | 'contains'
+>;
 
 /** Every line of one host, for its page. */
 export const linesOfHost = (name: string): LogFilter => ({
   host: '',
   only: name,
   group: '',
+  rack: '',
   unit: '',
   levels: [],
   contains: '',
 });
+
+/** Where a host is: its function group, and its rack when it has one. */
+export type Place = Pick<InventoryHost, 'group' | 'rack'>;
+
+/** The place of each host, by its name. */
+export const placesOf = (
+  hosts: readonly (Place & Pick<InventoryHost, 'name'>)[]
+): ReadonlyMap<string, Place> => new Map(hosts.map((h) => [h.name, h]));
 
 /**
  * The test of a line against the filters, the time window apart. The host filter, the text and
@@ -89,7 +103,7 @@ export const linesOfHost = (name: string): LogFilter => ({
  */
 export function compileLogQuery(
   q: LogFilter,
-  groupOf: ReadonlyMap<string, string>
+  placeOf: ReadonlyMap<string, Place>
 ): (l: LogLine) => boolean {
   const host = hostFilter(q.host);
   const needle = q.contains.toLowerCase();
@@ -98,7 +112,9 @@ export function compileLogQuery(
     if (levels.size > 0 && !(l.level !== null && levels.has(l.level))) return false;
     if (q.only !== undefined && l.host !== q.only) return false;
     if (host !== null && !(l.host !== null && host.matches(l.host))) return false;
-    if (q.group !== '' && (l.host === null || groupOf.get(l.host) !== q.group)) return false;
+    const place = l.host === null ? undefined : placeOf.get(l.host);
+    if (q.group !== '' && place?.group !== q.group) return false;
+    if (q.rack !== '' && place?.rack !== q.rack) return false;
     if (q.unit !== '' && l.unit !== q.unit) return false;
     return needle === '' || l.text.toLowerCase().includes(needle);
   };

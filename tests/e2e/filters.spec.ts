@@ -66,6 +66,18 @@ test('two Alerts filter changes in a row both reach the URL on a slow machine', 
   await expect(page).toHaveURL(/[?&]severity=/);
 });
 
+test('the Rack filter of Logs keeps the lines of its hosts alone', async ({ page }) => {
+  await page.goto('/logs');
+  await page.getByLabel('Rack').selectOption('r05');
+  await expect(page).toHaveURL(/rack=r05/);
+  await expect(page.getByText('host=~"c129|c130|c131|c132|…"')).toBeVisible();
+  const lines = page.getByRole('log', { name: 'Host logs' });
+  await expect(lines.getByText(/^c1\d\d$/).first()).toBeVisible();
+  const hosts = await lines.getByText(/^[a-z]+\d+$/).allTextContents();
+  expect(hosts.length).toBeGreaterThan(0);
+  for (const host of hosts) expect(host).toMatch(/^c(129|1[345]\d|160)$/);
+});
+
 test('two Logs filter changes in a row both reach the URL on a slow machine', async ({ page }) => {
   await page.goto('/logs');
   await throttleCpu(page);

@@ -3,7 +3,7 @@
 import { DEFAULT_CONFIG } from '../config';
 import { fromLoki } from '../data/normalize/loki';
 import type { LogLine } from '../data/model';
-import { compileLogQuery, type LogQuery } from '../data/logQuery';
+import { compileLogQuery, type LogQuery, type Place } from '../data/logQuery';
 import { lokiQueryRange } from './serialize/loki';
 import type { SimLog } from './world';
 
@@ -18,10 +18,10 @@ const read = (logs: readonly SimLog[]): LogLine[] =>
 export function queryLines(
   logs: readonly SimLog[],
   q: LogQuery,
-  groupOf: ReadonlyMap<string, string>,
+  placeOf: ReadonlyMap<string, Place>,
   now: number
 ): LogLine[] {
-  const matches = compileLogQuery(q, groupOf);
+  const matches = compileLogQuery(q, placeOf);
   const inWindow = logs.filter((l) => l.ts >= now - q.windowMs && l.ts <= now);
   const found = read(inWindow).filter(matches);
   return q.oldest === true

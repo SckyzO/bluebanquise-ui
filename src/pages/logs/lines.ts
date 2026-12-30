@@ -9,6 +9,7 @@ export const MAX_LINES = 400;
 export interface LogFilters {
   host: string;
   group: string;
+  rack: string;
   unit: string;
   /** The levels to show; every level of `LOG_LEVELS` is no filter on levels. */
   levels: ReadonlySet<LogLevel>;

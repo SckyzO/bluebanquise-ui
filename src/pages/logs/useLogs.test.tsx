@@ -22,6 +22,7 @@ const line = (n: number): LogLine => ({
 const query: LogQuery = {
   host: '',
   group: '',
+  rack: '',
   unit: '',
   levels: [],
   contains: '',

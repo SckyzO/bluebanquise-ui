@@ -13,12 +13,15 @@ export function LogFilters({
   filters,
   onChange,
   groups,
+  racks,
   units,
   hostError,
 }: {
   filters: Filters;
   onChange: (next: Filters) => void;
   groups: string[];
+  /** None on a site whose inventory gives no rack, which then has no such filter. */
+  racks: string[];
   units: string[];
   hostError: string | null;
 }) {
@@ -48,6 +51,15 @@ export function LogFilters({
         value={filters.group}
         onChange={(e) => onChange({ ...filters, group: e.target.value })}
       />
+      {racks.length > 0 && (
+        <Select
+          label="Rack"
+          fullWidth={false}
+          options={everyOption('Every rack', racks)}
+          value={filters.rack}
+          onChange={(e) => onChange({ ...filters, rack: e.target.value })}
+        />
+      )}
       <Select
         label="Unit"
         fullWidth={false}

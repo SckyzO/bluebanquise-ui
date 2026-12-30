@@ -10,7 +10,7 @@ Press `?` on any page for the shortcuts your role can use.
 
 | Key                          | What it does                                                                            |
 | ---------------------------- | --------------------------------------------------------------------------------------- |
-| `Ctrl` + `K`, or `Cmd` + `K` | Open the search: go to a page, a host, a set of nodes or a saved filter                 |
+| `Ctrl` + `K`, or `Cmd` + `K` | Open the search: go to a page, a host, a rack, a set of nodes or a saved filter         |
 | `?`                          | Show the shortcuts                                                                      |
 | `/`                          | Go to the filter, on Alerts, Hosts and Logs                                             |
 | `g` then `o`                 | Overview                                                                                |

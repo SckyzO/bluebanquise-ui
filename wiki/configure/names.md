@@ -79,7 +79,7 @@ The two keys cannot have a prefix in common, `rack` and `rack_` being the same o
 
 The `rack` label of an alert can be the name that BBUI shows, `r05`, or the whole group, `rack_r05`. BBUI shows any other text as it is, as a rack of its own.
 
-A live site has racks and islands only if its federator gives the groups of each host, which [today's packs do not](../install/live-site.md). No page shows the islands yet.
+A live site has racks and islands only if its federator gives the groups of each host, which [today's packs do not](../install/live-site.md).
 
 ## Alerts
 
