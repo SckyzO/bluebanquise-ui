@@ -14,7 +14,7 @@ Open <http://localhost:8080>: the sidebar says "zephyr" under "BlueBanquise UI".
 
 The browser reads its settings from `/config.json`, which BBUI writes from a template. Use your own to set what has no variable, such as [the names of your site](names.md) or [the custom links](look.md#custom-links).
 
-1.  Copy the template of the image. On a live site, take it from the version you run, with its tag at the end of the name, such as `bluebanquise-ui:v0.3.0`:
+1.  Copy the template of the image. On a live site, take it from the version you run, with its tag at the end of the name, such as `bluebanquise-ui:v0.3.1`:
 
     ```bash
     docker run --rm --entrypoint cat ghcr.io/sckyzo/bluebanquise-ui \
