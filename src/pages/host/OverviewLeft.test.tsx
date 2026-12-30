@@ -163,7 +163,7 @@ describe('ProbesSummary', () => {
       />
     );
     const [failed, unknown] = screen.getAllByRole('listitem');
-    expect(failed).toHaveTextContent(/Failed when last checked, \d\d:\d\d/);
+    expect(failed).toHaveTextContent(/Failed when last checked, (\d+ \w{3} )?\d\d:\d\d/);
     expect(unknown).not.toHaveTextContent(/when last checked/);
   });
 
