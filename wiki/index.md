@@ -78,4 +78,4 @@ Take a problem so that the others know, and leave a note for the next shift.
 
 ## Good to know
 
-BlueBanquise UI (BBUI) shows what the Supervision, Operation and Slurm packs know, next to the alerts of Alertmanager, the metrics of Prometheus and the logs of Loki. On a live site, BBUI reads the cluster and keeps your team's claims, notes and logbook. It also runs the [maintenances you plan with curl](scripts/index.md#plan-a-maintenance). Its pages do not send actions such as probe, drain or power yet: those work in the demo alone.
+BlueBanquise UI (BBUI) shows what the Supervision, Operation and Slurm packs know, next to the alerts of Alertmanager, the metrics of Prometheus and the logs of Loki. On a live site, BBUI reads the cluster and keeps your team's claims, notes and logbook. It also runs the [maintenances you plan](use/index.md#planned-maintenances). Its pages do not send actions such as probe, drain or power yet: those work in the demo alone.
