@@ -155,6 +155,8 @@ export function PlannedTab() {
       <PlanRunnerBanner />
       <NotStarted onOpen={(id) => change('plan', id)} />
       <div className="hidden md:block">
+        {/* The calendar's own title is an h3. */}
+        <h2 className="sr-only">Calendar of the plans</h2>
         <EventCalendar
           events={events}
           view={view}
