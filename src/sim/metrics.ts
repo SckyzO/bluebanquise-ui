@@ -3,12 +3,17 @@
 // is a hash of (host, metric, time), so reading or sampling them never draws from `w.rand`.
 //
 // Memory is bounded by the rings below, allocated once with the world:
-//   cluster: 4 × 360 doubles (time and three series)                      ≈ 12 KB
+//   cluster: 6 × 360 doubles (time and five series)                       ≈ 17 KB
 //   hosts:   4 series × 180 samples × 4 B (float32) per host: 1.4 MB for the 488 hosts of the
 //            medium cluster, 29 MB for the 10,000 of the large one
 //   GPUs:    7 series × 180 samples × 4 B and 2 counters × 8 B per GPU, 4 GPUs a GPU host: 1.3 MB
 //            for the 64 GPU hosts of the medium cluster, 13 MB for the 640 of the large one
-import { isGpuMetric, type GpuMetric, type HostMetric } from '../data/range';
+import {
+  isGpuMetric,
+  type ClusterRangeMetric,
+  type GpuMetric,
+  type HostMetric,
+} from '../data/range';
 import { GPU_BUS_IDS } from './gpus';
 import { powered } from './power';
 import type { SimHost, Step, World } from './world';
@@ -22,7 +27,6 @@ const HOST_POINTS = 180;
 /** The GPUs of a GPU host. */
 const GPUS = GPU_BUS_IDS.length;
 
-type ClusterMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
 // In the order of a host's rings.
 const HOST_METRICS: readonly HostMetric[] = ['cpu', 'memory', 'temperature', 'powerW'];
 
@@ -55,7 +59,7 @@ export interface MetricStore {
   samples: number;
   /** Time of each sample, ms since 1970. */
   times: Float64Array;
-  cluster: Record<ClusterMetric, Float64Array>;
+  cluster: Record<ClusterRangeMetric, Float64Array>;
   /** Slot of host `i`, metric `m`, sample `s`: `(i * 4 + m) * HOST_POINTS + (s % HOST_POINTS)`. */
   hosts: Float32Array;
   /** Host index by name. */
@@ -105,6 +109,8 @@ export interface SeriesScale {
   min: number;
   max: number;
   mean: number;
+  /** The oldest sample when the world was made, for a series whose past slides to it (the jobs). */
+  start?: readonly [number, number];
 }
 
 /** The key of a series in `MetricStore.scales`; the one of a GPU's series also names the GPU. */
@@ -144,6 +150,8 @@ export function createMetricStore(hosts: readonly SimHost[]): MetricStore {
       clusterPowerW: new Float64Array(CLUSTER_POINTS),
       cpuAllocRatio: new Float64Array(CLUSTER_POINTS),
       gpuAllocRatio: new Float64Array(CLUSTER_POINTS),
+      jobsRunning: new Float64Array(CLUSTER_POINTS),
+      jobsPending: new Float64Array(CLUSTER_POINTS),
     },
     hosts: new Float32Array(hosts.length * HOST_METRICS.length * HOST_POINTS),
     index: new Map(hosts.map((h, i) => [h.inv.name, i])),
@@ -372,11 +380,25 @@ const gpuDrift = (t: number) =>
   0.012 * sine(t, 23 * MIN, 0.4) +
   0.005 * (hash(6, 7, Math.floor(t / 30_000)) * 2 - 1);
 
+// The same for the jobs, in shares of today's: the queue moves more than what runs. A day has a
+// point every 4 minutes: a shorter wave than these would look like noise on it.
+const runningDrift = (t: number) => 0.02 * sine(t, 47 * MIN, 1.1) + 0.006 * sine(t, 19 * MIN, 0.2);
+const pendingDrift = (t: number) => 0.06 * sine(t, 53 * MIN, 2.6) + 0.02 * sine(t, 23 * MIN, 1.9);
+
+/**
+ * How wide the scale of the jobs is on each side of those of the start, in shares of them. It is
+ * not read from their ring, whose 30 minutes say little of a day: with it, the generated past goes
+ * up to about 12 % around the running jobs, and 45 % around the pending ones.
+ */
+const JOBS_SPREAD = { jobsRunning: 0.075, jobsPending: 0.28 } as const;
+
 interface SampleOptions {
   /** The backfill's drift of the CPU allocation. */
   shift: number;
   /** The backfill's drift of the GPU allocation. */
   gpuShift: number;
+  /** The backfill's drift of the running and of the pending jobs, in shares of them. */
+  jobsShift: { running: number; pending: number };
   /**
    * Whether the sample reads the GPUs. The backfill's oldest do not: the GPU rings keep the last
    * HOST_POINTS samples only, and no cluster sum reads a GPU.
@@ -389,13 +411,19 @@ interface SampleOptions {
   count: boolean;
 }
 
-const LIVE: SampleOptions = { shift: 0, gpuShift: 0, readGpus: true, count: true };
+const LIVE: SampleOptions = {
+  shift: 0,
+  gpuShift: 0,
+  jobsShift: { running: 0, pending: 0 },
+  readGpus: true,
+  count: true,
+};
 
 // Takes the sample at `t`: every host and its GPUs, then the cluster sums.
 function sample(
   w: World,
   t: number,
-  { shift, gpuShift, readGpus, count }: SampleOptions = LIVE
+  { shift, gpuShift, jobsShift, readGpus, count }: SampleOptions = LIVE
 ): void {
   const m = w.metrics;
   const s = m.samples++;
@@ -444,6 +472,8 @@ function sample(
   // exporter still emits slurm_gpus_total 0, so Prometheus answers NaN samples, which the
   // normalizer drops (an exporter that emits no such series answers an empty result).
   m.cluster.gpuAllocRatio[slot] = gpus === 0 ? NaN : gpuAlloc / gpus;
+  m.cluster.jobsRunning[slot] = Math.round(w.running.size * (1 + jobsShift.running));
+  m.cluster.jobsPending[slot] = Math.round(w.pending.length * (1 + jobsShift.pending));
 }
 
 /**
@@ -456,6 +486,10 @@ export function backfillMetrics(w: World): void {
     sample(w, t, {
       shift: allocDrift(t) - allocDrift(w.now),
       gpuShift: gpuDrift(t) - gpuDrift(w.now),
+      jobsShift: {
+        running: runningDrift(t) - runningDrift(w.now),
+        pending: pendingDrift(t) - pendingDrift(w.now),
+      },
       readGpus: k < HOST_POINTS,
       count: false,
     });
@@ -469,6 +503,17 @@ export function backfillMetrics(w: World): void {
   );
   for (const metric of ['cpuAllocRatio', 'gpuAllocRatio'] as const) {
     scales.set(seriesKey(metric, undefined), scaleOf(clusterSeries(w, metric).map(([, v]) => v)));
+  }
+  const jobs = { jobsRunning: w.running.size, jobsPending: w.pending.length };
+  for (const metric of ['jobsRunning', 'jobsPending'] as const) {
+    const mean = jobs[metric];
+    const side = mean * JOBS_SPREAD[metric];
+    scales.set(seriesKey(metric, undefined), {
+      min: mean - side,
+      max: mean + side,
+      mean,
+      start: clusterSeries(w, metric)[0],
+    });
   }
   // The backfill has filled every ring, and CLUSTER_POINTS is a multiple of HOST_POINTS, so a ring
   // starts at its oldest sample: it is its window, read in place.
@@ -527,7 +572,7 @@ function window(
 }
 
 /** The cluster series (30 minutes), as [time ms, value] pairs, the oldest first. */
-export function clusterSeries(w: World, metric: ClusterMetric): [number, number][] {
+export function clusterSeries(w: World, metric: ClusterRangeMetric): [number, number][] {
   return window(w.metrics, CLUSTER_POINTS, (s) => w.metrics.cluster[metric][s % CLUSTER_POINTS]);
 }
 

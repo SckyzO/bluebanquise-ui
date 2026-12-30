@@ -25,7 +25,7 @@ The bar of a tile is cut by state, and the words under it give the count of each
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
-"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
+"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. [You can have 5](#the-display-button). Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
 The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
@@ -35,6 +35,38 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+
+### The "Display" button
+
+"Display", at the top right, changes how the tiles look, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's choice" forgets them all. When your site changes [its own choice](../configure/tiles.md#how-the-first-row-starts), yours on that point goes too.
+
+[![The panel of the Display button, with the five looks of the tiles and three options](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
+[![The panel of the Display button, with the five looks of the tiles and three options](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+
+| Look          | What a tile has                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Bars          | A bar under the number, cut by state                                                     |
+| Rings         | The same parts around a ring. In the last tile, the CPUs are outside and the GPUs inside |
+| Mixed         | A chart of its own, listed below                                                         |
+| Bars compact  | The bar beside the number, in a lower tile                                               |
+| Rings compact | A small ring beside the number, in a lower tile                                          |
+
+The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both.
+
+Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its panel does not offer the looks.
+
+With Mixed, point at a column or a mark to read what it counts:
+
+- **Issues**: how many there are of each age. The colors say whether somebody is on them.
+- **Firing alerts**: how many fired in each of the last 24 hours, by severity. The silenced ones are in the columns, though not in the number. An alert that fires for several hours is in each of them, and one whose labels change counts twice. An hour that Prometheus knows nothing of stays empty.
+- **Infrastructure OK**: a mark per host, by function. Above 200 hosts, a column per rack, or per island as for the nodes.
+- **Compute in production**: a column per rack, cut by state. The demo has 16. With one or two racks and up to 200 nodes, it is a column per node, and above 40 racks a column per island.
+- **Jobs running**: the jobs that ran and those that waited, over the last 24 hours. This one has nothing to point at.
+- **CPU and GPU allocated**: the same two bars as with Bars.
+
+The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
+
+The panel has three more options: whether "Firing alerts" turns red when a critical alert fires, whether the CPUs and GPUs have a tile, and whether "What needs someone" has 5 or 10 rows. On a screen of 2560x1440, the page with Mixed and 10 rows is a little too high. It fits with 5.
 
 ### The map
 

@@ -4,11 +4,13 @@ import type {
   KpiKey,
   MapLayoutSetting,
   MapsConfig,
+  NeedsRows,
   OperationsConfig,
   NodesLayoutSetting,
   OutOfProductionSetting,
   OverviewConfig,
   PartitionsLayoutSetting,
+  TilesLook,
 } from '../../config';
 import type { VerdictColor } from '../../data/verdict';
 
@@ -50,9 +52,26 @@ export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
 export const OVERVIEW: Record<keyof OverviewConfig, string> = {
   downRedPercent: 'Overview turns red at',
   downRedRack: 'A whole rack down turns it red',
+  tilesLook: 'Charts in the tiles',
+  cpuGpuTile: 'CPU and GPU tile',
+  alertsRed: 'Firing alerts turns red',
+  needsRows: 'Rows in What needs someone',
 };
 
-/** `overview.downRedRack` as the draft holds it. */
+export const LOOK_LABELS: Record<TilesLook, string> = {
+  bars: 'Bars',
+  rings: 'Rings',
+  mixed: 'Mixed',
+  'bars-compact': 'Bars compact',
+  'rings-compact': 'Rings compact',
+};
+
+export const NEEDS_ROWS_OPTIONS: { value: `${NeedsRows}`; label: string }[] = [
+  { value: '5', label: '5' },
+  { value: '10', label: '10' },
+];
+
+/** A boolean as the draft holds it. */
 export const YES_NO: { value: 'true' | 'false'; label: string }[] = [
   { value: 'true', label: 'Yes' },
   { value: 'false', label: 'No' },
@@ -95,4 +114,6 @@ export const TILES: { key: KpiKey; label: string }[] = [
   { key: 'cpuAllocated', label: 'CPU allocated' },
   { key: 'gpuAllocated', label: 'GPU allocated' },
   { key: 'clusterPower', label: 'Power' },
+  { key: 'jobsRunning', label: 'Jobs running' },
+  { key: 'jobsPending', label: 'Jobs pending' },
 ];

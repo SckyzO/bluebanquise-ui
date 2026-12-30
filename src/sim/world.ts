@@ -3,6 +3,7 @@
 import type { ActionJob, ClusterEvent, InventoryHost, PowerState } from '../data/model';
 import type { StoreClaim } from '../store/claims';
 import type { StoreEntry } from '../store/entries';
+import { pastAlerts } from './alertsDay';
 import type { SimSilenceLink } from './bbui';
 import { groupsOf, mergeChecks, passOf, type SimProbe } from './checks';
 import type { Group } from './inventory';
@@ -145,6 +146,14 @@ export interface SimAlert {
   derived: boolean;
 }
 
+/** An alert that fired and ended. `key` is its name and its host. */
+export interface EndedAlert {
+  key: string;
+  severity: SimAlert['severity'];
+  since: number;
+  endedAt: number;
+}
+
 /**
  * An Alertmanager silence; expired ones are kept for a while, as Alertmanager does. `hosts` is one
  * host or a list (data/silences.ts `hostMatcher`); a missing matcher matches any.
@@ -225,6 +234,8 @@ export interface World {
   journal: { ts: number; pack: ActionJob['pack']; line: string }[];
   nextEvent: number;
   alerts: SimAlert[];
+  /** Those of the last 24 hours, the first to end first. */
+  endedAlerts: EndedAlert[];
   silences: SimSilence[];
   /**
    * BBUI's store: its one list of entries, the journal, newest first, at most `caps.store`; the
@@ -431,6 +442,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED, size: ClusterSize 
     journal: [],
     nextEvent: 1,
     alerts: [],
+    endedAlerts: [],
     silences: [],
     logs: [],
     bbui: {
@@ -449,6 +461,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED, size: ClusterSize 
   };
   site.baseline(w, now);
   backfillMetrics(w);
+  w.endedAlerts = pastAlerts(w);
   for (const pack of ['operation', 'slurm'] as const) {
     const p = w.packs[pack];
     after(w, p.asOf + p.refresh * 1000 - now, reader(pack));

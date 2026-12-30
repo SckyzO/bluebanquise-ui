@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionRecord } from '../data/runAction';
+import { ENDED_ALERTS } from './alertsDay';
 import { addLogbookEntry, addNote, recordAction } from './bbui';
 import { createSimulatorSource } from './index';
 import { power } from './operation';
@@ -53,6 +54,7 @@ function expectWorldCaps(w: World) {
   expect(w.actions).toHaveLength(60);
   expect(Math.max(...w.hosts.map((h) => h.console.length))).toBe(400);
   expect(w.bbui.entries).toHaveLength(500);
+  expect(w.endedAlerts.length).toBeLessThanOrEqual(ENDED_ALERTS);
 }
 
 describe('caps', () => {

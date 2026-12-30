@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
+import { parseMatchers } from '../data/matchers';
 import { fromRules } from '../data/normalize';
-import { coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import { alertsDayQuery, coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import { lineOf } from '../data/thresholds';
 import type { GpuNowQuery } from '../data/wire';
 import { rulesAnswer } from '../sim/rules';
@@ -28,7 +29,14 @@ import { READ_TIMEOUT_MS } from './http';
 const config = {
   ...LIVE_DEFAULTS,
   hosts: { ...LIVE_DEFAULTS.hosts, labels: ['node'], bmcName: 'bmc-{host}' },
-  kpis: { cpuAllocated: 'site_cpu', gpuAllocated: 'site_gpu', clusterPower: 'site_power' },
+  alerts: { ...LIVE_DEFAULTS.alerts, ignore: parseMatchers('alertname="Watchdog"') },
+  kpis: {
+    cpuAllocated: 'site_cpu',
+    gpuAllocated: 'site_gpu',
+    clusterPower: 'site_power',
+    jobsRunning: 'site_running',
+    jobsPending: 'site_pending',
+  },
 };
 const rules = config.hosts;
 const window = { start: 1_798_005_872_500, end: 1_798_005_931_000, stepMs: 15_000 };
@@ -104,6 +112,8 @@ describe('queryRange', () => {
     ['cpuAllocRatio', 'site_cpu'],
     ['gpuAllocRatio', 'site_gpu'],
     ['clusterPowerW', 'site_power'],
+    ['jobsRunning', 'site_running'],
+    ['jobsPending', 'site_pending'],
   ] as const)("asks the site's own expression for %s", async (metric, expression) => {
     const { source, answering, queries } = await setup();
     answering(RANGE, () => json(rangeAnswer));
@@ -459,5 +469,51 @@ describe('the questions of a page, all at once', () => {
     await expect(source.queryRange({ metric: 'clusterPowerW', ...window })).rejects.toThrow(
       LoginRefused
     );
+  });
+});
+
+describe('queryAlertsDay', () => {
+  it('asks for the 24 hours that end now, to the second', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () =>
+      json({
+        status: 'success',
+        data: {
+          resultType: 'matrix',
+          result: [{ metric: { severity: 'critical' }, values: [[1_798_005_931, '3']] }],
+        },
+      })
+    );
+    const hours = await source.queryAlertsDay({ end: 1_798_005_931_700 });
+    expect(queries).toEqual([
+      {
+        query: alertsDayQuery(config.alerts.ignore),
+        start: String(1_798_005_931 - 23 * 3600),
+        end: '1798005931',
+        step: '3600',
+      },
+    ]);
+    expect(hours.at(-1)).toEqual({
+      end: 1_798_005_931_000,
+      counts: { critical: 3, warning: 0, info: 0 },
+    });
+    expect(hours[0]!.counts).toBeNull();
+  });
+
+  it('says why Prometheus refuses, and has no error for a day without a series', async () => {
+    const { source, answering } = await setup();
+    answering(RANGE, () => json(error422, 422));
+    await expect(source.queryAlertsDay({ end: window.end })).rejects.toThrow(error422.error);
+    answering(RANGE, () => json(NONE));
+    expect(await source.queryAlertsDay({ end: window.end })).toHaveLength(24);
+  });
+
+  it('is given up with its signal', async () => {
+    const { source, answering } = await setup();
+    answering(RANGE, hang);
+    const page = new AbortController();
+    const asked = source.queryAlertsDay({ end: window.end, signal: page.signal });
+    page.abort();
+    await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

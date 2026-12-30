@@ -3,6 +3,7 @@ import { wholeDetail } from '../data/fixtures/hosts';
 import { expand, fold } from '../data/nodeset';
 import { actionName } from '../data/actionNames';
 import { runAction, type ActionRecord } from '../data/runAction';
+import { alertsDay } from './alertsDay';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { INVENTORY } from './inventory';
@@ -97,6 +98,53 @@ describe('the alerts of the scenarios', () => {
       expect(source.director.getState()).toMatchObject({ step: steps - 1, error: null });
       const rules = new Set(RULES.map((r) => `${r.name} ${r.labels.severity}`));
       expect([...raised].filter((alert) => !rules.has(alert))).toEqual([]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+});
+
+describe('the last hour of alerts', () => {
+  const demoWorld = (id: 'gpu' | 'rack') => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select(id);
+    const next = (seconds: number) => {
+      source.director.next();
+      vi.advanceTimersByTime(seconds * 1000);
+    };
+    const critical = () => alertsDay(world, world.now).at(-1)!.counts!.critical;
+    return { world, next, critical, unsubscribe };
+  };
+
+  it(
+    'goes up when the rack falls, and keeps its alerts once it is back',
+    () => {
+      const { world, next, critical, unsubscribe } = demoWorld('rack');
+      const before = critical();
+      next(20);
+      next(20);
+      const fallen = critical();
+      expect(fallen).toBeGreaterThanOrEqual(before + 32);
+      next(120);
+      const down = world.alerts.filter((a) => a.name === 'NodeDown' && a.state === 'firing');
+      expect(down.length).toBeLessThan(32);
+      expect(critical()).toBeGreaterThanOrEqual(fallen);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'keeps the GPU alerts that the last step of the GPU scenario drops',
+    () => {
+      const { world, next, unsubscribe } = demoWorld('gpu');
+      for (let i = 0; i < 8; i++) next(20);
+      expect(world.alerts.filter((a) => a.name.startsWith('GPU'))).toEqual([]);
+      const keys = world.endedAlerts.map((a) => a.key);
+      expect(keys).toContain('GPUXidError|g042');
+      expect(keys).toContain('GPUThermalThrottling|g042');
       unsubscribe();
     },
     RACK_PLAY_TIMEOUT

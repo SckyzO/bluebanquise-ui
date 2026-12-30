@@ -37,15 +37,19 @@ You must see `"pack":"supervision"`, with or without a space. Replace `supervisi
 
 ## What Prometheus must have
 
-| Exporter                                 | Series                                                                         | What it feeds                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| node_exporter, on every host             | `node_load1`, `node_hwmon_temp_celsius`                                        | The load and the temperature of a host                              |
-| A [recording rule](#the-recording-rules) | `instance:node_memory_used:percent`                                            | The memory of a host                                                |
-| ipmi_exporter, one target per BMC        | `ipmi_dcmi_power_consumption_watts`                                            | The BMC power of a host, the power of the cluster                   |
-| slurm_exporter                           | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPUs and the GPUs allocated, on the Overview and the Slurm page |
-| dcgm-exporter, on the GPU nodes          | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                                  |
+| Exporter                                 | Series                                                                         | What it feeds                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| node_exporter, on every host             | `node_load1`, `node_hwmon_temp_celsius`                                        | The load and the temperature of a host                                                                   |
+| A [recording rule](#the-recording-rules) | `instance:node_memory_used:percent`                                            | The memory of a host                                                                                     |
+| ipmi_exporter, one target per BMC        | `ipmi_dcmi_power_consumption_watts`                                            | The BMC power of a host, the power of the cluster                                                        |
+| slurm_exporter                           | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPUs and the GPUs allocated, on the Overview and the Slurm page                                      |
+| slurm_exporter                           | `slurm_jobs_running`, `slurm_jobs_pending`                                     | The jobs of the last 24 hours, on the Overview with the [Mixed look](../use/index.md#the-display-button) |
+| Prometheus itself                        | `ALERTS`, `prometheus_build_info`                                              | The alerts of the last 24 hours, with the same look                                                      |
+| dcgm-exporter, on the GPU nodes          | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                                                                       |
 
-A chart with no series stays empty, and the rest of BBUI works. For the CPUs and GPUs allocated and the power of the cluster, you can [change the expressions](../configure/tiles.md).
+A chart with no series stays empty, and the rest of BBUI works. For the CPUs and GPUs allocated, the jobs of the last 24 hours and the power of the cluster, you can [change the expressions](../configure/tiles.md).
+
+Prometheus makes `ALERTS` from its alert rules. It has `prometheus_build_info` only if it scrapes itself, as its default configuration does. Without it, BBUI cannot tell an hour with no alert from an hour in which Prometheus did not run, and leaves both empty.
 
 ### The recording rules
 

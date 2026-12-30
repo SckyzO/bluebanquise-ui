@@ -2,14 +2,24 @@
 /** The series of a host page: load, memory, temperature (°C) and BMC power. */
 export type HostMetric = 'cpu' | 'memory' | 'temperature' | 'powerW';
 
-/** The series of the cluster: its power, and the share of its CPUs and of its GPUs allocated. */
-type ClusterRangeMetric = 'clusterPowerW' | 'cpuAllocRatio' | 'gpuAllocRatio';
+/**
+ * The series of the cluster: its power, the share of its CPUs and of its GPUs allocated, and its
+ * jobs.
+ */
+export const CLUSTER_METRICS = [
+  'clusterPowerW',
+  'cpuAllocRatio',
+  'gpuAllocRatio',
+  'jobsRunning',
+  'jobsPending',
+] as const;
+export type ClusterRangeMetric = (typeof CLUSTER_METRICS)[number];
 
 /** The series a range query can ask for: one of the cluster, or one of a host's series. */
 export type RangeMetric = ClusterRangeMetric | HostMetric;
 
 export const isClusterMetric = (metric: RangeMetric): metric is ClusterRangeMetric =>
-  metric === 'clusterPowerW' || metric === 'cpuAllocRatio' || metric === 'gpuAllocRatio';
+  (CLUSTER_METRICS as readonly string[]).includes(metric);
 
 /**
  * The series of each GPU of a host: its temperature, its memory's, its utilization, its memory
@@ -40,7 +50,7 @@ export interface GpuRangeQuery {
   stepMs: number;
 }
 
-/** Times are in ms. `host` is required for a host metric and absent for the three cluster metrics. */
+/** Times are in ms. `host` is required for a host metric and absent for a metric of the cluster. */
 export interface RangeQuery {
   metric: RangeMetric;
   host?: string;

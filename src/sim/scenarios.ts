@@ -7,6 +7,7 @@ import { actionName } from '../data/actionNames';
 import type { PlanInput } from '../data/plans';
 import type { ActionRequest } from '../data/runAction';
 import type { BbuiLogbookPost } from '../data/wire';
+import { keepEnded } from './alertsDay';
 import { GPU_MODEL, xidLine } from './gpus';
 import { bootSequence, consolePush, NO_BMC } from './operation';
 import { endPlanNow, startPlanNow } from './planner';
@@ -301,8 +302,9 @@ const gpu: Scenario = {
         }
         resumeOut(w, run, [GPU_HOST], reason);
         // The rule no longer matches once the GPU is back: Prometheus drops the alerts.
-        const gone = new Set(gpuAlerts(w));
-        w.alerts = w.alerts.filter((a) => !gone.has(a));
+        const gone = gpuAlerts(w);
+        w.alerts = w.alerts.filter((a) => !gone.includes(a));
+        keepEnded(w, gone, w.now);
       },
     },
   ],

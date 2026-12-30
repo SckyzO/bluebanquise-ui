@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PromQueryRangeResponse } from '../wire';
-import { fromPromRange } from './metrics';
+import { fromAlertsDay, fromPromRange } from './metrics';
 
 // The example of the Prometheus HTTP API documentation (GET /api/v1/query_range), with a NaN, a
 // +Inf and a sample out of order added to the second series.
@@ -60,5 +60,48 @@ describe('fromPromRange', () => {
       data: { resultType: 'matrix', result: [{ metric: {}, values: [[1, '2']] }] },
     };
     expect(fromPromRange(sum)).toEqual([{ name: '', points: [{ t: 1000, v: 2 }] }]);
+  });
+});
+
+describe('fromAlertsDay', () => {
+  const END = 1_798_005_931;
+  const HOUR = 3600;
+  type Result = PromQueryRangeResponse['data']['result'];
+  const day = (result: Result) =>
+    fromAlertsDay({ status: 'success', data: { resultType: 'matrix', result } }, END * 1000);
+
+  it('has 24 hours up to the end, each empty until a point says something', () => {
+    const hours = day([]);
+    expect(hours).toHaveLength(24);
+    expect(hours[0]).toEqual({ end: (END - 23 * HOUR) * 1000, counts: null });
+    expect(hours[23]).toEqual({ end: END * 1000, counts: null });
+  });
+
+  it('is at zero for an hour with the series without labels alone', () => {
+    const hours = day([
+      { metric: { severity: 'critical' }, values: [[END, '5']] },
+      {
+        metric: {},
+        values: [
+          [END - HOUR, '0'],
+          [END, '0'],
+        ],
+      },
+    ]);
+    expect(hours.slice(21).map((hour) => hour.counts)).toEqual([
+      null,
+      { critical: 0, warning: 0, info: 0 },
+      { critical: 5, warning: 0, info: 0 },
+    ]);
+  });
+
+  it('puts a severity where the alerts have it: none, or one it does not know, is a warning', () => {
+    const [last] = day([
+      { metric: { severity: 'warning' }, values: [[END, '1']] },
+      { metric: { severity: 'page' }, values: [[END, '2']] },
+      { metric: {}, values: [[END, '4']] },
+      { metric: { severity: 'info' }, values: [[END, '8']] },
+    ]).slice(-1);
+    expect(last!.counts).toEqual({ critical: 0, warning: 7, info: 8 });
   });
 });

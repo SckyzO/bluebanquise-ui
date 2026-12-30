@@ -128,3 +128,15 @@ Every state has its own fill or shape, besides its color. The presets of the nod
 
 **Code:** `findings` and `blocksSave` in `src/components/nodeMapStyle.ts`.
 **Test:** `src/components/nodeMapStyle.test.ts`.
+
+## An hour of alerts is counted by Prometheus
+
+With the Mixed look, a column of "Firing alerts" counts the alerts that fired at any time in its hour. The hours end now, and not on the hour of the clock.
+
+- An alert is a set of labels, as for Prometheus. One that fires for three hours is in three columns, and one whose label changes counts twice.
+- A silenced alert counts: Prometheus does not know the silences.
+- Those of `alerts.ignore` are left out. An `external_labels` of Prometheus is on the alerts of Alertmanager and not on `ALERTS`, so a matcher on one does not mean the same here.
+- An hour in which Prometheus did not run has no column, which is not the same as zero alerts. BBUI knows that it ran by `prometheus_build_info`.
+
+**Code:** `alertsDayQuery` in `src/data/promql.ts`, `fromAlertsDay` in `src/data/normalize/metrics.ts`, and `src/sim/alertsDay.ts` in the demo.
+**Tests:** `src/data/promql.test.ts`, `src/data/normalize/metrics.test.ts`, `src/sim/alertsDay.test.ts`, and `lab/tests/alertsDay.test.ts` on a real Prometheus.

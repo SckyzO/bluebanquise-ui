@@ -2,6 +2,7 @@
 // holds only that; the Firing and Resolved events and the notifications are made from what the
 // snapshots show, as the client will make them from the polled data (data/feed.ts).
 import { required } from '../data/inventoryFacts';
+import { keepEnded, keyOf } from './alertsDay';
 import { powered } from './power';
 import { uuid } from './rng';
 import { supervisionState } from './supervision';
@@ -9,8 +10,6 @@ import type { SimAlert, SimSilence, World } from './world';
 
 /** Alertmanager keeps an expired silence for 120 h. */
 const SILENCE_RETENTION = 120 * 3600e3;
-
-const keyOf = (a: SimAlert) => `${a.name}|${a.host ?? ''}`;
 
 /** The labels Prometheus gives the alert. */
 export function labelsOf(a: SimAlert): Record<string, string> {
@@ -89,9 +88,13 @@ export function computeAlerts(w: World, now: number): void {
   }
   const derived = new Map(derivedAlerts(w, now).map((a) => [keyOf(a), a]));
   const kept: SimAlert[] = [];
+  const ended: SimAlert[] = [];
   for (const a of w.alerts) {
     const current = a.derived ? derived.get(keyOf(a)) : a;
-    if (current === undefined) continue;
+    if (current === undefined) {
+      ended.push(a);
+      continue;
+    }
     if (a.derived) {
       a.summary = current.summary;
       derived.delete(keyOf(a));
@@ -99,6 +102,7 @@ export function computeAlerts(w: World, now: number): void {
     kept.push(a);
   }
   w.alerts = [...kept, ...derived.values()];
+  keepEnded(w, ended, now);
   w.silences = w.silences.filter((s) => s.endsAt > now - SILENCE_RETENTION);
 }
 

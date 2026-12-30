@@ -3,6 +3,7 @@
 import type { PromQueryRangeResponse } from '../../data/wire';
 import { HOST_SERIES } from '../../data/promql';
 import { isClusterMetric, type RangeQuery } from '../../data/range';
+import { alertsDay } from '../alertsDay';
 import { rangeSeries } from '../history';
 import type { World } from '../world';
 
@@ -29,4 +30,24 @@ export function rangeMatrix(w: World, q: RangeQuery): PromQueryRangeResponse {
     ? {}
     : { __name__: HOST_SERIES[q.metric], instance: q.host ?? '' };
   return matrix(labels, rangeSeries(w, q));
+}
+
+/** The answer to `alertsDayQuery` over the 24 hours before `end`: no point where a severity has none. */
+export function alertsDayMatrix(w: World, end: number): PromQueryRangeResponse {
+  const day = alertsDay(w, end);
+  const series = (['critical', 'warning', 'info'] as const).map((severity) => ({
+    metric: { severity },
+    values: day
+      .map((hour): [number, number] => [hour.end, hour.counts![severity]])
+      .filter(([, count]) => count > 0)
+      .map(sample),
+  }));
+  const ran = { metric: {}, values: day.map((hour) => sample([hour.end, 0])) };
+  return {
+    status: 'success',
+    data: {
+      resultType: 'matrix',
+      result: [...series.filter(({ values }) => values.length > 0), ran],
+    },
+  };
 }

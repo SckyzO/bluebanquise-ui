@@ -176,6 +176,30 @@ describe('useConfigDraft', () => {
         overview: { downRedPercent: 10, downRedRack: false },
       });
     });
+
+    it('holds how the first row starts as text, and saves each in its own type', () => {
+      const { result } = draft();
+      const { draft: held } = result.current;
+      expect(held['overview.tilesLook']).toBe('bars');
+      expect(held['overview.cpuGpuTile']).toBe('true');
+      expect(held['overview.alertsRed']).toBe('false');
+      expect(held['overview.needsRows']).toBe('10');
+      act(() => {
+        result.current.set('overview.tilesLook', 'rings-compact');
+        result.current.set('overview.cpuGpuTile', 'false');
+        result.current.set('overview.alertsRed', 'true');
+        result.current.set('overview.needsRows', '5');
+      });
+      act(() => void result.current.save());
+      expect(stored('bbui.config')).toEqual({
+        overview: {
+          tilesLook: 'rings-compact',
+          cpuGpuTile: false,
+          alertsRed: true,
+          needsRows: 5,
+        },
+      });
+    });
   });
 
   describe('cluster map', () => {

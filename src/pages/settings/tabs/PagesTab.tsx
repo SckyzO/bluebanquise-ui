@@ -1,8 +1,9 @@
-import { FormRow, NumberInput, SegmentedControl } from '@sckyzo/cosmos-react';
+import { FormRow, NumberInput, SegmentedControl, Select } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
 import {
   DOWN_RED_RANGE,
   MAPS_RANGES,
+  TILES_LOOKS,
   type MapLayoutSetting,
   type NodesLayoutSetting,
   type OutOfProductionSetting,
@@ -12,8 +13,10 @@ import type { VerdictColor } from '../../../data/verdict';
 import type { SettingsFields } from '../fields';
 import {
   LAYOUTS,
+  LOOK_LABELS,
   MAP_LAYOUT_OPTIONS,
   MAPS,
+  NEEDS_ROWS_OPTIONS,
   NODES_LAYOUT_LABEL,
   NODES_LAYOUT_OPTIONS,
   OUT_OPTIONS,
@@ -23,15 +26,19 @@ import {
 } from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import {
+  ALERTS_RED,
   CARDS_MAX,
+  CPU_GPU_TILE,
   DOWN_RED_PERCENT,
   DOWN_RED_RACK,
   HOSTS_MAX,
   MAP_LAYOUT,
   MARKS_MAX,
+  NEEDS_ROWS_FIELD,
   NODES_LAYOUT,
   OUT_OF_PRODUCTION,
   PARTITIONS_LAYOUT,
+  TILES_LOOK,
   VERDICT_COLOR,
 } from '../useConfigDraft';
 import { inputId } from '../useSaveSession';
@@ -49,6 +56,8 @@ const NODES_DESCRIPTION =
 
 const { min, max } = DOWN_RED_RANGE;
 const { hostsMax, marksMax } = MAPS_RANGES;
+
+const LOOK_OPTIONS = TILES_LOOKS.map((look) => ({ value: look, label: LOOK_LABELS[look] }));
 
 const MAP_NUMBERS = [
   {
@@ -79,7 +88,7 @@ export function PagesTab({
       <SettingsSection
         id="overview"
         title="Overview"
-        description="When the compute nodes that are down turn their tile red"
+        description="When the compute nodes that are down turn their tile red, and how the page starts for whoever has not changed it"
         headingRef={headingRef}
       >
         <FormRow
@@ -105,6 +114,35 @@ export function PagesTab({
             options={YES_NO}
             value={draft[DOWN_RED_RACK] as 'true' | 'false'}
             onChange={(value) => pick(DOWN_RED_RACK, value)}
+          />
+        </FormRow>
+        <FormRow label={OVERVIEW.tilesLook}>
+          <Select
+            fullWidth={false}
+            options={LOOK_OPTIONS}
+            value={draft[TILES_LOOK]}
+            onChange={(e) => pick(TILES_LOOK, e.target.value)}
+          />
+        </FormRow>
+        <FormRow label={OVERVIEW.cpuGpuTile} description="Not in a compact look">
+          <SegmentedControl
+            options={YES_NO}
+            value={draft[CPU_GPU_TILE] as 'true' | 'false'}
+            onChange={(value) => pick(CPU_GPU_TILE, value)}
+          />
+        </FormRow>
+        <FormRow label={OVERVIEW.alertsRed} description="When a critical alert fires">
+          <SegmentedControl
+            options={YES_NO}
+            value={draft[ALERTS_RED] as 'true' | 'false'}
+            onChange={(value) => pick(ALERTS_RED, value)}
+          />
+        </FormRow>
+        <FormRow label={OVERVIEW.needsRows}>
+          <SegmentedControl
+            options={NEEDS_ROWS_OPTIONS}
+            value={draft[NEEDS_ROWS_FIELD] as '5' | '10'}
+            onChange={(value) => pick(NEEDS_ROWS_FIELD, value)}
           />
         </FormRow>
       </SettingsSection>
