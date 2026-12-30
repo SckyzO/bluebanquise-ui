@@ -22,11 +22,12 @@ function setup(steps?: WorkerStep[]) {
     asLeader: vi.fn(),
     release: vi.fn(async () => {}),
     term: () => 1,
+    fresh: () => true,
   };
   const read = vi.fn(() => site.read());
   const worker = createWorker({
     lease: lease as Lease,
-    reads: { read, errors: () => new Map() },
+    reads: { read, errors: () => new Map(), pack: () => 'there', slurmAnsweredAt: () => null },
     steps: steps ?? [async (seen) => void site.seen.push(seen)],
     fault: () => 'why',
     now: () => Date.now(),
@@ -185,6 +186,81 @@ describe('createWorker', () => {
     await seconds(10);
     expect(read).toHaveBeenCalledTimes(1);
     await worker.stop();
+  });
+
+  it('woken, it ticks at once on the round it has', async () => {
+    const { site, lease, read, worker } = setup();
+    worker.start();
+    await seconds(4);
+    worker.wake();
+    await seconds(0);
+    expect(site.seen.map((seen) => seen?.startedAt)).toEqual([START, START]);
+    expect(worker.state().lastTick).toBe(START + 4000);
+    expect([lease.hold, read].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+    // The beat goes on as it was.
+    await seconds(6);
+    expect(lease.hold).toHaveBeenCalledTimes(2);
+    expect(site.seen).toHaveLength(3);
+    await worker.stop();
+  });
+
+  it('woken during a tick, it ticks once more after it, and never two at once', async () => {
+    let end = () => {};
+    const step = vi.fn(() => new Promise<void>((resolve) => (end = resolve)));
+    const { worker } = setup([step]);
+    worker.start();
+    await seconds(0);
+    // What woke it may have come after the step read the plans.
+    worker.wake();
+    worker.wake();
+    await seconds(0);
+    expect(step).toHaveBeenCalledTimes(1);
+    end();
+    await seconds(0);
+    expect(step).toHaveBeenCalledTimes(2);
+    end();
+    await seconds(0);
+    expect(step).toHaveBeenCalledTimes(2);
+    await worker.stop();
+  });
+
+  it('woken without the lease or once stopped, it does nothing', async () => {
+    const { site, worker } = setup();
+    worker.wake();
+    site.held = false;
+    worker.start();
+    await seconds(1);
+    worker.wake();
+    await seconds(1);
+    expect(site.seen).toEqual([]);
+    site.held = true;
+    await seconds(10);
+    expect(site.seen).toHaveLength(1);
+    await worker.stop();
+    worker.wake();
+    await seconds(1);
+    expect(site.seen).toHaveLength(1);
+  });
+
+  it('woken during a tick that loses the lease or is the last one, it ticks no more', async () => {
+    for (const isLost of [true, false]) {
+      let end = () => {};
+      const step = vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            end = isLost ? () => reject(new LeaseLost('lost')) : resolve;
+          })
+      );
+      const { worker } = setup([step]);
+      worker.start();
+      await seconds(0);
+      worker.wake();
+      const stopping = isLost ? null : worker.stop();
+      end();
+      await seconds(0);
+      expect(step).toHaveBeenCalledTimes(1);
+      await (stopping ?? worker.stop());
+    }
   });
 
   it('gives the lease back when it stops, and does nothing more', async () => {

@@ -1,7 +1,7 @@
 // BBUI's store on the simulator's world, as one user calls it: the operations of
 // src/store/operations.ts, answered at once. The DataSource reaches the store through it.
 import type { Identity } from '../data/source';
-import type { PlanOperations, StoreOperations } from '../store/operations';
+import type { PlanOperations, SilenceLinkOperations, StoreOperations } from '../store/operations';
 import { journalPage, newestRecords, threadOf } from '../store/reads';
 import { needAdmin, needReader, needWriter } from '../store/roles';
 import {
@@ -15,7 +15,7 @@ import {
   removeText,
   reportFirstSeen,
 } from './bbui';
-import { cancelPlan, createPlan, endPlan } from './planner';
+import { cancelPlan, createPlan, endPlan, startPlan } from './planner';
 import { bbuiHost, boardOf } from './serialize/bbui';
 import type { World } from './world';
 
@@ -82,9 +82,13 @@ export function simStore(w: World, who: Identity) {
       needWriter(who);
       endPlan(w, id, reason, who.user);
     },
+    startPlan(id) {
+      needWriter(who);
+      startPlan(w, id, who.user);
+    },
     linkSilence(silenceId, hosts) {
       needWriter(who);
       linkSilence(w, silenceId, hosts);
     },
-  } satisfies StoreOperations & PlanOperations;
+  } satisfies StoreOperations & PlanOperations & SilenceLinkOperations;
 }

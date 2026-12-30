@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { storeContract } from '../../src/store/contract';
+import { planContract, storeContract } from '../../src/store/contract';
 import { openDatabase } from '../db/database';
 import { startStore } from '../testing/store';
 
@@ -22,6 +22,7 @@ async function start(step?: number) {
 }
 
 storeContract('the store over HTTP on SQLite', () => start());
+planContract('the plans over HTTP on SQLite', () => start());
 
 // The contract's clock moves at each read, which hides the order of a tie.
 it('of two entries of the same millisecond, the higher id comes first', async () => {

@@ -26,6 +26,7 @@ export const PLAN_KIND_INTENTS: Record<PlanKind, EventCalendarIntent> = {
 
 export const PLAN_STATE_LABELS: Record<Plan['state'], string> = {
   scheduled: 'Scheduled',
+  waiting: 'Not started',
   running: 'Running',
   ended: 'Ended',
   held: 'Held',

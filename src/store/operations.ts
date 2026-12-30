@@ -1,7 +1,7 @@
 // BBUI's store as one user calls it, in the wire of wire.ts ("BBUI store, API v1"): what the UI's
 // store calls use today, and nothing more. The simulator answers at once (src/sim/store.ts), the
-// server over HTTP (src/data/storeHttp.ts). The plans and the silence links, which need a worker to
-// run them, are apart: a store with no worker does without.
+// server over HTTP (src/data/storeHttp.ts). The plans and the silence links are apart: each needs a
+// step of the store's worker.
 import type { JournalQuery } from '../data/model';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
@@ -67,7 +67,7 @@ export interface StoreOperations {
   ): Awaitable<void>;
 }
 
-/** The operations on the plans and the silence links, as `StoreOperations`: refused to a viewer. */
+/** The operations on the plans, as `StoreOperations`: refused to a viewer. */
 export interface PlanOperations {
   /** `POST /api/v1/plans`: gives the plan's id. */
   plan(input: PlanInput): Awaitable<string>;
@@ -75,6 +75,12 @@ export interface PlanOperations {
   cancelPlan(id: string, reason: string): Awaitable<void>;
   /** `POST /api/v1/plans/<id>/end`. */
   endPlan(id: string, reason: string): Awaitable<void>;
+  /** `POST /api/v1/plans/<id>/start`: a waiting plan runs now what it missed. Its end stays. */
+  startPlan(id: string): Awaitable<void>;
+}
+
+/** The operation on the silence links, as `StoreOperations`: refused to a viewer. */
+export interface SilenceLinkOperations {
   /**
    * `POST /api/v1/silence-links`: the store expires the silence once none of the nodes is in
    * maintenance.

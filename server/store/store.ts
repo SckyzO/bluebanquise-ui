@@ -3,6 +3,7 @@
 // the order of their times.
 import type { JournalQuery } from '../../src/data/model';
 import { expand, fold, NodesetError } from '../../src/data/nodeset';
+import type { PlanInput } from '../../src/data/plans';
 import type { ActionRecord } from '../../src/data/runAction';
 import type { StoreRole } from '../../src/data/source';
 import type {
@@ -13,17 +14,21 @@ import type {
   BbuiRecords,
   BbuiThread,
 } from '../../src/data/wire';
-import { boardFrom, buildBoard, oldestTimeOut } from '../../src/store/board';
+import { boardFrom, buildBoard, oldestTimeOut, plansFrom } from '../../src/store/board';
 import {
   checkActionRecord,
   checkClaim,
   checkEnded,
   checkFirstSeen,
   checkNote,
+  checkPlan,
+  checkPlanChange,
   checkRelease,
   logbookFields,
   needKnown,
+  needPlan,
   needUser,
+  planConflictError,
 } from '../../src/store/checks';
 import {
   claimEvent,
@@ -36,20 +41,38 @@ import {
 import { NO_FIELDS, type StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { firstSeenChange, type EndedKey } from '../../src/store/firstSeen';
+import {
+  cancelRefusal,
+  endedNow,
+  endRefusal,
+  givesBack,
+  newPlan,
+  planEvent,
+  startedNow,
+  startRefusal,
+  type StorePlan,
+} from '../../src/store/plans';
 import { hostRecord, journalPage, newestRecords, threadOf } from '../../src/store/reads';
 import { checkRemoval, removalEvent } from '../../src/store/removal';
 import { needAdmin, needReader, needWriter } from '../../src/store/roles';
-import type { Reads, Repository, Writes } from '../db/repository';
+import type { PlanRow, Reads, Repository, Writes } from '../db/repository';
 import { NoInventory, type Inventory } from './inventory';
 
-/** Who asks. `authorization` is the header they sent: the inventory is read with it. */
+/** Who asks. `authorization` is the header they sent: the packs are asked with it. */
 export type Caller = { user: string; role: StoreRole; authorization: string };
+
+/** Nothing runs the plans of this site. The message is the 503's. */
+export class NoWorker extends Error {
+  constructor() {
+    super('BBUI runs no plan here: its service account is not set.');
+  }
+}
 
 /**
  * The store as `src/store/operations.ts` describes it, for the caller of each operation. A refusal
  * rejects with a `StoreError`, and changes nothing. Every operation may reject with an `Outage`;
  * a write also with a `CommitUnknown`, and one that names a host, but for a release, with a
- * `NoInventory`.
+ * `NoInventory`. A new plan and a start reject with a `NoWorker` on a site that runs none.
  */
 export type ServerStore = {
   revision(): Promise<number>;
@@ -78,6 +101,10 @@ export type ServerStore = {
     ended: EndedKey[],
     heldOnly?: boolean
   ): Promise<void>;
+  plan(who: Caller, input: PlanInput): Promise<StorePlan>;
+  cancelPlan(who: Caller, id: string, reason: string): Promise<StorePlan>;
+  endPlan(who: Caller, id: string, reason: string): Promise<StorePlan>;
+  startPlan(who: Caller, id: string): Promise<StorePlan>;
 };
 
 type Rows = Reads & Writes;
@@ -108,9 +135,15 @@ async function leaveClaims(rows: Rows, held: StoreClaim[], hosts: string[]): Pro
 export function createServerStore(deps: {
   repository: Repository;
   inventory: Inventory;
+  plans: {
+    /** Whether the site has a worker, which runs them. */
+    isRun: boolean;
+    /** As `createSlurmNodes` gives them. */
+    slurmNodes(authorization: string): Promise<ReadonlySet<string>>;
+  };
   now(): number;
 }): ServerStore {
-  const { repository, inventory, now } = deps;
+  const { repository, inventory, plans, now } = deps;
 
   /**
    * Which hosts the cluster has, or every one when no list was ever read: for what must go on though
@@ -150,6 +183,39 @@ export function createServerStore(deps: {
     return added;
   }
 
+  /** Before a write that waits for the worker. The role comes first, as everywhere. */
+  function needWorker(who: Caller): void {
+    needWriter(who);
+    if (!plans.isRun) throw new NoWorker();
+  }
+
+  /**
+   * A person's change to a plan, which `change` refuses, or gives with the event of its entry. Not
+   * through `writeOn`: a plan must stop though the packs are down.
+   */
+  async function changePlan(
+    who: Caller,
+    id: string,
+    change: (
+      plan: PlanRow,
+      at: number
+    ) => { refused: string | null; moved: Partial<PlanRow>; action: string; text: string }
+  ): Promise<StorePlan> {
+    needWriter(who);
+    return repository.write(async (rows) => {
+      const plan = needPlan(await rows.plan(id), id);
+      const at = now();
+      const { refused, moved, action, text } = change(plan, at);
+      if (refused !== null) throw new StoreError('conflict', refused);
+      const changed = { ...plan, ...moved };
+      await rows.savePlan(changed);
+      // Its end was due, and it has nothing to bring back: those that waited for it are free.
+      if (givesBack(plan, at) && !givesBack(changed, at)) await rows.freePlans(id, at);
+      await add(rows, planEvent(plan, plan.hosts, action, text, who.user, at));
+      return changed;
+    });
+  }
+
   return {
     revision: () => repository.revision(),
 
@@ -179,7 +245,7 @@ export function createServerStore(deps: {
         {
           entries: [...recent, ...older],
           claims: await repository.claims(),
-          plans: [],
+          plans: await repository.plans({ since: plansFrom(at) }),
           lastVisit: new Map(visit === null ? [] : [[who.user, visit]]),
           firstSeen: await repository.firstSeen(),
           revision,
@@ -315,6 +381,74 @@ export function createServerStore(deps: {
         await rows.sendFirstSeen([...fresh, ...kept], since, time);
         // The board shows the times alone, not when a key was last sent.
         if (gone.length > 0 || fresh.length > 0) await rows.moveRevision();
+      });
+    },
+
+    async plan(who, input) {
+      needWorker(who);
+      let slurm: ReadonlySet<string> = new Set();
+      return writeOn(
+        who,
+        input.hosts,
+        async (rows, known, at) => {
+          const id = await rows.nextPlanId();
+          const hosts = checkPlan(input, id, who.user, at, known);
+          const live = await rows.plans('live');
+          const asked = { ...input, hosts };
+          const conflict = planConflictError(live, asked, (host) => slurm.has(host), at);
+          if (conflict !== null) throw conflict;
+          const plan = newPlan(input, id, hosts, who.user, at);
+          // Before its entry, which names it.
+          await rows.addPlan(plan);
+          await add(rows, planEvent(plan, hosts, 'created', plan.reason, who.user, at));
+          return plan;
+        },
+        async (hosts, authorization) => {
+          const known = inventory.knows(hosts, authorization);
+          // No other kind needs a Slurm node: it is taken though Slurm does not answer.
+          if (input.kind !== 'drain') return known;
+          const [isKnown, nodes] = await Promise.all([known, plans.slurmNodes(authorization)]);
+          slurm = nodes;
+          return isKnown;
+        }
+      );
+    },
+
+    cancelPlan: (who, id, reason) =>
+      changePlan(who, id, (plan, at) => {
+        checkPlanChange(reason, who.user);
+        // A step under way may still take nodes: the worker closes it, then brings them back.
+        const returning = plan.drainRan || plan.step !== null;
+        const returningAt = returning ? at : null;
+        return {
+          refused: cancelRefusal(plan),
+          moved: { state: 'cancelled', cancelledAt: at, returning, returningAt },
+          action: 'cancelled',
+          text: reason.trim(),
+        };
+      }),
+
+    endPlan: (who, id, reason) =>
+      changePlan(who, id, (plan, at) => {
+        checkPlanChange(reason, who.user);
+        return {
+          refused: endRefusal(plan),
+          moved: { ...endedNow(plan, at), returning: true, returningAt: at },
+          action: 'end now',
+          text: reason.trim(),
+        };
+      }),
+
+    async startPlan(who, id) {
+      needWorker(who);
+      return changePlan(who, id, (plan, at) => {
+        needUser(who.user, 'A plan change');
+        return {
+          refused: startRefusal(plan, at),
+          moved: startedNow(plan, at),
+          action: 'start now',
+          text: '',
+        };
       });
     },
   };

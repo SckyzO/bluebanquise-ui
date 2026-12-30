@@ -27,7 +27,7 @@ On the demo and on a real cluster:
 - Read the alerts of Alertmanager and the logs of Loki, filtered by host or by group.
 - See what is left to do before a host goes back to production.
 
-In the demo alone, for now: run a check, drain a host, put it in maintenance, power it off, silence an alert, or plan a maintenance for later. On a real cluster, BBUI does not act on the hosts yet. [What works on a live site](https://sckyzo.github.io/bluebanquise-ui/install/live-site/) has the details.
+From its pages, in the demo alone for now: run a check, drain a host, put it in maintenance, power it off, silence an alert, or plan a maintenance for later. On a real cluster, the pages do not act on the hosts yet. BBUI does in one case: a maintenance that an operator [plans with curl](https://sckyzo.github.io/bluebanquise-ui/scripts/#plan-a-maintenance). [What works on a live site](https://sckyzo.github.io/bluebanquise-ui/install/live-site/) has the details.
 
 A host out of production, with the steps to bring it back:
 
@@ -61,7 +61,7 @@ The demo touches nothing real, and a reload puts the cluster back as it was. `Ct
 
 ## Install it on a site
 
-BBUI is one container, behind the Apache that already serves BlueBanquise's web pages in https. People log in with the accounts they have there. Alertmanager and Prometheus are required, Loki and Slurm are not. Today BBUI only reads these tools. What your team writes goes to a database of its own, a SQLite file unless you choose PostgreSQL.
+BBUI is one container, behind the Apache that already serves BlueBanquise's web pages in https. People log in with the accounts they have there. Alertmanager and Prometheus are required, Loki and Slurm are not. BBUI reads these tools, and acts on the cluster in one case: a planned maintenance, through the Slurm and Supervision packs. What your team writes goes to a database of its own, a SQLite file unless you choose PostgreSQL.
 
 Check first [what your site needs](https://sckyzo.github.io/bluebanquise-ui/install/requirements/), then [start BBUI](https://sckyzo.github.io/bluebanquise-ui/install/start/).
 

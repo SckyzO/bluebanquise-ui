@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StoreError, Unconfirmed } from '../store/errors';
 import type { JournalQuery } from './model';
+import type { PlanInput } from './plans';
 import { BadAnswer, createStoreHttp, type Send, type StoreHttp } from './storeHttp';
 import type { BbuiBoard } from './wire';
 
@@ -35,6 +36,15 @@ const JSON_TYPE = { 'Content-Type': 'application/json' };
 
 const board = (revision: number) => ({ revision }) as BbuiBoard;
 const created = { status: 201, body: { id: 'n-1' } };
+const PLAN: PlanInput = {
+  kind: 'drain',
+  hosts: ['c002', 'c001'],
+  reason: 'PDU swap',
+  drainAt: TODAY,
+  startsAt: TODAY + 60_000,
+  endsAt: TOMORROW,
+  assignee: 'akim',
+};
 const SWAP = { text: 'GPU 2 swapped', part: null, serial: null, ticket: null };
 
 describe('the board', () => {
@@ -146,6 +156,10 @@ const WRITES: [string, (store: StoreHttp) => unknown][] = [
   ['markRead', (store) => store.markRead()],
   ['reportFirstSeen', (store) => store.reportFirstSeen(TODAY, ['k'])],
   ['removeText', (store) => store.removeText('n-1', 'A password')],
+  ['plan', (store) => store.plan(PLAN)],
+  ['cancelPlan', (store) => store.cancelPlan('p-1', 'Postponed')],
+  ['endPlan', (store) => store.endPlan('p-1', 'Done early')],
+  ['startPlan', (store) => store.startPlan('p-1')],
 ];
 
 const REFUSALS = [
@@ -298,13 +312,14 @@ describe('a success that is not the one expected', () => {
     ],
   };
   for (const body of [{}, null, [], 'n-1', { id: 3 }]) cases.addNote!.push({ status: 201, body });
-  cases.addLogbookEntry = cases.recordAction = cases.addNote!;
+  cases.addLogbookEntry = cases.recordAction = cases.plan = cases.addNote!;
   cases.reportFirstSeen = cases.release!;
   cases.removeText = [
     { status: 201, body: id },
     { status: 204 },
     ...[{}, null, 'n-1', { id: 'n-2' }].map((body) => ({ status: 200, body })),
   ];
+  cases.cancelPlan = cases.endPlan = cases.startPlan = cases.removeText;
 
   it.each(WRITES)('%s is not confirmed', async (name, write) => {
     for (const answer of cases[name]!) {
@@ -393,6 +408,37 @@ describe('what is sent', () => {
     });
     expect(bodyOf(sent[0])).toEqual({ reason: 'A password' });
     expect(sent[1]?.path).toBe('entries/a%2Fb/redact');
+  });
+
+  it('plans a maintenance, its nodes folded and its times in ISO 8601', async () => {
+    const { store, sent } = over({ status: 201, body: { id: 'p-1' } });
+    expect(await store.plan(PLAN)).toBe('p-1');
+    expect(sent[0]).toMatchObject({ path: 'plans', method: 'POST', headers: JSON_TYPE });
+    expect(bodyOf(sent[0])).toEqual({
+      kind: 'drain',
+      hosts: 'c[001-002]',
+      reason: 'PDU swap',
+      drain_at: '2026-12-24T00:00:00.000Z',
+      starts_at: '2026-12-24T00:01:00.000Z',
+      ends_at: '2026-12-25T00:00:00.000Z',
+      assignee: 'akim',
+    });
+  });
+
+  it('changes a plan by its id in the path: a start has no body', async () => {
+    const changed = { status: 200, body: { id: 'p-1' } };
+    const { store, sent } = over(changed, changed, changed, { status: 200, body: { id: 'a/b' } });
+    expect(await store.cancelPlan('p-1', 'Postponed')).toBeUndefined();
+    await store.endPlan('p-1', 'Done early');
+    await store.startPlan('p-1');
+    await store.startPlan('a/b');
+    const post = { method: 'POST', headers: JSON_TYPE };
+    expect(sent).toEqual([
+      { ...post, path: 'plans/p-1/cancel', body: '{"reason":"Postponed"}' },
+      { ...post, path: 'plans/p-1/end', body: '{"reason":"Done early"}' },
+      { ...post, path: 'plans/p-1/start' },
+      { ...post, path: 'plans/a%2Fb/start' },
+    ]);
   });
 
   it('searches the journal with the filters that are set, all in the body', async () => {

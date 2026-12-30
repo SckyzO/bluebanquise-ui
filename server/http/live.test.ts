@@ -596,7 +596,7 @@ describe('under /webui/bbui/', () => {
       const state = { leader: true, lastTick: null as number | null, fault: null as string | null };
       await start('/webui/bbui/', {
         repository: { ...REPOSITORY, gapsSince },
-        worker: () => state,
+        worker: { state: () => state, wake: () => {} },
       });
       const worker = async () => {
         const res = await as('akim', '/webui/bbui/api/v1/status');

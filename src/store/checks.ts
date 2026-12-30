@@ -215,8 +215,8 @@ export function checkPlan(
   return hosts;
 }
 
-// "2026-12-17 08:00", from the ISO form: never the machine's zone.
-const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
+/** "2026-12-17 08:00": a minute as the store writes it, in UTC, never in the machine's zone. */
+export const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
 
 // The refusal of an overlap, in UTC, with the window the check counted: from the drain.
 function overlapMessage(plan: StorePlan, name: string): string {
@@ -242,6 +242,12 @@ export function planConflictError(
   if (conflict.type === 'no-slurm') return new StoreError('invalid', NO_SLURM_NODE);
   const holder = plans.find((p) => p.id === conflict.plan)!;
   return new StoreError('conflict', overlapMessage(holder, conflict.host));
+}
+
+/** The plan found under `id`. Throws, `unknown`, when there is none. */
+export function needPlan<P extends StorePlan>(plan: P | undefined, id: string): P {
+  if (plan === undefined) throw new StoreError('unknown', `There is no plan ${id}.`);
+  return plan;
 }
 
 /** A person's change to a plan, a cancel or an End now: a user, and a reason the store keeps. */

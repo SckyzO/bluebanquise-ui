@@ -17,7 +17,13 @@ const page =
 
 /** A client on a fake clock, a fake password file and fake packs. */
 function setup(answer: Reply = json({ hosts: [] })) {
-  const site = { at: 0, answer, file: () => `${PASSWORD}\n`, lines: [] as string[] };
+  const site = {
+    at: 0,
+    answer,
+    file: () => `${PASSWORD}\n`,
+    lines: [] as string[],
+    mayWrite: true,
+  };
   const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => site.answer());
   const stop = new AbortController();
   const readFile = vi.fn((_path: string) => site.file());
@@ -27,6 +33,7 @@ function setup(answer: Reply = json({ hosts: [] })) {
     fetch,
     readFile,
     now: () => site.at,
+    mayWrite: () => site.mayWrite,
     log: (line) => site.lines.push(line),
     stop: stop.signal,
   });
@@ -188,22 +195,91 @@ describe('createPackClient', () => {
     expect(site.lines).toEqual([]);
   });
 
-  it('says that the level is too low until the same question passes', async () => {
-    const { site, fetch, packs } = setup(json({ error: 'operator level needed' }, 403));
-    const silent = 'bbui needs the operator level.';
-    expect(await packs.get('slurm', 'api/hosts')).toEqual({ silent });
+  const FORBIDDEN = json({ error: 'operator level needed' }, 403);
+  const LEVEL = 'bbui needs the operator level.';
+
+  it('says that the level is too low until the pack takes a question of an operator', async () => {
+    const { site, fetch, packs } = setup(FORBIDDEN);
+    expect(await packs.get('slurm', 'api/hosts')).toEqual({ silent: LEVEL });
     site.answer = json({});
-    // What a viewer may read.
+    // What a viewer may read says nothing of an operator's.
     await packs.get('slurm', 'api/summary');
-    expect(packs.fault()).toBe(silent);
-    // No login has failed: nothing waits.
-    await packs.get('slurm', 'api/hosts');
-    expect(fetch).toHaveBeenCalledTimes(3);
+    await packs.get('supervision', 'api/hosts');
+    expect(packs.fault()).toBe(LEVEL);
+    // No login has failed: nothing waits. The question need not be the one that was refused.
+    await packs.get('slurm', 'api/jobs');
+    expect(fetch).toHaveBeenCalledTimes(4);
     expect(packs.fault()).toBeNull();
     expect(site.lines).toEqual([
-      `the worker cannot use the account of the packs: ${silent}`,
+      `the worker cannot use the account of the packs: ${LEVEL}`,
       'the worker can use the account of the packs again',
     ]);
+  });
+
+  it('a pack that takes a question of an operator takes those of a viewer', async () => {
+    const { site, packs } = setup(FORBIDDEN);
+    await packs.get('slurm', 'api/summary');
+    site.answer = json({ error: 'No job x' }, 404);
+    await packs.get('slurm', 'api/jobs/x');
+    expect(packs.fault()).toBeNull();
+  });
+
+  it('a pack that is gone refuses no level', async () => {
+    const { site, packs } = setup(FORBIDDEN);
+    await packs.get('slurm', 'api/summary');
+    await packs.get('slurm', 'api/hosts');
+    site.answer = page(404);
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()).toBeNull();
+  });
+
+  it('writes as bbui, in JSON, and follows no redirect', async () => {
+    const { site, fetch, packs } = setup(json({ job: 'j1' }, 202));
+    const body = { hosts: 'c[001-004]', reason: 'PDU swap' };
+    expect(await packs.send('POST', 'slurm', 'api/drain', body)).toEqual({
+      status: 202,
+      body: { job: 'j1' },
+    });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('http://packs/webui/slurm/api/drain');
+    expect(init).toMatchObject({
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Basic ${BASE64}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    site.answer = page(302);
+    expect(await packs.send('DELETE', 'supervision', 'api/x', {})).toEqual({
+      silent: 'the packs answered 302: check BBUI_PACKS_URL',
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing when it may not write, and goes on reading', async () => {
+    const { site, fetch, packs } = setup();
+    site.mayWrite = false;
+    const asked = await packs.send('POST', 'slurm', 'api/drain', {});
+    expect(asked).toEqual({ silent: 'BBUI was frozen, or cut off from its database.' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(packs.fault()).toBeNull();
+    expect(await packs.get('slurm', 'api/hosts')).toMatchObject({ status: 200 });
+    site.mayWrite = true;
+    expect(await packs.send('POST', 'slurm', 'api/drain', {})).toMatchObject({ status: 200 });
+  });
+
+  it('a write that is refused for the level or the login is silent, as a read is', async () => {
+    const { site, fetch, packs } = setup(FORBIDDEN);
+    expect(await packs.send('POST', 'slurm', 'api/drain', {})).toEqual({ silent: LEVEL });
+    site.answer = json({ error: 'no' }, 401);
+    const silent = 'The packs refused the login of bbui.';
+    expect(await packs.send('POST', 'slurm', 'api/drain', {})).toEqual({ silent });
+    // The refusal holds the writes too.
+    expect(await packs.send('POST', 'supervision', 'api/x', {})).toEqual({ silent });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it.each([

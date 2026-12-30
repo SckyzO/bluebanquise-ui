@@ -371,6 +371,8 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
             'entry_hosts',
             'first_seen',
             'gaps',
+            'plan_hosts',
+            'plans',
             'revision',
             'schema_migrations',
             'users',

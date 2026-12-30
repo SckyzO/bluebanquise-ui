@@ -1,6 +1,7 @@
 import { expand, fold } from '../../src/data/nodeset';
 import type { StoreClaim } from '../../src/store/claims';
 import { ENTRY_ID, ENTRY_PREFIX, type StoreEntry } from '../../src/store/entries';
+import { PLAN_ID, PLAN_PREFIX, type StorePlan } from '../../src/store/plans';
 import { Outage, type Database, type Row, type Statements, type Value } from './database';
 
 /**
@@ -10,10 +11,16 @@ import { Outage, type Database, type Row, type Statements, type Value } from './
  */
 const MAX_ROWS = 1000;
 
+/**
+ * The hosts of a plan in one statement: each takes several parameters, and the driver's time grows
+ * faster than their number. 30,000 hosts are saved in 0.5 s, against 1 s with 125.
+ */
+const MAX_PLAN_HOSTS = 25;
+
 const CLAIM_PREFIX = 'c-';
 
 const ENTRY_COLUMNS =
-  'kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at';
+  'kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at, plan_id';
 const READ_COLUMNS = `id, ${ENTRY_COLUMNS}, redacted_by, redacted_at, redacted_reason`;
 
 /** What a page reports of an issue, ms: when it was first seen, and when it was last sent. */
@@ -24,6 +31,37 @@ export type WorkerRow = { holder: string | null; heartbeatAt: number | null };
 
 /** A time without a worker, ms. */
 export type Gap = { from: number; to: number };
+
+/** The step under way: written before the packs are called, closed once they have answered. */
+export type StepName = 'drain' | 'start' | 'probe' | 'stop' | 'resume';
+
+/** A plan with the worker's own state. Its lists of hosts all come in the plan's order. */
+export type PlanRow = StorePlan & {
+  /** When its return opened, null before. Kept once the plan is over: its last entry says how late. */
+  returningAt: number | null;
+  /** When its drain step closed, null before: a start is late from there, or from its own time. */
+  drainEnded: number | null;
+  /**
+   * When another plan that shares a node was last over, with nothing left to give back, null before:
+   * its drain or its start waited for that. `freePlans` alone writes it.
+   */
+  freedAt: number | null;
+  step: { name: StepName; at: number } | null;
+  /**
+   * When its last Slurm job ended, on the pack's clock, or BBUI's own time when the job left no
+   * result; null before one. Older data says nothing of its nodes.
+   */
+  slurmUntil: number | null;
+  /** By host. A host with neither a job nor a note is not in it. */
+  work: Map<string, HostWork>;
+};
+
+/**
+ * `job`: the pack's job of the host, kept until the host is decided: a probe's is compared with the
+ * last pass after the job has ended. `note`: why the host failed or was left, kept until an entry
+ * says it: for a return, the plan's last one.
+ */
+export type HostWork = { job: string | null; note: string | null };
 
 /** The rows as the store's rules read them. The entries come newest first. */
 export type Reads = {
@@ -42,8 +80,21 @@ export type Reads = {
   claims(): Promise<StoreClaim[]>;
   firstSeen(): Promise<FirstSeen>;
   worker(): Promise<WorkerRow>;
+  /** When Slurm's pack last answered, ms, or up to an hour before; null when it never has. */
+  slurmSeen(): Promise<number | null>;
   /** The gaps that end at `at` or later, oldest first. */
   gapsSince(at: number): Promise<Gap[]>;
+  /**
+   * The plans, oldest first. `live`: scheduled, waiting, running, or returning. With `since`, those
+   * too whose planned end, cancel or return is at that time or later.
+   */
+  plans(filter: 'live' | { since: number }): Promise<PlanRow[]>;
+  /** The plan with this id, undefined when there is none. */
+  plan(id: string): Promise<PlanRow | undefined>;
+  /** What tells whether the plan was cancelled meanwhile, without reading its hosts. */
+  planState(id: string): Promise<Pick<PlanRow, 'state' | 'returning' | 'step'> | undefined>;
+  /** The id for the next plan: free for as long as the write that reads it lasts. */
+  nextPlanId(): Promise<string>;
 };
 
 /** The writes: `Repository.write` alone gives them. */
@@ -61,7 +112,30 @@ export type Writes = {
   sendFirstSeen(keys: readonly string[], at: number, now: number): Promise<void>;
   dropFirstSeen(keys: readonly string[]): Promise<void>;
   setWorker(holder: string | null, heartbeatAt: number | null): Promise<void>;
+  setSlurmSeen(at: number): Promise<void>;
   addGap(gap: Gap): Promise<void>;
+  /**
+   * Adds a plan under its own id, from `nextPlanId` in the same write. Throws for one that has
+   * changed a host already.
+   */
+  addPlan(plan: StorePlan): Promise<void>;
+  /**
+   * Writes the times, the state, the cancel and the steps as this row has them, and what became of
+   * its hosts: read the row in the same write, or a cancel made meanwhile is lost. Who made the
+   * plan, why and on which hosts never changes. Throws when there is no such plan, or for a host
+   * that it does not have.
+   */
+  savePlan(plan: PlanRow): Promise<void>;
+  /**
+   * Sets `freedAt` on the other live plans that share a node with this one: in the write that ends
+   * its return, or that ends it with nothing to give back.
+   */
+  freePlans(id: string, at: number): Promise<void>;
+  /**
+   * Sets the job and the note of these hosts alone, null for none, without reading the plan. Throws
+   * for a host that it does not have.
+   */
+  setWork(id: string, work: ReadonlyMap<string, HostWork>): Promise<void>;
 };
 
 export type Repository = Reads & {
@@ -77,14 +151,15 @@ export type Repository = Reads & {
 const places = (values: readonly unknown[], first = 1) =>
   values.map((_, index) => `$${index + first}`).join(', ');
 
-/** Runs `statement` on the values, each once, in parts of `MAX_ROWS`. */
-async function inParts<V extends string | number>(
+/** Runs `statement` on the values, each once, in parts of `size`. */
+async function inParts<V>(
   values: readonly V[],
-  statement: (part: V[]) => Promise<unknown>
+  statement: (part: V[]) => Promise<unknown>,
+  size = MAX_ROWS
 ): Promise<void> {
   const once = [...new Set(values)];
-  for (let from = 0; from < once.length; from += MAX_ROWS) {
-    await statement(once.slice(from, from + MAX_ROWS));
+  for (let from = 0; from < once.length; from += size) {
+    await statement(once.slice(from, from + size));
   }
 }
 
@@ -98,6 +173,7 @@ type EntryRow = Pick<StoreEntry, 'kind' | 'action' | 'text' | 'part' | 'serial' 
   redacted_by: string | null;
   redacted_at: number;
   redacted_reason: string;
+  plan_id: number | null;
 };
 
 function toEntry(row: Row): StoreEntry {
@@ -117,13 +193,116 @@ function toEntry(row: Row): StoreEntry {
     outSince: e.out_since,
   };
   if (e.batches !== null) entry.batches = e.batches;
+  if (e.plan_id !== null) entry.plan = `${PLAN_PREFIX}${e.plan_id}`;
   if (e.redacted_by !== null) {
     entry.removed = { by: e.redacted_by, at: e.redacted_at, reason: e.redacted_reason };
   }
   return entry;
 }
 
+type PlanFields = {
+  id: number;
+  kind: StorePlan['kind'];
+  reason: string;
+  assignee: string;
+  author: string;
+  created_at: number;
+  drain_at: number;
+  starts_at: number;
+  ends_at: number;
+  state: StorePlan['state'];
+  cancelled_at: number | null;
+  drain_ran: number;
+  drain_ended_at: number | null;
+  freed_at: number | null;
+  is_returning: number;
+  returning_at: number | null;
+  step: StepName | null;
+  step_at: number;
+  slurm_until: number | null;
+};
+
+/** The lists of a plan that name some of its hosts, each a column of 0 and 1. */
+const HOST_LISTS = ['drained', 'maintained', 'failed', 'held'] as const;
+type HostList = (typeof HOST_LISTS)[number];
+
+/** What changes of a plan's host. */
+type HostState = Record<HostList, number> & HostWork;
+type HostRow = HostState & { position: number; host: string };
+
+const HOST_STATE = [...HOST_LISTS, 'job', 'note'] as const;
+const HOST_COLUMNS = ['position', 'host', ...HOST_STATE] as const;
+
+/** `isLivePlan`, and a plan that returns: a cancelled one is no longer live. */
+const LIVE = "(state IN ('scheduled', 'waiting', 'running') OR is_returning = 1)";
+
+const planNumber = (id: string) => Number(id.slice(PLAN_PREFIX.length));
+
+const toStep = ({ step, step_at }: Pick<PlanFields, 'step' | 'step_at'>): PlanRow['step'] =>
+  step === null ? null : { name: step, at: step_at };
+
+function toPlan(p: PlanFields): PlanRow {
+  return {
+    id: `${PLAN_PREFIX}${p.id}`,
+    kind: p.kind,
+    hosts: [],
+    reason: p.reason,
+    drainAt: p.drain_at,
+    startsAt: p.starts_at,
+    endsAt: p.ends_at,
+    assignee: p.assignee,
+    by: p.author,
+    createdAt: p.created_at,
+    state: p.state,
+    held: [],
+    cancelledAt: p.cancelled_at,
+    returning: p.is_returning === 1,
+    drainRan: p.drain_ran === 1,
+    drained: [],
+    maintained: [],
+    failed: [],
+    returningAt: p.returning_at,
+    drainEnded: p.drain_ended_at,
+    freedAt: p.freed_at,
+    step: toStep(p),
+    slurmUntil: p.slurm_until,
+    work: new Map(),
+  };
+}
+
+/** Throws for the first of `named` that is not one of the plan's hosts. */
+function needHosts(id: string, named: Iterable<string>, hosts: ReadonlySet<string>): void {
+  for (const host of named) {
+    if (!hosts.has(host)) throw new Error(`plan ${id} does not have ${host}`);
+  }
+}
+
 function reads(query: Statements['query']): Reads {
+  /**
+   * The plans that `where` keeps. In one statement: a write may come between two. CROSS JOIN: SQLite
+   * then reads the plans first, and the hosts of those alone. There are far more of the others.
+   */
+  async function plansWhere(where: string, params: Value[] = []): Promise<PlanRow[]> {
+    const rows = await query(
+      `SELECT plans.*, ${HOST_COLUMNS.join(', ')} FROM plans CROSS JOIN plan_hosts
+       WHERE plan_id = id AND ${where} ORDER BY id, position`,
+      params
+    );
+    const plans = new Map<number, PlanRow>();
+    for (const row of rows) {
+      const fields = row as PlanFields & HostRow;
+      let plan = plans.get(fields.id);
+      if (!plan) plans.set(fields.id, (plan = toPlan(fields)));
+      const { host, job, note } = fields;
+      plan.hosts.push(host);
+      for (const list of HOST_LISTS) {
+        if (fields[list] === 1) plan[list].push(host);
+      }
+      if (job !== null || note !== null) plan.work.set(host, { job, note });
+    }
+    return [...plans.values()];
+  }
+
   return {
     async revision() {
       const [row] = await query('SELECT value FROM revision');
@@ -216,12 +395,46 @@ function reads(query: Statements['query']): Reads {
         heartbeatAt: row!.heartbeat_at as number | null,
       };
     },
+    async slurmSeen() {
+      const [row] = await query('SELECT slurm_seen_at FROM worker');
+      return row!.slurm_seen_at as number | null;
+    },
     async gapsSince(at) {
       const rows = await query(
         'SELECT started_at, ended_at FROM gaps WHERE ended_at >= $1 ORDER BY id',
         [at]
       );
       return rows.map((row) => ({ from: row.started_at as number, to: row.ended_at as number }));
+    },
+    plans: (filter) =>
+      filter === 'live'
+        ? plansWhere(LIVE)
+        : plansWhere(`(${LIVE} OR COALESCE(cancelled_at, ends_at) >= $1 OR returning_at >= $1)`, [
+            filter.since,
+          ]),
+    async plan(id) {
+      if (!PLAN_ID.test(id)) return undefined;
+      const [plan] = await plansWhere('id = $1', [planNumber(id)]);
+      return plan;
+    },
+    async planState(id) {
+      if (!PLAN_ID.test(id)) return undefined;
+      const [row] = await query(
+        'SELECT state, is_returning, step, step_at FROM plans WHERE id = $1',
+        [planNumber(id)]
+      );
+      if (!row) return undefined;
+      const fields = row as Pick<PlanFields, 'state' | 'is_returning' | 'step' | 'step_at'>;
+      return {
+        state: fields.state,
+        returning: fields.is_returning === 1,
+        step: toStep(fields),
+      };
+    },
+    async nextPlanId() {
+      // No plan is ever deleted, and the writes run one at a time: the highest plus one is free.
+      const [row] = await query('SELECT MAX(id) AS last FROM plans');
+      return `${PLAN_PREFIX}${((row!.last as number | null) ?? 0) + 1}`;
     },
   };
 }
@@ -251,6 +464,7 @@ function writes(query: Statements['query']): Writes {
         entry.batches ?? null,
         entry.by,
         entry.at,
+        entry.plan === undefined ? null : planNumber(entry.plan),
       ];
       const [row] = await query(
         `INSERT INTO entries (${ENTRY_COLUMNS}) VALUES (${places(values)}) RETURNING id`,
@@ -313,8 +527,142 @@ function writes(query: Statements['query']): Writes {
     async setWorker(holder, heartbeatAt) {
       await query('UPDATE worker SET holder = $1, heartbeat_at = $2', [holder, heartbeatAt]);
     },
+    async setSlurmSeen(at) {
+      await query('UPDATE worker SET slurm_seen_at = $1', [at]);
+    },
     async addGap({ from, to }) {
       await query('INSERT INTO gaps (started_at, ended_at) VALUES ($1, $2)', [from, to]);
+    },
+    async addPlan(plan) {
+      const [done] = HOST_LISTS.flatMap((list) => plan[list]);
+      if (done !== undefined) {
+        throw new Error(`the new plan ${plan.id} has already changed ${done}`);
+      }
+      const id = planNumber(plan.id);
+      const values = [
+        id,
+        plan.kind,
+        plan.reason,
+        plan.assignee,
+        plan.by,
+        plan.createdAt,
+        plan.drainAt,
+        plan.startsAt,
+        plan.endsAt,
+        plan.state,
+        plan.cancelledAt,
+        Number(plan.drainRan),
+        Number(plan.returning),
+      ];
+      await query(
+        `INSERT INTO plans (id, kind, reason, assignee, author, created_at, drain_at, starts_at,
+           ends_at, state, cancelled_at, drain_ran, is_returning)
+         VALUES (${places(values)})`,
+        values
+      );
+      const hosts = plan.hosts.map((host, position) => ({ host, position }));
+      await inParts(
+        hosts,
+        (part) =>
+          query(
+            `INSERT INTO plan_hosts (plan_id, position, host, ${HOST_LISTS.join(', ')})
+             VALUES ${part.map((_, i) => `($1, $${2 * i + 2}, $${2 * i + 3}, 0, 0, 0, 0)`).join(', ')}`,
+            [id, ...part.flatMap(({ host, position }) => [position, host])]
+          ),
+        MAX_PLAN_HOSTS
+      );
+    },
+    async savePlan(plan) {
+      const id = planNumber(plan.id);
+      const found = await query(
+        `UPDATE plans SET drain_at = $1, starts_at = $2, ends_at = $3, state = $4,
+           cancelled_at = $5, drain_ran = $6, drain_ended_at = $7, is_returning = $8,
+           returning_at = $9, step = $10, step_at = $11, slurm_until = $12
+         WHERE id = $13 RETURNING id`,
+        [
+          plan.drainAt,
+          plan.startsAt,
+          plan.endsAt,
+          plan.state,
+          plan.cancelledAt,
+          Number(plan.drainRan),
+          plan.drainEnded,
+          Number(plan.returning),
+          plan.returningAt,
+          plan.step?.name ?? null,
+          plan.step?.at ?? null,
+          plan.slurmUntil,
+          id,
+        ]
+      );
+      if (found.length === 0) throw new Error(`there is no plan ${plan.id}`);
+      // The hosts that changed alone: a step on thousands of them saves the plan many times.
+      const kept = (await query(
+        `SELECT ${HOST_COLUMNS.join(', ')} FROM plan_hosts WHERE plan_id = $1`,
+        [id]
+      )) as HostRow[];
+      const hosts = new Set(kept.map(({ host }) => host));
+      for (const list of HOST_LISTS) needHosts(plan.id, plan[list], hosts);
+      needHosts(plan.id, plan.work.keys(), hosts);
+      const drained = new Set(plan.drained);
+      const maintained = new Set(plan.maintained);
+      const failed = new Set(plan.failed);
+      const held = new Set(plan.held);
+      const changed = kept.flatMap((row) => {
+        const { host } = row;
+        const state: HostState = {
+          drained: Number(drained.has(host)),
+          maintained: Number(maintained.has(host)),
+          failed: Number(failed.has(host)),
+          held: Number(held.has(host)),
+          job: plan.work.get(host)?.job ?? null,
+          note: plan.work.get(host)?.note ?? null,
+        };
+        const isSame = HOST_STATE.every((column) => state[column] === row[column]);
+        return isSame ? [] : [{ ...row, ...state }];
+      });
+      const width = HOST_COLUMNS.length;
+      await inParts(
+        changed,
+        (part) =>
+          // Every row is there: this only updates.
+          query(
+            `INSERT INTO plan_hosts (plan_id, ${HOST_COLUMNS.join(', ')})
+             VALUES ${part.map((_, i) => `($1, ${places(HOST_COLUMNS, i * width + 2)})`).join(', ')}
+             ON CONFLICT (plan_id, host) DO UPDATE
+             SET ${HOST_STATE.map((column) => `${column} = excluded.${column}`).join(', ')}`,
+            [id, ...part.flatMap((row) => HOST_COLUMNS.map((column) => row[column]))]
+          ),
+        MAX_PLAN_HOSTS
+      );
+    },
+    async freePlans(id, at) {
+      // From the live plans, each by its key: the hosts of every plan there was are in this table.
+      await query(
+        `UPDATE plans SET freed_at = $1
+         WHERE id <> $2 AND ${LIVE} AND EXISTS (
+           SELECT 1 FROM plan_hosts AS given JOIN plan_hosts AS shared ON shared.host = given.host
+           WHERE given.plan_id = $2 AND shared.plan_id = plans.id
+         )`,
+        [at, planNumber(id)]
+      );
+    },
+    async setWork(id, work) {
+      const set = new Set<string>();
+      await inParts(
+        [...work],
+        async (part) => {
+          const rows = await query(
+            `UPDATE plan_hosts SET job = column2, note = column3
+             FROM (VALUES ${part.map((_, i) => `($${3 * i + 2}, $${3 * i + 3}, $${3 * i + 4})`).join(', ')}) AS given
+             WHERE plan_id = $1 AND host = column1 RETURNING host`,
+            [planNumber(id), ...part.flatMap(([host, { job, note }]) => [host, job, note])]
+          );
+          for (const { host } of rows) set.add(host as string);
+        },
+        MAX_PLAN_HOSTS
+      );
+      needHosts(id, work.keys(), set);
     },
   };
 }

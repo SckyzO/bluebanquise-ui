@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createInventory, NoInventory } from './inventory';
+import { failure } from '../db/testing';
+import { createInventory, createSlurmNodes, NoInventory } from './inventory';
 
 const AUTH = 'Basic YWxpY2U6czNjcmV0';
 const NONE = "BBUI cannot read the cluster's host list. Try again later.";
@@ -237,5 +238,103 @@ describe('createInventory', () => {
     stop.abort();
     await expect(asked).rejects.toThrow(NoInventory);
     expect(site.lines).toEqual([]);
+  });
+});
+
+describe('createSlurmNodes', () => {
+  const said = (over: object = {}) =>
+    Response.json({ hosts: [{ host: 'c001' }, { host: 'c002' }], as_of: 1, error: null, ...over });
+
+  function setupNodes(answer: () => Response | Promise<Response>) {
+    const lines: string[] = [];
+    const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => answer());
+    const stop = new AbortController();
+    const slurmNodes = createSlurmNodes({
+      packsUrl: 'http://packs/webui',
+      fetch,
+      log: (line) => lines.push(line),
+      stop: stop.signal,
+    });
+    return { lines, fetch, stop, slurmNodes };
+  }
+
+  it("asks Slurm's pack with the writer's login, each time", async () => {
+    const { lines, fetch, slurmNodes } = setupNodes(() => said());
+    expect(await slurmNodes(AUTH)).toEqual(new Set(['c001', 'c002']));
+    expect(await slurmNodes('Basic other')).toEqual(new Set(['c001', 'c002']));
+    expect(fetch.mock.calls.map(([url, init]) => [url, init])).toMatchObject(
+      [AUTH, 'Basic other'].map((Authorization) => [
+        'http://packs/webui/slurm/api/hosts',
+        { redirect: 'manual', headers: { Authorization } },
+      ])
+    );
+    expect(lines).toEqual([]);
+  });
+
+  it.each<[string, () => Response | Promise<Response>, string]>([
+    [
+      'has not read Slurm yet',
+      () => said({ hosts: [], as_of: null }),
+      'the pack does not read Slurm',
+    ],
+    ['reads it no more', () => said({ error: AUTH }), 'the pack does not read Slurm'],
+    [
+      'gives no list',
+      () => Response.json({}),
+      'the packs did not answer with a host list: check BBUI_PACKS_URL',
+    ],
+    [
+      'answers no JSON',
+      () => new Response('<html>'),
+      'the packs did not answer with a host list: check BBUI_PACKS_URL',
+    ],
+    [
+      'has not this route',
+      () => Response.json({ error: 'Not found' }, { status: 404 }),
+      'the packs answered 404: check BBUI_PACKS_URL',
+    ],
+    ['is in trouble', status(503), 'the packs answered 503: check BBUI_PACKS_URL'],
+    ['refuses the login', status(401), "the packs answered 401: they refused the writer's login"],
+    [
+      'does not answer',
+      failing('ECONNREFUSED'),
+      'the packs do not answer: ECONNREFUSED: check BBUI_PACKS_URL',
+    ],
+  ])('has no node to give when the pack %s, and says why with no login', async (_, answer, why) => {
+    const { lines, slurmNodes } = setupNodes(answer);
+    const said = await failure(slurmNodes(AUTH));
+    expect(said).toBeInstanceOf(NoInventory);
+    expect(said).toMatchObject({ message: 'BBUI cannot read the Slurm nodes. Try again later.' });
+    expect(lines).toEqual([`cannot read the Slurm nodes: ${why}`]);
+  });
+
+  it("has none, and nothing to say, on a site without Slurm's pack", async () => {
+    const page = () =>
+      new Response('<html>Not Found</html>', {
+        status: 404,
+        headers: { 'Content-Type': 'text/html' },
+      });
+    const { lines, slurmNodes } = setupNodes(page);
+    expect(await slurmNodes(AUTH)).toEqual(new Set());
+    expect(lines).toEqual([]);
+  });
+
+  it('waits as long as the worker does for this list, which is long', async () => {
+    const limit = AbortSignal.abort(new DOMException('', 'TimeoutError'));
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit);
+    const { lines, slurmNodes } = setupNodes(down);
+    await expect(slurmNodes(AUTH)).rejects.toThrow(NoInventory);
+    // Under the 20 s after which a page gives up its write.
+    expect(timeout.mock.calls).toEqual([[10_000]]);
+    expect(lines).toEqual([
+      'cannot read the Slurm nodes: the packs did not answer in 10 seconds: check BBUI_PACKS_URL',
+    ]);
+  });
+
+  it('says nothing while BBUI stops', async () => {
+    const { lines, stop, slurmNodes } = setupNodes(down);
+    stop.abort();
+    await expect(slurmNodes(AUTH)).rejects.toThrow(NoInventory);
+    expect(lines).toEqual([]);
   });
 });

@@ -11,7 +11,7 @@ import { relayRoute, type Tool } from '../relay/paths';
 import { sendRelay, type createRelay } from '../relay/relay';
 import type { Inventory } from '../store/inventory';
 import type { ServerStore } from '../store/store';
-import type { WorkerState } from '../worker/worker';
+import type { Worker } from '../worker/worker';
 import { createApi, type ApiAnswer } from './api';
 import { drain, readJson } from './body';
 import { createFront, readTarget, type Target } from './front';
@@ -37,8 +37,8 @@ type Deps = {
   now(): number;
   /** What `/api/v1/status` answers, but for the worker. */
   status: { version: string; schema: number; engine: Database['engine'] };
-  /** The worker as it is now, or null on a site with no service account. */
-  worker: (() => WorkerState) | null;
+  /** null on a site with no service account. */
+  worker: Pick<Worker, 'state' | 'wake'> | null;
   /** An audit line, on stdout, as the packs print theirs. */
   audit(line: string): void;
   log(line: string): void;

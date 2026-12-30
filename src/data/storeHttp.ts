@@ -1,7 +1,7 @@
 // BBUI's store over HTTP: the operations of src/store/operations.ts on the API of wire.ts ("BBUI
 // store, API v1"). It reads no clock, logs nothing, and keeps only the last board and its tag.
 import { StoreError, Unconfirmed, type RefusalKind } from '../store/errors';
-import type { Awaitable, StoreOperations } from '../store/operations';
+import type { Awaitable, PlanOperations, StoreOperations } from '../store/operations';
 import { expand, fold } from './nodeset';
 import { FIRST_SEEN_MAX_KEYS, isFirstSeenKey } from './validate';
 import type { BbuiBoard, BbuiHostRecord, BbuiJournalPage, BbuiRecords, BbuiThread } from './wire';
@@ -18,9 +18,10 @@ type Abortable<F> = F extends (...args: infer A) => Awaitable<infer T>
   : never;
 
 /** The store's operations, whose reads can be given up: their `signal` goes to `Send`. */
-export type StoreHttp = Omit<StoreOperations, Reads> & {
-  [K in Reads]: Abortable<StoreOperations[K]>;
-};
+export type StoreHttp = Omit<StoreOperations, Reads> &
+  PlanOperations & {
+    [K in Reads]: Abortable<StoreOperations[K]>;
+  };
 
 type Answer = Awaited<ReturnType<Send>>;
 
@@ -193,11 +194,18 @@ export function createStoreHttp(send: Send): StoreHttp {
       return id;
     });
 
+  /** A write on what has this id, which is answered with it. */
+  const change = (id: string, path: string, body?: unknown) =>
+    write('POST', path, body, 200, async (answer) => {
+      if ((await fieldsOf(answer)).id !== id) throw new BadAnswer(answer.status);
+    });
+
   /** A write that is answered nothing. */
   const done = (method: 'POST' | 'PUT', path: string, body: unknown) =>
     write(method, path, body, 204, () => undefined);
 
   const hostPath = (name: string) => `hosts/${encodeURIComponent(name)}`;
+  const planPath = (id: string, verb: string) => `plans/${encodeURIComponent(id)}/${verb}`;
 
   return {
     host: async (name, signal) => bodyOf<BbuiHostRecord>(await get(hostPath(name), signal)),
@@ -249,10 +257,7 @@ export function createStoreHttp(send: Send): StoreHttp {
       });
     },
 
-    removeText: (id, reason) =>
-      write('POST', `entries/${encodeURIComponent(id)}/redact`, { reason }, 200, async (answer) => {
-        if ((await fieldsOf(answer)).id !== id) throw new BadAnswer(answer.status);
-      }),
+    removeText: (id, reason) => change(id, `entries/${encodeURIComponent(id)}/redact`, { reason }),
 
     claim: (hosts, takeOver) =>
       write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver }, 200, async (answer) => {
@@ -280,5 +285,22 @@ export function createStoreHttp(send: Send): StoreHttp {
         await done('PUT', 'first-seen', { at: time(at), ...report, held_only: heldOnly });
       }
     },
+
+    plan: ({ kind, hosts, reason, drainAt, startsAt, endsAt, assignee }) =>
+      add('plans', {
+        kind,
+        hosts: fold(hosts),
+        reason,
+        drain_at: time(drainAt),
+        starts_at: time(startsAt),
+        ends_at: time(endsAt),
+        assignee,
+      }),
+
+    cancelPlan: (id, reason) => change(id, planPath(id, 'cancel'), { reason }),
+
+    endPlan: (id, reason) => change(id, planPath(id, 'end'), { reason }),
+
+    startPlan: (id) => change(id, planPath(id, 'start')),
   };
 }

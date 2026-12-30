@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionJob } from '../model';
 import type { SlurmHosts, SlurmNodeAnswer } from '../wire';
-import { fromSlurmHosts, ownReason, reasonTime, slurmChangesOf, slurmNodeOf } from './slurmNodes';
+import {
+  fromSlurmHosts,
+  isRefused,
+  ownReason,
+  reasonTime,
+  slurmChangesOf,
+  slurmNodeOf,
+} from './slurmNodes';
 
 const node = (host: string, reason: string, reason_time: string): SlurmNodeAnswer => ({
   host,
@@ -171,6 +178,37 @@ describe('slurmNodeOf', () => {
     });
   });
 
+  it.each([' : reboot complete', ' : Not responding : reboot complete'])(
+    'gives a drained node that rebooted (%j) its reason and the time of its drain',
+    (added) => {
+      expect(read(`drained: ${REASON}${added}`, REASON + added)).toMatchObject({
+        slurm: 'drain',
+        slurmReason: REASON,
+        slurmReasonAt: 2000,
+      });
+    }
+  );
+
+  it('says that a node down after a reboot does not respond only when Slurm says so', () => {
+    const rebooted = `${REASON} : reboot complete`;
+    expect(read(`down: ${rebooted}`, rebooted)).toMatchObject({
+      slurm: 'down',
+      slurmReason: rebooted,
+      slurmReasonAt: LOST_AT,
+    });
+    const lost = `${LOST} : reboot complete`;
+    expect(read(`down: ${lost}`, lost)).toMatchObject({
+      slurm: 'down',
+      slurmReason: lost,
+      slurmReasonAt: LOST_AT,
+    });
+    expect(read(`down* (not responding): ${lost}`, lost)).toMatchObject({
+      slurm: 'down',
+      slurmReason: 'Not responding',
+      slurmReasonAt: LOST_AT,
+    });
+  });
+
   describe('a node that was just resumed', () => {
     const resume = job({ action: 'resume', reason: '', started: 100_000, ended: 101_000 });
     // Slurm's own SlurmdTimeout, 300 s.
@@ -248,8 +286,59 @@ describe('ownReason', () => {
     ['[jdoe] DIMM swap : Not responding', '[jdoe] DIMM swap'],
     ['[jdoe] DIMM swap', '[jdoe] DIMM swap'],
     ['[jdoe] BMC : Not responding to ping', '[jdoe] BMC : Not responding to ping'],
+    ['[jdoe] DIMM swap : reboot complete', '[jdoe] DIMM swap'],
+    ['[jdoe] DIMM swap : Not responding : reboot complete', '[jdoe] DIMM swap'],
+    ['[jdoe] DIMM swap : reboot complete : Not responding', '[jdoe] DIMM swap'],
+    ['[jdoe] DIMM swap : reboot timed out', '[jdoe] DIMM swap : reboot timed out'],
     ['Not responding', 'Not responding'],
   ])('%s', (reason, own) => {
     expect(ownReason(reason)).toBe(own);
+  });
+});
+
+describe('isRefused', () => {
+  const LOW = 'Low RealMemory (reported:64000 < 100.00% of configured:128000)';
+
+  it.each([
+    ['inval', LOW],
+    ['inval', '[bbui] PDU swap (plan p-1, jdoe)'],
+    ['drained', LOW],
+    ['drained*', `${LOW} : Not responding`],
+    ['reboot^', LOW],
+    ['draining', 'Low CPUs, Low TmpDisk'],
+    ['drained', 'Low socket*core*thread count, Low CPUs'],
+    ['drained', 'CoreSpec differ'],
+    ['drained', 'gres/gpu count reported lower than configured (3 < 4)'],
+    ['drained', 'gres/gpu:h100 count too low (3 < 4)'],
+    ['drained', 'gres/gpu type (a100) reported but not configured'],
+    ['drained', 'gres/gpu count changed and jobs are using them (3 != 4)'],
+    ['drained', 'gres/gpu type changed and jobs are using them'],
+    ['drained', "Invalid GRES Links value (-3) on node c001: Link value '-3' < -2"],
+    ['drained', 'Could not unpack gres data'],
+    ['drained', 'Could not unpack gres data, Low CPUs'],
+    ['drained', 'RestrictedCoresPerGPU=4 but no gpus on node c001'],
+    ['drained', "RestrictedCoresPerGPU: We can't restrict 4 core(s) per gpu."],
+    [
+      'drained',
+      'Reported active features (a) are not a superset of currently active changeable features (b)',
+    ],
+    ['drained', 'Failed to parse dynamic_conf nodeline'],
+    ['drained', "Failed to set topology 'default:s1'"],
+    ['inval', ''],
+    ['drained', ''],
+  ])('is so of %s, %s', (text, reason) => {
+    expect(isRefused(text, reason)).toBe(true);
+  });
+
+  it.each([
+    ['idle', LOW],
+    ['down', 'Node unexpectedly rebooted'],
+    ['drained', `[jdoe] ${LOW}`],
+    ['drained', 'Lower the fans'],
+    ['drained', 'Failed to boot'],
+    ['reboot^', ''],
+    ['idle', ''],
+  ])('is not so of %s, %s', (text, reason) => {
+    expect(isRefused(text, reason)).toBe(false);
   });
 });

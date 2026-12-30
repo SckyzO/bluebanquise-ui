@@ -18,7 +18,7 @@ There are three roles. An operator can do all that a viewer can, and an admin al
 | Remove the text of a note                                 | No            | No            | Yes   |
 | Settings                                                  | No            | No            | Yes   |
 
-The rows marked "demo" do not exist on a live site yet: there, BBUI sends no action to the cluster for any role. See [what works on a live site](../install/live-site.md).
+The rows marked "demo" do not exist on a live site yet: there, no page sends an action to the cluster, for any role. An operator can still [plan a maintenance with curl](../scripts/index.md#plan-a-maintenance). See [what works on a live site](../install/live-site.md).
 
 ## Viewer
 

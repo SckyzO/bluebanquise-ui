@@ -10,7 +10,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer as createHttpServer, type Server, type ServerResponse } from 'node:http';
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,7 +35,9 @@ import {
   type Io,
   type Paths,
 } from './main';
+import { PACKS_URL, quietWorld } from './testing/cluster';
 import { send } from './testing/http';
+import { playedPacks } from './testing/packs';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
 
@@ -451,7 +458,8 @@ describe('main in live mode', () => {
     Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
   });
 
-  const NO_ACCOUNT = 'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves';
+  const NO_ACCOUNT =
+    'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves, and nobody can plan a maintenance';
 
   /**
    * Runs the server for the time of `during`, which gets a fetch under the base path. The fixture
@@ -474,7 +482,7 @@ describe('main in live mode', () => {
       });
       await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
-        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 4`,
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 5`,
       ]);
       out = [];
       if (more.BBUI_SERVICE_PASSWORD_FILE === undefined) {
@@ -539,7 +547,7 @@ describe('main in live mode', () => {
         const status = await get('/api/v1/status', { headers });
         expect(await status.json()).toEqual({
           version: expect.stringMatching(/^\d+\.\d+\.\d+/),
-          schema: 4,
+          schema: 5,
           engine: 'sqlite',
           worker: null,
         });
@@ -922,6 +930,22 @@ describe('main in live mode', () => {
         headers: { ...JDOE, 'Content-Type': 'application/json' },
         body: NOTE,
       });
+    const addPlan = (get: Get, drainIn = 1) => {
+      const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+      return get('/api/v1/plans', {
+        method: 'POST',
+        headers: { ...JDOE, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'drain',
+          hosts: 'c017',
+          reason: 'PDU swap',
+          drain_at: at(drainIn),
+          starts_at: at(1),
+          ends_at: at(2),
+          assignee: 'jdoe',
+        }),
+      });
+    };
     /** The gauge's value, or null while it is absent. */
     async function revision(get: Get): Promise<number | null> {
       const { origin } = new URL((await get('/')).url);
@@ -980,6 +1004,60 @@ describe('main in live mode', () => {
         expect(out).toEqual([]);
       });
 
+      it("takes a plan, whose Slurm nodes are read with the writer's login", async () => {
+        packs.on('request', () => {
+          for (const res of owed.splice(0)) {
+            res.setHeader('Content-Type', 'application/json');
+            res.end('{"hosts":[{"host":"c017"}],"as_of":1,"error":null}');
+          }
+        });
+        await serving(env, async (get) => {
+          const planned = await addPlan(get);
+          expect(planned.status).toBe(201);
+          expect(await planned.json()).toMatchObject({ id: 'p-1', hosts: 'c017', author: 'jdoe' });
+          expect(asked.filter(([, login]) => login === JDOE.Authorization).toSorted()).toEqual([
+            ['/cluster/api/hosts', JDOE.Authorization],
+            ['/slurm/api/hosts', JDOE.Authorization],
+          ]);
+        });
+        expect(out).toEqual([
+          'AUDIT user="jdoe" pack="bbui" action="plan.add" hosts="c017" result="ok" job="" message="p-1, 8 characters"',
+        ]);
+      });
+
+      it('drains at once for a plan that is due as it is made', async () => {
+        const played = playedPacks(quietWorld(Date.now()));
+        const alerts = new Map<string | undefined, unknown>([
+          ['/api/v1/alerts', { status: 'success', data: { alerts: [] } }],
+          ['/api/v2/alerts', []],
+        ]);
+        const answer = async (req: IncomingMessage): Promise<Response> => {
+          if (alerts.has(req.url)) return Response.json(alerts.get(req.url));
+          const { method = '', headers } = req;
+          const body = method === 'GET' ? null : await text(req);
+          return played(`${PACKS_URL}${req.url}`, {
+            method,
+            headers: { ...headers } as Record<string, string>,
+            body,
+          });
+        };
+        packs.on('request', (req: IncomingMessage, res: ServerResponse) => {
+          void answer(req).then(async (said) => {
+            res.writeHead(said.status, { 'Content-Type': 'application/json' });
+            res.end(await said.text());
+          });
+        });
+        const drains = () => asked.filter(([url]) => url === '/slurm/api/drain');
+        await serving(env, async (get) => {
+          await expect.poll(async () => (await statusOf(get)).last_tick).not.toBeNull();
+          expect((await addPlan(get, 0)).status).toBe(201);
+          // The next tick is 10 s after the first one.
+          await expect.poll(() => drains().length, { timeout: 5000 }).toBe(1);
+        });
+        expect(drains()).toEqual([['/slurm/api/drain', login('bbui').Authorization]]);
+        expect(err).toEqual([]);
+      }, 20_000);
+
       it('says why the account cannot be used, and shows the ticks and the errors', async () => {
         packs.on('request', () => {
           for (const res of owed.splice(0)) res.writeHead(401).end();
@@ -1021,6 +1099,16 @@ describe('main in live mode', () => {
         }
         expect(err).toEqual([line]);
       });
+    });
+
+    it('takes no plan without the service account, and asks the packs nothing', async () => {
+      await serving(env, async (get) => {
+        const refused = await addPlan(get);
+        expect(refused.status).toBe(503);
+        const error = 'BBUI runs no plan here: its service account is not set.';
+        expect(await refused.json()).toEqual({ error });
+      });
+      expect([asked, out, err]).toEqual([[], [], []]);
     });
 
     it('shows its revision from the start, then after a write and a read of the board', async () => {

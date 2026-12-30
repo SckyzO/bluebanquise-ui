@@ -1,4 +1,11 @@
-import type { LokiQueryResponse } from '../../src/data/wire';
+import { isLivePlan } from '../../src/data/plans';
+import type {
+  BbuiBoard,
+  BbuiJournalEntry,
+  BbuiJournalPage,
+  BbuiPlan,
+  LokiQueryResponse,
+} from '../../src/data/wire';
 
 // What the lab tests share. `make lab-test` runs them in the runner of lab/compose.test.yml, on the
 // lab's network, which sets the LAB_ variables below.
@@ -188,4 +195,45 @@ export async function notificationsSince(
 export async function resetWorld(): Promise<void> {
   const res = await control('reset', {});
   if (res.status !== 200) throw new Error(`reset: ${res.status} ${await res.text()}`);
+}
+
+/** A call to the store of BBUI, as jdoe: a GET, or a POST of `json`. `path` is under `api/v1/`. */
+export function bbui(path: string, json?: unknown): Promise<Response> {
+  const url = `${HTTP}/webui/bbui/api/v1/${path}`;
+  const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
+  return call(url, json === undefined ? jdoe : { ...jdoe, method: 'POST', json });
+}
+
+async function readBbui<T>(path: string): Promise<T> {
+  const res = await bbui(path);
+  if (res.status !== 200) throw new Error(`GET ${path}: ${res.status} ${await res.text()}`);
+  return (await res.json()) as T;
+}
+
+/** The plans of BBUI, those of the last 7 days that are over included. */
+export async function bbuiPlans(): Promise<BbuiPlan[]> {
+  const today = `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
+  return (await readBbui<BbuiBoard>(`board?today=${today}`)).plans;
+}
+
+/** What the Journal says of a plan, oldest first. */
+export async function planEntries(id: string): Promise<BbuiJournalEntry[]> {
+  const { entries } = await readBbui<BbuiJournalPage>(`journal?plan=${id}`);
+  return entries.reverse();
+}
+
+/**
+ * Cancels the plans of BBUI on these nodes, a node set, or ends those that run: a new world leaves
+ * them in BBUI, where they refuse the next one.
+ */
+export async function stopPlans(hosts: string): Promise<void> {
+  const left = (await bbuiPlans()).filter((plan) => plan.hosts === hosts && isLivePlan(plan));
+  for (const { id, state } of left) {
+    const verb = state === 'running' ? 'end' : 'cancel';
+    const res = await bbui(`plans/${id}/${verb}`, { reason: 'Left by a lab test' });
+    // A plan that is ending already is refused with a 409.
+    if (res.status !== 200 && res.status !== 409) {
+      throw new Error(`${verb} of plan ${id}: ${res.status} ${await res.text()}`);
+    }
+  }
 }

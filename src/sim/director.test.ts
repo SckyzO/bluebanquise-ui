@@ -107,7 +107,13 @@ describe('director autoplay interval', () => {
       {
         world: () => world,
         run: () => 'job-1',
-        store: { claim: vi.fn(), addLogbookEntry: vi.fn(), plan: vi.fn() },
+        store: {
+          claim: vi.fn(),
+          addLogbookEntry: vi.fn(),
+          plan: vi.fn(),
+          planStarts: vi.fn(),
+          planEnds: vi.fn(),
+        },
         publish: () => {},
         rebuild: () => {},
         identify: () => {},

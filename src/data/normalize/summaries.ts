@@ -97,6 +97,16 @@ export function slurmOf(text: string): Exclude<SlurmState, 'resuming'> {
   return 'idle';
 }
 
+/**
+ * Whether Slurm says that the node reboots, or will: "reboot", "reboot*" or "reboot^". It then says
+ * nothing of a drain, or of a node that is down (node_state_string, common/slurm_protocol_defs.c).
+ */
+export const isRebooting = (text: string): boolean => slurmWord(text).base === 'reboot';
+
+/** Whether Slurm says that what the node has is not what its configuration says: "inval". */
+export const isInvalid = (text: string): boolean =>
+  ['inval', 'invalid'].includes(slurmWord(text).base);
+
 /** Whether jobs still run on a drained node: Slurm says "draining" until the last one ends. */
 export const isDraining = (text: string): boolean =>
   slurmOf(text) === 'drain' && slurmWord(text).base === 'draining';
@@ -104,6 +114,10 @@ export const isDraining = (text: string): boolean =>
 /** Whether Slurm hears nothing from a node it drains: "drained* (not responding)". */
 export const isDrainSilent = (text: string): boolean =>
   slurmOf(text) === 'drain' && isSilent(slurmWord(text).state);
+
+/** Whether Slurm hears nothing from a node that is down: "down* (not responding)". */
+export const isDownSilent = (text: string): boolean =>
+  slurmOf(text) === 'down' && isSilent(slurmWord(text).state);
 
 /** Whether a node is down for BBUI since it does not answer, and for nothing else: "idle*". */
 export const isOnlySilent = (text: string): boolean =>

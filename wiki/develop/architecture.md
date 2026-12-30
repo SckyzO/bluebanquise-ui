@@ -32,7 +32,7 @@ A live site never loads the simulator, not even when its configuration is broken
 
 ## The store's rules, written once
 
-The store is what BBUI keeps itself: the notes, the claims, the logbook and the journal. Its rules are in `src/store/`: who may write, what a claim takes, what a viewer sees. The simulator and the server both call them, because two copies would drift apart.
+The store is what BBUI keeps itself: the notes, the claims, the logbook, the planned maintenances and the journal. Its rules are in `src/store/`: who may write, what a claim takes, which step of a plan is due, what a viewer sees. The simulator and the server both call them, because two copies would drift apart.
 
 That is also why the server is in TypeScript. The rules run in the browser and in Node, so they read no clock, load no Node module and import only from `src/data/`. One suite, `src/store/contract.ts`, tests the simulated store, then the server on SQLite and on PostgreSQL.
 
@@ -80,6 +80,16 @@ A short list is easy to check, and the token of slurmrestd stays in the server. 
 A claim ends when its nodes are back in production, with no page open. So the server has a worker, in `server/worker/`, which asks the packs with an account of its own. It reads them every 30 seconds through `src/data/normalize/`, as the pages do, and calls the rules of `src/store/`.
 
 One server per database does this work. It holds a lease in the database, renews it every 10 seconds, and loses it after 60 without a word. Each write of the worker checks the lease in its own transaction (`asLeader`, in `lease.ts`), so a server that was stuck writes nothing late. The packs are never called inside a transaction.
+
+The worker also runs the planned maintenances, and there it changes the cluster. Three choices come from that:
+
+- **A step is written before the packs are called, and closed once they have answered.** A server can stop between the two, and an answer can be lost. The next one does not guess: it asks the packs. The reason of a drain and of a maintenance names the plan, and the jobs of the Slurm pack say what became of a call.
+- **The nodes are read just before each group of calls.** Somebody may have taken one meanwhile, and a plan must not undo what a person did. The round of reads of the claims is too old for this.
+- **A plan needs less than a claim.** It asks Slurm and Supervision, and goes on when Prometheus is down. The worker keeps apart a pack that is silent, for which the plan waits, and a pack that the site does not have, which it does without.
+
+A server that has not renewed its lease for 30 seconds changes nothing on the packs. A call may last 30 more, and another server takes over after 60, so two servers do not act at once. This needs their clocks to agree.
+
+The rules of a plan are in `src/store/plans.ts`, where the simulator takes them too: see [the rules](rules.md#a-plan-brings-back-what-it-took-out-and-nothing-else).
 
 ## SQLite by default
 
