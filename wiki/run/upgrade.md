@@ -51,7 +51,7 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
 5. Look at the line BBUI prints when it starts, with `docker logs bbui`. If the database had to change, the line ends with what was done. With SQLite, it also names the copy that BBUI made first:
 
     ```text
-    SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.0
+    SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.1
     ```
 
 The schema is the version of the database's layout. The copy is in the data directory, and its name gives the schema it holds. BBUI keeps the three latest copies. If it cannot make the copy, on a full disk for example, it changes nothing and does not start.
@@ -65,14 +65,14 @@ If the start line did not say `moved from schema`, the database has not changed.
 Otherwise the old version refuses to start. With SQLite, it says:
 
 ```text
-bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.0
+bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.1
 ```
 
 You then have to put the copy back, and **you lose what was written since the upgrade**. With PostgreSQL, go to [the end of this section](#with-postgresql). With SQLite, as root, with the name of your copy in the second line:
 
 ```bash
 cd /var/lib/bluebanquise-ui
-copy=bbui.db.schema-2.before-0.3.0
+copy=bbui.db.schema-2.before-0.3.1
 docker stop bbui &&
   cp "$copy" restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&
