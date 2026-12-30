@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useHasTool } from '../../app/site';
+import { countText } from '../../data/clusterSize';
 import { knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
 import { noDataText, SLURMRESTD } from '../../data/noData';
@@ -43,8 +44,8 @@ function JobsKpi() {
     <KpiCard
       label="Jobs"
       icon={Activity}
-      value={`${jobs.running.length} running`}
-      sub={`${jobs.pending.length} pending`}
+      value={`${countText(jobs.running.length)} running`}
+      sub={`${countText(jobs.pending.length)} pending`}
     />
   );
 }
@@ -67,27 +68,30 @@ export function Kpis() {
       <KpiCard
         label="In production"
         icon={CircleCheck}
-        value={none ?? `${production} / ${total}`}
+        value={none ?? `${countText(production)} / ${countText(total)}`}
         intent={old ? 'warning' : 'neutral'}
-        sub={why ?? `${counts.idle} idle, ${counts.mix} mixed, ${counts.alloc} allocated`}
+        sub={
+          why ??
+          `${countText(counts.idle)} idle, ${countText(counts.mix)} mixed, ${countText(counts.alloc)} allocated`
+        }
       />
       <KpiCard
         label="Out of production"
         icon={CirclePause}
-        value={none ?? counts.drain + counts.down}
+        value={none ?? countText(counts.drain + counts.down)}
         intent={old ? 'warning' : none === null && counts.down > 0 ? 'danger' : 'neutral'}
         delta={
           none === null ? (
             <span className="flex flex-wrap gap-1.5">
               <Badge intent="warning" size="sm" icon={TriangleAlert}>
-                {counts.drain} drained
+                {countText(counts.drain)} drained
               </Badge>
               <Badge intent="danger" size="sm" icon={CircleX}>
-                {counts.down} down
+                {countText(counts.down)} down
               </Badge>
               {counts.resuming > 0 && (
                 <Badge intent="neutral" size="sm" icon={Hourglass}>
-                  {counts.resuming} resuming
+                  {countText(counts.resuming)} resuming
                 </Badge>
               )}
             </span>
@@ -101,7 +105,7 @@ export function Kpis() {
         kpi="cpuAllocated"
         tile={cpu}
         unit="%"
-        sub={none === null ? `of the CPUs of ${total} Slurm nodes` : 'of the Slurm CPUs'}
+        sub={none === null ? `of the CPUs of ${countText(total)} Slurm nodes` : 'of the Slurm CPUs'}
       />
       {!gpu.absent && (
         <MetricKpi

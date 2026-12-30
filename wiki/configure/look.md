@@ -81,6 +81,24 @@ Everyone can switch the view with the buttons beside the title of the map. The b
 
 A switch on the page lets each person choose the other one. The browser remembers it until you change one of these two settings.
 
+Above `maps.marksMax` hosts, the partitions are always a table, those with the largest share of nodes out first. Past 20 partitions, the table has a search.
+
+## The nodes out of production
+
+`slurm.outOfProduction` says how the Slurm page lists the nodes that are drained or down. It has no variable: write it in `config.json`.
+
+```json
+{
+  "slurm": { "outOfProduction": "reason" }
+}
+```
+
+- `auto`, the default: by node while the map has a mark per host, up to `maps.marksMax`, and by reason above.
+- `node`: a row per node.
+- `reason`: a row per state and reason. A rack that is down has a row of its own, from `operations.stormRackPercent` of its nodes.
+
+A switch on the page lets each person choose the other one. The browser remembers it as it does [the view of the map](#the-view-you-choose), until the site changes `slurm.outOfProduction` or `maps.marksMax`.
+
 ## A host out of production
 
 `BBUI_HOST_VERDICT_COLOR` sets the color of the verdict beside the name of a host that is out of production:
