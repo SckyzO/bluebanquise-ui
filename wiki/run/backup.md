@@ -66,6 +66,8 @@ Once the block has gone through, check:
 
 A backup made before you [removed a text](remove-a-secret.md) brings that text back. Remove it again.
 
+A planned maintenance that somebody cancelled since the backup is back too, and BBUI runs it at its time. [Look at the plans](../scripts/index.md#follow-it) as soon as BBUI is up, and cancel it again.
+
 An older BBUI refuses the backup of a newer one. See [Upgrade and go back](upgrade.md).
 
 ## PostgreSQL

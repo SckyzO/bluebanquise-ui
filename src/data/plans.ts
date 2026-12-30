@@ -23,8 +23,8 @@ export const isLivePlan = ({ state }: { state: string }): boolean => LIVE_STATES
 
 /**
  * The first of `hosts` that a scheduled, waiting or running plan holds during `when`, with that
- * plan's id, or null. A plan holds its nodes from its drain to its end, `[drainAt, endsAt)`, so two plans that
- * touch do not overlap; an ended, held or cancelled plan holds nothing.
+ * plan's id, or null. A plan holds its nodes from its drain to its end, `[drainAt, endsAt)`, so two
+ * plans that touch do not overlap; an ended, held or cancelled plan holds nothing.
  */
 export function planOverlap(
   plans: readonly { id: string; hosts: string[]; drainAt: number; endsAt: number; state: string }[],

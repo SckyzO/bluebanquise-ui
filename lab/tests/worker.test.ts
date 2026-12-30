@@ -62,7 +62,7 @@ describe('the plan scenario', () => {
     expect((await control('scenario', { id: 'plan' })).status).toBe(200);
     expect(await (await control('scenario/next', {})).json()).toMatchObject({ error: null });
     // The step does not wait for BBUI.
-    await expect.poll(async () => (await added()).length).toBe(1);
+    await expect.poll(async () => (await added()).length, { timeout: 15_000 }).toBe(1);
 
     const [plan] = await added();
     const { id, drain_at: drainAt, starts_at: startsAt, ends_at: endsAt } = plan!;

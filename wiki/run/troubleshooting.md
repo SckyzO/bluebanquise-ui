@@ -105,12 +105,13 @@ The plan is `waiting`: its drain or its start was more than 15 minutes late. The
 | `the packs refused the login of bbui`, `bbui needs the operator level` or `BBUI_SERVICE_PASSWORD_FILE …` | Correct the account, as for [the claims](#claims-do-not-end-by-themselves)                                                                |
 | `Slurm's pack is not found, though it answered on … UTC`                                                 | Put the pack back. If the site no longer has Slurm, [wait until the date it gives](../install/packs.md#if-you-remove-slurm-from-the-site) |
 | `BBUI cannot read the node set of job …, which Slurm's pack still runs`                                  | Wait for the end of this job                                                                                                              |
-| Another sentence                                                                                         | It is what the pack said when it refused the nodes                                                                                        |
+| `BBUI was frozen, or cut off from its database`                                                          | Look at the machine and at the database                                                                                                   |
+| Another sentence                                                                                         | Usually what the pack said when it refused the nodes                                                                                      |
 | Nothing after the time                                                                                   | BBUI does not know, for example because it restarted meanwhile. Look at the log                                                           |
 
 Then [start the plan now, or cancel it](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
 
-A plan that is late and still `scheduled` often waits for another one, which has to give back a node they share. It starts by itself after that.
+A plan that is late and still `scheduled` often waits for another one, which has to give back a node they share. It starts by itself after that. If there is no such plan, perhaps no BBUI runs the plans: look at `worker` in [`/status`](watch.md#version).
 
 To find a fault before the next plan, look at `fault` in [`/status`](watch.md#version).
 
@@ -124,6 +125,7 @@ the return of plan p-1 has waited for Supervision for 15 minutes: Supervision di
 
 - **The pack is down.** Bring it back: the plan goes on by itself.
 - **The pack is there, and does not answer for one node.** After 15 minutes, BBUI gives up on this node and brings back the others. It can only do so when another node of the plan shows that Supervision takes calls. If the plan has no such node, end the maintenance by hand in Supervision: the plan then ends.
+- **BBUI has lost its account.** The plan waits until it has it again: see `fault` in [`/status`](watch.md#version).
 - **A probe is long.** It has 15 minutes. After that, its node stays out.
 - **Slurm has left the site.** The plan ends [7 days after its last answer](../install/packs.md#if-you-remove-slurm-from-the-site).
 
@@ -140,7 +142,11 @@ The plan is `held`, and does nothing more. [Bring its nodes back by hand](../scr
 | `already in a running job`                                                | An action of the Slurm pack held the node when the plan needed it                                                                                                    |
 | `not resumed, Slurm's pack is not found and last answered on … UTC`       | The node is out of maintenance, and still drained in Slurm                                                                                                           |
 | `not asked in time`                                                       | The step ended before BBUI could ask for this node                                                                                                                   |
-| Another sentence                                                          | It is what the pack said when it refused the node                                                                                                                    |
+| `Slurm did not answer` or `Supervision did not answer`                    | The pack was silent for this node until the step was 15 minutes late                                                                                                 |
+| `BBUI was down` or `BBUI was frozen, or cut off from its database`        | BBUI could not finish the step in time                                                                                                                               |
+| `the packs refused the login of bbui` or `bbui needs the operator level`  | Correct the account, as for [the claims](#claims-do-not-end-by-themselves)                                                                                           |
+| `its job ended with no result` or `other errors, in the pack's log`       | Look at the job in the pack                                                                                                                                          |
+| Another sentence                                                          | Usually what the pack said when it refused the node                                                                                                                  |
 
 ## config.json has invalid values
 

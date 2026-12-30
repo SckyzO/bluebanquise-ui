@@ -147,7 +147,7 @@ What a person does to a plan is `plan.add`, `plan.cancel`, `plan.end` or `plan.s
 AUDIT user="bbui" pack="bbui" action="plan.resume" hosts="c[001-004]" result="ok" job="" message="p-1, held, 1 held"
 ```
 
-`hosts` has all the nodes of the plan. The message gives its id, how many nodes the step failed on, then how the plan ended and how many nodes it left out. The journal names them. `result="ok"` says that BBUI saved the step, not that each node took it.
+`hosts` has all the nodes of the plan. The message gives its id, then how many nodes the step failed on. For the last step, it says instead how the plan ended, and how many nodes it left out. The journal names them. `result="ok"` says that BBUI saved the step, not that each node took it.
 
 `result` is `ok`, `refused` when the role is too low or the request is not JSON, or `failed` when the database did not save it, or did not confirm that it had. A write refused for its content, such as an unknown node, has no line. Nor has what open pages record by themselves.
 

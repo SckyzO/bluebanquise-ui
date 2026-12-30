@@ -113,6 +113,8 @@ When a pack does not answer, BBUI asks again:
 - **For the drain and the start,** until they are 15 minutes late. If some nodes took the step by then, the plan goes on with them and the others have failed. If none did, the plan is `waiting`.
 - **For the end,** for as long as it takes. If Supervision answers for the other nodes and not for one, this one has failed after 15 minutes.
 
+Without its account, BBUI refuses to make or to start a plan, but not to cancel or to end one. The nodes then come back once BBUI has its account again.
+
 To come out of its maintenance, a node must pass a probe made after the end. The probe has 15 minutes to finish.
 
 ## Filters of the journal
