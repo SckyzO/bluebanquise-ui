@@ -3,7 +3,7 @@
 // say come from src/store/plans.ts.
 import { PACK_NAMES } from '../../src/data/actionNames';
 import { fold } from '../../src/data/nodeset';
-import { CATCH_UP_MS, nextMove, PLAN_USER } from '../../src/store/plans';
+import { CATCH_UP_MS, nextMove, PLAN_USER, readyAt, waitsForNodes } from '../../src/store/plans';
 import { auditLine } from '../auth/audit';
 import { CommitUnknown, Outage } from '../db/database';
 import type { PlanRow, Reads, Repository, Writes } from '../db/repository';
@@ -43,7 +43,7 @@ type Known = {
 
 type Deps = {
   lease: Lease;
-  repository: Pick<Repository, 'plans' | 'planState'>;
+  repository: Pick<Repository, 'plans' | 'planState' | 'slurmSeen'>;
   packs: PackClient;
   pack(name: PlanPack): Presence;
   /** The time of day, ms. */
@@ -54,18 +54,11 @@ type Deps = {
   stop: AbortSignal;
 };
 
-/** Whether another plan still has a node of `plan` to give back: it returns, or its end is due. */
-function heldByOthers(plan: PlanRow, plans: readonly PlanRow[], at: number): boolean {
-  const mine = new Set(plan.hosts);
-  return plans.some(
-    ({ id, returning, endsAt, hosts }) =>
-      id !== plan.id && (returning || endsAt <= at) && hosts.some((host) => mine.has(host))
-  );
-}
+const moveOf = (row: PlanRow, at: number) => nextMove(row, at, readyAt(row));
 
 /** Whether `name` is due in the plan at `at`, and not too late. */
 function isDue(row: PlanRow, name: TakeOut, at: number): boolean {
-  const move = nextMove(row, at, row.drainEnded);
+  const move = moveOf(row, at);
   return move?.type === 'run' && move.step === name;
 }
 
@@ -139,7 +132,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
   async function open(plan: PlanRow, name: TakeOut, reader: NodeReader): Promise<void> {
     const step = opened(plan);
     const run = { plan, name, at: now(), step, until: now() + CALLS_MS };
-    if (reader.missing(plan) !== null) return;
+    if ((await reader.missing(plan)) !== null) return;
     if (name === 'start' && plan.kind === 'drain') {
       step.open.clear();
       await close(run, null);
@@ -192,6 +185,8 @@ export function createPlanStep(deps: Deps): WorkerStep {
         const targets = await decide(run, nodes);
         await keep(run, hosts);
         if (mayCall) await call(run, targets, nodes);
+        const unsaid = [...nodes.unanswered].find(([host]) => step.lost.has(host));
+        if (unsaid !== undefined) silence = { pack: 'supervision', silent: unsaid[1] };
       }
     }
     sayWaiting(run, known, silence);
@@ -222,7 +217,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
     // A job that the pack took is followed for as long as it runs.
     if (stop.aborted || jobs.size > 0) return;
     if (left.size > 0 && plan.state === 'scheduled') {
-      const move = nextMove(plan, now(), plan.drainEnded);
+      const move = moveOf(plan, now());
       // It goes on at the next tick. With no move, the clock was set back to before the step.
       if (move === null || move.type === 'run') return;
       // The packs must say first what became of the calls with no answer. When a node has taken the
@@ -265,7 +260,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
     await audited(plan, 'plan.wait', async (rows) => {
       const row = await rowOf(rows, plan.id, at);
       if (row?.state !== 'scheduled') return null;
-      const isLate = nextMove(row, now(), row.drainEnded)?.type === 'wait';
+      const isLate = moveOf(row, now())?.type === 'wait';
       const state = isLate ? 'waiting' : row.state;
       await rows.savePlan({ ...row, state, step: null, work: new Map() });
       await rows.moveRevision();
@@ -286,11 +281,12 @@ export function createPlanStep(deps: Deps): WorkerStep {
     }
     if (step !== null || plan.returning) return;
     const at = now();
-    const move = nextMove(plan, at, plan.drainEnded);
-    if (move?.type === 'wait') await giveUp(plan, null);
-    else if (move?.type === 'run' && move.step !== 'end' && !heldByOthers(plan, plans, at)) {
-      await open(plan, move.step, reader);
-    }
+    const move = moveOf(plan, at);
+    if (move === null || move.type === 'expire' || move.step === 'end') return;
+    // It misses nothing meanwhile: it is late from when they are free.
+    if (waitsForNodes(plan, plans, at)) return;
+    if (move.type === 'wait') await giveUp(plan, null);
+    else await open(plan, move.step, reader);
   }
 
   /** A plan that fails has its line, until it works again, and does not hold up the others. */
@@ -305,7 +301,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
 
   return async () => {
     const plans = await repository.plans('live');
-    const reader = createNodeReader({ packs, pack, now });
+    const reader = createNodeReader({ packs, pack, slurmSeen: () => repository.slurmSeen(), now });
     for (const plan of plans) {
       if (stop.aborted) return;
       try {

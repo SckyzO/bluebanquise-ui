@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { newPlan } from '../../src/store/plans';
 import type { PlanRow } from '../db/repository';
 import { planInput } from '../testing/cluster';
@@ -14,6 +14,7 @@ const planOf = (changes: Partial<PlanRow> = {}): PlanRow => ({
   ...newPlan(planInput(NOW, HOSTS, {}), 'p-1', HOSTS, 'alice', NOW),
   returningAt: null,
   drainEnded: null,
+  freedAt: null,
   step: null,
   slurmUntil: null,
   work: new Map(),
@@ -31,7 +32,7 @@ const job = (hosts: string, ended: number | null) => ({
 });
 
 /** What the packs answer, by address, and what was asked of them. */
-function site(answers: Record<string, Answer<unknown>> = {}) {
+function site(answers: Record<string, Answer<unknown>> = {}, seen: number | null = null) {
   const at = NOW / 1000;
   const said: Record<string, Answer<unknown>> = {
     'slurm/api/hosts': ok({
@@ -54,6 +55,7 @@ function site(answers: Record<string, Answer<unknown>> = {}) {
   };
   const asked: string[] = [];
   const presence: Record<PlanPack, Presence> = { slurm: 'there', supervision: 'there' };
+  const slurmSeen = vi.fn(async () => seen);
   const reader = createNodeReader({
     packs: {
       get: <T>(pack: string, path: string) => {
@@ -63,11 +65,12 @@ function site(answers: Record<string, Answer<unknown>> = {}) {
       fault: () => null,
     },
     pack: (name) => presence[name],
+    slurmSeen,
     now: () => NOW,
   });
   const read = (plan: PlanRow, step: TakeOut = 'start', hosts: readonly string[] = HOSTS) =>
     reader.read({ plan, step, hosts, slurmUntil: plan.slurmUntil });
-  return { read, asked, presence };
+  return { read, asked, presence, slurmSeen };
 }
 const slurm = (changes: object) =>
   ok({
@@ -137,15 +140,17 @@ describe('the nodes of a plan', () => {
     });
   });
 
-  it('a job whose set nobody can read holds every node while it runs, and none after', async () => {
-    const jobs = async (ended: number | null) => {
-      const { read } = site({ 'slurm/api/jobs': ok({ jobs: [job('c[001', ended)] }) });
-      const nodes = (await read(planOf())) as Nodes;
-      return nodes.jobs.listed.map(({ nodes }) => nodes.has('c001'));
-    };
-    expect(await jobs(null)).toEqual([true]);
-    // Else no read would do until the job leaves the list.
-    expect(await jobs(NOW / 1000)).toHaveLength(1);
+  it('a job whose set nobody can read says nothing for a drain while it runs', async () => {
+    const answer = (step: TakeOut, ended: number | null) =>
+      site({ 'slurm/api/jobs': ok({ jobs: [job('c[001', ended)] }) }).read(planOf(), step);
+    expect(await answer('drain', null)).toEqual({
+      silent: "BBUI cannot read the node set of job j1, which Slurm's pack still runs",
+      pack: 'slurm',
+    });
+    // It takes nothing from a start, and no node once it has ended: else no read would do until it
+    // leaves the list.
+    expect(await answer('start', null)).toHaveProperty('nodeOf');
+    expect(await answer('drain', NOW / 1000)).toHaveProperty('nodeOf');
   });
 
   it('says how far back the jobs go, once there may be older ones', async () => {
@@ -226,6 +231,58 @@ describe('the nodes of a plan', () => {
     expect(await read(planOf())).toEqual({
       silent: 'Supervision did not answer',
       pack: 'supervision',
+    });
+  });
+
+  describe('without Slurm', () => {
+    const DAY = 86_400_000;
+    const without = (seen: number | null) => {
+      const played = site({}, seen);
+      played.presence.slurm = 'absent';
+      return played;
+    };
+
+    it('a pack that answered less than 7 days ago is silent for a drain and a start', async () => {
+      const seen = Date.UTC(2026, 11, 27, 14, 5, 59);
+      const { read, asked, slurmSeen } = without(seen);
+      const silent = {
+        silent:
+          "Slurm's pack is not found, though it answered on 2026-12-27 14:05 UTC: put it back, " +
+          'or wait until 2027-01-03 14:05 UTC if the site no longer has Slurm',
+        pack: 'slurm',
+      };
+      expect(await read(planOf(), 'drain')).toEqual(silent);
+      expect(await read(planOf({ id: 'p-2', drainRan: true }), 'start')).toEqual(silent);
+      expect(asked).toEqual([]);
+      // Once for all the plans of a tick.
+      expect(slurmSeen).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['never', null, true],
+      ['7 days ago', NOW - 7 * DAY, true],
+      ['1 ms less than 7 days ago', NOW - 7 * DAY + 1, false],
+      // From a clock that was ahead.
+      ['in 7 days', NOW + 7 * DAY, true],
+      ['in 1 ms less than 7 days', NOW + 7 * DAY - 1, false],
+    ])('one that answered %s: the site does without it, %s', async (_, seen, isAbsent) => {
+      const { read } = without(seen);
+      expect(await read(planOf())).toHaveProperty(isAbsent ? 'nodeOf' : 'silent');
+    });
+
+    it('nor does it hold a plan that takes no node any more', async () => {
+      const { read } = without(NOW - DAY);
+      for (const state of ['running', 'cancelled'] as const) {
+        expect(await read(planOf({ state })), state).toHaveProperty('nodeOf');
+      }
+    });
+
+    it('asks when Slurm answered only when its pack is not there', async () => {
+      const { read, slurmSeen, presence } = site({}, NOW - DAY);
+      await read(planOf());
+      presence.supervision = 'absent';
+      await read(planOf());
+      expect(slurmSeen).not.toHaveBeenCalled();
     });
   });
 });

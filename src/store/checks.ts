@@ -215,8 +215,8 @@ export function checkPlan(
   return hosts;
 }
 
-// "2026-12-17 08:00", from the ISO form: never the machine's zone.
-const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
+/** "2026-12-17 08:00": a minute as the store writes it, in UTC, never in the machine's zone. */
+export const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
 
 // The refusal of an overlap, in UTC, with the window the check counted: from the drain.
 function overlapMessage(plan: StorePlan, name: string): string {

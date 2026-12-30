@@ -41,6 +41,11 @@ export type PlanRow = StorePlan & {
   returningAt: number | null;
   /** When its drain step closed, null before: a start is late from there, or from its own time. */
   drainEnded: number | null;
+  /**
+   * When another plan that shares a node was last over, with nothing left to give back, null before:
+   * its drain or its start waited for that. `freePlans` alone writes it.
+   */
+  freedAt: number | null;
   step: { name: StepName; at: number } | null;
   /**
    * When its last Slurm job ended, on the pack's clock, or BBUI's own time when the job left no
@@ -75,6 +80,8 @@ export type Reads = {
   claims(): Promise<StoreClaim[]>;
   firstSeen(): Promise<FirstSeen>;
   worker(): Promise<WorkerRow>;
+  /** When Slurm's pack last answered, ms, or up to an hour before; null when it never has. */
+  slurmSeen(): Promise<number | null>;
   /** The gaps that end at `at` or later, oldest first. */
   gapsSince(at: number): Promise<Gap[]>;
   /**
@@ -105,6 +112,7 @@ export type Writes = {
   sendFirstSeen(keys: readonly string[], at: number, now: number): Promise<void>;
   dropFirstSeen(keys: readonly string[]): Promise<void>;
   setWorker(holder: string | null, heartbeatAt: number | null): Promise<void>;
+  setSlurmSeen(at: number): Promise<void>;
   addGap(gap: Gap): Promise<void>;
   /**
    * Adds a plan under its own id, from `nextPlanId` in the same write. Throws for one that has
@@ -118,6 +126,11 @@ export type Writes = {
    * that it does not have.
    */
   savePlan(plan: PlanRow): Promise<void>;
+  /**
+   * Sets `freedAt` on the other live plans that share a node with this one: in the write that ends
+   * its return, or that ends it with nothing to give back.
+   */
+  freePlans(id: string, at: number): Promise<void>;
   /**
    * Sets the job and the note of these hosts alone, null for none, without reading the plan. Throws
    * for a host that it does not have.
@@ -201,6 +214,7 @@ type PlanFields = {
   cancelled_at: number | null;
   drain_ran: number;
   drain_ended_at: number | null;
+  freed_at: number | null;
   is_returning: number;
   returning_at: number | null;
   step: StepName | null;
@@ -249,6 +263,7 @@ function toPlan(p: PlanFields): PlanRow {
     failed: [],
     returningAt: p.returning_at,
     drainEnded: p.drain_ended_at,
+    freedAt: p.freed_at,
     step: toStep(p),
     slurmUntil: p.slurm_until,
     work: new Map(),
@@ -377,6 +392,10 @@ function reads(query: Statements['query']): Reads {
         heartbeatAt: row!.heartbeat_at as number | null,
       };
     },
+    async slurmSeen() {
+      const [row] = await query('SELECT slurm_seen_at FROM worker');
+      return row!.slurm_seen_at as number | null;
+    },
     async gapsSince(at) {
       const rows = await query(
         'SELECT started_at, ended_at FROM gaps WHERE ended_at >= $1 ORDER BY id',
@@ -503,6 +522,9 @@ function writes(query: Statements['query']): Writes {
     async setWorker(holder, heartbeatAt) {
       await query('UPDATE worker SET holder = $1, heartbeat_at = $2', [holder, heartbeatAt]);
     },
+    async setSlurmSeen(at) {
+      await query('UPDATE worker SET slurm_seen_at = $1', [at]);
+    },
     async addGap({ from, to }) {
       await query('INSERT INTO gaps (started_at, ended_at) VALUES ($1, $2)', [from, to]);
     },
@@ -607,6 +629,17 @@ function writes(query: Statements['query']): Writes {
             [id, ...part.flatMap((row) => HOST_COLUMNS.map((column) => row[column]))]
           ),
         MAX_PLAN_HOSTS
+      );
+    },
+    async freePlans(id, at) {
+      // From the live plans, each by its key: the hosts of every plan there was are in this table.
+      await query(
+        `UPDATE plans SET freed_at = $1
+         WHERE id <> $2 AND ${LIVE} AND EXISTS (
+           SELECT 1 FROM plan_hosts AS given JOIN plan_hosts AS shared ON shared.host = given.host
+           WHERE given.plan_id = $2 AND shared.plan_id = plans.id
+         )`,
+        [at, planNumber(id)]
       );
     },
     async setWork(id, work) {

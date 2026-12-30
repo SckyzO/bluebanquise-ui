@@ -45,6 +45,7 @@ import {
   cancelRefusal,
   endedNow,
   endRefusal,
+  givesBack,
   newPlan,
   planEvent,
   startedNow,
@@ -208,6 +209,8 @@ export function createServerStore(deps: {
       if (refused !== null) throw new StoreError('conflict', refused);
       const changed = { ...plan, ...moved };
       await rows.savePlan(changed);
+      // Its end was due, and it has nothing to bring back: those that waited for it are free.
+      if (givesBack(plan, at) && !givesBack(changed, at)) await rows.freePlans(id, at);
       await add(rows, planEvent(plan, plan.hosts, action, text, who.user, at));
       return changed;
     });

@@ -12,6 +12,7 @@ import { createLease } from '../worker/lease';
 import { createPackClient } from '../worker/packs';
 import { createPlanStep } from '../worker/plans';
 import { createReads, type Seen } from '../worker/reads';
+import { createSlurmSeenStep } from '../worker/slurmSeen';
 import { playedPacks } from './packs';
 
 export const CLUSTER_NOW = Date.UTC(2026, 11, 28, 9);
@@ -119,6 +120,7 @@ export async function startCluster() {
       stop: stop.signal,
     });
     const claims = createClaimStep({ lease, repository, now, audit });
+    const slurmSeen = createSlurmSeenStep({ lease, answeredAt: reads.slurmAnsweredAt });
     const plans = createPlanStep({
       lease,
       repository,
@@ -129,7 +131,8 @@ export async function startCluster() {
       log,
       stop: stop.signal,
     });
-    return { stop, lease, packs, reads, claims, plans, ticks: 0, seen: null as Seen | null };
+    const steps = [claims, slurmSeen, plans];
+    return { stop, lease, packs, reads, steps, ticks: 0, seen: null as Seen | null };
   }
   let server = start();
 
@@ -138,8 +141,7 @@ export async function startCluster() {
     if (site.at > world.now) advance(world, site.at);
     if (!(await server.lease.hold())) throw new Error('another server has the lease');
     if (server.ticks++ % 3 === 0) server.seen = await server.reads.read();
-    await server.claims(server.seen);
-    await server.plans(server.seen);
+    for (const step of server.steps) await step(server.seen);
   }
 
   return {

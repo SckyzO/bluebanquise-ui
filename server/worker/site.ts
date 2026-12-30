@@ -9,6 +9,7 @@ import { createLease } from './lease';
 import { createPackClient } from './packs';
 import { createPlanStep } from './plans';
 import { createReads, SOURCES } from './reads';
+import { createSlurmSeenStep } from './slurmSeen';
 import { createWorker, type Worker } from './worker';
 
 type Deps = {
@@ -53,6 +54,7 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
     reads,
     steps: [
       createClaimStep({ lease, repository, now, audit }),
+      createSlurmSeenStep({ lease, answeredAt: reads.slurmAnsweredAt }),
       createPlanStep({ lease, repository, packs, pack: reads.pack, now, audit, log, stop }),
     ],
     fault: () => packs.fault(),

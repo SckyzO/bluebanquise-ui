@@ -5,16 +5,19 @@ import {
   endedNow,
   endRefusal,
   finishOf,
+  givesBack,
   heldBySupervision,
   nextMove,
   noted,
   passes,
   PLAN_ID,
+  readyAt,
   startedNow,
   startRefusal,
   stepTargets,
   toEndMaintenance,
   toResume,
+  waitsForNodes,
   type PassFacts,
   type PlanNode,
   type StorePlan,
@@ -152,6 +155,31 @@ describe('what the worker does with a plan', () => {
     });
   });
 
+  it('counts a drain too from the time before which nothing was missed', () => {
+    // It waited for another plan until 4:40.
+    expect(nextMove(night(), at(4, 55), at(4, 40))).toEqual({
+      type: 'run',
+      step: 'drain',
+      late: 15 * MIN,
+    });
+    expect(nextMove(night(), at(4, 55) + 1, at(4, 40))).toEqual({
+      type: 'wait',
+      step: 'drain',
+      dueAt: at(4, 40),
+    });
+    // Free before its time, it is late from its time.
+    expect(nextMove(night(), at(4, 16), at(3))).toMatchObject({ type: 'wait', dueAt: at(4) });
+    expect(nextMove(night(), at(3, 59), at(3))).toBeNull();
+  });
+
+  it('nothing was missed before the end of its drain, nor before its nodes were free', () => {
+    expect(readyAt({ drainEnded: null, freedAt: null })).toBeNull();
+    expect(readyAt({ drainEnded: 5, freedAt: null })).toBe(5);
+    expect(readyAt({ drainEnded: null, freedAt: 6 })).toBe(6);
+    expect(readyAt({ drainEnded: 5, freedAt: 6 })).toBe(6);
+    expect(readyAt({ drainEnded: 7, freedAt: 6 })).toBe(7);
+  });
+
   it('runs the end at any lateness, once', () => {
     const running = night({ state: 'running', drainRan: true });
     expect(nextMove(running, at(8), null)).toEqual({ type: 'run', step: 'end', late: 0 });
@@ -185,6 +213,47 @@ describe('what the worker does with a plan', () => {
       drainAt: at(4),
       startsAt: at(6),
     });
+  });
+});
+
+describe('two plans on the same nodes', () => {
+  // p-7 drains at 10. The other one is over by then, on c4 as well.
+  const other = (change: Partial<StorePlan> = {}) =>
+    plan({ id: 'p-3', hosts: ['c9', 'c4'], drainAt: 1, startsAt: 2, endsAt: 10, ...change });
+
+  it.each<[string, Partial<StorePlan>, boolean]>([
+    ['runs, its end due', { state: 'running', drainRan: true }, true],
+    ['runs, its end to come', { state: 'running', drainRan: true, endsAt: 11 }, false],
+    ['returns after its end', { state: 'running', drainRan: true, returning: true }, true],
+    ['returns after a cancel', { state: 'cancelled', returning: true, endsAt: 40 }, true],
+    ['has never started, its end passed', { state: 'waiting' }, true],
+    ['has never drained, its end passed', { state: 'scheduled' }, true],
+    ['comes later', { drainAt: 30, startsAt: 31, endsAt: 40 }, false],
+    ['has ended', { state: 'ended' }, false],
+    ['is held', { state: 'held' }, false],
+    ['was cancelled', { state: 'cancelled' }, false],
+  ])('a drain or a start that is due waits for one that %s: %s', (_, change, expected) => {
+    const both = [plan(), other(change)];
+    expect(givesBack(both[1]!, 10)).toBe(expected);
+    expect(waitsForNodes(plan(), both, 10)).toBe(expected);
+    expect(waitsForNodes(plan(), [...both].reverse(), 10)).toBe(expected);
+    expect(waitsForNodes(plan({ drainRan: true, startsAt: 10 }), both, 10)).toBe(expected);
+  });
+
+  it('waits for no plan on other nodes, nor for itself', () => {
+    const running = other({ state: 'running', drainRan: true });
+    expect(waitsForNodes(plan(), [{ ...running, hosts: ['c9'] }], 10)).toBe(false);
+    const alone = plan({ state: 'cancelled', returning: true });
+    expect(waitsForNodes(plan(), [alone], 10)).toBe(false);
+  });
+
+  it('an end waits for nobody, nor does a plan whose end passes before its start', () => {
+    const running = other({ state: 'running', drainRan: true });
+    for (const state of ['scheduled', 'waiting', 'running'] as const) {
+      expect(waitsForNodes(plan({ state }), [running], 30), state).toBe(false);
+    }
+    const [a, b] = [plan(), other()];
+    expect([waitsForNodes(a, [b], 30), waitsForNodes(b, [a], 30)]).toEqual([false, false]);
   });
 });
 

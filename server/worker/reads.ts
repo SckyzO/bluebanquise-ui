@@ -58,6 +58,8 @@ export type Reads = {
   errors(): ReadonlyMap<Source, number>;
   /** What the rounds have found of a pack, whatever the other sources do. */
   pack(name: PlanPack): Presence;
+  /** When Slurm's pack last answered a round, ms, though it could not read Slurm; null before. */
+  slurmAnsweredAt(): number | null;
 };
 
 type Deps = {
@@ -119,6 +121,7 @@ export function createReads(deps: Deps): Reads {
   const logged = new Map<Source, 'failed' | 'absent'>();
   /** The packs that have answered since the start. */
   const known = new Set<WorkerPack>();
+  let slurmAnsweredAt: number | null = null;
   /** The 404s in a row of the others. */
   const missing = new Map<WorkerPack, number>();
   /** By pack that has answered, a question that only an operator may ask. */
@@ -171,6 +174,7 @@ export function createReads(deps: Deps): Reads {
     if (answer.status !== 200) return failed(pack, `the packs answered ${answer.status}`);
     if (!isAnswer(answer.body)) return failed(pack, NO_SENSE);
     known.add(pack);
+    if (pack === 'slurm') slurmAnsweredAt = now();
     const fault = faultOf(answer.body);
     return fault === null ? answered(pack, answer.body) : failed(pack, fault);
   }
@@ -215,6 +219,7 @@ export function createReads(deps: Deps): Reads {
 
   return {
     errors: () => errors,
+    slurmAnsweredAt: () => slurmAnsweredAt,
     pack: (name) =>
       known.has(name) ? 'there' : (missing.get(name) ?? 0) < ABSENT_AFTER ? 'unknown' : 'absent',
     async read() {

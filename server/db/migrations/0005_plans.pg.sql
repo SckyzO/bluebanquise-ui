@@ -4,9 +4,11 @@
 -- the plan is written. `cancelled_at` is null but for a cancelled plan, whose end stays as planned.
 -- `drain_ran` and `is_returning` are 0 or 1. `drain_ended_at` is when the drain step closed, and
 -- `returning_at` when the return opened, kept once the plan is over: both null before, on BBUI's
--- clock. `step` is the step under way, null for none, and `step_at` when it began. `slurm_until` is
--- when the plan's last Slurm job ended, on the pack's clock, or BBUI's own time when the job left no
--- result; null before one.
+-- clock. `freed_at` is when another plan that shares a node was last over, with nothing left to give
+-- back, null before, on the same clock: a drain or a start that waited for it is late from there.
+-- `step` is the step under way, null for none, and `step_at` when it began. `slurm_until` is when the
+-- plan's last Slurm job ended, on the pack's clock, or BBUI's own time when the job left no result;
+-- null before one.
 CREATE TABLE plans (
   id BIGINT NOT NULL PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -21,6 +23,7 @@ CREATE TABLE plans (
   cancelled_at BIGINT,
   drain_ran BIGINT NOT NULL,
   drain_ended_at BIGINT,
+  freed_at BIGINT,
   is_returning BIGINT NOT NULL,
   returning_at BIGINT,
   step TEXT,
@@ -48,3 +51,9 @@ CREATE TABLE plan_hosts (
 
 -- The plan of an entry: null but for a plan's own.
 ALTER TABLE entries ADD COLUMN plan_id BIGINT REFERENCES plans (id);
+
+-- When Slurm's pack last answered, on BBUI's clock; null before it ever did. It is written once an
+-- hour at most, so the pack may have answered up to an hour later. A pack that is not found, and
+-- answered a few days ago, is not one that the site does without: no maintenance starts without its
+-- drain.
+ALTER TABLE worker ADD COLUMN slurm_seen_at BIGINT;

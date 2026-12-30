@@ -130,19 +130,50 @@ export type PlanMove =
 export const NOT_STARTED = 'Not started before its end';
 
 /**
- * What the worker does with the plan at `now`, or null. The start is late from its time or from
- * `drainEnded`, the later of the two: a drain that ran past the start has missed nothing. The end
- * runs however late.
+ * The time before which the plan has missed nothing: its drain still ran, or another plan still had
+ * one of its nodes. null for neither.
  */
-export function nextMove(plan: StorePlan, now: number, drainEnded: number | null): PlanMove | null {
+export function readyAt(row: { drainEnded: number | null; freedAt: number | null }): number | null {
+  const { drainEnded, freedAt } = row;
+  if (drainEnded === null || freedAt === null) return drainEnded ?? freedAt;
+  return Math.max(drainEnded, freedAt);
+}
+
+/**
+ * What the worker does with the plan at `now`, or null. The drain and the start are late from their
+ * time or from `ready`, which `readyAt` gives, the later of the two. The end runs however late.
+ */
+export function nextMove(plan: StorePlan, now: number, ready: number | null): PlanMove | null {
   const { state, drainAt, startsAt, endsAt } = plan;
   if ((state === 'scheduled' || state === 'waiting') && now >= endsAt) return { type: 'expire' };
   const step = dueStep(plan, now);
   if (step === null) return null;
   if (step === 'end') return { type: 'run', step, late: now - endsAt };
-  const dueAt = step === 'drain' ? drainAt : Math.max(startsAt, drainEnded ?? startsAt);
+  const planned = step === 'drain' ? drainAt : startsAt;
+  const dueAt = Math.max(planned, ready ?? planned);
   const late = now - dueAt;
   return late <= CATCH_UP_MS ? { type: 'run', step, late } : { type: 'wait', step, dueAt };
+}
+
+/** Whether the plan has nodes to give back: it returns, or its end is due and has not run yet. */
+export function givesBack(plan: StorePlan, now: number): boolean {
+  if (plan.returning) return true;
+  const move = nextMove(plan, now, null);
+  return move?.type === 'expire' || (move?.type === 'run' && move.step === 'end');
+}
+
+/**
+ * Whether the drain or the start that is due in the plan waits for one of `plans` to give back a node
+ * they share. One plan may end as the other drains: the second would leave the node as it is, and the
+ * first would then bring it back. An end waits for nobody, nor does a plan whose end has passed: two
+ * of them would wait for each other.
+ */
+export function waitsForNodes(plan: StorePlan, plans: readonly StorePlan[], now: number): boolean {
+  if (now >= plan.endsAt || dueStep(plan, now) === null) return false;
+  const others = plans.filter((other) => other.id !== plan.id && givesBack(other, now));
+  if (others.length === 0) return false;
+  const mine = new Set(plan.hosts);
+  return others.some(({ hosts }) => hosts.some((host) => mine.has(host)));
 }
 
 /** Why a cancel is refused, or null: a plan that runs or is over cannot be cancelled. */

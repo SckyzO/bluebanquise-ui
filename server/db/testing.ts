@@ -345,8 +345,8 @@ export function testTables(open: () => Promise<Database>): void {
 
   it('starts with no worker, in the only row there can be', async () => {
     const db = await open();
-    const empty = { id: 1, holder: null, heartbeat_at: null };
-    expect(await db.query('SELECT id, holder, heartbeat_at FROM worker')).toEqual([empty]);
+    const empty = { id: 1, holder: null, heartbeat_at: null, slurm_seen_at: null };
+    expect(await db.query('SELECT * FROM worker')).toEqual([empty]);
     await expectRefused(db.query('INSERT INTO worker (id) VALUES (1)'), /unique/i);
     await expectRefused(db.query('INSERT INTO worker (id) VALUES (2)'), /check/i);
   });
@@ -451,6 +451,7 @@ export const planRow = (plan: StorePlan): PlanRow => ({
   ...plan,
   returningAt: null,
   drainEnded: null,
+  freedAt: null,
   step: null,
   slurmUntil: null,
   work: new Map(),
@@ -477,6 +478,7 @@ export function testPlans(open: () => Repository): void {
       failed: ['c002'],
       returningAt: PLANNED_AT + 7,
       drainEnded: PLANNED_AT + 8,
+      freedAt: null,
       step: { name: 'resume', at: PLANNED_AT + 5 },
       slurmUntil: PLANNED_AT + 6,
       work: new Map([
@@ -596,6 +598,35 @@ export function testPlans(open: () => Repository): void {
       'the new plan p-2 has already changed c001'
     );
     expect(await plans('live')).toEqual([row]);
+  });
+
+  it('a plan that finishes frees the live ones that share a node, and no other', async () => {
+    const { plan, plans, write } = open();
+    const made: [string, Partial<StorePlan>][] = [
+      ['p-1', { state: 'ended' }],
+      ['p-2', { hosts: ['gpu1', 'c099'] }],
+      ['p-3', { hosts: ['c001', 'c002'], state: 'waiting' }],
+      ['p-4', { hosts: ['c099'] }],
+      ['p-5', { state: 'cancelled' }],
+      ['p-6', { hosts: ['c010'], state: 'running' }],
+    ];
+    await write(async (rows) => {
+      for (const [id, fields] of made) await rows.addPlan({ ...NEW_PLAN, ...fields, id });
+      await rows.freePlans('p-1', PLANNED_AT);
+    });
+    const freed = async () =>
+      (await plans({ since: 0 })).flatMap(({ id, freedAt }) => (freedAt === null ? [] : [id]));
+    expect(await freed()).toEqual(['p-2', 'p-3', 'p-6']);
+    const row = (await plan('p-2'))!;
+    expect(row.freedAt).toBe(PLANNED_AT);
+    // A save leaves it, whatever its row says.
+    await write((rows) => rows.savePlan({ ...row, drainRan: true, freedAt: null }));
+    expect(await plan('p-2')).toEqual({ ...row, drainRan: true });
+    // Nor does a plan free itself.
+    await write((rows) => rows.freePlans('p-6', PLANNED_AT + 1));
+    for (const id of ['p-2', 'p-6']) expect((await plan(id))!.freedAt, id).toBe(PLANNED_AT);
+    await write((rows) => rows.freePlans('p-4', PLANNED_AT + 2));
+    expect((await plan('p-2'))!.freedAt).toBe(PLANNED_AT + 2);
   });
 
   it('gives the live plans, and those that return', async () => {

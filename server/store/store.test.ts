@@ -784,6 +784,45 @@ describe('createServerStore on a SQLite file', () => {
       });
     });
 
+    it('a cancel with nothing to bring back frees the plans that waited for it', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      const next = await store.plan(JDOE, {
+        ...SWAP,
+        hosts: ['c001'],
+        drainAt: SWAP.endsAt,
+        startsAt: SWAP.endsAt + HOUR,
+        endsAt: SWAP.endsAt + 2 * HOUR,
+      });
+      const last = await store.plan(JDOE, {
+        ...SWAP,
+        hosts: ['c001'],
+        drainAt: next.endsAt,
+        startsAt: next.endsAt + HOUR,
+        endsAt: next.endsAt + 2 * HOUR,
+      });
+      const freedAt = async () => (await repository.plan(next.id))!.freedAt;
+      // It waits for no plan to come.
+      await store.cancelPlan(JDOE, last.id, 'Postponed');
+      expect(await freedAt()).toBeNull();
+      // The end of the first one has passed: the next one waits for it.
+      await leave(id, { state: 'waiting', startsAt: NOW - 1, endsAt: NOW });
+      await store.cancelPlan(JDOE, id, 'Postponed');
+      expect(await freedAt()).toBe(NOW);
+    });
+
+    it('nor does a cancel free them before its return', async () => {
+      const { id } = await store.plan(JDOE, SWAP);
+      const next = await store.plan(JDOE, {
+        ...SWAP,
+        drainAt: SWAP.endsAt,
+        startsAt: SWAP.endsAt + HOUR,
+        endsAt: SWAP.endsAt + 2 * HOUR,
+      });
+      await leave(id, { state: 'waiting', drainRan: true, startsAt: NOW - 1, endsAt: NOW });
+      await store.cancelPlan(JDOE, id, 'Postponed');
+      expect((await repository.plan(next.id))!.freedAt).toBeNull();
+    });
+
     it('End now moves the end and opens the return, once', async () => {
       const { id } = await store.plan(JDOE, SWAP);
       await leave(id, running);

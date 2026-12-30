@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('the worker of a site drains the nodes of a plan', async () => {
+it('the worker of a site drains the nodes of a plan, and keeps when Slurm answered', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bbui-site-'));
   const passwordFile = join(dir, 'password');
   writeFileSync(passwordFile, 'bbui-pw\n');
@@ -53,6 +53,7 @@ it('the worker of a site drains the nodes of a plan', async () => {
   // The time of its job.
   advance(world, CLUSTER_NOW + 1000);
   expect(host(world, 'c001').slurm!.reason).toBe('[bbui] PDU swap (plan p-1, alice)');
+  expect(await repository.slurmSeen()).toBeGreaterThanOrEqual(CLUSTER_NOW);
   stop.abort();
   await worker.stop();
   await db.close();

@@ -27,7 +27,7 @@ function setup(steps?: WorkerStep[]) {
   const read = vi.fn(() => site.read());
   const worker = createWorker({
     lease: lease as Lease,
-    reads: { read, errors: () => new Map(), pack: () => 'there' },
+    reads: { read, errors: () => new Map(), pack: () => 'there', slurmAnsweredAt: () => null },
     steps: steps ?? [async (seen) => void site.seen.push(seen)],
     fault: () => 'why',
     now: () => Date.now(),

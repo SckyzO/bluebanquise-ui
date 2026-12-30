@@ -491,11 +491,20 @@ describe('createReads', () => {
     expect(packs()).toEqual(['there', 'there']);
   });
 
-  it('a Slurm pack that cannot read Slurm is there', async () => {
+  it('a Slurm pack that cannot read Slurm is there, and has answered', async () => {
     const { site, reads } = setup();
+    expect(reads.slurmAnsweredAt()).toBeNull();
     const text = 'Slurm not read: sinfo failed';
     site.answers.slurm = ok({ ...slurm, cluster: { state: 'error', text } });
     await reads.read();
     expect(reads.pack('slurm')).toBe('there');
+    expect(reads.slurmAnsweredAt()).toBe(AT);
+    site.at += MINUTE;
+    site.answers.slurm = NOT_INSTALLED;
+    await reads.read();
+    expect(reads.slurmAnsweredAt()).toBe(AT);
+    site.answers.slurm = ok(slurm);
+    await reads.read();
+    expect(reads.slurmAnsweredAt()).toBe(AT + MINUTE);
   });
 });

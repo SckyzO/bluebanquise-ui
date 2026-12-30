@@ -7,7 +7,7 @@ import {
   AT_ONCE,
   groupsOf,
   hostPath,
-  readJobs,
+  readJobsForDrain,
   readMaintenance,
   silentOf,
   type Nodes,
@@ -137,7 +137,7 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
     );
     while (unfound.size > 0 && mayGoOn(run)) {
       const group = [...unfound].slice(0, AT_ONCE);
-      const older = await Promise.all(group.map((host) => readJobs(packs, host)));
+      const older = await Promise.all(group.map((host) => readJobsForDrain(packs, host)));
       for (const [i, host] of group.entries()) {
         const said = older[i]!;
         if ('silent' in said) return unfound;
@@ -207,7 +207,7 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
    */
   async function withoutBusy(run: Run, names: string[], slurmAsOf: number): Promise<string[]> {
     const { plan, step } = run;
-    const jobs = await readJobs(packs);
+    const jobs = await readJobsForDrain(packs);
     if ('silent' in jobs) {
       explain(step, names, jobs.silent);
       return [];
@@ -221,7 +221,7 @@ export function createCalls({ packs, now, keep, isWanted, stop }: Deps) {
     );
     await keep(run, names);
     const changed = listed.filter(({ ended }) => ended !== null && ended * 1000 >= slurmAsOf);
-    return rest.filter((host) => !changed.some(({ nodes }) => nodes.has(host)));
+    return rest.filter((host) => !changed.some(({ nodes }) => nodes === null || nodes.has(host)));
   }
 
   async function sendStarts(run: Run, targets: string[]): Promise<void> {

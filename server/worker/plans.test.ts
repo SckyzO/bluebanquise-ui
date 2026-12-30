@@ -4,6 +4,7 @@ import { createPlan } from '../../src/sim/planner';
 import { drain } from '../../src/sim/slurm-actions';
 import { maintStart, maintStop } from '../../src/sim/supervision';
 import { advance, host, type World } from '../../src/sim/world';
+import { startedNow } from '../../src/store/plans';
 import {
   CLUSTER_NOW,
   MINUTE,
@@ -12,6 +13,7 @@ import {
   startCluster,
   type Cluster,
 } from '../testing/cluster';
+import type { PlanRow } from '../db/repository';
 import { createLease } from './lease';
 
 const SECOND = 1000;
@@ -568,6 +570,86 @@ describe('a pack that the site does not have', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'waiting', drained: NODES });
   });
 
+  describe('Slurm that goes before the drain of a plan', () => {
+    const DAY = 24 * 60 * MINUTE;
+    const seenAt = (at: number) => cluster.repository.write((rows) => rows.setSlurmSeen(at));
+
+    it('is silent when it has answered: the maintenance waits', async () => {
+      const id = await cluster.plan(NODES, {
+        drainAt: CLUSTER_NOW + 60 * MINUTE,
+        startsAt: CLUSTER_NOW + 65 * MINUTE,
+        endsAt: CLUSTER_NOW + 10 * DAY,
+      });
+      await cluster.run(MINUTE);
+      const seen = await cluster.repository.slurmSeen();
+      expect(seen).toBe(CLUSTER_NOW + 10 * SECOND);
+      cluster.played.remove('slurm');
+      cluster.site.at += 58 * MINUTE;
+      await cluster.restart();
+      await cluster.run(2 * MINUTE);
+      expect(cluster.server().reads.pack('slurm')).toBe('absent');
+      await cluster.run(14 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'scheduled', step: null });
+      await cluster.run(10 * SECOND);
+      expect(await cluster.row(id)).toMatchObject({ state: 'waiting', drainRan: false });
+      expect(cluster.writes()).toEqual([]);
+
+      // Start now: the plan waits again, until the site is taken to do without Slurm.
+      const startNow = async () =>
+        cluster.change(id, startedNow(await cluster.row(id), cluster.site.at));
+      await startNow();
+      await cluster.run(MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'scheduled', step: null });
+      await cluster.run(15 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'waiting' });
+      expect(cluster.writes()).toEqual([]);
+      cluster.site.at = seen! + 7 * DAY;
+      await startNow();
+      await cluster.run(MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'running', maintained: NODES });
+      expect(drainsSent()).toBe(0);
+    });
+
+    it('is not there when it answered 7 days ago: the maintenance starts', async () => {
+      cluster.played.remove('slurm');
+      await seenAt(CLUSTER_NOW - 7 * DAY);
+      const id = await cluster.plan(NODES);
+      await cluster.run(6 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'running', drained: [] });
+    });
+
+    /** A maintenance whose start is open as Slurm's pack goes and BBUI restarts. */
+    async function openStart(): Promise<string> {
+      const id = await cluster.plan(['mg1', 'io01']);
+      cluster.site.intercept = ({ path }) => (path === startOf('io01') ? noAnswer() : undefined);
+      await cluster.run(5 * MINUTE);
+      expect((await cluster.row(id)).step).toMatchObject({ name: 'start' });
+      cluster.played.remove('slurm');
+      await cluster.restart();
+      return id;
+    }
+
+    it('does not hold a start that is open already', async () => {
+      const id = await openStart();
+      await cluster.run(20 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({
+        state: 'running',
+        step: null,
+        maintained: ['mg1'],
+        failed: ['io01'],
+      });
+    });
+
+    it('does not hold the start that a person cancels', async () => {
+      const id = await openStart();
+      const { at } = cluster.site;
+      const cancel = { cancelledAt: at, returning: true, returningAt: at };
+      await cluster.change(id, { state: 'cancelled', ...cancel });
+      await cluster.run(4 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ step: null, maintained: ['mg1'] });
+    });
+  });
+
   it('a Drain only plan does not run without Slurm: it had a node there', async () => {
     cluster.played.remove('slurm');
     const id = await cluster.plan(NODES, { kind: 'drain' });
@@ -634,6 +716,91 @@ describe('the account of the worker', () => {
   });
 });
 
+describe('two plans that touch', () => {
+  const END = CLUSTER_NOW + 10 * MINUTE;
+  const EARLIER = { endsAt: END };
+  const LATER = { drainAt: END, startsAt: END + 10 * MINUTE, endsAt: END + 120 * MINUTE };
+
+  /** Opens the return of a plan, as its end does. */
+  const comeBack = (id: string, changes: Partial<PlanRow> = {}) =>
+    cluster.change(id, { returning: true, returningAt: cluster.site.at, ...changes });
+  /** The end of that return: its nodes are back, and the plans that share one are free. */
+  async function isBack(id: string): Promise<void> {
+    const row = await cluster.row(id);
+    for (const name of row.hosts) {
+      Object.assign(host(cluster.world, name).slurm!, { drain: false, reason: '' });
+      host(cluster.world, name).sup.maintenance = null;
+    }
+    await cluster.repository.write(async (rows) => {
+      const state = row.state === 'running' ? 'ended' : row.state;
+      await rows.savePlan({ ...row, state, returning: false });
+      await rows.freePlans(id, cluster.site.at);
+    });
+  }
+
+  it.each([
+    ['older', true],
+    ['newer', false],
+  ])('one, %s, whose drain is due as the other ends waits for its return', async (_, isOlder) => {
+    const ids = isOlder
+      ? [await cluster.plan(NODES, LATER), await cluster.plan(NODES, EARLIER)].reverse()
+      : [await cluster.plan(NODES, EARLIER), await cluster.plan(NODES, LATER)];
+    const [first, second] = ids as [string, string];
+    await cluster.run(10 * MINUTE);
+    expect(await cluster.row(first)).toMatchObject({ state: 'running', maintained: NODES });
+    expect(await cluster.row(second)).toMatchObject({ state: 'scheduled', step: null });
+    await comeBack(first);
+    // Longer than a drain may be late.
+    await cluster.run(40 * MINUTE);
+    expect(await cluster.row(second)).toMatchObject({ state: 'scheduled', drainRan: false });
+    expect([drainsSent(), startsSent()]).toEqual([1, 4]);
+    await isBack(first);
+    await cluster.run(MINUTE);
+    expect(await cluster.row(second)).toMatchObject({ drainRan: true, drained: NODES });
+    await cluster.run(MINUTE);
+    expect(await cluster.row(second)).toMatchObject({ state: 'running', maintained: NODES });
+  });
+
+  it.each([
+    ['still has to end', 'running'],
+    ['was never started', 'waiting'],
+  ] as const)(
+    'after 20 minutes without BBUI, one waits for the other, which %s',
+    async (_, state) => {
+      const second = await cluster.plan(NODES, LATER);
+      const first = await cluster.plan(NODES, EARLIER);
+      if (state === 'waiting') await cluster.change(first, { state });
+      await cluster.run(9 * MINUTE);
+      expect(await cluster.row(first)).toMatchObject({ state });
+      const sent = cluster.writes().length;
+      cluster.site.at += 21 * MINUTE;
+      await cluster.restart();
+      await cluster.run(5 * MINUTE);
+      expect(await cluster.row(second)).toMatchObject({ state: 'scheduled', step: null });
+      expect(cluster.writes()).toHaveLength(sent);
+      await comeBack(first, state === 'waiting' ? { state: 'cancelled' } : {});
+      await cluster.run(MINUTE);
+      await isBack(first);
+      await cluster.run(MINUTE);
+      expect(await cluster.row(second)).toMatchObject({ drained: NODES });
+    }
+  );
+
+  it('it has 15 minutes from there', async () => {
+    const first = await cluster.plan(NODES, EARLIER);
+    const second = await cluster.plan(NODES, LATER);
+    await cluster.run(10 * MINUTE);
+    await comeBack(first);
+    await cluster.run(40 * MINUTE);
+    await isBack(first);
+    cluster.played.silence('slurm');
+    await cluster.run(15 * MINUTE);
+    expect(await cluster.row(second)).toMatchObject({ state: 'scheduled' });
+    await cluster.run(10 * SECOND);
+    expect(await cluster.row(second)).toMatchObject({ state: 'waiting', drainRan: false });
+  });
+});
+
 describe('two plans, two servers, and a cancel', () => {
   it('a plan waits for the one that returns with one of its nodes', async () => {
     const first = await cluster.plan(NODES);
@@ -647,7 +814,7 @@ describe('two plans, two servers, and a cancel', () => {
       returningAt: at,
     });
     const second = await cluster.plan(['c004', 'c005'], { drainAt: at });
-    await cluster.run(5 * MINUTE);
+    await cluster.run(20 * MINUTE);
     expect(await cluster.row(second)).toMatchObject({ drainRan: false, step: null });
     expect(drainsSent()).toBe(1);
     // The first one brings them back.
@@ -655,7 +822,8 @@ describe('two plans, two servers, and a cancel', () => {
       Object.assign(host(cluster.world, name).slurm!, { drain: false, reason: '' });
     }
     await cluster.change(first, { returning: false });
-    await cluster.run(2 * MINUTE);
+    await cluster.repository.write((rows) => rows.freePlans(first, cluster.site.at));
+    await cluster.run(MINUTE);
     expect(await cluster.row(second)).toMatchObject({ drained: ['c004', 'c005'] });
     expect(reasonOf('c004')).toBe('[bbui] PDU swap (plan p-2, alice)');
   });
@@ -928,6 +1096,68 @@ describe('a call that the pack does late', () => {
   });
 });
 
+describe('a running job of Slurm whose node set cannot be read', () => {
+  const unread = () => ({
+    job: 'j9',
+    action: 'drain',
+    by: 'jdoe',
+    reason: 'DIMM',
+    hosts: 'c[001',
+    state: 'running',
+    started: cluster.site.at / 1000,
+    ended: null,
+    results: {},
+  });
+  const listsIt = ({ path }: { path: string }) =>
+    path === 'slurm/api/jobs' ? Response.json({ jobs: [unread()] }) : undefined;
+
+  it('the drain waits for its end, and no node has failed', async () => {
+    const id = await cluster.plan(NODES);
+    cluster.site.intercept = listsIt;
+    await cluster.run(10 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ drainRan: false, step: null, failed: [] });
+    expect(cluster.writes()).toEqual([]);
+    cluster.site.intercept = () => {};
+    await cluster.run(MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ drained: NODES, failed: [] });
+  });
+
+  it('for 15 minutes: the plan is then left to a person', async () => {
+    const id = await cluster.plan(NODES);
+    cluster.site.intercept = listsIt;
+    await cluster.run(17 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'waiting', failed: [] });
+    expect(cluster.writes()).toEqual([]);
+  });
+
+  it('nor does one that starts before the call fail them', async () => {
+    const id = await cluster.plan(NODES);
+    cluster.site.intercept = (call) => {
+      if (drainsSent() === 0) return;
+      if (call.path !== 'slurm/api/drain') return listsIt(call);
+      return Response.json({ error: 'Already in a running job: c001' }, { status: 409 });
+    };
+    await cluster.run(5 * MINUTE);
+    expect(drainsSent()).toBe(1);
+    expect(await cluster.row(id)).toMatchObject({ step: { name: 'drain' }, failed: [] });
+    cluster.site.intercept = () => {};
+    await cluster.run(MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ drained: NODES, failed: [] });
+  });
+
+  it('a job of the plan is followed all the same, and a start does not wait', async () => {
+    const all = nodes(1, 200);
+    const id = await cluster.plan(all);
+    await cluster.run(MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ step: { name: 'drain' } });
+    cluster.site.intercept = listsIt;
+    await cluster.run(MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ drained: all, failed: [], step: null });
+    await cluster.run(4 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'running', maintained: all });
+  });
+});
+
 describe('the time a step takes', () => {
   it('asks for the jobs of a node only when the list may lack them', async () => {
     cluster.world.caps.actions = 200;
@@ -1155,6 +1385,18 @@ describe('what a step says', () => {
     speak();
     await cluster.run(MINUTE);
     expect(await cluster.row(id)).toMatchObject({ drained: NODES });
+  });
+
+  it('so has one that waits for what Supervision says of a node', async () => {
+    const id = await cluster.plan(['io01']);
+    cluster.played.loseAnswer(startOf('io01'));
+    cluster.site.intercept = ({ path }) =>
+      path === startOf('io01').replace('/maintenance', '') ? noAnswer() : undefined;
+    await cluster.run(30 * MINUTE);
+    expect((await cluster.row(id)).step).toMatchObject({ name: 'start' });
+    expect(cluster.site.lines.filter((line) => line.includes(id))).toEqual([
+      'the start of plan p-1 has waited for Supervision for 15 minutes: Supervision did not answer',
+    ]);
   });
 
   it('plans that break have a line each, once, and do not hold up the others', async () => {

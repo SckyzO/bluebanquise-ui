@@ -168,10 +168,8 @@ export function adoptJobs(plan: PlanRow, step: Under, listed: Jobs['listed']): v
   );
   if (own.length === 0) return;
   for (const host of [...step.open.keys()]) {
-    const job = own.find(
-      ({ state, results, nodes }) =>
-        nodes.has(host) &&
-        (state === 'running' || (step.lost.has(host) && results?.[host] !== undefined))
+    const job = own.find(({ state, results, nodes }) =>
+      state === 'running' ? nodes?.has(host) : step.lost.has(host) && results?.[host] !== undefined
     );
     if (job !== undefined) followJob(step, host, job.job);
   }
@@ -181,7 +179,7 @@ export function adoptJobs(plan: PlanRow, step: Under, listed: Jobs['listed']): v
 export function failBusy(step: Under, hosts: string[], listed: Jobs['listed']): string[] {
   const running = listed.filter(({ state }) => state === 'running');
   return hosts.filter((host) => {
-    const isBusy = running.some(({ nodes }) => nodes.has(host));
+    const isBusy = running.some(({ nodes }) => nodes?.has(host));
     if (isBusy) fail(step, host, BUSY);
     return !isBusy;
   });
