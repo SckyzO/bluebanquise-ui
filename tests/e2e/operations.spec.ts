@@ -680,34 +680,36 @@ test.describe('Operations on the Overview', () => {
 // The palette's node actions go through the shared dialog and its guards, on the
 // seeded world: c[001-017] are on, so Power reset acts on the 17.
 test.describe('Actions from the palette', () => {
-  test('as the admin, Power reset on c[001-017] with "17" typed goes in 3 batches, then 17 rows done, and the journal says so', async ({
+  test('as the admin, Power reset on c[001-051] with "51" typed goes in 2 batches, then 51 rows done, and the journal says so', async ({
     page,
   }) => {
-    // Two gaps of 10 s between the batches, then the last job.
+    // A gap of 10 s between the two batches, then the last job.
     test.setTimeout(60_000);
     await page.goto('/operations');
     await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
     await switchRole(page, 'Admin');
 
     await page.keyboard.press('Control+k');
-    await page.getByRole('combobox').fill('c[001-017]');
+    await page.getByRole('combobox').fill('c[001-051]');
     await page.getByRole('option', { name: 'Power reset…' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Power reset 17 nodes' });
-    await expect(dialog.getByText(/^In 3 batches of 8, 10 s apart/)).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: 'Power reset 51 nodes' });
+    await expect(dialog.getByText(/^51 nodes in 2 batches of 50, one every 10 s/)).toBeVisible();
     await dialog.getByRole('textbox', { name: /^Reason/ }).fill('firmware update');
-    const confirm = dialog.getByRole('button', { name: 'Power reset 17 nodes' });
+    const confirm = dialog.getByRole('button', { name: 'Power reset 51 nodes' });
     await expect(confirm).toBeDisabled();
-    await dialog.getByRole('textbox', { name: /^Type 17 to confirm/ }).fill('17');
+    await dialog.getByRole('textbox', { name: /^Type 51 to confirm/ }).fill('51');
     await confirm.click();
 
-    // The last batch, c017's, waits its turn, then every node is done.
-    await expect(dialog.getByText(/Batch 3 of 3, at \d/)).toBeVisible();
+    // The last batch waits its turn, then every node is done. The result says it: no toast does.
+    await expect(dialog.getByText(/Batch 2 of 2, at \d/)).toHaveCount(1);
+    await expect(dialog.getByRole('button', { name: 'Stop the rest' })).toBeVisible();
+    await expect(page.getByText('Power reset: 50 of 51 nodes sent')).toHaveCount(0);
     await expect(
-      dialog.getByRole('heading', { name: 'Power reset 17 nodes: 17 of 17 done' })
+      dialog.getByRole('heading', { name: 'Power reset 51 nodes: 51 of 51 done' })
     ).toBeVisible({ timeout: 45_000 });
     const rows = dialog.getByRole('list', { name: 'Nodes' }).getByRole('listitem');
-    await expect(rows).toHaveCount(17);
-    await expect(rows.filter({ hasText: 'Done' })).toHaveCount(17);
+    await expect(rows).toHaveCount(51);
+    await expect(rows.filter({ hasText: 'Done' })).toHaveCount(51);
 
     // One entry for the action, with every host and its batches.
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -715,11 +717,48 @@ test.describe('Actions from the palette', () => {
     const entry = page
       .getByRole('table', { name: 'Journal' })
       .getByRole('row')
-      .filter({ hasText: 'in 3 batches' });
+      .filter({ hasText: 'in 2 batches' });
     await expect(entry).toHaveCount(1);
-    await expect(entry).toContainText('c[001-017]');
+    await expect(entry).toContainText('c[001-051]');
     await expect(entry).toContainText('firmware update');
   });
+
+  for (const width of [2560, 390]) {
+    test(`the result closed, a toast under the header counts the nodes sent and stops the rest, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/operations');
+      await expect(page.getByRole('heading', { name: 'Operations', level: 1 })).toBeVisible();
+      await switchRole(page, 'Admin');
+      await page.keyboard.press('Control+k');
+      await page.getByRole('combobox').fill('c[001-200]');
+      await page.getByRole('option', { name: 'Power reset…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Power reset 200 nodes' });
+      await dialog.getByRole('textbox', { name: /^Reason/ }).fill('cooling check');
+      await dialog.getByRole('textbox', { name: /^Type 200 to confirm/ }).fill('200');
+      await dialog.getByRole('button', { name: 'Power reset 200 nodes' }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+      const toasts = page.getByRole('region', { name: /^Power changes being sent/ });
+      await expect(toasts.getByText(/^Power reset: \d+ of 200 nodes sent$/)).toBeVisible();
+      // It comes down from the edge of the screen.
+      await expect(async () => {
+        const [header, toast] = await boxes(
+          page,
+          page.getByRole('banner'),
+          toasts.getByRole('listitem')
+        );
+        expect(toast.y).toBeGreaterThanOrEqual(header.y + header.height);
+      }).toPass({ timeout: 5_000 });
+      expect(await scrollWidths(page, width)).toEqual([]);
+
+      await toasts.getByRole('button', { name: 'Stop the rest' }).click();
+      await expect(toasts.getByRole('listitem')).toHaveCount(0);
+      await page.getByRole('tab', { name: 'Journal' }).click();
+      await expect(page.getByText('Power reset not sent').first()).toBeVisible();
+    });
+  }
 });
 
 // The issue panel and the silences on the seeded world: a click on a row opens `?issue=<node>`, and

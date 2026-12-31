@@ -1,20 +1,33 @@
-import { toast } from '@sckyzo/cosmos-react';
+import { Toaster, toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRun } from '../../app/directorContext';
 import { useRole } from '../../app/role';
 import { notSentName } from '../../data/actionNames';
+import { countText } from '../../data/clusterSize';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { refusalOf, type ActionRequest } from '../../data/runAction';
 import { useSnapshot, useSource } from '../../data/source';
 import { REASON_ASKS, askOf, requestOf } from '../actionAsks';
 import { noticeText } from '../noticeText';
 import { useRunAction, warnNotJournaled } from '../useRunAction';
-import { noticeTitle } from './actionText';
-import { BATCH_GAP_MS, roleRefusal } from './guards';
+import { nameOf, noticeTitle } from './actionText';
+import { BATCH_TOASTS, dismissBatchToast, toastAsking, toastSending } from './batchToasts';
+import {
+  BATCH_GAP_MS,
+  aboutTime,
+  callName,
+  dueNow,
+  inOneRequest,
+  jobWaitMs,
+  notSentText,
+  roleRefusal,
+} from './guards';
 import { takeOutNext } from './takeOut';
 import {
   BatchContext,
   NOT_SENT_ROLE,
+  NOT_SENT_STOPPED,
+  hasBatchesLeft,
   type BatchState,
   type Batches,
   type SendKey,
@@ -23,6 +36,11 @@ import {
 
 // What the journal says of the hosts a role change left unsent.
 const ROLE_CHANGED = 'the role changed';
+// What it says of the hosts that somebody left unsent.
+const STOPPED = 'stopped';
+
+// The toast that stays counts this batch: it has none of its own.
+const COUNTED = () => null;
 
 const selectActions = (s: Snapshot) => s.actions;
 
@@ -34,10 +52,37 @@ function toastRoleLost(key: SendKey, hosts: string[]) {
 }
 
 /**
- * Hands the jobs over on each new snapshot. The runner mounts it only while a take-out's drain
- * runs: it does not read every snapshot for nothing.
+ * The time gone since it was made, in ms, by `Date.now()`: `performance.now()` may stand still while
+ * a laptop sleeps, and would miss the night. A clock set back counts as no time gone.
  */
-function DrainWatch({ onJobs }: { onJobs(jobs: ActionJob[]): void }) {
+function stopwatch(): () => number {
+  let gone = 0;
+  let last = Date.now();
+  return () => {
+    const now = Date.now();
+    gone += Math.max(0, now - last);
+    last = now;
+    return gone;
+  };
+}
+
+/** A power change whose batches are not all sent. */
+interface Sending {
+  /** Sends what is due, or sets the timer for it. */
+  wake(): void;
+  /** Shows its toast as things stand, unless its result is open. */
+  tell(): void;
+  stop(): void;
+  resume(): void;
+  /** Sends nothing more and says nothing: the page or the cluster goes. */
+  drop(): void;
+}
+
+/**
+ * Hands the jobs over on each new snapshot. The runner mounts it only while a job that something
+ * waits for runs: it does not read every snapshot for nothing.
+ */
+function JobWatch({ onJobs }: { onJobs(jobs: ActionJob[]): void }) {
   const actions = useSnapshot(selectActions);
   useEffect(() => {
     onJobs(actions);
@@ -53,14 +98,22 @@ type Step = { job: string } | { refused: string | null };
 
 /**
  * Sends what an action does after its first call, from the Shell, so that a page change stops none
- * of it: the power changes on more than 8 nodes, and the take-outs' Start maintenance.
+ * of it: the power changes that take several calls, and the take-outs' Start maintenance.
  *
  * A power change's first batch goes at once and writes the one journal entry, with every host and
- * the number of batches; each next one goes `BATCH_GAP_MS` later, through the role gate as it is
- * sent, and writes nothing. A role that lost the right leaves the rest unsent: the batches say so, a
- * toast too, and an entry "Power reset not sent" names their hosts. A batch the pack refuses is left
- * unsent the same way, and the next ones go on. The tab closing stops what is left: the dialog says
- * to keep it open.
+ * the number of batches; the others write nothing, and go through the role gate as they are sent.
+ * Each goes `BATCH_GAP_MS` after the one before and never before the job of that one has ended, or
+ * `jobWaitMs`; a part of a power off, as soon as it has. A browser slows the timers of a hidden tab
+ * down, so a timer only wakes the page, and the clock says what is due (`dueNow`): the batches that
+ * are late go together, in one request. A page that slept too long asks first. A toast stays while
+ * batches are left, with a button that stops them, and counts them: a batch that goes, or whose job
+ * ends well, has no toast of its own meanwhile (`counts`). One that is refused or fails keeps its own.
+ * The toast waits while the result of its action is open, which has the same count and button.
+ *
+ * A role that lost the right, or somebody who stops them, leaves the rest unsent: the batches say so,
+ * and an entry "Power reset not sent" names their hosts. A batch the pack refuses is left unsent the
+ * same way, and the next ones go on; several refused together go again one by one first, since the
+ * pack did nothing of them. The tab closing stops what is left: the dialog says to keep it open.
  *
  * A take-out's drain, sent by `useNodeAction`, wrote its one entry. Once the drain job ends, Start
  * maintenance goes to the nodes it took, through the role gate, and writes nothing; not sent, it is
@@ -79,8 +132,10 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     roleNow.current = role;
   }, [role]);
   const [sent, setSent] = useState<ReadonlyMap<string, SentAction>>(() => new Map());
-  // The timers of the batches still to send.
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // The power changes whose batches are not all sent, by their first job's id.
+  const sendings = useRef(new Map<string, Sending>());
+  // The actions whose result is open: it says what their toast would.
+  const opened = useRef(new Set<string>());
   // The take-outs whose drain job has not ended yet, by the drain's id: a ref, so that each is
   // followed up once. The jobs are watched while there is one.
   const draining = useRef(new Map<string, SentAction>());
@@ -97,24 +152,41 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   }
   // Nothing goes once the Shell is gone, nor to another cluster.
   useEffect(() => {
-    const pending = timers.current;
+    const pending = sendings.current;
     const awaited = draining.current;
     return () => {
-      for (const timer of pending) clearTimeout(timer);
+      for (const sending of pending.values()) sending.drop();
       pending.clear();
       awaited.clear();
     };
   }, [world]);
 
+  // A tab that comes back into view sends what is due at once: its timer may be a minute away.
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const sending of [...sendings.current.values()]) sending.wake();
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
+
   // Sends a step that comes after the action's first call, through the role gate as it goes, `key`
   // on `count` nodes, and with no entry of its own: the first call wrote the action's.
   const sendStep = useCallback(
-    (key: SendKey, count: number, title: string, request: ActionRequest): Step => {
+    (
+      key: SendKey,
+      count: number,
+      title: string,
+      request: ActionRequest,
+      said?: typeof COUNTED
+    ): Step => {
       if (roleRefusal(roleNow.current, key, count) !== null) return { refused: null };
       const refusal: { message?: string } = {};
-      const job = run(title, { ...request, journalAs: null }, (message) => {
+      const onRefused = (message: string) => {
         refusal.message = message;
-      });
+      };
+      const job = run(title, { ...request, journalAs: null }, onRefused, said);
       if (job !== null) return { job };
       // No message: `useRunAction`'s own gate, the role can no longer act.
       return { refused: refusal.message ?? null };
@@ -132,24 +204,57 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     [source]
   );
 
+  // Shows the toast of a power change unless its result opens at once, as it does when the first batch
+  // goes from a dialog: shown and taken away in the same instant, a toast may stay.
+  const tellSoon = useCallback((id: string) => {
+    setTimeout(() => sendings.current.get(id)?.tell());
+  }, []);
+
   const start = useCallback<Batches['start']>(
     (key, batches, reason, onRefused) => {
       const ask = askOf(key);
       const hosts = batches.flat();
       const count = batches.length;
-      // The first toast counts the whole action's nodes: refused, nothing at all is sent. The others say
-      // their batch.
-      const title = (i: number) =>
-        i === 0
-          ? noticeTitle(key, hosts)
-          : `${noticeTitle(key, batches[i]!)}, batch ${i + 1} of ${count}`;
+      const call = callName(key);
+      // Refused, the first one says the whole action's nodes: nothing at all is sent. The others say
+      // their batch, or their batches when a late page sends several.
+      const title = (i: number, n: number) => {
+        if (i === 0) return noticeTitle(key, hosts);
+        const which = n === 1 ? `${call} ${i + 1}` : `batches ${i + 1} to ${i + n}`;
+        return `${noticeTitle(key, batches.slice(i, i + n).flat())}, ${which} of ${count}`;
+      };
       // The one entry of the action: every host, and in how many batches.
       const first = run(
-        title(0),
+        title(0, 1),
         { ...requestOf(ask, batches[0]!, user, reason), hosts, batches: count },
-        onRefused
+        onRefused,
+        COUNTED
       );
       if (first === null) return null;
+
+      // The schedule, in ms since the first batch went. A part has no gap: it waits for a job alone.
+      const gap = call === 'part' ? 0 : BATCH_GAP_MS;
+      const clock = stopwatch();
+      let next = 1;
+      let due = gap;
+      // How many batches go one by one, after a request of several was refused.
+      let alone = 0;
+      // The last call, until its job has ended or has been waited for long enough.
+      let open: { job: string; at: number; nodes: number; batches: number } | null = {
+        job: first,
+        at: 0,
+        nodes: batches[0]!.length,
+        batches: 1,
+      };
+      let asking = false;
+      // Nothing is left to do: the toast's button can still be pressed while it leaves the page.
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let nodesSent = batches[0]!.length;
+      // The parts that have ended, and the time they took together.
+      let ended = 0;
+      let tookAll = 0;
+
       const at = source.getSnapshot().now;
       const action: SentAction = {
         id: first,
@@ -161,76 +266,200 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         jobs: [first],
         batches: batches.map((batch, i) => ({
           hosts: batch,
-          due: at + i * BATCH_GAP_MS,
+          due: i === 0 ? at : gap === 0 ? null : at + i * gap,
           sentAt: i === 0 ? at : null,
           job: i === 0 ? first : null,
           refused: null,
         })),
+        asking: false,
         maintenance: null,
         answered: null,
       };
 
-      const update = (change: (batch: BatchState, i: number) => BatchState, job?: string) =>
+      const change = (to: (now: SentAction) => Partial<SentAction>) =>
         setSent((all) => {
           const now = all.get(first);
-          if (now === undefined) return all;
-          return new Map(all).set(first, {
-            ...now,
-            jobs: job === undefined ? now.jobs : [...now.jobs, job],
-            batches: now.batches!.map(change),
-          });
+          return now === undefined ? all : new Map(all).set(first, { ...now, ...to(now) });
         });
+      const changeBatches = (to: (batch: BatchState, i: number) => BatchState) =>
+        change((now) => ({ batches: now.batches!.map(to) }));
+
+      // What the toast says of the batches left.
+      const tell = () => {
+        if (opened.current.has(first)) return;
+        if (asking) {
+          toastAsking(
+            first,
+            `${notSentText(batches.slice(next).flat().length)}.`,
+            `${noticeTitle(key, hosts)}: this tab was asleep.`,
+            { onSend: resume, onLeave: stop }
+          );
+          return;
+        }
+        const sent = `${countText(nodesSent)} of ${countText(hosts.length)} nodes sent`;
+        // Known for a power off once a part has ended: the dialog said the time of the others.
+        const left = ended === 0 ? '' : `, ${aboutTime((tookAll / ended) * (count - ended))} left`;
+        toastSending(first, `${nameOf(key)}: ${sent}${left}`, stop);
+      };
+      // What the rows say of them.
+      const sayDue = () => {
+        if (gap === 0) return;
+        const from = next;
+        const dueAt = source.getSnapshot().now + due - clock();
+        changeBatches((batch, i) =>
+          i < from || batch.refused !== null ? batch : { ...batch, due: dueAt + (i - from) * gap }
+        );
+      };
+
+      const over = () => {
+        done = true;
+        clearTimeout(timer);
+        dismissBatchToast(first);
+        sendings.current.delete(first);
+      };
 
       // Leaves the batches from `from` to `to` unsent, with why. The first batch's entry named their
       // hosts, so the journal says they never went.
       const leaveUnsent = (from: number, to: number, refused: string, why: string) => {
-        update((batch, i) => (i >= from && i < to ? { ...batch, refused } : batch));
+        changeBatches((batch, i) => (i >= from && i < to ? { ...batch, refused } : batch));
         const unsent = batches.slice(from, to).flat();
         recordNotSent(ask.name, unsent, why, user);
         return unsent;
       };
 
-      const roleLost = (from: number) => {
-        toastRoleLost(key, leaveUnsent(from, count, NOT_SENT_ROLE, ROLE_CHANGED));
-      };
-
-      const send = (i: number) => {
+      // Sends `n` batches in one request, `now` on the schedule's clock. false when the role lost the
+      // right to: nothing is left to send.
+      const send = (n: number, now: number): boolean => {
+        const group = batches.slice(next, next + n).flat();
         // The admin rule counts every node of the action, not this batch's: a last batch of one
         // node is still part of a power change on many.
         const step = sendStep(
           key,
           hosts.length,
-          title(i),
-          requestOf(ask, batches[i]!, user, reason)
+          title(next, n),
+          requestOf(ask, group, user, reason),
+          // The last one takes the toast away, so it has its own.
+          next + n < count ? COUNTED : undefined
         );
         if ('job' in step) {
-          const sentAt = source.getSnapshot().now;
-          update((batch, j) => (j === i ? { ...batch, sentAt, job: step.job } : batch), step.job);
+          const [from, sentAt] = [next, source.getSnapshot().now];
+          change((now) => ({
+            jobs: [...now.jobs, step.job],
+            batches: now.batches!.map((batch, i) =>
+              i >= from && i < from + n ? { ...batch, sentAt, job: step.job } : batch
+            ),
+          }));
+          open = { job: step.job, at: now, nodes: group.length, batches: n };
+          nodesSent += group.length;
+          due += n * gap;
         } else if (step.refused === null) {
-          return roleLost(i);
+          toastRoleLost(key, leaveUnsent(next, count, NOT_SENT_ROLE, ROLE_CHANGED));
+          return false;
+        } else if (n > 1) {
+          // The pack did nothing of the request: its batches go again, one by one.
+          alone = n;
+          return true;
         } else {
-          leaveUnsent(i, i + 1, step.refused, step.refused);
+          leaveUnsent(next, next + 1, step.refused, step.refused);
           // The dialog that sent the action may be closed by now: the toast says which batch.
-          toast.error(`${title(i)}: refused`, {
-            description: noticeText(batches[i]!, step.refused),
+          toast.error(`${title(next, 1)}: refused`, {
+            description: noticeText(group, step.refused),
           });
+          due += BATCH_GAP_MS;
         }
-        if (i + 1 < count) later(i + 1);
+        next += n;
+        alone = Math.max(0, alone - 1);
+        return true;
       };
 
-      const later = (i: number) => {
-        const timer = setTimeout(() => {
-          timers.current.delete(timer);
-          send(i);
-        }, BATCH_GAP_MS);
-        timers.current.add(timer);
+      // How long the last call took, for the schedule: the time of its job, which the pack gives and
+      // not the moment this page saw it, or the longest wait. null while it is waited for.
+      const tookOf = (last: NonNullable<typeof open>, now: number): number | null => {
+        const wait = jobWaitMs(last.nodes);
+        const job = source
+          .getSnapshot()
+          .actions.find((j) => j.id === last.job && j.pack === 'operation');
+        if (job !== undefined && job.ended !== null) return Math.min(job.ended - job.started, wait);
+        return now - last.at >= wait ? wait : null;
+      };
+
+      const wakeIn = (ms: number) => {
+        timer = setTimeout(wake, ms);
+      };
+
+      const wake = () => {
+        clearTimeout(timer);
+        if (asking) return;
+        const before = next;
+        while (next < count) {
+          const now = clock();
+          if (open !== null) {
+            const took = tookOf(open, now);
+            if (took === null) {
+              wakeIn(open.at + jobWaitMs(open.nodes) - now);
+              break;
+            }
+            // A job slower than the pace moves the schedule to its end: the next batch goes alone.
+            if (took > open.batches * gap) due = Math.max(due, open.at + took);
+            open = null;
+            if (gap === 0) {
+              ended++;
+              tookAll += took;
+            }
+            sayDue();
+          }
+          const late = now - due;
+          if (late < 0) {
+            wakeIn(-late);
+            break;
+          }
+          const most = dueNow(late);
+          if (most === 0) {
+            asking = true;
+            change(() => ({ asking: true }));
+            tell();
+            return;
+          }
+          const n =
+            gap === 0 || alone > 0
+              ? 1
+              : inOneRequest(batches.slice(next, Math.min(next + most, count)));
+          // What does not fit moves the schedule: the last batch of this request counts as due now.
+          if (alone === 0 && late >= n * gap) due = now - (n - 1) * gap;
+          if (!send(n, now)) return over();
+          sayDue();
+        }
+        if (next === count) over();
+        else if (next > before) tell();
+      };
+
+      const stop = () => {
+        if (done) return;
+        leaveUnsent(next, count, NOT_SENT_STOPPED, STOPPED);
+        change(() => ({ asking: false }));
+        over();
+      };
+      const resume = () => {
+        if (done || !asking) return;
+        asking = false;
+        due = clock();
+        change(() => ({ asking: false }));
+        wake();
+      };
+      const drop = () => {
+        done = true;
+        clearTimeout(timer);
+        dismissBatchToast(first);
       };
 
       setSent((all) => new Map(all).set(first, action));
-      if (count > 1) later(1);
+      sendings.current.set(first, { wake, tell, stop, resume, drop });
+      setWatching(true);
+      tellSoon(first);
+      wake();
       return action;
     },
-    [run, source, user, sendStep, recordNotSent]
+    [run, source, user, sendStep, recordNotSent, tellSoon]
   );
 
   const follow = useCallback<Batches['follow']>((takeOut) => {
@@ -271,9 +500,10 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     [sendStep, recordNotSent]
   );
 
-  // Each new list of jobs: a take-out whose drain ended sends Start maintenance on the nodes it took,
-  // whatever page is open. A drain that took none ends the take-out there.
-  const drainsSeen = useCallback(
+  // Each new list of jobs: a batch that waited for the job before it goes, and a take-out whose drain
+  // ended sends Start maintenance on the nodes it took, whatever page is open. A drain that took none
+  // ends the take-out there.
+  const jobsSeen = useCallback(
     (jobs: ActionJob[]) => {
       for (const [id, takeOut] of draining.current) {
         const drain = jobs.find(
@@ -284,19 +514,51 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         draining.current.delete(id);
         if (hosts.length > 0) startMaintenance(takeOut, hosts);
       }
-      if (draining.current.size === 0) setWatching(false);
+      for (const sending of [...sendings.current.values()]) sending.wake();
+      if (draining.current.size === 0 && sendings.current.size === 0) setWatching(false);
     },
     [startMaintenance]
   );
 
+  const open = useCallback<Batches['open']>(
+    (id) => {
+      opened.current.add(id);
+      if (sendings.current.has(id)) dismissBatchToast(id);
+      return () => {
+        opened.current.delete(id);
+        tellSoon(id);
+      };
+    },
+    [tellSoon]
+  );
+
   const value = useMemo<Batches>(
-    () => ({ start, follow, get: (id) => sent.get(id) }),
-    [start, follow, sent]
+    () => ({
+      start,
+      follow,
+      open,
+      stop: (id) => sendings.current.get(id)?.stop(),
+      resume: (id) => sendings.current.get(id)?.resume(),
+      get: (id) => sent.get(id),
+      counts: (job) => [...sent.values()].some((a) => hasBatchesLeft(a) && a.jobs.includes(job)),
+    }),
+    [start, follow, open, sent]
   );
   return (
     <BatchContext value={value}>
       {children}
-      {watching && <DrainWatch onJobs={drainsSeen} />}
+      {watching && <JobWatch onJobs={jobsSeen} />}
+      {/* Not at the bottom with the others: an alert's toast would cover the button that stops, and on
+          a phone this one, which stays for minutes, would cover the buttons of every dialog. */}
+      <Toaster
+        id={BATCH_TOASTS}
+        // Two power changes at once show both their buttons.
+        expand
+        position="top-center"
+        offset={{ top: 72 }}
+        mobileOffset={{ top: 72 }}
+        labels={{ region: 'Power changes being sent' }}
+      />
     </BatchContext>
   );
 }

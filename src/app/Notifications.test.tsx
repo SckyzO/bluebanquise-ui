@@ -7,6 +7,7 @@ import type { Notification } from '../data/model';
 import { expand, fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { jobOf } from '../components/actions/fixtures/dialog';
+import { BatchContext, type Batches } from '../components/actions/useBatches';
 import { createSimulatorSource } from '../sim';
 import { toastsOf } from '../test-toast';
 import { DirectorProvider } from './directorContext';
@@ -72,7 +73,9 @@ function bell(
   times: 'local' | 'utc' = 'local',
   can: Can = CAN_ALL,
   /** The packs whose jobs never came. */
-  silent: ('operationJobs' | 'slurmJobs')[] = []
+  silent: ('operationJobs' | 'slurmJobs')[] = [],
+  /** The jobs of a power change whose batches are not all sent. */
+  counted: string[] = []
 ) {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
@@ -101,7 +104,9 @@ function bell(
       >
         <RoleContext value={roleValue({ user: 'jdoe', role: as }, can, () => {})}>
           <MemoryRouter>
-            <Notifications />
+            <BatchContext value={batches(counted)}>
+              <Notifications />
+            </BatchContext>
             <Where />
           </MemoryRouter>
         </RoleContext>
@@ -119,6 +124,17 @@ function bell(
       }),
   };
 }
+
+/** The Shell's batches: none is sent but the jobs a test names, which the toast that stays counts. */
+const batches = (counted: string[] = []): Batches => ({
+  start: () => null,
+  follow: () => {},
+  open: () => () => {},
+  stop: () => {},
+  resume: () => {},
+  get: () => undefined,
+  counts: (job) => counted.includes(job),
+});
 
 const trigger = () => screen.getByRole('button', { name: /notifications/i });
 
@@ -370,6 +386,29 @@ describe('the notifications bell', () => {
     });
   });
 
+  it('a job the toast of its power change counts has no toast when it ends well, and keeps one when it fails', () => {
+    const { push } = bell([], 'operator', 'local', CAN_ALL, [], ['batch-1', 'batch-2']);
+    const ended = (n: number, id: string, tone: 'ok' | 'err'): Notification => ({
+      ...note(n, tone),
+      kind: 'job',
+      title: `Power reset ${id}`,
+      job: jobOf(id, expand('c[001-050]')),
+      count: 0,
+      href: null,
+    });
+    push(ended(1, 'batch-1', 'ok'));
+    expect(toast.success).not.toHaveBeenCalled();
+    push(ended(2, 'batch-2', 'err'));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power reset batch-2', expect.anything());
+    push(ended(3, 'another', 'ok'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Power reset another', expect.anything());
+    // The bell has the three.
+    fireEvent.click(trigger());
+    for (const id of ['batch-1', 'batch-2', 'another']) {
+      expect(screen.getByText(`Power reset ${id}`)).toBeInTheDocument();
+    }
+  });
+
   it('the notifications a step back of the Director replays are listed, read and not toasted again', () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 11, 9, 0, 0));
@@ -380,7 +419,9 @@ describe('the notifications bell', () => {
         <DirectorProvider director={director}>
           <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
             <MemoryRouter>
-              <Notifications />
+              <BatchContext value={batches()}>
+                <Notifications />
+              </BatchContext>
             </MemoryRouter>
           </RoleContext>
         </DirectorProvider>
