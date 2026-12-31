@@ -45,6 +45,8 @@ services:
     environment:
       HOME: /tmp
       PLAYWRIGHT_BASE_URL: http://bluebanquise-ui:5173
+      # How many browsers at once (tests/workers.ts); empty when it is not set.
+      E2E_WORKERS: '${E2E_WORKERS:-}'
     depends_on:
       dev:
         condition: service_healthy

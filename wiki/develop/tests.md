@@ -65,6 +65,8 @@ flock /tmp/bbui-e2e.lock <command>
 
 `E2E_LOCK=<path>` moves the file: `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
+On a machine short of memory, `E2E_WORKERS=4 make test-e2e` starts 4 browsers at once, in place of one for two cores, up to 8. It takes 1 to 8, and also works for `make test-e2e-image`, `make test-screens` and `make docs-pictures`.
+
 A run stopped with Ctrl-C removes its containers and its network. After a `kill -9`, the next run removes those of the browser and database tests.
 
 ## How fast it is
