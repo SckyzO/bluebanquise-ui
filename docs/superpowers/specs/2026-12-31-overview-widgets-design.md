@@ -28,12 +28,16 @@ The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch wo
 | State | When                                                                           | Mark           |
 | ----- | ------------------------------------------------------------------------------ | -------------- |
 | OK    | It answers, with fresh data                                                    | Green check    |
-| Old   | It answers, and its data is old: `freshness` says `stale`                      | Amber triangle |
-| Down  | Its failure `holds`: silent or unreadable twice in a row, or a refusal at once | Red cross      |
+| Old | It answers, and its data is old: `freshness` says `stale`, judged as "Coming back to the tab" says | Amber triangle |
+| Down | A failure that `holds`: silent or unreadable twice in a row, or a refusal at once. The Slurm pack that answers but cannot read Slurm (`notRead`) too, as today | Red cross |
 
-- `sourceState` already says all of this, with its words. Only those that the site has, that `config.json` names and that the role reads are counted. A viewer has 5 on a site with Loki.
+- `sourceState` gives the state and its words. Only those that the site has, that `config.json` names and that the role reads are counted. A viewer has 5 on a site with Loki.
 - One that has not answered yet is no fault and no success: until each has answered or failed, the word is "Checking the services" (my call).
 - The word is a button. A click opens the window of the services: the plain list first (name, what it does, age of the answer), then the 24 hours, once they are built.
+
+**Coming back to the tab.** A hidden tab reads Alertmanager alone, and shows what it had when it comes back, before the new answers. That data is old by the clock and nobody is at fault. So a pack is judged at `sources[pack].judgedAt` when it is there, and a tool is old only once a read of it has ended since the tab came back or the machine woke. Neither the word nor the banner moves meanwhile.
+
+**While the login is blocked or refused,** every read fails for a reason that is not the services': the word gives way to the banner of the login, and the bell says nothing.
 
 **The banner.** `SourceBanner` already shows on every page. It stays the only one, and gains what no longer works:
 
@@ -42,6 +46,9 @@ The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch wo
 - Red for a service that is down, amber for old data. A refused or a blocked login keeps its amber banner, its words and its place before all others.
 - One line a service, up to three. Above, one line with every name, as today (my call).
 - On the Overview it is under the title, as in the mockup. On the other pages it stays where it is.
+- "The 5 others answer" shows only when the silent one is among the services counted.
+- **Its first words follow the failure,** as `outageText` does today: "has not answered", "has given no answer BBUI can read", or the pack's own sentence when it refuses a good login. A tool that refuses the read or the question (403, 400, 422) did answer: `refusalText` says it, "Your account cannot read Loki." (my call: it has no banner today).
+- "Showing its last data." goes: the sentences under it say what may be out of date. For a source that has never answered since the page opened, "No data from it yet." takes the place of a sentence that says "may have changed since".
 - A screen reader hears what happened once. The age stays out of the announced part, as today.
 
 | Service                 | What it costs                                                    |
@@ -61,13 +68,14 @@ The last three are not in the count, but the banner names them today and goes on
 **The 24 hours.** One line a service: its icon, its name, 48 marks of half an hour, the age of its last answer. A service that is not well has its sentence under its name. The window has room for more: a seventh service, Thanos for example, adds a line and moves nothing on the page.
 
 - The measure is `up` in Prometheus, one question for all: `min by (job) (min_over_time(up{job=~"…"}[30m]))`, a point every 30 minutes over 24 hours. It is asked when the window opens and never before.
-- A site names its scrape jobs in `overview.serviceJobs`. The defaults are those of the BlueBanquise role: `bluebanquise_supervision`, `alertmanager`, `prometheus_master`. Loki has none by default.
+- A site names its scrape jobs in `overview.serviceJobs`. The defaults are the names of the reference configuration (`lab/reference/`): `bluebanquise_supervision`, `alertmanager`, `prometheus_master`. The role makes the last one by itself, the site adds the first to its exporters, and the one of Alertmanager is a proposal. Loki has none by default. The wiki says what to add to Prometheus.
+- The job of Supervision reads the pack's exporter, so its marks say that the exporter was up, not that the pages of the pack answered. The wiki says so.
 - **Operation and Slurm have no history: nothing measures them.** Their line says "No history: nothing measures it". So does a service with no job, or whose job gives no series.
 - Green: up the whole half hour. Red: down for a part of it. Gray: no sample, so not known. When every line lacks the same half hour, Prometheus itself was down: its own line is red there, the others gray (my call).
 - The last mark follows the present: red while the service is down now.
 - While Prometheus is down, the window keeps the marks it had. With none, it says "No history while Prometheus does not answer".
 - A viewer sees the same, and "Loki: for operators only".
-- Under the lines, the services of the management nodes (slurmctld, httpd, sshd), as the check `ssh_check_services` of Supervision last said. No past, and no line on a site that does not check them, or for a role that does not read the checks.
+- Under the lines, the services of the management nodes (slurmctld, httpd, sshd), as the check `ssh_check_services` of Supervision last said, with no past. BBUI has them only by reading the check of each of these hosts, which a viewer may not do: the line is for operators. A site names the hosts in `overview.serviceHosts`, a node set with no default, and without it there is no line (my call). It comes in a pull request of its own.
 
 BBUI does not ask Thanos today: it only has its link. A real seventh line needs its address and is not part of this.
 
@@ -79,8 +87,9 @@ BBUI does not ask Thanos today: it only has its link. A real seventh line needs 
 | Text                            | "Prometheus does not answer", then what it costs. A red mark                                                                  |
 | Back                            | "Prometheus answers again", then "After 12 minutes without an answer." A green mark. Only if its outage had a line            |
 | Old data                        | The amber banner, no line in the bell                                                                                         |
-| Several at once                 | One line with their names                                                                                                     |
-| At the start                    | An outage already there when the page opens has the banner alone, as the alerts of the first answer have no line              |
+| Several at once | One line with their names. The host list, slurmrestd and BBUI's store have the banner and no line, and so does a refusal (my call) |
+| A blocked login | No line, neither for the outage nor for the return |
+| At the start | A service has a line only once it has answered since the page opened. One already down when it opens has the banner alone |
 | A viewer                        | The same lines, without Loki. Still no job                                                                                    |
 | Toast                           | Yes, as for an alert, with the button "See services", which opens the Overview                                                |
 | Sound and browser notifications | No: they stay for the alerts                                                                                                  |
@@ -120,6 +129,7 @@ Each choice has a large drawing of the page with the place in blue, and two sent
 
 - The whole tile takes the tint: `KpiCard` with `variant="tinted"` and the intent. The bars and the legend stay readable. A full color was shown and refused.
 - **No color without a sure number.** A tile with "No data yet" or "Stale", or whose number comes from a read that fails (`holds`), has none. Alertmanager silent is never green.
+- **One exception, "Issues, nobody on it".** With a source missing, its number is a minimum, and its line says what is missing. One or more is still orange. None is no color, never green.
 - The number and the words already say what the color says.
 - An alert that is silenced, inhibited or ignored in `config.json` does not count, as today.
 
@@ -128,18 +138,16 @@ Each choice has a large drawing of the page with the place in blue, and two sent
 - `alerts`: only "Firing alerts" is filled. The others look as they do today.
 - `none`: every tile looks as it does today with `alertsRed` off. The red border of a rack that is down stays: it was never part of this choice.
 
-**The sites that run already.** The colors turn on with the upgrade, and the changelog starts with it.
+**The sites that run already.** The colors turn on with the upgrade, and the changelog says it first. `alertsRed` is in no release: only a site built from `main` can have it. So its value in `config.json` is still read, and nothing else is carried over (my call).
 
-| Before                                      | After                                            |
-| ------------------------------------------- | ------------------------------------------------ |
-| `alertsRed` not written                     | `all`                                            |
-| `"alertsRed": false` written                | `none`: that site asked for no color             |
-| `"alertsRed": true` written                 | `alerts`: a filled tile in place of a red border |
-| Both keys written                           | `tilesColor` wins                                |
-| A person who turned it off in their browser | `none` for them                                  |
-| A person who turned it on                   | `alerts` for them                                |
+| In `config.json` | After |
+|---|---|
+| Neither key | `all` |
+| `"alertsRed": false` | `none`: that site asked for no color |
+| `"alertsRed": true` | `alerts`: a filled tile in place of a red border |
+| Both keys | `tilesColor` wins |
 
-`alertsRed` is read for two more releases, then goes. It gives no warning banner meanwhile. The wiki says which key replaces it.
+What a person had chosen in their browser for `alertsRed`, or tried in the demo's Settings, is dropped, and they see the site's value. `alertsRed` goes with the first release after the one that brings `tilesColor`.
 
 **The other styles of the node map.** The tiles will follow the style: blue and orange with a shape beside the name for Colorblind-safe, no color for what is fine with High contrast, the shape alone with Shapes only. Not approved yet. Until then, whoever has another preset than BlueBanquise keeps the tiles of today: adding red and green for somebody who chose not to have them would be a step back.
 

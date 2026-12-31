@@ -19,11 +19,12 @@
 | C   | `feat(overview): count what is new beside the title`           | B                                      |
 | D   | `feat(overview): fit the list to the window`                   | A, C                                   |
 | E   | `feat(app): say in the bell when a service stops answering`    | B                                      |
-| F   | `feat(overview): show the last 24 hours of the services`       | B                                      |
+| F | `feat(overview): show the last 24 hours of the services` | B, D |
+| F2 | `feat(overview): show the services of the management nodes` | F |
 | G   | `feat(profile): choose where the news shows`                   | C, E, and the approval of its drawings |
 | H   | `feat(overview): give the tiles the style of the node map`     | A, and the approval of its pictures    |
 
-A and B run side by side, then C and E, then D and F. The last one to merge ends #531.
+A and B run side by side, then C and E, then D, then F: D and F share the settings files. The last one to merge ends #531.
 
 ### Issue #532, the widgets
 
@@ -54,7 +55,7 @@ W3 to W6 share one line of the registry and can run side by side. The last one t
 | `src/pages/Operations.tsx`, `operations/HandoverBand.tsx` |     |     | x   |     |     |     | x   |     |     |     |
 | `wiki/use/index.md`                                       | x   | x   | x   | x   | x   | x   | x   | x   |     | x   |
 
-`overview/` is `src/pages/overview/`, `operations/` is `src/pages/operations/`.
+`overview/` is `src/pages/overview/`, `operations/` is `src/pages/operations/`. F2 touches the files of F.
 
 **With the bump to Cosmos 0.23.0.** It changes none of these files, but for two lines of `DisplayButton.tsx` (the look of its button, and the hidden words of the look picker), which are left to W2: the drawer replaces that menu. From 0.23.0 an open panel or tooltip is in the browser's top layer and is mounted again each time it opens. So a test looks a panel up after it opens it, and never keeps the element from before: this holds with both versions.
 
@@ -73,34 +74,34 @@ W3 to W6 share one line of the registry and can run side by side. The last one t
 **Produces:** `TilesColor = 'none' | 'alerts' | 'all'`, `OverviewConfig.tilesColor` in place of `alertsRed`, and `ChartTile`'s prop `state: 'danger' | 'warning' | 'success' | null`.
 
 1. **The setting.** Read `tilesColor`. Without it, `alertsRed` written gives `none` or `alerts`. Neither gives `all`. A wrong value of either gives a problem, as today.
-2. **The browser.** A new key, `bbui.overview.tilesColor`. Without it, the old key is read once: `true` gives `alerts`, `false` gives `none`, and only while it still holds for the site's old value, as `useKeptChoice` judges. "Clear browser data" and "Back to the site's choice" remove both.
-3. **The state of each tile**, as one pure function a tile beside `tileCounts.ts`, with the table of the spec. A read of its number that `holds` a failure gives null.
+2. **The browser.** A new key, `bbui.overview.tilesColor`. The old one is never read. It stays in `CHOICE_KEYS` until `alertsRed` goes, so that "Clear browser data" removes it.
+3. **The state of each tile**, as one pure function a tile beside `tileCounts.ts`, with the table of the spec. A read of its number that `holds` a failure gives null, but for "Issues", which keeps its orange.
 4. **The tile.** Filled: `intent={state}`, `variant="tinted"`. Not filled: what it is today, the amber border of "Stale" and the red one of `counts.red` included.
 5. **Only with the BlueBanquise preset** (`useNodeMapStyle().style.preset`). With another, `state` stays null until H.
 6. **Display and Settings.** The switch becomes "Colored tiles": None, Alerts, All, with "Red, orange or green, by their state". In Display it is a component of its own, `TilesColorChoice`, that W2 moves as it is.
 
-**Tests to write:** the six rows of "The sites that run already"; each cell of the table of the tiles; info alone is green; a drained node is not orange; Alertmanager silent, and Supervision silent, give no color; a failed read missed once keeps the color; `alerts` leaves three tiles as they are; the Colorblind-safe preset leaves the four as they are; axe on the filled tiles in the four themes and on a day of each color.
+**Tests to write:** the four rows of "The sites that run already"; each cell of the table of the tiles; info alone is green; a drained node is not orange; Alertmanager silent gives no color to its tile, and "Issues" orange with a number and none without; a failed read missed once keeps the color; `alerts` leaves three tiles as they are; the Colorblind-safe preset leaves the four as they are; axe on the filled tiles in the four themes and on a day of each color.
 
 **Pictures:** `t-all`, `t-alerts`, `t-ordinary`, `t-info`, `t-calm`, `t-lost`, `t-light`, `t-390`; the switch in `d-menu` and `d-menu-390`.
 
 ## B. The services, in one word
 
-**Files:** `overview/SourcesLine.tsx` becomes `ServicesLine.tsx`; `overview/sourceState.ts`; `src/app/{SourceBanner.tsx,Shell.tsx}`; `src/data/outages.ts`; `src/pages/Overview.tsx`; their tests; the end-to-end and the lab tests that look for "Data sources".
+**Files:** `overview/SourcesLine.tsx` becomes `ServicesLine.tsx`; `overview/sourceState.ts`; `src/app/{SourceBanner.tsx,Shell.tsx}`; `src/data/outages.ts`; `src/pages/Overview.tsx`; their tests, `src/pages/{Overview.test,Overview.live.test}.tsx`, `src/live/index.test.ts` and `tests/e2e/phone.spec.ts`; `lab/tests/browser/outage.spec.ts`, which waits for "Showing its last data."; `wiki/install/{start,live-site}.md` and `wiki/run/troubleshooting.md`, which quote the banner and its color.
 
-**Produces:** `servicesOf(snapshot, role, tools): Service[]` with `{ id, name, state: 'ok' | 'old' | 'down' | 'waiting', since, lost }`, used by the word, the banner, E and F. `LOST: Record<SourceId, string>`.
+**Produces:** `servicesOf(snapshot, role, tools): Service[]` with `{ id, name, state: 'ok' | 'old' | 'down' | 'waiting', since, lost }`, used by the word, the banner, E and F. `LOST: Record<SourceId | 'inventory' | 'jobs' | 'board', string>`: the banner names three reads that are no service.
 
-1. **`servicesOf`**, from `sourceState` and the inputs that `SourcesLine` makes today. Not installed, not configured, not allowed: not in the list. One place decides what is down, so the word and the banner cannot differ: check it against `outagesOf`, which reads each read on its own.
+1. **`servicesOf`**, from `sourceState` and the inputs that `SourcesLine` makes today. Not installed, not configured, not allowed: not in the list. One place decides what is down, so the word and the banner cannot differ. Today they do: `outagesOf` reads each read on its own and leaves a refusal out, `sourceState` has one failure a service and says "error" for `notRead`. The spec settles each case.
 2. **The word** and its window with the plain list. The notes of today's tooltips (version, refresh period, reason of a refusal) go in the list: nothing that can be read today is lost.
 3. **The banner.** It gains the red and the amber looks, the sentence and "The 5 others answer". Old data now shows a banner too.
 4. **Its place on the Overview**, under the title. The shell leaves it to that page.
 
-**Tests to write:** 6, 5 for a viewer, fewer on a site without a pack or without Loki; the first answers awaited; one missed read changes nothing, two do; a refusal at once; old and down together, the worst leads; one banner on each page, never two; a refused and a blocked login come first; three services on three lines, four on one; what a screen reader hears once; the keyboard opens and closes the window and the focus comes back.
+**Tests to write:** 6, 5 for a viewer, fewer on a site without a pack or without Loki; the first answers awaited; one missed read changes nothing, two do; a refusal at once, in its own words; `notRead`; an answer BBUI cannot read; a source that never answered; the host list alone, with no "others answer"; **a tab hidden for 10 minutes, then shown: no banner before a new answer**; a machine that wakes; old and down together, the worst leads; one banner on each page, never two; a refused and a blocked login come first; three services on three lines, four on one; what a screen reader hears once; the keyboard opens and closes the window and the focus comes back.
 
 **Pictures:** `s-A-ok`, `s-A-old`, `s-A-down`, `s-A-open`, `s-A-1440`, `s-A-390`, `h-down`.
 
 ## C. The counter
 
-**Files:** `overview/VisitLine.tsx` becomes `src/components/news/NewsCounter.tsx`; `operations/{HandoverBand.tsx,handover.ts}`; `src/pages/{Overview,Operations}.tsx`; their tests; `tests/e2e/operations.spec.ts`.
+**Files:** `overview/VisitLine.tsx` becomes `src/components/news/NewsCounter.tsx`; `operations/{HandoverBand.tsx,handover.ts}`; `src/pages/{Overview,Operations}.tsx`; their tests; `tests/e2e/operations.spec.ts`; `wiki/use/roles.md`, which quotes "Mark as read".
 
 **Produces:** `useNews(): News` with the text of `handoverText`, the newest issues and `markSeen`, which G uses for the two other places.
 
@@ -126,31 +127,43 @@ W3 to W6 share one line of the registry and can run side by side. The last one t
 
 ## E. The bell
 
-**Files:** `src/data/{model.ts,feed.ts}`; `src/app/Notifications.tsx`; their tests; `tests/e2e/` for the Director's stop of Prometheus; `wiki/use/index.md`.
+**Files:** `src/data/{model.ts,feed.ts}`; `src/live/index.ts`; `src/sim/index.ts`; `src/app/Notifications.tsx`; their tests; `tests/e2e/` for the Director's stop of Prometheus; `wiki/use/index.md`.
 
 **Produces:** `Notification.kind` gains `'service'`, with `services: SourceId[]`.
 
-1. **The feed** compares the services that are down from one snapshot to the next, from the rule of B. The first snapshot is the start: no line. It takes the reads it needs into `Observed`.
-2. **The line and the toast.** A viewer's bell keeps `alert` and `service`, without Loki. A line on Loki alone does not show for them.
-3. **The end of an outage** has a line only if its start had one, and says how long it lasted.
+1. **The feed** compares the services that are down from one snapshot to the next, from the rule of B. A service counts from its first answer, as the alerts and the jobs do: the first snapshot of a live site is made before any answer, so it cannot be the start. It takes the reads it needs into `Observed`.
+2. **A login blocked or refused** makes every read fail. `src/live/index.ts` knows it and tells the feed, which then neither starts nor ends an outage.
+3. **The demo** gives its feed the world, and adds the failure of a stopped Prometheus afterwards (`snapshotOf`, `noteUnread` in `src/sim/index.ts`). The feed needs that failure, and the alerts must still follow the world.
+4. **The line and the toast.** A viewer's bell keeps `alert` and `service`, without Loki. A line on Loki alone does not show for them.
+5. **The end of an outage** has a line only if its start had one, and says how long it lasted.
 
-**Tests to write:** one missed read, no line; two, one line; the return; two services in the same snapshot, one line; an outage at the start; old data; a viewer and Loki; the sound and the browser notifications say nothing; a reset and a step back of the Director; the limit of 40 lines; a live site through `src/live/` with a stand-in that stops.
+**Tests to write:** one missed read, no line; two, one line; the return; two services in the same snapshot, one line; an outage at the start, on a live site whose first read fails; a blocked login, then a good one: no line; the host list alone: no line; old data; a viewer and Loki; the sound and the browser notifications say nothing; a reset and a step back of the Director; the limit of 40 lines; a live site through `src/live/` with a stand-in that stops.
 
 **Pictures:** `be-down`, `be-back`, `be-viewer`, `be-toast`.
 
 ## F. The 24 hours
 
-**Files:** `src/config.ts`; `src/data/{promql.ts,range.ts,source.ts}`; `src/live/queries.ts`; `src/sim/{promEval.ts,index.ts}`; a new `overview/ServicesDay.tsx`; the settings files; `wiki/configure/`, `wiki/use/index.md`.
+**Files:** `src/config.ts`; `src/data/{promql.ts,range.ts,source.ts}`; `src/live/queries.ts`; `src/sim/{world.ts,promEval.ts,index.ts}`; a new `overview/ServicesDay.tsx`; the settings files; `wiki/configure/`, `wiki/use/index.md`.
 
 1. **The setting** `overview.serviceJobs`: a job name or null for each of the four, checked like the other label values.
 2. **The question**, written in `promql.ts`, the one place that writes PromQL. The job names are escaped as a regex and as a string: a name with a dot, a quote or a backslash is a test.
-3. **The demo** plays `up` for the jobs of the reference configuration, from its own record of when each tool was stopped, with no clock and no randomness of its own. Two dark marks for Loki, as in the pictures, only if the demo's Loki was down then: otherwise none.
+3. **The demo** plays `up` for the three default jobs. The world keeps only the time of the present stop of Prometheus: it has to keep the past ones too, of the last day. Loki has no job by default, so its line says "No history": it differs from the pictures, whose marks were an example.
 4. **The marks**: a pure function from the series to 48 states, gray included.
-5. **The window**, and the services of the management nodes from the last check of Supervision. First check what a viewer may read of it.
+5. **The window.** Without the services of the management nodes, which are F2.
 
-**Tests to write:** nothing asked before the window opens, and nothing after it closes; a job that is not there; a hole in one series, a hole in all; Prometheus down with marks and without; Operation and Slurm; a seventh service in the list keeps the page as it is; a site that does not check its services; the lab, with its real Prometheus.
+**Tests to write:** nothing asked before the window opens, and nothing after it closes; a job that is not there; a hole in one series, a hole in all; Prometheus down with marks and without; Operation and Slurm; a seventh service in the list keeps the page as it is; the lab, with its real Prometheus.
 
 **Pictures:** `sv-ok`, `sv-down`, `sv-thanos`, `sv-viewer`, `sv-390`.
+
+## F2. The services of the management nodes
+
+**Files:** `src/config.ts` and the settings files (`overview.serviceHosts`), `overview/ServicesDay.tsx`, a parser of the output of the check in `src/data/`, `wiki/configure/`, `wiki/use/index.md`.
+
+The line under the 24 hours, for operators. The state of each service is in the output of `ssh_check_services`, which `watchHosts` reads one host at a time: only while the window is open, and for 4 hosts at most. A service down on one of them is red, with the name of the host.
+
+**Tests to write:** all well, one down on one host; a host with no such check; an output that is not understood gives no line and no green mark; no setting; a viewer; nothing read before the window opens.
+
+**Pictures:** the last line of `sv-ok` and `sv-390`.
 
 ## G. The choice in Profile
 
@@ -203,5 +216,5 @@ Where they go on the page: `l-1`, `l-2`, `l-3`, `l-4`, `l-swap`, `l-1920`, `l-39
 | A site's colors change with an upgrade                                                            | The table of the spec, a test for each row, and the first line of the changelog               |
 | The word says OK while a read fails                                                               | One function decides for the word, the banner and the bell                                    |
 | The page jumps while it settles its rows                                                          | Measured before it is painted, and a test that records each height                            |
-| A bell that rings for nothing                                                                     | The second failed read, and no line at the start                                              |
+| A bell or a banner for nothing | The second failed read, no line before a first answer, and a test for each false alarm: the tab that comes back, the machine that wakes, the blocked login |
 | Two people do not see the same page                                                               | The first lines cannot be hidden or moved. "Back to the site's choice" is one click           |
