@@ -14,31 +14,33 @@ Each one is the work of one session. "Outside" is what it waits for that is not 
 
 ### Issue #531, the top of the page
 
-| PR  | Title                                                          | Waits on | Outside                                                                                 |
-| --- | -------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| A   | `feat(overview): fill the tiles with the color of their state` | Nothing  | It is #539, which merges after #537: both change `wiki/use/index.md`                    |
-| B   | `feat(overview): say in one word that the services answer`     | Nothing  | Nothing. Whoever merges after #537 or #539 takes their text of `wiki/use/index.md`      |
-| C   | `feat(overview): count what is new beside the title`           | B        | #537, which changes the words of "How old, and what is new" and `src/pages/operations/` |
-| D   | `feat(overview): fit the list to the window`                   | A, C     | #539, for its settings files                                                            |
-| E   | `feat(app): say in the bell when a service stops answering`    | B        | #538, for `src/live/index.ts`                                                           |
-| F   | `feat(overview): show the last 24 hours of the services`       | B, D     | Nothing more                                                                            |
-| F2  | `feat(overview): show the services of the management nodes`    | F        | Nothing more                                                                            |
-| G   | `feat(profile): choose where the news shows`                   | C, E     | Nothing more: its cards are our own with both versions of Cosmos                        |
-| H   | `feat(overview): give the tiles the style of the node map`     | A        | #539, then the bump: it changes `TileBar.tsx`, `tileParts.ts` and `tileRows.ts` too     |
+| PR  | Title                                                          | Waits on | Outside                                                                                                                                                                                                         |
+| --- | -------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | `feat(overview): fill the tiles with the color of their state` | Nothing  | It is #539, which merges after #537: both change `wiki/use/index.md`                                                                                                                                            |
+| B   | `feat(overview): say in one word that the services answer`     | Nothing  | Nothing. Whoever merges second takes the text of the other: `wiki/use/index.md` with #537 and #539, `wiki/install/live-site.md` and `wiki/run/troubleshooting.md` with #537, `src/live/index.test.ts` with #538 |
+| C   | `feat(overview): count what is new beside the title`           | B        | #537, which changes the words of "How old, and what is new" and `src/pages/operations/`                                                                                                                         |
+| D   | `feat(overview): fit the list to the window`                   | A, C     | #539, for its settings files                                                                                                                                                                                    |
+| E   | `feat(app): say in the bell when a service stops answering`    | B        | #538, for `src/live/index.ts`                                                                                                                                                                                   |
+| F   | `feat(overview): show the last 24 hours of the services`       | D, E     | Nothing more                                                                                                                                                                                                    |
+| F2  | `feat(overview): show the services of the management nodes`    | F        | Nothing more                                                                                                                                                                                                    |
+| G   | `feat(profile): choose where the news shows`                   | C, E     | Nothing more: its cards are our own with both versions of Cosmos                                                                                                                                                |
+| H   | `feat(overview): give the tiles the style of the node map`     | A        | #539, then the bump: it changes `TileBar.tsx`, `tileParts.ts` and `tileRows.ts` too                                                                                                                             |
 
-A and B run side by side, then C and E, then D, then F: D and F share the settings files. H can run beside B, C or E: they have no file in common but the wiki. The last one to merge ends #531.
+A and B run side by side, then C and E, then D and G, then F, then F2: D and F share the settings files, E and F the simulator's source. H can run beside B, C or E: they have no file in common but the wiki. The last one to merge ends #531.
 
 ### Issue #532, the widgets
 
 | PR  | Title                                                    | Waits on | Outside                                                    |
 | --- | -------------------------------------------------------- | -------- | ---------------------------------------------------------- |
-| W1  | `refactor(overview): list the widgets of the page`       | D        | Nothing more                                               |
-| W2  | `feat(overview): take the lines of the page from config` | W1       | Nothing more                                               |
-| W2b | `feat(overview): choose the widgets in a drawer`         | W2       | The bump, which leaves it two lines of `DisplayButton.tsx` |
+| W1  | `refactor(overview): list the widgets of the page`       | D, G     | Nothing more                                               |
+| W2  | `feat(overview): take the lines of the page from config` | W1, F2   | Nothing more                                               |
+| W2b | `feat(overview): choose the widgets in a drawer`         | W2, H    | The bump, which leaves it two lines of `DisplayButton.tsx` |
 | W3  | `feat(overview): add the Slurm queue`                    | W2b      | Nothing more                                               |
 | W4  | `feat(overview): add the planned maintenances`           | W3       | Nothing more                                               |
 | W5  | `feat(overview): add my nodes and the racks to look at`  | W2b      | #537, whose `src/data/signals.ts` has the issues it lists  |
 | W6  | `feat(overview): add the storage`                        | W3       | Nothing more                                               |
+
+W1 to W2b wait for the parts of #531 whose files they change again: G for the page, F2 for the settings, H for the tiles.
 
 W3 brings the forms, the first widget that has two. W5 has none, so it can run beside W3. W4 and W6 then run side by side: they share one line of the registry and one of `forms`. The last one to merge ends #532.
 
@@ -50,10 +52,13 @@ W3 brings the forms, the first widget that has two. W5 has none, so it can run b
 | `src/app/keptChoice.ts`, `overview/overviewChoices.ts`    | x   |     |     | x   |     |     |     |     |     |     | x   |
 | `overview/DisplayButton.tsx`                              | x   |     |     | x   |     |     |     |     |     |     | x   |
 | `overview/TilesColorChoice.tsx`                           | x   |     |     |     |     |     |     | x   |     |     | x   |
-| `src/pages/settings/` (five files)                        | x   |     |     | x   |     | x   |     | x   |     | x   |     |
+| `src/pages/settings/`, but for `SettingsSection.tsx`      | x   |     |     | x   |     | x   |     | x   |     | x   |     |
 | `overview/Kpis.tsx`, `ChartTile.tsx`                      | x   |     |     |     |     |     |     | x   |     |     |     |
 | `src/pages/Overview.tsx`                                  |     | x   | x   |     |     |     | x   |     | x   | x   |     |
 | `overview/useFittingRows.ts`                              |     |     |     | x   |     |     |     |     |     | x   |     |
+| `overview/LookThumb.tsx`                                  |     |     |     |     |     |     |     | x   |     |     | x   |
+| `tests/e2e/display.spec.ts`                               | x   |     |     | x   |     |     |     | x   |     |     | x   |
+| `src/sim/index.ts`                                        |     |     |     |     | x   | x   |     |     |     |     |     |
 | `src/data/outages.ts`                                     |     | x   |     |     | x   |     |     |     |     |     |     |
 | `src/app/Notifications.tsx`                               |     |     |     |     | x   |     | x   |     |     |     |     |
 | `overview/NeedsCard.tsx`                                  |     |     |     | x   |     |     |     |     |     |     |     |
@@ -109,7 +114,7 @@ W3 brings the forms, the first widget that has two. W5 has none, so it can run b
 
 **Files:** `overview/VisitLine.tsx` becomes `src/components/news/NewsCounter.tsx`; `operations/{HandoverBand.tsx,handover.ts}`; `src/pages/{Overview,Operations}.tsx`; their tests; `tests/e2e/operations.spec.ts`; `wiki/use/roles.md`, which quotes "Mark as read".
 
-**Produces:** `useNews(): News` with the text of `handoverText`, the newest issues and `markSeen`, which G uses for the two other places.
+**Produces:** `useNews(): News` with the text of `handoverText`, the newest issues and `markSeen`, which G uses for the two other places. It takes `NowData` as an argument: the bell is above `NowDataProvider`, which only the Overview has.
 
 1. **`useNews`** from what the band and the line read today. `HandoverLine` and `HandoverBand` go: no dead code.
 2. **The counter** and its window, on both pages. "Mark as read" becomes "Mark as seen" everywhere, the toast of a failure included.
@@ -173,14 +178,14 @@ The line under the 24 hours, for operators. The state of each service is in the 
 
 ## G. The choice in Profile
 
-**Files:** `src/app/preferences.ts`; `src/pages/Profile.tsx`; a new `src/pages/profile/NewsSection.tsx`; new `src/components/news/{NewsBanner.tsx,BellNews.tsx}`; `src/app/Notifications.tsx`; `src/pages/{Overview,Operations}.tsx`; `src/pages/settings/SettingsSection.tsx` (the icon of the card); `src/pages/profile/PreferenceSections.test.tsx`, `src/app/preferences.test.ts`, `tests/e2e/operations.spec.ts`; `wiki/use/index.md` ("Profile", and "How old, and what is new").
+**Files:** `src/app/preferences.ts`; `src/pages/Profile.tsx`; a new `src/pages/profile/NewsSection.tsx`; new `src/components/news/{NewsBanner.tsx,BellNews.tsx}`; `src/app/{Notifications,Shell}.tsx`; `overview/nowData.ts`; `src/pages/{Overview,Operations}.tsx`; `src/pages/profile/BrowserDataTab.tsx`; `src/pages/settings/SettingsSection.tsx` (the icon of the card); `src/pages/profile/PreferenceSections.test.tsx`, `src/app/preferences.test.ts`, `tests/e2e/operations.spec.ts`; `wiki/use/index.md` ("Profile", and "How old, and what is new").
 
-1. **The preference.** `Preferences.news`: `counter` (default), `banner`, `bell`. A value that is not known gives the default. It goes with the rest of the preferences at "Clear browser data".
-2. **The banner and the bell's part**, on the `useNews` of C. One place shows at a time, on both pages.
+1. **The preference.** `Preferences.news`: `counter` (default), `banner`, `bell`. A value that is not known gives the default. "Reset my preferences" puts it back with the others, and says so. "Clear browser data" leaves it.
+2. **The banner and the bell's part**, on the `useNews` of C. One place shows at a time, on both pages. The bell shows on every page, so its part reads `useOperations` in the shell, with `watch: false`, and only with the choice "Bell". On the Overview, `NowDataProvider` then takes the one from above: the issues of 10,000 hosts are not made twice.
 3. **The cards.** Three real radio buttons in cards of our own, with the words of the spec. `OptionPicker` gives a drawing 40 px of height, in Cosmos 0.23.0 too. The drawings are SVGs in the colors of the theme, `aria-hidden`, as wide as their card.
 4. **The gap in Cosmos** goes in `wiki/develop/cosmos.md`, in the line of `OptionCard`: no room for a large drawing.
 
-**Tests to write:** each choice on both pages, and never two places at once; the number on the bell; the banner closes and comes back only with something new; a choice kept, then "Clear browser data"; a stored value that is not known; the arrows of the keyboard, and what a screen reader hears of a card; a phone, one card under the other; axe on the tab, in the light and the dark themes.
+**Tests to write:** each choice on both pages, and never two places at once; the number on the bell; the banner closes and comes back only with something new; a choice kept after a reload, then "Reset my preferences"; the bell on the Hosts page; nothing computed for the bell with another choice; a stored value that is not known; the arrows of the keyboard, and what a screen reader hears of a card; a phone, one card under the other; axe on the tab, in the light and the dark themes.
 
 **Pictures:** `v-2-one`, `v-2-ten`, `v-2-many`, `v-2-1440`, `v-2-390`, `v-5-ten`; in Profile, `pr-2560` and `pr-390`.
 
@@ -188,51 +193,53 @@ The line under the 24 hours, for operators. The state of each service is in the 
 
 **Files:** `overview/{Kpis,ChartTile,TileBar,TileRing,TileMarks,TileColumns,TileCurves,mixedCharts,LookThumb,TilesColorChoice}.tsx`, `overview/{tileParts,mixed}.ts` and their tests; a new `overview/tileStyle.ts`; `src/pages/settings/labels.ts` (`TILES_COLOR_WORDS`); `tests/e2e/{axe,display}.spec.ts`; `wiki/configure/look.md` ("Node map style"), `wiki/use/index.md`, `wiki/develop/cosmos.md`.
 
-1. **`tileStyle.ts`**, pure and tested alone: for a preset and a state, the fill (or none), the border and the shape; for a preset and a tone, the color and the mark of a part. It is a table of its own, after the approved pictures, and not `presetLook`: the part of a bar is filled where the map has a hollow or a hatched mark. A test holds the color of an error and of a node that is OK to those of the map.
+1. **`tileStyle.ts`**, pure and tested alone: for a preset and a state, the fill (or none), the border and the shape; for a preset and a tone, the color and the mark of a part. It is a table of its own, after the approved pictures, and not `presetLook`: the part of a bar is filled where the map has a hollow or a hatched mark. With Colorblind-safe and High contrast, a test holds the color of an error and of a node that is OK to those of the map. Shapes only has its own grays.
 2. **The bars, the rings, the charts and the legends** take their colors from it. `TONE_COLOR` stays for BlueBanquise, and stays as it is wherever something that is not a tile reads it.
-3. **The fill.** `useFill` of part A no longer gives null for another preset. `KpiCard` has no orange intent for the critical of Colorblind-safe: the tile takes `danger` and its own values of the red variables, set on that tile alone. That gap goes in `cosmos.md`.
+3. **The fill.** `useFill` of part A no longer gives null for another preset. A tile that is not filled keeps its `intent` of today in the colors of the style, and has none with Shapes only. `KpiCard` has no orange intent for the critical of Colorblind-safe: the tile takes `danger` and its own values of the red variables, set on that tile alone. That gap goes in `cosmos.md`.
 4. **The shape** goes in `labelTrailing`, which already holds the room of the arrow of a compact tile: both have to fit, at 390 px too.
 5. **The words** of "Colored tiles", in Display and in Settings.
 
-**Tests to write:** each cell of the table of the spec; a tile with no sure number has no shape; `alerts` and `none` in each style; an edited state changes no tile; a personal style wins over the site's; a change of style applies at once; the shape in words for a screen reader, once; the five looks in each style; axe on the four states in the three styles, dark and light, at 1440 and 390 px. **With BlueBanquise nothing changes on screen:** `make test-screens` proves it.
+**Tests to write:** each cell of the table of the spec; a tile with no sure number has no shape; `alerts` and `none` in each style, with a rack down and with "Stale"; an edited state changes no tile; a personal style wins over the site's; a change of style applies at once; the shape in words for a screen reader, once; the five looks in each style; axe on the four states in the three styles, dark and light, at 1440 and 390 px. **With BlueBanquise nothing changes on screen:** `make test-screens` proves it.
 
-**Pictures:** `cb-page`, `cb-ordinary`, `cb-calm`, `cb-light`, `cb-contrast`, `cb-shapes`.
+**Pictures:** `cb-page`, `cb-ordinary`, `cb-calm`, `cb-light`, `cb-contrast`, `cb-shapes`. High contrast and Shapes only in a light theme have none: their pictures wait for a look before the merge.
 
 ## W1. The registry
 
-**Files:** new `overview/widgets/{registry.ts,WidgetLine.tsx}`, `src/pages/Overview.tsx`, `overview/{LoadCard,HappenedCard}.tsx`; `wiki/develop/architecture.md` (how to add a widget).
+**Files:** a new `src/components/widgetLines.ts`; new `overview/widgets/{registry.ts,WidgetLine.tsx}`, `src/pages/Overview.tsx`, `overview/{LoadCard,HappenedCard}.tsx`; `wiki/develop/architecture.md` (how to add a widget).
 
-"Load and power" and "What happened" become entries, and the page draws its second line from the registry, with the need of `useHasHappened`. An entry has only what this part reads: its id, its places, its need and its component. The words and the drawing come with the drawer, the forms with the first widget that has two. Nothing changes on screen: `make test-screens` proves it.
+"Load and power" and "What happened" become entries, and the page draws its second line from the registry, with the need of `useHasHappened`. The ids and their places are in `widgetLines.ts`, without React: `src/config.ts` reads them in W2, and the registry, whose cards import the config, would close a loop. An entry has only what this part reads: its id, its need and its component. The words and the drawing come with the drawer, the forms with the first widget that has two. Nothing changes on screen: `make test-screens` proves it.
 
-**Tests to write:** every id is there once; the places of a line, from one widget to four, at each of the three widths; a widget whose need is not met leaves its room; one that is on no line mounts nothing and asks nothing.
+**Tests to write:** every id is there once; the places of a line, from one widget to four, at 2560, 1440, 1000 and 390 px; a widget whose need is not met leaves its room; one that is on no line mounts nothing and asks nothing.
 
 ## W2. The lines in `config.json`
 
-**Files:** `src/config.ts`; a new `overview/widgets/lines.ts`; `overview/useFittingRows.ts`; `src/pages/Overview.tsx`; `src/pages/settings/{ReadOnlySettings.tsx,labels.ts}`; their tests, `src/app/configOverrides.test.ts`; `wiki/configure/tiles.md`.
+**Files:** `src/config.ts`; `src/components/widgetLines.ts`; `overview/{useFittingRows.ts,allocated.ts}`; `overview/HappenedCard.tsx`; `src/pages/Overview.tsx`; `src/pages/settings/{ReadOnlySettings.tsx,labels.ts}`; their tests, `src/app/configOverrides.test.ts`; `wiki/configure/tiles.md`.
 
-**Produces:** `OverviewConfig.map: boolean` and `OverviewConfig.widgets: Line[]`, and `lines.ts`, without React: what a line holds, how it is read, checked and cut.
+**Produces:** `OverviewConfig.map: boolean` and `OverviewConfig.widgets: Line[]`, and in `widgetLines.ts` how a line is read, checked and cut.
 
-1. **The two keys**, with a problem in the banner for each fault of the spec. The ids that are known are those of the registry at that time. `src/config.ts` imports the ids and their places alone, never a component.
+1. **The two keys**, with a problem in the banner for each fault of the spec. The ids that are known are those built at that time.
 2. **The page without the map:** the list takes the whole width.
 3. **Auto** counts the lines and the map among the choices that settle the number of rows again.
-4. **Settings** says the two values in words. The demo's admin tries others in Display, so the form has no field for them (my call).
+4. **What is not shown asks nothing:** `AllocatedProvider` asks for the CPUs and the GPUs of any site with Slurm. It now asks while "Load and power" or their tile shows.
+5. **"What happened"** scrolls beside another widget and has its own height alone, at each width. Today it scrolls from 1880 px only, and always there.
+6. **Settings** says the two values in words. The demo's admin tries others in Display, so the form has no field for them (my call).
 
-**Tests to write:** each row of the table of the faults; an empty list; a file without the keys gives the page of today; "Load and power" with two others is full, with three it is cut; no map at the three widths, and Auto without it; a live site and the demo read the same file.
+**Tests to write:** each row of the table of the faults; an empty list; a file without the keys gives the page of today; "Load and power" with two others is full, with three it is cut; no map at each width, and Auto without it; "What happened" alone at 2560 px and beside a small widget at 1440 px; the card and the tile, shown or not, in their four combinations, and what is asked; a live site and the demo read the same file.
 
-**Pictures:** none new: the page of today at the start, and `l-swap` for the lines in another order.
+**Pictures:** none. Without the keys, the page is that of today: `make test-screens` proves it.
 
 ## W2b. The drawer
 
-**Files:** `overview/DisplayButton.tsx`, which keeps only the button; a new `overview/DisplayDrawer.tsx`; `overview/widgets/{registry.ts,lines.ts}` (the words, the drawings, the moves); `src/app/keptChoice.ts` and `overview/overviewChoices.ts`, with their tests; `overview/{LookThumb,TilesColorChoice}.tsx`; `overview/DisplayButton.test.tsx`, `tests/e2e/display.spec.ts`, `tests/pictures/pictures.spec.ts`; `wiki/{use/index.md,configure/tiles.md}`.
+**Files:** `overview/DisplayButton.tsx`, which keeps only the button; a new `overview/DisplayDrawer.tsx`; `overview/widgets/registry.ts` (the words, the drawings); `src/components/widgetLines.ts` (the moves); `src/app/keptChoice.ts` and `overview/overviewChoices.ts`, with their tests; `overview/{LookThumb,TilesColorChoice}.tsx`; `overview/DisplayButton.test.tsx`, `tests/e2e/{display,sizes}.spec.ts`, `tests/pictures/pictures.spec.ts`; `wiki/{use/index.md,configure/tiles.md}`.
 
-1. **The moves**, in `lines.ts`, pure: a step of a widget, a step of a line, add, take off, whether an arrow has somewhere to go. The prototype has a version to look at, not to copy: `src/proto/lines.ts` in the folder of the mockups.
+1. **The moves**, in `widgetLines.ts`, pure: a step of a widget, a step of a line, add, take off, whether an arrow has somewhere to go. The prototype has a version to look at, not to copy: `lines.ts`, in `prototype/src-proto/` of the folder of the mockups.
 2. **The drawer:** the `Drawer` of Cosmos with `withBackdrop={false}`, but on a phone, and `initialFocus="title"`. The button is a `Button` with `aria-expanded`: the classes that copy its look go, and so do the hidden words of the look picker, which 0.23.0 reads out.
 3. **The look of the page** moves as it is: the look picker, `TilesColorChoice`, the CPU and GPU tile, `NeedsRowsChoice`. The old menu goes whole.
 4. **The focus, the scroll and the words** for a screen reader, as the spec says.
 5. **The choice of the browser**, for the lines and for the map, under two keys of their own in `CHOICE_KEYS`. `useKeptChoice` takes a list of offered values: the lines, kept as text, need a check in its place.
 6. **At that point** the widgets are "Load and power" and "What happened", with the map to hide: the drawer is useful alone, and "Not on the page" is there only when it holds one.
 
-**Tests to write:** the moves: inside a line, onto a line of its own, into the next one, past a full one, at both ends, with "Load and power" of two places; a move and its opposite give back the same lines; an addition never joins "Load and power"; a widget not offered survives a change, then a change of role; "Back to the site's choice" gives back every point, and is off when there is nothing to give back; the whole of it with the keyboard alone, with the focus checked after each step; Escape; what a screen reader hears; the page behind takes a click while the drawer is open, and the panel of a rack opens above it; a phone; a reload; the site changes its lines, and the choice of the browser goes; a kept text that is broken; "Clear browser data"; axe at 1440 and 390 px, dark and light.
+**Tests to write:** the moves: inside a line, onto a line of its own, into the next one, past a full one, at both ends, with "Load and power" of two places; a move and its opposite give back the same lines; an addition never joins "Load and power"; a widget not offered survives a change, then a change of role; "Back to the site's choice" gives back every point, and is off when there is nothing to give back; the whole of it with the keyboard alone, with the focus checked after each step, a line that moves, an addition on an empty page and the way back to the site's choice included; several widgets not offered at once; Escape; what a screen reader hears; the page behind takes a click while the drawer is open, and the panel of a rack opens above it; a phone; a reload; the site changes its lines, and the choice of the browser goes; a kept text that is broken; "Clear browser data"; axe at 1440 and 390 px, dark and light.
 
 **Pictures:** `dr-start`, `dr-1`, `dr-page`, `dr-1440`, `dr-390`, `dr-light`. They have the widgets of W3 to W6, so W2b compares the frame and the rows, and each of the next ones its own row. `dr-2` and `dr-cut` are the variant that was not chosen.
 
@@ -240,16 +247,16 @@ The line under the 24 hours, for operators. The state of each service is in the 
 
 Each adds a component in `overview/widgets/`, its entry with its words and its drawing, its forms, its row in the drawer, its tests at 20, 488 and 10,000 hosts, and its part of `wiki/use/index.md`. Hidden at first, it asks nothing until somebody adds it: each has a test for that.
 
-W3 also brings `overview.forms` to `src/config.ts`, to the browser, to the drawer and to `wiki/configure/tiles.md`: a value that is not known is a problem and gives the default, and the choice of a form stays when its widget is taken off, then added again.
+W3 also brings `overview.forms` to `src/config.ts`, to the browser, to the drawer and to `wiki/configure/tiles.md`: each fault of the spec is a problem, the check of the unknown keys knows the new object, and the choice of a form stays when its widget is taken off, then added again.
 
 | PR  | Pictures                             | To watch                                                                                                                                                                                                                     |
 | --- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W3  | `c-1-*`, `c-2-*`, `c-empty`          | 2,400 jobs waiting: counted once a snapshot, not once a render. A viewer gets the totals                                                                                                                                     |
 | W4  | The same                             | A plan that has started; one that ends after the 7 days; two at the same hour; the time zone of the reader, for the days too; no reason for a viewer                                                                         |
-| W5  | The same                             | One pull request for the three: they share their lists. A long node set (24 characters at most, then a count). 214 racks not OK                                                                                              |
+| W5  | The same                             | One pull request for the three: they share their lists. A long node set (24 characters at most, then a count). 214 racks not OK. `rackRows` puts a rack in maintenance before one with an error: sorted again                |
 | W6  | The same, `c-storage2`, `c-nometric` | `kpis.storageUsed` and `kpis.storageFree` in `config.ts` and `wiki/configure/tiles.md`; `/relay/prometheus` is already open to a viewer; several series for one mountpoint; a share over 1; the demo plays four file systems |
 
-On the page: `dr-page`, `l-1920`, `l-390`. `l-1` to `l-4` were taken before the lines were settled: they show the widgets, not their places.
+On the page: `dr-page`, `l-1920`, `l-390`, and `l-swap` with "Load and power" and "What happened" hidden. `l-1` to `l-4` were taken before the lines were settled: they show the widgets, not their places.
 
 ## Risks
 
