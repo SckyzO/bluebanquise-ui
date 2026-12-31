@@ -154,7 +154,7 @@ docker run --rm --cpus=0.45 -e VITEST_FS_MODULE_CACHE=false \
   -e HOME=/home/node bluebanquise-ui-dev:latest pnpm vitest run <file>
 ```
 
-The variable matters: Vitest keeps the code it has prepared in `node_modules/.vitest-cache`, and the CI starts without it. With the cache, a test that is slow because it loads code is slow once, then never again.
+`VITEST_FS_MODULE_CACHE=false` turns off [Vitest's cache on disk](https://vitest.dev/config/fsmodulecache). It is on by default, and keeps the modules that Vitest has transformed in `node_modules/.vitest-cache`, from one run to the next. The CI starts without it. With it, a test that is slow because it loads code is slow at the first run only.
 
 ## Releases
 
