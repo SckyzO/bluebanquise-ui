@@ -279,6 +279,9 @@ The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-
 
 Your own preferences: theme, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
 
+[![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
+[![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
+
 ### Be told of a new alert
 
 BBUI can show a notification of your system, or play a sound, when an alert starts to fire. Both are off until you turn them on, in Preferences. "Send a test" tries them.
@@ -287,9 +290,6 @@ BBUI can show a notification of your system, or play a sound, when an alert star
 - **Notifications need HTTPS,** and your permission, which the browser asks for. Chrome on Android cannot show them: use the sound there.
 - **Only critical alerts count at first.** "From" adds the warnings.
 - **Alerts that start within 10 seconds make one notification,** unless you turn "Group bursts" off.
-
-[![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
-[![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
 
 ## Settings
 
