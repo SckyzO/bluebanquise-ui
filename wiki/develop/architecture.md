@@ -24,7 +24,9 @@ The UI began as a demo that had to become real. This way, connecting a real site
 
 ## A simulator that repeats itself
 
-The same seed and the same size, started at the same time, give the same cluster. The simulator takes the time from its own clock and its random draws from a seeded generator. Only `src/sim/index.ts` reads the real clock, to drive the rest.
+The same seed (`DEFAULT_SEED`, in `src/sim/world.ts`) and the same size, started at the same time, give the same cluster. The simulator takes the time from its own clock and its random draws from a seeded generator. Only `src/sim/index.ts` reads the real clock, to drive the rest.
+
+The Director is the only part of the simulator that the pages call. They get it from a React context of its own, `src/app/directorContext.ts`, and never through `DataSource`: a live site has none, and a page then shows none.
 
 So a test can run minutes of cluster life at once, and a scenario plays the same way each time. `make lint` refuses `Date.now()`, `Math.random()`, a timer or a Node module in the simulator.
 
@@ -106,6 +108,8 @@ The rules of a plan are in `src/store/plans.ts`, where the simulator takes them 
 One container and one file are enough: there is no database to install, and SQLite comes with Node. A site that already runs PostgreSQL can [use it](../install/database.md).
 
 The queries in `server/db/repository.ts` run unchanged on both. What differs is in `sqlite.ts` and `postgres.ts` beside it. A change of schema is a new pair of files in `server/db/migrations/`, one for each engine. Never edit a merged one: a site may have run it.
+
+The files are named `NNNN_name.sqlite.sql` and `NNNN_name.pg.sql`, numbered without a gap, in plain SQL. They hold no `BEGIN`, `COMMIT`, `ROLLBACK` or `PRAGMA`: the engine opens the transaction. The tests need two things with a new pair: the checksum of its files in `server/db/migrations.test.ts`, and in `server/db/testing.ts` the rows that only the schema before it could hold (`OLD_ROWS`), with what must come back of them (`testOldRows`).
 
 ## Data that ages turns gray
 
