@@ -12,7 +12,7 @@ import { hostEvents } from '../data/hostEvents';
 import { noDataText } from '../data/noData';
 import { outagesOf, outageText } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
-import type { PackId, Snapshot } from '../data/model';
+import type { HostRead, PackId, Snapshot } from '../data/model';
 import type { AmAlertV2 } from '../data/wire';
 import { createArrivals } from './arrivals';
 import { browserClock, type Clock } from './clock';
@@ -53,7 +53,7 @@ import {
   together,
   type Answer,
 } from './fixtures/site';
-import { BOARD } from './fixtures/store';
+import { BOARD, recordOf } from './fixtures/store';
 import { HUNG_WAIT_MS, LOGIN_FRESH_MS, READ_TIMEOUT_MS } from './http';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
@@ -355,19 +355,90 @@ describe('reads that begin together', () => {
     expect(snapshots[0]!.notifications).toEqual([]);
   });
 
-  it('have the page of a host wait for what is read of that host', async () => {
-    const { detail } = routesOf('c017');
-    // The other routes of the host are asked after this one.
-    const site = slowSite('operator', { [detail]: later(200, () => json(hostDetail('c017'))) });
-    const { source, snapshots } = opened({}, site);
+  it.each([
+    ['its routes', 200, 0],
+    ['the record of the store', 0, 400],
+  ])('have the page of a host wait for %s', async (_, routeMs, recordMs) => {
+    const site = slowSite('operator', {
+      // The other routes of the host are asked after this one.
+      [routesOf('c017').detail]: later(routeMs, () => json(hostDetail('c017'))),
+      [recordOf('c017')]: later(recordMs, (_query, _signal, given) => given!()),
+    });
+    const { source } = opened({}, site);
+    const read: (HostRead | null)[] = [];
+    source.subscribe(() => read.push(source.hostDetail('c017')));
     source.watchHosts(['c017'], 'page');
     await pass(900);
-    expect(snapshots).toHaveLength(1);
     const seen = expect.objectContaining({ failure: null, asOf: expect.any(Number) as number });
-    expect(source.hostDetail('c017')).toMatchObject({
-      status: 'ready',
-      reads: { supervision: seen, events: seen, config: seen, inventory: seen, store: seen },
+    expect(read).toEqual([
+      expect.objectContaining({
+        status: 'ready',
+        reads: { supervision: seen, events: seen, config: seen, inventory: seen, store: seen },
+      }),
+    ]);
+  });
+
+  it('have the page of a host wait for a note written while its tab was hidden', async () => {
+    const site = slowSite('operator', {
+      [recordOf('c017')]: later(60, (_query, _signal, given) => given!()),
     });
+    const { source, hide, store } = opened({}, site);
+    source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    hide(true);
+    await pass(MINUTE);
+    store.as({ user: 'pdurand', role: 'operator' }).addNote(['c017'], 'The fan is noisy');
+    const notes: number[] = [];
+    source.subscribe(() => {
+      const read = source.hostDetail('c017');
+      if (read?.status === 'ready') notes.push(read.store.notes.length);
+    });
+    hide(false);
+    await pass(500);
+    expect(notes.at(-1)).toBe(1);
+  });
+
+  it('show what comes just after them at the next tick, as if they had not come out', async () => {
+    const { source, snapshots } = opened({}, slowSite('operator'));
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
+    source.watchHosts(['c017'], 'page');
+    await pass(499);
+    expect(snapshots).toHaveLength(1);
+    await pass(1);
+    expect(snapshots).toHaveLength(2);
+  });
+
+  it('go on when the role changes before they are all in', async () => {
+    const site = slowSite('viewer', { [HOSTS]: later(300, () => json(hosts)) });
+    const { become, snapshot } = opened({}, site);
+    await pass(50);
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(240);
+    expect(snapshot().hosts).toEqual([]);
+    await pass(200);
+    expect(snapshot().hosts).toHaveLength(6);
+    expect(silentIn(snapshot())).not.toContain('slurmHosts');
+  });
+
+  it('show what is new as soon as they have all answered, after a sleep', async () => {
+    const { snapshot } = opened({}, slowSite('operator'));
+    await pass(10 * SECOND);
+    sleep(2 * HOUR);
+    // The first tick finds the sleep.
+    await pass(SECOND);
+    const wokeAt = START + 11 * SECOND + 2 * HOUR;
+    await pass(500);
+    for (const [name, { asOf }] of Object.entries(snapshot().reads)) {
+      expect(asOf, name).toBeGreaterThanOrEqual(wokeAt - SECOND);
+    }
+  });
+
+  it('do not wait for the alert rules, which are not in the snapshot', async () => {
+    const { source, snapshots } = opened({}, slowSite('operator', { [RULES]: hang }));
+    source.rules.subscribe(() => {});
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
   });
 
   it('do not wait for a host that the site does not have', async () => {

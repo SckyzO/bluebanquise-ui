@@ -95,7 +95,8 @@ const FEED_CAPS = { events: 400, notifications: 40 };
  * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
  * hidden for long. Some do not wait for that second: at the end of a write, when a page opens on a
  * host whose newest entry alone was read, when the role changes, and when the reads that began
- * together are all in.
+ * together are all in. The last two come beside the others, which keep their time: what is read just
+ * after them would else wait for longer than without them.
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
@@ -487,9 +488,10 @@ export function createLiveSource({
   const hasNoGpu = (name: string) =>
     snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
-  function publish() {
+  /** Makes a snapshot. One that is `beside` the others leaves the next one its time. */
+  function publish({ beside = false } = {}) {
     changed = false;
-    published = clock.now();
+    if (!beside) published = clock.now();
     const next = share(snapshot, build());
     // What is read of one host is not in it: its page looks again when the object is another.
     snapshot = next === snapshot ? { ...next } : next;
@@ -499,19 +501,12 @@ export function createLiveSource({
   // Either way: the browser's clock can be set back.
   const sincePublished = () => Math.abs(clock.now() - published);
 
-  /** Begins a round of the reads `again`: the others are not read anew. */
+  /** Begins a round of the reads `again`, and of those that the round of the moment waits for. */
   function beginRound(again: readonly Poller<unknown>[] = pollers) {
-    round = { at: clock.now(), heard: new Set(pollers.filter((one) => !again.includes(one))) };
-  }
-
-  /** Whether what the store has of the hosts of the pages was read, or failed. */
-  function recordsAreIn(): boolean {
-    // They wait for the board.
-    if (store.board.part().data === null) return true;
-    return [...pages].flat().every((name) => {
-      const { asOf, failure } = records.detail(name, 'page').read;
-      return asOf !== null || failure !== null || !hasHost(name);
-    });
+    const before = round;
+    const isIn = (one: Poller<unknown>) =>
+      !again.includes(one) && (before === null || before.heard.has(one));
+    round = { at: clock.now(), heard: new Set(pollers.filter(isIn)) };
   }
 
   /**
@@ -524,7 +519,7 @@ export function createLiveSource({
     const isLate = Math.abs(clock.now() - at) >= TICK_MS;
     // The lists of a pack join once its summary has answered. The rules are not in the snapshot.
     const isIn = (poller: Poller<unknown>) => heard.has(poller) || poller === alertRules;
-    const isOver = wanted().every(isIn) && hostReads.pagesAreRead() && recordsAreIn();
+    const isOver = wanted().every(isIn) && hostReads.pagesAreRead() && records.pagesAreRead();
     if (isLate || isOver) round = null;
     return isOver && !isLate;
   }
@@ -537,7 +532,8 @@ export function createLiveSource({
     changed = true;
     // Too soon after the last one, it is left to the tick.
     const ends = roundEnds();
-    if (listeners.size > 0 && (ends || sincePublished() >= TICK_MS)) publish();
+    const isDue = sincePublished() >= TICK_MS;
+    if (listeners.size > 0 && (isDue || ends)) publish({ beside: !isDue });
   }
 
   /** When the page last ran, on the browser's clock and in the site's time. */
@@ -771,7 +767,7 @@ export function createLiveSource({
     awake();
     runHostReads();
     // At once: what the role may not read leaves the screen.
-    if (listeners.size > 0) publish();
+    if (listeners.size > 0) publish({ beside: sincePublished() < TICK_MS });
     beginRound([...allLists, batchJobs, audit, store.board, silences]);
   }
   session.subscribe(sessionChanged);
