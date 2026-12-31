@@ -90,6 +90,13 @@ describe('nodeCount', () => {
 });
 
 describe('eventTitle', () => {
+  it('names a few nodes only of a drain on a long scattered set', () => {
+    const hosts = Array.from({ length: 40 }, (_, i) => `c${String(2 * i + 1).padStart(3, '0')}`);
+    expect(eventTitle(makePlan('p-1', NOW, { hosts, kind: 'drain', reason: 'Storage move' }))).toBe(
+      'Drain c[001,003,005] and 37 more, Storage move'
+    );
+  });
+
   const hosts = ['c033', 'c034', 'c035'];
 
   it('is the name, the node count and who intervenes, with no dot between them', () => {
