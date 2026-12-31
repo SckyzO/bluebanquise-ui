@@ -7,13 +7,19 @@ import { boxes, openAtSize } from './helpers';
 
 const names = (table: Locator) => table.getByRole('columnheader').first();
 
+/** What scrolls: `main` from 1024 px up, and under it the box around it. */
+const scroller = (page: Page) => {
+  const main = page.getByRole('main');
+  return page.viewportSize()!.width < 1024 ? main.locator('xpath=..') : main;
+};
+
 /** Scrolls the page until `table` starts 60 px over its top. */
 async function scrollPast(page: Page, table: Locator) {
   await page.evaluate(async () => void (await document.fonts.ready));
-  const main = page.getByRole('main');
-  const [top, start] = await boxes(page, main, table);
+  const box = scroller(page);
+  const [top, start] = await boxes(page, box, table);
   const by = Math.round(start.y - top.y + 60);
-  await main.evaluate((el, by) => {
+  await box.evaluate((el, by) => {
     el.scrollTop += by;
   }, by);
   // The page is long enough to get there.
@@ -22,7 +28,7 @@ async function scrollPast(page: Page, table: Locator) {
 
 /** How far the top of `el` is under the top of the page, in px. */
 async function underTop(page: Page, el: Locator) {
-  const [top, box] = await boxes(page, page.getByRole('main'), el);
+  const [top, box] = await boxes(page, scroller(page), el);
   return Math.abs(box.y - top.y);
 }
 
