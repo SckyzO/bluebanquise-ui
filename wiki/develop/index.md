@@ -48,7 +48,7 @@ For a command that has no target, `./devctl run <command>` runs it in the develo
 ./devctl run pnpm vitest run src/data/rules.test.ts
 ```
 
-`make build-image` builds the development image again when `docker/Dockerfile.dev` changes. `./devctl rebuild` does it from nothing, without Docker's cache.
+Run `make build-image` again when `docker/Dockerfile.dev` changes. `./devctl rebuild` does the same without Docker's cache.
 
 ## Where things are
 

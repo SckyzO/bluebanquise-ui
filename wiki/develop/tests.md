@@ -41,17 +41,17 @@ They all need `make build-image` and `make install` once, and none of them needs
 
 **A new page or a new view goes in `tests/e2e/axe.spec.ts`,** which looks for accessibility faults with [axe](https://github.com/dequelabs/axe-core), dark and light, on a desktop and on a phone. Any fault fails it. `tests/e2e/axe.ts` leaves out two that belong to the design system, each for one rule on one element, and [Cosmos gaps](cosmos.md) names them.
 
-**Two pictures of the same page differ** while its charts draw their lines, even with the clock stopped. To compare your own, open the page with Playwright's `reducedMotion: 'reduce'`, as `tests/still.ts` does.
+**Two pictures of the same page differ** while its charts draw their lines, even with the clock stopped. To compare your own, take `STILL` and `freeze` from `tests/still.ts`: they stop the animations, the clock, and the partial redraws of Chromium, which change a few pixels from one run to the next.
 
 ## Clean up
 
-The images of the tests carry a tag made from the path of your folder, so two worktrees never replace each other's. Before you delete a worktree, remove them:
+The images of the tests carry a tag made from the path of your folder, so two worktrees never replace each other's. Before you delete a worktree, stop the lab and the real packs if you started them there (`make lab-down`, `make lab-packs-down`), then remove the images:
 
 ```bash
 make clean-e2e-image clean-lab-image clean-lab-packs
 ```
 
-An image that does not exist is no error.
+For an image that does not exist, or that a container still uses, Docker prints an error and `make` goes on.
 
 ## The machine lock
 

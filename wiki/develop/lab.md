@@ -99,4 +99,4 @@ The limits of the containers add up to 5.2 GiB, and Grafana has the largest shar
 
 ## When something is not up
 
-http://127.0.0.1:18080/lab/api/health checks each part but Grafana, and names the one that fails. If `make lab-up` says that the lab of another folder is running, run `make lab-down` in that folder first.
+http://127.0.0.1:18080/lab/api/health checks each part but Grafana, and names the one that fails. If `make lab-up` says that the lab of another folder is running, run `make lab-down` first: it stops that lab, from any folder.
