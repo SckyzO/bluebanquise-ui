@@ -39,7 +39,7 @@ describe('packVerdict', () => {
       'None of the 4 fails. The other 380 were not tried.',
     ]);
     expect(lines(four, reach(names(5)))).toEqual([
-      'None of the 4 fails. The other one was not tried.',
+      'None of the 4 fails. 1 other host was not tried.',
     ]);
     expect(lines(four.slice(0, 1), reach(names(384)))).toEqual([
       'It passes. The other 383 were not tried.',
@@ -73,11 +73,18 @@ describe('packVerdict', () => {
       `4 of 4 fail. Once added, this probe would stop c[001-004] and Slurm would drain them. The other 380 were not tried. ${end}`,
     ]);
     expect(lines(four, reach(names(5)))[0]).toMatch(
-      /drain them\. The other one was not tried\. The trial/
+      /drain them\. 1 other host was not tried\. The trial/
     );
-    // Every one was tried, or how many are left is not known.
     expect(lines(four, reach(names(4)))[0]).not.toContain('not tried');
-    expect(lines(four, null)).toEqual([`4 of 4 fail: c[001-004]. ${end}`]);
+    expect(lines(four, null)).toEqual([
+      `4 of 4 fail: c[001-004]. BBUI cannot say how many others were not tried. ${end}`,
+    ]);
+  });
+
+  it('counts no host that has left the list since the trial', () => {
+    const four = names(4).map((n) => row(n, true));
+    expect(lines(four, reach(names(3)))[0]).not.toContain('not tried');
+    expect(lines(four, reach([...names(3), 'c009']))[0]).toContain('1 other host was not tried.');
   });
 
   it('tells a trial where every host that was checked fails', () => {
@@ -107,7 +114,7 @@ describe('packVerdict', () => {
 
   it('says only which fail where the hosts of step 2 are not known', () => {
     expect(lines([row('c001', false), row('c002', true)], null)).toEqual([
-      '1 of 2 fails: c001. The trial itself stopped nothing.',
+      '1 of 2 fails: c001. BBUI cannot say how many others were not tried. The trial itself stopped nothing.',
     ]);
   });
 

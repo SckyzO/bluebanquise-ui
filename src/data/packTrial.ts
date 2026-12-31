@@ -33,7 +33,8 @@ function failText(
   const count = `${failing.length} of ${total} ${failing.length === 1 ? 'fails' : 'fail'}`;
   const nothing = 'The trial itself stopped nothing.';
   if (reach === null) {
-    return `${total === 1 ? 'It fails' : `${count}: ${fold(failing)}`}. ${nothing}`;
+    const first = total === 1 ? 'It fails' : `${count}: ${fold(failing)}`;
+    return `${first}. BBUI cannot say how many others were not tried. ${nothing}`;
   }
   return `${total === 1 ? 'It fails' : count}. ${wouldStop(failing, reach)}${untriedText(untried)} ${nothing}`;
 }
@@ -51,9 +52,15 @@ function untriedText(untried: number | null): string {
   return untried === null || untried === 0 ? '' : ` ${othersText(untried)}`;
 }
 
+/** How many of these hosts have no row in the trial. */
+export function untriedOf(hosts: readonly string[], rows: readonly Tried[]): number {
+  const tried = new Set(rows.map((row) => row.host));
+  return hosts.filter((name) => !tried.has(name)).length;
+}
+
 /** Says that `count` hosts, one at least, were left out of the trial. */
 export const othersText = (count: number): string =>
-  count === 1 ? 'The other one was not tried.' : `The other ${countText(count)} were not tried.`;
+  count === 1 ? '1 other host was not tried.' : `The other ${countText(count)} were not tried.`;
 
 /**
  * What the trial says, once each host has its result or a reason. `reach` holds the hosts that the
@@ -65,7 +72,7 @@ export function packVerdict(rows: readonly Tried[], reach: Reach | null): PackVe
   const unchecked = hostsOf(({ test }) => test !== null && test.ok === null);
   const without = hostsOf(({ test }) => test === null);
   const checked = rows.length - unchecked.length - without.length;
-  const untried = reach === null ? null : reach.hosts.length - rows.length;
+  const untried = reach === null ? null : untriedOf(reach.hosts, rows);
 
   let first: string;
   if (checked === 0) first = 'The trial says nothing of this probe.';

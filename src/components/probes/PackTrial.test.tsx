@@ -185,13 +185,50 @@ describe('the trial of a probe of the pack', () => {
     expect(button('Copy the lines')).toBeEnabled();
   });
 
+  it('does not take a count typed while the hosts ran', async () => {
+    const slow = heldAnswer<ProbeTest>();
+    await renderTrial(({ host }) => (host === 'c004' ? slow.answer : Promise.resolve(FAIL)));
+    await click('Try it');
+    type(count()!, '384');
+    expect(button('Copy the lines')).toBeEnabled();
+    await act(async () => slow.resolve(FAIL));
+    expect(panel()).toHaveTextContent('4 of 4 fail.');
+    expect(count()).toHaveValue('');
+    expect(button('Copy the lines')).toBeDisabled();
+  });
+
+  it('asks a count typed during a run again in the next', async () => {
+    const all: ReturnType<typeof heldAnswer<ProbeTest>>[] = [];
+    await renderTrial(() => {
+      const one = heldAnswer<ProbeTest>();
+      all.push(one);
+      return one.answer;
+    });
+    await click('Try it');
+    type(count()!, '384');
+    await click('Try again');
+    expect(count()).toHaveValue('');
+    await act(async () => all.forEach((one) => one.resolve(PASS)));
+  });
+
+  it('says that it counts the known hosts only beside a group nobody knows', async () => {
+    await renderTrial(() => Promise.resolve(FAIL));
+    addGroup('gpu_old');
+    await click('Try it');
+    expect(panel()).toHaveTextContent('BBUI cannot say how many others were not tried.');
+    expect(count()).toHaveAccessibleName('Type 384 to see the lines');
+    expect(count()).toHaveAccessibleDescription(
+      'Asked because every host checked fails. At least 380 others were not tried.'
+    );
+  });
+
   it('asks it with sixteen failed hosts out of seventeen, as above sixteen everywhere', async () => {
     await renderTrial(() => Promise.resolve(FAIL), 'c[001-017]');
     type(triedOn(), 'c[001-016]');
     await click('Try it');
     expect(count()).toHaveAccessibleName('Type 17 to see the lines');
     expect(count()).toHaveAccessibleDescription(
-      'Asked because every host checked fails. The other one was not tried.'
+      'Asked because every host checked fails. 1 other host was not tried.'
     );
   });
 

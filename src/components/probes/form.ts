@@ -444,7 +444,13 @@ export function readLines(
   const of = failing === null || leftOut > 0 ? reached.length : failing;
   let hint = `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`;
   if (failing === null) hint = `Asked because nothing was tried on these ${countText(of)} hosts.`;
-  else if (leftOut > 0) hint = `Asked because every host checked fails. ${othersText(leftOut)}`;
+  else if (leftOut > 0) {
+    // A group whose hosts are not known has some more.
+    const others = chosen.some((c) => c.hosts === null)
+      ? `At least ${countText(leftOut)} ${leftOut === 1 ? 'other was' : 'others were'} not tried.`
+      : othersText(leftOut);
+    hint = `Asked because every host checked fails. ${others}`;
+  }
   const count = held === null && of > TYPED_COUNT_ABOVE ? { of, hint } : null;
   const ready = held === null && (count === null || typed.trim() === String(count.of));
   const { entry } = probe;

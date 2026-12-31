@@ -9,7 +9,7 @@ import { PACK_NAMES } from '../../data/actionNames';
 import { ON_QUERY } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
-import { packVerdict } from '../../data/packTrial';
+import { packVerdict, untriedOf } from '../../data/packTrial';
 import { takeBackText, wholeBlock } from '../../data/probeLines';
 import { scriptNameError, scriptSkeleton } from '../../data/probeScript';
 import { siteGroups } from '../../data/probeTargets';
@@ -134,6 +134,7 @@ export function AddProbePanel({
   const canTry = probe.entry !== null && triedHosts.hosts.length > 0;
   const tryIt = () => {
     if (probe.entry === null || !canTry) return;
+    setTyped(NOTHING_TYPED);
     setCopy(null);
     start(probe.entry.key, probe.entry.args, triedHosts.hosts);
   };
@@ -146,12 +147,10 @@ export function AddProbePanel({
   let failing: number | null = null;
   if (isQuery) failing = verdict?.failing.length ?? null;
   else if (wasTried) failing = packSays.failing.length;
-  let leftOut = 0;
-  if (packSays?.allFail) {
-    const ran = new Set(run!.rows.map((row) => row.host));
-    leftOut = reading.reached.filter((name) => !ran.has(name)).length;
-  }
-  const trialId = isQuery ? trial.id : (run?.id ?? null);
+  const leftOut = packSays?.allFail ? untriedOf(reading.reached, run!.rows) : 0;
+  // A run has said nothing until it ends: a count typed before that is not for what it says.
+  const runId = packSays === null ? null : run!.id;
+  const trialId = isQuery ? trial.id : runId;
   const typedCount = typed.trial === trialId ? typed.text : '';
   let onQuery: OnQuery = 'asking';
   if (scripts !== null) onQuery = scripts.some((s) => s.name === ON_QUERY) ? 'yes' : 'no';
