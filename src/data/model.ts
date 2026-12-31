@@ -441,7 +441,7 @@ export interface Board {
   back: (BoardEntry & { title: string | null })[];
   /** What others wrote since the last visit, or in the last 24 hours with none. */
   sinceLastVisit: { notes: number; maintenances: number };
-  /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own, in ms. */
+  /** By `<host>|<cause>`: when BBUI first saw a signal that has no time of its own, in ms. */
   firstSeen: ReadonlyMap<string, number>;
 }
 

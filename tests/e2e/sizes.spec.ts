@@ -427,6 +427,56 @@ test.describe('at 10,000 hosts', () => {
     await page.setViewportSize({ width: 2560, height: 1440 });
   });
 
+  test('the arrows of a table of 400 pages stay in the panel of a plan, at 390 and 2 560 px', async () => {
+    await nav(page, 'Operations');
+    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+    await dialog.getByLabel('Nodes').fill('c[1001-5000]');
+    await dialog.getByLabel(/^Reason/).fill('PDU swap');
+    // In the evening: some of these nodes have a maintenance in the morning.
+    const start = dialog.getByRole('combobox', { name: 'Start time' });
+    await start.fill('18:00');
+    await start.press('Enter');
+    await dialog.getByRole('button', { name: 'Plan maintenance' }).click();
+    await slow(dialog).toHaveCount(0);
+    await page.getByRole('tab', { name: /^Planned/ }).click();
+    // The list of a phone has the plan, whatever the week that the calendar shows.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'PDU swap' }).click();
+    const panel = page.getByRole('dialog', { name: 'PDU swap' });
+    const pages = panel.getByRole('navigation', { name: /^Nodes/ });
+    await slow(pages).toBeVisible();
+
+    /** How far what the paging shows goes past the panel's padding, in px: 0 when it is all in. */
+    const past = () =>
+      pages.evaluate((el) => {
+        const right = el.getBoundingClientRect().right;
+        const left = el.getBoundingClientRect().left;
+        return Math.max(
+          0,
+          ...[...el.querySelectorAll('button, span')].flatMap((part) => {
+            const box = part.getBoundingClientRect();
+            return box.width === 0
+              ? []
+              : [Math.round(box.right - right), Math.round(left - box.left)];
+          })
+        );
+      });
+    for (const width of [390, 2560]) {
+      await page.setViewportSize({ width, height: 1440 });
+      await slow.poll(past, `${width} px, page 1`).toBe(0);
+      await expect(pages.getByRole('button', { name: 'Previous page' })).toBeVisible();
+      await expect(pages.getByRole('button', { name: 'Next page' })).toBeInViewport({ ratio: 1 });
+    }
+    // In the middle, where the paging says the most: 1 … 4 5 6 … 400.
+    await pages.getByRole('button', { name: 'Page 5', exact: true }).click();
+    await expect(pages.getByRole('button', { name: 'Page 6', exact: true })).toBeVisible();
+    await slow.poll(past, 'page 5').toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await nav(page, 'Overview');
+  });
+
   test('the view chosen is kept across a reload', async () => {
     const bars = views(card(page, 'Cluster map')).getByRole('radio', { name: 'Bars' });
     await bars.click();

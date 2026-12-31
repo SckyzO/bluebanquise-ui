@@ -46,6 +46,14 @@ BBUI has no accounts of its own, and what a page shows is never asked in the nam
 
 BBUI draws a few small charts, each beside the decision it helps with, and links to Grafana for the rest. It embeds no Grafana panel: Grafana refuses to be embedded unless the site allows it, and a panel does not follow the look of the page. Exploring with a query of your own stays in Grafana too.
 
+## Probes stay in the inventory, thresholds in Prometheus
+
+BBUI shows which inventory group gives each probe of a host, and helps to prepare a new one. It never writes the inventory: "Add a probe" gives the lines, and the site adds them and applies the role. Nor does it receive a site's own script, which would run as root on every host of a group.
+
+BBUI offers no probe that only warns. In Supervision, what a failure does belongs to the host and not to the probe, so any probe can stop a node. A host already in error also gets no new event and no new action, so a mild probe would hide a serious failure that comes later. A warning is an alert rule.
+
+The thresholds on a host's memory and temperature charts are those of [the alert rules that Prometheus runs](../configure/alert-rules.md). BBUI has none of its own for them: a high load and a full memory are normal on a node that runs jobs, and only the site knows what should alert.
+
 ## Issues are computed, not filed
 
 Nobody opens or closes an issue on the Now tab of Operations. It exists while the packs or Alertmanager say that something is wrong with a node, and its stage follows from the state: a claim makes it Taken, a maintenance moves it.
@@ -80,6 +88,8 @@ A short list is easy to check, and the token of slurmrestd stays in the server. 
 A claim ends when its nodes are back in production, with no page open. So the server has a worker, in `server/worker/`, which asks the packs with an account of its own. It reads them every 30 seconds through `src/data/normalize/`, as the pages do, and calls the rules of `src/store/`.
 
 One server per database does this work. It holds a lease in the database, renews it every 10 seconds, and loses it after 60 without a word. Each write of the worker checks the lease in its own transaction (`asLeader`, in `lease.ts`), so a server that was stuck writes nothing late. The packs are never called inside a transaction.
+
+It also keeps when a failure was first seen, for those that the packs do not date, with the rules of the pages: the signals of a node are in `src/data/signals.ts`, which both read. The summaries of a round do not say since when Slurm holds a node, nor what a pass could not check, so this step reads the packs' lists, which are long. It asks for them only when the summaries changed, when a time it holds looks over, and every 10 minutes. It runs last, so that the claims and the plans of a tick do not wait for the lists. The next tick does.
 
 The worker also runs the planned maintenances, and there it changes the cluster. Three choices come from that:
 

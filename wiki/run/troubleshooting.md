@@ -83,7 +83,7 @@ Look at `fault` in the answer of [`/status`](watch.md#version). When `worker` is
 - `BBUI_SERVICE_PASSWORD_FILE cannot be read: EACCES.` Give the container the file's group, with `--group-add` and its number. With `ENOENT`, the file is not in the container.
 - `BBUI_SERVICE_PASSWORD_FILE is empty.` Write the password in the file.
 - `The packs refused the login of bbui.` The account is missing in the packs' `users.yml`, or the password of the file is not its own. BBUI tries again after 5 minutes, or as soon as the file changes.
-- `bbui needs the operator level.` Give the account the role `operator`. The claims end without it, but no planned maintenance runs.
+- `bbui needs the operator level.` Give the account the role `operator`. The claims end without it, but no planned maintenance runs, and BBUI does not look by itself [when failures began](../install/packs.md#when-failures-began).
 
 Without a fault, the log has a line for a source that does not answer, such as `the worker cannot read slurm: …`. One silent source keeps every claim, even on nodes it says nothing of. For a pack or the host list (`cluster`), the reasons are those of [the packs](../install/packs.md#check-it), and BBUI waits 30 seconds for an answer. With `the pack does not read Slurm`, look at the Slurm controller: the Slurm page has the error. For Alertmanager and Prometheus:
 

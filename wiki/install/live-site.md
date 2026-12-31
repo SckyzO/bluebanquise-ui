@@ -40,6 +40,7 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 - A claim ends by itself once its nodes are back in production if you give BBUI [an account on the packs](packs.md#let-bbui-end-the-claims). Otherwise its holder says "I'm done", or someone takes it over.
 - Today's packs give neither the groups of each host nor the configuration of the probes. So a site has no rack, hardware or OS of its hosts, and no Groups tab on Hosts, and a host's page does not say which group set each probe. "Add a probe" still works, but cannot see which groups set the probe already.
 - Today's packs do not list the scripts of the probes. "Add a probe" offers the ones that come with the pack, and you type the name of [your own](../use/index.md#hosts).
+- BBUI cannot run one probe alone on a site yet. "Add a probe" says how to try a script of the pack by hand, on a host in maintenance.
 - Today's packs have no probe on a Prometheus query. "Add a probe" tries a query on your hosts all the same, and gives no lines to copy.
 - Today's packs say only that a probe passes or fails: no page of a site says ["Not checked"](../use/states.md#not-checked-is-neither-passed-nor-failed).
 - Without [slurmrestd](slurmrestd.md) or Loki, the cards that need it say "Not configured", and the Logs page is not there.
@@ -81,7 +82,7 @@ The state of the hosts then depends on the pack:
 - With a pack that refreshes more often than every 15 seconds, hosts can turn gray between two reads.
 - With more than 100 hosts in maintenance, Operations says who started it, and why, for the first 100 by name.
 - When a maintenance ends and another starts at once on the same host, Operations can show the old author and reason for 5 minutes.
-- The age of a failed check can count from when BBUI first saw it, later than the failure. A viewer can read "unknown".
+- The age of a failed check, or of a drain that Slurm gives no date for, can count from when BBUI first saw it, later than the failure. With [an account on the packs](packs.md#when-failures-began), BBUI looks by itself. Without one, it only sees what an open page of an operator shows. A viewer can read "unknown".
 - The Journal of Operations has nothing of a command run in a shell.
 - The packs' actions are the newest 1000 of the last 24 hours.
 - After an outage of Loki of more than about an hour, a page of logs left open lacks some lines. A page opened during an outage, or in the minutes after it, can lack those that reach Loki late. The page then says "Lines from … to … may be missing", and "Read again" gets those of the time range you picked. After a long outage the message can come back once, about 6 minutes after Loki is back, for the late lines.

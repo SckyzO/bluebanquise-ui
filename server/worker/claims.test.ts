@@ -66,6 +66,8 @@ describe('createClaimStep', () => {
       startedAt,
       alerting: new Set(alerting),
       dataAt: () => startedAt,
+      unwell: '',
+      withLists: async () => null,
       ...rest,
     };
   }

@@ -25,11 +25,11 @@ async function propose(on: boolean): Promise<void> {
 describe('the scripts installed, behind Apache', () => {
   afterEach(() => propose(true));
 
-  it('are for an operator, with the one that asks Prometheus', async () => {
+  it('are for an operator, with the one that asks Prometheus, and one can be run alone', async () => {
     const res = await call(PROBES, jdoe);
     expect(res.status).toBe(200);
     const { test, probes } = (await res.json()) as SupervisionProbes;
-    expect(test).toBe(false);
+    expect(test).toBe(true);
     expect(probes).toContainEqual(
       expect.objectContaining({ name: 'check_prometheus', runs_on: 'management' })
     );

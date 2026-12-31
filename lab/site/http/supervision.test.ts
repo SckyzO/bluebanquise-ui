@@ -363,11 +363,11 @@ describe('the probe configuration', () => {
     expect(res.json().groups).toHaveLength(12);
   });
 
-  it('gives an operator the scripts installed, and says that none can be run alone', async () => {
+  it('gives an operator the scripts installed, and says that one can be run alone', async () => {
     const res = await call('GET', 'api/probes', { as: 'jdoe' });
     expect(res.status).toBe(200);
     expect(res.json()).toMatchObject({
-      test: false,
+      test: true,
       probes: expect.arrayContaining([
         { name: 'check_bmc', runs_on: 'management', usage: null },
         { name: 'ssh_check_fs_usage', runs_on: 'host', usage: 'ssh_check_fs_usage /path 80' },
@@ -391,6 +391,117 @@ describe('the probe configuration', () => {
   );
 });
 
+describe('one probe, once', () => {
+  const TEST = 'api/hosts/c017/test';
+  const KERNEL = { probe: 'ssh_check_dmesg_errors', args: 'crit' };
+
+  it('answers 202 with a job, whose end has the result of the probe', async () => {
+    const res = await call('POST', TEST, { as: 'jdoe', json: KERNEL });
+    expect(res.status).toBe(202);
+    const { job, url, message } = res.json() as Record<string, string>;
+    expect(url).toBe(`api/jobs/${job}`);
+    expect(message).toBe('Test of ssh_check_dmesg_errors on c017 requested');
+    expect(afterWrite).toHaveBeenCalledTimes(1);
+    const started = w.now / 1000;
+    const same = { job, action: 'test', host: 'c017', by: 'jdoe', started };
+    expect((await call('GET', url!, { as: 'jdoe' })).json()).toEqual({
+      ...same,
+      state: 'running',
+      message: 'Test running',
+      ended: null,
+    });
+    advance(w, w.now + 600);
+    expect((await call('GET', url!, { as: 'jdoe' })).json()).toEqual({
+      ...same,
+      state: 'success',
+      message: 'c017: ssh_check_dmesg_errors failed',
+      ended: w.now / 1000,
+      result: {
+        ...{ args: 'crit', exit_code: 2, error: true, duration: 0.6, stderr: '' },
+        stdout: expect.stringContaining('EXT4-fs error'),
+      },
+    });
+  });
+
+  it.each([
+    ['ssh_check_mce_errors', '', 'passed'],
+    ['check_prometheus', "'node_load1{' above 1", 'not checked'],
+  ])('says in the message of its job that %s %s %s', async (probe, args, said) => {
+    const res = await call('POST', TEST, { as: 'jdoe', json: { probe, args } });
+    advance(w, w.now + 600);
+    const job = await call('GET', (res.json() as { url: string }).url, { as: 'jdoe' });
+    expect(job.json()).toMatchObject({ state: 'success', message: `c017: ${probe} ${said}` });
+  });
+
+  it('writes one AUDIT line, and nothing else of the host nor of the jobs', async () => {
+    const before = { ...w, events: [...w.events], actions: [...w.actions], lines: lines() };
+    const host = supervisionHosts(w, true);
+    await call('POST', TEST, { as: 'jdoe', json: KERNEL });
+    advance(w, w.now + 600);
+    expect(w.events).toEqual(before.events);
+    expect(w.actions).toEqual(before.actions);
+    expect(supervisionHosts(w, true)).toEqual(host);
+    expect(lines().slice(1)).toEqual(before.lines);
+    expect(lines()[0]).toMatch(
+      /^AUDIT user="jdoe" pack="supervision" action="test" hosts="c017" result="ok" job="" message="Test of ssh_check_dmesg_errors requested, job [0-9a-f-]{36}"$/
+    );
+  });
+
+  it.each([
+    ['no body', undefined],
+    ['no probe', { args: '' }],
+    ['a probe that is no text', { probe: 1, args: '' }],
+    ['arguments that are no text', { probe: 'check_bmc', args: 24 }],
+    ['arguments of two lines', { probe: 'check_bmc', args: 'a\nb' }],
+  ])('answers 400 to %s', async (_, json) => {
+    const res = await call('POST', TEST, { as: 'jdoe', json, body: '' });
+    expect(res.status).toBe(400);
+    expect(res.json()).toEqual({ error: 'A probe and its arguments are needed, as one line each' });
+    expect(lines().join('\n')).not.toContain('action="test"');
+  });
+
+  it('answers 400 to a script that is not installed, 404 to a host it does not have', async () => {
+    const no = await call('POST', TEST, { as: 'jdoe', json: { probe: '../x', args: '' } });
+    expect(no.status).toBe(400);
+    expect(no.json()).toEqual({ error: 'No probe script is named "../x"' });
+    const nope = await call('POST', 'api/hosts/nope/test', { as: 'jdoe', json: KERNEL });
+    expect(nope.status).toBe(404);
+  });
+
+  it('takes a probe with no arguments', async () => {
+    const res = await call('POST', TEST, { as: 'jdoe', json: { probe: 'check_bmc' } });
+    expect(res.status).toBe(202);
+  });
+
+  it('answers 409 for the BMC of a host with no access to it', async () => {
+    const h = w.byName.get('c017')!;
+    h.checks = { ...h.checks, probes: h.checks.probes.filter((p) => p.id !== 'check_bmc') };
+    const res = await call('POST', TEST, { as: 'jdoe', json: { probe: 'check_bmc', args: '' } });
+    expect(res.status).toBe(409);
+    expect(res.json()).toEqual({ error: 'The configuration of c017 has no access to its BMC' });
+  });
+
+  it('refuses a viewer with 403', async () => {
+    const res = await call('POST', TEST, { as: 'akim', json: KERNEL });
+    expect(res.status).toBe(403);
+    expect(w.journal[0]!.line).toContain('result="refused"');
+  });
+
+  it('forgets its jobs with the world, and the oldest past 60', async () => {
+    const ask = async () =>
+      ((await call('POST', TEST, { as: 'jdoe', json: KERNEL })).json() as { url: string }).url;
+    const status = async (url: string) => (await call('GET', url, { as: 'jdoe' })).status;
+    const first = await ask();
+    for (let i = 0; i < 59; i++) await ask();
+    expect(await status(first)).toBe(200);
+    const last = await ask();
+    expect(await status(first)).toBe(404);
+    expect(await status(last)).toBe(200);
+    w = createWorld(NOW);
+    expect(await status(last)).toBe(404);
+  });
+});
+
 describe("today's packs, the proposals off", () => {
   const ROUTES = ['api/hosts/g042/config', 'api/groups', 'api/probes'];
   beforeEach(() => proposed.set(false));
@@ -402,6 +513,12 @@ describe("today's packs, the proposals off", () => {
       expect(res.status, as).toBe(404);
       expect(res.json()).toEqual({ error: 'Not found' });
     }
+  });
+
+  it('has no test of one probe', async () => {
+    const json = { probe: 'check_bmc', args: '' };
+    const res = await call('POST', 'api/hosts/c017/test', { as: 'jdoe', json });
+    expect(res.status).toBe(404);
   });
 
   it('leaves api/groups out of the page at the root', async () => {

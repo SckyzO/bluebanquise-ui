@@ -510,7 +510,7 @@ A node that is `down` in Slurm for another reason than its silence is left alone
 - Host transitions go with the alert history (my call): both are history, both feed the stats, and both grow with time.
 
 **Technical data purges itself** (my call):
-- first-seen keys not sent for a day (one whose failure is over goes at once, with the report that says so);
+- first-seen keys that neither a page nor the worker has sent for a day (one whose failure is over goes at once, with the report that says so);
 - expired silence links older than 7 days;
 - SQLite copies from section 11 beyond the last three.
 

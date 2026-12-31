@@ -1,4 +1,4 @@
-// "Add a probe", from its two buttons to the clipboard. What the panel says is in the unit tests.
+// "Add a probe", from its button on Hosts to the clipboard. What the panel says is in the unit tests.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
 import { boxes, expectCopied, scrollWidths, switchRole } from './helpers';
@@ -36,6 +36,12 @@ async function mountOnCompute(page: Page) {
   await groups.press('Enter');
 }
 
+/** The probe goes on `hosts`, for which the lines make a group. */
+async function someHosts(page: Page, hosts: string) {
+  await panel(page).getByText('Some hosts', { exact: true }).click();
+  await panel(page).getByRole('textbox', { name: 'Hosts', exact: true }).fill(hosts);
+}
+
 /** What axe finds once the panel's colors stand still: its fields and its switch fade to theirs. */
 async function violations(page: Page) {
   const moving = () => panel(page).evaluate((el) => el.getAnimations({ subtree: true }).length);
@@ -63,10 +69,9 @@ test('gives the lines for a group once its number is typed, and copies them', as
   );
 });
 
-test('opens on the host of the page, and copies its group and its lines', async ({ page }) => {
-  await open(page, '/hosts/io07/probes');
-  await expect(panel(page).getByRole('radio', { name: 'Some hosts' })).toBeChecked();
-  await expect(panel(page).getByRole('textbox', { name: 'Hosts' })).toHaveValue('io07');
+test('makes a group for some hosts, and copies it and its lines', async ({ page }) => {
+  await open(page, '/hosts?tab=groups');
+  await someHosts(page, 'io07');
   await fillProbe(page, 'Filesystem usage', '/ 95');
   await panel(page)
     .getByRole('group', { name: 'cluster/groups/probes_ssh_check_fs_usage' })
@@ -80,33 +85,23 @@ test('opens on the host of the page, and copies its group and its lines', async 
   );
 });
 
-for (const url of ['/hosts?tab=groups', '/hosts/io07/probes']) {
-  test(`gives the focus back to its button on ${url}, on Close and on Escape`, async ({ page }) => {
-    await open(page, url);
-    await panel(page).getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(panel(page)).toBeHidden();
-    await expect(button(page)).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(panel(page)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(panel(page)).toBeHidden();
-    await expect(button(page)).toBeFocused();
-  });
-}
+test('gives the focus back to its button, on Close and on Escape', async ({ page }) => {
+  await open(page, '/hosts?tab=groups');
+  await panel(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(panel(page)).toBeHidden();
+  await expect(button(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden();
+  await expect(button(page)).toBeFocused();
+});
 
 test('is not on Hosts for a viewer', async ({ page }) => {
   await page.goto('/hosts?tab=groups');
   await expect(button(page)).toBeVisible();
   await switchRole(page, 'Viewer');
   await expect(page.getByText(/Host pages need the operator level/)).toBeVisible();
-  await expect(button(page)).toHaveCount(0);
-});
-
-test('is not on a host for a viewer, who has no host page', async ({ page }) => {
-  await page.goto('/hosts/io07/probes');
-  await expect(button(page)).toBeVisible();
-  await switchRole(page, 'Viewer');
-  await expect(page.getByText('Host pages need the operator level')).toBeVisible();
   await expect(button(page)).toHaveCount(0);
 });
 
@@ -139,14 +134,12 @@ for (const viewport of VIEWPORTS) {
       }
     });
 
-    for (const url of ['/hosts?tab=groups', '/hosts/c017/probes']) {
-      test(`the button fits on ${url}`, async ({ page }) => {
-        await page.goto(url);
-        await button(page).scrollIntoViewIfNeeded();
-        await expect(button(page)).toBeInViewport({ ratio: 1 });
-        expect(await scrollWidths(page, viewport.width)).toEqual([]);
-      });
-    }
+    test('the button fits', async ({ page }) => {
+      await page.goto('/hosts?tab=groups');
+      await button(page).scrollIntoViewIfNeeded();
+      await expect(button(page)).toBeInViewport({ ratio: 1 });
+      expect(await scrollWidths(page, viewport.width)).toEqual([]);
+    });
 
     for (const theme of ['deep-blue', 'light']) {
       test(`axe finds nothing on the panel in the ${theme} theme`, async ({ page }) => {
@@ -156,8 +149,7 @@ for (const viewport of VIEWPORTS) {
         await open(page, '/hosts?tab=groups');
         await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
         expect(await violations(page)).toEqual([]);
-        await page.goto('/hosts/io07/probes');
-        await button(page).click();
+        await someHosts(page, 'io07');
         await fillProbe(page, 'Filesystem usage', '/ 95');
         await expect(copyLines(page)).toBeEnabled();
         expect(await violations(page)).toEqual([]);

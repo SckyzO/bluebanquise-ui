@@ -1,5 +1,5 @@
 import { Combobox, Input, type ComboboxOption } from '@sckyzo/cosmos-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { checkLabel, whatItChecks, type ProbeScript } from '../../data/checks';
 import { runsOverSsh } from '../../data/rules';
 import { StepTitle } from './StepTitle';
@@ -19,10 +19,15 @@ function describe(probe: string, installed: readonly ProbeScript[] | null): stri
   return `${what === null ? '' : `${what} `}Runs on the ${place}.`;
 }
 
-/** Step 1 for a probe of the pack: its script, one of `scripts` or typed by name, and its arguments. */
+/**
+ * Step 1 for a probe of the pack: its script, one of `scripts` or typed by name, and its arguments. The
+ * panel that tests one has the same step.
+ */
 export function PackProbeFields({
   scripts,
   installed,
+  isListOnly = false,
+  note,
   probe,
   probeError,
   args,
@@ -34,6 +39,10 @@ export function PackProbeFields({
   scripts: readonly ProbeScript[];
   /** Every script that the site gives, null when it does not give them. */
   installed: readonly ProbeScript[] | null;
+  /** Takes no name that is not in the list. */
+  isListOnly?: boolean;
+  /** Under the arguments, with what the script says of them. */
+  note?: ReactNode;
   probe: string;
   probeError: string | null;
   args: string;
@@ -59,7 +68,7 @@ export function PackProbeFields({
       <Combobox
         label="Probe"
         options={options}
-        allowCustomValue
+        allowCustomValue={!isListOnly}
         value={probe}
         onChange={(text) => onProbe(scriptOf(text))}
         helperText={describe(probe, installed)}
@@ -72,10 +81,11 @@ export function PackProbeFields({
         autoComplete="off"
         spellCheck={false}
         value={args}
-        description={script?.usage ?? undefined}
+        description={script?.usage ? `Usage from the script: ${script.usage}` : undefined}
         error={argsError ?? undefined}
         onChange={(e) => onArgs(e.target.value)}
       />
+      {note && <p className="text-xs text-(--color-text-secondary)">{note}</p>}
     </div>
   );
 }

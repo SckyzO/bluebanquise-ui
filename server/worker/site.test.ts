@@ -15,13 +15,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('the worker of a site drains the nodes of a plan, and keeps when Slurm answered', async () => {
+it('the worker of a site drains the nodes of a plan, and keeps when Slurm answered and when a drain began', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bbui-site-'));
   const passwordFile = join(dir, 'password');
   writeFileSync(passwordFile, 'bbui-pw\n');
   vi.useFakeTimers({ now: CLUSTER_NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   const world = quietWorld();
-  vi.stubGlobal('fetch', playedPacks(world));
+  // A drain with no time of its own.
+  Object.assign(host(world, 'c002').slurm!, { drain: true, reason: 'IB link', reasonAt: null });
+  const packs = playedPacks(world);
+  vi.stubGlobal('fetch', async (...[url, init]: Parameters<typeof fetch>) => {
+    if (String(url).startsWith('http://am.invalid')) return Response.json([]);
+    return String(url).startsWith('http://prometheus.invalid')
+      ? Response.json({ status: 'success', data: { alerts: [] } })
+      : packs(url, init);
+  });
   const db = await openDatabase(
     { engine: 'sqlite', path: join(dir, 'bbui.db') },
     { appVersion: '0.5.0', now: Date.now, log: () => {} }
@@ -54,6 +62,11 @@ it('the worker of a site drains the nodes of a plan, and keeps when Slurm answer
   advance(world, CLUSTER_NOW + 1000);
   expect(host(world, 'c001').slurm!.reason).toBe('[bbui] PDU swap (plan p-1, alice)');
   expect(await repository.slurmSeen()).toBeGreaterThanOrEqual(CLUSTER_NOW);
+  await vi.waitFor(async () => {
+    // To the next round, had Slurm been read again during the first one.
+    vi.advanceTimersByTime(10_000);
+    expect([...(await repository.firstSeen()).keys()]).toContain('c002|slurm:drain:IB link');
+  });
   stop.abort();
   await worker.stop();
   await db.close();

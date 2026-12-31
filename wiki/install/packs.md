@@ -43,7 +43,7 @@ BBUI reads the file when it starts, and uses it for every tool it calls in https
 
 Somebody who takes a node can forget to say "I'm done". With an account on the packs, BBUI ends the claim once the nodes are back in production. The same account runs the [planned maintenances](#what-bbui-does-for-a-planned-maintenance). Its name is always `bbui`.
 
-1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). The planned maintenances need this role: a `viewer` can end the claims, and no more. Choose a long password that nobody uses elsewhere, since it lets its holder act on the whole cluster:
+1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). The planned maintenances need this role, and so does [the age of a failure](#when-failures-began): a `viewer` can end the claims, and no more. Choose a long password that nobody uses elsewhere, since it lets its holder act on the whole cluster:
 
     ```yaml
     users:
@@ -106,7 +106,18 @@ BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, or w
 - **`BBUI_PROMETHEUS_API` leads to a Thanos that has no rules.** It gives no list of alerts, so no claim ends by itself.
 - **A node has left the inventory, or Supervision does not list it.** Release its claim by hand.
 
-### What BBUI does for a planned maintenance
+### When failures began
+
+Supervision does not always say since when a check fails, nor Slurm since when a node is drained or down. BBUI then counts from the first time it saw the failure. With its account, it looks by itself, so the age in Operations is right even when no page was open that night.
+
+It looks when a host changes state in the summary of Supervision or Slurm, about every 2 minutes at most, less often when the lists are slow to come, and every 10 minutes as long as something is wrong. It then reads three lists: `supervision/api/hosts`, `slurm/api/hosts` and `slurm/api/jobs`. The packs give them to an `operator` only. As a `viewer`, the account keeps no such time.
+
+BBUI forgets a time once the failure is over, or when nothing has shown the failure for a day. Two cases to know:
+
+- **A failure that comes back soon keeps its first time.** BBUI forgets nothing before three refresh periods of the pack have passed since it first saw the failure.
+- **A source is silent.** BBUI adds no time and forgets none while one of these lists, Alertmanager or Prometheus does not answer. After more than a day of this with no page open, the ages start again from zero. With a Thanos that has no rules, only the pages keep these times.
+
+## What BBUI does for a planned maintenance
 
 An operator plans it [in Operations](../use/index.md#planned-maintenances) or [with curl](../scripts/index.md#plan-a-maintenance). At the times of the plan, BBUI asks the packs, as `bbui`:
 

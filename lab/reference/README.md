@@ -62,13 +62,14 @@ In `loki.yml`, every variable is the loki role's except `loki_group_label`, whic
 | [8](#8-a-negative-offset-of-a-console-is-refused-an-operation-pack-pr)           | The Operation pack   | A wrong offset is a 400, not a 500                      | Nothing changes for the pack's page                            |
 | [9](#9-a-probe-on-a-prometheus-query-and-a-name-after--a-supervision-pack-pr)    | The Supervision pack | A probe compares a Prometheus query with a threshold    | Nothing changes                                                |
 | [10](#10-not-checked-for-the-scripts-that-ask-for-it-a-supervision-pack-pr)      | The Supervision pack | A probe can say that it could check nothing             | A new field, empty, and `Unknown` in place of `Never probed`   |
+| [11](#11-one-probe-runs-once-alone-a-supervision-pack-pr)                        | The Supervision pack | One probe runs once on a host, and leaves nothing       | A new route, which acts on nothing                             |
 | [12](#12-the-api-lists-the-probe-scripts-installed-a-supervision-pack-pr)        | The Supervision pack | A route lists the probe scripts installed               | A new route                                                    |
 
 In the proposals for the Supervision pack, a path such as `files/lib/common.py` starts at `collections/management/roles/bluebanquise_supervision/`.
 
-The rewrite must not change `instance` nor a job name: none of the proposals does. Proposal 9 needs proposal 10. The number 11 is kept for a probe run once, alone, which nothing here uses yet.
+The rewrite must not change `instance` nor a job name: none of the proposals does. Proposal 9 needs proposal 10. The demo alone uses proposal 11.
 
-The simulator and the lab already play proposals 5, 6, 7, 9, 10 and 12, so that BBUI can be tried with them. [The lab can also run without the optional ones](../../wiki/develop/lab.md#with-and-without-the-optional-answers).
+The simulator and the lab already play proposals 5, 6, 7 and 9 to 12, so that BBUI can be tried with them. [The lab can also run without the optional ones](../../wiki/develop/lab.md#with-and-without-the-optional-answers).
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -539,6 +540,41 @@ bluebanquise_supervision_probe_not_checked{host="g001",group="fn_gpu",probe="che
 
 Tried on a copy of the pack: the daemon and its jobs, the exporter's text, the API's text for a host, `status`, `show`, the exit code of `probe`, and `last_checked`. Not tried: the two pages in a browser, and the words that `show` adds for `last_checked`.
 
+### 11. One probe runs once, alone (a Supervision pack PR)
+
+**Today.** The only way to see what a probe says of a host is to put it in the inventory, apply the role and wait for a pass. If the probe is wrong, or its threshold too low, that pass is an error on every host of the group, and drains them where `on_fail` does so. "Probe now" runs all the probes of a host, with the arguments of the inventory, and counts as a pass.
+
+**The change.** One route, for operators, `POST /api/hosts/<host>/test`, which runs one installed script once on one host:
+
+```json
+{ "probe": "ssh_check_fs_mount", "args": "/scratch 10.20.5.1@o2ib:/scratch" }
+```
+
+It answers a 202 with a job, as "Probe now" does: `{ "job": "…", "url": "api/jobs/…", "message": "Test of ssh_check_fs_mount on c017 requested" }`. `GET /api/jobs/<job>` gives the job, with `action` at `test`. Once it ends, the job has one more field, `result`, with the fields of a probe in a pass:
+
+```json
+{
+  "args": "/scratch 10.20.5.1@o2ib:/scratch",
+  "exit_code": 2,
+  "error": true,
+  "duration": 0.4,
+  "stdout": "CRITICAL: /scratch is not mounted",
+  "stderr": ""
+}
+```
+
+- **It leaves nothing on the host.** No event, no `on_fail`, no notification, and the last pass stays as it was. The state of the job says whether the test ran, not whether the probe passed.
+- `probe` is the name of a script that `GET /api/probes` lists, never a path. A probe with a name after `@` ([proposal 9](#9-a-probe-on-a-prometheus-query-and-a-name-after--a-supervision-pack-pr)) is tested by its script.
+- `args` may be left out. For a script that runs on the host (`ssh_…`), they are plain words: letters, digits, spaces and `/ . , : @ + - _ = %`.
+- A wrong body, a script that is not installed or other characters are a 400, a host that Supervision does not have a 404, and a `check_bmc` on a host whose configuration has no access to its BMC a 409.
+- One `AUDIT` line says who asked, with `action="test"`, the host and the script.
+
+**Why.** "Test a probe" of BBUI, on the page of a host, runs one with other arguments. "Add a probe" tries the new one on 16 hosts at most, and says which would fail, before a line goes in the inventory.
+
+**What changes for a site.** One more route, which operators can call. Nothing runs until one does.
+
+Not tried: the route on the pack itself.
+
 ### 12. The API lists the probe scripts installed (a Supervision pack PR)
 
 **Today.** A site puts its probe scripts in the folder of the pack's own, on the management host, and nothing in the API says which ones are there. Someone who writes a new probe in the inventory finds out at the first pass: a missing script is an error on every host of the group, and drains them where `on_fail` does so.
@@ -547,7 +583,7 @@ Tried on a copy of the pack: the daemon and its jobs, the exporter's text, the A
 
 ```json
 {
-  "test": false,
+  "test": true,
   "probes": [
     { "name": "check_bmc", "runs_on": "management", "usage": null },
     { "name": "ssh_check_fs_usage", "runs_on": "host", "usage": "ssh_check_fs_usage /path 80" }
@@ -558,7 +594,7 @@ Tried on a copy of the pack: the daemon and its jobs, the exporter's text, the A
 - `probes` has the executable files of the folder, by name. `ssh_gather` is among them, though it is no probe: a client leaves it out.
 - `runs_on` is `host` for a name that starts with `ssh_`, which the daemon runs over SSH, and `management` for any other.
 - `usage` is the text after the first `# Usage:` of the script, or null.
-- `test` says whether the pack can run one probe alone, on demand, which is proposal 11. It is `false` until then: a client cannot find that out by trying, since a trial that works runs a probe.
+- `test` says whether the pack can run one probe alone, on demand, which is [proposal 11](#11-one-probe-runs-once-alone-a-supervision-pack-pr). It is `false` without it: a client cannot find that out by trying, since a trial that works runs a probe.
 
 **Why.** "Add a probe" of BBUI lists the scripts of the site, its own among them. A probe on a Prometheus query gets its lines only when `check_prometheus` is in the list. Without the route, BBUI lists the scripts that the pack ships, and takes the site as one without `check_prometheus`.
 

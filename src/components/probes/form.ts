@@ -5,10 +5,12 @@ import { countText } from '../../data/clusterSize';
 import { joinNames } from '../../data/joinNames';
 import type { Host, ProbeGroup } from '../../data/model';
 import { fold } from '../../data/nodeset';
+import { othersText } from '../../data/packTrial';
 import {
   groupPiece,
   hostArgsError,
   probePiece,
+  queryOfArgs,
   quoteArg,
   templateError,
   type InventoryPiece,
@@ -54,6 +56,9 @@ export type Form = {
   /** The new group's name once edited; null while it follows the probe. */
   name: string | null;
 };
+
+/** What the panel opens with. With `hosts`, it opens on "Some hosts". */
+export type ProbeDraft = { probe: string; args: string; hosts: string[] | null };
 
 /** What the site has given. `groups` is null when it does not give them. */
 export type Site = {
@@ -190,6 +195,8 @@ export type Reading = {
   errors: FieldErrors;
   probe: Probe;
   chosen: Chosen[];
+  /** Nobody knows the hosts of one of them. */
+  someUnknown: boolean;
   /** The hosts of `chosen` that are known, each once. */
   reached: string[];
   /** What a failure would do to them; null while nothing can be said, or for no host. */
@@ -227,6 +234,7 @@ export function readForm(form: Form, site: Site): Reading {
   } else {
     chosen = 'hosts' in picked ? [{ name: newGroup, hosts: picked.hosts, block: 'none' }] : [];
   }
+  const someUnknown = chosen.some((c) => c.hosts === null);
   const reached = [...new Set(chosen.flatMap((c) => c.hosts ?? []))];
   const reach =
     site.waiting === null && reached.length > 0
@@ -240,9 +248,10 @@ export function readForm(form: Form, site: Site): Reading {
     },
     probe,
     chosen,
+    someUnknown,
     reached,
     reach,
-    tried: reach === null || chosen.some((c) => c.hosts === null) ? NOBODY : reached,
+    tried: reach === null || someUnknown ? NOBODY : reached,
     complete:
       probe.entry !== null &&
       chosen.length > 0 &&
@@ -298,6 +307,58 @@ function describeChoice({
     texts.push(`${countOf(reached.length)}. ${reachText(reach)}`, ...sets);
   else texts.push(...sets, reachText(reach));
   return { texts, setters: others.map((s) => s.args) };
+}
+
+/** How many hosts a probe of the pack is tried on, unless the reader says others. */
+const TRIED_FIRST = 4;
+
+/**
+ * The hosts to try a probe of the pack on: `typed`, or the first ones of the choice while it is null.
+ * They are among the hosts chosen, once BBUI knows them all.
+ */
+export function readTried(
+  typed: string | null,
+  { tried, reached }: Reading,
+  names: ReadonlySet<string> | null
+): { text: string; hosts: string[]; error: string | null } {
+  const text = typed ?? fold(reached.slice(0, TRIED_FIRST));
+  const picked = hostsOf(text, names);
+  const refused = (error: string | null) => ({ text, hosts: NOBODY, error });
+  if ('error' in picked) return refused(picked.error);
+  const { hosts } = picked;
+  if (hosts.length > TYPED_COUNT_ABOVE) {
+    return refused(`${countText(hosts.length)} hosts: ${TYPED_COUNT_ABOVE} at most.`);
+  }
+  const chosen = new Set(tried);
+  const others = hosts.filter((name) => tried.length > 0 && !chosen.has(name));
+  return others.length > 0
+    ? refused(`Not in step 2: ${fold(others)}.`)
+    : { text, hosts, error: null };
+}
+
+/** The form that a draft opens on: a probe on a query goes to the fields of a query. */
+export function formOf(draft: Partial<ProbeDraft> | undefined): Form {
+  const { probe = '', args = '', hosts = null } = draft ?? {};
+  const [script, name = ''] = probe.split('@');
+  const isQuery = script === ON_QUERY;
+  const query = isQuery ? queryOfArgs(args) : null;
+  return {
+    kind: isQuery ? 'query' : 'pack',
+    onQuery: {
+      name,
+      query: query?.query ?? '',
+      side: query?.side ?? 'above',
+      threshold: query === null ? '' : String(query.threshold),
+    },
+    script: 'ssh_check_site_health',
+    // The panel names a script, and not a second probe of it.
+    probe: isQuery ? '' : script!,
+    args: isQuery ? '' : args,
+    where: hosts === null ? 'groups' : 'hosts',
+    groups: [],
+    hosts: fold(hosts ?? []),
+    name: null,
+  };
 }
 
 /** Why there is nothing to try yet, when `tried` or the query is missing. */
@@ -362,7 +423,11 @@ export type Lines = {
   blocks: LinesBlock[];
 };
 
-/** The lines. `failing` is how many hosts the trial says would fail, null when nothing was tried. */
+/**
+ * The lines. `failing` is how many hosts the trial says would fail, null when nothing was tried.
+ * `leftOut` is how many hosts were not tried when every one that was checked fails, 0 otherwise: the
+ * probe may then stop them all.
+ */
 export function readLines(
   form: Form,
   reading: Reading,
@@ -372,24 +437,24 @@ export function readLines(
     trial: Trial;
     onQuery: OnQuery;
     failing: number | null;
+    leftOut: number;
     /** The count of hosts, as typed. */
     typed: string;
   }
 ): Lines {
-  const { reached, chosen, probe, newGroup } = reading;
-  const { waiting, failing, typed } = given;
+  const { reached, chosen, someUnknown, probe, newGroup } = reading;
+  const { waiting, failing, leftOut, typed } = given;
   const held = heldBy({ form, reading, waiting }, given);
-  const of = failing ?? reached.length;
-  const count =
-    held === null && of > TYPED_COUNT_ABOVE
-      ? {
-          of,
-          hint:
-            failing === null
-              ? `Asked because nothing was tried on these ${countText(of)} hosts.`
-              : `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`,
-        }
-      : null;
+  const of = failing === null || leftOut > 0 ? reached.length : failing;
+  let hint = `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`;
+  if (failing === null) hint = `Asked because nothing was tried on these ${countText(of)} hosts.`;
+  else if (leftOut > 0) {
+    const others = someUnknown
+      ? `At least ${countText(leftOut)} ${leftOut === 1 ? 'other was' : 'others were'} not tried.`
+      : othersText(leftOut);
+    hint = `Asked because every host checked fails. ${others}`;
+  }
+  const count = held === null && of > TYPED_COUNT_ABOVE ? { of, hint } : null;
   const ready = held === null && (count === null || typed.trim() === String(count.of));
   const { entry } = probe;
   const pieces =

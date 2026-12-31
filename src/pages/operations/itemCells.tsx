@@ -9,12 +9,12 @@ import { isLongSet } from '../../components/table/pageOf';
 import { useConfig } from '../../config';
 import { formatDuration } from '../../data/age';
 import { fold } from '../../data/nodeset';
+import type { Chip } from '../../data/signals';
 import { NO_UPDATE_TONE, ageTone, noUpdateText } from './age';
 import { MUTED, STAGE_LABELS, ageOf, countOf, entryText, whoText } from './itemText';
 import { titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { Row } from './stages';
-import type { Chip } from './types';
 
 /** A node's state on its layer where the chip is one; an alert's severity otherwise. */
 export function ChipBadge({ chip }: { chip: Chip }) {

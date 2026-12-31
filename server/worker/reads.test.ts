@@ -508,3 +508,147 @@ describe('createReads', () => {
     expect(reads.slurmAnsweredAt()).toBe(AT + MINUTE);
   });
 });
+
+/** What the lists of the packs say, beside their summaries. */
+const LISTS: Record<string, Answer<unknown>> = {
+  'supervision/api/hosts': ok({
+    hosts: Object.entries(supervision.hosts).map(([host, { state }]) => ({
+      host,
+      group: 'compute',
+      state,
+      latched: host === 'c002',
+      maintenance: host === 'c003',
+      last_probe: null,
+      failed: host === 'c002' ? ['bmc'] : [],
+      not_checked: host === 'io01' ? ['ssh'] : [],
+    })),
+    counts: {},
+  }),
+  'slurm/api/hosts': ok({
+    hosts: Object.entries(slurm.hosts).map(([host, { state }]) => ({
+      host,
+      state,
+      slurm_state: host === 'c003' ? 'drained' : 'mixed',
+      reason: host === 'c003' ? '[jdoe] DIMM B2 swap' : '',
+      partitions: ['cpu'],
+    })),
+    counts: {},
+    cpus: {},
+    jobs: {},
+    as_of: slurm.as_of,
+    error: null,
+    refresh: 30,
+  }),
+  'slurm/api/jobs': ok({ jobs: [] }),
+};
+
+/** `setup`, whose packs have lists too. */
+function setupLists(changed: Record<string, Answer<unknown>> = {}) {
+  const all = setup();
+  const lists = { ...LISTS, ...changed };
+  const summaries = all.get.getMockImplementation()!;
+  all.get.mockImplementation(
+    async (pack, path) => lists[`${pack}/${path}`] ?? summaries(pack, path)
+  );
+  const asked = () =>
+    all.get.mock.calls.map((call) => call.join('/')).filter((path) => path in LISTS);
+  return { ...all, lists, asked };
+}
+const listOf = (path: string) =>
+  (LISTS[path] as { body: Record<string, unknown> & { hosts: object[] } }).body;
+
+describe('the lists of a round', () => {
+  it('are read when asked for alone, and add to what the summaries say', async () => {
+    const { reads, asked } = setupLists();
+    const seen = (await reads.read())!;
+    expect(asked()).toEqual([]);
+    const listed = await seen.withLists();
+    expect(asked()).toEqual(['slurm/api/hosts', 'supervision/api/hosts', 'slurm/api/jobs']);
+    const hostIn = (of: unknown, name: string) =>
+      (of as typeof seen.snapshot).hosts.find((host) => host.name === name);
+    expect(hostIn(seen.snapshot, 'c002')).toMatchObject({ latched: false });
+    expect(hostIn(listed, 'c002')).toMatchObject({ latched: true });
+    expect(hostIn(listed, 'c003')).toMatchObject({ slurmReason: '[jdoe] DIMM B2 swap' });
+    expect(hostIn(listed, 'io01')).toMatchObject({ notChecked: ['ssh'] });
+  });
+
+  it('keep the summaries of their own round, though another has been read since', async () => {
+    const { site, reads } = setupLists();
+    const first = (await reads.read())!;
+    const hosts = { ...supervision.hosts, c002: supervision.hosts.c001 };
+    site.answers.supervision = ok({ ...supervision, refresh: 60_000, hosts });
+    const second = (await reads.read())!;
+    const stateOf = async ({ withLists }: typeof first) =>
+      ((await withLists()) as typeof first.snapshot).hosts.find(({ name }) => name === 'c002')!
+        .packs.supervision;
+    expect(await stateOf(first)).toBe('error');
+    expect(await stateOf(second)).not.toBe('error');
+  });
+
+  it('say nothing once Slurm was read again', async () => {
+    const later = { ...listOf('slurm/api/hosts'), as_of: slurm.as_of + 30 };
+    const { site, reads, asked } = setupLists({ 'slurm/api/hosts': ok(later) });
+    expect(await (await reads.read())!.withLists()).toBeNull();
+    // The two others would be read for nothing.
+    expect(asked()).toEqual(['slurm/api/hosts']);
+    site.answers.slurm = ok({ ...slurm, as_of: slurm.as_of + 30 });
+    expect(await (await reads.read())!.withLists()).toHaveProperty('hosts');
+  });
+
+  it.each<[string, Answer<unknown>, string]>([
+    ['supervision/api/hosts', SILENT, 'supervision: the packs do not answer'],
+    ['supervision/api/hosts', { status: 403, body: null }, 'supervision: the packs answered 403'],
+    ['supervision/api/hosts', ok({}), 'supervision: '],
+    ['slurm/api/hosts', { status: 502, body: null }, 'slurm: the packs answered 502'],
+    [
+      'slurm/api/hosts',
+      ok({ ...listOf('slurm/api/hosts'), as_of: null }),
+      'slurm: the pack does not read Slurm',
+    ],
+    [
+      'slurm/api/hosts',
+      ok({ ...listOf('slurm/api/hosts'), error: 'sinfo failed' }),
+      'slurm: the pack does not read Slurm',
+    ],
+    ['slurm/api/jobs', ok('no jobs'), 'slurm: '],
+  ])('%s that says nothing is said, and is no failure of the round', async (path, answer, why) => {
+    const { site, reads } = setupLists({ [path]: answer });
+    const listed = await (await reads.read())!.withLists();
+    expect(listed).toEqual({ silent: expect.stringContaining(why) });
+    expect([...reads.errors()]).toEqual([]);
+    expect(site.lines).toEqual([]);
+  });
+
+  it('are not asked of a pack that the site does without', async () => {
+    const { site, reads, asked } = setupLists();
+    site.answers.slurm = NOT_INSTALLED;
+    await reads.read();
+    expect(await (await reads.read())!.withLists()).toHaveProperty('hosts');
+    expect(asked()).toEqual(['supervision/api/hosts']);
+  });
+});
+
+describe('unwell', () => {
+  const unwellOf = async (answers: Partial<Record<WorkerPack, Answer<unknown>>> = {}) => {
+    const { site, reads } = setup();
+    Object.assign(site.answers, answers);
+    return (await reads.read())!.unwell;
+  };
+
+  it('has a line for each host in error or in maintenance, of each pack', async () => {
+    expect((await unwellOf()).split('\n')).toEqual([
+      'slurm c002 error down* (not responding): Not responding',
+      'slurm c003 maintenance drained: [jdoe] DIMM B2 swap',
+      'supervision c002 error failed: bmc',
+      'supervision c003 maintenance maintenance',
+    ]);
+  });
+
+  it('is the same whatever the order of the hosts, and another one with another text', async () => {
+    const reversed = Object.fromEntries(Object.entries(slurm.hosts).reverse());
+    expect(await unwellOf({ slurm: ok({ ...slurm, hosts: reversed }) })).toBe(await unwellOf());
+    const c003 = { ...slurm.hosts.c003, text: 'drained: [jdoe] fan' };
+    const changed = ok({ ...slurm, hosts: { ...slurm.hosts, c003 } });
+    expect(await unwellOf({ slurm: changed })).not.toBe(await unwellOf());
+  });
+});
