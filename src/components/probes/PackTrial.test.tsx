@@ -222,6 +222,13 @@ describe('the trial of a probe of the pack', () => {
     );
   });
 
+  it('does not speak of other hosts while step 2 has none', async () => {
+    await renderTrial(() => Promise.resolve(FAIL), '');
+    type(triedOn(), 'c001');
+    await click('Try it');
+    expect(panel()).toHaveTextContent('It fails. The trial itself stopped nothing.');
+  });
+
   it('asks it with sixteen failed hosts out of seventeen, as above sixteen everywhere', async () => {
     await renderTrial(() => Promise.resolve(FAIL), 'c[001-017]');
     type(triedOn(), 'c[001-016]');

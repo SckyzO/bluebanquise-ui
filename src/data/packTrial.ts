@@ -28,13 +28,15 @@ function failText(
   failing: string[],
   total: number,
   reach: Reach | null,
-  untried: number | null
+  untried: number | null,
+  someUnknown: boolean
 ): string {
   const count = `${failing.length} of ${total} ${failing.length === 1 ? 'fails' : 'fail'}`;
   const nothing = 'The trial itself stopped nothing.';
   if (reach === null) {
     const first = total === 1 ? 'It fails' : `${count}: ${fold(failing)}`;
-    return `${first}. BBUI cannot say how many others were not tried. ${nothing}`;
+    const others = someUnknown ? ' BBUI cannot say how many others were not tried.' : '';
+    return `${first}.${others} ${nothing}`;
   }
   return `${total === 1 ? 'It fails' : count}. ${wouldStop(failing, reach)}${untriedText(untried)} ${nothing}`;
 }
@@ -65,8 +67,13 @@ export const othersText = (count: number): string =>
 /**
  * What the trial says, once each host has its result or a reason. `reach` holds the hosts that the
  * probe would run on, all of `rows` among them; null when BBUI does not know them.
+ * `someUnknown` says that the probe goes on a group whose hosts BBUI does not know.
  */
-export function packVerdict(rows: readonly Tried[], reach: Reach | null): PackVerdict {
+export function packVerdict(
+  rows: readonly Tried[],
+  reach: Reach | null,
+  someUnknown = false
+): PackVerdict {
   const hostsOf = (part: (row: Tried) => boolean) => rows.filter(part).map((row) => row.host);
   const failing = hostsOf(({ test }) => test?.ok === false);
   const unchecked = hostsOf(({ test }) => test !== null && test.ok === null);
@@ -76,7 +83,7 @@ export function packVerdict(rows: readonly Tried[], reach: Reach | null): PackVe
 
   let first: string;
   if (checked === 0) first = 'The trial says nothing of this probe.';
-  else if (failing.length > 0) first = failText(failing, rows.length, reach, untried);
+  else if (failing.length > 0) first = failText(failing, rows.length, reach, untried, someUnknown);
   else if (checked === rows.length) {
     first = passText(checked, untried);
   } else if (checked === 1) first = `The one that was checked passes.${untriedText(untried)}`;

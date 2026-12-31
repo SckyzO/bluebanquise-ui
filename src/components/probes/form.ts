@@ -195,6 +195,8 @@ export type Reading = {
   errors: FieldErrors;
   probe: Probe;
   chosen: Chosen[];
+  /** Nobody knows the hosts of one of them. */
+  someUnknown: boolean;
   /** The hosts of `chosen` that are known, each once. */
   reached: string[];
   /** What a failure would do to them; null while nothing can be said, or for no host. */
@@ -232,6 +234,7 @@ export function readForm(form: Form, site: Site): Reading {
   } else {
     chosen = 'hosts' in picked ? [{ name: newGroup, hosts: picked.hosts, block: 'none' }] : [];
   }
+  const someUnknown = chosen.some((c) => c.hosts === null);
   const reached = [...new Set(chosen.flatMap((c) => c.hosts ?? []))];
   const reach =
     site.waiting === null && reached.length > 0
@@ -245,9 +248,10 @@ export function readForm(form: Form, site: Site): Reading {
     },
     probe,
     chosen,
+    someUnknown,
     reached,
     reach,
-    tried: reach === null || chosen.some((c) => c.hosts === null) ? NOBODY : reached,
+    tried: reach === null || someUnknown ? NOBODY : reached,
     complete:
       probe.entry !== null &&
       chosen.length > 0 &&
@@ -438,15 +442,14 @@ export function readLines(
     typed: string;
   }
 ): Lines {
-  const { reached, chosen, probe, newGroup } = reading;
+  const { reached, chosen, someUnknown, probe, newGroup } = reading;
   const { waiting, failing, leftOut, typed } = given;
   const held = heldBy({ form, reading, waiting }, given);
   const of = failing === null || leftOut > 0 ? reached.length : failing;
   let hint = `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`;
   if (failing === null) hint = `Asked because nothing was tried on these ${countText(of)} hosts.`;
   else if (leftOut > 0) {
-    // A group whose hosts are not known has some more.
-    const others = chosen.some((c) => c.hosts === null)
+    const others = someUnknown
       ? `At least ${countText(leftOut)} ${leftOut === 1 ? 'other was' : 'others were'} not tried.`
       : othersText(leftOut);
     hint = `Asked because every host checked fails. ${others}`;

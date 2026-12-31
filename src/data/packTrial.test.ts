@@ -76,7 +76,8 @@ describe('packVerdict', () => {
       /drain them\. 1 other host was not tried\. The trial/
     );
     expect(lines(four, reach(names(4)))[0]).not.toContain('not tried');
-    expect(lines(four, null)).toEqual([
+    expect(lines(four, null)).toEqual([`4 of 4 fail: c[001-004]. ${end}`]);
+    expect(packVerdict(four, null, true).lines).toEqual([
       `4 of 4 fail: c[001-004]. BBUI cannot say how many others were not tried. ${end}`,
     ]);
   });
@@ -114,7 +115,7 @@ describe('packVerdict', () => {
 
   it('says only which fail where the hosts of step 2 are not known', () => {
     expect(lines([row('c001', false), row('c002', true)], null)).toEqual([
-      '1 of 2 fails: c001. BBUI cannot say how many others were not tried. The trial itself stopped nothing.',
+      '1 of 2 fails: c001. The trial itself stopped nothing.',
     ]);
   });
 

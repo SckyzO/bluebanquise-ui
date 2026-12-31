@@ -140,7 +140,7 @@ export function AddProbePanel({
   };
   const packSays =
     run !== null && run.endedAt !== null
-      ? packVerdict(run.rows, tried.length > 0 ? reach : null)
+      ? packVerdict(run.rows, tried.length > 0 ? reach : null, reading.someUnknown)
       : null;
   // A trial that gave no result has tried nothing: the count is asked as before.
   const wasTried = packSays !== null && run!.rows.some((row) => row.test?.ok != null);
