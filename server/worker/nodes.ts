@@ -9,7 +9,7 @@ import {
 import { isInvalid, isRebooting } from '../../src/data/normalize/summaries';
 import { isStale } from '../../src/data/rules';
 import type { PackJob, SupervisionHosts } from '../../src/data/wire';
-import { minute } from '../../src/store/checks';
+import { minute } from '../../src/store/entries';
 import { inPlanMaintenance, type PlanNode } from '../../src/store/plans';
 import type { PlanRow, StepName } from '../db/repository';
 import { isHostList, slurmListOf } from '../store/inventory';
@@ -304,7 +304,7 @@ export function createNodeReader({ packs, pack, slurmSeen, now }: Deps): NodeRea
     if (presence === 'unknown') {
       // The account may be why it has never answered.
       const fault = packs.fault();
-      if (fault !== null) return silentOf(name, fault);
+      if (fault !== null) return silentOf(name, fault.why);
       const last = name === 'slurm' ? await readLastSlurm() : null;
       return last !== null && !last.isGone
         ? silentOf(name)

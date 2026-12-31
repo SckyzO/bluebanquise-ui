@@ -84,7 +84,8 @@ function unknownLink(snapshot: Snapshot, { rows }: Stages): NeedsLink | null {
 }
 
 /**
- * "Next plan: Sat 08:00 UTC, rack r02 firmware (32 nodes)", or the one running. A viewer gets no
+ * "Next plan: Sat 08:00 UTC, rack r02 firmware (32 nodes)", or the one running, or the one
+ * that was not started, which goes first: it waits for somebody. A viewer gets no
  * plan reason, "32 nodes": the board leaves it null, and so does this.
  */
 function planLink(
@@ -93,14 +94,20 @@ function planLink(
   canRead: boolean,
   timeZone: string | undefined
 ): NeedsLink {
-  const nodes = nodeCount(plan.hosts.length);
+  // One that runs has taken some of its nodes: it left those that others held, or that a step failed
+  // on. A viewer reads their number too.
+  const taken = plan.kind === 'drain' ? (plan.drained ?? []) : plan.maintained;
+  const count = plan.state === 'running' ? taken.length : plan.hosts.length;
+  const nodes = count === 0 ? 'no node taken' : nodeCount(count);
   const what = canRead && plan.reason !== null ? `${plan.reason} (${nodes})` : nodes;
   return {
     key: 'plan',
     text:
       plan.state === 'running'
         ? `Plan running: ${what}`
-        : `Next plan: ${formatWithinWeek(plan.startsAt, now, timeZone)}, ${what}`,
+        : plan.state === 'waiting'
+          ? `Plan not started: ${what}`
+          : `Next plan: ${formatWithinWeek(plan.startsAt, now, timeZone)}, ${what}`,
     href: '/operations?tab=planned',
     old: null,
   };
@@ -121,7 +128,8 @@ export function needsLinks({
   canRead: boolean;
   timeZone: string | undefined;
 }): NeedsLink[] {
-  const plan = canPlan ? upcomingPlans(ops.board.plans, snapshot.now)[0] : undefined;
+  const plans = canPlan ? upcomingPlans(ops.board.plans, snapshot.now) : [];
+  const plan = plans.find((p) => p.state === 'waiting') ?? plans[0];
   return [
     alertsLink(snapshot, ops.hostless),
     unknownLink(snapshot, ops.stages),

@@ -160,12 +160,16 @@ curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
 ```
 
 ```text
-{"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null}}
+{"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"running":true,"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null,"fault_since":null}}
 ```
 
 `worker` is `null` when BBUI has [no account on the packs](../install/packs.md#let-bbui-end-the-claims). Else it has:
 
-- `leader`: whether this server is the one that ends the claims and runs the plans. When several BBUI share a database, one of them does. If it stops without a word, another takes over after a minute. Their machines must have the same time.
+- `running`: whether a BBUI ends the claims and runs the plans now, this server or another. It is `null` when the database does not answer.
+- `leader`: whether it is this server. When several BBUI share a database, one of them does. If it stops without a word, another takes over after a minute. Their machines must have the same time.
 - `last_tick`: when it last went over them, `null` before the first time.
 - `gaps_7d`: how many times in the last 7 days no server did it for more than 30 seconds, such as during an upgrade. It is `null` when the database does not answer.
-- `fault`: why the account cannot be used, else `null`.
+- `fault`: why the account cannot be used, else `null`. Only the server that does the work knows it: the others say `null`.
+- `fault_since`: since when, else `null`. It starts again when BBUI restarts.
+
+While `running` is `false` or there is a `fault`, the Planned tab of Operations says that BBUI does not run the plans, and why.

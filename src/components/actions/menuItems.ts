@@ -233,9 +233,9 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
   }
   const disabled = disabledOf(rule, nodes, hosts.length, ctx);
   const sentence =
-    rule.key === 'silence' && !ctx.can.plans
+    rule.key === 'silence' && !ctx.can.silenceLinks
       ? // Its dialog has no "Until the maintenance ends" there.
-        SILENCE_ASK.descriptionWithoutPlans
+        SILENCE_ASK.descriptionWithoutLinks
       : // Every node action has a sentence: only Probe now, a button, has none. In the plural on the
         // nodes it acts on, when there are more than one.
         menuDescription(rule.key, hosts.length)!;

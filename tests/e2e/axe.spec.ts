@@ -118,6 +118,28 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
+      for (const start of [false, true]) {
+        const what = start ? 'the question that starts it' : 'its panel';
+        test(`axe finds nothing on a plan that did not start, with ${what}, in the ${theme} theme`, async ({
+          page,
+        }) => {
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await page.goto('/operations?tab=planned&director=1');
+          const director = page.getByRole('region', { name: 'Director' });
+          await director.getByRole('button', { name: 'Missed plan' }).click();
+          await director.getByRole('button', { name: 'Start', exact: true }).click();
+          await director.getByRole('button', { name: 'Close', exact: true }).click();
+          await expect(page.getByText('rack r02 firmware did not start')).toBeVisible();
+          expect(await axeViolations(page)).toEqual([]);
+          await page.getByRole('button', { name: start ? 'Start now…' : 'Open the plan' }).click();
+          await expect(page.getByRole(start ? 'alertdialog' : 'dialog')).toBeVisible();
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
       if (viewport.width === 390) {
         test(`axe finds nothing on a tile with its numbers open in the ${theme} theme`, async ({
           page,

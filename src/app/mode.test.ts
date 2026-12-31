@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readMode, readTools } from './mode';
+import { readMode, readPlans, readTools } from './mode';
 
 const pageWith = (name?: string, content = ''): Document => {
   const doc = document.implementation.createHTMLDocument('');
@@ -38,5 +38,20 @@ describe('readTools', () => {
 
   it('no meta gives no tool', () => {
     expect(readTools(pageWith()).size).toBe(0);
+  });
+});
+
+describe('readPlans', () => {
+  it.each([
+    ['yes', true],
+    ['no', false],
+    ['', false],
+    ['YES', false],
+  ])('%j gives %j', (content, plans) => {
+    expect(readPlans(pageWith('bbui-plans', content))).toBe(plans);
+  });
+
+  it('no meta gives no plan', () => {
+    expect(readPlans(pageWith())).toBe(false);
   });
 });

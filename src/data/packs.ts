@@ -16,6 +16,13 @@ export const hasSupervision = (s: Snapshot) => isInstalled(s.sources.supervision
 export const hasOperation = (s: Snapshot) => isInstalled(s.sources.operation);
 export const hasSlurm = (s: Snapshot) => isInstalled(s.sources.slurm);
 
+/**
+ * Whether a host with no state of Slurm is known to be no node of it: false until the first summary
+ * of an installed Slurm names one.
+ */
+export const isSlurmKnown = ({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'>): boolean =>
+  !isInstalled(sources.slurm) || reads.slurmSummary.asOf !== null;
+
 export const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 
 /** The read of the summary of each pack, and what it asks. Empty for a pack that is not installed. */

@@ -6,7 +6,7 @@ import { writeFixtureDist } from '../testing/site';
 import { loadSite, SiteError } from './site';
 
 const demo = (basePath: string) =>
-  ({ basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] }) as const;
+  ({ basePath, mode: 'demo', tools: ['loki', 'slurmrestd'], plans: true }) as const;
 
 let dir: string;
 beforeEach(() => {
@@ -50,18 +50,20 @@ describe('loadSite', () => {
 
   it('tells the page its mode and the optional tools of the site', () => {
     writeFixtureDist(dir);
-    const page = (mode: 'demo' | 'live', tools: ('loki' | 'slurmrestd')[]) =>
-      loadSite(dir, { basePath: '/', mode, tools }).index.body.toString();
+    const page = (mode: 'demo' | 'live', tools: ('loki' | 'slurmrestd')[], plans = false) =>
+      loadSite(dir, { basePath: '/', mode, tools, plans }).index.body.toString();
     const live = page('live', ['loki']);
     expect(live).toContain('<meta name="bbui-mode" content="live" />');
     expect(live).toContain('<meta name="bbui-tools" content="loki" />');
+    expect(live).toContain('<meta name="bbui-plans" content="no" />');
+    expect(page('live', [], true)).toContain('<meta name="bbui-plans" content="yes" />');
     expect(page('live', [])).toContain('<meta name="bbui-tools" content="" />');
     const both = page('demo', ['loki', 'slurmrestd']);
     expect(both).toContain('<meta name="bbui-mode" content="demo" />');
     expect(both).toContain('<meta name="bbui-tools" content="loki slurmrestd" />');
   });
 
-  it.each(['bbui-base-path', 'bbui-mode', 'bbui-tools'])(
+  it.each(['bbui-base-path', 'bbui-mode', 'bbui-tools', 'bbui-plans'])(
     'refuses a page without the %s meta',
     (name) => {
       writeFixtureDist(dir);

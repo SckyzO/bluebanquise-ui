@@ -245,10 +245,16 @@ test('on a phone, a plan on nodes that do not fold stays in its card, for a view
   await page.setViewportSize(PHONE);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  // A viewer gets no reason: the set is in the plan's name.
+  // A viewer gets no reason: the set is in the plan's name, which counts most of a long one.
   await switchRole(page, 'Viewer');
-  await expect(plan.getByRole('button')).toHaveText(`Maintenance on ${FEWER}`);
-  expect(await overrun(card)).toBe(0);
+  const cut = 'Maintenance on c[151,153,155] and 21 more';
+  const named = page.getByRole('list', { name: 'Next 7 days' }).getByRole('listitem');
+  const theirs = named.filter({ hasText: cut });
+  await expect(theirs).toContainText('24 nodes');
+  expect(await overrun(theirs.locator('xpath=./*'))).toBe(0);
+  await theirs.getByRole('button').click();
+  const whole = page.getByRole('dialog', { name: cut }).getByRole('definition');
+  await expect(whole.filter({ hasText: FEWER })).toBeVisible();
 });
 
 /**

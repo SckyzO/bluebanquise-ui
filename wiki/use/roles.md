@@ -13,19 +13,20 @@ There are three roles. An operator can do all that a viewer can, and an admin al
 | The page of a host, Slurm, Logs                           | No            | Yes           | Yes   |
 | Notes and reasons on hosts and in Operations, the Journal | No            | Yes           | Yes   |
 | Take an issue, write a note                               | No            | Yes           | Yes   |
+| Plan a maintenance, start or cancel one                   | No            | Yes           | Yes   |
 | Act on the hosts, silence alerts (demo)                   | No            | Yes           | Yes   |
 | Power several hosts at once (demo)                        | No            | One at a time | Yes   |
 | Remove the text of a note                                 | No            | No            | Yes   |
 | Settings                                                  | No            | No            | Yes   |
 
-The rows marked "demo" do not exist on a live site yet: there, no page sends an action to the cluster, for any role. An operator can still [plan a maintenance with curl](../scripts/index.md#plan-a-maintenance). See [what works on a live site](../install/live-site.md).
+The rows marked "demo" do not exist on a live site yet: there, no page probes, drains or powers a host, for any role. See [what works on a live site](../install/live-site.md).
 
 ## Viewer
 
 A viewer sees how the cluster is doing, without the notes and the reasons people wrote in Operations and on the hosts:
 
 - **Overview** has the tiles, the list of what needs someone, without the notes and reasons, the map, the load and the power, but not "What happened".
-- **Operations** says what needs someone and who is on it, without the notes and reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as read" works.
+- **Operations** says what needs someone and who is on it, without the notes and reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as read" works. Planned has the plans, their nodes and their times, without the reasons.
 - **Hosts** has the list and the racks. There are no boxes to select hosts, no Groups tab and no "Add a probe".
 - **Alerts** has the alerts, the silences and the rules, without the buttons to silence. A silence says what it covers and until when, not who made it nor why. The same goes for a silence in Operations.
 
@@ -33,9 +34,9 @@ Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a
 
 ## Operator
 
-An operator opens every page but Settings. They can take an issue, write notes and logbook entries, prepare the lines of a new probe with "Add a probe", try a Prometheus query there before it becomes one, and get a script to start from for a probe of their own.
+An operator opens every page but Settings. They can take an issue, write notes and logbook entries, prepare the lines of a new probe with "Add a probe", try a Prometheus query there before it becomes one, and get a script to start from for a probe of their own. They plan the maintenances that BBUI runs.
 
-In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances, plans them and silences alerts. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
+In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances and silences alerts. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
 
 ## Admin
 

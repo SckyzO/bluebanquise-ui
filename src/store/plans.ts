@@ -9,7 +9,7 @@ import { drainFrom, isLivePlan, type PlanInput, type PlanKind } from '../data/pl
 import { uncheckedErrors } from '../data/production';
 import { supervisionReason } from '../data/slurmReason';
 import { planSuffix, STORE_TEXT_MAX } from '../data/validate';
-import { NO_FIELDS, type StoreEntry } from './entries';
+import { minute, NO_FIELDS, type StoreEntry } from './entries';
 
 /** The user BBUI's backend runs the plans as. */
 export const PLAN_USER = 'bbui';
@@ -129,6 +129,16 @@ export type PlanMove =
 
 /** Why a plan whose end passes before its start is cancelled. */
 export const NOT_STARTED = 'Not started before its end';
+
+/** A time without BBUI, as a reason within the entry of a plan that was not started. */
+export const downFromTo = ({ from, to }: { from: number; to: number }) =>
+  `BBUI was down from ${minute(from)} to ${minute(to)} UTC`;
+
+/** What the entry of a plan that was not started says: when its step was due, and the reasons. */
+export function notStartedText(dueAt: number, reasons: readonly string[]): string {
+  const due = `Not started: due at ${minute(dueAt)} UTC`;
+  return reasons.length === 0 ? due : `${due}, ${reasons.join(', and ')}`;
+}
 
 /**
  * The time before which the plan has missed nothing: its drain still ran, or another plan still had

@@ -178,6 +178,9 @@ const REFUSAL = new RegExp(
   ].join('|')})`
 );
 
+/** Whether Slurm wrote this reason, of a node that it refuses. */
+export const isRefusal = (reason: string): boolean => REFUSAL.test(reason);
+
 /**
  * Whether Slurm refused the node as it registered, with less memory or fewer CPUs than its
  * configuration says. It says "inval" until the node registers well. The node stays drained after
@@ -186,5 +189,5 @@ const REFUSAL = new RegExp(
  */
 export const isRefused = (text: string, reason: string): boolean =>
   isInvalid(text) ||
-  (slurmOf(text) === 'drain' && (reason === '' || REFUSAL.test(reason))) ||
-  (isRebooting(text) && REFUSAL.test(reason));
+  (slurmOf(text) === 'drain' && (reason === '' || isRefusal(reason))) ||
+  (isRebooting(text) && isRefusal(reason));

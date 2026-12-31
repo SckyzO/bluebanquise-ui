@@ -8,6 +8,10 @@ import type { PlanInput } from '../data/plans';
 import { checkPlan, checkPlanChange, needPlan, needUser, planConflictError } from '../store/checks';
 import { StoreError } from '../store/errors';
 import {
+  downFromTo,
+  nextMove,
+  NOT_STARTED,
+  notStartedText,
   PLAN_PREFIX,
   PLAN_USER,
   cancelRefusal,
@@ -397,17 +401,43 @@ export function endPlan(w: World, id: string, reason: string, user: string): voi
 }
 
 /**
- * What the store's worker does with a plan whose drain or start it missed: the plan waits for a
- * person. The world's own timers miss nothing.
+ * The Director's plan that BBUI missed: the drain and the start of a scheduled plan move to
+ * `startsAt`, and its end to `endsAt`. A world-only effect: no entry, the revision moves.
  */
-export function missPlan(w: World, id: string): void {
+export function movePlan(w: World, id: string, startsAt: number, endsAt: number): void {
+  const plan = planOf(w, id);
+  if (plan.state !== 'scheduled') {
+    throw new Error(`Plan ${id} is ${plan.state}: only a scheduled plan can move.`);
+  }
+  Object.assign(plan, { drainAt: startsAt, startsAt, endsAt });
+  plan.epoch++;
+  w.bbui.revision++;
+}
+
+/**
+ * What the store's worker does with a plan whose drain or start it missed, as after `outage`, a time
+ * without it: the plan waits for a person, and its entry says why. The world's own timers miss
+ * nothing.
+ */
+export function missPlan(w: World, id: string, outage?: { from: number; to: number }): void {
   const plan = planOf(w, id);
   if (plan.state !== 'scheduled') {
     throw new Error(`Plan ${id} is ${plan.state}: only a scheduled plan can be missed.`);
   }
   plan.state = 'waiting';
   plan.epoch++;
-  w.bbui.revision++;
+  const dueAt = plan.drainRan ? plan.startsAt : plan.drainAt;
+  const text = notStartedText(dueAt, outage === undefined ? [] : [downFromTo(outage)]);
+  record(w, plan, 'not started', plan.hosts, text, PLAN_USER);
+}
+
+// Gives up a plan whose end has passed before its start: what it had drained comes back.
+function expirePlan(w: World, plan: SimPlan): void {
+  plan.state = 'cancelled';
+  plan.cancelledAt = w.now;
+  plan.epoch++;
+  record(w, plan, 'cancelled', plan.hosts, NOT_STARTED, PLAN_USER);
+  if (plan.drained.length > 0) returnWhenIdle(w, plan, new Map());
 }
 
 /**
@@ -456,14 +486,16 @@ export function endPlanNow(w: World, id: string): void {
 /**
  * The plans' part of the store's worker, a step of the tick just before `bbuiWorker`: the return of
  * a plan that ended or was cancelled runs once its jobs have ended, then the drain and the start that
- * waited for it. The timers run first in a tick: any other step due has run. Draws nothing while no
- * plan returns or waits.
+ * waited for it. A plan that nobody started before its end is given up. The timers run first in a
+ * tick: any other step due has run. Draws nothing while no plan returns or waits.
  */
 export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {
     if (plan.returning && !busyPlan(w, plan)) runReturn(w, plan, new Map());
   }
   for (const plan of w.bbui.plans) {
+    // Its other moves do not say that a plan waits for the nodes of another.
+    if (nextMove(plan, w.now, null)?.type === 'expire') expirePlan(w, plan);
     if (plan.state !== 'scheduled' || w.now >= plan.endsAt) continue;
     if (dueStep(plan, w.now) === null || waits(w, plan)) continue;
     if (dueStep(plan, w.now) === 'drain') drainStep(w, plan);

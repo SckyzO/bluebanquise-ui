@@ -6,7 +6,7 @@ icon: lucide/monitor
 
 This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
 
-The pages of a live site cannot send actions or plan maintenances yet. A live site lacks some buttons of these pictures, the Planned tab of Operations, and the link to the next plan on the Overview. See [what works on a live site](../install/live-site.md).
+The pages of a live site cannot send actions yet. A live site lacks some buttons of these pictures. The Planned tab of Operations and the link to the next plan on the Overview are there when BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). See [what works on a live site](../install/live-site.md).
 
 ## Overview
 
@@ -138,6 +138,23 @@ A node with a failed probe and an alert is listed by its probe, even when the al
 Of two issues that are as serious, the older comes first. In Operations, you can sort by a column instead.
 
 Above 1,000 hosts, unless your site [says otherwise](../configure/look.md#the-map-of-the-cluster), the list of the Overview changes this a little, since it has room for a few rows only. Among the issues of each part, whole racks come first. Then, of two rows that are as serious, the one with more nodes comes first.
+
+### Planned maintenances
+
+"Plan a maintenance" asks which nodes, why, and from when to when. At these times BBUI drains the nodes, puts them in maintenance, then checks them and brings them back, with no page open. The Planned tab has the plans in a calendar, or as a list of the next 7 days on a phone. Click a plan to see its nodes and what it did so far. Until it starts, you can cancel it. While it runs, "End now…" brings the nodes back at once.
+
+A plan that is over can be Held: some nodes were not back, or a step failed on them. Its panel sorts them by how they are now, such as "Still out of production" or "Refused by Slurm".
+
+When BBUI cannot run the plans, a red banner in Planned says so, with the reason. [Troubleshooting](../run/troubleshooting.md) says what to do.
+
+### When a plan did not start
+
+BBUI can be down when a plan is due, or a pack may not answer. Up to 15 minutes late, the plan still starts by itself. After that it waits for you, since the time you chose may no longer suit. A banner says so in Now and in Planned, with what was done to the nodes, and the calendar shows the plan in red.
+
+- **"Start now…"** does at once what is late. The end does not move, so check that enough time is left.
+- **"Open the plan"** says why it did not start, and has "Cancel…". If nodes were drained, they go back to production.
+
+If nobody does either, BBUI cancels the plan at its end.
 
 ## Hosts
 

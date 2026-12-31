@@ -263,7 +263,12 @@ async function atMost(ms: number, work: Promise<void>): Promise<void> {
 async function serveDemo(address: Address, dist: string, config: Asset, io: Io): Promise<void> {
   const { basePath } = address;
   // The simulator plays every tool.
-  const site = loadSite(dist, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
+  const site = loadSite(dist, {
+    basePath,
+    mode: 'demo',
+    tools: ['loki', 'slurmrestd'],
+    plans: true,
+  });
   const handler = createHandler({ site, config, basePath, metrics: createMetrics() });
   const running = await startServer(address, handler);
   io.out(`bbui: serving the demo ${where(address, running)}`);
@@ -280,7 +285,8 @@ async function serveLive(
 ): Promise<void> {
   const { basePath, tools } = settings;
   const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
-  const site = loadSite(dist, { basePath, mode: 'live', tools: optional });
+  const plans = settings.service !== null;
+  const site = loadSite(dist, { basePath, mode: 'live', tools: optional, plans });
   const metrics = createMetrics();
   let handler = createStartingHandler({ metrics });
   // Before the database opens: a second BBUI, whose port is taken, must not migrate the first one's.

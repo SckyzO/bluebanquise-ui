@@ -4,7 +4,14 @@ import { StoreError, Unconfirmed, type RefusalKind } from '../store/errors';
 import type { Awaitable, PlanOperations, StoreOperations } from '../store/operations';
 import { expand, fold } from './nodeset';
 import { FIRST_SEEN_MAX_KEYS, isFirstSeenKey } from './validate';
-import type { BbuiBoard, BbuiHostRecord, BbuiJournalPage, BbuiRecords, BbuiThread } from './wire';
+import type {
+  BbuiBoard,
+  BbuiHostRecord,
+  BbuiJournalPage,
+  BbuiRecords,
+  BbuiStatus,
+  BbuiThread,
+} from './wire';
 
 /** Sends a request. `path` is relative to `api/v1/`: the caller adds the base, the login and a time limit. */
 export type Send = (
@@ -21,6 +28,9 @@ type Abortable<F> = F extends (...args: infer A) => Awaitable<infer T>
 export type StoreHttp = Omit<StoreOperations, Reads> &
   PlanOperations & {
     [K in Reads]: Abortable<StoreOperations[K]>;
+  } & {
+    /** Of BBUI itself, and not of its store. */
+    status(signal?: AbortSignal): Promise<BbuiStatus>;
   };
 
 type Answer = Awaited<ReturnType<Send>>;
@@ -209,6 +219,8 @@ export function createStoreHttp(send: Send): StoreHttp {
 
   return {
     host: async (name, signal) => bodyOf<BbuiHostRecord>(await get(hostPath(name), signal)),
+
+    status: async (signal) => bodyOf<BbuiStatus>(await get('status', signal)),
 
     async board(today, signal) {
       const day = time(today);

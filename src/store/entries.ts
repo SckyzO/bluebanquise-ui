@@ -47,3 +47,6 @@ export const ENTRY_PREFIX: Record<StoreEntry['kind'], string> = {
 
 /** An entry's id, its number apart. No longer one is taken: a number must hold it exactly. */
 export const ENTRY_ID = /^[a-z]-(\d{1,15})$/;
+
+/** "2026-12-17 08:00": a minute as the store writes it, in UTC, never in the machine's zone. */
+export const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');

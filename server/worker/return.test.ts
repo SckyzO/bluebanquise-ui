@@ -82,7 +82,7 @@ function probeJob(name: string, said: () => { ended: number | null }) {
 
 describe('the return of a plan, as the simulator plays it', () => {
   type Act = (world: World) => void;
-  type Way = 'end' | 'end now' | 'cancel' | 'cancel once missed';
+  type Way = 'end' | 'end now' | 'cancel' | 'cancel once missed' | 'end once missed';
   /**
    * The same plan, with the same hands on its nodes, in the cluster and in the simulator. What each
    * leaves: the entries of bbui, the plan, and its nodes.
@@ -113,7 +113,7 @@ describe('the return of a plan, as the simulator plays it', () => {
     before(cluster.world);
     const id = await cluster.plan(hosts, { ...SHORT, ...input });
     await cluster.run(2 * MINUTE);
-    if (way === 'cancel once missed') await cluster.change(id, { state: 'waiting' });
+    if (way.endsWith('missed')) await cluster.change(id, { state: 'waiting' });
     await cluster.run(wayAt - 3 * MINUTE + 30 * SECOND);
     during(cluster.world);
     await cluster.run(30 * SECOND);
@@ -131,7 +131,7 @@ describe('the return of a plan, as the simulator plays it', () => {
     before(world);
     const plan = createPlan(world, planInput(CLUSTER_NOW, hosts, { ...SHORT, ...input }), 'alice');
     to(2 * MINUTE);
-    if (way === 'cancel once missed') missPlan(world, plan.id);
+    if (way.endsWith('missed')) missPlan(world, plan.id);
     to(wayAt - MINUTE + 30 * SECOND);
     during(world);
     to(wayAt);
@@ -157,7 +157,8 @@ describe('the return of a plan, as the simulator plays it', () => {
       },
       simulator: {
         entries: world.bbui.entries
-          .filter(({ by }) => by === 'bbui')
+          // The row of the cluster was put in waiting by hand, with no entry.
+          .filter(({ by, text }) => by === 'bbui' && !text.startsWith('Not started: '))
           .reverse()
           .map(keep),
         plan: ofPlan(plan),
@@ -176,6 +177,7 @@ describe('the return of a plan, as the simulator plays it', () => {
     ['End now', 'end now', 'ended', NODES, {}, {}],
     ['a cancel after its drain', 'cancel', 'cancelled', NODES, {}, {}],
     ['a cancel once its start was missed', 'cancel once missed', 'cancelled', NODES, {}, {}],
+    ['an end that comes before its start', 'end once missed', 'cancelled', NODES, {}, {}],
     ['a Drain only plan', 'end', 'ended', NODES, { kind: 'drain' }, {}],
     ['nodes that are not of Slurm', 'end', 'ended', ['mg1', 'io01', 'c001'], {}, {}],
     [

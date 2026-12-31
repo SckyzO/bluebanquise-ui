@@ -85,7 +85,16 @@ Release what you take, though BBUI may do it first: on a site where it has [an a
 | `ends_at`   | When the nodes come back, at most 7 days after `starts_at`                                                                                     |
 | `assignee`  | The user name of the person who does the work. A viewer sees it                                                                                |
 
-The answer has these fields, with `id`, `author`, `created_at`, `state`, and `held`: the nodes that are not back, or that a step failed on, else `null`. A viewer gets `null` for `reason`.
+The answer has these fields, with `id`, `author`, `created_at` and `state`. A viewer gets `null` for `reason`. Four more say which nodes, each `null` when there are none:
+
+| Field        | The nodes                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `drained`    | Those the plan drained. It is `null` until the drain has run, and `""` when it drained none |
+| `maintained` | Those it put in maintenance                                                                 |
+| `failed`     | Those a step failed on. They may be back since: ask the packs                               |
+| `held`       | Those to look at once the plan is over: they were not back, or a step failed on them        |
+
+They say what the plan did, and not how the nodes are now.
 
 A plan keeps its nodes from `drain_at` to `ends_at`: no other plan can take one of them in that time. One plan may drain at the very time another one ends. It then waits until the first has given the nodes back, and is late only from there.
 

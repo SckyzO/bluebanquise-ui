@@ -21,6 +21,7 @@ import { useFormWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
 import { countedNames } from '../../data/nodeset';
+import { isSlurmKnown } from '../../data/packs';
 import { drainFrom, planConflict, type PlanInput, type PlanKind } from '../../data/plans';
 import { useSnapshot, useSource } from '../../data/source';
 import {
@@ -81,6 +82,7 @@ export function PlanDialog({
   const { sending, storeWrite } = useFormWrite(planButton);
   const { user } = useRole();
   const hosts = useSnapshot(selectHosts);
+  const slurmKnown = useSnapshot(isSlurmKnown);
   const jobs = useSnapshot(knownJobs);
   const plans = useSnapshot(selectPlans);
   const now = useSnapshot(selectNow);
@@ -105,7 +107,7 @@ export function PlanDialog({
   );
   const set = 'hosts' in parsed ? parsed.hosts : null;
   const isSlurm = (name: string) => (byName.get(name)?.slurm ?? null) !== null;
-  const slurm = set?.filter(isSlurm).length ?? 0;
+  const slurm = slurmKnown ? (set?.filter(isSlurm).length ?? 0) : null;
   const onSet = useMemo(
     () => (set === null || jobs === null ? null : jobsOnHosts(jobs.running, set)),
     [jobs, set]
@@ -124,7 +126,9 @@ export function PlanDialog({
   else if (set !== null && timesError === null) {
     // The store's own rule, in its own order: after the times, a Drain only plan with no Slurm
     // node, then a node another plan holds.
-    const conflict = planConflict(plans, { kind, hosts: set, drainAt, endsAt }, isSlurm, now);
+    const asked = { kind, hosts: set, drainAt, endsAt };
+    // Until Slurm has answered, only the store can say that none is a Slurm node.
+    const conflict = planConflict(plans, asked, slurmKnown ? isSlurm : () => true, now);
     if (conflict !== null) nodesError = conflictError(conflict, plans, now, timeZone);
   }
   const reasonMax = planReasonMax(user);

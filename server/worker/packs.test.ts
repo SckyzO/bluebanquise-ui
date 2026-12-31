@@ -33,12 +33,16 @@ function setup(answer: Reply = json({ hosts: [] })) {
     fetch,
     readFile,
     now: () => site.at,
+    timeOfDay: () => TODAY + site.at,
     mayWrite: () => site.mayWrite,
     log: (line) => site.lines.push(line),
     stop: stop.signal,
   });
   return { site, fetch, readFile, packs, stop };
 }
+
+/** What the clock on the wall says at 0. */
+const TODAY = Date.UTC(2026, 11, 11, 8, 52);
 
 const errno = (code: string, message = 'no') => Object.assign(new Error(message), { code });
 
@@ -126,7 +130,7 @@ describe('createPackClient', () => {
     // Side by side, as a round asks them.
     const asked = [packs.get('slurm', 'api/summary'), packs.get('supervision', 'api/summary')];
     expect(await Promise.all(asked)).toEqual([{ silent }, { silent }]);
-    expect(packs.fault()).toBe(silent);
+    expect(packs.fault()?.why).toBe(silent);
     const began = [`the worker cannot use the account of the packs: ${silent}`];
     expect(site.lines).toEqual(began);
 
@@ -143,6 +147,27 @@ describe('createPackClient', () => {
     expect(await packs.get('cluster', 'api/hosts')).toEqual({ status: 200, body: [] });
     expect(packs.fault()).toBeNull();
     expect(site.lines).toEqual([...began, 'the worker can use the account of the packs again']);
+  });
+
+  it('says since when, from the first reason to the last', async () => {
+    const { site, packs } = setup(json({ error: 'no' }, 401));
+    site.at = MINUTE;
+    await packs.get('slurm', 'api/summary');
+    const since = TODAY + MINUTE;
+    expect(packs.fault()).toEqual({ why: 'The packs refused the login of bbui.', since });
+    site.at = 10 * MINUTE;
+    site.file = () => '';
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()).toEqual({ why: 'BBUI_SERVICE_PASSWORD_FILE is empty.', since });
+    site.at = 20 * MINUTE;
+    site.file = () => 'another';
+    site.answer = json({});
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()).toBeNull();
+    site.at = 30 * MINUTE;
+    site.answer = json({ error: 'no' }, 401);
+    await packs.get('slurm', 'api/summary');
+    expect(packs.fault()?.since).toBe(TODAY + 30 * MINUTE);
   });
 
   it('a refused login: one pack that refuses holds them all, whatever the others answer', async () => {
@@ -165,7 +190,7 @@ describe('createPackClient', () => {
     site.at = 5 * MINUTE;
     await round();
     expect(fetch).toHaveBeenCalledTimes(6);
-    expect(packs.fault()).toBe('The packs refused the login of bbui.');
+    expect(packs.fault()?.why).toBe('The packs refused the login of bbui.');
     expect(site.lines).toHaveLength(1);
   });
 
@@ -205,7 +230,7 @@ describe('createPackClient', () => {
     // What a viewer may read says nothing of an operator's.
     await packs.get('slurm', 'api/summary');
     await packs.get('supervision', 'api/hosts');
-    expect(packs.fault()).toBe(LEVEL);
+    expect(packs.fault()?.why).toBe(LEVEL);
     // No login has failed: nothing waits. The question need not be the one that was refused.
     await packs.get('slurm', 'api/jobs');
     expect(fetch).toHaveBeenCalledTimes(4);
@@ -296,7 +321,7 @@ describe('createPackClient', () => {
     site.file = file;
     expect(await packs.get('slurm', 'api/summary')).toEqual({ silent });
     expect(await packs.get('slurm', 'api/summary')).toEqual({ silent });
-    expect(packs.fault()).toBe(silent);
+    expect(packs.fault()?.why).toBe(silent);
     expect(fetch).not.toHaveBeenCalled();
     site.file = () => PASSWORD;
     expect(await packs.get('slurm', 'api/summary')).toMatchObject({ status: 200 });
@@ -327,7 +352,7 @@ describe('createPackClient', () => {
     site.at = 5 * MINUTE;
     site.answer = page(502);
     await packs.get('slurm', 'api/summary');
-    expect(packs.fault()).toBe('The packs refused the login of bbui.');
+    expect(packs.fault()?.why).toBe('The packs refused the login of bbui.');
     expect(site.lines).toHaveLength(1);
   });
 

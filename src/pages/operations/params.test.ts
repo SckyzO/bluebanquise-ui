@@ -156,6 +156,9 @@ describe('operations params', () => {
     expect(hasBack(CAN_ALL)).toBe(true);
     expect(hasBack(CAN_NOTHING)).toBe(false);
     expect(hasBack({ ...CAN_NOTHING, actions: true })).toBe(true);
+    // The plans of BBUI alone do not say when the other nodes came back.
+    const planned = { ...CAN_NOTHING, plans: true };
+    expect(hasBack(planned)).toBe(false);
   });
 
   it('the stages are what the source can say, and ?stage picks one of them alone', () => {

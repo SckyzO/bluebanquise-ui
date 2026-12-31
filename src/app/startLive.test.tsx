@@ -157,6 +157,22 @@ describe('a live site that starts', () => {
     }
   });
 
+  it.each([
+    ['yes', true],
+    ['no', false],
+  ])('reads from the page whether the site runs plans: %s', async (content, plans) => {
+    const meta = document.createElement('meta');
+    meta.name = 'bbui-plans';
+    meta.content = content;
+    document.head.append(meta);
+    try {
+      const { source } = await startLive('/', config, vi.fn());
+      expect(source.can.plans).toBe(plans);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('says that BBUI does not answer, tries again, then shows the shell with no reload', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bad = () => json({ error: 'Bad gateway' }, 502);

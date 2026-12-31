@@ -387,7 +387,8 @@ function alsoOf(nodes: Node[]): Item['also'] {
  * The title of the nodes a plan held at its end: still in its maintenance, signed
  * with its id, and in its `held`. "Plan ended: still fails Kernel errors (dmesg)", by the first
  * check that fails on them, or "Plan ended: still fails" with none failing now. "Plan ended: not
- * checked" when the last pass left a probe unchecked and nothing else holds them. Null for any other
+ * checked" when the last pass left a probe unchecked and nothing else holds them, and "Plan ended: a
+ * step failed" when one failed on them, as the call that brings them back. Null for any other
  * maintenance: one someone started on a held node since is theirs, and keeps its reason.
  */
 function heldTitle(
@@ -395,16 +396,18 @@ function heldTitle(
   maintenance: NonNullable<Item['maintenance']>,
   held: readonly Plan[]
 ): string | null {
-  const plan = held.find(
-    (p) =>
-      maintenance.reason.endsWith(planSuffix(p.id, p.by)) &&
-      nodes.every((n) => p.held.includes(n.host.name))
-  );
+  const plan = held.find((p) => {
+    if (!maintenance.reason.endsWith(planSuffix(p.id, p.by))) return false;
+    const names = new Set(p.held);
+    return nodes.every((n) => names.has(n.host.name));
+  });
   if (plan === undefined) return null;
   const check = nodes.map((n) => n.host.failed.at(0)).find((id) => id !== undefined);
   if (check !== undefined) return `Plan ended: still fails ${checkTitle(check)}`;
-  const isUnchecked =
-    nodes.some((n) => n.host.notChecked.length > 0) && !nodes.some((n) => n.host.latched);
+  if (nodes.some((n) => n.host.latched)) return 'Plan ended: still fails';
+  const failed = new Set(plan.failed);
+  if (nodes.some((n) => failed.has(n.host.name))) return 'Plan ended: a step failed';
+  const isUnchecked = nodes.some((n) => n.host.notChecked.length > 0);
   return isUnchecked ? 'Plan ended: not checked' : 'Plan ended: still fails';
 }
 

@@ -15,6 +15,7 @@ import {
   validateReason,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
+import { minute } from './entries';
 import { StoreError } from './errors';
 import type { EndedKey } from './firstSeen';
 import { PLAN_USER, type StorePlan } from './plans';
@@ -214,9 +215,6 @@ export function checkPlan(
   if (refused !== null) throw new StoreError('invalid', refused);
   return hosts;
 }
-
-/** "2026-12-17 08:00": a minute as the store writes it, in UTC, never in the machine's zone. */
-export const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
 
 // The refusal of an overlap, in UTC, with the window the check counted: from the drain.
 function overlapMessage(plan: StorePlan, name: string): string {

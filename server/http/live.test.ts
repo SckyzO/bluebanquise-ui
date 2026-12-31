@@ -16,6 +16,7 @@ import type { RelayAnswer } from '../relay/relay';
 import type { ServerStore } from '../store/store';
 import { send, type RawResponse } from '../testing/http';
 import { writeFixtureDist } from '../testing/site';
+import type { WorkerState } from '../worker/worker';
 import { LOOPBACK } from '../addresses';
 import { createClientOf } from './client';
 import { SECURITY_HEADERS } from './headers';
@@ -70,6 +71,7 @@ const REPOSITORY: Deps['repository'] = {
   lastVisit: async () => null,
   check: async () => {},
   gapsSince: async () => [],
+  worker: async () => ({ holder: null, heartbeatAt: null }),
 };
 
 /** The handler as the server builds it, over a relay that answers `{"status":"success"}`. */
@@ -84,7 +86,7 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     failures: createFailures({ limit: () => users.limit(), now: () => clock, log }),
   });
   const deps: Deps = {
-    site: loadSite(dir, { basePath, mode: 'live', tools: ['loki'] }),
+    site: loadSite(dir, { basePath, mode: 'live', tools: ['loki'], plans: false }),
     config: makeAsset(Buffer.from('{"clusterName":"zephyr"}'), 'application/json'),
     basePath,
     metrics: createMetrics(),
@@ -593,28 +595,39 @@ describe('under /webui/bbui/', () => {
 
     it('tells how the worker does, with its gaps of the last 7 days', async () => {
       const gapsSince = vi.fn(async () => [{ from: 1, to: 2 }]);
-      const state = { leader: true, lastTick: null as number | null, fault: null as string | null };
+      const row = { holder: 'here' as string | null, heartbeatAt: NOW };
+      const state: WorkerState = { leader: true, lastTick: null, fault: null };
       await start('/webui/bbui/', {
-        repository: { ...REPOSITORY, gapsSince },
+        repository: { ...REPOSITORY, gapsSince, worker: async () => row },
         worker: { state: () => state, wake: () => {} },
       });
       const worker = async () => {
         const res = await as('akim', '/webui/bbui/api/v1/status');
         return (JSON.parse(textOf(res)) as { worker: unknown }).worker;
       };
-      const first = { leader: true, last_tick: null, gaps_7d: 1, fault: null };
+      const none = { fault: null, fault_since: null };
+      const first = { running: true, leader: true, last_tick: null, gaps_7d: 1, ...none };
       expect(await worker()).toEqual(first);
       expect(gapsSince).toHaveBeenCalledWith(NOW - 7 * 24 * 3_600_000);
-      Object.assign(state, { leader: false, lastTick: NOW, fault: 'why' });
+      Object.assign(state, {
+        leader: false,
+        lastTick: NOW,
+        fault: { why: 'why', since: NOW - 1000 },
+      });
       expect(await worker()).toEqual({
         leader: false,
         last_tick: new Date(NOW).toISOString(),
+        // Another server does the work.
+        running: true,
         gaps_7d: 1,
         fault: 'why',
+        fault_since: new Date(NOW - 1000).toISOString(),
       });
+      row.holder = null;
+      expect(await worker()).toMatchObject({ running: false });
       // The worker may be what somebody looks for when the database is down.
       gapsSince.mockRejectedValue(new Outage('gone'));
-      expect(await worker()).toMatchObject({ gaps_7d: null, fault: 'why' });
+      expect(await worker()).toMatchObject({ running: null, gaps_7d: null, fault: 'why' });
       // A fault of BBUI is not an outage.
       gapsSince.mockRejectedValue(new Error('no such table'));
       expect((await as('akim', '/webui/bbui/api/v1/status')).status).toBe(500);

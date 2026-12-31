@@ -1072,6 +1072,30 @@ describe('the planner', () => {
   const LATE = START + 10 * MIN;
 
   it(
+    'a plan that waits for the nodes of another is not missed, however late',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ startsAt: DRAIN }), 'alice');
+      // The resume of another plan, which has not ended.
+      const resuming: World['actions'][number] = {
+        ...w.actions[0]!,
+        id: 'resume-of-another',
+        action: 'resume',
+        state: 'running',
+        by: 'bbui',
+        hosts: ['c033'],
+      };
+      w.actions.push(resuming);
+      for (const at of [DRAIN, DRAIN + 20 * MIN]) to(w, at);
+      expect(plan).toMatchObject({ state: 'scheduled', drainRan: false });
+      resuming.state = 'success';
+      to(w, DRAIN + 21 * MIN);
+      expect(plan).toMatchObject({ state: 'running', drained: NODES, maintained: NODES });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'a plan missed before its drain does nothing until Start now, which drains, starts, and keeps the end',
     () => {
       const w = createWorld(NOW);
@@ -1080,7 +1104,11 @@ describe('the planner', () => {
       missPlan(w, plan.id);
       expect(() => missPlan(w, plan.id)).toThrow(/only a scheduled plan can be missed/);
       for (const at of [DRAIN + 1000, START, LATE]) to(w, at);
-      expect(steps(w, plan)).toEqual([['created', 'c[033-036]', 'alice']]);
+      expect(steps(w, plan)).toEqual([
+        ['created', 'c[033-036]', 'alice'],
+        ['not started', 'c[033-036]', 'bbui'],
+      ]);
+      expect(entriesOf(w, plan).at(-1)!.text).toBe('Not started: due at 2026-12-11 10:00 UTC');
       expect(NODES.some((name) => drained(w, name) || maintenanceBy(w, name) !== null)).toBe(false);
 
       startPlan(w, plan.id, 'mlefevre');
@@ -1097,6 +1125,7 @@ describe('the planner', () => {
       for (const at of [END - 1000, END, END + 5 * MIN, END + 6 * MIN]) to(w, at);
       expect(steps(w, plan).map(([action, , by]) => [action, by])).toEqual([
         ['created', 'alice'],
+        ['not started', 'bbui'],
         ['start now', 'mlefevre'],
         ['drained', 'bbui'],
         [START_MAINTENANCE, 'bbui'],
@@ -1116,6 +1145,8 @@ describe('the planner', () => {
         const plan = createPlan(w, input(), 'alice');
         to(w, DRAIN + 1000);
         missPlan(w, plan.id);
+        // Its start is what it missed, and not its drain, at 10:00.
+        expect(entriesOf(w, plan).at(-1)!.text).toBe('Not started: due at 2026-12-11 11:00 UTC');
         for (const at of [START, LATE]) to(w, at);
         expect(NODES.some((name) => maintenanceBy(w, name) !== null)).toBe(false);
         if (cancel) cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
@@ -1125,6 +1156,34 @@ describe('the planner', () => {
         expect(plan).toMatchObject({ state: cancel ? 'cancelled' : 'running', drainAt: DRAIN });
         expect(entriesOf(w, plan).filter((e) => e.action === 'drained')).toHaveLength(1);
       }
+    },
+    PLAN_TIMEOUT
+  );
+
+  it.each([
+    ['before its drain', NOW + 1000, []],
+    ['after its drain', DRAIN + 1000, NODES],
+  ])(
+    'a plan missed %s and never started is given up at its end, and gives back what it drained',
+    (_, missedAt, took) => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      to(w, missedAt);
+      missPlan(w, plan.id, { from: DRAIN - 5 * MIN, to: DRAIN + 20 * MIN });
+      expect(entriesOf(w, plan).at(-1)!.text).toContain(
+        ' UTC, BBUI was down from 2026-12-11 09:55 to 2026-12-11 10:20 UTC'
+      );
+      to(w, END - 1000);
+      expect(plan).toMatchObject({ state: 'waiting', drained: took });
+      to(w, END);
+      expect(plan).toMatchObject({ state: 'cancelled', cancelledAt: END });
+      const own = entriesOf(w, plan).find((e) => e.action === 'cancelled')!;
+      expect([own.text, own.by]).toEqual(['Not started before its end', 'bbui']);
+      for (const at of [1000, 2000, 60_000]) to(w, END + at);
+      expect(plan).toMatchObject({ returning: false, held: [] });
+      expect(NODES.some((name) => drained(w, name))).toBe(false);
+      expect(entriesOf(w, plan).filter((e) => e.action === 'Resume')).toHaveLength(took.length / 4);
+      expect(entriesOf(w, plan).filter((e) => e.action === 'cancelled')).toHaveLength(1);
     },
     PLAN_TIMEOUT
   );

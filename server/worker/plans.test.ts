@@ -735,7 +735,7 @@ describe('the account of the worker', () => {
     cluster.played.setLevel('viewer');
     await cluster.run(40 * SECOND);
     // Before anything is due.
-    expect(cluster.server().packs.fault()).toBe('bbui needs the operator level.');
+    expect(cluster.server().packs.fault()?.why).toBe('bbui needs the operator level.');
     await cluster.run(15 * MINUTE + 40 * SECOND);
     expect(await cluster.row(id)).toMatchObject({ state: 'waiting', failed: [] });
     cluster.played.setLevel('operator');

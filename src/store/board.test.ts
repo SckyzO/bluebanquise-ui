@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expand, fold } from '../data/nodeset';
 import type { BbuiBoard } from '../data/wire';
-import { boardFrom, buildBoard, oldestTimeOut, type BoardStore } from './board';
+import { boardFrom, buildBoard, oldestTimeOut, planToWire, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
 import type { StorePlan } from './plans';
 
@@ -368,7 +368,7 @@ describe('the board', () => {
   it('the plans: scheduled, waiting and running ones, and those ended or cancelled in the last 7 days', () => {
     const s = store({
       plans: [
-        plan('p-1', SCHEDULED),
+        plan('p-1', { ...SCHEDULED, drainRan: false, drained: [] }),
         // Running whatever its end: its return can wait for jobs.
         plan('p-2', { state: 'running', endsAt: NOW - 8 * DAY, returning: true }),
         plan('p-3', { state: 'ended' }),
@@ -376,7 +376,15 @@ describe('the board', () => {
         // Cancelled 8 days ago: gone, though its planned end is later.
         plan('p-5', { ...SCHEDULED, state: 'cancelled', cancelledAt: NOW - 8 * DAY }),
         plan('p-6', { ...SCHEDULED, state: 'cancelled', cancelledAt: NOW - DAY }),
-        plan('p-7', { state: 'held', held: ['c3', 'c4'] }),
+        plan('p-7', {
+          state: 'held',
+          held: ['c3', 'c4'],
+          drainRan: true,
+          drained: ['c1', 'c2', 'c3'],
+          maintained: ['c1', 'c2'],
+          // Its start failed on it, then its return.
+          failed: ['c4', 'c3', 'c4'],
+        }),
         // Waiting whatever its end: it holds its nodes until the worker gives it up.
         plan('p-8', { state: 'waiting', endsAt: NOW - 8 * DAY }),
         // Cancelled 8 days ago, and its nodes are not back yet.
@@ -415,6 +423,14 @@ describe('the board', () => {
       created_at: at(NOW - 9 * DAY),
       state: 'held',
       held: 'c[3-4]',
+      drained: 'c[1-3]',
+      maintained: 'c[1-2]',
+      failed: 'c[3-4]',
     });
+    // Its drain has not run, and says so: one that found no node to drain gives an empty set.
+    const sets = { held: null, drained: null, maintained: null, failed: null };
+    expect(plans[0]).toMatchObject(sets);
+    const none = plan('p-1', { drainRan: true, drained: [], maintained: [], failed: [], held: [] });
+    expect(planToWire(none, true)).toMatchObject({ ...sets, drained: '' });
   });
 });

@@ -6,7 +6,13 @@ import type {
   BbuiHostRecord,
   BbuiPlan,
 } from '../wire';
-import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
+import {
+  fromBbuiBoard,
+  fromBbuiHost,
+  fromBbuiJournal,
+  fromBbuiStatus,
+  fromBbuiThread,
+} from './bbui';
 
 const record = (notes: BbuiHostRecord['notes']): BbuiHostRecord => ({
   host: 'c017',
@@ -427,13 +433,22 @@ const wirePlan = (change: Partial<BbuiPlan>): BbuiPlan => ({
   created_at: '2026-12-08T09:00:00Z',
   state: 'held',
   held: 'c034',
+  drained: 'c[033-034]',
+  maintained: 'c033',
+  failed: 'c034',
   ...change,
 });
 
 describe('fromBbuiBoard', () => {
   it("turns the board's plans into the model", () => {
     const model = fromBbuiBoard(
-      board({ plans: [wirePlan({}), wirePlan({ id: 'p-8', state: 'scheduled', held: null })] })
+      board({
+        plans: [
+          wirePlan({}),
+          wirePlan({ id: 'p-8', held: null, drained: null, maintained: null, failed: null }),
+          wirePlan({ id: 'p-9', drained: '' }),
+        ],
+      })
     );
     expect(model.plans).toEqual([
       {
@@ -449,8 +464,13 @@ describe('fromBbuiBoard', () => {
         at: Date.UTC(2026, 11, 8, 9),
         state: 'held',
         held: ['c034'],
+        drained: ['c033', 'c034'],
+        maintained: ['c033'],
+        failed: ['c034'],
       },
-      expect.objectContaining({ id: 'p-8', state: 'scheduled', held: [] }),
+      // Its drain has not run, and the one of the next found no node.
+      expect.objectContaining({ id: 'p-8', held: [], drained: null, maintained: [], failed: [] }),
+      expect.objectContaining({ id: 'p-9', drained: [] }),
     ]);
   });
 
@@ -462,6 +482,9 @@ describe('fromBbuiBoard', () => {
           wirePlan({ id: 'p-9', starts_at: 'soon' }),
           wirePlan({ id: 'p-10', hosts: 'c[033-' }),
           wirePlan({ id: 'p-11', held: 'c[03-' }),
+          wirePlan({ id: 'p-12', drained: 'c[03-' }),
+          wirePlan({ id: 'p-13', maintained: 'c[03-' }),
+          wirePlan({ id: 'p-14', failed: 'c[03-' }),
         ],
       })
     );
@@ -630,5 +653,30 @@ describe('fromBbuiThread', () => {
       more: false,
     });
     expect(thread.entries.map((e) => e.id)).toEqual(['j-9', 'j-10', 'j-8']);
+  });
+});
+
+describe('fromBbuiStatus', () => {
+  const NOW = Date.UTC(2026, 11, 11, 9);
+  const since = '2026-12-11T08:52:00Z';
+  it.each([
+    ['a site that runs no plan', null, { running: null, fault: null }],
+    [
+      'a worker that does well',
+      { running: true, fault: null, fault_since: null },
+      { running: true, fault: null },
+    ],
+    [
+      'an account that fails',
+      { running: true, fault: 'why', fault_since: since },
+      { running: true, fault: { why: 'why', since: Date.parse(since) } },
+    ],
+    [
+      'a time that does not read',
+      { running: null, fault: 'why', fault_since: 'soon' },
+      { running: null, fault: { why: 'why', since: NOW } },
+    ],
+  ])('%s', (_, worker, runner) => {
+    expect(fromBbuiStatus({ worker }, NOW)).toEqual(runner);
   });
 });

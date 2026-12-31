@@ -4,7 +4,7 @@ import type { GpuMetric, RangeMetric } from '../data/range';
 import type { ActionRequest } from '../data/runAction';
 import type { Identity } from '../data/source';
 import { measuredSince } from './history';
-import { SCENARIOS, type Scenario, type ScenarioStore } from './scenarios';
+import type { Scenario, ScenarioStore } from './scenarios';
 import { int, mulberry32 } from './rng';
 import type { ClusterSize } from './site';
 import { DEFAULT_SEED, after, freezeOperation, stopPrometheus, type World } from './world';
@@ -83,6 +83,8 @@ export interface Director {
 
 /** What the Director needs of the simulator. */
 export interface DirectorEnv {
+  /** The ones it plays, in the order of the panel. */
+  scenarios: readonly Scenario[];
   world(): World;
   /** Sends an action through `runAction`: the job id. */
   run(request: ActionRequest, user: string): string;
@@ -300,7 +302,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
   }
 
   return {
-    scenarios: SCENARIOS,
+    scenarios: env.scenarios,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -312,7 +314,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
       cancel();
       moves.push({ at: sinceStart(), kind: 'select' });
       set({
-        scenario: SCENARIOS.find((s) => s.id === id) ?? null,
+        scenario: env.scenarios.find((s) => s.id === id) ?? null,
         step: -1,
         auto: false,
         error: null,
