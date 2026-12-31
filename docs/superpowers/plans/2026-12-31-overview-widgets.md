@@ -19,8 +19,8 @@
 | C   | `feat(overview): count what is new beside the title`           | B                                      |
 | D   | `feat(overview): fit the list to the window`                   | A, C                                   |
 | E   | `feat(app): say in the bell when a service stops answering`    | B                                      |
-| F | `feat(overview): show the last 24 hours of the services` | B, D |
-| F2 | `feat(overview): show the services of the management nodes` | F |
+| F   | `feat(overview): show the last 24 hours of the services`       | B, D                                   |
+| F2  | `feat(overview): show the services of the management nodes`    | F                                      |
 | G   | `feat(profile): choose where the news shows`                   | C, E, and the approval of its drawings |
 | H   | `feat(overview): give the tiles the style of the node map`     | A, and the approval of its pictures    |
 
@@ -210,11 +210,11 @@ Where they go on the page: `l-1`, `l-2`, `l-3`, `l-4`, `l-swap`, `l-1920`, `l-39
 
 ## Risks
 
-| Risk                                                                                              | What stops it                                                                                 |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| "Firing alerts" is orange all year on a site that always has a warning, and nobody looks any more | The wiki says how to silence or ignore one, and `tilesColor: "alerts"` or `"none"` is one key |
-| A site's colors change with an upgrade                                                            | The table of the spec, a test for each row, and the first line of the changelog               |
-| The word says OK while a read fails                                                               | One function decides for the word, the banner and the bell                                    |
-| The page jumps while it settles its rows                                                          | Measured before it is painted, and a test that records each height                            |
-| A bell or a banner for nothing | The second failed read, no line before a first answer, and a test for each false alarm: the tab that comes back, the machine that wakes, the blocked login |
-| Two people do not see the same page                                                               | The first lines cannot be hidden or moved. "Back to the site's choice" is one click           |
+| Risk                                                                                              | What stops it                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Firing alerts" is orange all year on a site that always has a warning, and nobody looks any more | The wiki says how to silence or ignore one, and `tilesColor: "alerts"` or `"none"` is one key                                                              |
+| A site's colors change with an upgrade                                                            | The table of the spec, a test for each row, and the first line of the changelog                                                                            |
+| The word says OK while a read fails                                                               | One function decides for the word, the banner and the bell                                                                                                 |
+| The page jumps while it settles its rows                                                          | Measured before it is painted, and a test that records each height                                                                                         |
+| A bell or a banner for nothing                                                                    | The second failed read, no line before a first answer, and a test for each false alarm: the tab that comes back, the machine that wakes, the blocked login |
+| Two people do not see the same page                                                               | The first lines cannot be hidden or moved. "Back to the site's choice" is one click                                                                        |

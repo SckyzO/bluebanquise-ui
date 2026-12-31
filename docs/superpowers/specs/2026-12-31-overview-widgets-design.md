@@ -25,11 +25,11 @@ The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch wo
 
 **The word.** At the top right of the Overview, a mark and "6 services OK". When one is not well: "5 of 6 services OK", with the mark and the color of the worst.
 
-| State | When                                                                           | Mark           |
-| ----- | ------------------------------------------------------------------------------ | -------------- |
-| OK    | It answers, with fresh data                                                    | Green check    |
-| Old | It answers, and its data is old: `freshness` says `stale`, judged as "Coming back to the tab" says | Amber triangle |
-| Down | A failure that `holds`: silent or unreadable twice in a row, or a refusal at once. The Slurm pack that answers but cannot read Slurm (`notRead`) too, as today | Red cross |
+| State | When                                                                                                                                                           | Mark           |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| OK    | It answers, with fresh data                                                                                                                                    | Green check    |
+| Old   | It answers, and its data is old: `freshness` says `stale`, judged as "Coming back to the tab" says                                                             | Amber triangle |
+| Down  | A failure that `holds`: silent or unreadable twice in a row, or a refusal at once. The Slurm pack that answers but cannot read Slurm (`notRead`) too, as today | Red cross      |
 
 - `sourceState` gives the state and its words. Only those that the site has, that `config.json` names and that the role reads are counted. A viewer has 5 on a site with Loki.
 - One that has not answered yet is no fault and no success: until each has answered or failed, the word is "Checking the services" (my call).
@@ -81,18 +81,18 @@ BBUI does not ask Thanos today: it only has its link. A real seventh line needs 
 
 ### The bell
 
-| Rule                            | What happens                                                                                                                  |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| When                            | With the banner: at the second failed read in a row. About 20 s for Alertmanager, 30 s for Prometheus, a minute for the packs |
-| Text                            | "Prometheus does not answer", then what it costs. A red mark                                                                  |
-| Back                            | "Prometheus answers again", then "After 12 minutes without an answer." A green mark. Only if its outage had a line            |
-| Old data                        | The amber banner, no line in the bell                                                                                         |
-| Several at once | One line with their names. The host list, slurmrestd and BBUI's store have the banner and no line, and so does a refusal (my call) |
-| A blocked login | No line, neither for the outage nor for the return |
-| At the start | A service has a line only once it has answered since the page opened. One already down when it opens has the banner alone |
-| A viewer                        | The same lines, without Loki. Still no job                                                                                    |
-| Toast                           | Yes, as for an alert, with the button "See services", which opens the Overview                                                |
-| Sound and browser notifications | No: they stay for the alerts                                                                                                  |
+| Rule                            | What happens                                                                                                                       |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| When                            | With the banner: at the second failed read in a row. About 20 s for Alertmanager, 30 s for Prometheus, a minute for the packs      |
+| Text                            | "Prometheus does not answer", then what it costs. A red mark                                                                       |
+| Back                            | "Prometheus answers again", then "After 12 minutes without an answer." A green mark. Only if its outage had a line                 |
+| Old data                        | The amber banner, no line in the bell                                                                                              |
+| Several at once                 | One line with their names. The host list, slurmrestd and BBUI's store have the banner and no line, and so does a refusal (my call) |
+| A blocked login                 | No line, neither for the outage nor for the return                                                                                 |
+| At the start                    | A service has a line only once it has answered since the page opened. One already down when it opens has the banner alone          |
+| A viewer                        | The same lines, without Loki. Still no job                                                                                         |
+| Toast                           | Yes, as for an alert, with the button "See services", which opens the Overview                                                     |
+| Sound and browser notifications | No: they stay for the alerts                                                                                                       |
 
 It is the page that watches: an outage while BBUI is closed leaves no line. The wiki says so.
 
@@ -140,12 +140,12 @@ Each choice has a large drawing of the page with the place in blue, and two sent
 
 **The sites that run already.** The colors turn on with the upgrade, and the changelog says it first. `alertsRed` is in no release: only a site built from `main` can have it. So its value in `config.json` is still read, and nothing else is carried over (my call).
 
-| In `config.json` | After |
-|---|---|
-| Neither key | `all` |
-| `"alertsRed": false` | `none`: that site asked for no color |
-| `"alertsRed": true` | `alerts`: a filled tile in place of a red border |
-| Both keys | `tilesColor` wins |
+| In `config.json`     | After                                            |
+| -------------------- | ------------------------------------------------ |
+| Neither key          | `all`                                            |
+| `"alertsRed": false` | `none`: that site asked for no color             |
+| `"alertsRed": true`  | `alerts`: a filled tile in place of a red border |
+| Both keys            | `tilesColor` wins                                |
 
 What a person had chosen in their browser for `alertsRed`, or tried in the demo's Settings, is dropped, and they see the site's value. `alertsRed` goes with the first release after the one that brings `tilesColor`.
 
