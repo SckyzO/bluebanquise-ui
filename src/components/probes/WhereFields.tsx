@@ -27,32 +27,17 @@ export type PendingGroup = { text: string; refused: boolean };
 
 function GroupsField({ value, known, accepts, invalid, onChange, onPending }: GroupsProps) {
   const field = useRef<HTMLInputElement>(null);
-  const pasted = useRef(false);
-  // The groups as a paste left them, when one of its names was refused.
-  const refusedAt = useRef<string[] | null>(null);
-  // TagInput keeps what is typed to itself. Each event that may change it renders this too, in the
-  // same commit, and the effect reads the field as it is then.
+  // TagInput gives what is typed, but says nowhere that it refuses it, nor a name of a paste, which
+  // leaves the field empty. Each event that may change either renders this too, in the same commit,
+  // and the effect reads the field as it is then.
   const [, look] = useReducer((n: number) => n + 1, 0);
   useLayoutEffect(() => {
     const text = field.current!.value.trim();
-    const failing = field.current!.getAttribute('aria-invalid') === 'true';
-    if (text !== '' || !failing) refusedAt.current = null;
-    else if (pasted.current) refusedAt.current = value;
-    pasted.current = false;
-    // TagInput keeps the error of a paste until something is typed: another group ends it here.
-    const refused = failing && (text !== '' || refusedAt.current === value);
+    const refused = field.current!.getAttribute('aria-invalid') === 'true';
     onPending(text === '' && !refused ? null : { text, refused });
   });
   return (
-    <div
-      onChange={look}
-      onKeyDown={look}
-      onMouseDown={look}
-      onPaste={() => {
-        pasted.current = true;
-        look();
-      }}
-    >
+    <div onKeyDown={look} onPaste={look}>
       <TagInput
         ref={field}
         label="Groups"
@@ -63,6 +48,7 @@ function GroupsField({ value, known, accepts, invalid, onChange, onPending }: Gr
         validate={accepts}
         invalidMessage={invalid}
         onChange={onChange}
+        onInputChange={look}
       />
     </div>
   );

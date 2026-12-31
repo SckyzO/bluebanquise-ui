@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DEFAULT_ALERTS, DEFAULT_HOST_RULES, type SiteRules } from '../../src/data/alertRules';
 import alerts from '../../src/data/fixtures/am-alerts.json';
 import slurm from '../../src/data/fixtures/summary-slurm.json';
@@ -372,6 +372,27 @@ describe('createReads', () => {
     expect(site.lines).toEqual([]);
     expect(reads.errors().get('cluster')).toBe(1);
   });
+
+  it.each(['alertmanager', 'prometheus'] as const)(
+    'gives %s 10 seconds, and does not wait for it any longer',
+    async (tool) => {
+      const { site, reads, next, fetch } = setup();
+      const time = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(time.signal);
+      onTestFinished(() => timeout.mockRestore());
+      const asked = tool === 'prometheus' ? 'http://prom' : 'http://am';
+      site[tool === 'prometheus' ? 'prometheus' : 'alerts'] = () =>
+        new Promise((_, reject) => {
+          const [, init] = fetch.mock.calls.find(([url]) => String(url).startsWith(asked))!;
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
+          time.abort(new DOMException('late', 'TimeoutError'));
+        });
+      expect(await next('c001')).toBeNull();
+      expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+      expect(site.lines).toEqual([`the worker cannot read ${tool}: no answer in 10 seconds`]);
+      expect([...reads.errors()]).toEqual([[tool, 1]]);
+    }
+  );
 
   it('says nothing when the server stops', async () => {
     const { site, reads, stop } = setup();

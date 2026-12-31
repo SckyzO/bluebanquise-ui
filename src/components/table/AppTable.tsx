@@ -22,12 +22,23 @@ type Lines = {
 };
 
 /** What the wrapper sets. `never`, and not only left out, so that a spread cannot bring one in. */
-type SetHere = 'density' | 'defaultDensity' | 'defaultPageSize' | 'mobileLayout' | 'card';
+type SetHere =
+  | 'density'
+  | 'defaultDensity'
+  | 'defaultPageSize'
+  | 'mobileLayout'
+  | 'card'
+  | 'scrollToTopOnChange'
+  | 'cardsSelectAll';
 
 export type AppTableProps<T> = Omit<DataTableProps<T>, SetHere> & {
   [K in SetHere]?: never;
 } & {
-  /** Alone on a page, with its own frame, or in a card or a drawer, which has one. */
+  /**
+   * Alone on a page, with its own frame, or in a card or a drawer, which has one. On a page the
+   * column names and the bar of the selection stay in view as the page scrolls; a card with many
+   * rows asks for it with `stickyHeader="page"`.
+   */
   place: 'page' | 'card';
   /**
    * The two lines of a row on a phone, in place of its columns, whose search, sort and filters
@@ -80,6 +91,7 @@ function Table<T>({
   columns,
   pageSize = PAGE_SIZE[place],
   pagination = 'auto',
+  stickyHeader = place === 'page' ? 'page' : 'box',
   className = '',
   ...props
 }: AppTableProps<T>) {
@@ -95,6 +107,9 @@ function Table<T>({
       columns={shown}
       pageSize={pageSize}
       pagination={pagination}
+      stickyHeader={stickyHeader}
+      scrollToTopOnChange
+      cardsSelectAll
       className={`${PAGING} ${className}`}
       card={place === 'page'}
       mobileLayout={onPhone ? 'cards' : 'scroll'}

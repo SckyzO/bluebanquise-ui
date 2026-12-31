@@ -147,22 +147,23 @@ describe('the Director', () => {
   it('shows the tooltip of the badge for a mouse or the keyboard, not for a tap', () => {
     show();
     const badge = screen.getByRole('button', { name: /Simulated cluster$/ });
-    const tooltip = document.getElementById(badge.getAttribute('aria-describedby')!);
+    // Looked up each time: it is another element once open.
+    const tooltip = () => document.getElementById(badge.getAttribute('aria-describedby')!);
     // What a tap sends. Firefox and Safari then leave the pointer over the badge.
     fireEvent.pointerDown(badge, { pointerType: 'touch' });
     fireEvent.mouseOver(badge);
     act(() => badge.focus());
     fireEvent.click(badge);
     expect(panel()).toBeInTheDocument();
-    expect(tooltip).not.toHaveClass('opacity-100');
+    expect(tooltip()).not.toHaveClass('opacity-100');
     fireEvent.mouseOut(badge);
     act(() => badge.blur());
     fireEvent.mouseOver(badge);
-    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltip()).toHaveClass('opacity-100');
     fireEvent.mouseOut(badge);
-    expect(tooltip).not.toHaveClass('opacity-100');
+    expect(tooltip()).not.toHaveClass('opacity-100');
     act(() => badge.focus());
-    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltip()).toHaveClass('opacity-100');
   });
 
   it('leaves the focus alone when Shift + D hides it from the page', () => {

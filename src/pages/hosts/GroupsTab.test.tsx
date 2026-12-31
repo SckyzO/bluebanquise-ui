@@ -83,6 +83,7 @@ const chip = (name: string) => screen.getByRole('button', { name });
 const search = (value: string) =>
   fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
 const sortOn = (column: string) => fireEvent.click(screen.getByRole('button', { name: column }));
+/** Looked up each time: Cosmos mounts a tooltip anew when it opens and when it closes. */
 const tooltipOf = (el: Element) => document.getElementById(el.getAttribute('aria-describedby')!)!;
 
 describe('the rows', () => {
@@ -142,10 +143,10 @@ describe('the rows', () => {
     expect(bmc).toHaveTextContent(/^check_bmc 24, runs on the management host$/);
     expect(within(bmc!).getByText(', runs on the management host')).toHaveClass('sr-only');
     // The tooltip has its text for all, but does not describe the chip: it would be read twice.
-    const tooltip = tooltipOf(bmc!.parentElement!);
-    expect(tooltip).toHaveAccessibleName('Runs on the management host');
+    const tooltip = () => tooltipOf(bmc!.parentElement!);
+    expect(tooltip()).toHaveAccessibleName('Runs on the management host');
     act(() => bmc!.focus());
-    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltip()).toHaveClass('opacity-100');
     expect(bmc).not.toHaveAccessibleDescription();
     expect(disk).toHaveTextContent(/^ssh_check_disk_smart$/);
     expect(disk).not.toHaveClass('border-dashed');
@@ -258,15 +259,14 @@ describe('the on-fail command', () => {
   it('shows in full on keyboard focus', () => {
     renderTab();
     const yes = within(cell('fn_gpu', 'On fail')).getByText('Yes, drain');
-    const tooltip = tooltipOf(yes);
-    expect(tooltip).toHaveTextContent(
+    expect(tooltipOf(yes)).toHaveTextContent(
       'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="supervision: $SUPERVISION_PROBES"'
     );
-    expect(tooltip).toHaveClass('opacity-0');
+    expect(tooltipOf(yes)).toHaveClass('opacity-0');
     expect(yes).toHaveAttribute('tabindex', '0');
     act(() => yes.focus());
     expect(yes).toHaveFocus();
-    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltipOf(yes)).toHaveClass('opacity-100');
   });
 
   it('is only Yes when it does not drain a Slurm node', () => {

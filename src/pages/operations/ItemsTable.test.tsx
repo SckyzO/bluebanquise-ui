@@ -489,9 +489,9 @@ describe('ItemsTable', () => {
     setWindowWidth(1280);
     const { rows, snapshot } = seeded(true);
     const { table } = renderTable(rows, { snapshot });
-    // DataTable never draws the table narrower than this floor; past the card's width, it scrolls.
+    // DataTable never draws a row narrower than this floor; past the card's width, it scrolls.
     // 950 px with no scrollbar, less the 15 to 17 px a Windows or Linux one takes.
-    expect(floorPx(table.style.minWidth)).toBeLessThanOrEqual(933);
+    expect(floorPx(table.style.getPropertyValue('--cosmos-table-min'))).toBeLessThanOrEqual(933);
   });
 
   it('has the short facts first, then the texts, at the density of Customize', () => {

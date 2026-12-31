@@ -94,7 +94,14 @@ const labels = () => {
 const href = (label: string) => tile(label).querySelector('a')?.getAttribute('href') ?? null;
 const number = (label: string) => tile(label).querySelector<HTMLElement>('.text-3xl')!;
 /** The intent of a tile shows on its number. */
-const tone = (label: string) => /\btext-(red|amber)-/.exec(number(label).className)?.[1] ?? null;
+const tone = (label: string) =>
+  /\btext-(red|amber|green)-/.exec(number(label).className)?.[1] ?? null;
+/** The color that fills a tile: its label takes it too, where a border alone leaves it gray. */
+const fill = (label: string) => {
+  const name = tile(label).querySelector('.uppercase')!;
+  return /\btext-(red|amber|green)-/.exec(name.className)?.[1] ?? null;
+};
+const fills = () => labels().map((label) => fill(label!));
 const arrows = () => screen.queryAllByRole('button', { name: /^Numbers of / });
 /** The parts of a bar, none for an empty track; null with no chart. */
 const parts = (label: string) =>
@@ -189,14 +196,13 @@ describe('the tiles of the Overview', () => {
     expect(tone(ISSUES)).toBe('amber');
     expect(spokenOf(ISSUES)).toBe('Nobody 5, Taken 3, Maint. 2');
     expect(said(ALERTS)).toBe(`${ALERTS}91 about no host, 1 silenced`);
-    // Five are critical: no color all the same.
     expect(spokenOf(ALERTS)).toBe('Critical 5, Warning 3, Info 1');
-    expect(tone(ALERTS)).toBeNull();
+    expect(tone(ALERTS)).toBe('red');
     expect(said(INFRASTRUCTURE)).toBe(`${INFRASTRUCTURE}39 / 40io07 in error (fn_storage)`);
     expect(tone(INFRASTRUCTURE)).toBe('red');
     expect(spokenOf(INFRASTRUCTURE)).toBe('OK 39, Error 1');
     expect(said(COMPUTE)).toBe(`${COMPUTE}442 / 4486 out of production`);
-    expect(tone(COMPUTE)).toBeNull();
+    expect(tone(COMPUTE)).toBe('amber');
     expect(spokenOf(COMPUTE)).toMatch(/^Working \d+, Idle \d+, Drained 5, Down 1$/);
     expect(said(JOBS)).toMatch(/^Jobs running\d+ pending$/);
     expect(spokenOf(JOBS)).toMatch(/^Running \d+, Pending \d+$/);
@@ -228,7 +234,7 @@ describe('the tiles of the Overview', () => {
   });
 
   it.each([
-    [10, true, null],
+    [10, true, 'amber'],
     [5, true, 'red'],
     [5, false, 'red'],
   ])('follow the settings of the site: %i %%, a rack %s', (downRedPercent, downRedRack, red) => {
@@ -250,7 +256,7 @@ describe('the tiles of the Overview', () => {
       operations: { ...DEFAULT_CONFIG.operations, stormRackPercent },
     });
     const first = renderKpis(sourceOf({ hosts }), 'operator', config(75));
-    expect(tone(COMPUTE)).toBeNull();
+    expect(tone(COMPUTE)).toBe('amber');
     first.unmount();
     renderKpis(sourceOf({ hosts }), 'operator', config(70));
     expect(tile(COMPUTE)).toHaveTextContent('rack r01 is down');
@@ -263,7 +269,7 @@ describe('the infrastructure', () => {
     renderKpis(sourceOf({ hosts: SITE }));
     expect(tile(INFRASTRUCTURE)).toHaveTextContent(`${INFRASTRUCTURE}4 / 4all OK`);
     expect(href(INFRASTRUCTURE)).toBe('/hosts');
-    expect(tone(INFRASTRUCTURE)).toBeNull();
+    expect(tone(INFRASTRUCTURE)).toBe('green');
   });
 
   it.each([
@@ -583,6 +589,133 @@ describe('without the tile of the CPUs and the GPUs', () => {
   });
 });
 
+describe('the color of the tiles', () => {
+  const failed = (count: number, asOf: number | null = NOW): ReadState => ({
+    asOf,
+    failure: { kind: 'down', message: 'It is down.', since: NOW, count, refusedLogin: false },
+  });
+  const critical = makeAlert({ name: 'NodeDown', host: 'c001', severity: 'critical' });
+
+  it('is that of their state for the four that have one', () => {
+    renderKpis();
+    expect(labels()).toEqual(LABELS);
+    expect(fills()).toEqual(['amber', 'red', 'red', 'amber', null, null]);
+  });
+
+  it('is green on a day with nothing wrong', () => {
+    renderKpis(sourceOf({ hosts: SITE }));
+    expect(fills().slice(0, 4)).toEqual(['green', 'green', 'green', 'green']);
+  });
+
+  it.each([
+    ['alerts', 'red'],
+    ['none', null],
+  ] as const)('with %s, is that of before on the others', (tilesColor, alerts) => {
+    renderKpis(seeded(), 'operator', siteOf({ tilesColor }));
+    expect(fills()).toEqual([null, alerts, null, null, null, null]);
+    expect(LABELS.map(tone)).toEqual(['amber', alerts, 'red', null, null, null]);
+  });
+
+  it.each(['colorblind', 'contrast', 'shapes'] as const)(
+    'is that of before with the %s style of the map, of the site or of a person',
+    (preset) => {
+      const nodeMapStyle = { preset, states: {} };
+      const site = renderKpis(seeded(), 'operator', { ...DEFAULT_CONFIG, nodeMapStyle });
+      expect(fills()).toEqual([null, null, null, null, null, null]);
+      expect(LABELS.map(tone)).toEqual(['amber', null, 'red', null, null, null]);
+      site.unmount();
+      const preferences = { ...DEFAULT_PREFERENCES, nodeMapStyle };
+      render(
+        <PreferencesContext
+          value={{ preferences, appearance: DEFAULT_APPEARANCE } as PreferencesContextValue}
+        >
+          <OverviewChoicesProvider>
+            <NowDataProvider>
+              <AllocatedProvider>
+                <Kpis />
+              </AllocatedProvider>
+            </NowDataProvider>
+          </OverviewChoicesProvider>
+        </PreferencesContext>,
+        { wrapper: nowWrapper(seeded(), 'operator') }
+      );
+      expect(fills()).toEqual([null, null, null, null, null, null]);
+    }
+  );
+
+  it('is that of a node down, and not of a drained one', () => {
+    const drained = renderKpis(sourceOf({ hosts: bend({ c001: { slurm: 'drain' } }) }));
+    expect(fill(COMPUTE)).toBe('green');
+    drained.unmount();
+    renderKpis(sourceOf({ hosts: bend({ c001: { slurm: 'down' } }) }));
+    expect(fill(COMPUTE)).toBe('amber');
+  });
+
+  it.each([
+    ['in maintenance', 'maintenance', 'green'],
+    ['in an unknown state', 'unknown', 'amber'],
+    ['in error', 'error', 'red'],
+  ] as const)('is, with a host of the infrastructure %s, %s: %s', (_, fed, color) => {
+    renderKpis(sourceOf({ hosts: bend({ io01: { fed } }) }));
+    expect(fill(INFRASTRUCTURE)).toBe(color);
+  });
+
+  it('is orange for a host in error that does not turn "Hosts OK" red', () => {
+    setWindowWidth(2560);
+    const sources = { ...base.sources, slurm: { ...base.sources.slurm, ...ABSENT } };
+    const hosts = bend({ io01: { fed: 'error' } }).map((h) => ({ ...h, slurm: null }));
+    renderKpis(sourceOf({ hosts, sources }));
+    expect(fill('Hosts OK')).toBe('amber');
+  });
+
+  it('goes with Alertmanager, but for the issues that are there without it', () => {
+    // An alert that fires on a host is an issue by itself: none is left here.
+    const lost = { alerts: [], reads: reads({ alerts: failed(2, null) }) };
+    const none = renderKpis(sourceOf({ hosts: SITE, ...lost }));
+    expect(fill(ALERTS)).toBeNull();
+    expect(fill(ISSUES)).toBeNull();
+    expect(tone(ISSUES)).toBeNull();
+    none.unmount();
+    renderKpis(sourceOf({ hosts: bend({ c001: { slurm: 'down' } }), ...lost }));
+    expect(fill(ALERTS)).toBeNull();
+    expect(fill(ISSUES)).toBe('amber');
+  });
+
+  it.each([
+    ['board', ISSUES],
+    ['pending', ISSUES],
+    ['pending', ALERTS],
+    ['supervisionHosts', ISSUES],
+    ['operationSummary', INFRASTRUCTURE],
+    ['slurmSummary', COMPUTE],
+  ] as const)('goes once %s fails after an answer: "%s" is not green', (id, label) => {
+    const well = renderKpis(sourceOf({ hosts: SITE }));
+    expect(fill(label)).toBe('green');
+    well.unmount();
+    renderKpis(sourceOf({ hosts: SITE, reads: reads({ [id]: failed(2) }) }));
+    expect(fill(label)).toBeNull();
+  });
+
+  it('stays red or orange without Prometheus: Alertmanager still gives those alerts', () => {
+    const lost = reads({ pending: failed(2) });
+    renderKpis(sourceOf({ hosts: SITE, alerts: [critical], reads: lost }));
+    expect(fill(ALERTS)).toBe('red');
+    expect(fill(ISSUES)).toBe('amber');
+  });
+
+  it('stays for one missed answer, and goes at the second', () => {
+    const of = (count: number) =>
+      sourceOf({ hosts: SITE, alerts: [critical], reads: reads({ alerts: failed(count) }) });
+    const once = renderKpis(of(1));
+    expect(fill(ALERTS)).toBe('red');
+    once.unmount();
+    renderKpis(of(2));
+    expect(fill(ALERTS)).toBeNull();
+    // Its number stays.
+    expect(said(ALERTS)).toMatch(/^Firing alerts1/);
+  });
+});
+
 describe('the alerts', () => {
   it('wait for Alertmanager', () => {
     renderKpis(sourceOf({ hosts: SITE, reads: reads({ alerts: NEVER }) }));
@@ -600,19 +733,30 @@ describe('the alerts', () => {
   const critical = (state: Alert['state'] = 'firing') =>
     makeAlert({ name: 'NodeDown', host: 'c001', severity: 'critical', state });
   const warning = makeAlert({ name: 'NodeHighLoad', host: 'c002', severity: 'warning' });
+  const info = makeAlert({ name: 'NodeRebooted', host: 'c003', severity: 'info' });
   it.each([
-    ['a critical one fires', true, [critical(), warning], 'red'],
-    ['the only critical one is silenced', true, [critical('silenced'), warning], null],
-    ['none is critical', true, [warning], null],
-    ['the color is off', false, [critical(), warning], null],
-  ])('when %s', (_, alertsRed, alerts, expected) => {
-    renderKpis(sourceOf({ hosts: SITE, alerts }), 'operator', siteOf({ alertsRed }));
-    expect(tone(ALERTS)).toBe(expected);
+    ['a critical one fires', [critical(), warning], 'red'],
+    ['the only critical one is silenced', [critical('silenced'), warning], 'amber'],
+    ['the only critical one is inhibited', [critical('inhibited')], 'green'],
+    ['only info fires', [info], 'green'],
+  ])('when %s', (_, alerts, expected) => {
+    for (const tilesColor of ['all', 'alerts'] as const) {
+      const page = renderKpis(
+        sourceOf({ hosts: SITE, alerts }),
+        'operator',
+        siteOf({ tilesColor })
+      );
+      expect(fill(ALERTS)).toBe(expected);
+      page.unmount();
+    }
+    renderKpis(sourceOf({ hosts: SITE, alerts }), 'operator', siteOf({ tilesColor: 'none' }));
+    expect(fill(ALERTS)).toBeNull();
+    expect(tone(ALERTS)).toBeNull();
   });
 
   it('have no color before Alertmanager has answered', () => {
     const over = { hosts: SITE, alerts: [critical()], reads: reads({ alerts: NEVER }) };
-    renderKpis(sourceOf(over), 'operator', siteOf({ alertsRed: true }));
+    renderKpis(sourceOf(over));
     expect(tone(ALERTS)).toBeNull();
   });
 });
@@ -622,7 +766,7 @@ describe('the issues', () => {
     renderKpis(sourceOf({ hosts: SITE }));
     expect(said(ISSUES)).toBe(`${ISSUES}0no issue`);
     expect(parts(ISSUES)).toBe(0);
-    expect(tone(ISSUES)).toBeNull();
+    expect(tone(ISSUES)).toBe('green');
   });
 
   it('are all taken when somebody is on each', () => {
@@ -636,7 +780,7 @@ describe('the issues', () => {
     });
     renderKpis(sourceOf({ hosts, alerts, board }));
     expect(said(ISSUES)).toBe(`${ISSUES}0all taken`);
-    expect(tone(ISSUES)).toBeNull();
+    expect(tone(ISSUES)).toBe('green');
     expect(spokenOf(ISSUES)).toMatch(/^Taken \d$/);
   });
 

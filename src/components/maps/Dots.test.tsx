@@ -19,8 +19,8 @@ let resize: () => void = () => {};
 
 const CSS = `
   .bg-green-600 { background-color: rgb(0, 200, 0); }
-  .bg-red-500 { background-color: rgb(200, 0, 0); }
-  .bg-blue-500 { background-color: rgb(0, 0, 200); }
+  [class~='bg-[var(--node-grid-danger,var(--color-red-500))]'] { background-color: rgb(200, 0, 0); }
+  [class~='bg-[var(--node-grid-info,var(--color-blue-500))]'] { background-color: rgb(0, 0, 200); }
   .bg-gray-500 { background-color: rgb(90, 90, 90); }
   .bg-category-orange { background-color: rgb(200, 100, 0); }
   .dark .bg-green-600 { background-color: rgb(0, 100, 0); }

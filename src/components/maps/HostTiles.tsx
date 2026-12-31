@@ -90,8 +90,8 @@ const HostTile = memo(function HostTile({
           {face}
         </button>
       )}
-      {/* The keyboard gets no title: the focus shows what is cut. There only while shown, as
-          Cosmos keeps a closed tooltip in the page. */}
+      {/* The keyboard gets no title: the focus shows what is cut. Mounted only while shown, or
+          each of the hundreds of tiles would draw a closed one for nothing. */}
       {focused && now !== '' && (
         <span className="pointer-events-none absolute inset-0">
           <Tooltip content={words} open onOpenChange={setFocused} block describeTrigger={false}>

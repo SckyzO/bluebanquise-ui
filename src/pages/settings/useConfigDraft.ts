@@ -33,6 +33,7 @@ import {
   type OperationsConfig,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
+  type TilesColor,
   type TilesLook,
 } from '../../config';
 import type { VerdictColor } from '../../data/verdict';
@@ -49,7 +50,7 @@ export const DOWN_RED_PERCENT = 'overview.downRedPercent';
 export const DOWN_RED_RACK = 'overview.downRedRack';
 export const TILES_LOOK = 'overview.tilesLook';
 export const CPU_GPU_TILE = 'overview.cpuGpuTile';
-export const ALERTS_RED = 'overview.alertsRed';
+export const TILES_COLOR = 'overview.tilesColor';
 export const NEEDS_ROWS_FIELD = 'overview.needsRows';
 export const MAP_LAYOUT = 'maps.layout';
 export const HOSTS_MAX = 'maps.hostsMax';
@@ -219,7 +220,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   values[DOWN_RED_RACK] = String(config.overview.downRedRack);
   values[TILES_LOOK] = config.overview.tilesLook;
   values[CPU_GPU_TILE] = String(config.overview.cpuGpuTile);
-  values[ALERTS_RED] = String(config.overview.alertsRed);
+  values[TILES_COLOR] = config.overview.tilesColor;
   values[NEEDS_ROWS_FIELD] = String(config.overview.needsRows);
   values[MAP_LAYOUT] = config.maps.layout;
   values[HOSTS_MAX] = String(config.maps.hostsMax);
@@ -376,10 +377,10 @@ export function useConfigDraft() {
           ...nextOverrides,
           overview: { ...nextOverrides.overview, cpuGpuTile: value === 'true' },
         };
-      } else if (field === ALERTS_RED) {
+      } else if (field === TILES_COLOR) {
         nextOverrides = {
           ...nextOverrides,
-          overview: { ...nextOverrides.overview, alertsRed: value === 'true' },
+          overview: { ...nextOverrides.overview, tilesColor: value as TilesColor },
         };
       } else if (field === NEEDS_ROWS_FIELD) {
         nextOverrides = {

@@ -24,7 +24,7 @@ make lab-up
 | Prometheus                             | http://127.0.0.1:19090/                                                          | `LAB_PROMETHEUS_PORT`   |
 | Alertmanager                           | http://127.0.0.1:19093/                                                          | `LAB_ALERTMANAGER_PORT` |
 
-One lab runs per machine. After a change to the code, run `make lab-up` again.
+One lab runs per machine. After a change to the code, run `make lab-up` again. `make lab-image` only builds the images.
 
 ## Stop it
 
@@ -32,6 +32,8 @@ One lab runs per machine. After a change to the code, run `make lab-up` again.
 make lab-down    # stops it and keeps its data
 make lab-clean   # stops it and drops its data
 ```
+
+Both stop the lab of the machine, whichever folder started it. `make clean-lab-image` removes the images that this folder built.
 
 ## Accounts
 
@@ -97,4 +99,4 @@ The limits of the containers add up to 5.2 GiB, and Grafana has the largest shar
 
 ## When something is not up
 
-http://127.0.0.1:18080/lab/api/health checks each part but Grafana, and names the one that fails. If `make lab-up` says that the lab of another folder is running, run `make lab-down` in that folder first.
+http://127.0.0.1:18080/lab/api/health checks each part but Grafana, and names the one that fails. If `make lab-up` says that the lab of another folder is running, run `make lab-down` first: it stops that lab, from any folder.

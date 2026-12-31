@@ -173,7 +173,10 @@ test('a group of the probe sources lights the checks it gives, by pointer and ke
   await page.goto('/hosts/g042/probes');
   const card = page.getByRole('region', { name: 'Where the probes come from' });
   await expect(card.getByText('rack_g03 wins')).toBeVisible();
-  const lit = page.getByRole('group', { name: 'Probes', exact: true }).locator('li[data-lit]');
+  const lit = page
+    .getByRole('group', { name: 'Probes', exact: true })
+    .getByRole('listitem')
+    .filter({ hasText: 'Highlighted' });
   await expect(lit).toHaveCount(0);
 
   await card.getByText('rack_g03', { exact: true }).hover();
