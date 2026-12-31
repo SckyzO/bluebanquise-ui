@@ -139,7 +139,7 @@ if [ "$part" != check ]; then
     -e BASE_PATH_URL="http://$base:8080/webui/bbui/" \
     -e BAD_CONFIG_URL="http://$bad:8080" \
     -e EXPECT_CLUSTER_NAME=zephyr \
-    -e E2E_IMAGE=1 \
+    -e E2E_IMAGE=1 -e E2E_WORKERS \
     "$playwright" node_modules/.bin/playwright test ${part:+"--shard=$part"}
 fi
 
