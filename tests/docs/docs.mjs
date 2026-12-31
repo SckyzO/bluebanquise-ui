@@ -428,7 +428,7 @@ function checkExamples(pages) {
 /** What BBUI says of its schema and of its version, as its log and its API write it. */
 const SCHEMAS = [
   /"schema":(\d+)/g,
-  /\b\w+ database at schema (\d+)/g,
+  /\b(?:new \w+|SQLite) database at schema (\d+)/g,
   /\bfrom schema \d+ to (\d+)/g,
   /\bdatabase is at schema (\d+)/g,
 ];
