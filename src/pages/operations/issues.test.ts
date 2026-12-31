@@ -1549,3 +1549,28 @@ describe('a latched host whose check was not checked at the last pass', () => {
     expect(item!.signals.get('c001')!.cause).toBe(`check:${BMC}`);
   });
 });
+
+// It reads no event of Supervision, where the page of a site that has them does.
+describe('the keys that only the worker of a live site sends', () => {
+  it('change nothing on a page that reads the events', () => {
+    const { snapshot, board, details } = seededOps();
+    const missed = makeHost('c001', {
+      latched: true,
+      notChecked: ['check_bmc'],
+      packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+    });
+    const page = {
+      ...snapshot,
+      hosts: [...snapshot.hosts.filter(({ name }) => name !== 'c001'), missed],
+      events: [errorEvent('c001', NOW - HOUR, ['ssh_check_services']), ...snapshot.events],
+    };
+    const keys = untimedKeys({ ...page, events: [] });
+    expect(untimedKeys(page)).toEqual([]);
+    expect(keys).toEqual(
+      expect.arrayContaining(['c001|check:latched', 'c017|check:ssh_check_dmesg_errors'])
+    );
+    const shown = (firstSeen: Board['firstSeen']) =>
+      itemsOf(page, { ...board, firstSeen }, details, DEFAULT_OPERATIONS, HOST_DOWN);
+    expect(shown(new Map(keys.map((key) => [key, NOW - MINUTE])))).toEqual(shown(new Map()));
+  });
+});

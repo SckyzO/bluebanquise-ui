@@ -81,7 +81,7 @@ The state of the hosts then depends on the pack:
 - With a pack that refreshes more often than every 15 seconds, hosts can turn gray between two reads.
 - With more than 100 hosts in maintenance, Operations says who started it, and why, for the first 100 by name.
 - When a maintenance ends and another starts at once on the same host, Operations can show the old author and reason for 5 minutes.
-- The age of a failed check can count from when BBUI first saw it, later than the failure. A viewer can read "unknown".
+- The age of a failed check, or of a drain that Slurm gives no date for, can count from when BBUI first saw it, later than the failure. With [an account on the packs](packs.md#when-failures-began), BBUI looks by itself. Without one, it only sees what an open page of an operator shows. A viewer can read "unknown".
 - The Journal of Operations has nothing of a command run in a shell.
 - The packs' actions are the newest 1000 of the last 24 hours.
 - After an outage of Loki of more than about an hour, a page of logs left open lacks some lines. A page opened during an outage, or in the minutes after it, can lack those that reach Loki late. The page then says "Lines from … to … may be missing", and "Read again" gets those of the time range you picked. After a long outage the message can come back once, about 6 minutes after Loki is back, for the late lines.

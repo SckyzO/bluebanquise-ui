@@ -95,6 +95,9 @@ interface Reads {
   firstSeen: Board['firstSeen'];
 }
 
+/** A snapshot, whose board may say the first-seen times alone: the worker reads no other part of it. */
+type WithKeys = Omit<Snapshot, 'board'> & { board: Pick<Board, 'firstSeen'> };
+
 const bySeverity = (a: Alert, b: Alert) =>
   BY_SEVERITY[a.severity].rank - BY_SEVERITY[b.severity].rank ||
   a.since - b.since ||
@@ -128,7 +131,7 @@ const errorsOf = (events: readonly ClusterEvent[]): SupervisionError[] =>
     .sort((a, b) => b.ts - a.ts);
 
 export function readsOf(
-  snapshot: Snapshot,
+  snapshot: WithKeys,
   details: ReadonlyMap<string, HostDetail>,
   isDown: (a: Alert) => boolean,
   { firstSeen }: Pick<Board, 'firstSeen'> = snapshot.board
@@ -317,7 +320,7 @@ export function signalsOf(h: Host, r: Reads): Found[] {
  * The `<host>|<cause>` keys of the signals with no time of their own, sorted: what the UI sends
  * the store for their first-seen times.
  */
-export function untimedKeys(snapshot: Snapshot): string[] {
+export function untimedKeys(snapshot: WithKeys): string[] {
   // A maintenance gets its time with its detail, not from the store: never sent, so the details
   // are not needed here. An alert has its own time, so which one says that a host is down is not
   // either.
@@ -355,7 +358,7 @@ function isCheckOver(h: Host, cause: string, errors: readonly SupervisionError[]
  * What is not stale is at most three refresh periods old: that is `at`, and a key first seen since is
  * left out, as another page may have seen it fail after this one read the pack.
  */
-export function endedKeys(snapshot: Snapshot): EndedKey[] {
+export function endedKeys(snapshot: WithKeys): EndedKey[] {
   const { board, sources, reads, now } = snapshot;
   // Most often there is none, and this runs at every snapshot.
   if (board.firstSeen.size === 0) return [];
