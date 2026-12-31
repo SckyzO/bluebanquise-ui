@@ -94,9 +94,8 @@ const FEED_CAPS = { events: 400, notifications: 40 };
  * A snapshot comes out with an answer or a failure, or on a tick: at most once a second, and at
  * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
  * hidden for long. Some do not wait for that second: at the end of a write, when a page opens on a
- * host whose newest entry alone was read, when the role changes, and when the reads that began
- * together are all in. The last two come beside the others, which keep their time: what is read just
- * after them would else wait for longer than without them.
+ * host whose newest entry alone was read, when a role that reads less comes, and when the reads that
+ * began together are all in. The last two come beside the others, which go on as if they had not.
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
@@ -186,9 +185,9 @@ export function createLiveSource({
   // An answer came, or a failure, since the last snapshot.
   let changed = false;
   /**
-   * The reads that begin together, when a page opens, a tab shows again or the role changes: since
-   * when, on the browser's clock, and those that have answered or failed. null once they all have,
-   * or after a second.
+   * The reads that begin together, when a page opens, a tab shows again, the machine wakes, a login
+   * is no longer held back or the role changes: since when, on the browser's clock, and those that
+   * have answered or failed. null once they all have, or once a second has passed.
    */
   let round: { at: number; heard: Set<Poller<unknown>> } | null = null;
   const poll = <T>(
@@ -488,10 +487,12 @@ export function createLiveSource({
   const hasNoGpu = (name: string) =>
     snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
-  /** Makes a snapshot. One that is `beside` the others leaves the next one its time. */
+  /** Makes a snapshot. One that is `beside` the others changes nothing to when they come. */
   function publish({ beside = false } = {}) {
-    changed = false;
-    if (!beside) published = clock.now();
+    if (!beside) {
+      changed = false;
+      published = clock.now();
+    }
     const next = share(snapshot, build());
     // What is read of one host is not in it: its page looks again when the object is another.
     snapshot = next === snapshot ? { ...next } : next;
@@ -766,8 +767,11 @@ export function createLiveSource({
     void silences.reread();
     awake();
     runHostReads();
-    // At once: what the role may not read leaves the screen.
-    if (listeners.size > 0) publish({ beside: sincePublished() < TICK_MS });
+    changed = true;
+    // At once for a viewer: what the role may not read leaves the screen. What an operator had as a
+    // viewer stays there until it is read again, as after any answer.
+    const isDue = sincePublished() >= TICK_MS;
+    if (listeners.size > 0 && (isDue || !operates)) publish({ beside: !isDue });
     beginRound([...allLists, batchJobs, audit, store.board, silences]);
   }
   session.subscribe(sessionChanged);
