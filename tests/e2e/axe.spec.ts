@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
 import {
   bootFromNetwork,
@@ -36,7 +36,7 @@ const PROFILE = {
   'browser-data': 'Browser data',
 };
 
-const PAGES = [
+const PAGES: { url: string; ready: (page: Page) => Locator; at?: string }[] = [
   { url: '/', ready: needs },
   {
     url: '/hosts',
@@ -82,11 +82,14 @@ const PAGES = [
   },
   {
     url: '/operations?tab=planned',
+    // A Friday: the plans start the next day, and on a Sunday the calendar of the week has none.
+    at: '2026-12-11T09:00:00Z',
     // The calendar, and on a phone the list in its place.
     ready: (page: Page) =>
-      onPhone(page)
+      (onPhone(page)
         ? page.getByRole('list', { name: 'Next 7 days' })
-        : page.getByRole('heading', { name: 'Calendar of the plans' }),
+        : page.getByRole('group', { name: /^Schedule for/ })
+      ).getByRole('button', { name: /^rack r02 firmware/ }),
   },
   {
     url: '/hosts?tab=racks',
@@ -95,7 +98,11 @@ const PAGES = [
   },
   { url: '/hosts/c017', ready: (page: Page) => page.getByRole('list', { name: 'Steps' }) },
   { url: '/hosts/g042/gpus', ready: (page: Page) => page.getByText('warn above 85 °C') },
-  { url: '/hosts/c017/jobs', ready: part('Jobs') },
+  {
+    url: '/hosts/c004/jobs',
+    ready: (page: Page) =>
+      page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Jobs on this host' }),
+  },
   {
     url: '/hosts/c017/journal',
     ready: (page: Page) => page.getByRole('list', { name: 'Journal of c017' }),
@@ -157,8 +164,9 @@ for (const viewport of VIEWPORTS) {
     test.use({ viewport });
 
     for (const theme of ['deep-blue', 'light']) {
-      for (const { url, ready } of PAGES) {
+      for (const { url, ready, at } of PAGES) {
         test(`axe finds nothing on ${url} in the ${theme} theme`, async ({ page }) => {
+          if (at !== undefined) await page.clock.install({ time: new Date(at) });
           await page.addInitScript((theme) => {
             localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
           }, theme);
