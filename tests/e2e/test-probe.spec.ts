@@ -102,8 +102,8 @@ test('a probe that fails in a trial leaves nothing on its host', async ({ page }
     'All passed'
   );
   await page.getByRole('link', { name: /^Journal/ }).click();
-  await expect(page.getByRole('list', { name: 'Journal of c003' })).toBeVisible();
-  await expect(page.getByRole('main')).not.toContainText('ssh_check_fs_mount');
+  await expect(page.getByText('Nothing in this journal yet.')).toBeVisible();
+  await expect(page.getByText('No action on this host yet')).toBeVisible();
 });
 
 test('is not on a host for a viewer, who has no host page', async ({ page }) => {
