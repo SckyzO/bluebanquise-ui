@@ -6,7 +6,8 @@
 // - the nav of zensical.toml has every page, and no other, and no part without a page;
 // - the Markdown extensions of zensical.toml are the ones of the version that builds the site;
 // - every json and jsonc block of the pages parses;
-// - in every Markdown file, each path of the repository and each make target written as code is there;
+// - each file, folder/ and make target of the repository that a Markdown file has as code is there, but
+//   in the records and the changelog, which may name one of their time;
 // - each test that wiki/develop/rules.md names, "in quotes", is in the file named before it;
 // - README.md stays a front page, of 120 lines at most;
 // - CHANGELOG.md starts with the version of package.json.
@@ -217,41 +218,60 @@ function checkLinks(files) {
   }
 }
 
-/** The code of a page, each piece with its line: what is between backquotes, and the lines of a block. */
+/** The languages of a block of commands. */
+const SHELL = ['', 'bash', 'sh', 'shell', 'console'];
+
+/** The code of a page, each piece with its line: what is between backquotes, and the commands. */
 function* codeOf(text) {
   const { prose, blocks } = parsePage(text);
   for (const [index, line] of prose.entries()) {
     for (const [, , code] of line.matchAll(/(`+)(.+?)\1/g)) yield [index + 1, code.trim()];
   }
-  for (const { line, lines } of blocks) {
+  for (const { language, line, lines } of blocks) {
+    if (!SHELL.includes(language)) continue;
     for (const [index, code] of lines.entries()) yield [line + index + 1, code.trim()];
+  }
+}
+
+/** The targets of the `make` commands of a line of code. */
+function* targetsOf(code) {
+  for (const command of code.replace(/(^|\s)#.*/, '').split(/&&|[;|]/)) {
+    const words = /^\s*(?:\$ )?(?:\w+=\S* )*make (.*)/.exec(command)?.[1].trim().split(/\s+/) ?? [];
+    for (const word of words) {
+      if (/^\w+=/.test(word)) continue;
+      // An option, whose value would pass for a target, a redirection or a pattern: the rest is not read.
+      if (!/^[a-z][a-z0-9-]*$/.test(word)) break;
+      yield word;
+    }
   }
 }
 
 function checkReferences(files) {
   const names = [...files.keys()];
-  const paths = new Set(GENERATED);
+  const paths = new Set();
   for (const name of names) {
     for (let path = name; path !== '.'; path = dirname(path)) paths.add(path);
   }
   const targets = new Set(
     [...(read(MAKEFILE) ?? '').matchAll(/^([a-z][a-z0-9-]*):(?!=)/gm)].map(([, name]) => name)
   );
+  /** A list of files may name them from a folder it is about: `tests/browser/` of lab/. */
+  const isThere = (path) =>
+    paths.has(path) ||
+    names.some((name) => `/${name}/`.includes(`/${path}/`)) ||
+    GENERATED.some((folder) => `${path}/`.startsWith(`${folder}/`));
   for (const [file, text] of files) {
-    if (!file.endsWith('.md') || RECORDS.some((folder) => file.startsWith(folder))) continue;
+    if (!file.endsWith('.md') || file === CHANGELOG) continue;
+    if (RECORDS.some((folder) => file.startsWith(folder))) continue;
     for (const [line, code] of codeOf(text)) {
-      const path = code.replace(/:\d+$/, '').replace(/\/$/, '');
-      // The first folder tells a path of this repository from any other.
-      const isPath = /^[\w.-]+(?:\/[\w.@-]+)+$/.test(path) && paths.has(path.split('/')[0]);
-      // A list of files may name them from a folder it is about: `tests/browser/` of lab/.
-      if (isPath && !paths.has(path) && !names.some((name) => `/${name}/`.includes(`/${path}/`))) {
-        fail(file, line, `${code} is not in the repository`);
+      // A file has an extension and a folder ends with a slash: a branch or an action has neither.
+      const path = /^([\w.-]+(?:\/[\w.@-]+)*(?:\/|\.\w+))(?::\d+)?$/.exec(code)?.[1];
+      const isOurs = path?.includes('/') && paths.has(path.split('/')[0]);
+      if (isOurs && !isThere(path.replace(/\/$/, ''))) {
+        fail(file, line, `${path} is not in the repository`);
       }
-      const words = /^make((?: [\w-]+(?:=\S*)?)+)/.exec(code)?.[1].trim().split(' ') ?? [];
-      for (const word of words) {
-        if (!word.includes('=') && !targets.has(word)) {
-          fail(file, line, `make ${word} is no target of ${MAKEFILE}`);
-        }
+      for (const target of targetsOf(code)) {
+        if (!targets.has(target)) fail(file, line, `make ${target} is no target of ${MAKEFILE}`);
       }
     }
   }
@@ -262,7 +282,7 @@ function checkNamedTests() {
     if (!/^\*\*Tests?:\*\*/.test(line)) continue;
     let file = null;
     for (const [, path, title] of line.matchAll(/`([^`]+)`|"([^"]+)"/g)) {
-      if (path) file = path;
+      if (path) file = path.includes('/') ? path : file;
       else if (!(file && read(file))?.includes(title.replace(/,$/, ''))) {
         fail(RULES, index + 1, `"${title}" is not in ${file ?? 'a file named before it'}`);
       }

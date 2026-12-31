@@ -85,7 +85,7 @@ test-make: ## Check that make run passes only the BBUI_* variables that are set,
 # The host has no Node: the check runs in the dev image, which cannot run git in a worktree, so the
 # host lists the files, those not yet added included. sh takes a pipe's status from its right side:
 # git ls-files runs once alone first, so that its failure fails the target. The cases run first.
-test-docs: ## Check the links to the wiki's pages, the table of variables, the nav, the JSON examples, and the paths and targets named (dev image)
+test-docs: ## Check the links to the wiki's pages, the table of variables, the nav, the JSON examples, and the files and make targets named (dev image)
 	$(DOCKER_RUN) --network none $(DEV_IMAGE) node --test tests/docs/docs.test.mjs
 	git ls-files -z --cached --others --exclude-standard > /dev/null
 	git ls-files -z --cached --others --exclude-standard | $(DOCKER_RUN) -i --network none $(DEV_IMAGE) node tests/docs/docs.mjs

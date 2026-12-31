@@ -388,10 +388,15 @@ const cited = tree({
 test('passes paths, make targets and names of tests that exist', () => {
   const lines = [
     '`server/settings.ts`, `server/settings.ts:12`, `server/http/`, `tests/browser/`',
-    '`lab/.render/`, `other/place.ts`, `server/*.ts`, server/gone.ts',
+    '`lab/.render/`, `lab/.render/rules.yml`, `other/place.ts`, `server/*.ts`, server/gone.ts',
+    '`server/my-branch`, `server/some-action`',
     '`make check`, `make check test-docs`, `make test-docs PART=load`, make it',
+    '`make -C lab gone`, `make -n check`, `make lab-*`, `make check 2>&1 | tee log`',
     '```bash',
-    'make check   # everything',
+    'make check   # everything, make gone too',
+    '```',
+    '```text',
+    'make sure of it',
     '```',
   ];
   const named = '**Tests:** `src/data/rules.test.ts`, "federated state", and `server/settings.ts`.\n';
@@ -404,11 +409,13 @@ test('refuses a path that is not in the repository, in any Markdown file but the
     fails({ ...cited, [file]: text }, `${file}:3`, /server\/gone\.ts is not in the repository/);
   }
   passes({ ...cited, 'docs/superpowers/plans/old.md': text });
+  passes({ ...cited, 'CHANGELOG.md': `${cited['CHANGELOG.md']}\nThe file \`server/gone.ts\` left.\n` });
 });
 
 test('refuses a make target that does not exist, in a sentence and in a block', () => {
-  const texts = ['# Notes\n\nRun `make check gone`.\n', '# Notes\n```bash\nmake gone X=1\n```\n'];
-  for (const text of texts) {
+  const commands = ['make gone X=1', '$ make gone', 'LAB=0 make gone', 'make check && make gone'];
+  const blocks = commands.map((command) => `# Notes\n\`\`\`bash\n${command}\n\`\`\`\n`);
+  for (const text of ['# Notes\n\nRun `make check gone`.\n', ...blocks]) {
     fails({ ...cited, 'NOTES.md': text }, 'NOTES.md:3', /make gone is no target of Makefile/);
   }
 });
