@@ -27,6 +27,7 @@ import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
 import { createWrites } from '../writes';
 import alerts from './alerts.json';
+import { deepFreeze } from './freeze';
 import gpuInventory from './gpu-inventory.json';
 import hostConfig from './host-config.json';
 import hostEvents from './host-events.json';
@@ -327,7 +328,7 @@ export function liveSite(
     heard: time.heard,
     login: session,
   });
-  const source = createLiveSource({
+  const live = createLiveSource({
     basePath,
     config,
     session,
@@ -338,6 +339,8 @@ export function liveSite(
     tools,
     plans,
   });
+  // The source keeps what it gives: a page or a card that writes in it fails here.
+  const source = { ...live, getSnapshot: () => deepFreeze(live.getSnapshot()) };
   return {
     source,
     store,
