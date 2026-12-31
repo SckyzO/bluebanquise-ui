@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { bootFromNetwork, openAtSize, openStorm, switchRole } from './helpers';
+import {
+  bootFromNetwork,
+  openAtSize,
+  openSettings,
+  openStorm,
+  SETTINGS_TAB_LABELS,
+  switchRole,
+} from './helpers';
 
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
@@ -12,6 +19,22 @@ const needs = (page: Page) =>
   page
     .getByRole(onPhone(page) ? 'list' : 'table', { name: 'What needs someone' })
     .getByText('svc4', { exact: true });
+
+/** A line of a log viewer, whose frame is there before its lines. The hidden ones only measure. */
+const logLine = (page: Page) =>
+  page.getByRole('log').locator(':scope > div:not([aria-hidden]) > [data-index]').first();
+
+/** A part of a page, by its title. */
+const part = (name: string) => (page: Page) => page.getByRole('region', { name, exact: true });
+
+/** The tabs of Profile that show the same to everyone, each with a part of it. */
+const PROFILE = {
+  account: 'Account',
+  appearance: 'Appearance',
+  preferences: 'Keyboard',
+  'node-map': 'Node map style',
+  'browser-data': 'Browser data',
+};
 
 const PAGES = [
   { url: '/', ready: needs },
@@ -49,6 +72,50 @@ const PAGES = [
     ready: (page: Page) =>
       page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Out of production in Slurm' }),
   },
+  {
+    url: '/operations?tab=journal',
+    ready: (page: Page) =>
+      page
+        .getByRole(onPhone(page) ? 'list' : 'table', { name: 'Journal' })
+        .getByText('c098')
+        .first(),
+  },
+  {
+    url: '/operations?tab=planned',
+    // The calendar, and on a phone the list in its place.
+    ready: (page: Page) =>
+      onPhone(page)
+        ? page.getByRole('list', { name: 'Next 7 days' })
+        : page.getByRole('heading', { name: 'Calendar of the plans' }),
+  },
+  {
+    url: '/hosts?tab=racks',
+    ready: (page: Page) =>
+      page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Racks' }).getByText('g03'),
+  },
+  { url: '/hosts/c017', ready: (page: Page) => page.getByRole('list', { name: 'Steps' }) },
+  { url: '/hosts/g042/gpus', ready: (page: Page) => page.getByText('warn above 85 °C') },
+  { url: '/hosts/c017/jobs', ready: part('Jobs') },
+  {
+    url: '/hosts/c017/journal',
+    ready: (page: Page) => page.getByRole('list', { name: 'Journal of c017' }),
+  },
+  { url: '/hosts/c017/logs', ready: logLine },
+  {
+    url: '/hosts/c017/console',
+    ready: (page: Page) => page.getByRole('log').getByText('log opened at'),
+  },
+  { url: '/hosts/c017/inventory', ready: part('Drift') },
+  {
+    url: '/alerts',
+    ready: (page: Page) => page.getByRole('button', { name: /^BlueBanquiseHostError on c017: / }),
+  },
+  { url: '/logs', ready: logLine },
+  ...Object.entries(PROFILE).map(([tab, name]) => ({
+    url: `/profile?tab=${tab}`,
+    ready: part(name),
+  })),
+  { url: '/nowhere', ready: (page: Page) => page.getByText('This page does not exist.') },
 ];
 
 /** The two ends of the sizes, with what the map of each page draws there. */
@@ -139,6 +206,41 @@ for (const viewport of VIEWPORTS) {
           expect(await axeViolations(page)).toEqual([]);
         });
       }
+
+      for (const tab of Object.keys(SETTINGS_TAB_LABELS) as (keyof typeof SETTINGS_TAB_LABELS)[]) {
+        test(`axe finds nothing on Settings, ${tab}, in the ${theme} theme`, async ({ page }) => {
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await openSettings(page, tab);
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
+      test(`axe finds nothing on the saved filters in the ${theme} theme`, async ({ page }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          const filter = { id: '1', page: 'alerts', name: 'Disk', search: 'q=disk', createdAt: 1 };
+          const preferences = { version: 1, savedFilters: [filter] };
+          localStorage.setItem('bbui.preferences', JSON.stringify(preferences));
+        }, theme);
+        await page.goto('/profile?tab=saved-filters');
+        await expect(page.getByRole('button', { name: 'Rename Disk' })).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
+      test(`axe finds nothing on the panel of an alert in the ${theme} theme`, async ({ page }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/alerts');
+        await page.getByRole('button', { name: /^BlueBanquiseHostError on c017: / }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
 
       if (viewport.width === 390) {
         test(`axe finds nothing on a tile with its numbers open in the ${theme} theme`, async ({
