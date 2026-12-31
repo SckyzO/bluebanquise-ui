@@ -14,13 +14,19 @@ export type SendKey = ReasonKey | ConfirmKey | DirectKey | 'takeOut' | Alertmana
 /** One batch of a power change. Times are on the world clock (`Snapshot.now`), as the jobs'. */
 export interface BatchState {
   hosts: string[];
-  /** When it is due: the first batch's time, plus one gap for each batch before it. */
-  due: number;
+  /**
+   * When it is due, as far as is known: a slow job before it moves it. null for a part of a power
+   * off, which goes once the one before has ended.
+   */
+  due: number | null;
   /** When it was sent; null until then, and for a batch left unsent. */
   sentAt: number | null;
-  /** Its pack job; null until it is sent, and for a batch left unsent. */
+  /**
+   * Its pack job, which the batches sent in one request share; null until it is sent, and for a batch
+   * left unsent.
+   */
   job: string | null;
-  /** Why it was not sent: the pack's refusal, or `NOT_SENT_ROLE`; null otherwise. */
+  /** Why it was not sent: the pack's refusal, `NOT_SENT_ROLE` or `NOT_SENT_STOPPED`; null otherwise. */
   refused: string | null;
 }
 
@@ -49,8 +55,13 @@ export interface SentAction {
   sentAt: number;
   /** The jobs started so far, in the order sent: none for an action on Alertmanager. */
   jobs: string[];
-  /** The batches of a power change on more than 8 nodes; null for an action sent in one call. */
+  /** The batches of a power change that takes several calls; null for an action sent in one. */
   batches: BatchState[] | null;
+  /**
+   * The page woke up too late to send the batches left by itself (`ASK_AFTER_MS`): they wait for
+   * `resume` or `stop`.
+   */
+  asking: boolean;
   /**
    * Take out of production's Start maintenance, which follows its drain (`id`); null for any other
    * action.
@@ -65,12 +76,18 @@ export interface SentAction {
 
 /** What a batch says when the role lost the right to send it. */
 export const NOT_SENT_ROLE = 'Not sent: your role changed.';
+/** What a batch says when somebody stopped the rest. */
+export const NOT_SENT_STOPPED = 'Not sent: stopped.';
+
+/** Whether batches of this action still wait to be sent. */
+export const hasBatchesLeft = ({ batches }: SentAction): boolean =>
+  batches !== null && batches.some((batch) => batch.job === null && batch.refused === null);
 
 export interface Batches {
   /**
-   * Sends a power change in these batches: the first now, then one every `BATCH_GAP_MS`, each
-   * through the role gate when it goes. null when the pack refused the first: nothing is sent or
-   * written, and `onRefused` has the pack's message.
+   * Sends a power change in these batches: the first now, then one every `BATCH_GAP_MS`, or each part
+   * of a power off once the one before has ended, each through the role gate when it goes. null when
+   * the pack refused the first: nothing is sent or written, and `onRefused` has the pack's message.
    */
   start(
     key: PowerChangeKey,
@@ -83,6 +100,10 @@ export interface Batches {
    * goes to the nodes it took, through the role gate as it is sent, and writes no entry of its own.
    */
   follow(takeOut: SentAction): void;
+  /** Leaves unsent the batches that are left. What a pack already has goes on. */
+  stop(id: string): void;
+  /** Sends the batches left of an action that asks: one now, then the others at their pace. */
+  resume(id: string): void;
   /** The action as it stands now; undefined for an id this tab did not send in batches or follow. */
   get(id: string): SentAction | undefined;
 }

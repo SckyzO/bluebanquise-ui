@@ -5,13 +5,19 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ActionDialog } from './ActionDialog';
 import type { ActionItem } from './actionText';
 import { dialogSource, itemOf, jobOf, names, SENT_AT } from './fixtures/dialog';
-import { BATCH_GAP_MS } from './guards';
+import type { ActionJob } from '../../data/model';
+import { BATCH_GAP_MS, batchesOf, racksOf } from './guards';
 import { ResultView, type DialogSent } from './ResultView';
 import { NOT_SENT_ROLE } from './useBatches';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 
 afterEach(() => {
@@ -34,6 +40,7 @@ const sentDrain = (hosts = FOUR): DialogSent => ({
   jobs: ['j-1'],
   batches: null,
   maintenance: null,
+  asking: false,
   answered: null,
 });
 
@@ -146,29 +153,91 @@ describe('ResultView', () => {
     expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c009']);
   });
 
-  it('a batched power change offers no Retry while a batch is left to go', () => {
+  /** 101 nodes to reset, in 3 batches, sent from the dialog: the batches, and a job done on one. */
+  function mountBatches() {
     vi.useFakeTimers();
-    const { publish } = mountSent(itemOf('powerReset', names(17)), 'Power reset 17 nodes', '17');
-    const reset = { ok: true, detail: 'reset' };
-    const bmc = { ok: false, detail: 'the BMC does not answer' };
-    const batch1 = jobOf('j-power-1', names(8), {
-      ...Object.fromEntries(names(8).map((h) => [h, reset])),
-      c001: bmc,
-    });
-    act(() => publish([batch1]));
-    expect(row('c001')).toHaveTextContent('c001Failed: the BMC does not answer');
-    expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3');
-    // The batches go on in the Shell: a Retry now would swap their progress for its own result.
-    expect(within(row('c001')).queryByRole('button')).not.toBeInTheDocument();
+    const mounted = mountSent(itemOf('powerReset', names(101)), 'Power reset 101 nodes', '101');
+    const batches = batchesOf(
+      'powerReset',
+      names(101),
+      racksOf(mounted.source.getSnapshot().hosts)
+    );
+    const jobs: ActionJob[] = [];
+    /** Batch `n` ends, every node reset but the ones that `failed` names. */
+    const end = (n: number, failed: string[] = []) => {
+      const hosts = batches[n - 1]!;
+      const results = hosts.map((h) =>
+        failed.includes(h)
+          ? [h, { ok: false, detail: 'the BMC does not answer' }]
+          : [h, { ok: true, detail: 'reset' }]
+      );
+      const over = { pack: 'operation', action: 'power reset' } as const;
+      jobs.unshift(jobOf(`j-power-${n}`, hosts, Object.fromEntries(results), over));
+      act(() => mounted.publish([...jobs]));
+    };
+    const play = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    return { ...mounted, batches, end, play };
+  }
 
-    act(() => void vi.advanceTimersByTime(2 * BATCH_GAP_MS));
-    const rest = (id: string, hosts: string[]) =>
-      jobOf(id, hosts, Object.fromEntries(hosts.map((h) => [h, reset])));
-    act(() => publish([batch1, rest('j-power-2', names(8, 9)), rest('j-power-3', names(1, 17))]));
+  it('a batched power change offers no Retry while a batch is left to go', () => {
+    const { batches, end, play } = mountBatches();
+    const [bad, other] = [batches[0]![0]!, batches[1]![0]!];
+    end(1, [bad]);
+    expect(row(bad)).toHaveTextContent(`${bad}Failed: the BMC does not answer`);
+    expect(row(other)).toHaveTextContent(`${other}Not done yet: Batch 2 of 3`);
+    // The batches go on in the Shell: a Retry now would swap their progress for its own result.
+    expect(within(row(bad)).queryByRole('button')).not.toBeInTheDocument();
+
+    play(BATCH_GAP_MS);
+    end(2);
+    play(BATCH_GAP_MS);
+    end(3);
     expect(
-      screen.getByRole('dialog', { name: 'Power reset 17 nodes: 16 of 17 done' })
+      screen.getByRole('dialog', { name: 'Power reset 101 nodes: 100 of 101 done' })
     ).toBeInTheDocument();
-    expect(within(row('c001')).getByRole('button', { name: 'Retry c001' })).toBeInTheDocument();
+    expect(within(row(bad)).getByRole('button', { name: `Retry ${bad}` })).toBeInTheDocument();
+  });
+
+  it('Stop the rest leaves the batches left unsent, and gives the focus to Close', () => {
+    const { packs, batches, end, play } = mountBatches();
+    end(1);
+    // The toast has the same button, out of the dialog.
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Stop the rest' }));
+    play(10 * BATCH_GAP_MS);
+    expect(packs.power).toHaveBeenCalledTimes(1);
+    const left = batches[2]![0]!;
+    expect(row(left)).toHaveTextContent(`${left}Failed: Not sent: stopped.`);
+    expect(dialog.queryByRole('button', { name: 'Stop the rest' })).toBeNull();
+    expect(dialog.getByRole('button', { name: 'Close' })).toHaveFocus();
+    // The result has ended: the nodes that were not sent can go again.
+    expect(dialog.getByRole('button', { name: 'Retry the 51 failed' })).toBeInTheDocument();
+  });
+
+  it('after a long sleep, the result asks as the toast does', () => {
+    const { packs, batches, end } = mountBatches();
+    end(1);
+    act(() => {
+      vi.setSystemTime(Date.now() + 60 * 60_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('51 nodes were not sent: this tab was asleep.')).toBeInTheDocument();
+    expect(row(batches[1]![0]!)).toHaveTextContent('Batch 2 of 3, not sent');
+    expect(dialog.getByRole('button', { name: 'Leave them' })).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Send them' }));
+    expect(packs.power).toHaveBeenCalledTimes(2);
+    expect(dialog.queryByRole('button', { name: 'Send them' })).toBeNull();
+    expect(dialog.getByRole('button', { name: 'Stop the rest' })).toBeInTheDocument();
+  });
+
+  it('a power off goes in parts, which have no time', () => {
+    vi.useFakeTimers();
+    mountSent(itemOf('powerOff', names(201)), 'Power off 201 nodes', '201');
+    expect(row('c001')).toHaveTextContent('c001Not done yet: Part 1 of 2, at 11:21:00');
+    expect(row('c201')).toHaveTextContent(
+      'c201Not done yet: Part 2 of 2, once the one before has ended'
+    );
   });
 
   it('Retry the 2 failed sends them with the same reason', () => {
@@ -316,35 +385,24 @@ describe('ResultView', () => {
   });
 
   it("a batch's row says when it goes, and follows the batches as they are sent", () => {
-    vi.useFakeTimers();
-    const { packs, publish } = mountSent(
-      itemOf('powerReset', names(17)),
-      'Power reset 17 nodes',
-      '17'
-    );
-    expect(packs.power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
-    expect(row('c001')).toHaveTextContent('c001Not done yet: Batch 1 of 3, at 11:21:00');
-    expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3, at 11:21:10');
-    expect(row('c017')).toHaveTextContent('c017Not done yet: Batch 3 of 3, at 11:21:20');
+    const { packs, batches, end, play } = mountBatches();
+    const [one, two, three] = batches.map((batch) => batch[0]!);
+    expect(packs.power).toHaveBeenCalledExactlyOnceWith(batches[0], 'reset', 'jdoe');
+    expect(row(one!)).toHaveTextContent(`${one}Not done yet: Batch 1 of 3, at 11:21:00`);
+    expect(row(two!)).toHaveTextContent(`${two}Not done yet: Batch 2 of 3, at 11:21:10`);
+    expect(row(three!)).toHaveTextContent(`${three}Not done yet: Batch 3 of 3, at 11:21:20`);
     // Only the batch that went runs: the others wait for their time.
-    expect(row('c001')).toHaveAttribute('data-status', 'running');
-    expect(row('c009')).toHaveAttribute('data-status', 'pending');
+    expect(row(one!)).toHaveAttribute('data-status', 'running');
+    expect(row(two!)).toHaveAttribute('data-status', 'pending');
 
     // Batch 2 goes as job j-power-2: its results come from that job.
-    act(() => void vi.advanceTimersByTime(BATCH_GAP_MS));
+    end(1);
+    play(BATCH_GAP_MS);
     expect(packs.power).toHaveBeenCalledTimes(2);
-    act(() =>
-      publish([
-        jobOf(
-          'j-power-2',
-          names(8, 9),
-          Object.fromEntries(names(8, 9).map((h) => [h, { ok: true, detail: 'reset' }]))
-        ),
-      ])
-    );
-    expect(row('c009')).toHaveTextContent('c009Done: reset');
+    end(2);
+    expect(row(two!)).toHaveTextContent(`${two}Done: reset`);
     expect(
-      screen.getByRole('dialog', { name: 'Power reset 17 nodes: 8 of 17 done' })
+      screen.getByRole('dialog', { name: 'Power reset 101 nodes: 100 of 101 done' })
     ).toBeInTheDocument();
   });
 

@@ -6,7 +6,7 @@ import { drainReasonMax } from '../../data/validate';
 import { ActionDialog, WARNING_LINE_TONE } from './ActionDialog';
 import type { ActionItem } from './actionText';
 import { dialogSource, itemOf, jobOf, names } from './fixtures/dialog';
-import { batchText } from './guards';
+import { powerWarning } from './guards';
 import { impactOf } from './impact';
 import { NodeActionDialogs } from './NodeActionDialogs';
 
@@ -182,9 +182,9 @@ describe('ActionDialog', () => {
     expect(button('Remove c001')).toHaveFocus();
   });
 
-  it('shows the impact and the batches', () => {
-    const { source } = mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
-    const lines = impactOf('powerReset', names(17), {
+  it('shows the impact, and the warning of a large power change', () => {
+    const { source } = mount(itemOf('powerReset', names(51)), { prefill: 'cooling' });
+    const lines = impactOf('powerReset', names(51), {
       ...source.getSnapshot(),
       hasSlurmrestd: true,
     });
@@ -195,7 +195,12 @@ describe('ActionDialog', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent)
     ).toEqual(lines.map((l) => l.text));
-    expect(screen.getByText(batchText(3))).toBeInTheDocument();
+    const warning = powerWarning('powerReset', [names(50), ['c051']])!;
+    for (const sentence of warning) expect(screen.getByText(sentence)).toBeInTheDocument();
+    // Read with the dialog, on open.
+    const dialog = screen.getByRole('dialog', { name: 'Power reset 51 nodes' });
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining(warning.join(' ')));
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining(lines[0]!.text));
     expect(screen.getByText('Operation')).toBeInTheDocument();
   });
 
@@ -207,8 +212,7 @@ describe('ActionDialog', () => {
     });
     const dialog = screen.getByRole('dialog', { name: 'Power reset c001' });
     // Read on open, after the title: what the action does to the node.
-    expect(dialog).toHaveAttribute(
-      'aria-describedby',
+    expect(dialog.getAttribute('aria-describedby')!.split(' ')).toContain(
       screen.getByRole('list', { name: 'Impact' }).id
     );
     expect(dialog).toHaveAccessibleDescription(lead!.text);
@@ -335,17 +339,19 @@ describe('ActionDialog', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('a 17-node Power reset dialog has no alert until a refusal', () => {
-    // The operator default: Power reset on 17 nodes is the admin's, refused at send.
-    mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
-    expect(screen.getByText(batchText(3))).toBeInTheDocument();
+  it('a 51-node Power reset dialog has no alert until a refusal', () => {
+    // The operator default: Power reset on 51 nodes is the admin's, refused at send.
+    mount(itemOf('powerReset', names(51)), { prefill: 'cooling' });
+    expect(screen.getByText(/^51 nodes in 2 batches of 50/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     // Removing a tag changes the batches and the count, and is still not announced.
-    fireEvent.click(button('Show the 17'));
-    fireEvent.click(button('Remove c017'));
+    fireEvent.click(button('Show the 51'));
+    fireEvent.click(button('Remove c051'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    fireEvent.click(button('Remove c016'));
-    fireEvent.click(button('Power reset 15 nodes'));
+    // 50 nodes go at once: the warning goes too.
+    expect(screen.queryByText(/batches of 50/)).not.toBeInTheDocument();
+    fireEvent.change(count()!, { target: { value: '50' } });
+    fireEvent.click(button('Power reset 50 nodes'));
     expect(screen.getByRole('alert')).toHaveTextContent('Admin only on more than one node.');
     expect(toast.error).not.toHaveBeenCalled();
   });

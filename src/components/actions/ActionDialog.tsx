@@ -28,7 +28,14 @@ import {
   systemsOf,
   type ActionItem,
 } from './actionText';
-import { TYPED_COUNT_ABOVE, batchText, batchesOf, needsTypedCount } from './guards';
+import {
+  TYPED_COUNT_ABOVE,
+  batchesOf,
+  isPowerChange,
+  needsTypedCount,
+  powerWarning,
+  racksOf,
+} from './guards';
 import { impactOf, type ImpactLine } from './impact';
 import type { MenuItem } from './menuItems';
 import { ResultView, type DialogSent } from './ResultView';
@@ -225,6 +232,7 @@ function ActionForm({
   refused,
   reasonField,
   impactId,
+  warningId,
   onSend,
   onEdit,
   onClose,
@@ -236,6 +244,8 @@ function ActionForm({
   reasonField: RefObject<HTMLInputElement | null>;
   /** The id of the impact list, which describes the dialog. */
   impactId: string;
+  /** The id of the warning of a large power change, which describes it too. */
+  warningId: string;
   onSend(hosts: string[], checked: number, reason: string): void;
   /** The reason or the nodes changed. */
   onEdit(): void;
@@ -262,14 +272,18 @@ function ActionForm({
     if (start.retry) (countField.current ?? reasonField.current)?.focus();
   }, [start.retry, reasonField]);
 
-  const order = useMemo(() => new Map(inventory.map((h, i) => [h.name, i])), [inventory]);
+  const warning = useMemo(
+    // The other actions have none: their dialog does not go through the inventory at each tick.
+    () =>
+      isPowerChange(key) ? powerWarning(key, batchesOf(key, hosts, racksOf(inventory))) : null,
+    [key, hosts, inventory]
+  );
   const { user } = useRole();
   const rule = reasonRuleOf(key, user);
   const error = validateReason(reason, rule.max, { noLeadingDash: rule.noLeadingDash });
   const asksCount = needsTypedCount(key, hosts.length);
   const countOk = typed.trim() === String(hosts.length);
   const ready = error === null && (!asksCount || countOk);
-  const batches = batchesOf(key, hosts, order).length;
   const lines = impactOf(key, hosts, { ...snapshot, hasSlurmrestd });
 
   const remove = (host: string) => {
@@ -293,10 +307,14 @@ function ActionForm({
           onRemove={remove}
           fallback={reasonField}
         />
-        {batches > 1 && (
+        {warning !== null && (
           // Read with the dialog, and not again when a removed node changes the count.
           <AlertBanner intent={rule.danger ? 'danger' : 'warning'} role="none">
-            {batchText(batches)}
+            <div id={warningId} className="space-y-1">
+              {warning.map((sentence) => (
+                <p key={sentence}>{sentence}</p>
+              ))}
+            </div>
           </AlertBanner>
         )}
         <div>
@@ -354,8 +372,8 @@ function ActionForm({
 
 /**
  * The one dialog of an action on one node or many: the nodes, removable but the last,
- * folded past 16, and the ones left out; a required reason, prefilled; the impact; the batches of
- * a power change; the count typed above 16 nodes. Confirm sends it through `useNodeAction`, and
+ * folded past 16, and the ones left out; a required reason, prefilled; the impact; the warning of a
+ * large power change; the count typed above 16 nodes. Confirm sends it through `useNodeAction`, and
  * the dialog turns into its result. A refusal at send shows the message under Confirm: nothing is
  * sent or written. `onConfirm`, when given, takes the reason in place of sending: the host page's
  * Take out of production is its own run. Elsewhere a take-out is sent here, and the Shell's runner
@@ -391,6 +409,7 @@ export function ActionDialog({
   const { key } = item;
   const reasonField = useRef<HTMLInputElement>(null);
   const impactId = useId();
+  const warningId = useId();
   const [start, setStart] = useState<FormStart>({
     hosts: item.hosts,
     leftOut: item.leftOut,
@@ -444,9 +463,9 @@ export function ActionDialog({
       size="lg"
       initialFocus={reasonField}
       returnFocus={returnFocus}
-      // The form's impact describes the dialog, read on open after its title; the result keeps its
-      // header's description, who sent it and when.
-      ariaDescribedBy={sent === null ? impactId : undefined}
+      // The form's warning and impact describe the dialog, read on open after its title; the result
+      // keeps its header's description, who sent it and when.
+      ariaDescribedBy={sent === null ? `${warningId} ${impactId}` : undefined}
     >
       {sent === null ? (
         <ActionForm
@@ -457,6 +476,7 @@ export function ActionDialog({
           refused={refused}
           reasonField={reasonField}
           impactId={impactId}
+          warningId={warningId}
           onSend={sendNow}
           onEdit={() => setRefused(null)}
           onClose={onClose}

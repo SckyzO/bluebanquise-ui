@@ -12,7 +12,7 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { names } from '../components/actions/fixtures/dialog';
-import { ADMIN_ONLY, BATCH_GAP_MS, batchText } from '../components/actions/guards';
+import { ADMIN_ONLY, jobWaitMs } from '../components/actions/guards';
 import { NO_SLURM_NODE } from '../data/plans';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -28,7 +28,12 @@ import { CAN_NOTHING } from '../data/fixtures/can';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 
 // cmdk scrolls the selected item into view; jsdom has no layout.
@@ -528,24 +533,26 @@ describe('the command palette', () => {
     expect(acts.power).toHaveBeenCalledExactlyOnceWith(['c001'], 'reset', 'jdoe');
   });
 
-  it('Power reset… on c[001-017] for the admin goes in 3 batches', () => {
+  it('Power reset… on c[001-051] for the admin goes in 2 batches', () => {
     const { acts } = open('admin');
-    type('c[001-017]');
+    type('c[001-051]');
     fireEvent.click(item('Power reset…'));
-    const dialog = screen.getByRole('dialog', { name: 'Power reset 17 nodes' });
-    expect(within(dialog).getByText(batchText(3))).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Power reset 51 nodes' });
+    expect(within(dialog).getByText(/^51 nodes in 2 batches of 50/)).toBeInTheDocument();
     fireEvent.change(textbox(dialog, /^Reason/), { target: { value: 'firmware' } });
-    fireEvent.change(textbox(dialog, /^Type 17 to confirm/), { target: { value: '17' } });
+    fireEvent.change(textbox(dialog, /^Type 51 to confirm/), { target: { value: '51' } });
     // The batches go on the Shell's timers.
     vi.useFakeTimers();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Power reset 17 nodes' }));
-    expect(acts.power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
-    expect(within(dialog).getAllByText(/^Batch 3 of 3, at /)).toHaveLength(1);
-    act(() => vi.advanceTimersByTime(BATCH_GAP_MS));
-    expect(acts.power).toHaveBeenLastCalledWith(names(16).slice(8), 'reset', 'jdoe');
-    act(() => vi.advanceTimersByTime(BATCH_GAP_MS));
-    expect(acts.power).toHaveBeenLastCalledWith(['c017'], 'reset', 'jdoe');
-    expect(acts.power).toHaveBeenCalledTimes(3);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Power reset 51 nodes' }));
+    expect(acts.power).toHaveBeenCalledTimes(1);
+    const [first] = vi.mocked(acts.power).mock.lastCall!;
+    expect(first).toHaveLength(50);
+    expect(within(dialog).getAllByText(/^Batch 2 of 2, at /)).toHaveLength(1);
+    // The job of these packs never ends: the next batch goes after the longest wait.
+    act(() => vi.advanceTimersByTime(jobWaitMs(50)));
+    const last = names(51).filter((name) => !first.includes(name));
+    expect(acts.power).toHaveBeenLastCalledWith(last, 'reset', 'jdoe');
+    expect(acts.power).toHaveBeenCalledTimes(2);
   });
 
   it.each(['Power reset…', 'Drain…'])(

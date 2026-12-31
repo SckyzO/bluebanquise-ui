@@ -9,17 +9,24 @@ import { RoleProvider } from '../../app/RoleProvider';
 import { useRole, type Role } from '../../app/role';
 import { Shell } from '../../app/Shell';
 import { DEFAULT_CONFIG } from '../../config';
+import type { Snapshot } from '../../data/model';
+import { namesText } from '../../data/nodeset';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { toastsOf } from '../../test-toast';
 import { BatchRunner } from './BatchRunner';
-import { BATCH_GAP_MS } from './guards';
+import { BATCH_GAP_MS, batchesOf, racksOf, type PowerChangeKey } from './guards';
 import { NOT_SENT_ROLE, useBatches, type SentAction } from './useBatches';
 import { useNodeAction } from './useNodeAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 
 beforeEach(() => vi.useFakeTimers());
@@ -31,7 +38,12 @@ afterEach(() => {
 const names = (n: number) =>
   Array.from({ length: n }, (_, i) => `c${String(i + 1).padStart(3, '0')}`);
 
-const play = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+/** The time goes by, a second at a time: the page draws what it learns in each. */
+const play = (ms: number) => {
+  for (let left = ms; left > 0; left -= 1000) {
+    act(() => void vi.advanceTimersByTime(Math.min(1000, left)));
+  }
+};
 
 /**
  * The batches as the Shell holds them, for a role that starts as `role` and can change: what
@@ -68,26 +80,40 @@ function mount(role: Role) {
     expect(sent).not.toBeNull();
     return sent!;
   };
+  /** The batches `hosts` go in. */
+  const batchesFor = (key: PowerChangeKey, hosts: string[]) =>
+    batchesOf(key, hosts, racksOf(source.getSnapshot().hosts));
   /** The action as the result reads it now. */
   const now = (id: string) => result.current.batches.get(id)!;
   const setRole = (next: Role) => act(() => result.current.role.setRole!(next));
-  return { source, power, maintStart, recordAction, send, trySend, now, setRole, unmount };
+  return {
+    source,
+    power,
+    maintStart,
+    recordAction,
+    batchesFor,
+    send,
+    trySend,
+    now,
+    setRole,
+    unmount,
+  };
 }
 
 describe('useBatches', () => {
-  it('sends batches 10 s apart, in inventory order', () => {
-    const { source, power, send, now } = mount('admin');
-    // Picked in any order: the batches go rack by rack all the same.
-    const sent = send('powerReset', names(17).reverse(), 'cooling check');
+  it('sends batches 10 s apart, spread over the racks', () => {
+    const { source, power, batchesFor, send, now } = mount('admin');
+    const [one, two, three] = batchesFor('powerReset', names(101));
+    // Picked in any order: the batches are the same.
+    const sent = send('powerReset', names(101).reverse(), 'cooling check');
     const at = source.getSnapshot().now;
 
-    expect(power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
-    expect(sent.hosts).toEqual(names(17));
+    expect(power).toHaveBeenCalledExactlyOnceWith(one, 'reset', 'jdoe');
     expect(sent.sentAt).toBe(at);
     expect(sent.batches!.map((b) => [b.hosts, b.due])).toEqual([
-      [names(8), at],
-      [names(16).slice(8), at + BATCH_GAP_MS],
-      [['c017'], at + 2 * BATCH_GAP_MS],
+      [one, at],
+      [two, at + BATCH_GAP_MS],
+      [three, at + 2 * BATCH_GAP_MS],
     ]);
     expect(sent.batches![0]).toMatchObject({ sentAt: at, job: sent.id, refused: null });
     expect(sent.batches![1]).toMatchObject({ sentAt: null, job: null, refused: null });
@@ -96,10 +122,10 @@ describe('useBatches', () => {
     expect(power).toHaveBeenCalledTimes(1);
     play(1);
     expect(power).toHaveBeenCalledTimes(2);
-    expect(power).toHaveBeenLastCalledWith(names(16).slice(8), 'reset', 'jdoe');
+    expect(power).toHaveBeenLastCalledWith(two, 'reset', 'jdoe');
     play(BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(3);
-    expect(power).toHaveBeenLastCalledWith(['c017'], 'reset', 'jdoe');
+    expect(power).toHaveBeenLastCalledWith(three, 'reset', 'jdoe');
     play(10 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(3);
 
@@ -108,23 +134,24 @@ describe('useBatches', () => {
     expect(done.jobs).toHaveLength(3);
     expect(done.batches!.map((b) => b.job)).toEqual(done.jobs);
     expect(done.batches!.every((b) => b.sentAt !== null && b.refused === null)).toBe(true);
-    expect(done.batches![2]!.sentAt).toBe(source.getSnapshot().now);
+    expect(done.batches![2]!.sentAt).toBeGreaterThanOrEqual(at + 2 * BATCH_GAP_MS);
   });
 
   it('the first batch writes one entry for every host, in 3 batches; the others none', () => {
-    const { recordAction, send } = mount('admin');
-    send('powerReset', names(17), 'cooling check');
+    const { recordAction, batchesFor, send } = mount('admin');
+    const batches = batchesFor('powerReset', names(101));
+    send('powerReset', names(101), 'cooling check');
     expect(recordAction).toHaveBeenCalledExactlyOnceWith(
-      { hosts: names(17), action: 'Power reset', text: 'cooling check', batches: 3 },
+      { hosts: batches.flat(), action: 'Power reset', text: 'cooling check', batches: 3 },
       'jdoe'
     );
     play(2 * BATCH_GAP_MS);
     expect(recordAction).toHaveBeenCalledTimes(1);
     // The first toast names the action, the others their batch.
     expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
-      'Power reset 17 nodes',
-      'Power reset 8 nodes, batch 2 of 3',
-      'Power reset c017, batch 3 of 3',
+      'Power reset 101 nodes',
+      'Power reset 50 nodes, batch 2 of 3',
+      `Power reset ${batches[2]![0]}, batch 3 of 3`,
     ]);
   });
 
@@ -132,9 +159,9 @@ describe('useBatches', () => {
     'a role lost stops the rest, with "Not sent: your role changed." (%s)',
     (role) => {
       const { power, send, now, setRole } = mount('admin');
-      const sent = send('powerOff', names(17), 'cooling check');
+      const sent = send('powerOff', names(401), 'cooling check');
       setRole(role);
-      play(3 * BATCH_GAP_MS);
+      play(60_000);
       expect(power).toHaveBeenCalledTimes(1);
       const left = now(sent.id).batches!;
       expect(left[0]).toMatchObject({ job: sent.id, refused: null });
@@ -143,14 +170,14 @@ describe('useBatches', () => {
       }
       expect(NOT_SENT_ROLE).toBe('Not sent: your role changed.');
       expect(toastsOf(toast.error)).toEqual([
-        ['Power off 9 nodes: not sent', 'c[009-017] Your role changed.'],
+        ['Power off 201 nodes: not sent', 'c[201-401] Your role changed.'],
       ]);
     }
   );
 
   it('a role lost before the last batch writes "Power reset not sent" on the hosts never sent', () => {
-    const { power, recordAction, send, setRole } = mount('admin');
-    send('powerReset', names(17), 'cooling check');
+    const { power, recordAction, batchesFor, send, setRole } = mount('admin');
+    send('powerReset', names(101), 'cooling check');
     play(BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(2);
     setRole('operator');
@@ -158,14 +185,18 @@ describe('useBatches', () => {
     expect(power).toHaveBeenCalledTimes(2);
     expect(recordAction).toHaveBeenCalledTimes(2);
     expect(recordAction).toHaveBeenLastCalledWith(
-      { hosts: ['c017'], action: 'Power reset not sent', text: 'the role changed' },
+      {
+        hosts: batchesFor('powerReset', names(101))[2],
+        action: 'Power reset not sent',
+        text: 'the role changed',
+      },
       'jdoe'
     );
   });
 
   it('hosts never sent that the journal refuses to name: a toast warns', async () => {
     const { recordAction, send, setRole } = mount('admin');
-    send('powerReset', names(9), 'cooling check');
+    send('powerReset', names(51), 'cooling check');
     setRole('operator');
     recordAction.mockRejectedValueOnce(new Error('The journal is full'));
     play(BATCH_GAP_MS);
@@ -177,8 +208,9 @@ describe('useBatches', () => {
   });
 
   it('a batch the pack refuses is not sent, the journal says so, and the rest go on', () => {
-    const { power, recordAction, send, now } = mount('admin');
-    const sent = send('powerOn', names(17), 'rack back');
+    const { power, recordAction, batchesFor, send, now } = mount('admin');
+    const batches = batchesFor('powerOn', names(101));
+    const sent = send('powerOn', names(101), 'rack back');
     power.mockImplementationOnce(() => {
       throw new Error('Already in a running job, wait for its end: c010');
     });
@@ -190,7 +222,7 @@ describe('useBatches', () => {
     });
     expect(recordAction).toHaveBeenLastCalledWith(
       {
-        hosts: names(16).slice(8),
+        hosts: batches[1],
         action: 'Power on not sent',
         text: 'Already in a running job, wait for its end: c010',
       },
@@ -199,8 +231,8 @@ describe('useBatches', () => {
     // The dialog that sent it may be closed by now: a toast says which batch.
     expect(toastsOf(toast.error)).toEqual([
       [
-        'Power on 8 nodes, batch 2 of 3: refused',
-        'c[009-016] Already in a running job, wait for its end: c010',
+        'Power on 50 nodes, batch 2 of 3: refused',
+        `${namesText(batches[1]!)} Already in a running job, wait for its end: c010`,
       ],
     ]);
     play(BATCH_GAP_MS);
@@ -214,7 +246,7 @@ describe('useBatches', () => {
       throw new Error('Already in a running job, wait for its end: c001');
     });
     const onRefused = vi.fn();
-    expect(trySend('powerReset', names(17), 'cooling check', { onRefused })).toBeNull();
+    expect(trySend('powerReset', names(101), 'cooling check', { onRefused })).toBeNull();
     expect(onRefused).toHaveBeenCalledExactlyOnceWith(
       'Already in a running job, wait for its end: c001'
     );
@@ -230,18 +262,18 @@ describe('useBatches', () => {
     power.mockImplementationOnce(() => {
       throw new Error('Already in a running job, wait for its end: c001');
     });
-    expect(trySend('powerReset', names(17), 'cooling check')).toBeNull();
+    expect(trySend('powerReset', names(101), 'cooling check')).toBeNull();
     expect(toastsOf(toast.error)).toEqual([
       [
-        'Power reset 17 nodes: refused',
-        'c[001-017] Already in a running job, wait for its end: c001',
+        'Power reset 101 nodes: refused',
+        'c[001-101] Already in a running job, wait for its end: c001',
       ],
     ]);
   });
 
   it('the batches left stop when the runner goes', () => {
     const { power, send, unmount } = mount('admin');
-    send('powerReset', names(17), 'cooling check');
+    send('powerReset', names(101), 'cooling check');
     unmount();
     play(3 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(1);
@@ -266,24 +298,30 @@ describe('useBatches', () => {
     ])('%s drops the batches still to send, and says nothing', (_, replace) => {
       const { source, power, recordAction, send, now } = mountRead();
       const { director } = source;
+      const offIn = (snapshot: Snapshot) =>
+        snapshot.hosts.filter((h) => h.power === 'off').map((h) => h.name);
+      const already = offIn(source.getSnapshot());
       act(() => {
         director.select('rack');
         director.next();
       });
-      const sent = send('powerOff', names(17), 'cooling check');
+      const sent = send('powerOff', names(401), 'cooling check');
       vi.mocked(toast.success).mockClear();
       play(MOMENT);
       act(() => replace(director));
       play(3 * BATCH_GAP_MS);
 
       expect(power).toHaveBeenCalledTimes(1);
-      const off = source.getSnapshot().hosts.filter((h) => h.power === 'off');
-      expect(off.filter((h) => sent.hosts.includes(h.name))).toEqual([]);
+      // A node is off from the start: the new cluster has no other, but the ones its size leaves out.
+      const off = offIn(source.getSnapshot());
+      expect(off.filter((name) => !already.includes(name))).toEqual([]);
       // Its id can be the one of another job in the new cluster.
       expect(now(sent.id)).toBeUndefined();
       // Nobody refused anything: the first batch's entry is the only one.
       expect(recordAction).toHaveBeenCalledTimes(1);
       expect(toast.success).not.toHaveBeenCalled();
+      // The toast that stayed goes with them.
+      expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(`batches-${sent.id}`);
       expect(toast.error).not.toHaveBeenCalled();
     });
 
@@ -307,14 +345,18 @@ describe('useBatches', () => {
     });
 
     it('a new action after a reset goes in batches as any other', () => {
-      const { source, power, send, now } = mountRead();
-      send('powerOff', names(17), 'cooling check');
+      const { source, power, batchesFor, send, now } = mountRead();
+      send('powerOff', names(401), 'cooling check');
       play(MOMENT);
       act(() => source.director.reset());
-      const sent = send('powerReset', names(9), 'cooling check');
+      const sent = send('powerReset', names(51), 'cooling check');
       play(3 * BATCH_GAP_MS);
       expect(power).toHaveBeenCalledTimes(3);
-      expect(power).toHaveBeenLastCalledWith(['c009'], 'reset', 'jdoe');
+      expect(power).toHaveBeenLastCalledWith(
+        batchesFor('powerReset', names(51))[1],
+        'reset',
+        'jdoe'
+      );
       expect(now(sent.id).batches!.every((b) => b.job !== null)).toBe(true);
     });
   });
@@ -324,8 +366,8 @@ describe('the Shell holds the batches', () => {
   function PowerPage() {
     const send = useNodeAction();
     return (
-      <button type="button" onClick={() => send('powerReset', names(17), 'cooling check')}>
-        Reset 17
+      <button type="button" onClick={() => send('powerReset', names(101), 'cooling check')}>
+        Reset 101
       </button>
     );
   }
@@ -353,14 +395,14 @@ describe('the Shell holds the batches', () => {
     fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Admin/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset 17' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset 101' }));
     expect(power).toHaveBeenCalledTimes(1);
     await act(() => router.navigate('/other'));
-    expect(screen.queryByRole('button', { name: 'Reset 17' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reset 101' })).toBeNull();
     expect(screen.getByText('Elsewhere')).toBeInTheDocument();
 
     play(2 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(3);
-    expect(power).toHaveBeenLastCalledWith(['c017'], 'reset', 'jdoe');
+    expect(power.mock.lastCall![0]).toHaveLength(1);
   });
 });
