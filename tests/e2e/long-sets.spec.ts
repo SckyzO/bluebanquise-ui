@@ -210,7 +210,7 @@ for (const size of [DESKTOP, PHONE]) {
   });
 }
 
-test('on a phone, a plan on nodes that do not fold stays in its card, for a viewer too', async ({
+test('on a phone, a plan counts nodes that do not fold, and stays in its card, for a viewer too', async ({
   page,
 }) => {
   await page.setViewportSize(DESKTOP);
@@ -225,15 +225,16 @@ test('on a phone, a plan on nodes that do not fold stays in its card, for a view
   const plan = page
     .getByRole('list', { name: 'Next 7 days' })
     .getByRole('listitem')
-    .filter({ hasText: FEWER });
-  await expect(plan).toContainText('fan swap');
+    .filter({ hasText: 'fan swap' });
+  await expect(plan).toContainText(': 24 nodes, jdoe');
   // The card itself: its lines grow with their text.
   const card = plan.locator('xpath=./*');
   expect(await overrun(card)).toBe(0);
   await plan.getByRole('button').click();
   const panel = page.getByRole('dialog', { name: 'fan swap' });
-  const nodes = panel.getByRole('definition').filter({ hasText: FEWER });
+  const nodes = panel.getByRole('definition').filter({ hasText: /^24 nodes in / });
   await expect(nodes).toBeVisible();
+  await expect(nodes.getByTitle(FEWER)).toBeVisible();
   expect(await overrun(nodes)).toBe(0);
   // Its Journal, in cards then in a table.
   const entry = panel.getByRole('link', { name: FEWER }).last();
@@ -254,7 +255,7 @@ test('on a phone, a plan on nodes that do not fold stays in its card, for a view
   expect(await overrun(theirs.locator('xpath=./*'))).toBe(0);
   await theirs.getByRole('button').click();
   const whole = page.getByRole('dialog', { name: cut }).getByRole('definition');
-  await expect(whole.filter({ hasText: FEWER })).toBeVisible();
+  await expect(whole.getByTitle(FEWER)).toHaveText(/^24 nodes in /);
 });
 
 /**

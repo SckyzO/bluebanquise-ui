@@ -19,7 +19,7 @@ export const CLAIM_SETTLE_MS = 120_000;
  * Between two rounds in a row, at most: a round every 30 s, which may take 30 s and a tick more. A
  * round older than this ends nothing: the machine has slept.
  */
-const IN_A_ROW_MS = 90_000;
+export const IN_A_ROW_MS = 90_000;
 
 type Deps = {
   lease: Lease;

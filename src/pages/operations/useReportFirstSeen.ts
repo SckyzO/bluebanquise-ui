@@ -4,8 +4,8 @@
 import { useEffect } from 'react';
 import { useRole } from '../../app/role';
 import type { Snapshot } from '../../data/model';
+import { endedKeys, untimedKeys } from '../../data/signals';
 import { useSnapshot, useSource } from '../../data/source';
-import { endedKeys, untimedKeys } from './issues';
 
 const RESEND_MS = 10 * 60_000;
 

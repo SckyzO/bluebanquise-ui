@@ -5,6 +5,7 @@ import type { Repository } from '../db/repository';
 import type { WorkerMetrics } from '../http/metrics';
 import type { LiveSettings } from '../settings';
 import { createClaimStep } from './claims';
+import { createFirstSeenStep } from './firstSeen';
 import { createLease } from './lease';
 import { createPackClient } from './packs';
 import { createPlanStep } from './plans';
@@ -57,6 +58,8 @@ export function createSiteWorker(deps: Deps): { worker: Worker; metrics(): Worke
       createClaimStep({ lease, repository, now, audit }),
       createSlurmSeenStep({ lease, answeredAt: reads.slurmAnsweredAt }),
       createPlanStep({ lease, repository, packs, pack: reads.pack, now, audit, log, stop }),
+      // The last: its lists may be slow to come, and only the next tick waits for them.
+      createFirstSeenStep({ lease, repository, fault: packs.fault, now, log, stop }),
     ],
     fault: () => packs.fault(),
     now,
