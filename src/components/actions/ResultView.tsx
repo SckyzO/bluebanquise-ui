@@ -115,7 +115,7 @@ function rowsOf(
  * left to wait for. Each failed row's Retry, "Retry the N failed" and "Open c304" come then, but
  * not "Open c304" on c304's own page. Closing stops nothing: the jobs go on, and a take-out's
  * maintenance with them; the batches left of a power change stop with "Stop the rest", as in their
- * toast.
+ * toast, which waits until the result closes.
  */
 export function ResultView({
   sent,
@@ -146,7 +146,8 @@ export function ResultView({
   const close = useRef<HTMLButtonElement>(null);
   // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
   useEffect(() => close.current?.focus(), []);
-  const { stop, resume } = useBatches();
+  const { open, stop, resume } = useBatches();
+  useEffect(() => open(sent.id), [open, sent.id]);
   // The button pressed goes away with what it answers: Close takes the focus.
   const answer = (act: (id: string) => void) => {
     act(sent.id);

@@ -36,8 +36,8 @@ afterEach(() => {
 const play = (ms: number) => {
   for (let left = ms; left > 0; left -= S) act(() => vi.advanceTimersByTime(Math.min(S, left)));
 };
-/** The toasts come and go on a timer of their own. */
-const settle = () => act(() => vi.advanceTimersByTime(0));
+/** The toast of a power change waits for its result to open, and is drawn on a timer of its own. */
+const settle = () => act(() => vi.advanceTimersByTime(2));
 const comeIntoView = () => {
   hidden = false;
   act(() => void document.dispatchEvent(new Event('visibilitychange')));
@@ -94,7 +94,8 @@ function mount(took: (nodes: number) => number | null = () => 5 * S, world = cre
     unmount,
     /** When each request went, in ms since the first, and its nodes. */
     calls,
-    times: () => calls.map((c) => c.at / S),
+    // To the hundredth: `settle` moves the clock by 2 ms.
+    times: () => calls.map((c) => Math.round(c.at / 10) / 100),
     sizes: () => calls.map((c) => c.hosts.length),
     nodes: () => calls.flatMap((c) => c.hosts),
     refuse: (when: (hosts: string[]) => boolean) => void (refused = when),
@@ -109,6 +110,13 @@ function mount(took: (nodes: number) => number | null = () => 5 * S, world = cre
       return sent!;
     },
     now: (id: string) => result.current.batches.get(id)!,
+    /** Opens the result of an action, and gives back what closes it. */
+    open(id: string) {
+      let close = () => {};
+      act(() => void (close = result.current.batches.open(id)));
+      return () => act(() => close());
+    },
+    counts: (job: string) => result.current.batches.counts(job),
     expected: (key: PowerChangeKey, hosts: string[]) =>
       batchesOf(key, hosts, racksOf(source.getSnapshot().hosts)),
   };
@@ -364,6 +372,70 @@ describe('stop the rest', () => {
     // It leaves, then goes.
     play(12 * S);
     expect(screen.queryByText(/nodes sent/)).toBeNull();
+  });
+
+  it('waits while the result of the action is open, which says the same', () => {
+    const { send, open } = mount();
+    const { id } = send('powerReset', names(300));
+    const other = open('another');
+    settle();
+    expect(screen.getByText('Power reset: 50 of 300 nodes sent')).toBeInTheDocument();
+    other();
+    const close = open(id);
+    play(12 * S);
+    expect(screen.queryByText(/nodes sent/)).toBeNull();
+    close();
+    settle();
+    expect(screen.getByText('Power reset: 100 of 300 nodes sent')).toBeInTheDocument();
+    // The question of a long sleep waits the same way.
+    const again = open(id);
+    play(S);
+    sleep(8 * MIN);
+    expect(screen.queryByText(/were not sent/)).toBeNull();
+    again();
+    settle();
+    expect(screen.getByText('200 nodes were not sent.')).toBeInTheDocument();
+  });
+
+  it('a result that opens, closes and opens at once, as StrictMode does, shows no toast', () => {
+    const { send, open } = mount();
+    let id = '';
+    act(() => {
+      id = send('powerReset', names(300)).id;
+    });
+    open(id)();
+    open(id);
+    play(S);
+    expect(screen.queryByText(/nodes sent/)).toBeNull();
+  });
+
+  it('a result closed once every batch has gone brings no toast back', () => {
+    const { send, open } = mount();
+    const close = open(send('powerOn', names(100)).id);
+    play(12 * S);
+    close();
+    settle();
+    expect(screen.queryByText(/nodes sent/)).toBeNull();
+  });
+
+  it('counts its jobs while batches are left, then no more', () => {
+    const { send, counts, now } = mount();
+    const { id } = send('powerReset', names(150));
+    play(11 * S);
+    const jobs = now(id).jobs;
+    expect(jobs).toHaveLength(2);
+    expect(jobs.map(counts)).toEqual([true, true]);
+    expect(counts('another-job')).toBe(false);
+    play(10 * S);
+    expect(now(id).jobs.map(counts)).toEqual([false, false, false]);
+  });
+
+  it('counts no job once the rest is stopped', () => {
+    const { send, counts } = mount();
+    const { id } = send('powerReset', names(150));
+    expect(counts(id)).toBe(true);
+    press('Stop the rest');
+    expect(counts(id)).toBe(false);
   });
 
   it('a power off says the time that is left, once a part has ended', () => {

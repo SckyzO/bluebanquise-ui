@@ -1,6 +1,6 @@
 // The toast of a power change whose batches are not all sent. It stays, with the button that stops
-// them, whatever page is open, in a stack of its own: the notices of the jobs that start and end
-// would cover it in the other one.
+// them, whatever page is open, in a stack of its own: the notices of the alerts and of the jobs that
+// fail would cover it in the other one.
 import { Button, toast } from '@sckyzo/cosmos-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { focusIfLost } from '../../app/focus';

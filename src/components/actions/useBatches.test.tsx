@@ -147,10 +147,8 @@ describe('useBatches', () => {
     );
     play(2 * BATCH_GAP_MS);
     expect(recordAction).toHaveBeenCalledTimes(1);
-    // The first toast names the action, the others their batch.
+    // The toast that stays counts the batches: only the last one, which takes it away, has its own.
     expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
-      'Power reset 101 nodes',
-      'Power reset 50 nodes, batch 2 of 3',
       `Power reset ${batches[2]![0]}, batch 3 of 3`,
     ]);
   });

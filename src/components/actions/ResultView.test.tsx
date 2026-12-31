@@ -198,10 +198,18 @@ describe('ResultView', () => {
     expect(within(row(bad)).getByRole('button', { name: `Retry ${bad}` })).toBeInTheDocument();
   });
 
+  it('while it is open, it says how a batched power change goes, and no toast does', () => {
+    const { end, play } = mountBatches();
+    end(1);
+    play(BATCH_GAP_MS);
+    expect(screen.getByRole('button', { name: 'Stop the rest' })).toBeInTheDocument();
+    expect(toast).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it('Stop the rest leaves the batches left unsent, and gives the focus to Close', () => {
     const { packs, batches, end, play } = mountBatches();
     end(1);
-    // The toast has the same button, out of the dialog.
     const dialog = within(screen.getByRole('dialog'));
     fireEvent.click(dialog.getByRole('button', { name: 'Stop the rest' }));
     play(10 * BATCH_GAP_MS);

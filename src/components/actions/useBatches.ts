@@ -100,12 +100,22 @@ export interface Batches {
    * goes to the nodes it took, through the role gate as it is sent, and writes no entry of its own.
    */
   follow(takeOut: SentAction): void;
+  /**
+   * The result of this action is open: it says what its toast would, which waits until it closes.
+   * Gives back what says it closed.
+   */
+  open(id: string): () => void;
   /** Leaves unsent the batches that are left. What a pack already has goes on. */
   stop(id: string): void;
   /** Sends the batches left of an action that asks: one now, then the others at their pace. */
   resume(id: string): void;
   /** The action as it stands now; undefined for an id this tab did not send in batches or follow. */
   get(id: string): SentAction | undefined;
+  /**
+   * Whether this job is one of a power change whose batches are not all sent: the toast that stays
+   * counts it, so one that ends well needs no toast of its own.
+   */
+  counts(job: string): boolean;
 }
 
 export const BatchContext = createContext<Batches | null>(null);
