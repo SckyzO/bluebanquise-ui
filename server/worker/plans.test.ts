@@ -5,6 +5,7 @@ import { drain } from '../../src/sim/slurm-actions';
 import { maintStart, maintStop } from '../../src/sim/supervision';
 import { advance, host, type World } from '../../src/sim/world';
 import { startedNow } from '../../src/store/plans';
+import { CommitUnknown } from '../db/database';
 import {
   CLUSTER_NOW,
   MINUTE,
@@ -1077,6 +1078,25 @@ describe('a call that the pack does late', () => {
     expect(drainsSent()).toBe(0);
   });
 
+  it('a start refused for the own maintenance of the plan takes its node', async () => {
+    const id = await cluster.plan(NODES);
+    const run = cluster.played.delay(startOf('c002'));
+    const sentTo = () => cluster.writes().filter((call) => call === `POST ${startOf('c002')}`);
+    cluster.site.intercept = async ({ method, path }) => {
+      // Between the last read of the node and the second call.
+      if (method === 'POST' && path === startOf('c002') && sentTo().length === 2) await run();
+    };
+    await cluster.run(10 * MINUTE);
+    expect(sentTo()).toHaveLength(2);
+    expect(await cluster.row(id)).toMatchObject({
+      state: 'running',
+      maintained: NODES,
+      failed: [],
+      step: null,
+    });
+    expect((await said()).at(-1)![2]).toBe('PDU swap (plan p-1, alice)');
+  });
+
   it('a start cancelled meanwhile waits for it, and the plan knows its node', async () => {
     const id = await cluster.plan(['io01']);
     await cluster.run(4.5 * MINUTE);
@@ -1642,6 +1662,28 @@ describe('what a step says', () => {
       maintained: all.slice(0, 8),
       failed: all,
     });
+  });
+
+  it('a write that the database did not confirm has an audit line, and is not made again', async () => {
+    const id = await cluster.plan(NODES);
+    const { lease } = cluster.server();
+    const { asLeader } = lease;
+    let isLost = false;
+    // The write that closes the drain is saved, and its answer is lost.
+    lease.asLeader = async (work) => {
+      const result = await asLeader(work);
+      if (isLost || !(await cluster.row(id)).drainRan) return result;
+      isLost = true;
+      throw new CommitUnknown('gone');
+    };
+    await cluster.run(6 * MINUTE);
+    expect(cluster.site.audits).toEqual([
+      'AUDIT user="bbui" pack="bbui" action="plan.drain" hosts="c[001-004]" result="failed" job="" message="p-1, not confirmed, it may have been saved"',
+      'AUDIT user="bbui" pack="bbui" action="plan.maintenance" hosts="c[001-004]" result="ok" job="" message="p-1"',
+    ]);
+    expect(cluster.site.lines).toEqual(['the worker failed on plan p-1: Error: gone']);
+    expect((await said()).map(([action]) => action)).toEqual(['drained', 'Start maintenance']);
+    expect(drainsSent()).toBe(1);
   });
 
   it('plans that break have a line each, once, and do not hold up the others', async () => {
