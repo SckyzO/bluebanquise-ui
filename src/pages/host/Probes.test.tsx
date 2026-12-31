@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { describe, expect, it } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
+import { openProbePanel } from '../../components/probes/fixtures/openPanel';
 import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { NODE_TEMPERATURE } from '../../data/promql';
@@ -371,8 +372,7 @@ describe('Probes', () => {
   it('opens the panel that adds one on this host, beside what its probes say', async () => {
     const probes = renderProbes('c017');
     expect(within(probes).getByText('1 failed')).toBeInTheDocument();
-    fireEvent.click(within(probes).getByRole('button', { name: 'Add a probe' }));
-    const panel = within(await screen.findByRole('dialog', { name: 'Add a probe' }));
+    const panel = await openProbePanel();
     expect(panel.getByRole('radio', { name: 'Some hosts' })).toBeChecked();
     expect(panel.getByRole('textbox', { name: 'Hosts' })).toHaveValue('c017');
   });

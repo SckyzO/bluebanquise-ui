@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
+import { openProbePanel } from '../components/probes/fixtures/openPanel';
 import { LIVE_DEFAULTS } from '../config';
 import type { PackId } from '../data/model';
 import error422 from '../live/fixtures/error-422.json';
@@ -37,7 +38,6 @@ import {
   forbidden,
   openLive,
   OUTAGE,
-  openProbePanel,
   OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,
