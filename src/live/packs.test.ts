@@ -209,7 +209,7 @@ describe('a pack that hangs', () => {
     for (const read of [reads.operationSummary, reads.operationJobs]) {
       expect(read.failure?.message).toBe('Operation took more than 35 seconds.');
     }
-    expect(outagesOf(site.snapshot())?.names).toEqual(['Operation']);
+    expect(outagesOf(site.snapshot()).map(({ name }) => name)).toEqual(['Operation']);
   });
 
   it('leaves one of the six connections of a browser free, whatever else hangs', async () => {
@@ -242,7 +242,10 @@ describe('a pack that hangs', () => {
       expect(timesOf(site, ...OF_SLURM)).toEqual([35, 35, 35]);
       expect(site.snapshot().sources.slurm).toMatchObject({ failure: null });
       for (const { reads } of site.snapshots) expect(reads.slurmSummary.failure).toBeNull();
-      expect(outagesOf(site.snapshot())?.names).toEqual(["The cluster's host list", name]);
+      expect(outagesOf(site.snapshot()).map(({ name }) => name)).toEqual([
+        "The cluster's host list",
+        name,
+      ]);
     }
   );
 });
@@ -471,7 +474,9 @@ describe('a pack that refuses a good login', () => {
     for (const failure of failuresOf(site.snapshot())) {
       expect(failure).toMatchObject({ kind: 'down', message: REFUSED, refusedLogin: true });
     }
-    expect(outagesOf(site.snapshot())).toMatchObject({ names: ['Slurm'], refusal: REFUSED });
+    expect(outagesOf(site.snapshot())).toMatchObject([
+      { name: 'Slurm', why: REFUSED, answers: true },
+    ]);
     // Neither the tab nor the role brings a request forward.
     site.hide(true);
     site.hide(false);
@@ -547,7 +552,7 @@ describe('a pack that is not installed', () => {
     await pass(HUNG_WAIT_MS + 30 * SECOND);
     for (const s of site.snapshots) {
       expect(isInstalled(s.sources[pack])).toBe(false);
-      expect(outagesOf(s)).toBeNull();
+      expect(outagesOf(s)).toEqual([]);
       for (const host of s.hosts) expect(host.packs).not.toHaveProperty(pack);
     }
     site.answers[url] = refuse;

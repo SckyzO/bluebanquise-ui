@@ -68,7 +68,7 @@ A chart that could not be read is asked again after 30 seconds, then after twice
 
 A GPU that is new to Prometheus can take 10 minutes to show on its host's page. Reload the page to see it sooner.
 
-When a source misses two reads in a row, a banner names it, and the pages keep its last data.
+When a source misses two reads in a row, or a pack gives old data, [a banner](../use/index.md#when-a-service-does-not-answer) says so, and the pages keep its last data.
 
 The state of the hosts then depends on the pack:
 

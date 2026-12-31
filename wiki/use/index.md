@@ -10,7 +10,9 @@ The pages of a live site cannot send actions yet. A live site lacks some buttons
 
 ## Overview
 
-What needs someone comes first. At the top right, each source has a dot: green when it answers and its data is fresh. Any other dot comes with its reason, such as "no answer" or "old data". Point at a source, or tap it, to read what it says and how old its data is.
+What needs someone comes first. At the top right, "6 services OK" says that BlueBanquise's packs, Alertmanager, Prometheus and Loki all answer with fresh data. Click it to see each one: what it gives, how old its data is, and what it says. The count leaves out what your site does not have, and Loki for a viewer.
+
+When a service does not answer, or gives old data, it says "5 of 6 services OK". [A banner](#when-a-service-does-not-answer) under the title then says which one, and what you miss.
 
 The line under the title says what is new since your last visit. Then come the tiles:
 
@@ -35,6 +37,17 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+
+### When a service does not answer
+
+A banner says it on every page, in words such as these:
+
+- **Red:** "Prometheus has not answered for 12 minutes. No charts, no CPU and GPU numbers, and no new alert can fire." It comes at the second read in a row that fails: one missed answer changes nothing. A service that refuses your account is named at once.
+- **Amber:** "Operation gives old data, 9 minutes old. The power states and the BMCs may have changed since." The pack answers, with data older than three of its refresh periods.
+
+Each service has its line, up to three. With more, one line has all the names. At the right, "The 5 others answer" says that the rest is well. The host list, slurmrestd and BBUI's store have a line too when they do not answer, though "6 services OK" does not count them.
+
+[Troubleshooting](../run/troubleshooting.md#has-not-answered-for-5-minutes) says where to look.
 
 ### The colors of the tiles
 

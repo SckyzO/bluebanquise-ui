@@ -633,7 +633,7 @@ describe("createPoller, for a pack's read", () => {
       /** Whether a page that reads the summary's own state would call it old. */
       old: boolean;
       installed: boolean;
-      banner: string[] | null;
+      banner: string | null;
       since?: number;
     }[] = [];
     const read = vi.fn<() => Promise<SummaryV1>>();
@@ -652,12 +652,12 @@ describe("createPoller, for a pack's read", () => {
         const refresh = { alertmanager: 1, prometheus: 1, loki: 1 };
         const s = fromWire({ ...NO_PARTS, summaries }, Date.now(), refresh);
         const { asOf, failure } = s.sources.slurm;
-        const outage = outagesOf(s);
+        const [outage] = outagesOf(s);
         seen.push({
           tile: failure?.kind ?? (asOf === 0 ? 'unknown' : 'ok'),
           old: holds(s.reads.slurmSummary.failure),
           installed: isInstalled(s.sources.slurm),
-          banner: outage?.names ?? null,
+          banner: outage?.name ?? null,
           ...(outage && { since: outage.since - START }),
         });
       },
@@ -669,7 +669,7 @@ describe("createPoller, for a pack's read", () => {
     return { seen, poller, read };
   }
   const OK = { tile: 'ok', old: false, installed: true, banner: null };
-  const SILENT = { tile: 'down', old: true, installed: true, banner: ['Slurm'], since: 0 };
+  const SILENT = { tile: 'down', old: true, installed: true, banner: 'Slurm', since: 0 };
   const GONE = { tile: 'absent', old: true, installed: false, banner: null };
 
   it('changes nothing at the first 404 after an answer, and drops the pack at the second', async () => {
@@ -700,7 +700,7 @@ describe("createPoller, for a pack's read", () => {
 
   it('keeps a refusal and the data through one 404, and drops both at the second', async () => {
     const { seen } = await play(200, 403, 404, 404);
-    const refused = { tile: 'refused', old: true, installed: true, banner: null };
+    const refused = { ...SILENT, tile: 'refused' };
     expect(seen).toEqual([OK, refused, refused, GONE]);
     const kept = (await play(200, 403, 404)).poller.part();
     expect(kept.data).toBe(SUMMARY);

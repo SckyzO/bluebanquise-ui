@@ -193,6 +193,23 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
+      test(`axe finds nothing on the services with one down in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/?director=1');
+        const director = page.getByRole('region', { name: 'Director' });
+        await director.getByRole('button', { name: 'Stop Prometheus' }).click();
+        await director.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(page.getByText('Prometheus has not answered')).toBeVisible();
+        await page.getByRole('button', { name: '5 of 6 services OK' }).click();
+        await expect(page.getByRole('dialog', { name: 'Services' })).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
       for (const start of [false, true]) {
         const what = start ? 'the question that starts it' : 'its panel';
         test(`axe finds nothing on a plan that did not start, with ${what}, in the ${theme} theme`, async ({

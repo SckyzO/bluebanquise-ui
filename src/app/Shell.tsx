@@ -297,7 +297,8 @@ export function Shell() {
       >
         <PageContainer width="full" className={FILLED}>
           <ConfigBanner />
-          <SourceBanner />
+          {/* The Overview has it under its title. */}
+          {pathname !== '/' && <SourceBanner className="mb-4" />}
           <CustomizerContext value={customizer}>
             <Outlet />
           </CustomizerContext>

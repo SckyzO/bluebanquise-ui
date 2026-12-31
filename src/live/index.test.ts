@@ -10,9 +10,10 @@ import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { hostEvents } from '../data/hostEvents';
 import { noDataText } from '../data/noData';
-import { outagesOf, outageText } from '../data/outages';
+import { outagesOf } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
 import type { HostRead, PackId, Snapshot } from '../data/model';
+import { troublesOf } from '../data/troubles';
 import type { AmAlertV2 } from '../data/wire';
 import { createArrivals } from './arrivals';
 import { browserClock, type Clock } from './clock';
@@ -1231,7 +1232,7 @@ describe('a source that fails', () => {
     const { snapshot, snapshots } = opened({ [HOSTS]: refuse });
     await pass(SECOND);
     const [first] = snapshots.filter((s) => s.reads.inventory.failure !== null);
-    expect(outagesOf(first!)?.names).toEqual(["The cluster's host list"]);
+    expect(outagesOf(first!).map(({ name }) => name)).toEqual(["The cluster's host list"]);
     expect(noDataText({ read: snapshot().reads.inventory, source: 'the host list' })).toBe(
       "The cluster's host list refused a login that BBUI accepts."
     );
@@ -1240,7 +1241,7 @@ describe('a source that fails', () => {
   it('says at once that the host list takes too long, which it is not asked again soon', async () => {
     const { snapshot, asked } = opened({ [HOSTS]: hang });
     await pass(READ_TIMEOUT_MS + SECOND);
-    expect(outagesOf(snapshot())?.names).toEqual(["The cluster's host list"]);
+    expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(["The cluster's host list"]);
     expect(noDataText({ read: snapshot().reads.inventory, source: 'the host list' })).toBe(
       "The cluster's host list took more than 35 seconds."
     );
@@ -2428,16 +2429,16 @@ describe("the packs' actions", () => {
   it('that do not come twice in a row have the banner name Loki', async () => {
     const { snapshot } = openedBy('operator', { [AUDIT_LINES]: down });
     await pass(SECOND);
-    expect(outagesOf(snapshot())).toBeNull();
+    expect(outagesOf(snapshot())).toEqual([]);
     await pass(MINUTE);
-    expect(outagesOf(snapshot())?.names).toEqual(['Loki']);
+    expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(['Loki']);
   });
 
   it('are not asked for by a viewer, who has no banner for it', async () => {
     const { snapshot, asked } = openedBy('viewer', { [AUDIT_LINES]: down });
     await pass(10 * MINUTE);
     expect(asked).not.toContain(AUDIT_LINES);
-    expect(outagesOf(snapshot())).toBeNull();
+    expect(outagesOf(snapshot())).toEqual([]);
   });
 
   it("go with a login that becomes a viewer's, and are asked for again by the next one", async () => {
@@ -2497,7 +2498,7 @@ describe("the packs' actions", () => {
       await pass(10 * MINUTE);
       expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
       expect(heard).not.toHaveBeenCalled();
-      expect(outagesOf(snapshot())).toBeNull();
+      expect(outagesOf(snapshot())).toEqual([]);
     }
   );
 });
@@ -2545,7 +2546,7 @@ describe('the jobs of Slurm', () => {
       await pass(10 * MINUTE);
       expect(asked).not.toContain(BATCH_JOBS);
       expect(snapshot().reads.jobs).toEqual(NEVER_READ);
-      expect(outagesOf(snapshot())).toBeNull();
+      expect(outagesOf(snapshot())).toEqual([]);
     }
   );
 
@@ -2553,7 +2554,7 @@ describe('the jobs of Slurm', () => {
     const { snapshot, asked } = openedBy('viewer', { [BATCH_JOBS]: down });
     await pass(10 * MINUTE);
     expect(asked).not.toContain(BATCH_JOBS);
-    expect(outagesOf(snapshot())).toBeNull();
+    expect(outagesOf(snapshot())).toEqual([]);
   });
 
   it('are not asked for while the tab is hidden, nor once nobody listens', async () => {
@@ -2625,9 +2626,9 @@ describe('the jobs of Slurm', () => {
   it("leave the banner at once with a login that becomes a viewer's", async () => {
     const { snapshot, become } = openedBy('operator', { [BATCH_JOBS]: down });
     await pass(35 * SECOND);
-    expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+    expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(['slurmrestd']);
     become({ user: 'jdoe', role: 'viewer' });
-    expect(outagesOf(snapshot())).toBeNull();
+    expect(outagesOf(snapshot())).toEqual([]);
   });
 
   it('that do not come twice in a row have the banner name slurmrestd, and the last ones stay', async () => {
@@ -2635,9 +2636,9 @@ describe('the jobs of Slurm', () => {
     await pass(SECOND);
     answers[BATCH_JOBS] = down;
     await pass(30 * SECOND);
-    expect(outagesOf(snapshot())).toBeNull();
+    expect(outagesOf(snapshot())).toEqual([]);
     await pass(30 * SECOND);
-    expect(outagesOf(snapshot())).toMatchObject({ names: ['slurmrestd'], allAnswered: true });
+    expect(outagesOf(snapshot())).toMatchObject([{ name: 'slurmrestd', answered: true }]);
     expect(idsOf(snapshot())).toEqual(IDS);
     expect(snapshot().reads.jobs).toMatchObject({ asOf: START, failure: { kind: 'down' } });
   });
@@ -2666,12 +2667,16 @@ describe('the jobs of Slurm', () => {
       await pass(SECOND);
       answers[BATCH_JOBS] = () => json(JSON.parse(String(relayed.body)), relayed.status);
       await pass(MINUTE);
-      const { now, reads } = snapshot();
+      const { reads } = snapshot();
       expect(reads.jobs.failure?.message).toBe('slurmrestd gave an answer BBUI cannot read');
-      expect(outageText(outagesOf(snapshot())!, now)).toEqual({
-        what: 'slurmrestd has given no answer BBUI can read',
-        detail: 'for 1 minute. Showing its last data.',
-      });
+      expect(troublesOf(snapshot(), { canRead: true, hasLoki: true })?.lines).toEqual([
+        {
+          key: 'jobs down',
+          what: 'slurmrestd has given no answer BBUI can read',
+          age: ' for 1 minute.',
+          rest: 'The lists of jobs may have changed since.',
+        },
+      ]);
       expect(idsOf(snapshot())).toEqual(IDS);
     } finally {
       rmSync(dir, { recursive: true });
@@ -2894,14 +2899,14 @@ describe('Loki and slurmrestd, on their one connection', () => {
       const given = liveSite().answers;
       const { told, heard } = pages(source);
       await pass(20 * MINUTE);
-      expect(outagesOf(snapshot())?.names).toEqual(['Loki', 'slurmrestd']);
+      expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(['Loki', 'slurmrestd']);
       for (const path of OF_LOKI) answers[path] = given[path]!;
       asked.length = 0;
       await pass(3 * MINUTE);
       expect(told).toEqual([why, null]);
       expect(heard).toHaveBeenCalled();
       expect(times(asked, AUDIT_LINES)).toBeGreaterThan(0);
-      expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+      expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(['slurmrestd']);
       expect(await source.queryLogUnits(never)).toEqual(['kernel', 'sshd']);
     });
   });
@@ -2942,7 +2947,7 @@ describe('Loki and slurmrestd, on their one connection', () => {
     expect(times(asked, BATCH_JOBS)).toBeGreaterThanOrEqual(8);
     expect(snapshots.filter(({ reads }) => reads.jobs.failure !== null)).toEqual([]);
     expect(snapshot().reads.jobs.asOf).toBeGreaterThan(Date.now() - 2 * MINUTE);
-    expect(outagesOf(snapshot())?.names).toEqual(['Loki']);
+    expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(['Loki']);
   });
 
   it('has the log questions answered between the reads of a slurmrestd that hangs', async () => {
@@ -2956,7 +2961,7 @@ describe('Loki and slurmrestd, on their one connection', () => {
     expect(told).toEqual([]);
     expect(heard).toHaveBeenCalled();
     expect(snapshots.filter(({ reads }) => reads.audit.failure !== null)).toEqual([]);
-    expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+    expect(outagesOf(snapshot()).map(({ name }) => name)).toEqual(['slurmrestd']);
   });
 
   it.each<[string, (site: ReturnType<typeof openedWith>) => void, string | typeof LoginRefused]>([
