@@ -76,7 +76,7 @@ Somebody who takes a node can forget to say "I'm done". With an account on the p
     ```
 
     ```text
-    {"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"running":true,"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null,"fault_since":null}}
+    {"version":"0.4.0","schema":5,"engine":"sqlite","worker":{"running":true,"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null,"fault_since":null}}
     ```
 
 To change the password, write the new hash in `users.yml` and the new password in the file. BBUI reads the file again by itself.

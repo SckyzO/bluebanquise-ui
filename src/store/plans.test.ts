@@ -362,6 +362,13 @@ describe('the steps', () => {
     expect(toResume(p, nodes)).toEqual([]);
   });
 
+  it('nor is the maintenance of another plan of the same reason', () => {
+    const p = plan({ id: 'p-3', state: 'running', maintained: ['c1'] });
+    const other = { by: 'bbui', reason: 'PDU swap (plan p-30, alice)' };
+    const nodes = nodesOf({ c1: node({ maintenance: other }) });
+    expect(toEndMaintenance(p, nodes)).toEqual({ inMaintenance: [], passing: [] });
+  });
+
   it('a step leaves a node already in maintenance or drained by someone else, and goes no further with a failed one', () => {
     const p = plan({ hosts: ['c1', 'c2', 'c3', 'c4', 'c5'], failed: ['c5'] });
     const nodes = {
