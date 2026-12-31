@@ -42,3 +42,21 @@ export function share<T>(prev: unknown, next: T): T {
   }
   return next;
 }
+
+/**
+ * `share` for the snapshots of one source, each with the one it gave before. A part that is the very
+ * object of the last snapshot, before it was shared, is given as it was then: nothing in it is
+ * compared.
+ */
+export function createShare<T extends object>(): (prev: T, next: T) => T {
+  let last: Partial<T> = {};
+  return (prev, next) => {
+    const parts = Object.entries(next).map(([name, part]) => {
+      const key = name as keyof T;
+      const isSame = Object.hasOwn(last, key) && Object.is(part, last[key]);
+      return [name, isSame ? prev[key] : part];
+    });
+    last = next;
+    return share(prev, Object.fromEntries(parts) as T);
+  };
+}

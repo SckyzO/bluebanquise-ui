@@ -47,7 +47,7 @@ import {
   type Read,
 } from './reads';
 import { createRecords } from './records';
-import { share } from './share';
+import { createShare } from './share';
 import { createLiveStore, READ_ONLY } from './store';
 import { createArrivals } from './arrivals';
 import type { HttpWithWrites } from './writes';
@@ -492,6 +492,7 @@ export function createLiveSource({
   }
 
   let snapshot = build();
+  const share = createShare<Snapshot>();
   let published = clock.now();
   const hostNamed = firstByName(() => snapshot.hosts);
   const inventoryOf = firstByName(() => snapshot.inventory);
