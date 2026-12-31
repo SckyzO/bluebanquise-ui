@@ -75,6 +75,20 @@ export type ProbeScript = {
   needsArgs: boolean;
 };
 
+/** The scripts installed, and whether Supervision can run one of them alone, on demand. */
+export type ProbeScripts = { test: boolean; scripts: ProbeScript[] };
+
+/** What one probe gave, run once on a host. */
+export type ProbeTest = {
+  /** Null when it could not check. */
+  ok: boolean | null;
+  /** Null when the script did not run, or did not end. */
+  exitCode: number | null;
+  tookMs: number;
+  /** All that it wrote. */
+  output: string;
+};
+
 /** The scripts the pack ships, `ssh` and `drift` aside: those are not scripts. */
 export const PACK_SCRIPTS: readonly ProbeScript[] = Object.entries(CHECKS).flatMap(
   ([name, [, , what, usage = null, needsArgs = false]]) =>

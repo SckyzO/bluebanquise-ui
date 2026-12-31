@@ -15,6 +15,7 @@ There are three roles. An operator can do all that a viewer can, and an admin al
 | Take an issue, write a note                               | No            | Yes           | Yes   |
 | Plan a maintenance, start or cancel one                   | No            | Yes           | Yes   |
 | Act on the hosts, silence alerts (demo)                   | No            | Yes           | Yes   |
+| Test a probe on a host (demo)                             | No            | Yes           | Yes   |
 | Power several hosts at once (demo)                        | No            | One at a time | Yes   |
 | Remove the text of a note                                 | No            | No            | Yes   |
 | Settings                                                  | No            | No            | Yes   |
@@ -36,7 +37,7 @@ Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a
 
 An operator opens every page but Settings. They can take an issue, write notes and logbook entries, prepare the lines of a new probe with "Add a probe", try a Prometheus query there before it becomes one, and get a script to start from for a probe of their own. They plan the maintenances that BBUI runs.
 
-In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances and silences alerts. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
+In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances, silences alerts and tests one probe alone, which changes nothing on the host. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
 
 ## Admin
 

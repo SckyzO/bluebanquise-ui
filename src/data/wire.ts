@@ -24,7 +24,7 @@ export interface SummaryV1 {
 }
 
 /** One probe of `probes.yml`, as written by bluebanquise-supervision-probe. */
-interface SupervisionProbeResult {
+export interface SupervisionProbeResult {
   args: string | number | null;
   /**
    * null when the probe could not run or timed out. 3 with no `error`: it ran and could not check, as
@@ -114,6 +114,23 @@ export interface SupervisionGroups {
     actions: Record<string, string>;
     ssh_username: string | null;
   }[];
+}
+
+/**
+ * The job of `POST /webui/supervision/api/hosts/<host>/test`, a route proposed to the pack: one probe,
+ * once. `result` comes with the end.
+ */
+export interface SupervisionTestJob {
+  job: string;
+  action: 'test';
+  host: string;
+  by: string;
+  state: 'running' | 'success';
+  message: string;
+  /** Seconds since 1970. */
+  started: number;
+  ended: number | null;
+  result?: SupervisionProbeResult;
 }
 
 /** `GET /webui/supervision/api/probes`, a route proposed to the pack: the scripts installed. */

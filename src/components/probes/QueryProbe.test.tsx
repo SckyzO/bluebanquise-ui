@@ -505,7 +505,7 @@ describe('a probe on a query', () => {
   });
 
   it.each([
-    ['a list without the script', () => Promise.resolve([]), NO_PROBE],
+    ['a list without the script', () => Promise.resolve({ test: false, scripts: [] }), NO_PROBE],
     ['no list', () => Promise.reject(new ReadError('absent', 'No such route.')), NO_PROBE],
     [
       'a list that did not come',
@@ -528,9 +528,10 @@ describe('a probe on a query', () => {
     const queryProbeScripts = vi
       .fn<DataSource['queryProbeScripts']>()
       .mockRejectedValueOnce(new ReadError('down', 'Supervision does not answer'))
-      .mockResolvedValue([
-        { name: 'check_prometheus', onHost: false, usage: null, needsArgs: true },
-      ]);
+      .mockResolvedValue({
+        test: false,
+        scripts: [{ name: 'check_prometheus', onHost: false, usage: null, needsArgs: true }],
+      });
     await renderQuery(() => ({ queryProbeScripts }));
     fireEvent.click(button('Try again'));
     await pass(0);
@@ -583,7 +584,7 @@ describe('a probe on a query', () => {
     await renderQuery();
     highLoad();
     fireEvent.click(screen.getByRole('radio', { name: 'Probe of the pack' }));
-    expect(panel()).toHaveAccessibleDescription('BBUI prepares it. The inventory holds it.');
+    expect(panel()).toHaveTextContent('On these hosts, 16 at most');
     expect(panel()).toHaveTextContent('384 hosts.');
     fireEvent.click(screen.getByRole('radio', { name: 'Prometheus query' }));
     expect(field('Query')).toHaveValue('node_load1');
@@ -596,11 +597,14 @@ describe('the scripts of the pack', () => {
     const [mount] = PACK_SCRIPTS.filter((s) => s.name === 'ssh_check_fs_mount');
     await renderQuery(() => ({
       queryProbeScripts: () =>
-        Promise.resolve([
-          mount!,
-          { name: 'site_quota', onHost: false, usage: '<user>', needsArgs: false },
-          { name: 'check_prometheus', onHost: false, usage: null, needsArgs: true },
-        ]),
+        Promise.resolve({
+          test: false,
+          scripts: [
+            mount!,
+            { name: 'site_quota', onHost: false, usage: '<user>', needsArgs: false },
+            { name: 'check_prometheus', onHost: false, usage: null, needsArgs: true },
+          ],
+        }),
     }));
     fireEvent.click(screen.getByRole('radio', { name: 'Probe of the pack' }));
     const probe = screen.getByRole('combobox', { name: 'Probe' });
@@ -615,7 +619,7 @@ describe('the scripts of the pack', () => {
     ]);
     type(probe, 'site_quota');
     expect(probe).toHaveAccessibleDescription('Runs on the management host.');
-    expect(field('Arguments')).toHaveAccessibleDescription('<user>');
+    expect(field('Arguments')).toHaveAccessibleDescription('Usage from the script: <user>');
     type(probe, 'ssh_check_fs_usage');
     expect(probe).toHaveAccessibleDescription(
       "This site's Supervision does not list this script. If it is not on the management host, every host fails at its first pass."

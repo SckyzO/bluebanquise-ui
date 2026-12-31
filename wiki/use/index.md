@@ -178,6 +178,8 @@ The watch list, in the menu on the left, names the first hosts that need a look.
 
 An operator can prepare a new probe for Supervision with "Add a probe": a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
 
+In the demo, "Add a probe" also tries a script of the pack, once, on the hosts you name, 16 at most. Nothing runs until you press "Try it". A table gives the result, the time and the output for each host, and BBUI says which ones the probe would stop once added, and how many hosts were not tried. The trial itself stops nothing: no error, no drain. When every host you tried fails and the probe goes on more than 16 hosts, BBUI asks you to type their number before it gives the lines. A real site cannot try a script yet: BBUI then says how to do it by hand.
+
 "Your own script" helps to write a probe that the pack does not have. Give it a name: one that starts with `ssh_` runs on the host, any other on the management host. BBUI then gives a script to start from, which you change to check what you want, and the command that installs it on the management host. BBUI never sends nor runs the script. Once it is installed, choose it in "Probe of the pack" to get its lines. If your Supervision does not list its scripts, as today's packs do not, type its name there.
 
 On a live site, a query has 30 seconds to answer. After that, it may be too heavy, or Prometheus may be down: BBUI cannot tell which. It still gives the lines where Supervision has a probe on a Prometheus query ([today's packs do not](../install/live-site.md#what-depends-on-your-site)), and above 16 hosts it asks you to type their number first.
@@ -187,6 +189,8 @@ The last 7 days are a second question, heavier than the first, so it can fail wh
 ## A host's page
 
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).
+
+In the demo, "Test a probe", on the Probes tab, runs one probe once on the host, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it: the last pass and its errors stay as they were. "Add it to a group…" then prepares the lines for the inventory. On a real site, the button is "Add a probe".
 
 [![The page of g042, out of production, with the steps to bring it back](../images/readme/host-light.png#only-light)](../images/readme/host-light.png)
 [![The page of g042, out of production, with the steps to bring it back](../images/readme/host-dark.png#only-dark)](../images/readme/host-dark.png)
