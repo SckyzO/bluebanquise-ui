@@ -47,6 +47,15 @@ async function resize(page: Page, size: (typeof WINDOWS)[number]) {
   );
 }
 
+/** The color that fills each tile, which its label takes too; null for a tile left as it is. */
+const fills = (page: Page) =>
+  row(page).evaluate((el) =>
+    [...el.children].map((tile) => {
+      const label = tile.querySelector('.uppercase')!;
+      return /\btext-(red|amber|green)-/.exec(label.className)?.[1] ?? null;
+    })
+  );
+
 /** The words that end past the edge of their tile, or that their own box cuts. */
 const outside = (page: Page) =>
   row(page).evaluate((el) =>
@@ -162,9 +171,15 @@ test('the keyboard alone opens the panel, picks a look and turns an option', asy
   await page.keyboard.press('ArrowRight');
   await expect(look('Rings')).toBeChecked();
   await expect(row(page).locator('svg[data-track]').first()).toBeVisible();
-  const option = (name: string) => panel(page).getByRole('switch', { name });
+  const colored = panel(page).getByRole('radiogroup', { name: 'Colored tiles' });
+  const color = (name: string) => colored.getByRole('radio', { name, exact: true });
   await page.keyboard.press('Tab');
-  await expect(option('Color the Firing alerts tile')).toBeFocused();
+  await expect(color('All')).toBeFocused();
+  await expect.poll(() => fills(page)).toEqual(['amber', 'red', 'red', 'amber', null, null]);
+  await page.keyboard.press('ArrowLeft');
+  await expect(color('Alerts')).toBeChecked();
+  await expect.poll(() => fills(page)).toEqual([null, 'red', null, null, null, null]);
+  const option = (name: string) => panel(page).getByRole('switch', { name });
   await page.keyboard.press('Tab');
   await expect(option('CPU and GPU tile')).toBeFocused();
   await page.keyboard.press('Space');
@@ -203,7 +218,7 @@ test.describe('axe', () => {
   // A color read in the middle of a transition is neither the one before nor the one after.
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-  for (const theme of ['deep-blue', 'light']) {
+  for (const theme of ['deep-blue', 'light', 'dark', 'sand']) {
     test.describe(`in the ${theme} theme`, () => {
       test.beforeEach(async ({ page }) => {
         await page.addInitScript(
@@ -211,6 +226,30 @@ test.describe('axe', () => {
           theme
         );
       });
+
+      // The demo has red and orange tiles, and its small cluster has green ones too.
+      for (const [size, colors] of [
+        ['Medium', ['amber', 'red']],
+        ['Small', ['amber', 'green', 'red']],
+      ] as const) {
+        for (const width of [1440, 390]) {
+          test(`finds nothing on the ${colors.join(', ')} tiles at ${width} px`, async ({
+            page,
+          }) => {
+            await page.setViewportSize({ width, height: 900 });
+            if (size === 'Small') await openAtSize(page, size);
+            else await page.goto('/');
+            await drawn(page, 'bars');
+            await expect
+              .poll(async () => [...new Set(await fills(page))].filter((c) => c !== null).sort())
+              .toEqual(colors);
+            expect(await axeViolations(page)).toEqual([]);
+          });
+        }
+      }
+
+      // The other two are for the colors of the tiles alone.
+      if (theme === 'dark' || theme === 'sand') return;
 
       for (const width of [1440, 390]) {
         test(`finds nothing on the panel at ${width} px`, async ({ page }) => {

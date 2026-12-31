@@ -34,7 +34,8 @@ function open() {
 const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
 const WORDS =
   'Bars: Under the number. Rings: Beside the number. Mixed: One per question. Bars compact: Lower, no CPU, GPU. Rings compact: Lower, no CPU, GPU.';
-const RED = 'Color the Firing alerts tile';
+const colors = () => within(panel()).getByRole('radiogroup', { name: 'Colored tiles' });
+const color = (name: string) => within(colors()).getByRole('radio', { name });
 const CPU_GPU = 'CPU and GPU tile';
 
 const picker = () => within(panel()).queryByRole('radiogroup', { name: 'Charts in the tiles' });
@@ -83,8 +84,13 @@ describe('DisplayButton', () => {
 
   it('opens a dialog with what the site starts with', () => {
     open();
-    expect(toggle(RED)).not.toBeChecked();
-    expect(toggle(RED)).toHaveAccessibleDescription('Red when a critical alert fires');
+    expect(
+      within(colors())
+        .getAllByRole('radio')
+        .map((r) => r.textContent)
+    ).toEqual(['None', 'Alerts', 'All']);
+    expect(color('All')).toBeChecked();
+    expect(colors()).toHaveAccessibleDescription('Red, orange or green, by their state');
     expect(toggle(CPU_GPU)).toBeChecked();
     expect(toggle(CPU_GPU)).toHaveAccessibleDescription('Load and power has both numbers too');
     expect(rows('10')).toBeChecked();
@@ -97,17 +103,17 @@ describe('DisplayButton', () => {
 
   it('keeps each choice, and gives them back to the site with the focus still in the panel', () => {
     const first = open();
-    fireEvent.click(toggle(RED));
+    fireEvent.click(color('Alerts'));
     fireEvent.click(toggle(CPU_GPU));
     fireEvent.click(rows('5'));
     first.unmount();
     open();
-    expect(toggle(RED)).toBeChecked();
+    expect(color('Alerts')).toBeChecked();
     expect(toggle(CPU_GPU)).not.toBeChecked();
     expect(rows('5')).toBeChecked();
     back().focus();
     fireEvent.click(back());
-    expect(toggle(RED)).not.toBeChecked();
+    expect(color('All')).toBeChecked();
     expect(toggle(CPU_GPU)).toBeChecked();
     expect(rows('10')).toBeChecked();
     expect(back()).toBeDisabled();

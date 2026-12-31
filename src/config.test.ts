@@ -381,7 +381,7 @@ describe('loadConfig', () => {
         downRedRack: true,
         tilesLook: 'bars',
         cpuGpuTile: true,
-        alertsRed: false,
+        tilesColor: 'all',
         needsRows: 10,
       });
       for (const mode of ['demo', 'live'] as const) {
@@ -440,8 +440,14 @@ describe('loadConfig', () => {
       ...TILES_LOOKS.map((tilesLook) => [{ tilesLook }, { tilesLook }]),
       [{ cpuGpuTile: false }, { cpuGpuTile: false }],
       [{ cpuGpuTile: 'false' }, { cpuGpuTile: false }],
-      [{ alertsRed: true }, { alertsRed: true }],
-      [{ alertsRed: 'true' }, { alertsRed: true }],
+      ...['none', 'alerts', 'all'].map((tilesColor) => [{ tilesColor }, { tilesColor }]),
+      // The key of before: no color, or a red alerts tile.
+      [{ alertsRed: false }, { tilesColor: 'none' }],
+      [{ alertsRed: 'false' }, { tilesColor: 'none' }],
+      [{ alertsRed: true }, { tilesColor: 'alerts' }],
+      [{ alertsRed: 'true' }, { tilesColor: 'alerts' }],
+      [{ alertsRed: false, tilesColor: 'all' }, { tilesColor: 'all' }],
+      [{ alertsRed: true, tilesColor: 'none' }, { tilesColor: 'none' }],
       [{ needsRows: 5 }, { needsRows: 5 }],
       [{ needsRows: '5' }, { needsRows: 5 }],
       [{ needsRows: 10 }, { needsRows: 10 }],
@@ -460,6 +466,10 @@ describe('loadConfig', () => {
       ]),
       ...['no', '', null].map((cpuGpuTile) => [{ cpuGpuTile }, 'cpuGpuTile must be true or false']),
       ...[1, '', null].map((alertsRed) => [{ alertsRed }, 'alertsRed must be true or false']),
+      ...['red', true, '', null].map((tilesColor) => [
+        { tilesColor },
+        'tilesColor must be none, alerts or all',
+      ]),
       ...[6, 'ten', '', '05', 7.5, null].map((needsRows) => [
         { needsRows },
         'needsRows must be 5 or 10',

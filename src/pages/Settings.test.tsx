@@ -1282,15 +1282,15 @@ describe('how the first row of the Overview starts', () => {
         .map((o) => o.textContent)
     ).toEqual(['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact']);
     expect(choice('CPU and GPU tile', 'Yes')).toBeChecked();
-    expect(choice('Firing alerts turns red', 'No')).toBeChecked();
+    expect(choice('Colored tiles', 'All')).toBeChecked();
     expect(choice('Rows in What needs someone', '10')).toBeChecked();
 
     fireEvent.change(look(), { target: { value: 'rings' } });
     fireEvent.click(choice('CPU and GPU tile', 'No'));
-    fireEvent.click(choice('Firing alerts turns red', 'Yes'));
+    fireEvent.click(choice('Colored tiles', 'Alerts'));
     fireEvent.click(choice('Rows in What needs someone', '5'));
     fireEvent.click(saveButton());
-    const chosen = { tilesLook: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 };
+    const chosen = { tilesLook: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 };
     expect(saved()).toEqual(chosen);
 
     open('Data & deployment');
