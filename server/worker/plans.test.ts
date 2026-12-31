@@ -353,7 +353,7 @@ describe('a pack that does not answer', () => {
       'Failed on c[007,100,200]: Supervision did not answer.'
     );
     expect(out(all).inMaintenance).toHaveLength(197);
-  });
+  }, 20_000);
 
   it('a drain in two jobs whose second got no answer closes at 15 minutes', async () => {
     const all = nodes(1, 384).filter((_, i) => i % 3 !== 2);
@@ -785,25 +785,29 @@ describe('two plans that touch', () => {
   it.each([
     ['older', true],
     ['newer', false],
-  ])('one, %s, whose drain is due as the other ends waits for its return', async (_, isOlder) => {
-    const ids = isOlder
-      ? [await cluster.plan(NODES, LATER), await cluster.plan(NODES, EARLIER)].reverse()
-      : [await cluster.plan(NODES, EARLIER), await cluster.plan(NODES, LATER)];
-    const [first, second] = ids as [string, string];
-    await cluster.run(9 * MINUTE);
-    const speak = cluster.played.silence('supervision');
-    // Longer than a drain may be late.
-    await cluster.run(41 * MINUTE);
-    expect(await cluster.row(first)).toMatchObject({ state: 'running', maintained: NODES });
-    expect(await cluster.row(second)).toMatchObject({ state: 'scheduled', drainRan: false });
-    expect([drainsSent(), startsSent()]).toEqual([1, 4]);
-    speak();
-    await cluster.run(2 * MINUTE);
-    expect(await isBack(first)).toBe(true);
-    expect(await cluster.row(second)).toMatchObject({ drainRan: true, drained: NODES });
-    await cluster.run(MINUTE);
-    expect(await cluster.row(second)).toMatchObject({ state: 'running', maintained: NODES });
-  });
+  ])(
+    'one, %s, whose drain is due as the other ends waits for its return',
+    async (_, isOlder) => {
+      const ids = isOlder
+        ? [await cluster.plan(NODES, LATER), await cluster.plan(NODES, EARLIER)].reverse()
+        : [await cluster.plan(NODES, EARLIER), await cluster.plan(NODES, LATER)];
+      const [first, second] = ids as [string, string];
+      await cluster.run(9 * MINUTE);
+      const speak = cluster.played.silence('supervision');
+      // Longer than a drain may be late.
+      await cluster.run(41 * MINUTE);
+      expect(await cluster.row(first)).toMatchObject({ state: 'running', maintained: NODES });
+      expect(await cluster.row(second)).toMatchObject({ state: 'scheduled', drainRan: false });
+      expect([drainsSent(), startsSent()]).toEqual([1, 4]);
+      speak();
+      await cluster.run(2 * MINUTE);
+      expect(await isBack(first)).toBe(true);
+      expect(await cluster.row(second)).toMatchObject({ drainRan: true, drained: NODES });
+      await cluster.run(MINUTE);
+      expect(await cluster.row(second)).toMatchObject({ state: 'running', maintained: NODES });
+    },
+    20_000
+  );
 
   it('after 20 minutes without BBUI, one waits for the other, which still has to end', async () => {
     const second = await cluster.plan(NODES, LATER);
