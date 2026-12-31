@@ -21,42 +21,26 @@ function twinsIn(prev: unknown[]) {
 
 /**
  * `next`, with every part that is equal in `prev` replaced by that one: what did not change is the
- * same object, and the screens that read it do not draw again. It looks in plain objects and lists,
- * and takes the rest as it is. It writes in neither.
+ * same object, and the screens that read it do not draw again. It is `next` itself when no part of it
+ * is replaced, so that one object is held and not two. It looks in plain objects and lists, and takes
+ * the rest as it is. It writes in neither.
  */
 export function share<T>(prev: unknown, next: T): T {
   if (Object.is(prev, next)) return next;
   if (Array.isArray(prev) && Array.isArray(next)) {
     const twin = twinsIn(prev);
     const items = next.map((item, i): unknown => share(twin(item, i), item));
-    const same = prev.length === items.length && items.every((item, i) => Object.is(item, prev[i]));
-    return (same ? prev : items) as T;
+    const areIn = (list: unknown[]) => items.every((item, i) => Object.is(item, list[i]));
+    if (prev.length === items.length && areIn(prev)) return prev as T;
+    return (areIn(next) ? next : items) as T;
   }
   if (isPlain(prev) && isPlain(next)) {
     const keys = Object.keys(next);
     const shared = Object.fromEntries(keys.map((key) => [key, share(prev[key], next[key])]));
-    const same =
-      Object.keys(prev).length === keys.length &&
-      keys.every((key) => Object.hasOwn(prev, key) && Object.is(shared[key], prev[key]));
-    return (same ? prev : shared) as T;
+    const areIn = (one: Record<string, unknown>) =>
+      keys.every((key) => Object.hasOwn(one, key) && Object.is(shared[key], one[key]));
+    if (Object.keys(prev).length === keys.length && areIn(prev)) return prev as T;
+    return (areIn(next) ? next : shared) as T;
   }
   return next;
-}
-
-/**
- * `share` for the snapshots of one source. `prev` is the one it gave before, or a copy with the same
- * parts. A part of `next` that is the very object of the last `next` is given as it was then: nothing
- * in it is compared.
- */
-export function createShare<T extends object>(): (prev: T, next: T) => T {
-  let last: Partial<T> = {};
-  return (prev, next) => {
-    const parts = Object.entries(next).map(([name, part]) => {
-      const key = name as keyof T;
-      const isSame = Object.hasOwn(last, key) && Object.is(part, last[key]);
-      return [name, isSame ? prev[key] : part];
-    });
-    last = next;
-    return share(prev, Object.fromEntries(parts) as T);
-  };
 }

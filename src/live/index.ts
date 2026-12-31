@@ -47,7 +47,7 @@ import {
   type Read,
 } from './reads';
 import { createRecords } from './records';
-import { createShare } from './share';
+import { share } from './share';
 import { createLiveStore, READ_ONLY } from './store';
 import { createArrivals } from './arrivals';
 import type { HttpWithWrites } from './writes';
@@ -454,10 +454,10 @@ export function createLiveSource({
     answered();
   }
 
-  /** The memory of what is made here. */
-  const keep = createKeep();
+  /** The memory of what is made here. It holds the very lists that the snapshot gives, not a copy. */
+  const keep = createKeep(share);
   /** The memory of `fromWire`: apart, since both name what they keep. */
-  const keepInWire = createKeep();
+  const keepInWire = createKeep(share);
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
     const part = hosts.part();
@@ -509,7 +509,6 @@ export function createLiveSource({
   }
 
   let snapshot = build();
-  const share = createShare<Snapshot>();
   let published = clock.now();
   const hostNamed = firstByName(() => snapshot.hosts);
   const inventoryOf = firstByName(() => snapshot.inventory);

@@ -7,15 +7,18 @@
  */
 export type Keep = <R>(name: string, from: readonly unknown[], make: () => R) => R;
 
-/** The memory of one source, empty at first. */
-export function createKeep(): Keep {
+/**
+ * The memory of one source, empty at first. `share` gives what is made with the parts of the last one
+ * that are equal in it: without it, a source whose screens hold on to those parts keeps them twice.
+ */
+export function createKeep(share: <R>(last: unknown, made: R) => R = (_, made) => made): Keep {
   const kept = new Map<string, { from: readonly unknown[]; made: unknown }>();
   return <R>(name: string, from: readonly unknown[], make: () => R): R => {
     const last = kept.get(name);
     if (last !== undefined && from.every((item, i) => Object.is(item, last.from[i]))) {
       return last.made as R;
     }
-    const made = make();
+    const made = share(last?.made, make());
     kept.set(name, { from, made });
     return made;
   };

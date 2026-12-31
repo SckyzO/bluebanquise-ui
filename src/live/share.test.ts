@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createShare, share } from './share';
+import { describe, expect, it } from 'vitest';
+import { share } from './share';
 
 describe('share', () => {
   const prev = {
@@ -24,6 +24,17 @@ describe('share', () => {
     expect(got.hosts[0]).toBe(prev.hosts[0]);
     expect(got.hosts[1]!.packs).toBe(prev.hosts[1]!.packs);
     expect(prev).toEqual(copy());
+  });
+
+  it('gives the new value itself when it holds every old part that is the same', () => {
+    const [c1, c2] = prev.hosts;
+    const c3 = { name: 'c3', packs: {} };
+    const hosts = [c2!, c1!, c3];
+    expect(share(prev.hosts, hosts)).toBe(hosts);
+    const next = { hosts, n: 2 };
+    expect(share(prev, next)).toBe(next);
+    // The next time it is the same object: nothing in it is compared.
+    expect(share(next, { hosts, n: 3 }).hosts).toBe(hosts);
   });
 
   it.each(['fp', 'id', 'name'])('finds the items of a list again by their %s', (key) => {
@@ -75,38 +86,5 @@ describe('share', () => {
     const map = new Map([['c1', 1]]);
     expect(share<unknown>({ map: new Map(map) }, { map })).toStrictEqual({ map });
     expect((share<unknown>({ map: new Map() }, { map }) as { map: unknown }).map).toBe(map);
-  });
-});
-
-describe('createShare', () => {
-  const host = (name: string) => ({ name, packs: { slurm: 'ok' } });
-
-  it('gives a part that comes again as it was given then, and compares nothing in it', () => {
-    const shareNext = createShare<{ now: number; hosts: { name: string }[] }>();
-    const first = { now: 1, hosts: [host('c1'), host('c2')] };
-    const hosts = [host('c1'), host('c3')];
-    const second = shareNext(first, { now: 2, hosts });
-    expect(second).toEqual({ now: 2, hosts });
-    expect(second.hosts[0]).toBe(first.hosts[0]);
-    // To see it read: a list that comes again is not looked into.
-    const looked = vi.spyOn(hosts, 'map');
-    const third = shareNext(second, { now: 3, hosts });
-    expect(third).toEqual({ now: 3, hosts });
-    expect(third.hosts).toBe(second.hosts);
-    expect(looked).not.toHaveBeenCalled();
-    expect(shareNext(third, { now: 3, hosts })).toBe(third);
-  });
-
-  it('gives what `share` gives, for parts that come again, change or leave', () => {
-    const shareNext = createShare<Record<string, unknown>>();
-    const [a, b] = [[host('c1')], [host('c2')]];
-    let kept: Record<string, unknown> = { list: a };
-    let whole = kept;
-    for (const next of [{ list: a }, { list: b }, { list: a, more: undefined }, {}, { list: a }]) {
-      kept = shareNext(kept, next);
-      whole = share(whole, next);
-      expect(kept).toStrictEqual(whole);
-      expect(kept).toStrictEqual(next);
-    }
   });
 });

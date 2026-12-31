@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
 import { DEFAULT_ALERT_RULES } from '../hostOf';
-import type { InventoryHost, PackId, ReadFailure } from '../model';
+import type { Host, InventoryHost, PackId, ReadFailure } from '../model';
 import type { PackJob, SlurmHosts, SlurmrestdJobs, SummaryV1, SupervisionHosts } from '../wire';
+import { share } from '../../live/share';
 import { mulberry32 } from '../../sim/rng';
 import { fromWire, type Refresh } from './index';
 import { createKeep, type Keep } from './keep';
@@ -160,7 +161,7 @@ describe('what a source keeps of the answers that did not change', () => {
     let kept = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const site = answersOf(mulberry32(seed));
-      const keep = createKeep();
+      const keep = createKeep(share);
       let now = START;
       let parts: WireParts = NO_PARTS;
       let judgedAt: ReadonlyMap<PackId, number> | undefined;
@@ -200,7 +201,7 @@ describe('what a source keeps of the answers that did not change', () => {
       inventory: { data: hosts, at: START, failure: null },
       summaries: { ...NO_PARTS.summaries, operation: { data: summary, at: START, failure: null } },
     };
-    const keep = createKeep();
+    const keep = createKeep(share);
     const statesAt = (now: number) =>
       read(parts, now, undefined, keep).hosts.map((h) => h.packs.operation);
     const limit = START + 90 * SECOND;
@@ -214,7 +215,7 @@ describe('what a source keeps of the answers that did not change', () => {
 
   it('gives the same lists while only the tools answer and nothing grows old', () => {
     const site = answersOf(mulberry32(2));
-    const keep = createKeep();
+    const keep = createKeep(share);
     const answered = <T>(data: T): Part<T> => ({ data, at: START, failure: null });
     const parts: WireParts = {
       ...NO_PARTS,
@@ -228,5 +229,52 @@ describe('what a source keeps of the answers that did not change', () => {
     for (const name of ['hosts', 'actions', 'jobs'] as const) {
       expect(next[name], name).toBe(first[name]);
     }
+  });
+
+  it('holds the very lists that the screens have, whatever answers', () => {
+    const site = answersOf(mulberry32(3));
+    const keep = createKeep(share);
+    const answered = <T>(data: T): Part<T> => ({ data, at: START, failure: null });
+    const inventory = site.inventory();
+    const summary = site.summary('slurm', START);
+    const packJobs = site.jobs(START);
+    const jobs = slurmrestdJobs as SlurmrestdJobs;
+    let shown: ReturnType<typeof read> | null = null;
+    /** One more answer of each read, and what the screens have after it. */
+    const next = (slurmHosts: SlurmHosts) => {
+      const parts: WireParts = {
+        ...NO_PARTS,
+        inventory: answered(structuredClone(inventory)),
+        summaries: { ...NO_PARTS.summaries, slurm: answered(structuredClone(summary)) },
+        slurmHosts: answered(structuredClone(slurmHosts)),
+        jobs: answered(structuredClone(jobs)),
+        packJobs: { ...NO_PARTS.packJobs, slurm: answered(structuredClone(packJobs)) },
+      };
+      const kept = read(parts, START, undefined, keep);
+      shown = share(shown, kept);
+      for (const name of ['hosts', 'actions', 'jobs'] as const) {
+        expect(kept[name], name).not.toEqual([]);
+        expect(shown[name], name).toBe(kept[name]);
+      }
+      return shown;
+    };
+    const slurmHosts = site.slurmHosts(START);
+    const first = next(slurmHosts);
+    const same = next(slurmHosts);
+    for (const name of ['hosts', 'actions', 'jobs'] as const) {
+      expect(same[name], name).toBe(first[name]);
+    }
+    const one = first.hosts.find((h) => h.partitions.length > 0)!.name;
+    const moved = slurmHosts.hosts.map((h) => (h.host === one ? { ...h, partitions: ['gpu'] } : h));
+    const changed = next({ ...slurmHosts, hosts: moved });
+    const isKept = (h: Host, i: number) => h === first.hosts[i];
+    expect(changed.hosts.filter((h, i) => !isKept(h, i)).map((h) => h.name)).toEqual([one]);
+  });
+
+  it('gives what is made as it is, without a way to compare it', () => {
+    const keep = createKeep();
+    const made = [{ name: 'c001' }];
+    expect(keep('hosts', [1], () => [{ name: 'c001' }])).toEqual(made);
+    expect(keep('hosts', [2], () => made)).toBe(made);
   });
 });
