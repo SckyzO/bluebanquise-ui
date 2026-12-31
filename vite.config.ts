@@ -91,8 +91,15 @@ export default defineConfig({
           environment: 'node',
         },
       },
-      // The report of make measure-speed, whose measures run apart.
-      { test: { name: 'speed', include: ['tests/speed/**/*.test.ts'], environment: 'node' } },
+      // The number of browsers of the Playwright runs, and the report of make measure-speed, whose
+      // measures run apart.
+      {
+        test: {
+          name: 'tests',
+          include: ['tests/*.test.ts', 'tests/speed/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
     ],
   },
 });

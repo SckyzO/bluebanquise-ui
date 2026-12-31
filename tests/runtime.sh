@@ -55,6 +55,6 @@ browse() { # server, docker run arguments..., --, playwright test arguments...
   spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "$E2E_LABEL" \
     -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
-    -e PLAYWRIGHT_BASE_URL="http://$server:8080" "${options[@]}" \
+    -e PLAYWRIGHT_BASE_URL="http://$server:8080" -e E2E_WORKERS "${options[@]}" \
     "$playwright" node_modules/.bin/playwright test "$@"
 }
