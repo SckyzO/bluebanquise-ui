@@ -29,10 +29,15 @@ A0 goes first, on its own: A3 and A4 change `BatchRunner.tsx` after it. A1 is ne
 
 ## Decisions
 
-Settled by the maintainer on 2026-12-31: decision 1, decision 3, and that 8 nodes every 10 s is too slow. To confirm by the maintainer: the new pace of decision 2, and its button.
+Settled by the maintainer on 2026-12-31:
 
 1. **The actions are on by default, and a site can keep them off** with `"actions": { "packs": false }` in `config.json`. This changes what a running site does by default. A site that touches nothing sees, after the upgrade, the buttons of the actions for its operators and its admins, and nothing new for its viewers. The packs already give these rights to the same people on their own pages, and they stay the ones that check. The other way round, off until a site asks, the same site sees no difference at all, and most would never know. Either way, the notes of that release start with it.
-2. **A whole cluster is powered in minutes.** Power on and reset go at 300 nodes a minute: 50 every 10 s, each batch spread over the racks. Power off goes in one request, at the pace of the Operation pack. 50 nodes or fewer go at once, whatever the action. The dialog gives the time before anything is sent, and a button stops the batches that are left. A site sets its own number of nodes a minute for each action; 0 means one request, at the pack's pace. "The pace of a power change" says why.
+2. **A whole cluster is powered in minutes, and each site sets its pace.** "The pace of a power change" says why.
+    - Power on and reset: 300 nodes a minute at most, 50 every 10 s, each batch spread over the racks, and never before the pack has ended the one before.
+    - Power off: parts of 200 nodes, each once the one before has ended, or one request for a site that prefers it.
+    - 50 nodes or fewer go at once.
+    - Above 50 nodes, the dialog carries a warning that is seen, not a gray line: how many nodes, how long, what it asks of the power and of the boot servers, whether the tab must stay open, whether it can be stopped.
+    - A button stops what is left.
 3. **No mockup, but pictures before the merge.** Every screen exists in the demo. "What is new on screen" lists the ten small things that do not. A0, A4, A5 and A6 show theirs before they merge.
 
 Mine, to check while reading:
@@ -56,25 +61,37 @@ Mine, to check while reading:
 |---|---|---|
 | The current that the servers of one rack draw as they start | It adds up on the PDU, and a breaker may trip. Starting them one after the other avoids it: [a patent on clusters](https://patents.google.com/patent/US9360908B2/en), [a maker of PDUs](https://www.vertiv.com/globalassets/products/critical-power/power-distribution/limit-inrush-current--manage-device-power-on-dependencies-on-gu2-switched-rpdus-.pdf). It is short: the [SSI guide for power supplies](https://www.snia.org/sites/default/files/SSIF/2018-05-31/SSI%20PSDG%202008%20Version%201.2.1.pdf) recommends 50 A at most, for a quarter of a cycle | Few nodes of one rack at the same instant. The total time does not matter |
 | The network boot: DHCP, TFTP, the image, the file systems | It depends on the site. LANL booted Roadrunner in under 20 minutes, and [describes](https://zenodo.org/records/3552990/files/ws_hpcsysp109.pdf) a boot in groups where a single boot server would be overloaded | A number of nodes a minute that the site can change, for a power on and for a reset |
-| The Operation pack | 16 nodes at a time in one job, the next as soon as one is done, and no delay by default. The jobs run side by side. It takes the nodes in the order of their names, so neighbours go together | One job at a time as far as possible, and batches that BBUI spreads itself |
-| A drop of the load, when thousands of nodes go off | Slurm limits it by default, to 60 nodes a minute. No figure found for a site | A setting. The default is fast: a power off may be urgent, when the cooling fails |
+| The Operation pack | 16 nodes at a time in one job, the next as soon as one is done, and no delay by default. The jobs run side by side. It takes the nodes in the order of their names, so neighbours go together | One job at a time, and batches that BBUI spreads itself |
+| A drop of the load, when thousands of nodes go off | Slurm limits it by default, to 60 nodes a minute. No figure found for a site | The warning says it. The default is fast: a power off may be urgent, when the cooling fails |
 
 What the other tools do by default: Slurm wakes [300 nodes a minute](https://slurm.schedmd.com/power_save.html). NVIDIA Base Command Manager leaves [1 s between two devices](https://docs.nvidia.com/base-command-manager/product-manuals/10/admin/power.md) against power surges, and has a mode in batches, 20 s apart. xCAT has [no pause](https://xcat-docs.readthedocs.io/en/stable/guides/admin-guides/references/man5/site.5.html), and a setting for one, at power on alone.
+
+The settings, with what a site that sets nothing has. 0 means one request, at the pace of the pack:
+
+```json
+"actions": { "power": { "onPerMinute": 300, "resetPerMinute": 300, "offPerPart": 200 } }
+```
 
 Not found: whether a server that starts from its BMC, with its supply already fed, draws the same peak as one that is plugged in; how long a call to a BMC takes. So 1 s and 2 s below are assumptions.
 
 ### The time to send
 
-| Nodes | Before: 8 every 10 s | On, reset: 300 a minute | Off: one request, if a BMC takes 1 s to 2 s |
+| Nodes | Before: 8 every 10 s | On, reset: 300 a minute | Off, if a BMC takes 1 s to 2 s |
 |---|---|---|---|
 | 20 | 20 s | at once | 2 to 4 s |
 | 488 | 10 min | 1 min 30 | 30 s to 1 min |
-| 5,400 | 1 h 52 | 18 min | 6 to 11 min |
-| 10,000 | 3 h 28 | 33 min | 10 to 21 min |
+| 5,400 | 1 h 52 | 18 min | 6 to 13 min |
+| 10,000 | 3 h 28 | 33 min | 10 to 24 min |
+
+These are the shortest times. BMCs that take more than about 2.5 s slow a power on down, since a batch waits for the end of the one before. For a power off, one request or parts of 200 come to the same, but for the 2 s at most that BBUI takes to see the end of each part.
 
 The boot of the last node comes on top: HPE and the Met Office brought the one of a compute node [from 35.5 to 10.4 minutes](https://cug.org/proceedings/cug2025_proceedings/includes/files/pap113s2-file1.pdf).
 
-**Why the default is safe.** At the same instant, the pack starts 16 nodes at most in a job, as it does from its own page: a site that set nothing takes no risk that it does not take there. BBUI takes less: 50 nodes from 75 racks are one a rack, where 8 neighbours were 8 in the same one. In a room of one or two racks, up to 16 nodes of one rack may start together, where BBUI kept to 8. If that is too many, the answer is the delay of the pack (`bluebanquise_operation_power_delay`): it also holds for the page of the pack.
+**Why the default is safe.** One power change is one job of the pack at a time: 16 nodes at most are asked together, and the delay that the site has set in the pack holds, as from the pack's own page. So a batch goes 10 s after the one before **and** once its job has ended. That wait has an end, or a job that hangs would stop everything: 1.2 s a node, 60 s at least. A batch of 50 silent BMCs takes 40 s, so only a pack in trouble, or a delay over 1.2 s, goes past it. Past it, two jobs may run at once.
+
+BBUI adds the spreading: 50 nodes from 75 racks are one a rack, where 8 neighbours were 8 in the same one. In a room of one or two racks, up to 16 nodes of one rack may start together, where BBUI kept to 8. If that is too many, the answer is the delay of the pack (`bluebanquise_operation_power_delay`): it also holds for the page of the pack.
+
+**The parts of a power off** follow the order of the names, with no spreading over the racks: a server that goes off draws no peak, and names that follow each other stay far below the 1000 characters of a request. The wait for the end of a part has the same bound: 4 minutes for 200 nodes. One silent BMC holds one of the 16 places for 10 s, and 200 of them take about 2 minutes: neither stops a power off while the cooling is down.
 
 **A reset goes at the pace of a power on** because its nodes boot from the network together too, not because of the current.
 
@@ -82,24 +99,26 @@ The boot of the last node comes on top: HPE and the Met Office brought the one o
 
 A browser slows down the timers of a hidden tab. Chrome runs them [once a minute](https://developer.chrome.com/blog/timer-throttling-in-chrome-88) after 5 minutes. A timer in a Web Worker is no way out: Chrome [announced](https://groups.google.com/a/chromium.org/d/topic/blink-dev/8xpEA-iNHwg) that it would slow those too, and Firefox [has the code for it](https://bugzilla.mozilla.org/show_bug.cgi?id=1818463). So a timer only wakes the page, and the clock says what is due:
 
-- the batches due since the last wake go together, in one request: the pack still starts 16 at a time;
-- never more than one minute of the pace at once. After a longer sleep, the rest of the schedule moves by as much: a laptop that wakes up does not send a whole cluster in one go;
-- the tab in view, or coming back into view, wakes the page at once.
+- the batches due since the last wake go together, in one request: one minute of the pace at most, and no more than the 1000 characters of a request can name. What does not fit moves the schedule. The pack still takes 16 at a time. The spreading over the racks is for the batches that go on time: the pack sorts the names of a request, and in one of 300 nodes neighbours come together again;
+- what a slow job takes moves the schedule, what a slow timer takes does not: the time of a job is the one that the pack gives;
+- the tab that comes back into view wakes the page at once;
+- **more than 5 minutes late, nothing goes by itself.** A laptop closed in the evening in the middle of a reset must not restart, in the morning, nodes that have run jobs all night. The toast says `338 nodes were not sent.`, with "Send them" and "Leave them".
 
-At one wake a minute, 10,000 nodes still take 33 minutes. A tab that the browser puts to sleep sends nothing: Edge does it [after 15 minutes](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/sleepingtabstimeout) by default. The batches wait until somebody comes back to the tab, and the journal says which nodes are left. The dialog says to keep the tab in view.
+At one wake a minute, 488 nodes on or reset lose nothing, 5,400 take 18 to 36 minutes and 10,000 a bit more than an hour, as the names of 150 to 300 nodes fit in a request. A power off in parts slows down to one part a minute: 50 minutes for 10,000 nodes. A tab that the browser puts to sleep sends nothing: Edge does it [after 15 minutes](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/sleepingtabstimeout) by default. The journal says which nodes are left. The dialog says to keep the tab in view.
 
 ### Stopping, and following
 
-- **Between two batches,** the button "Stop the rest" sends nothing more. The pack finishes the jobs it has: it has no call to cancel one. So one request for 10,000 nodes cannot be stopped.
+- **Between two batches, or two parts,** the button "Stop the rest" sends nothing more. The pack finishes the job it has: it has no call to cancel one.
 - **The progress** comes with each batch, since a job gives its results at its end. With one request, only the map shows it, at each read of the power.
+- **An answer that is lost** leaves in doubt the nodes of one request: 50, or up to 300 after a late wake.
 
 ### For a very large site
 
-Without a tab to keep open: `bluebanquise_operation_power_delay: 0.2` in the pack, and 0 for on and reset in BBUI. One request, 0.2 s at least between two starts, 300 nodes a minute, and the tab can be closed. Neighbours then start one after the other, and nothing stops the job.
+Without a tab to keep open: `bluebanquise_operation_power_delay: 0.2` in the pack, and 0 for `onPerMinute` and `resetPerMinute` in BBUI. One request, 0.2 s at least between two starts, 300 nodes a minute, and the tab can be closed. Neighbours then start one after the other, and nothing stops the job.
 
 ### Ways left aside
 
-- **Everything in one request by default:** the fastest, but neighbours together with no delay, no button to stop, and a boot at the pace of the BMCs.
+- **On and reset in one request by default:** the fastest, but neighbours together with no delay, no button to stop, and a boot at the pace of the BMCs.
 - **600 nodes a minute by default:** 5,400 nodes in 9 minutes, 10,000 in 17. It is one number to change, once a site knows that its boot servers follow.
 - **A limit for each rack in BBUI:** the delay of the pack does it better, for every way to power a node.
 - **The pace chosen in the dialog:** it is the affair of the site, not of the person who acts in a hurry.
@@ -184,8 +203,8 @@ None of it is in today's demo. All but 5 and 8 will be there too, 9 and 10 first
 6. "Sending: 12 of 100 nodes", while a pack that takes one host at a time is asked, and a toast with the title and the nodes alone for an action that starts no job (A5).
 7. Log out, while nodes are still to be sent: "150 of 488 nodes sent. Log out and leave the others?" (A5).
 8. The power dialogs: a warning on a management server (A6).
-9. The power dialogs: "In 10 batches of 50, one every 10 s, each spread over the racks: about 2 minutes.", or "In one request, at the pace of the Operation pack." (A0).
-10. A toast that stays while batches are left: "Power reset: 150 of 488 nodes sent", with "Stop the rest" (A0).
+9. The power dialogs, above 50 nodes: a warning, whose words are in Task P1 (A0).
+10. A toast that stays while batches are left: "Power reset: 150 of 488 nodes sent", with "Stop the rest"; after a long sleep, "338 nodes were not sent.", with "Send them" and "Leave them" (A0).
 
 ## Read before writing
 
@@ -195,8 +214,8 @@ None of it is in today's demo. All but 5 and 8 will be there too, 9 and 10 first
 | `hosts` takes 1000 characters at most. An unknown name is a 400 for the whole call | Decisions 8 and 9 |
 | Supervision takes one host a call: 200 or 409 at once for acknowledge and maintenance, 202 and a job for a probe. It has no list of jobs | The live source keeps the entry of those actions itself |
 | Job ids are UUIDs, and jobs are kept 7 days | An id is never used twice on a live site: #154 is left with the demo |
-| Operation runs its jobs side by side, each with its own delay (`bluebanquise_operation_power_delay`, 0 by default, between two hosts that start; 16 at once) | One request: a set cut in two goes one part after the other, the next when the job before has ended. Batches: with a delay over 0.2 s, jobs of 50 nodes overlap, and the nodes start faster than the delay says. Such a site writes 0 in BBUI. BBUI cannot read this delay |
-| That delay is for on and reset, not for off | Off goes in one request, at the pack's pace |
+| Operation runs its jobs side by side, each with its own delay (`bluebanquise_operation_power_delay`, 0 by default, between two hosts that start; 16 at once) | A batch, a part, or the second half of a set cut in two goes when the job before has ended. BBUI cannot read this delay, so the time in the dialog does not count it |
+| That delay is for on and reset, not for off | Off goes at the pack's pace |
 | `start_job` keeps the set and not its order, and the API has no route to cancel a job | The batches are what spreads the racks, and what can be stopped |
 | A job of Operation or Slurm gives its results when it ends, all at once | A long power-on shows no progress in its result. The map does, at each read of the power |
 | The packs' levels: every write is `operator` | Decision 11 |
@@ -221,7 +240,7 @@ None of it is in today's demo. All but 5 and 8 will be there too, 9 and 10 first
 1. **The answer to a power reset is lost, and the pack did it.** The page finds the job, and never resets twice. Test: Task 11, "a lost answer whose job is there".
 2. **The tab closes, or the role changes, after batch 3 of 10.** The role changes: the entry names 150 nodes reached and 338 not. The tab closes: 100 reached, 50 in doubt and 338 not; and a later search of the journal on node 400 does not say that it was reset. Tests: Task 8, "reached"; Task 9, "a viewer after the first batch".
 3. **Somebody else signs in, in the browser's window, between two batches.** Nothing goes under the new name. Test: Task 10, "another person".
-4. **A tab sleeps for an hour in the middle of a power on.** At the wake, one minute of nodes goes, not all that is late. Test: Task P1, "a long sleep".
+4. **A laptop sleeps for a night in the middle of a reset.** At the wake, nothing goes until somebody says so. Test: Task P1, "a long sleep".
 5. **A hundred acknowledges while Supervision is slow.** The alerts still come every 10 s, and one host refused does not stop the others. Tests: Task 10, "one at a time" and "one refused among others".
 6. **Slurm keeps the reason after a resume.** The run back to production ends, and the node does not read as drained. Tests: Task 2; Task 12, "a reason that stays".
 
@@ -258,31 +277,49 @@ A test sits beside each file.
 **Interfaces:** Produces, in `guards.ts`, in place of `BATCH_SIZE`:
 
 ```ts
-/** Nodes a minute, for each power change. 0: one request, at the pace of the Operation pack. */
-export type PowerPace = Record<PowerChangeKey, number>;
-export const POWER_PACE: PowerPace = { powerOn: 300, powerOff: 0, powerReset: 300 };
+/** 0 in any of them: one request, at the pace of the Operation pack. */
+export interface PowerPace {
+  /** Nodes a minute, at most. */
+  onPerMinute: number;
+  resetPerMinute: number;
+  /** Nodes in a part, which goes once the one before has ended. */
+  offPerPart: number;
+}
+export const POWER_PACE: PowerPace = { onPerMinute: 300, resetPerMinute: 300, offPerPart: 200 };
+/** Above it, the dialog of a power change carries the warning. */
+export const LARGE_POWER_CHANGE = 50;
 export const BATCH_GAP_MS = 10_000; // as today
 export const CATCH_UP_MS = 60_000;
+export const ASK_AFTER_MS = 300_000;
+/** How long a batch waits for the end of the job before it. */
+export function jobWaitMs(nodes: number): number; // 1_200 a node, 60_000 at least
 /** The calls of an action. `racks`: the rack of each host, in the order of the inventory. */
 export function batchesOf(key: NodeActionKey, hosts: string[], racks: ReadonlyMap<string, string>): string[][];
-/** What the dialog says of the pace, for a power change on more than one node; else null. */
-export function paceText(key: NodeActionKey, batches: string[][]): string | null;
-/** How many batches go now. `late`: the time since the next one was due. */
+/** The warning of a power change on more than `LARGE_POWER_CHANGE` nodes, a sentence a line; else null. */
+export function powerWarning(key: NodeActionKey, batches: string[][]): string[] | null;
+/** How many batches are due, `late` ms after the next one was. 0: ask first. The runner sends those whose names fit in one request. */
 export function dueNow(late: number): number;
 ```
 
-A batch has `pace * BATCH_GAP_MS / 60_000` nodes. To spread them, host `i` of the `n` hosts that a rack has in the set gets the place `(i + 0.5) / n`. The hosts are sorted by place, then as in the inventory, and cut in batches. A big rack and a small one so end together. The hosts with no rack, or that the inventory does not know, count together as one rack: they are spread too.
+A batch has `perMinute * BATCH_GAP_MS / 60_000` nodes, rounded down, 1 at least. The next one is due `max(BATCH_GAP_MS, the time of the job)` after it, `jobWaitMs` at most. Parts have no gap, are never put together, and follow the order of the names. To spread the batches, host `i` of the `n` hosts that a rack has in the set gets the place `(i + 0.5) / n`. The hosts are sorted by place, then as in the inventory, and cut in batches. A big rack and a small one so end together. The hosts with no rack, or that the inventory does not know, count together as one rack: they are spread too.
 
 - [ ] **Step 1: Write the failing tests:**
-  - 488 nodes on or reset: 10 batches, of 50 but for the last; off: one. 50 nodes: one, 51: two. Every host is in one batch, once. Any other action: one call, as given;
+  - 488 nodes on or reset: 10 batches, of 50 but for the last; off: 3 parts, and 200 nodes: one. 50 nodes: one, 51: two. Every host is in one batch, once. Any other action: one call, as given;
   - 5,400 nodes in 75 racks of 72: no batch has two nodes of one rack. 40 nodes in one rack and 80 in another: 50 nodes take 16 or 17 of the first. 10 hosts with no rack among 100: 5 in each batch. A host that is not in the inventory goes too;
-  - `paceText`: `In 10 batches of 50, one every 10 s, each spread over the racks: about 2 minutes. Keep this tab open and in view until the last one is sent.`; for one call `In one request, at the pace of the Operation pack.`; null for one node;
-  - "a hidden tab": the timers answer once a minute. After 5 minutes, as many nodes were sent as with the tab in view, one batch more or less. The batches that go together make one job, and each says that job in the result. Refused, they are all left unsent, and the next ones go on;
-  - "a long sleep": an hour without a timer: 6 batches go, and the next one 10 s later;
+  - `powerWarning`, in the banner that the batches have today, `danger` for off and reset and `warning` for on, read with the dialog and before the reason. Null for 50 nodes. The words, for 488 nodes:
+    - reset: `488 nodes in 10 batches of 50, one every 10 s: about 2 minutes, more if the BMCs are slow.` `They draw power and boot from the network together: the racks and the boot servers must take it.` `Keep this tab open and in view until the last batch is sent.`; the same for on;
+    - off: `488 nodes in 3 parts of 200, each once the one before has ended: the time shows after the first part.` `The load of the room drops as fast.` `Keep this tab open and in view until the last part is sent.`;
+    - one request: `488 nodes in one request, at the pace of the Operation pack.`, then the second line above. The same for 51 to 200 nodes off, which are one part;
+  - after the first part, the toast says what is left of the time, from the parts ended: `Power off: 200 of 5,400 nodes sent, about 9 minutes left`;
+  - "one job at a time": a job of 25 s: the next batch goes when it ends, alone, and the ones after it move by 15 s. A job that never ends: the next batch goes after 60 s, the next part of 200 after 4 minutes;
+  - "a hidden tab": the timers answer once a minute. After 5 minutes, as many nodes were sent as with the tab in view, one minute of the pace more or less. 10,000 nodes in 139 racks: a wake sends at least 3 batches and at most 1000 characters, and the question of "a long sleep" never comes. The batches that go together make one job, and each says that job in the result;
+  - a request of several batches that is refused: they go one by one, each once the one before has ended, and only the ones refused again stay unsent. Nothing was done at a refusal, so nothing goes twice;
+  - "a long sleep": 5 minutes and 1 second late: nothing goes, the toast asks. "Send them": one batch goes, and the next one 10 s later, through the role gate. "Leave them": as "Stop the rest". 4 minutes late: one minute of the pace goes;
+  - a power off in a hidden tab: one part a wake, never two together, and the question does not come;
   - the tab comes back into view: what is due goes at once;
   - what holds today still does: the role read at each call, the refused batch, a new cluster that drops the rest, one entry with the number of batches.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/components/actions`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The clock is `performance.now()`. The end-to-end test on 17 nodes takes 51, in 2 batches.
+- [ ] **Step 3: Implement.** The clock is `Date.now()`: `performance.now()` may stand still while a laptop sleeps, and would then miss the night. A clock set back counts as no time gone. The end-to-end test on 17 nodes takes 51, in 2 batches.
 - [ ] **Step 4: Run** the same, then `make test-e2e`. Expected: PASS. **Commit** `feat(actions): power a whole cluster in minutes`.
 
 ### Task P2: stop the rest
@@ -291,9 +328,9 @@ A batch has `pace * BATCH_GAP_MS / 60_000` nodes. To spread them, host `i` of th
 
 **Interfaces:** `Batches` gains `stop(id: string): void`.
 
-- [ ] **Step 1: Write the failing tests:** while batches are left, a toast stays with `Power reset: 150 of 488 nodes sent` and "Stop the rest", whatever page is open, and the result has the same button; stopped after batch 3 of 10: nothing more goes, the 338 nodes left say `Not sent: stopped.`, and the journal has "Power reset not sent" on them, with "stopped" (from A4 on, the first entry says it); a stop during a call lets that call end; the toast goes with the last batch, and when a new cluster drops the rest; `paceText` ends with `You can stop the batches that are left.` for batches, and with `It cannot be stopped.` for one request.
+- [ ] **Step 1: Write the failing tests:** while batches are left, a toast stays with `Power reset: 150 of 488 nodes sent` and "Stop the rest", whatever page is open, and the result has the same button; stopped after batch 3 of 10: nothing more goes, the 338 nodes left say `Not sent: stopped.`, and the journal has "Power reset not sent" on them, with "stopped" (from A4 on, the first entry says it); a stop during a call lets that call end; the toast goes with the last batch, and when a new cluster drops the rest; `powerWarning` ends with `You can stop what is left.` for batches and parts, and with `Nothing can stop it once it is sent.` for one request.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5:** pictures of the dialog, the toast and the result at 2560 and 390 px go to the maintainer. **Commit** `feat(actions): stop the batches that are left`.
+- [ ] **Step 5:** pictures of the dialog with its warning, for each action, of the toast and of the result, at 2560 and 390 px go to the maintainer. With them goes how decision 2 reads their words on the power off: parts of 200, a size that the site sets, 0 for one request. **Commit** `feat(actions): stop the batches that are left`.
 
 ---
 
@@ -483,7 +520,8 @@ Three columns on `entries`, null by default: `pending` and `unclear`, `TEXT`, a 
   - the first entry was refused: the batches go on, with no mark, and the toast has said it once. It was lost: BBUI looks in the journal for an entry of this person, this action and these nodes, written since the click on the clock of the server (`now` of the live source). It looks at once, and again before the last mark, since a slow store may write it late. Found: its id is taken and the marks go on. Not found: as refused;
   - an action with groups in `later`: `BatchRunner` sends them one after the other, through the role gate, with the same marks. A group that stops at its second lost answer leaves the next ones unsent;
   - Log out between batch 3 and batch 4: the last mark goes, and batch 3 is reached. "Stop the rest" does the same;
-  - late batches that go in one request have one mark before it, not one each;
+  - late batches that go in one request have one mark before it, with all their nodes `unclear`. Refused, they go back to pending, then have a mark each. No clear answer: all of them stay `unclear`;
+  - "Power reset not sent", that P2 writes, goes away with the others;
   - a mark does not wait for the screens, as the other writes of the store do (`shown`): it would hold the batch back;
   - a take-out, from a list or from a host's page, writes its nodes as pending, marks them `unclear` as Start maintenance goes, and reached once it took them. One whose drain had no clear answer is `unclear` from the start, and its maintenance does not go;
   - the Journal says `8 of 24 nodes reached`, `8 not confirmed`, and for a take-out `maintenance not started on 2 of 12 nodes`; a host's Journal says `not sent to this node`, `not confirmed on this node`, or `maintenance not started on this node`.
@@ -511,6 +549,7 @@ write(name: string, url: string, init: { method: 'POST' | 'DELETE'; json: unknow
 export const PACK_WRITE_TIMEOUT_MS = 20_000;
 export const START_LIMIT_MS = 10_000; // from its turn to its departure, `/me` included
 export const CLICK_LIMIT_MS = 30_000; // from the click to the departure of the first call
+// Both are read on the clock just before a call leaves: a timer of a hidden tab may ring a minute late.
 export const HOSTS_MAX = 1000;
 export const GROUP = 8;
 export function createAct(deps: {
@@ -533,6 +572,7 @@ asOne<T>(work: () => Promise<T>): Promise<T>;
   - "another person": `/me` gives `alice` where `jdoe` acts: nothing is sent, "You are now signed in as alice: nothing was sent.";
   - a set of 1272 characters goes as two calls, one after the other, with one entry in `Snapshot.actions` that holds the results of both. The second is refused with a 409, or finds another login: `act` settles with the hosts of the first in `took`, and the others have that sentence as their result. Its answer is lost: they are `unclear`;
   - "one at a time": 100 acknowledges, each answered after 20 s: never more than one out; an Alertmanager read asked meanwhile goes at once, and so does a read of Slurm;
+  - the timers answer once a minute, and the turn of a call comes 40 s after the click, or `/me` answers 15 s after its turn: the call does not leave, whatever the timers did not say;
   - two reads hang on the two places, or `/me` does: 10 s after its turn, "Slurm was not asked: nothing was sent.", and nothing leaves later. Behind a group of 8 acknowledges of 20 s each, a drain leaves after the one that is out; one whose turn has not come 30 s after the click says the same and never leaves;
   - Log out while host 3 of a group of 8 is out: hosts 4 to 8 do not leave, and the entry has them as pending;
   - a group of 8 with two lost answers stops there: the hosts left were not sent, and say so;
@@ -625,22 +665,18 @@ export const FIND_LIMIT_MS = 10_000;
 
 **Interfaces:** `Actions.power(hosts, action, user, of = hosts.length)`: `of` is how many nodes the whole action has, for the admin rule.
 
-- [ ] **Step 1: Write the failing tests:** `power(['c1'], 'reset', 'jdoe')` posts `{"hosts":"c1","action":"reset"}` to `api/power`, and `bootPxe` `{"hosts":"c1","device":"pxe"}` to `api/boot`; 124 nodes go as 3 calls 10 s apart, each with a fresh `/me`; a login refused before the third: 24 nodes pending, and nothing more; `power` on two nodes while `/me` says `operator`: nothing is sent, "Admin only on more than one node.", and the same for the last batch, of one node out of 101; a node Operation does not list is left out with "no BMC"; `impactOf` of a power off, a reset or a boot on a node of `fn_management` gains the warning `mg1 is a management server: the services of the cluster may run on it.`; `can.power` is gone. Then the batches in a hidden tab, by hand, in Chromium and Firefox ("Not checked").
+- [ ] **Step 1: Write the failing tests:** `power(['c1'], 'reset', 'jdoe')` posts `{"hosts":"c1","action":"reset"}` to `api/power`, and `bootPxe` `{"hosts":"c1","device":"pxe"}` to `api/boot`; 124 nodes go as 3 calls 10 s apart, each with a fresh `/me`; a login refused before the third: 24 nodes pending, and nothing more; `power` on two nodes while `/me` says `operator`: nothing is sent, "Admin only on more than one node.", and the same for the last batch, of one node out of 101; a node Operation does not list is left out with "no BMC"; `impactOf` of a power off, a reset or a boot on a node of `fn_management` gains the warning `mg1 is a management server: the services of the cluster may run on it.`; `can.power` is gone. At a wake, the follow asks for the job first, and the next batch goes on its answer, not at the next wake. Then the batches in a hidden tab, by hand, in Chromium and Firefox ("Not checked").
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run.** Expected: PASS. **Commit** `feat(live): change the power of the hosts`.
 
 ### Task 16: the pace of the site
 
 **Files:** `src/config.ts`, `src/components/actions/{guards.ts,ActionDialog.tsx,useNodeAction.tsx}`, `src/live/act.ts`, `wiki/configure/`, and the tests.
 
-**Interfaces:** `Config['actions']` gains `power: { onPerMinute: number; resetPerMinute: number; offPerMinute: number }`, 300, 300 and 0 by default. `batchesOf` and `paceText` take the `PowerPace` that comes from it, in place of `POWER_PACE`.
+**Interfaces:** `Config['actions']` gains `power: PowerPace`, `POWER_PACE` by default. `batchesOf` and `powerWarning` take it as their last argument.
 
-```json
-"actions": { "power": { "onPerMinute": 300, "resetPerMinute": 300, "offPerMinute": 0 } }
-```
-
-- [ ] **Step 1: Write the failing tests:** nothing set: the pace of A0, in the demo and live; `onPerMinute: 48` gives 8 nodes every 10 s, the pace of before; `0` gives one request, no batch in the entry, and `You can close this tab.` in the dialog; `offPerMinute: 60` puts the power off in batches of 10; the typed count and the admin rule stay; a value that is not a whole number, 0 or from 6 to 6,000, keeps the default of that action, and the banner names the key; in one request, a set of more than 1000 characters goes in parts, the second once the job of the first has ended, and the dialog then says to keep the tab open; late batches that make a set of more than 1000 characters go in two calls, one after the other.
+- [ ] **Step 1: Write the failing tests:** nothing set: the pace of A0, in the demo and live; `"onPerMinute": 48` gives 8 nodes every 10 s, the pace of before, and `100` gives 16; `"offPerPart": 100` gives 5 parts for 488 nodes; `0` in any of them gives one request, no batch in the entry, and the warning says `Nothing can stop it once it is sent.` and, on a live site, `You can close this tab.`; the typed count and the admin rule stay; a value that is not a whole number, 0 or from 6 to 6,000 for a pace, 0 or from 1 to 10,000 for a part, keeps the default of that action, and the banner names the key; one missing key keeps its own default and not the others'; a request of more than 1000 characters goes in two, the second once the job of the first has ended, and not at all when the first had no clear answer; the warning then says to keep the tab open.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: The wiki:** the table of the times; how to choose a number, from what the boot servers take; the delay of the pack first when a PDU is the limit, then 0 in BBUI, as "For a very large site" says. With a delay over 0.2 s and batches, the jobs overlap, and the nodes start faster than that delay says: BBUI cannot check it. Two power changes at once each have their own pace. If the pack's worker restarts, the job ends there: look at the power of the nodes, then ask again for those left.
+- [ ] **Step 5: The wiki:** a page of `wiki/configure/` has the three settings, with their defaults, what 0 does, and the table of the times; `wiki/use/` shows the warning. Then how to choose a number, from what the boot servers take; when a PDU is the limit, the delay of the pack, which the batches respect up to 1.2 s; "For a very large site". Two power changes at once each have their own pace. If the pack's worker restarts, the job ends there: look at the power of the nodes, then ask again for those left.
 - [ ] **Step 6: Commit** `feat(actions): let a site set the pace of the power changes`.
 
 ### Task 17: the lab, and the wiki
@@ -686,6 +722,7 @@ export const FIND_LIMIT_MS = 10_000;
 | Several instances of a pack: which one has a node | #450 |
 | The trial of one probe on a live site | #122, after this plan |
 | Power batches sent by the server | Not planned. No tab to keep open, but the server would have to keep the password of the person, or the AUDIT line of the pack would say `bbui` in place of their name. A very large site has another way: one request, spread by the pack |
+| A button "Send without c003" when a busy node refuses the whole call | An issue of its own, after this plan. Until then the person takes the node out of the dialog |
 | Following a result by more than its id | #154, for the demo's Director |
 
 ## Not checked
