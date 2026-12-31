@@ -363,6 +363,9 @@ const OLD_ROWS: readonly (readonly string[])[] = [
     "INSERT INTO entry_hosts (entry_id, host) VALUES (1, 'c017'), (2, 'c017'), (2, 'c018')",
     "INSERT INTO claims (author, since) VALUES ('jdoe', 7)",
     "INSERT INTO claim_hosts (host, claim_id) VALUES ('c017', 1), ('c018', 1)",
+    // A claim that ended: its id is never given again.
+    "INSERT INTO claims (author, since) VALUES ('akim', 7)",
+    'DELETE FROM claims WHERE id = 2',
     "INSERT INTO first_seen (key, at, last_sent_at) VALUES ('c017', 8, 9)",
     'UPDATE revision SET value = 10',
   ],
@@ -412,6 +415,7 @@ export async function testOldRows(repository: Repository, schema: number): Promi
   const entries = [...(hasRemoval ? [emptied] : []), ...(hasStore ? [logbook, OLD_NOTE] : [])];
   expect(await entriesSince(0)).toEqual(entries);
   expect(await entriesOn(['c017'])).toEqual(hasStore ? [logbook, OLD_NOTE] : []);
+  expect(await entriesOn(['c018'])).toEqual(entries.filter((entry) => entry !== OLD_NOTE));
   expect(await repository.hasRemovedText()).toBe(hasRemoval);
   const claim = { id: 'c-1', hosts: ['c017', 'c018'], by: 'jdoe', since: 7 };
   expect(await claims()).toEqual(hasStore ? [claim] : []);
@@ -433,6 +437,9 @@ export async function testOldRows(repository: Repository, schema: number): Promi
   expect(added.id).toMatch(new RegExp(`-${entries.length + 1}$`));
   expect(await repository.entry(added.id)).toEqual(added);
   expect(await repository.plan('p-1')).toEqual(planRow(NEW_PLAN));
+  const claimed = { hosts: ['c019'], by: 'jdoe', since: 16 };
+  const { id } = await repository.write((rows) => rows.addClaim(claimed));
+  expect(id).toBe(hasStore ? 'c-3' : 'c-1');
 }
 
 /** The first note of `OLD_ROWS`, as the repository gives it. */
