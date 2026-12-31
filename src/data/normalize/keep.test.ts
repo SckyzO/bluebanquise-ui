@@ -120,7 +120,21 @@ function answersOf(draw: () => number) {
         refusedLogin: false,
       })),
     ]);
-  return { draw, oneOf, summary, supervisionHosts, slurmHosts, jobs, inventory, failure };
+  const batchJobs = (): SlurmrestdJobs => {
+    const all = slurmrestdJobs as SlurmrestdJobs;
+    return { ...all, jobs: some(all.jobs) };
+  };
+  return {
+    draw,
+    oneOf,
+    summary,
+    supervisionHosts,
+    slurmHosts,
+    jobs,
+    batchJobs,
+    inventory,
+    failure,
+  };
 }
 
 /** The parts after one more answer, or one more failure, of one of the reads. */
@@ -137,7 +151,7 @@ function nextOf(before: WireParts, now: number, site: ReturnType<typeof answersO
     () => ({ ...before, supervisionHosts: answered(site.supervisionHosts()) }),
     () => ({ ...before, slurmHosts: answered(site.slurmHosts(now)) }),
     () => ({ ...before, packJobs: { ...packJobs, [pack]: answered(site.jobs(now)) } }),
-    () => ({ ...before, jobs: answered({ ...(slurmrestdJobs as SlurmrestdJobs) }) }),
+    () => ({ ...before, jobs: answered(site.batchJobs()) }),
   ])();
 }
 

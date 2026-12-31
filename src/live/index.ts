@@ -438,9 +438,10 @@ export function createLiveSource({
     answered();
   }
 
-  /** Of what this file makes, then of what `fromWire` does: the names are not shared. */
+  /** The memory of what is made here. */
   const keep = createKeep();
-  const keepRead = createKeep();
+  /** The memory of `fromWire`: apart, since both name what they keep. */
+  const keepInWire = createKeep();
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
     const part = hosts.part();
@@ -487,7 +488,7 @@ export function createLiveSource({
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
-    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepRead);
+    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepInWire);
     return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 

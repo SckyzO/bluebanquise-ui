@@ -44,9 +44,9 @@ export function share<T>(prev: unknown, next: T): T {
 }
 
 /**
- * `share` for the snapshots of one source, each with the one it gave before. A part that is the very
- * object of the last snapshot, before it was shared, is given as it was then: nothing in it is
- * compared.
+ * `share` for the snapshots of one source. `prev` is the one it gave before, or a copy with the same
+ * parts. A part of `next` that is the very object of the last `next` is given as it was then: nothing
+ * in it is compared.
  */
 export function createShare<T extends object>(): (prev: T, next: T) => T {
   let last: Partial<T> = {};

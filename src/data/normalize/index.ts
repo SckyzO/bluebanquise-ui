@@ -248,7 +248,8 @@ function hostsOf(
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
  * own (live/index.ts).
  * `keep` is the memory of a source that reads often: the lists that thousands of hosts make long are
- * then made again only when what they come from has changed, the age of the packs' data included.
+ * then made again only when what they come from has changed, the age of the packs' data included. A
+ * browser that changes its own time zone meanwhile is seen at the next answer only.
  */
 export function fromWire(
   given: WireParts,
