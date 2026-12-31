@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutcomeRows } from './OutcomeRows';
 
@@ -134,14 +134,16 @@ describe('OutcomeRows', () => {
   });
 
   it('keeps the block that has the focus as it goes out of view', () => {
-    const { blocks, drawn, move } = mount(600, ['c3']);
-    const retry = within(blocks()[0]!).getByRole('button', { name: 'Retry c3' });
+    // In blocks 1, 5, 9 and 11. Near 11, only the focus keeps 5: Tab needs 1, 9 and 11.
+    const { drawn, move } = mount(600, ['c60', 'c270', 'c480', 'c590']);
+    act(() => screen.getByRole('button', { name: 'Retry c60' }).focus());
+    const retry = screen.getByRole('button', { name: 'Retry c270' });
     act(() => retry.focus());
     move([
       { block: 0, near: false },
-      { block: 8, near: true },
+      { block: 11, near: true },
     ]);
-    expect(drawn()).toEqual([0, 8]);
+    expect(drawn()).toEqual([1, 5, 9, 11]);
     expect(retry).toHaveFocus();
   });
 });

@@ -8,7 +8,8 @@ const ALL_DRAWN = 500;
 const BLOCK = 50;
 /**
  * How far out of the view a block is drawn already: the height of the box, more than Page Down goes.
- * A block that is drawn above the view moves nothing in it, as the browser holds the rows it shows.
+ * As a block above the view is drawn, Chrome and Firefox hold the rows they show. Safari does not:
+ * they move there when that block is not as high as expected.
  */
 const AHEAD = '100%';
 /** The height of a row until the first block is measured. */
