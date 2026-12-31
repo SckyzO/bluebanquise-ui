@@ -68,8 +68,6 @@ A version from before the planned maintenances runs none, and brings no node bac
 
 If the start line did not say `moved from schema`, the database has not changed. Remove the container, then give the `docker run` command with the old image.
 
-There is one exception: **a line of the journal on more than 10,000 hosts**, whether somebody wrote a note, did an action, or took or released these hosts. A set of fewer hosts counts too when their names together take more than 200,000 characters. v0.3.1 and the versions before it start without a word, then cannot read that line: the board, the journal and the page of each of its hosts fail. BBUI copies the database only before it changes the schema, so it has no copy here. Either go back to the newer image, which loses nothing, or [restore your own backup](backup.md#restore), and you lose what was written since.
-
 If the start line said `moved from schema`, the old version refuses to start. With SQLite, it says:
 
 ```text

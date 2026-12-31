@@ -867,8 +867,8 @@ describe('the probe scripts of Supervision', () => {
     await pass(SECOND);
     await expect(site.source.queryProbeGroups()).rejects.toMatchObject({ kind: 'absent' });
     const first = await site.source.queryProbeScripts();
-    expect(first.map((s) => s.name)).toContain('check_prometheus');
-    expect(first.map((s) => s.name)).not.toContain('ssh_gather');
+    expect(first.scripts.map((s) => s.name)).toContain('check_prometheus');
+    expect(first.scripts.map((s) => s.name)).not.toContain('ssh_gather');
     await pass(9 * MINUTE);
     expect(await site.source.queryProbeScripts()).toBe(first);
     expect(timesOf(site, PROBE_SCRIPTS)).toHaveLength(1);

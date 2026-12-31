@@ -61,6 +61,7 @@ Look at Now and Planned in Operations: the banner, then the panel of the plan, w
 - A silence "until the maintenance ends" stops after 7 days.
 - "Back today", in Operations, has only what was done in BBUI.
 - "Add a probe" tries a query on one series of the demo at a time, such as `node_load1`, alone or in `max by (host) (…)`. It says so for any other query.
+- "Test a probe" and the trial of a script in "Add a probe" make up what a script answers from the state of the demo's hosts. The mount of `/scratch` is lost on c003, so that a trial has something to find.
 
 ## The presenter's keys
 

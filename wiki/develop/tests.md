@@ -105,7 +105,7 @@ icon: lucide/server
 
 `wiki/stylesheets/look.css` gives the wiki the colors, the fonts and the frame of the application, and `home.css` lays out the first page. Everything that a page loads is in the repository or in the theme: a reader's browser asks no other site.
 
-`make docs` fails on a broken link, a missing picture, a page with no icon or a request to another site, and when a change of the theme undoes what `overrides/` does. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu, the JSON examples, and that the Markdown extensions of `zensical.toml` were compared with the version of Zensical in the `Makefile`.
+`make docs` fails on a broken link, a missing picture, a page with no icon or a request to another site, and when a change of the theme undoes what `overrides/` does. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu, the JSON examples, the files and the `make` targets that the Markdown has as code, the tests that `wiki/develop/rules.md` names, the 120 lines of the README, and that the Markdown extensions of `zensical.toml` were compared with the version of Zensical in the `Makefile`.
 
 In a list, indent a block by 4 spaces. With less, the numbers start again at 1, and no check says so.
 

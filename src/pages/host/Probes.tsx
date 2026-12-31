@@ -8,7 +8,7 @@ import {
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { AddProbeButton } from '../../components/probes/AddProbeButton';
+import { HostProbeButton } from '../../components/probes/HostProbeButton';
 import { RefreshError } from '../../components/RefreshError';
 import type { Host, HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { causeOf } from '../../data/probeOutput';
@@ -131,7 +131,7 @@ export function Probes({
                 lastProbe !== null &&
                 allPassed(probes) && <Badge intent="success">All passed</Badge>
               )}
-              <AddProbeButton variant="secondary" draft={{ hosts: [host.name] }} />
+              <HostProbeButton host={host.name} supervision={supervision} />
             </div>
           }
           flush={supervision !== null}

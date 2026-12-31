@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
+import { openProbePanel } from '../../components/probes/fixtures/openPanel';
 import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { NODE_TEMPERATURE } from '../../data/promql';
@@ -198,7 +199,7 @@ describe('Probes', () => {
       // One line of badges, with the button under it on a phone.
       expect(notChecked.closest('.max-sm\\:flex-col > div')).toContainElement(failed);
       expect(notChecked.closest('.max-sm\\:flex-col > div')).not.toContainElement(
-        within(probes).getByRole('button', { name: 'Add a probe' })
+        within(probes).getByRole('button', { name: 'Test a probe' })
       );
     });
 
@@ -368,18 +369,19 @@ describe('Probes', () => {
     );
   });
 
-  it('opens the panel that adds one on this host, beside what its probes say', async () => {
+  it('opens the panel that tests one on this host, beside what its probes say', async () => {
     const probes = renderProbes('c017');
     expect(within(probes).getByText('1 failed')).toBeInTheDocument();
-    fireEvent.click(within(probes).getByRole('button', { name: 'Add a probe' }));
-    const panel = within(await screen.findByRole('dialog', { name: 'Add a probe' }));
-    expect(panel.getByRole('radio', { name: 'Some hosts' })).toBeChecked();
-    expect(panel.getByRole('textbox', { name: 'Hosts' })).toHaveValue('c017');
+    await act(async () => {});
+    const panel = await openProbePanel('Test a probe', 'Test a probe on c017');
+    expect(panel.getByRole('combobox', { name: 'Probe' })).toHaveValue(
+      'Kernel errors ssh_check_dmesg_errors'
+    );
   });
 
-  it('adds none for a viewer', () => {
+  it('has no button for a viewer', () => {
     render(page('c017', supervisionOf('c017'), undefined, 'viewer'));
     expect(screen.getByText('1 failed')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add a probe' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /a probe$/ })).toBeNull();
   });
 });

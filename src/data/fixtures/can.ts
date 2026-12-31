@@ -8,6 +8,7 @@ export const CAN_ALL: Can = {
   plans: true,
   routing: true,
   silenceLinks: true,
+  testProbe: true,
 };
 export const CAN_NOTHING: Can = {
   actions: false,
@@ -15,4 +16,5 @@ export const CAN_NOTHING: Can = {
   plans: false,
   routing: false,
   silenceLinks: false,
+  testProbe: false,
 };
