@@ -1,6 +1,6 @@
 # bluebanquise-ui: working notes
 
-One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser. With `BBUI_MODE=live` the same image serves a real site: the packs' login and a read-only relay to the tools work, the pages show the packs', the federator's, Alertmanager's, Prometheus', Loki's and slurmrestd's data, a host's page and Operations among them, with BBUI's own store, which they read and write. BBUI's worker ends the claims and runs the planned maintenances; nothing else acts on the packs yet (#264). Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.22.0). The README is the short front page and `wiki/` the documentation, one page a subject: read the README first, then `wiki/develop/index.md`.
+One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser. With `BBUI_MODE=live` the same image serves a real site: the packs' login and a read-only relay to the tools work, the pages show the packs', the federator's, Alertmanager's, Prometheus', Loki's and slurmrestd's data, a host's page and Operations among them, with BBUI's own store, which they read and write. BBUI's worker ends the claims and runs the planned maintenances; nothing else acts on the packs yet (#264). Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.23.0). The README is the short front page and `wiki/` the documentation, one page a subject: read the README first, then `wiki/develop/index.md`.
 
 ## Commands
 
@@ -83,5 +83,5 @@ On the maintainer's machine the sessions also share a git-ignored folder: `.supe
 - Sources spec, live mode and the real sources: `docs/superpowers/specs/2026-12-22-real-sources-design.md`. Plan: `docs/superpowers/plans/2026-12-22-real-sources.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
 - Documentation: `wiki/`, published on https://sckyzo.github.io/bluebanquise-ui/ after each merge to `main` (`docs.yml`).
-- Cosmos 0.22.0 gaps: `wiki/develop/cosmos.md`.
+- Cosmos 0.23.0 gaps: `wiki/develop/cosmos.md`.
 - User guide with a screenshot of everything you can do: #126, at the end, once the UI is finished and not before. It completes `wiki/use/`, simple and written as a person would write it. Its pictures come from `make docs-pictures`, as the others do.

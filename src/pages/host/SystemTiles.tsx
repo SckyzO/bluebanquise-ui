@@ -59,10 +59,7 @@ export function SystemTiles({
           return (
             <div key={id} role="group" aria-label={label} className="@container/tile min-w-0">
               <KpiCard
-                // The age goes to the end of the label's row, and under the label where the tile is too
-                // narrow for both: `labelTrailingPosition="end"` would break the label instead
-                // (wiki/develop/cosmos.md).
-                className="h-full [&>span:first-child>span:first-child]:grow [&>span:first-child>span:first-child]:justify-between"
+                className="h-full"
                 label={label}
                 icon={icon}
                 variant="tinted"
@@ -72,6 +69,7 @@ export function SystemTiles({
                     ? `/alerts?q=${encodeURIComponent(input.detail.host.name)}`
                     : undefined
                 }
+                labelTrailingPosition="end-wrap"
                 labelTrailing={
                   state.at === null ? undefined : (
                     <span className="text-xs font-normal tracking-normal text-gray-600 normal-case dark:text-(--color-text-secondary)">

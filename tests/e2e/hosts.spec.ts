@@ -371,6 +371,16 @@ test.describe('at 1440x900', () => {
     }
   });
 
+  test('a button of the column names that takes the focus leaves the rows where they are', async ({
+    page,
+  }) => {
+    await open(page);
+    await scrollTo(rowsBox(page), 900);
+    await list(page).getByRole('button', { name: 'Host', exact: true }).focus();
+    await list(page).getByRole('button', { name: 'Filter Slurm' }).focus();
+    expect((await scrollOf(rowsBox(page))).at).toBe(900);
+  });
+
   test('Tab reaches the box of the rows, named Hosts, and Page Down scrolls it', async ({
     page,
   }) => {

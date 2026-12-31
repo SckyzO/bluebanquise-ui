@@ -292,7 +292,7 @@ export function GroupsTab({
         className="focus-visible:focus-indicator rounded-xl"
       >
         {error !== null ? (
-          // Not the table's own error state: it centers it on the table's width, which can pass the window's.
+          // Not the table's own error state, which has no title.
           <ErrorState title="Could not read the groups" description={error} onRetry={retry} />
         ) : (
           <NotChecked value={notChecked}>

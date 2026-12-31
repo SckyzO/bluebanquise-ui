@@ -20,11 +20,6 @@ const WORD: Record<NodeGridIntent, string> = {
   indigo: 'text-indigo-300',
 };
 
-// The map's red and blue are made for a card: one shade lighter, they reach 3:1 on the panel. Not in
-// forced colors, whose panel can be white.
-const LIGHTER_MARKS =
-  'not-forced-colors:[--color-red-500:var(--color-red-400)] not-forced-colors:[--color-blue-500:var(--color-blue-400)]';
-
 const isFine = (state: StateKey) => STATE_STATUS[state] === 'OK';
 
 /**
@@ -34,7 +29,7 @@ const isFine = (state: StateKey) => STATE_STATUS[state] === 'OK';
 export function TipAnswer({ layer, state, words }: Pick<TipRow, 'layer' | 'state' | 'words'>) {
   const { style } = useNodeMapStyle();
   return (
-    <span className={`flex gap-1.5 ${LIGHTER_MARKS}`}>
+    <span className="flex gap-1.5">
       <span className={`flex h-[1lh] items-center ${isFine(state) ? 'opacity-50' : ''}`}>
         <StateMark look={lookOf(style, layer, state)} />
       </span>

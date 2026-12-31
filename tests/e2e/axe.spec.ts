@@ -250,6 +250,19 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
+      test(`axe finds nothing on the open menu of a host in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/hosts/c017');
+        await page.getByRole('button', { name: /^Actions/ }).click();
+        await expect(page.getByRole('menuitem').first()).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
       if (viewport.width === 390) {
         test(`axe finds nothing on a tile with its numbers open in the ${theme} theme`, async ({
           page,
