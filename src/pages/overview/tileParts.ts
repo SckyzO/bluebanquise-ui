@@ -21,7 +21,7 @@ export const TONE_COLOR: Record<Tone, string> = {
   warn: 'var(--color-amber-500)',
   bad: 'var(--color-red-500)',
   quiet: 'var(--color-gray-400)',
-  cpu: 'var(--color-brand-500, #465fff)',
+  cpu: seriesColor(0),
   gpu: seriesColor(1),
 };
 

@@ -37,7 +37,7 @@ export async function axeViolations(page: Page): Promise<string[]> {
   await page.evaluate(axe.source);
   return page.evaluate(async () => {
     const { axe: scanner } = window as unknown as { axe: typeof axe };
-    const { violations, incomplete } = await scanner.run({ elementRef: true });
+    const { violations, incomplete } = await scanner.run();
     const failed = incomplete.flatMap(({ id, error }) =>
       error ? [`${id} could not run: ${error.message}`] : []
     );
