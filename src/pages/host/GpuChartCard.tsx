@@ -16,7 +16,8 @@ const CURVES_PX = 168;
 /**
  * The height of the legend that Cosmos draws inside the chart, one line at first. Four GPUs take one
  * line or two with the width of the card, the font and the values. The legend comes after the chart,
- * once Recharts has measured it: hence the first observer.
+ * once Recharts has measured it: hence the first observer. To remove once a chart of Cosmos can keep
+ * the height of its curves (https://github.com/SckyzO/cosmos/issues/889).
  */
 function useLegendHeight() {
   const [height, setHeight] = useState(38);
