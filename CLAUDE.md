@@ -1,6 +1,6 @@
 # bluebanquise-ui: working notes
 
-One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser. With `BBUI_MODE=live` the same image serves a real site: the packs' login and a read-only relay to the tools work, the pages show the packs', the federator's, Alertmanager's, Prometheus', Loki's and slurmrestd's data, a host's page and Operations among them, with BBUI's own store, which they read and write. BBUI's worker ends the claims and runs the planned maintenances; nothing else acts on the packs yet (#264). Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.22.0). The README is the short front page and `wiki/` the documentation, one page a subject: read the README first, then `wiki/develop/index.md`.
+One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser. With `BBUI_MODE=live` the same image serves a real site: the packs' login and a read-only relay to the tools work, the pages show the packs', the federator's, Alertmanager's, Prometheus', Loki's and slurmrestd's data, a host's page and Operations among them, with BBUI's own store, which they read and write. BBUI's worker ends the claims and runs the planned maintenances; nothing else acts on the packs yet (#264). Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.23.0). The README is the short front page and `wiki/` the documentation, one page a subject: read the README first, then `wiki/develop/index.md`.
 
 ## Commands
 
@@ -45,7 +45,7 @@ Everything runs in containers. The host needs `docker` with its compose plugin, 
 - Vitest's default timeout is 5 s. A test that runs the whole cluster for minutes of simulated time gets an explicit timeout as its third argument (`RACK_PLAY_TIMEOUT` in `src/sim/scenarios.test.ts`, `SOURCE_CHURN_TIMEOUT` in `src/sim/caps.test.ts`).
 - GitHub runners are about 2.2 times slower per core on the simulator tests. To reproduce a CI timeout locally, cap the CPU: `docker run --cpus=0.45 …` on the dev image with `pnpm vitest run <file>`. `--cpus=2` does not reproduce it.
 - End-to-end tests wait on conditions in the page, never on fixed sleeps.
-- `tests/e2e/axe.spec.ts` scans pages with axe-core, dark and light, desktop and phone, and fails on any violation of axe's default rules; `tests/e2e/axe.ts` names the Cosmos faults it leaves out.
+- `tests/e2e/axe.spec.ts` scans pages with axe-core, dark and light, desktop and phone, and fails on any violation of axe's default rules. `tests/e2e/axe.ts` is the scan, with no exception.
 
 ## Git and GitHub
 
@@ -83,5 +83,5 @@ On the maintainer's machine the sessions also share a git-ignored folder: `.supe
 - Sources spec, live mode and the real sources: `docs/superpowers/specs/2026-12-22-real-sources-design.md`. Plan: `docs/superpowers/plans/2026-12-22-real-sources.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
 - Documentation: `wiki/`, published on https://sckyzo.github.io/bluebanquise-ui/ after each merge to `main` (`docs.yml`).
-- Cosmos 0.22.0 gaps: `wiki/develop/cosmos.md`.
+- Cosmos 0.23.0 gaps: `wiki/develop/cosmos.md`.
 - User guide with a screenshot of everything you can do: #126, at the end, once the UI is finished and not before. It completes `wiki/use/`, simple and written as a person would write it. Its pictures come from `make docs-pictures`, as the others do.

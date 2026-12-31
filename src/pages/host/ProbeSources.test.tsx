@@ -159,11 +159,12 @@ describe('ProbeSources', () => {
     const { value } = supervisionOf('g042').config.onFail!;
     const command = within(card).getByText(value);
     expect(command).toHaveAttribute('tabindex', '0');
-    const tooltip = document.getElementById(command.getAttribute('aria-describedby')!)!;
-    expect(tooltip).toHaveTextContent(value);
-    expect(tooltip).toHaveClass('opacity-0');
+    // Looked up each time: it is another element once open.
+    const tooltip = () => document.getElementById(command.getAttribute('aria-describedby')!)!;
+    expect(tooltip()).toHaveTextContent(value);
+    expect(tooltip()).toHaveClass('opacity-0');
     fireEvent.focus(command);
-    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltip()).toHaveClass('opacity-100');
   });
 
   it('strikes an overridden command, drift check and SSH user as it does a probe', () => {
@@ -208,8 +209,8 @@ describe('ProbeSources', () => {
       'underline',
       'text-(--color-text-primary)'
     );
-    const tooltip = document.getElementById(lost.getAttribute('aria-describedby')!)!;
     fireEvent.focus(lost);
+    const tooltip = document.getElementById(lost.getAttribute('aria-describedby')!)!;
     expect(tooltip).toHaveClass('opacity-100');
     expect(tooltip).toHaveTextContent('/bin/old --all');
   });

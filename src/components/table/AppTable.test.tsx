@@ -106,6 +106,8 @@ describe('the place of a table', () => {
     const defaultPageSize = { defaultPageSize: 25 } as const;
     const mobileLayout = { mobileLayout: 'scroll' } as const;
     const card = { card: false } as const;
+    const scrollToTopOnChange = { scrollToTopOnChange: false } as const;
+    const cardsSelectAll = { cardsSelectAll: false } as const;
     const given = { place: 'page' as const, rows: nodes(1), columns: COLUMNS, rowKey: keyOf };
     // No error without them: each one below is the property's own.
     void (<AppTable {...given} />);
@@ -119,10 +121,39 @@ describe('the place of a table', () => {
     void (<AppTable {...given} {...mobileLayout} />);
     // @ts-expect-error The place sets the frame.
     void (<AppTable {...given} {...card} />);
+    // @ts-expect-error A change of page, sort or filter shows the first row.
+    void (<AppTable {...given} {...scrollToTopOnChange} />);
+    // @ts-expect-error The cards of rows that can be selected have the box that selects them all.
+    void (<AppTable {...given} {...cardsSelectAll} />);
+  });
+});
+
+describe('the column names', () => {
+  // What makes them stay needs a layout: tests/e2e/table-header.spec.ts.
+  const stays = () => screen.getAllByRole('rowgroup')[0]!.className.includes('--cosmos-table-top');
+
+  it('stay with the page on a page, and in the table in a card that does not ask', () => {
+    const { rerender } = render(table({ place: 'page' }));
+    expect(stays()).toBe(true);
+    rerender(table({ place: 'page', stickyHeader: 'box' }));
+    expect(stays()).toBe(false);
+    rerender(table({ place: 'card' }));
+    expect(stays()).toBe(false);
+    rerender(table({ place: 'card', stickyHeader: 'page' }));
+    expect(stays()).toBe(true);
   });
 });
 
 describe('a row on a phone', () => {
+  it('can be selected with all the others, by one box over the cards', () => {
+    setWindowWidth(390);
+    const onSelectionChange = vi.fn();
+    render(table({ phone: PHONE, selectable: true, searchValue: 'r3', onSelectionChange }));
+    const all = screen.getAllByRole('checkbox', { name: 'Select all rows' });
+    fireEvent.click(all[0]!);
+    expect(onSelectionChange).toHaveBeenCalledWith(new Set(['c003']));
+  });
+
   it('is a card of the two lines, and of no other column', () => {
     setWindowWidth(390);
     render(table({ phone: PHONE }));

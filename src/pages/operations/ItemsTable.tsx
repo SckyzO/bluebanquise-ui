@@ -2,7 +2,7 @@
 // who is on it, its last update, and the action it offers. A click, or Enter, on a row opens its
 // panel. A viewer reads no free text (types.ts): the public titles, and who, when and the kind of an
 // update. A row is keyed by its node set, never by its cause, which carries reasons.
-import { Button, type ColumnDef } from '@sckyzo/cosmos-react';
+import { Button, buttonClass, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTimeZone } from '../../app/time';
@@ -43,10 +43,6 @@ function updateAt(row: Row): number | null {
   if (row.lastUpdate?.kind === 'out') return row.at;
   return row.lastUpdate?.kind === 'entry' ? row.lastUpdate.at : null;
 }
-
-/** The look of a small secondary `Button`, for a link: Cosmos has none. */
-const LINK_BUTTON =
-  'focus-visible:focus-indicator h-ctrl-28 inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white px-2 text-xs font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700';
 
 /** Who the Who column names first: its sort. */
 const whoName = (row: Row) => row.who.holders[0]?.user ?? row.who.startedBy ?? '';
@@ -101,7 +97,11 @@ function Action({
       );
     case 'finish':
       return (
-        <Link to={`/hosts/${row.hosts[0]}`} aria-label={name} className={`-my-1 ${LINK_BUTTON}`}>
+        <Link
+          to={`/hosts/${row.hosts[0]}`}
+          aria-label={name}
+          className={`-my-1 ${buttonClass({ variant: 'secondary', size: 'xs' })}`}
+        >
           {label}
         </Link>
       );

@@ -14,7 +14,7 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
 import { AppTable } from '../../components/table/AppTable';
-import { useWindow } from '../../components/table/widths';
+import { useFramed, useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import { countText } from '../../data/clusterSize';
@@ -124,6 +124,7 @@ export function HostsTab({
 }) {
   const { canRead } = useRole();
   const onPhone = useWindow().phone;
+  const framed = useFramed();
   const [params, setParams] = useSearchParams();
   const supervision = useSnapshot(hasSupervision);
   const reasons = useHostReasons();
@@ -194,12 +195,13 @@ export function HostsTab({
     [selectedHosts, hidden, openRequest]
   );
 
-  // Other rows start from the first one: the table leaves its box where it was. It gives no handle
-  // on that box, which is the parent of the `<table>`. A new snapshot is no reason to move it.
+  // The hosts of another state, group or node set start from the first one. For the table they are
+  // new rows, as a snapshot brings, which move nothing: it goes back to the top for its own page,
+  // sort, search and filters only. It gives no handle on its box, the parent of the `<table>`.
   useLayoutEffect(() => {
     const box = list.current?.querySelector('table')?.parentElement;
     if (box) box.scrollTop = 0;
-  }, [page, showAll, sort, search, narrowing, columnFilters]);
+  }, [narrowing]);
 
   const toggle = (state: PackState) => {
     const next = new Set(states);
@@ -319,15 +321,15 @@ export function HostsTab({
         {waitingHosts !== null ? (
           <NoDataYet waiting={waitingHosts} />
         ) : error !== null ? (
-          // Not the table's own error state: it centers it on the table's width, which can pass the window's.
+          // Not the table's own error state, which has no title.
           <ErrorState title="Could not read the groups" description={error} onRetry={retry} />
         ) : (
           <AppTable
             place="page"
             aria-label="Hosts"
-            // A row that takes the focus stops under the column names: their height, and what the
-            // row has over its link, in Comfortable.
-            className="lg:min-h-0 lg:[&_:has(>table)]:scroll-pt-18"
+            // From `lg` up the rows scroll in the frame, and under it with the page.
+            stickyHeader={framed ? 'box' : 'page'}
+            className="lg:min-h-0"
             data-shortcut-filter=""
             rows={shown ?? NO_HOSTS}
             columns={columns}

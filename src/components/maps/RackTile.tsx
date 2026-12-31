@@ -81,8 +81,8 @@ export const RackTile = memo(function RackTile({
       >
         <TileFace mark={mark} tone={tone} out={out} />
       </button>
-      {/* Cosmos keeps a closed tooltip in the page, to be read: one is there only while shown,
-          beside the button so that the button stays. */}
+      {/* Mounted only while shown, or each of the hundreds of tiles would draw a closed one for
+          nothing; beside the button, so that the button stays. */}
       {open && (
         <span className="pointer-events-none absolute inset-0">
           {/* It repeats the name of the button: as its description, it would be read twice. */}
