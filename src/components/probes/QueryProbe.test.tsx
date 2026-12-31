@@ -619,7 +619,7 @@ describe('the scripts of the pack', () => {
     ]);
     type(probe, 'site_quota');
     expect(probe).toHaveAccessibleDescription('Runs on the management host.');
-    expect(field('Arguments')).toHaveAccessibleDescription('<user>');
+    expect(field('Arguments')).toHaveAccessibleDescription('Usage from the script: <user>');
     type(probe, 'ssh_check_fs_usage');
     expect(probe).toHaveAccessibleDescription(
       "This site's Supervision does not list this script. If it is not on the management host, every host fails at its first pass."
