@@ -10,15 +10,18 @@ Search this page for the message you see. Start with the log, `docker logs bbui`
 
 The last line of the log starts with `bbui:` and says why. A line that names a variable, such as `BBUI_LISTEN must be <host>:<port>`, is about its value: see [the variables](../configure/variables.md). The others:
 
-| Message                                                                      | What to do                                                                                |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `cannot read /etc/bluebanquise/webui/users.yml: ENOENT`                      | The file is not in the container. Mount its directory                                     |
-| `cannot read /etc/bluebanquise/webui/users.yml: …`, with a line and a column | The file has a YAML error at that place. Correct it                                       |
-| `cannot read …: EACCES`                                                      | Give the container the file's group, with `--group-add` and its number                    |
-| `cannot open /var/lib/bluebanquise-ui/bbui.db: …`                            | Mount the data directory, writable, and make it belong to uid 1000                        |
-| `cannot open the PostgreSQL database on …`                                   | The end of the line gives PostgreSQL's reason. See [the database](../install/database.md) |
-| `the database is at schema …, this BBUI knows up to …`                       | A newer version has changed the database: [run that version, or go back](upgrade.md)      |
-| `port … is already taken on …`                                               | Another program, or another BBUI, uses the port. Stop it, or change `BBUI_LISTEN`         |
+| Message                                                                      | What to do                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cannot read /etc/bluebanquise/webui/users.yml: ENOENT`                      | The file is not in the container. Mount its directory                                                                                                                                                             |
+| `cannot read /etc/bluebanquise/webui/users.yml: …`, with a line and a column | The file has a YAML error at that place. Correct it                                                                                                                                                               |
+| `cannot read …: EACCES`                                                      | Give the container the file's group, with `--group-add` and its number                                                                                                                                            |
+| `cannot open /var/lib/bluebanquise-ui/bbui.db: …`                            | Mount the data directory, writable, and make it belong to uid 1000                                                                                                                                                |
+| `cannot open …`, with `Another BBUI may be migrating it` at the end          | Another BBUI had the database for more than 5 seconds. Wait for its start line, then [start this one again](upgrade.md#several-bbui-on-one-database). With SQLite, only one BBUI may run: stop the other          |
+| `cannot open the PostgreSQL database on …`                                   | The end of the line gives PostgreSQL's reason. See [the database](../install/database.md)                                                                                                                         |
+| `the database is at schema …, this BBUI knows up to …`                       | A newer version has changed the database: [run that version, or go back](upgrade.md)                                                                                                                              |
+| `cannot copy … to …`                                                         | BBUI copies a SQLite database before it changes it, and could not. The end of the line says why. Check that the data directory has room for one more copy. The database has not changed                           |
+| `migration … failed: …`                                                      | BBUI could not bring the database to its own version. The database has not changed: [go back](upgrade.md#go-back) to the version you had, and [report the line](https://github.com/SckyzO/bluebanquise-ui/issues) |
+| `port … is already taken on …`                                               | Another program, or another BBUI, uses the port. Stop it, or change `BBUI_LISTEN`                                                                                                                                 |
 
 ## BBUI shows a cluster that is not mine
 
@@ -67,6 +70,7 @@ A banner names the source that is silent, or `has given no answer BBUI can read`
 - `Prometheus does not answer: ECONNREFUSED`: nothing listens at the address BBUI has. In a container without `--network host`, `127.0.0.1` is the container itself.
 - `Prometheus took more than 30 seconds`: it is too slow.
 - `Prometheus refused BBUI's request (401)`: it asks for a login, and BBUI gives it none.
+- `Prometheus gave an unexpected answer (302)`: something else is at this address, often a login page or a redirect to https.
 - `slurmrestd refused BBUI's request (401)`: its token is wrong or has expired. [Renew it](../install/slurmrestd.md).
 - `Can not use slurmrestd's token file …`: the end of the line says what is wrong with the file.
 

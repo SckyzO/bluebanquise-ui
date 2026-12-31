@@ -88,7 +88,20 @@ A counter is absent until its first request, so `BbuiInternalErrors` also looks 
 
 The counters start again at zero with BBUI. They only move when somebody asks: with no page open, `BbuiToolSilent` stays quiet. A check that calls `/readyz` every minute also feeds `BbuiCannotServe`.
 
-`bbui_store_revision` goes up with each change in the database: a note, a claim, a logbook entry, and also what open pages record by themselves. It can move with nobody writing.
+| Metric                      | What it says                                                                                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bbui_http_requests_total`  | The answers of BBUI, by `route` and by `code`, the HTTP status                                                                                                           |
+| `bbui_relay_requests_total` | The answers to what the pages ask Alertmanager, Prometheus, Loki and slurmrestd through BBUI, by `tool` and by `code`. Absent until a page asks                          |
+| `bbui_store_revision`       | A number that goes up with each change in the database: a note, a claim, a logbook entry, and also what open pages record by themselves. It can move with nobody writing |
+
+`route` is one of these:
+
+- `page` and `asset`: the pages, and the files they load.
+- `config`: `config.json`.
+- `api`: BBUI's own API, which the pages and [your scripts](../scripts/index.md) use.
+- `relay`: the questions to the four tools.
+- `healthz`, `readyz` and `metrics`: the three paths above.
+- `other`: the rest, such as an address that does not exist.
 
 The last two rules are for a site where BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). These metrics are absent without it:
 
@@ -111,6 +124,7 @@ curl --netrc-file ~/.bbui-netrc -G --data-urlencode 'q=not started' $api/journal
 | Line                                                 | Meaning                                                                                                                                                                                                                                     |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `the database does not answer: …`                    | The pages work, but not the notes, the claims and the journal                                                                                                                                                                               |
+| `lost a connection to the PostgreSQL database on …`  | PostgreSQL, or the network, closed a connection that BBUI did not use. BBUI opens another: alone, this line asks for nothing                                                                                                                |
 | `the database answers again`                         | It is over                                                                                                                                                                                                                                  |
 | `Can not read WebUI users file …`                    | The accounts of this file no longer work                                                                                                                                                                                                    |
 | `Too many failed logins from …`                      | This address is [refused for now](logins.md)                                                                                                                                                                                                |
@@ -122,7 +136,9 @@ curl --netrc-file ~/.bbui-netrc -G --data-urlencode 'q=not started' $api/journal
 | `the worker keeps when failures began again`         | It is over                                                                                                                                                                                                                                  |
 | `the worker reads … again`                           | It is over                                                                                                                                                                                                                                  |
 | `the … of plan … has waited for … for 15 minutes: …` | A pack does not answer for a [planned maintenance](troubleshooting.md#a-planned-maintenance-does-not-end). `drain`, `start` or `return` says for which step                                                                                 |
+| `the worker failed: …`                               | A fault in BBUI, on another part of what it does by itself, such as the claims. It tries again by itself, and logs the same fault once                                                                                                      |
 | `the worker failed on plan …: …`                     | A fault in BBUI on this plan. BBUI tries again, and the other plans go on                                                                                                                                                                   |
+| `GET … failed: …`, or another method                 | A fault in BBUI on this request: the page got an error 500. `BbuiInternalErrors` above is for these                                                                                                                                         |
 | `cannot read the Slurm nodes: …`                     | Somebody could not make a plan of the kind `drain`. The end of the line says why                                                                                                                                                            |
 | `AUDIT …`                                            | Someone changed something, or was refused                                                                                                                                                                                                   |
 
@@ -162,7 +178,7 @@ curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
 ```
 
 ```text
-{"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"running":true,"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null,"fault_since":null}}
+{"version":"0.4.0","schema":5,"engine":"sqlite","worker":{"running":true,"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null,"fault_since":null}}
 ```
 
 `worker` is `null` when BBUI has [no account on the packs](../install/packs.md#let-bbui-end-the-claims). Else it has:
