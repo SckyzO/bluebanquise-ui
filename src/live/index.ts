@@ -93,8 +93,9 @@ const FEED_CAPS = { events: 400, notifications: 40 };
 /**
  * A snapshot comes out with an answer or a failure, or on a tick: at most once a second, and at
  * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
- * hidden for long. Two do not wait for that second: at the end of a write, and when a page opens on
- * a host whose newest entry alone was read.
+ * hidden for long. Some do not wait for that second: at the end of a write, when a page opens on a
+ * host whose newest entry alone was read, when a role that reads less comes, and when the reads that
+ * began together are all in. The last two come beside the others, which go on as if they had not.
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
@@ -183,19 +184,30 @@ export function createLiveSource({
   const over = new AbortController();
   // An answer came, or a failure, since the last snapshot.
   let changed = false;
+  /**
+   * The reads that begin together, when a page opens, a tab shows again, the machine wakes, a login
+   * is no longer held back or the role changes: since when, on the browser's clock, and those that
+   * have answered or failed. null once they all have, or once a second has passed.
+   */
+  let round: { at: number; heard: Set<Poller<unknown>> } | null = null;
   const poll = <T>(
     { name, url, periodMs, check }: Read<T>,
     from: HttpReader,
     { confirmAbsent = false, changed = answered } = {}
-  ): Poller<T> =>
-    createPoller({
+  ): Poller<T> => {
+    const poller = createPoller({
       read: (signal) => from.json(name, url, check, signal),
       periodMs,
       clock,
       now,
       confirmAbsent,
-      changed,
+      changed() {
+        round?.heard.add(poller);
+        changed();
+      },
     });
+    return poller;
+  };
   const reads = readsOf(basePath, rules);
   const gate = createGate(tools.size > 0 ? AT_ONCE - 1 : AT_ONCE, { together: true });
   /**
@@ -254,6 +266,7 @@ export function createLiveSource({
     clock,
     now,
     changed() {
+      round?.heard.add(store.board);
       const { data, failure } = store.board.part();
       if (data !== null && failure === null) void records.boardRead(data.revision);
       answered();
@@ -294,7 +307,10 @@ export function createLiveSource({
     periodMs: AUDIT_PERIOD_MS,
     clock,
     now,
-    changed: answered,
+    changed() {
+      round?.heard.add(audit);
+      answered();
+    },
   });
   /** Slurm's own jobs: `slurmJobs` are the actions of its pack. */
   const batchJobs = poll(reads.batchJobs, aheadIn(sharedGate));
@@ -471,9 +487,12 @@ export function createLiveSource({
   const hasNoGpu = (name: string) =>
     snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
-  function publish() {
-    changed = false;
-    published = clock.now();
+  /** Makes a snapshot. One that is `beside` the others does not change when they come. */
+  function publish({ beside = false } = {}) {
+    if (!beside) {
+      changed = false;
+      published = clock.now();
+    }
     const next = share(snapshot, build());
     // What is read of one host is not in it: its page looks again when the object is another.
     snapshot = next === snapshot ? { ...next } : next;
@@ -483,6 +502,29 @@ export function createLiveSource({
   // Either way: the browser's clock can be set back.
   const sincePublished = () => Math.abs(clock.now() - published);
 
+  /** Begins a round of the reads `again`, and of those that the round of the moment waits for. */
+  function beginRound(again: readonly Poller<unknown>[] = pollers) {
+    const before = round;
+    const isIn = (one: Poller<unknown>) =>
+      !again.includes(one) && (before === null || before.heard.has(one));
+    round = { at: clock.now(), heard: new Set(pollers.filter(isIn)) };
+  }
+
+  /**
+   * Whether a round has just ended: nothing else is on its way for the pages, so there is nothing to
+   * wait for. A read that takes longer than a second is as any other: the next tick shows the rest.
+   */
+  function roundEnds(): boolean {
+    if (round === null) return false;
+    const { at, heard } = round;
+    const isLate = Math.abs(clock.now() - at) >= TICK_MS;
+    // The lists of a pack join once its summary has answered. The rules are not in the snapshot.
+    const isIn = (poller: Poller<unknown>) => heard.has(poller) || poller === alertRules;
+    const isOver = wanted().every(isIn) && hostReads.pagesAreRead() && records.pagesAreRead();
+    if (isLate || isOver) round = null;
+    return isOver && !isLate;
+  }
+
   function answered() {
     // The first answer after a sleep can come before the tick.
     awake();
@@ -490,7 +532,9 @@ export function createLiveSource({
     runHostReads();
     changed = true;
     // Too soon after the last one, it is left to the tick.
-    if (listeners.size > 0 && sincePublished() >= TICK_MS) publish();
+    const ends = roundEnds();
+    const isDue = sincePublished() >= TICK_MS;
+    if (listeners.size > 0 && (isDue || ends)) publish({ beside: !isDue });
   }
 
   /** When the page last ran, on the browser's clock and in the site's time. */
@@ -612,6 +656,7 @@ export function createLiveSource({
   }
 
   function readAll() {
+    beginRound();
     for (const poller of pollers) poller.refresh();
     hostReads.refresh();
     consoles.refresh();
@@ -644,6 +689,7 @@ export function createLiveSource({
     }
     // Everything is read now: the next tick has no sleep to make up for.
     runsNow();
+    beginRound();
     for (const poller of wanted()) poller.start();
     for (const poller of always) poller.refresh();
     // The charts are asked now too, up to the time of the snapshot, which can be of a minute ago,
@@ -656,6 +702,7 @@ export function createLiveSource({
     if (over.signal.aborted) return;
     if (halt === null) {
       runsNow();
+      beginRound();
       const stopTicks = clock.every(TICK_MS, tick);
       const unwatch = hidden.subscribe(tabChanged);
       halt = () => {
@@ -718,7 +765,14 @@ export function createLiveSource({
     // Alertmanager's silences too: the relay keeps their comment and their author from a viewer.
     silences.forget();
     void silences.reread();
-    answered();
+    awake();
+    runHostReads();
+    changed = true;
+    // At once for a viewer: what the role may not read leaves the screen. For an operator, at the
+    // usual time.
+    const isDue = sincePublished() >= TICK_MS;
+    if (listeners.size > 0 && (isDue || !operates)) publish({ beside: !isDue });
+    beginRound([...allLists, batchJobs, audit, store.board, silences]);
   }
   session.subscribe(sessionChanged);
   sessionChanged();
