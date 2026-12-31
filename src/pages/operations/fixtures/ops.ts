@@ -19,12 +19,12 @@ import type {
   SourceTile,
 } from '../../../data/model';
 import { inMaintenance } from '../../../data/production';
+import { endedKeys, untimedKeys, type Signal } from '../../../data/signals';
 import type { DataSource } from '../../../data/source';
 import { createSimulatorSource } from '../../../sim';
 import type { Scenario } from '../../../sim/scenarios';
 import { createWorld, type World } from '../../../sim/world';
-import { endedKeys, untimedKeys } from '../issues';
-import type { Item, Signal } from '../types';
+import type { Item } from '../types';
 
 export const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 export const MINUTE = 60_000;

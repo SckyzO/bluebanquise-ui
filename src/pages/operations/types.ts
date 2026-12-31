@@ -6,44 +6,7 @@
 // a viewer they are never shown, searched, sorted on, or put in a tooltip, aria text, toast, DOM id
 // or URL. A row is keyed by its node set. A viewer reads `publicTitle` and `publicLabel`. URLs
 // carry node names.
-
-/** What a signal, or an item, says on its first line. */
-export type Chip = 'Critical' | 'Error' | 'Down' | 'Warning' | 'Info' | 'Drained' | 'Maintenance';
-
-/** One thing wrong on one node, read from a pack or from Alertmanager. */
-export interface Signal {
-  host: string;
-  /**
-   * `alert:NodeDown`, `check:ssh_check_dmesg_errors`, `slurm:down:Not responding`,
-   * `maint:<by>:<reason>`.
-   */
-  cause: string;
-  /** "Slurm: drained, IB link flapping"; `publicLabel` has no free text: "Slurm: drained". */
-  label: string;
-  publicLabel: string;
-  /** Its name in "Also on these nodes": "Slurm down", "BMC answers". */
-  also: string;
-  chip: Chip;
-  rank: number;
-  /** Its own time, else when a UI first saw it, else the snapshot's. */
-  at: number;
-  /** `at` is the snapshot's time, standing in for one: none from the packs, none seen yet. */
-  atIsFallback: boolean;
-  /**
-   * When it began, by all that was read, the events of the host among it, null when nobody knows:
-   * what an age reads, where `at` groups the nodes.
-   */
-  since: number | null;
-  /** A silenced alert: when the last silence on it ends. */
-  silencedUntil: number | null;
-  /** An alert's summary, as Alertmanager gives it: "CPU temperature 92 °C"; null for the others. */
-  summary: string | null;
-  /**
-   * The alert that says the node is down, by the site's `alerts.hostDown`: one at most on a node,
-   * the most severe. Another alert of the same name can be about something else.
-   */
-  hostDown: boolean;
-}
+import type { Chip, Signal } from '../../data/signals';
 
 /**
  * One row of Now: the nodes that share a cause, grouped by the storm rule. The racks that fall whole

@@ -31,7 +31,7 @@ import {
   seededOps,
 } from './fixtures/ops';
 import { makeClaim } from './fixtures/stages';
-import type { Signal } from './types';
+import type { Signal } from '../../data/signals';
 
 // NOW is 09:00 UTC.
 const ZONE = 'UTC';
