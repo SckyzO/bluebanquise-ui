@@ -44,8 +44,8 @@ describe('Operations', () => {
     const badge = screen.getByText('Demo').closest('[tabindex]') as HTMLElement;
     // On the title's line, after the news and outside the heading's name.
     const title = screen.getByRole('heading', { level: 1, name: 'Operations' });
-    expect(title.nextElementSibling).toBe(newsCounter());
-    expect(newsCounter().nextElementSibling).toContainElement(badge);
+    expect(title.parentElement).toHaveTextContent(/^Operations10 newDemo$/);
+    expect(title.parentElement).toContainElement(badge);
     expect(badge).toHaveAttribute('tabindex', '0');
     fireEvent.focus(badge);
     expect(
