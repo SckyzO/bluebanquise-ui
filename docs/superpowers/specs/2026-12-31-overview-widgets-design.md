@@ -35,10 +35,10 @@ The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch wo
 | Down  | A failure that `holds`: silent or unreadable twice in a row, or a refusal at once. The Slurm pack that answers but cannot read Slurm (`notRead`) too, as today | Red cross      |
 
 - `sourceState` gives the state and its words. Only those that the site has, that `config.json` names and that the role reads are counted. A viewer has 5 on a site with Loki.
-- One that has not answered yet is no fault and no success: until each has answered or failed, the word is "Checking the services" (my call).
-- The word is a button. A click opens the window of the services: the plain list first (name, what it does, age of the answer), then the 24 hours, once they are built.
+- One that has not answered yet is no fault and no success: until each has answered or failed, the word is "Checking the services" (my call), unless one is already down or old: the banner says it, and the word agrees.
+- The word is a button. A click opens the window of the services: the plain list first (name, what it does, age of the answer, and under a service that is not well a gray line with the reason and what it costs), then the 24 hours, once they are built.
 
-**Coming back to the tab.** A hidden tab reads Alertmanager alone, and shows what it had when it comes back, before the new answers. That data is old by the clock and nobody is at fault. So a pack is judged at `sources[pack].judgedAt` when it is there, and a tool is old only once a read of it has ended since the tab came back or the machine woke. Neither the word nor the banner moves meanwhile.
+**Coming back to the tab.** A hidden tab reads Alertmanager alone, and shows what it had when it comes back, before the new answers. That data is old by the clock and nobody is at fault. So a pack is judged at the time of its last answer: neither the time between two reads nor one missed read makes it old. A tool is old only once a read of it has ended since the tab came back or the machine woke. Neither the word nor the banner moves meanwhile.
 
 **While the login is blocked or refused,** every read fails for a reason that is not the services': the word gives way to the banner of the login, and the bell says nothing.
 

@@ -286,7 +286,9 @@ describe.each([
       [SUMMARIES.slurm]: summaryWith({ state: 'error', text: NOT_READ_TEXT }, 0, false),
     });
     expectNoNodes('No answer yet from the host list.');
-    expect(main()).not.toHaveTextContent(NOT_READ_TEXT);
+    // The banner alone says it.
+    const said = within(main()).getAllByText(NOT_READ_TEXT, { exact: false });
+    expect(said).toEqual([screen.getByRole('alert')]);
   });
 
   it('says that the list is refused rather than what the pack said', async () => {

@@ -125,7 +125,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
 
 6. **Log in.** Open `https://mgmt1.example.org/webui/bbui/` in a browser. It asks for a user and a password: give those you use for the packs.
 
-    You must see the Overview, with the name of your cluster in the sidebar and your hosts on the map. A yellow banner at the top names a tool that does not answer.
+    You must see the Overview, with the name of your cluster in the sidebar and your hosts on the map. At the top right, "6 services OK" says that all the tools answer, and a red banner names one that does not. The number is lower without Loki or one of the packs.
 
 ## Next
 

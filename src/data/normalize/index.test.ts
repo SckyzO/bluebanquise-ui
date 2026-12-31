@@ -7,7 +7,6 @@ import type { InventoryHost, ReadFailure, Snapshot } from '../model';
 import { isInstalled } from '../packs';
 import type {
   AmAlertV2,
-  LokiQueryResponse,
   PackJob,
   PromAlertsResponse,
   SlurmrestdJobs,
@@ -192,14 +191,12 @@ describe('fromWire', () => {
   it('gives one tile per source', () => {
     expect(snapshot.sources.slurm).toEqual({
       text: 'slurm text',
-      version: '1.0.0',
       asOf: T * 1000,
       refresh: 30,
       failure: null,
     });
     expect(snapshot.sources.alertmanager).toEqual({
-      text: '0 firing',
-      version: null,
+      text: '',
       asOf: T * 1000,
       refresh: 1,
       failure: null,
@@ -210,7 +207,6 @@ describe('fromWire', () => {
     const empty = read({ ...wire, summaries: [] });
     expect(empty.sources.operation).toEqual({
       text: '',
-      version: null,
       asOf: 0,
       refresh: null,
       failure: null,
@@ -322,29 +318,28 @@ describe('fromWire', () => {
         expect(hostsOf({ inventory: NO_PART })).toEqual(['a', 'prometheus']);
       });
 
-      it('follow the rules of the site, and an ignored alert is not counted', () => {
+      it('follow the rules of the site, and an ignored alert is not there', () => {
         const rules: AlertRules = {
           ...DEFAULT_ALERT_RULES,
           bmcName: '{host}-ipmi',
           ignore: [{ name: 'alertname', op: '=', value: 'Watchdog' }],
         };
         const parts = { ...whole(), alerts, pending: NO_PART };
-        const { alerts: read, sources } = fromWire(parts, NOW, REFRESH, rules);
+        const { alerts: read } = fromWire(parts, NOW, REFRESH, rules);
         expect(read.map((x) => [x.name, x.host])).toEqual([['NodeDown', null]]);
-        expect(sources.alertmanager.text).toBe('1 firing');
       });
     });
 
-    it('says how much each tool gave, when it was read and how often it is', () => {
+    it('says when each tool was read and how often it is', () => {
       const { sources } = fromWire(whole(), NOW + 500, {
         alertmanager: 10,
         prometheus: 15,
         loki: 30,
       });
-      const tile = { version: null, asOf: NOW, failure: null };
-      expect(sources.alertmanager).toEqual({ ...tile, text: '2 firing', refresh: 10 });
-      expect(sources.prometheus).toEqual({ ...tile, text: '1 pending', refresh: 15 });
-      expect(sources.loki).toEqual({ ...tile, text: '1 pack event in 24 h', refresh: 30 });
+      const tile = { text: '', asOf: NOW, failure: null };
+      expect(sources.alertmanager).toEqual({ ...tile, refresh: 10 });
+      expect(sources.prometheus).toEqual({ ...tile, refresh: 15 });
+      expect(sources.loki).toEqual({ ...tile, refresh: 30 });
     });
 
     it('gives the pending and the firing alerts of Prometheus as the rules see them', () => {
@@ -447,70 +442,38 @@ describe('fromWire', () => {
       });
       expect(Object.values(sources)).toHaveLength(6);
       for (const tile of Object.values(sources)) {
-        expect(tile).toMatchObject({ asOf: 0, text: '', version: null });
+        expect(tile).toMatchObject({ asOf: 0, text: '' });
       }
     });
 
-    describe("the count of Loki's tile", () => {
-      const DAY = 24 * 3_600_000;
-      /** The audit with one line at each of these ages, in ms. */
-      const read = (ages: number[], line = AUDIT, more = false) => {
-        const values = ages.map((age, i): [string, string] => [
-          `${BigInt(NOW - age) * 1_000_000n + BigInt(i)}`,
-          line,
-        ]);
-        const result = [{ stream: { app: 'bluebanquise-operation-api' }, values }];
-        const lines: LokiQueryResponse = {
-          status: 'success',
-          data: { resultType: 'streams', result },
-        };
-        return snap({ audit: { data: { lines, more }, at: NOW, failure: null } });
-      };
-      const textOf = (...given: Parameters<typeof read>) => read(...given).sources.loki.text;
-      const many = (n: number) => Array.from({ length: n }, () => 1000);
-
-      it.each([
-        [[], 'No pack event in 24 h'],
-        [[0], '1 pack event in 24 h'],
-        [many(12), '12 pack events in 24 h'],
-        [many(1200), '1200 pack events in 24 h'],
-      ])('says how many the packs wrote', (ages, text) => {
-        expect(textOf(ages)).toBe(text);
-      });
-
-      it('says that Loki has others', () => {
-        expect(textOf(many(1200), AUDIT, true)).toBe('More than 1000 pack events in 24 h');
-        expect(read([0], AUDIT, true).auditCut).toBe(true);
-        expect(read([0]).auditCut).toBe(false);
-      });
-
-      it('leaves out the events older than a day, and the lines that are no event', () => {
-        expect(textOf([0, DAY, DAY + 1])).toBe('2 pack events in 24 h');
-        expect(textOf([0], 'AUDIT of the disks')).toBe('No pack event in 24 h');
-      });
+    it.each([true, false])('says whether Loki has others than those it gave: %s', (more) => {
+      const { audit } = whole();
+      expect(snap({ audit: { ...audit, at: NOW, data: { ...audit.data!, more } } }).auditCut).toBe(
+        more
+      );
     });
 
     it.each([
       ['alertmanager', { alerts: NO_PART, silences: NO_PART }],
       ['prometheus', { pending: NO_PART }],
       ['loki', { audit: NO_PART }],
-    ] as const)('%s has no age and no count when it never answered', (tool, parts) => {
+    ] as const)('%s has no age when it never answered', (tool, parts) => {
       const { sources } = snap(parts);
-      expect(sources[tool]).toMatchObject({ asOf: 0, text: '' });
+      expect(sources[tool]).toMatchObject({ asOf: 0 });
       const others = { ...sources, [tool]: null };
       expect(others).toEqual({ ...snap({}).sources, [tool]: null });
     });
 
     it.each([
-      ['alertmanager', 'alerts', '2 firing'],
-      ['prometheus', 'pending', '1 pending'],
-      ['loki', 'audit', '1 pack event in 24 h'],
-    ] as const)('keeps the last data of %s, with its own time', (tool, key, text) => {
+      ['alertmanager', 'alerts'],
+      ['prometheus', 'pending'],
+      ['loki', 'audit'],
+    ] as const)('keeps the last data of %s, with its own time', (tool, key) => {
       const late = snap({ [key]: but<unknown>(whole()[key], { at: LATE, failure }) });
       const fresh = snap({});
       expect(late.alerts).toEqual(fresh.alerts);
       expect(late.alerts).toHaveLength(4);
-      expect(late.sources[tool]).toMatchObject({ asOf: LATE, text, failure });
+      expect(late.sources[tool]).toMatchObject({ asOf: LATE, failure });
     });
 
     it('one read without an answer changes nothing on the tile', () => {
@@ -523,7 +486,6 @@ describe('fromWire', () => {
       const { sources } = snap({ pending: but(whole().pending, { failure: refused }) });
       expect(sources.prometheus).toMatchObject({
         asOf: NOW,
-        text: '1 pending',
         failure: refused,
       });
     });
@@ -600,7 +562,7 @@ describe('fromWire', () => {
       'Alertmanager is as old as its %s when they are the older read',
       (key) => {
         const { sources } = snap({ [key]: but<unknown>(whole()[key], { at: LATE }) });
-        expect(sources.alertmanager).toMatchObject({ asOf: LATE, text: '2 firing' });
+        expect(sources.alertmanager).toMatchObject({ asOf: LATE });
       }
     );
 
@@ -612,7 +574,6 @@ describe('fromWire', () => {
       // As old as the read that answered.
       expect(never.sources.alertmanager).toMatchObject({
         asOf: NOW,
-        text: '2 firing',
         failure: null,
       });
       expect(never.alerts).toHaveLength(4);
@@ -634,7 +595,6 @@ describe('fromWire', () => {
         const s = snap({ summaries: { ...whole().summaries, slurm } });
         expect(s.sources.slurm).toEqual({
           text: '',
-          version: null,
           asOf: 0,
           refresh: null,
           failure: absent(1),
@@ -962,7 +922,6 @@ describe('fromWire', () => {
       const s = snap({ summaries: { ...summaries, slurm } }, NOW + 25_000);
       expect(s.sources.slurm).toEqual({
         text: 'slurm text',
-        version: '1.0.0',
         asOf: NOW,
         refresh: 30,
         failure,
