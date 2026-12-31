@@ -1,4 +1,4 @@
-import { Button, Modal, OutcomeList, ProgressBar } from '@sckyzo/cosmos-react';
+import { Button, Modal, ProgressBar } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
@@ -7,6 +7,7 @@ import { useSnapshot } from '../../data/source';
 import { breakable } from '../breakable';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
 import { callName, notSentText } from './guards';
+import { OutcomeRows } from './OutcomeRows';
 import { hasBatchesLeft, useBatches, type MaintenanceStep, type SentAction } from './useBatches';
 
 /** An action the dialog sent: never Probe now, a button with no dialog. */
@@ -145,6 +146,9 @@ export function ResultView({
   const done = rows.filter((row) => row.state === 'done').length;
   const failed = rows.filter((row) => row.state === 'failed').map((row) => row.host);
   const finished = done + failed.length === rows.length;
+  // A retry is a new result: while a node is left to wait for, or a batch to send, it would hide the
+  // one being watched.
+  const canRetry = (row: Row) => finished && row.state === 'failed';
   const tally = `${done} of ${rows.length} done`;
   const close = useRef<HTMLButtonElement>(null);
   // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
@@ -156,6 +160,11 @@ export function ResultView({
     act(sent.id);
     close.current?.focus();
   };
+  const left = hasBatchesLeft(sent);
+  // The buttons at the top also go by themselves, with the last batch or after a long sleep.
+  useEffect(() => {
+    if (document.activeElement === document.body) close.current?.focus();
+  }, [left, sent.asking]);
 
   return (
     <>
@@ -164,43 +173,64 @@ export function ResultView({
         description={`Sent at ${formatWhen(sent.sentAt, now, timeZone)} by ${sent.by}`}
         onClose={onClose}
       />
-      <Modal.Body className="space-y-3">
-        <ProgressBar
-          value={done}
-          max={rows.length}
-          intent="success"
-          size="sm"
-          aria-label="Nodes done"
-        />
-        <OutcomeList
-          aria-label="Nodes"
-          items={rows.map((row) => ({
+      {/* Out of the body: it stays as the rows scroll, and the alerts of a phone, which show at the
+          bottom of the screen, do not cover it. */}
+      <div className="shrink-0 space-y-3 px-5 pt-4 pb-3">
+        <div className="flex items-center gap-4">
+          <ProgressBar
+            value={done}
+            max={rows.length}
+            intent="success"
+            size="sm"
+            aria-label="Nodes done"
+            className="min-w-0 flex-1"
+          />
+          {left && !sent.asking && (
+            <Button variant="secondary" className="shrink-0" onClick={() => answer(stop)}>
+              Stop the rest
+            </Button>
+          )}
+        </div>
+        {sent.asking && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="me-auto text-sm">
+              {notSentText(rows.filter((row) => row.state === 'waiting').length)}: this tab was
+              asleep.
+            </p>
+            {/* Always side by side: under the question when they do not fit beside it. */}
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => answer(resume)}>
+                Send them
+              </Button>
+              <Button variant="secondary" onClick={() => answer(stop)}>
+                Leave them
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <Modal.Body className="space-y-3 pt-0">
+        <OutcomeRows
+          rows={rows}
+          itemOf={(row) => ({
             id: row.host,
             name: <span className="font-mono">{row.host}</span>,
             status: row.state === 'waiting' ? 'pending' : row.state,
             statusLabel: STATE_WORD[row.state],
             detail: row.text,
-            // A retry is a new result: while a node is left to wait for, or a batch to send, it would
-            // hide the one being watched.
-            action:
-              finished && row.state === 'failed' ? (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  aria-label={`Retry ${row.host}`}
-                  onClick={() => onRetry([row.host])}
-                >
-                  Retry
-                </Button>
-              ) : undefined,
-          }))}
+            action: canRetry(row) ? (
+              <Button
+                variant="secondary"
+                size="xs"
+                aria-label={`Retry ${row.host}`}
+                onClick={() => onRetry([row.host])}
+              >
+                Retry
+              </Button>
+            ) : undefined,
+          })}
+          hasButton={canRetry}
         />
-        {sent.asking && (
-          <p className="text-sm">
-            {notSentText(rows.filter((row) => row.state === 'waiting').length)}: this tab was
-            asleep.
-          </p>
-        )}
         <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm wrap-anywhere">
           Journal: <strong className="font-semibold">{breakable(journalLead(sent))}</strong>,{' '}
           {`"${sent.reason}"`}
@@ -212,17 +242,6 @@ export function ResultView({
         </p>
       </Modal.Body>
       <Modal.Footer className="flex-wrap">
-        {/* First, as in the toast: a second press on it must not fall on "Stop the rest". */}
-        {sent.asking && (
-          <Button variant="secondary" onClick={() => answer(resume)}>
-            Send them
-          </Button>
-        )}
-        {hasBatchesLeft(sent) && (
-          <Button variant="secondary" onClick={() => answer(stop)}>
-            {sent.asking ? 'Leave them' : 'Stop the rest'}
-          </Button>
-        )}
         {finished && failed.length > 1 && (
           <Button variant="secondary" onClick={() => onRetry(failed)}>
             Retry the {failed.length} failed

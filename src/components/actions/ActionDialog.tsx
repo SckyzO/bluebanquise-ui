@@ -153,7 +153,9 @@ export function NodeTags({
           ))}
         </ul>
       )}
-      {leftOut !== null && <p className="text-sm text-(--color-text-secondary)">{leftOut}</p>}
+      {leftOut !== null && (
+        <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{breakable(leftOut)}</p>
+      )}
     </div>
   );
 }

@@ -57,7 +57,7 @@ Look at Now and Planned in Operations: the banner, then the panel of the plan, w
 
 ## What the demo does its own way
 
-- A power on or a reset of more than 50 hosts goes in batches of 50, one every 10 seconds, spread over the racks. A power off of more than 200 goes in parts of 200, each once the one before has ended. The dialog says how long a power on or a reset takes; for a power off, the time shows after the first part. The page sends them: keep its tab open and in view until the last one. "Stop the rest" leaves out the ones not sent yet: it is in the result, and in a message at the top of every page once you close the result. If the tab slept for more than 5 minutes, it asks before it sends more. A new cluster (a reset, a step back or another size) drops the batches left.
+- A power on or a reset of more than 50 hosts goes in batches of 50, one every 10 seconds, spread over the racks. A power off of more than 200 goes in parts of 200, each once the one before has ended. The dialog says how long a power on or a reset takes; for a power off, the time shows after the first part. The page sends them: keep its tab open and in view until the last one. "Stop the rest" leaves out the ones not sent yet: it is at the top of the result, and in a message at the top of every page once you close the result. If the tab slept for more than 5 minutes, it asks before it sends more. A new cluster (a reset, a step back or another size) drops the batches left.
 - A silence "until the maintenance ends" stops after 7 days.
 - "Back today", in Operations, has only what was done in BBUI.
 - "Add a probe" tries a query on one series of the demo at a time, such as `node_load1`, alone or in `max by (host) (…)`. It says so for any other query.

@@ -232,6 +232,43 @@ describe('ResultView', () => {
     expect(dialog.getByRole('button', { name: 'Retry the 51 failed' })).toBeInTheDocument();
   });
 
+  it('Stop the rest is above the rows, out of what scrolls', () => {
+    mountBatches();
+    const stop = screen.getByRole('button', { name: 'Stop the rest' });
+    expect(stop.parentElement).toContainElement(screen.getByRole('progressbar'));
+    const list = screen.getByRole('list', { name: 'Nodes' });
+    expect(stop.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The list scrolls in the body of the dialog, next to its top.
+    expect(list.parentElement!.parentElement).not.toContainElement(stop);
+  });
+
+  it('the last batch goes while Stop the rest has the focus: Close takes it', () => {
+    const { end, play } = mountBatches();
+    end(1);
+    play(BATCH_GAP_MS);
+    end(2);
+    act(() => screen.getByRole('button', { name: 'Stop the rest' }).focus());
+    play(BATCH_GAP_MS);
+    expect(screen.queryByRole('button', { name: 'Stop the rest' })).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Close');
+  });
+
+  it('after a long sleep, the question and its two answers are together above the rows', () => {
+    const { end } = mountBatches();
+    end(1);
+    act(() => {
+      vi.setSystemTime(Date.now() + 60 * 60_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const question = screen.getByText('51 nodes were not sent: this tab was asleep.');
+    const answers = within(question.parentElement!).getAllByRole('button');
+    // Send them first, as in the toast.
+    expect(answers.map((button) => button.textContent)).toEqual(['Send them', 'Leave them']);
+    const list = screen.getByRole('list', { name: 'Nodes' });
+    expect(question.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(list.parentElement!.parentElement).not.toContainElement(question);
+  });
+
   it('after a long sleep, the result asks as the toast does', () => {
     const { packs, batches, end } = mountBatches();
     end(1);
