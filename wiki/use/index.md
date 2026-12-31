@@ -143,7 +143,7 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 
 ### Find an issue, or an old entry
 
-Now has the issues as they are at this moment. Click a stage at the top, such as "Taken", to see only its rows, and click it again to see them all. "Mine" keeps yours, and "Unclaimed" those that nobody is on. The search looks in the names of the nodes, the causes and the people. The list has a row per cause. "Group by person" and "Group by rack" cut a row in several, when several people have its nodes or when they are in several racks. The choice of the rack is there when your inventory gives racks.
+Now has the issues as they are at this moment. Click a stage at the top, such as "Taken", to see only its rows, and click it again to see them all. "Mine" keeps yours, and "Unclaimed" those that nobody is on. The search looks in the names of the nodes, the causes and the people. At first, the list groups the nodes by cause. "Group by person" cuts a row by who has its nodes, with those that nobody has apart. "Group by rack" cuts it by rack, and is there when your inventory gives racks.
 
 The Journal shows the last 90 days, the longest period that it offers. Search a word in it, such as the serial number of a part. You can also keep one kind of entry, such as "Notes" or "Maintenances", or the entries of a node or a set, of a group or of a person. It has only what was done through BBUI: a command typed in a terminal is not there, nor an action from the page of a pack.
 
@@ -197,7 +197,7 @@ The Racks tab has a line per rack, when your inventory gives racks: its hosts, a
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-light.png#only-light)](../images/shots/racks-light.png)
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-dark.png#only-dark)](../images/shots/racks-dark.png)
 
-The Groups tab, for [operators](roles.md), has a line per group that sets something for Supervision in the inventory: its probes, with their arguments, and whether a failure runs a command, such as the one that drains the node. Point at the "Yes" of a line to read this command. A probe with a dashed border runs on the management host, the others on the host itself. Search a group or a probe by name, keep one kind of group, such as "Hardware", or click a line to list the hosts of the group. [Today's packs do not give the groups](../install/live-site.md#what-depends-on-your-site), so a site that runs them has no such tab.
+The Groups tab, for [operators](roles.md), has a line per group that sets something for Supervision in the inventory: its probes, with their arguments, and whether a failure runs a command, such as the one that drains the node. Point at "Yes" or "Yes, drain" to read this command. A probe with a dashed border runs on the management host, the others on the host itself. Search a group or a probe by name, keep one kind of group, such as "Hardware", or click a line to list the hosts of the group. [Today's packs do not give the groups](../install/live-site.md#what-depends-on-your-site), so a site that runs them has no such tab.
 
 The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, unless your site [says otherwise](../configure/look.md), it counts them by state instead: click "Error" to list the hosts in error.
 
@@ -270,7 +270,7 @@ The logs of every host, filtered by host, group, rack, unit, level or text. The 
 - **error**, **warning** and **info** are the levels. With the three on, the page also has the lines whose level BBUI does not know. Turn one off, and they go too.
 - **Line contains** looks for exactly this text, in capitals or not. It is not a regular expression.
 
-The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-time-range). To read older ones, narrow the filters. Click a line to read it whole. The button beside its host, "Filter on this value", then keeps the lines of that host.
+The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-time-range). To read older ones, narrow the filters. Click a line to read it whole. The "+" button beside its host then keeps the lines of that host.
 
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)](../images/shots/logs-light.png)
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)](../images/shots/logs-dark.png)
@@ -288,9 +288,9 @@ BBUI can show a notification of your system, or play a sound, when an alert star
 
 - **Keep BBUI open in a tab.** The notification comes only while the page is hidden, behind another tab for example. When it is not, the page itself shows the alert. The sound comes in both cases.
 - **Notifications need HTTPS,** and your permission, which the browser asks for. Chrome on Android cannot show them: use the sound there.
-- **The sound waits for a click after a reload,** anywhere on the page: the browser wants one first.
+- **The sound waits for a click each time you open or reload the page,** anywhere on it: the browser wants one first.
 - **Only critical alerts count at first.** Choose "Warning and up" in "From" to add the warnings.
-- **Alerts that start within 10 seconds make one notification and one sound,** at the end of the 10 seconds. Turn "Group bursts" off to have each of them at once.
+- **Alerts that start within 10 seconds make one notification and one sound,** at the end of the 10 seconds. Turn "Group bursts" off to be told of each alert apart, without the wait.
 
 ## Settings
 
