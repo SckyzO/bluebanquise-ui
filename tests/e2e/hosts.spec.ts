@@ -371,6 +371,16 @@ test.describe('at 1440x900', () => {
     }
   });
 
+  test('a button of the column names that takes the focus leaves the rows where they are', async ({
+    page,
+  }) => {
+    await open(page);
+    await scrollTo(rowsBox(page), 900);
+    await list(page).getByRole('button', { name: 'Host', exact: true }).focus();
+    await list(page).getByRole('button', { name: 'Filter Slurm' }).focus();
+    expect((await scrollOf(rowsBox(page))).at).toBe(900);
+  });
+
   test('Tab reaches the box of the rows, named Hosts, and Page Down scrolls it', async ({
     page,
   }) => {
@@ -517,14 +527,15 @@ test.describe('on a phone', () => {
     expect(await hosts()).toEqual(before);
   });
 
-  test('five whole hosts are on the first screen, and no box scrolls sideways', async ({
+  // Four and not five since the cards have a line to select them all, which takes 45 px.
+  test('four whole hosts are on the first screen, and no box scrolls sideways', async ({
     page,
   }) => {
     await openCards(page);
     const ends = await cards(page).evaluateAll((all) =>
       all.map((li) => li.getBoundingClientRect().bottom)
     );
-    expect(ends.filter((end) => end <= 844).length).toBeGreaterThanOrEqual(5);
+    expect(ends.filter((end) => end <= 844).length).toBeGreaterThanOrEqual(4);
     const sideways = await list(page).evaluate((el) =>
       [el, ...el.querySelectorAll('*')]
         .filter((box) => ['auto', 'scroll'].includes(getComputedStyle(box).overflowX))

@@ -30,6 +30,7 @@ function widerThan(px: number) {
 }
 
 const PAST_PHONE = widerThan(640);
+const FRAMED = widerThan(1024);
 const ROOMY = widerThan(1400);
 const WIDE = widerThan(1600);
 const SPLIT = widerThan(1880);
@@ -67,6 +68,9 @@ export function useWindow(): {
     spacious: from2200 && !boxed,
   };
 }
+
+/** Whether the list of Hosts scrolls in a frame of its own (hosts/frame.ts): Tailwind's `lg`. */
+export const useFramed = () => useSyncExternalStore(FRAMED.subscribe, FRAMED.onScreen);
 
 /**
  * A column as wide as the longest of these names, in bounds: `least` and 12, in rem. 0.525rem is a

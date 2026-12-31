@@ -21,7 +21,7 @@ The line under the title says what is new since your last visit. Then come the t
 - **Jobs running**: those that run, then those that wait. An array of jobs that waits counts as one.
 - **CPU and GPU allocated**: the share of the cluster that Slurm has given to jobs, and what is free.
 
-The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from. The last tile has no arrow and leads nowhere.
+The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from. The last tile has no arrow and leads nowhere. Four tiles take [the color of their state](#the-colors-of-the-tiles).
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
@@ -36,12 +36,29 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
 
+### The colors of the tiles
+
+Four tiles take the color of their state. The counts under the number say the same thing in words. Where they are hidden, the arrow of the tile opens them.
+
+| Tile                  | Red                                                                                                       | Orange                             | Green                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------- |
+| Issues, nobody on it  | Never                                                                                                     | One or more                        | None                                    |
+| Firing alerts         | A critical one                                                                                            | A warning, and no critical one     | None, or only some of severity info     |
+| Infrastructure OK     | A host in error                                                                                           | A host in an unknown state         | The rest, hosts in maintenance included |
+| Compute in production | Too many nodes down, or a whole rack: [your site says](../configure/tiles.md#when-the-overview-turns-red) | A node down, but not a drained one | The rest                                |
+
+"Hosts OK" follows the limits of the compute nodes, on the hosts in error: below them, a host in error turns it orange. "Jobs running" and "CPU and GPU allocated" have no color: many jobs or few is neither good nor bad.
+
+A tile whose number may be wrong is not filled. When Alertmanager or Prometheus stops answering, "Firing alerts" is never green. "Issues, nobody on it" stays orange when there is at least one, since a missing source can only add some.
+
+You can keep the color for "Firing alerts" alone, or have none, with [the "Display" button](#the-display-button). With [a style of the node map](../configure/look.md#node-map-style) other than BlueBanquise, the tiles are never filled.
+
 ### The "Display" button
 
 "Display", at the top right, changes how the tiles look, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's choice" forgets them all. When your site changes [its own choice](../configure/tiles.md#how-the-first-row-starts), yours on that point goes too.
 
-[![The panel of the Display button, with the five looks of the tiles and three options](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
-[![The panel of the Display button, with the five looks of the tiles and three options](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+[![The panel of the Display button, with the five looks of the tiles, their colors and two more options](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
+[![The panel of the Display button, with the five looks of the tiles, their colors and two more options](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
 
 | Look          | What a tile has                                                                          |
 | ------------- | ---------------------------------------------------------------------------------------- |
@@ -66,7 +83,7 @@ With Mixed, point at a column or a mark to read what it counts:
 
 The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
 
-The panel has three more options: whether "Firing alerts" turns red when a critical alert fires, whether the CPUs and GPUs have a tile, and whether "What needs someone" has 5 or 10 rows. On a screen of 2560x1440, the page with Mixed and 10 rows is a little too high. It fits with 5.
+The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and whether "What needs someone" has 5 or 10 rows. On a screen of 2560x1440, the page with Mixed and 10 rows is a little too high. It fits with 5.
 
 ### The map
 
@@ -199,6 +216,8 @@ The last 7 days are a second question, heavier than the first, so it can fail wh
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).
 
 In the demo, "Test a probe", on the Probes tab, runs one probe once on the host, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it: the last pass and its errors stay as they were. "Add it to a group…" then prepares the lines for the inventory. On a real site, the button is "Add a probe".
+
+On the GPUs tab, each chart has a curve per GPU. Click a GPU in the legend of a chart to hide its curve there, and click it again to bring it back.
 
 [![The page of g042, out of production, with the steps to bring it back](../images/readme/host-light.png#only-light)](../images/readme/host-light.png)
 [![The page of g042, out of production, with the steps to bring it back](../images/readme/host-dark.png#only-dark)](../images/readme/host-dark.png)

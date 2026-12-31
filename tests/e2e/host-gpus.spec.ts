@@ -75,6 +75,39 @@ test("g042's GPUs section: four rows, a total, six charts, the threshold on the 
   await expect(temperature.getByText('warn above 85 °C')).toBeVisible();
 });
 
+test('the legend of a chart takes nothing from its curves, and hides one at a click', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/hosts/g042/gpus');
+  for (const width of [2560, 1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const key of KEYS) {
+      const card = page.locator(`[data-gpu-metric="${key}"]`);
+      // The chart with no legend was 168 px high, axis included.
+      await expect
+        .poll(
+          async () => {
+            const chart = await card.locator('.recharts-wrapper').boundingBox();
+            const legend = await card.locator('.recharts-legend-wrapper').boundingBox();
+            return Math.floor(chart!.height - legend!.height);
+          },
+          { message: `${key} at ${width} px` }
+        )
+        .toBeGreaterThanOrEqual(167);
+    }
+  }
+  const power = page.locator('[data-gpu-metric="gpuPowerW"]');
+  const curves = power.locator('.recharts-area-curve');
+  const entry = power.getByRole('button', { name: /^GPU 2/ });
+  await expect(curves).toHaveCount(4);
+  await entry.click();
+  await expect(entry).toHaveAttribute('aria-pressed', 'false');
+  await expect(curves).toHaveCount(3);
+  await entry.click();
+  await expect(curves).toHaveCount(4);
+});
+
 test('the GPU scenario marks GPU 2 and counts it on the link', async ({ page }) => {
   // As scenario.spec.ts: the Director's clicks and the section's six polled charts share the load.
   test.setTimeout(60_000);
