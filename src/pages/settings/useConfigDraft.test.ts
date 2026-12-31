@@ -182,12 +182,12 @@ describe('useConfigDraft', () => {
       const { draft: held } = result.current;
       expect(held['overview.tilesLook']).toBe('bars');
       expect(held['overview.cpuGpuTile']).toBe('true');
-      expect(held['overview.alertsRed']).toBe('false');
+      expect(held['overview.tilesColor']).toBe('all');
       expect(held['overview.needsRows']).toBe('10');
       act(() => {
         result.current.set('overview.tilesLook', 'rings-compact');
         result.current.set('overview.cpuGpuTile', 'false');
-        result.current.set('overview.alertsRed', 'true');
+        result.current.set('overview.tilesColor', 'none');
         result.current.set('overview.needsRows', '5');
       });
       act(() => void result.current.save());
@@ -195,7 +195,7 @@ describe('useConfigDraft', () => {
         overview: {
           tilesLook: 'rings-compact',
           cpuGpuTile: false,
-          alertsRed: true,
+          tilesColor: 'none',
           needsRows: 5,
         },
       });

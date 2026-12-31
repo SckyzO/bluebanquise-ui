@@ -3,8 +3,12 @@ import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Legend, TileBar } from './TileBar';
 import type { TilePart } from './tileParts';
+import type { TileState } from './tileStates';
 import { ringSize, type TileShape } from './tileRows';
 import { TileRing } from './TileRing';
+
+/** On the red of a light theme, the gray of the small words is too pale: Cosmos darkens its own alike. */
+const DARKER_MUTED = 'not-dark:[--color-text-muted:var(--color-gray-600)]';
 
 /** The bar or the ring of a tile, as its look says. */
 function PartsChart({
@@ -31,7 +35,8 @@ function PartsChart({
 /**
  * A number of the Overview with its chart: a `chart` of its own, or the bar or the ring of its
  * `parts`; with neither, no chart. Where the bar has no legend, an arrow opens it: a button beside
- * the link, since a link holds none. `name` is what the arrow names, for a label cut short.
+ * the link, since a link holds none. `name` is what the arrow names, for a label cut short. `state`
+ * fills the tile with its color; without it, `intent` colors the number and the border alone.
  */
 export function ChartTile({
   label,
@@ -40,6 +45,7 @@ export function ChartTile({
   value,
   sub,
   intent,
+  state = null,
   href,
   parts,
   chart,
@@ -52,6 +58,7 @@ export function ChartTile({
   value: ReactNode;
   sub: ReactNode;
   intent?: KpiCardIntent;
+  state?: TileState | null;
   href?: string;
   parts?: readonly TilePart[];
   chart?: ReactNode;
@@ -86,7 +93,8 @@ export function ChartTile({
             )}
           </span>
         }
-        intent={intent}
+        intent={state ?? intent}
+        variant={state === null ? 'outline' : 'tinted'}
         href={href}
         loading={loading}
         chart={
@@ -98,7 +106,7 @@ export function ChartTile({
           )
         }
         chartPosition={shape.beside ? 'end' : 'bottom'}
-        className={`${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
+        className={`${state === null ? '' : DARKER_MUTED} ${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
       />
       {hasArrow && (
         <button

@@ -7,8 +7,8 @@ import { isCompact, OverviewChoicesProvider, useOverviewChoices } from './overvi
 
 beforeEach(() => localStorage.clear());
 
-const STARTS = { look: 'bars', cpuGpuTile: true, alertsRed: false, needsRows: 10 };
-const OTHERS = { look: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 } as const;
+const STARTS = { look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 10 };
+const OTHERS = { look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const;
 
 /** The choices on a site whose config.json says `over`. */
 function open(over: Partial<OverviewConfig> = {}) {
@@ -26,7 +26,12 @@ const kept = () => Object.values(OVERVIEW_CHOICE_KEYS).filter((key) => localStor
 describe('the choices of the Overview', () => {
   it('start with those of the site', () => {
     expect(open().result.current).toMatchObject({ ...STARTS, isKept: false });
-    const site = { tilesLook: 'rings', cpuGpuTile: false, alertsRed: true, needsRows: 5 } as const;
+    const site = {
+      tilesLook: 'rings',
+      cpuGpuTile: false,
+      tilesColor: 'alerts',
+      needsRows: 5,
+    } as const;
     expect(open(site).result.current).toMatchObject({ ...OTHERS, isKept: false });
   });
 
@@ -45,7 +50,7 @@ describe('the choices of the Overview', () => {
   it.each([
     { look: 'rings' },
     { cpuGpuTile: false },
-    { alertsRed: true },
+    { tilesColor: 'none' },
     { needsRows: 5 },
   ] as const)('are kept one by one: %j', (one) => {
     const { result } = open();
@@ -59,12 +64,12 @@ describe('the choices of the Overview', () => {
 
   it('go when the site changes the value they were made against, and only then', () => {
     const { result, unmount } = open({ needsRows: 5 });
-    act(() => result.current.set({ needsRows: 10, alertsRed: true }));
+    act(() => result.current.set({ needsRows: 10, tilesColor: 'none' }));
     unmount();
     expect(open({ needsRows: 5 }).result.current.needsRows).toBe(10);
     expect(open({ needsRows: 10 }).result.current).toMatchObject({
       needsRows: 10,
-      alertsRed: true,
+      tilesColor: 'none',
     });
     // 10 was chosen over 5: over 10, it is no choice any more.
     const later = open({ needsRows: 10 }).result;
@@ -75,6 +80,13 @@ describe('the choices of the Overview', () => {
   it('are those of the site for a look that this version does not have', () => {
     localStorage.setItem(OVERVIEW_CHOICE_KEYS.look, '{"layout":"donut","site":"bars"}');
     expect(open().result.current).toMatchObject({ look: 'bars', isKept: false });
+  });
+
+  it('leave the color chosen under the key of before', () => {
+    for (const site of ['true', 'false']) {
+      localStorage.setItem('bbui.overview.alertsRed', `{"layout":"true","site":"${site}"}`);
+      expect(open().result.current).toMatchObject({ tilesColor: 'all', isKept: false });
+    }
   });
 
   it('work until a reload when the storage throws', () => {

@@ -65,6 +65,17 @@ BBUI works with PostgreSQL 15 or later. The server must let BBUI's machine in: `
 
 You no longer need the mount of `/var/lib/bluebanquise-ui`. An address without a password can go in `BBUI_DATABASE_URL`, with no file. Do not put a password there: `docker inspect` shows it.
 
+### Several BBUI on one database
+
+Several BBUI can share a PostgreSQL database, on one machine or more. With SQLite, run only one.
+
+- **Give each one its own address:** on one machine, another port in `BBUI_LISTEN` and another container name. When one stops, the others still serve the pages, if your proxy sends the requests to them.
+- **Give them the same settings for the rest:** the database, `config.json.template` and the [account on the packs](packs.md#let-bbui-end-the-claims). One of them at a time ends the claims and runs the planned maintenances, and another takes over when it stops. [Watch it](../run/watch.md#version) says how to see which one.
+- **Put the same accounts on each machine,** in `users.yml` and `users.d`.
+- **Keep the clocks of their machines in step,** with NTP for example.
+- **Each one counts the failed logins** [by itself](../run/logins.md#the-limit-of-failed-logins).
+- **Before an upgrade, [stop them all](../run/upgrade.md#several-bbui-on-one-database).**
+
 ### Encryption
 
 `sslmode=verify-full` encrypts the connection and checks the certificate of the server. `require`, `prefer` and `verify-ca` do the same, with a warning at the start. **With no `sslmode`, nothing is encrypted,** neither the notes nor the login: leave it out only when PostgreSQL is on the same machine.

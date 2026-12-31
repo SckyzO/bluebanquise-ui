@@ -73,6 +73,10 @@ export const OPERATIONS_RANGES: Record<keyof OperationsConfig, { min: number; ma
 export const TILES_LOOKS = ['bars', 'rings', 'mixed', 'bars-compact', 'rings-compact'] as const;
 export type TilesLook = (typeof TILES_LOOKS)[number];
 
+/** Which tiles of the Overview take the color of their state. */
+export const TILES_COLORS = ['none', 'alerts', 'all'] as const;
+export type TilesColor = (typeof TILES_COLORS)[number];
+
 /** How many rows "What needs someone" may start with. */
 export const NEEDS_ROWS = [5, 10] as const;
 export type NeedsRows = (typeof NEEDS_ROWS)[number];
@@ -86,8 +90,7 @@ export type OverviewConfig = {
   /** The four that a person can change in their browser. */
   tilesLook: TilesLook;
   cpuGpuTile: boolean;
-  /** Whether a critical alert that fires turns the tile of the alerts red. */
-  alertsRed: boolean;
+  tilesColor: TilesColor;
   needsRows: NeedsRows;
 };
 
@@ -96,7 +99,7 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   downRedRack: true,
   tilesLook: 'bars',
   cpuGpuTile: true,
-  alertsRed: false,
+  tilesColor: 'all',
   needsRows: 10,
 };
 
@@ -503,14 +506,14 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   }
   const overview = { ...base.overview };
   if (isRecord(rawOverview)) {
-    const { downRedPercent, tilesLook, needsRows } = rawOverview;
+    const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows } = rawOverview;
     if (downRedPercent !== undefined) {
       const { min, max } = DOWN_RED_RANGE;
       const value = toIntInRange(downRedPercent, min, max);
       if (value !== null) overview.downRedPercent = value;
       else problems.push(`overview.downRedPercent must be a whole number from ${min} to ${max}`);
     }
-    for (const key of ['downRedRack', 'cpuGpuTile', 'alertsRed'] as const) {
+    for (const key of ['downRedRack', 'cpuGpuTile'] as const) {
       if (rawOverview[key] === undefined) continue;
       const value = toBoolean(rawOverview[key]);
       if (value !== null) overview[key] = value;
@@ -524,6 +527,17 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
           'overview.tilesLook must be bars, bars-compact, rings, rings-compact or mixed'
         );
       }
+    }
+    // The key that `tilesColor` replaces, for the sites built before it: no color, or the alerts'.
+    if (alertsRed !== undefined) {
+      const value = toBoolean(alertsRed);
+      if (value !== null) overview.tilesColor = value ? 'alerts' : 'none';
+      else problems.push('overview.alertsRed must be true or false');
+    }
+    if (tilesColor !== undefined) {
+      const color = TILES_COLORS.find((known) => known === tilesColor);
+      overview.tilesColor = color ?? base.overview.tilesColor;
+      if (color === undefined) problems.push('overview.tilesColor must be none, alerts or all');
     }
     if (needsRows !== undefined) {
       const rows = NEEDS_ROWS.find((n) => n === needsRows || String(n) === needsRows);
@@ -593,7 +607,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     ['alerts', rawAlerts, alerts],
     ['logs', rawLogs, logs],
     ['logs.labels', rawLogLabels, logs.labels],
-    ['overview', rawOverview, overview],
+    ['overview', rawOverview, { ...overview, alertsRed: null }],
     ['maps', rawMaps, maps],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>

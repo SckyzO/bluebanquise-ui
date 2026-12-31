@@ -34,6 +34,7 @@ import {
   OVERVIEW,
   SERVICES,
   TILES,
+  TILES_COLOR_OPTIONS,
   VERDICT_COLOR_OPTIONS,
   YES_NO,
 } from './labels';
@@ -88,8 +89,8 @@ export function ReadOnlySettings() {
             <DescriptionList.Item label={OVERVIEW.cpuGpuTile}>
               {labelOf(YES_NO, `${overview.cpuGpuTile}`)}
             </DescriptionList.Item>
-            <DescriptionList.Item label={OVERVIEW.alertsRed}>
-              {labelOf(YES_NO, `${overview.alertsRed}`)}
+            <DescriptionList.Item label={OVERVIEW.tilesColor}>
+              {labelOf(TILES_COLOR_OPTIONS, overview.tilesColor)}
             </DescriptionList.Item>
             <DescriptionList.Item label={OVERVIEW.needsRows}>
               {overview.needsRows}

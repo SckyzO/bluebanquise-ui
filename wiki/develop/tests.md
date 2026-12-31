@@ -10,28 +10,48 @@ Before each commit:
 make check
 ```
 
-It runs the linter, the format check, the type check, the unit tests, the checks of the Makefile and of this wiki, then the build and its checks. If the packages are behind `pnpm-lock.yaml`, it installs them first. `make format` fixes what the format check finds.
+It runs the linter, the format check, the type check, the unit tests, the checks of the Makefile and of this wiki, then the build and its checks. Its database tests use SQLite alone. If the packages are behind `pnpm-lock.yaml`, it installs them first. `make format` fixes what the format check finds.
 
 ## Before a pull request
 
 Merge the latest `main` into your branch, then run what your change calls for. A change to Markdown files alone needs `make check` and `make docs`.
 
-| You changed                                                              | Run                                                                                                                           |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Any code                                                                 | `make test-e2e` and `make test-e2e-image`: the pages in a browser, on the development server, then on the image               |
-| `server/db/`, `server/store/` or `src/store/`                            | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                                    |
-| `lab/`, `server/`, `src/sim/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md)                                                                       |
-| The alert rules or the tools' configuration of the lab                   | `make lab-check` and `make lab-test-slow`                                                                                     |
-| What the lab's packs answer                                              | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                                         |
-| A page of the UI                                                         | `make docs-pictures`: each view must still show what its picture is for. Then correct the page of this wiki that describes it |
-| Code only, and no page must change                                       | `make test-screens`: every pixel, against `main`                                                                              |
-| `wiki/`                                                                  | `make docs`, [below](#this-wiki)                                                                                              |
+| You changed                                                                           | Run                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Any code                                                                              | `make test-e2e` and `make test-e2e-image`: the pages in a browser, on the development server, then on the image                                                                                                                                                                |
+| `server/db/`, `server/store/` or `src/store/`                                         | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                                                                                                                                                                                     |
+| `Dockerfile` or `docker/`                                                             | `make test-image`: the checks of the image that need no browser, alone, then with a database. `make test-e2e-image` includes them                                                                                                                                              |
+| `lab/`, `server/`, `src/sim/`, `src/data/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md), first by its API, then in a browser, then while Prometheus stops and starts again                                                                                                                                     |
+| The alert rules or the tools' configuration of the lab                                | `make lab-check`: each tool checks its own configuration, at the version of the lab and, for Prometheus and Alertmanager, at the oldest one that must work. Then `make lab-test-slow`: the alerts that take minutes to fire, and what happens while Loki or Prometheus is down |
+| `src/data/promql.ts`                                                                  | `make lab-check` too: Prometheus answers the questions of a probe's trial, written in `lab/tests/trial.promtool.yml`                                                                                                                                                           |
+| What the lab's packs answer, or `lab/packs/`                                          | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                                                                                                                                                                                          |
+| A page of the UI                                                                      | `make docs-pictures`: each view must still show what its picture is for. Then correct the page of this wiki that describes it                                                                                                                                                  |
+| Code only, and no page must change                                                    | `make test-screens`: every pixel, against `main`                                                                                                                                                                                                                               |
+| `wiki/`                                                                               | `make docs`, [below](#this-wiki)                                                                                                                                                                                                                                               |
 
 They all need `make build-image` and `make install` once, and none of them needs a free port of yours.
 
 `make test-screens` compares with `origin/main`, so run `git fetch` first. In a clone of your fork, add this repository as the remote `upstream`, run `git fetch upstream`, then `make test-screens SCREENS_BASE=upstream/main`. When it fails, the expected picture, the one it got and the difference are in `test-results/screens/run/`.
 
-Tests in a browser wait for something on the page, never for a fixed time.
+## Write a test
+
+**A unit test has 5 seconds,** Vitest's default. One that plays the whole cluster for minutes of its time needs more: give the number of milliseconds as the third argument of `it`, as `src/sim/scenarios.test.ts` does. A test that takes 2 seconds on your machine is already too close, [since GitHub's are slower](#the-ci).
+
+**A test in a browser waits for something on the page,** never for a fixed time.
+
+**A new page or a new view goes in `tests/e2e/axe.spec.ts`,** which looks for accessibility faults with [axe](https://github.com/dequelabs/axe-core), dark and light, on a desktop and on a phone. Any fault fails it. `tests/e2e/axe.ts` leaves out two that belong to the design system, each for one rule on one element, and [Cosmos gaps](cosmos.md) names them.
+
+**Two pictures of the same page differ** while its charts draw their lines, even with the clock stopped. To compare your own, take `STILL` and `freeze` from `tests/still.ts`: they stop the animations, the clock, and the partial redraws of Chromium, which change a few pixels from one run to the next.
+
+## Clean up
+
+The images of the tests carry a tag made from the path of your folder, so two worktrees never replace each other's. Before you delete a worktree, stop the lab and the real packs if you started them there (`make lab-down`, `make lab-packs-down`), then remove the images:
+
+```bash
+make clean-e2e-image clean-lab-image clean-lab-packs
+```
+
+For an image that does not exist, or that a container still uses, Docker prints an error and `make` goes on.
 
 ## The machine lock
 
@@ -126,7 +146,7 @@ After each merge, it builds and publishes this wiki. The site follows about five
 
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 
-GitHub's machines are slower than most. If a unit test times out there and not on yours, run its file with less processor:
+GitHub's machines are slower than most. If a unit test times out there and not on yours, run its file with less than half a processor (two whole ones do not show it):
 
 ```bash
 docker run --rm --cpus=0.45 -v "$PWD:/workspace" -w /workspace -u "$(id -u):$(id -g)" \

@@ -93,8 +93,10 @@ it('names the key of each view', () => {
     'bbui.map.slurm',
     'bbui.overview.look',
     'bbui.overview.cpuGpuTile',
-    'bbui.overview.alertsRed',
+    'bbui.overview.tilesColor',
     'bbui.overview.needsRows',
+    // No longer read, and removed with the others.
+    'bbui.overview.alertsRed',
     'bbui.slurm.outOfProduction',
     'bbui.slurm.nodes',
     'bbui.alerts.groupBy',

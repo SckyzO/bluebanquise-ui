@@ -432,3 +432,23 @@ test('refuses a README of more than 120 lines', () => {
   passes(tree({ 'README.md': 'A line.\n'.repeat(120) }));
   fails(tree({ 'README.md': 'A line.\n'.repeat(121) }), 'README.md:121', /121 lines, 120 at most/);
 });
+
+test('refuses an example at another schema than the last, or of another version than the first', () => {
+  const migrations = {
+    'server/db/migrations/0001_users.sqlite.sql': '',
+    'server/db/migrations/0002_store.sqlite.sql': '',
+  };
+  const status = page('run/watch.md');
+  const example = (schema, version = '1.2.0', kept = 2) => ({
+    ...tree(migrations),
+    [page('install/start.md')]: `new SQLite database at schema ${schema}\n`,
+    [page('run/backup.md')]: `ends with \`SQLite database at schema ${kept}\`\n`,
+    [page('run/upgrade.md')]:
+      'moved from schema 1 to 2, copy in bbui.db.schema-1.before-1.2.0\nthe old `PostgreSQL database at schema 1`\n',
+    [status]: `{"version":"${version}","schema":2}\n`,
+  });
+  passes(example(2));
+  fails(example(1), `${page('install/start.md')}:1`, /at schema 1: the last migration is 2/);
+  fails(example(2, '1.2.0', 1), `${page('run/backup.md')}:1`, /SQLite database at schema 1: the last/);
+  fails(example(2, '1.1.0'), `${status}:1`, /the example of wiki\/run\/upgrade\.md:1 is of 1\.2\.0/);
+});

@@ -6,6 +6,7 @@ import { TILES_LOOKS, type NeedsRows, type TilesLook } from '../../config';
 import { LOOK_LABELS } from '../settings/labels';
 import { LookThumb } from './LookThumb';
 import { isCompact, useOverviewChoices } from './overviewChoices';
+import { TilesColorChoice } from './TilesColorChoice';
 
 const LOOK_WORDS: Record<TilesLook, string> = {
   bars: 'Under the number',
@@ -61,7 +62,7 @@ function LookPicker({ look, onPick }: { look: TilesLook; onPick: (look: TilesLoo
 
 /** What a person changes on the first row and the list: at once, and in their browser alone. */
 export function DisplayButton() {
-  const { look, cpuGpuTile, alertsRed, needsRows, set, isKept, forget } = useOverviewChoices();
+  const { look, cpuGpuTile, needsRows, set, isKept, forget } = useOverviewChoices();
   // The look changes nothing on a phone.
   const { phone } = useWindow();
   const noAllocated = !phone && isCompact(look);
@@ -85,12 +86,7 @@ export function DisplayButton() {
               <LookPicker look={look} onPick={(next) => set({ look: next })} />
             </div>
           )}
-          <Toggle
-            label="Color the Firing alerts tile"
-            description="Red when a critical alert fires"
-            checked={alertsRed}
-            onChange={(next) => set({ alertsRed: next })}
-          />
+          <TilesColorChoice />
           <Toggle
             label="CPU and GPU tile"
             description={
