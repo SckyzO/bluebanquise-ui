@@ -1,7 +1,5 @@
 # The real sources, plan 1: the order, the log fix, and live mode
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** BBUI starts on a live site behind the packs' login, relays the tools it is allowed to read, and shows its shell, with every page that has no source yet saying so.
 
 **Architecture:** The server gains a second mode. In `live`, one guard checks the packs' Basic login on everything under the base path, `/api/v1/me` says who is logged in, and `/relay/<tool>/…` forwards a closed list of GET paths. The page reads its mode from a meta tag and loads either the simulator or the live module. The lab runs that image as a `bbui` service behind its Apache.
