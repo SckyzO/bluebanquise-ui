@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
 import { DEFAULT_ALERT_RULES } from '../hostOf';
@@ -276,5 +278,26 @@ describe('what a source keeps of the answers that did not change', () => {
     const made = [{ name: 'c001' }];
     expect(keep('hosts', [1], () => [{ name: 'c001' }])).toEqual(made);
     expect(keep('hosts', [2], () => made)).toBe(made);
+  });
+
+  it('lets go of an answer that another has replaced, before the next snapshot', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const keep = createKeep(share);
+    let answer: { hosts: string[] } | null = { hosts: ['c001'] };
+    const held = new WeakRef(answer);
+    const hosts = keep('hosts', [answer, null, 'UTC'], () => [...answer!.hosts]);
+    const isHeld = async () => {
+      // A WeakRef holds its object until the task ends.
+      await new Promise((done) => setTimeout(done));
+      collect();
+      return held.deref() !== undefined;
+    };
+    expect(await isHeld()).toBe(true);
+    expect(keep('hosts', [answer, null, 'UTC'], () => [])).toBe(hosts);
+    answer = null;
+    expect(await isHeld()).toBe(false);
+    // Nothing now is not the answer that has gone.
+    expect(keep<string[]>('hosts', [undefined, null, 'UTC'], () => [])).toEqual([]);
   });
 });
