@@ -270,8 +270,13 @@ describe('the notifications bell', () => {
         ]);
         expect(button(toast.success).action.label).toBe('See services');
         fireEvent.click(trigger());
-        expect(screen.getByText('Prometheus does not answer')).toBeInTheDocument();
-        expect(screen.getByText('Prometheus answers again')).toBeInTheDocument();
+        // What a screen reader hears of a line, which a phone cuts on the screen alone.
+        for (const name of [
+          /Prometheus does not answer.*No charts\./,
+          /Prometheus answers again.*After 12 minutes without an answer\./,
+        ]) {
+          expect(screen.getByRole('button', { name })).toBeInTheDocument();
+        }
       }
     );
 
@@ -524,6 +529,14 @@ describe('the notifications bell', () => {
     expect(screen.getByText('No notification')).toBeInTheDocument();
     expect(
       screen.getByText('Alerts, finished jobs and services that stop answering show up here.')
+    ).toBeInTheDocument();
+  });
+
+  it('promises no job to a viewer, whose packs have given theirs all the same', () => {
+    bell([], 'viewer');
+    fireEvent.click(trigger());
+    expect(
+      screen.getByText('Alerts and services that stop answering show up here.')
     ).toBeInTheDocument();
   });
 

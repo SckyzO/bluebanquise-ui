@@ -164,7 +164,7 @@ export function Notifications() {
                 subtitle={
                   noAlerts
                     ? noDataText({ read: alertsRead, source: 'Alertmanager' })
-                    : noJobs
+                    : noJobs || !canRead
                       ? 'Alerts and services that stop answering show up here.'
                       : 'Alerts, finished jobs and services that stop answering show up here.'
                 }
