@@ -12,7 +12,7 @@ import { hostEvents } from '../data/hostEvents';
 import { noDataText } from '../data/noData';
 import { outagesOf, outageText } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
-import type { PackId, Snapshot } from '../data/model';
+import type { HostRead, PackId, Snapshot } from '../data/model';
 import type { AmAlertV2 } from '../data/wire';
 import { createArrivals } from './arrivals';
 import { browserClock, type Clock } from './clock';
@@ -31,6 +31,7 @@ import {
   down,
   firing,
   hang,
+  hostDetail,
   HOSTS,
   json,
   liveSite,
@@ -43,6 +44,7 @@ import {
   QUERY,
   RANGE,
   refuse,
+  routesOf,
   RULES,
   SILENCES,
   SLURM_HOSTS,
@@ -51,7 +53,7 @@ import {
   together,
   type Answer,
 } from './fixtures/site';
-import { BOARD } from './fixtures/store';
+import { BOARD, recordOf } from './fixtures/store';
 import { HUNG_WAIT_MS, LOGIN_FRESH_MS, READ_TIMEOUT_MS } from './http';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
@@ -282,6 +284,289 @@ describe('the snapshots', () => {
     expect(last.alerts).not.toBe(first!.alerts);
     expect(last.alerts).toHaveLength(7);
     for (const alert of first!.alerts) expect(last.alerts).toContain(alert);
+  });
+});
+
+describe('reads that begin together', () => {
+  const TOOLS = new Set<OptionalTool>(['loki', 'slurmrestd']);
+  const later =
+    (ms: number, answer: Answer): Answer =>
+    async (query, signal, given) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      return answer(query, signal, given);
+    };
+  /** A site whose packs, tools and store take from 30 to 140 ms to answer. */
+  function slowSite(role: Role, first: Record<string, Answer> = {}) {
+    const site = liveSite(LIVE_DEFAULTS, browserClock, undefined, TOOLS);
+    site.become({ user: 'jdoe', role });
+    const slowed = [ALERTS, HOSTS, PENDING, QUERY, SLURM_HOSTS, AUDIT_LINES, BATCH_JOBS];
+    slowed.forEach((url, i) => (site.answers[url] = later(30 + 10 * i, site.answers[url]!)));
+    site.answers[BOARD] = later(140, (_query, _signal, given) => given!());
+    Object.assign(site.answers, first);
+    return site;
+  }
+  /** The reads of this snapshot that have neither answered nor failed. */
+  const silentIn = ({ reads }: Snapshot) =>
+    Object.entries(reads).flatMap(([name, { asOf, failure }]) =>
+      asOf === null && failure === null ? [name] : []
+    );
+
+  it.each(['viewer', 'operator'] as const)(
+    'show a page that opens as soon as they have all answered: %s',
+    async (role) => {
+      const { snapshots } = opened({}, slowSite(role));
+      await pass(500);
+      expect(snapshots).toHaveLength(1);
+      const [first] = snapshots;
+      expect(first!.hosts).toHaveLength(6);
+      expect(first!.alerts).toHaveLength(6);
+      const ofOperator = ['supervisionHosts', 'slurmHosts', 'operationJobs', 'slurmJobs', 'jobs'];
+      for (const name of ofOperator) {
+        expect(silentIn(first!).includes(name), name).toBe(role === 'viewer');
+      }
+    }
+  );
+
+  it('do not wait for more than a failure of those that fail', async () => {
+    const { snapshots } = opened(
+      {},
+      slowSite('operator', {
+        [SUMMARIES.slurm]: absent,
+        [SUMMARIES.operation]: down,
+        [PENDING]: () => json({ error: 'Forbidden' }, 403),
+        [BATCH_JOBS]: down,
+      })
+    );
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]!.hosts).toHaveLength(6);
+    expect(snapshots[0]!.reads.slurmSummary.failure).toMatchObject({ kind: 'absent' });
+  });
+
+  it('show the rest after a second, no later, when a pack says nothing', async () => {
+    const { snapshots } = opened({}, slowSite('operator', { [SUMMARIES.slurm]: hang }));
+    await pass(SECOND - 1);
+    expect(snapshots).toHaveLength(0);
+    await pass(1);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]!.hosts).toHaveLength(6);
+    expect(snapshots[0]!.reads.supervisionSummary.asOf).not.toBeNull();
+    expect(snapshots[0]!.reads.slurmSummary).toEqual({ asOf: null, failure: null });
+    expect(snapshots[0]!.notifications).toEqual([]);
+  });
+
+  it.each([
+    ['its routes', 200, 0],
+    ['the record of the store', 0, 400],
+  ])('have the page of a host wait for %s', async (_, routeMs, recordMs) => {
+    const site = slowSite('operator', {
+      // The other routes of the host are asked after this one.
+      [routesOf('c017').detail]: later(routeMs, () => json(hostDetail('c017'))),
+      [recordOf('c017')]: later(recordMs, (_query, _signal, given) => given!()),
+    });
+    const { source } = opened({}, site);
+    const read: (HostRead | null)[] = [];
+    source.subscribe(() => read.push(source.hostDetail('c017')));
+    source.watchHosts(['c017'], 'page');
+    await pass(900);
+    const seen = expect.objectContaining({ failure: null, asOf: expect.any(Number) as number });
+    expect(read).toEqual([
+      expect.objectContaining({
+        status: 'ready',
+        reads: { supervision: seen, events: seen, config: seen, inventory: seen, store: seen },
+      }),
+    ]);
+  });
+
+  it('have the page of a host wait for a note written while its tab was hidden', async () => {
+    const site = slowSite('operator', {
+      [recordOf('c017')]: later(60, (_query, _signal, given) => given!()),
+    });
+    const { source, hide, store } = opened({}, site);
+    source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    hide(true);
+    await pass(MINUTE);
+    store.as({ user: 'pdurand', role: 'operator' }).addNote(['c017'], 'The fan is noisy');
+    const notes: number[] = [];
+    source.subscribe(() => {
+      const read = source.hostDetail('c017');
+      if (read?.status === 'ready') notes.push(read.store.notes.length);
+    });
+    hide(false);
+    await pass(500);
+    expect(notes.at(-1)).toBe(1);
+  });
+
+  it('show what comes just after them at the next tick, as if they had not come out', async () => {
+    const { source, snapshots } = opened({}, slowSite('operator'));
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
+    source.watchHosts(['c017'], 'page');
+    await pass(499);
+    expect(snapshots).toHaveLength(1);
+    await pass(1);
+    expect(snapshots).toHaveLength(2);
+  });
+
+  it('leave the pace of the next snapshots as it was', async () => {
+    const { source, snapshots } = opened(
+      {},
+      slowSite('operator', {
+        [routesOf('c017').detail]: later(50, () => json(hostDetail('c017'))),
+        [recordOf('c017')]: later(150, (_query, _signal, given) => given!()),
+      })
+    );
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
+    await pass(700);
+    // What the page last drew: nothing tells it that a route has answered but a snapshot.
+    let unread = ['nothing drawn yet'];
+    source.subscribe(() => {
+      const read = source.hostDetail('c017');
+      if (read?.status !== 'ready') return;
+      unread = Object.entries(read.reads).flatMap(([name, { asOf }]) => (asOf ? [] : [name]));
+    });
+    source.watchHosts(['c017'], 'page');
+    await pass(100);
+    expect(unread).not.toEqual([]);
+    await pass(700);
+    expect(unread).toEqual([]);
+  });
+
+  it('make no more snapshots than one each time, beside those of every second', async () => {
+    const { source, hide, snapshots } = opened(
+      {},
+      slowSite('operator', {
+        [recordOf('c017')]: later(150, (_query, _signal, given) => given!()),
+      })
+    );
+    await pass(300);
+    expect(snapshots).toHaveLength(1);
+    // What is asked once they are in waits for the tick, answer after answer.
+    source.watchHosts(['c017'], 'page');
+    await pass(600);
+    expect(snapshots).toHaveLength(1);
+    await pass(100);
+    expect(snapshots).toHaveLength(2);
+    await pass(9 * SECOND);
+    hide(true);
+    await pass(5 * MINUTE);
+    const before = snapshots.length;
+    hide(false);
+    // As the tab shows, when all are in, then at the tick.
+    await pass(1.5 * SECOND);
+    expect(snapshots.length - before).toBeLessThanOrEqual(3);
+  });
+
+  it('do not show an operator an emptier page while they are read, once a viewer becomes one', async () => {
+    const { become, snapshots } = opened({}, slowSite('viewer'));
+    await pass(200);
+    expect(snapshots).toHaveLength(1);
+    become({ user: 'jdoe', role: 'operator' });
+    expect(snapshots).toHaveLength(1);
+    await pass(300);
+    expect(snapshots).toHaveLength(2);
+    expect(silentIn(snapshots[1]!)).not.toContain('board');
+    expect(silentIn(snapshots[1]!)).not.toContain('slurmHosts');
+  });
+
+  it('go on when the role changes before they are all in', async () => {
+    const site = slowSite('viewer', { [HOSTS]: later(300, () => json(hosts)) });
+    const { become, snapshot } = opened({}, site);
+    await pass(50);
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(240);
+    expect(snapshot().hosts).toEqual([]);
+    await pass(200);
+    expect(snapshot().hosts).toHaveLength(6);
+    expect(silentIn(snapshot())).not.toContain('slurmHosts');
+  });
+
+  it('show what is new as soon as they have all answered, after a sleep', async () => {
+    const { snapshot } = opened({}, slowSite('operator'));
+    await pass(10 * SECOND);
+    sleep(2 * HOUR);
+    // The first tick finds the sleep.
+    await pass(SECOND);
+    const wokeAt = START + 11 * SECOND + 2 * HOUR;
+    await pass(500);
+    for (const [name, { asOf }] of Object.entries(snapshot().reads)) {
+      expect(asOf, name).toBeGreaterThanOrEqual(wokeAt - SECOND);
+    }
+  });
+
+  it('show what is new as soon as they have all answered, once a login is no longer held back', async () => {
+    const { session, unblock, snapshot } = opened({}, slowSite('operator'));
+    await pass(10.5 * SECOND);
+    session.block('Too many failed logins', 60);
+    await pass(10 * SECOND);
+    const freeAt = Date.now();
+    unblock();
+    await pass(400);
+    for (const [name, { asOf }] of Object.entries(snapshot().reads)) {
+      expect(asOf, name).toBeGreaterThanOrEqual(freeAt);
+    }
+  });
+
+  it('do not wait for the alert rules, which are not in the snapshot', async () => {
+    const { source, snapshots } = opened({}, slowSite('operator', { [RULES]: hang }));
+    source.rules.subscribe(() => {});
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
+  });
+
+  it('do not wait for a host that the site does not have', async () => {
+    const { source, snapshots } = opened({}, slowSite('operator'));
+    source.watchHosts(['zz9'], 'page');
+    await pass(500);
+    expect(snapshots).toHaveLength(1);
+    expect(source.hostDetail('zz9')).toBeNull();
+  });
+
+  it('show what is new as soon as they have all answered, in a tab that shows again', async () => {
+    const { hide, answers, snapshot } = opened({}, slowSite('operator'));
+    await pass(10 * SECOND);
+    hide(true);
+    await pass(5 * MINUTE);
+    answers[SUMMARIES.supervision] = () =>
+      json(summaryNow('supervision', { mg1: { state: 'error', text: 'node: down' } }));
+    const shownAt = Date.now();
+    hide(false);
+    await pass(500);
+    expect(snapshot().hosts.find((h) => h.name === 'mg1')?.packs.supervision).toBe('error');
+    expect(snapshot().reads.supervisionSummary.asOf).toBeGreaterThanOrEqual(shownAt);
+  });
+
+  it('show a tab opened hidden as soon as they have all answered', async () => {
+    const site = slowSite('operator');
+    site.hide(true);
+    const { hide, snapshot } = opened({}, site);
+    await pass(MINUTE + 300);
+    expect(snapshot().hosts).toEqual([]);
+    hide(false);
+    await pass(500);
+    expect(snapshot().hosts).toHaveLength(6);
+    expect(silentIn(snapshot())).not.toContain('slurmHosts');
+  });
+
+  it("show no more at once of what a login that becomes a viewer's may not read", async () => {
+    const { become, snapshots, snapshot } = opened({}, slowSite('operator'));
+    await pass(200);
+    expect(snapshots).toHaveLength(1);
+    expect(snapshot().jobs.running).not.toEqual([]);
+    become({ user: 'jdoe', role: 'viewer' });
+    expect(snapshot().jobs.running).toEqual([]);
+  });
+
+  it("show an operator's page as soon as they have all answered, once a viewer becomes one", async () => {
+    const { become, snapshot } = opened({}, slowSite('viewer'));
+    await pass(10 * SECOND);
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(500);
+    expect(silentIn(snapshot())).not.toContain('slurmHosts');
+    expect(silentIn(snapshot())).not.toContain('board');
+    expect(snapshot().silences).toHaveLength(1);
   });
 });
 
@@ -1539,8 +1824,8 @@ describe('who listens', () => {
     expect(snapshot().hosts).toHaveLength(6);
     await pass(SECOND);
     expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
-    // With the first answer, then with the others.
-    expect(heard).toHaveBeenCalledTimes(2);
+    // With the first answer, then with the others, then at the tick.
+    expect(heard).toHaveBeenCalledTimes(3);
     expect(snapshot().now).toBe(START + HOUR + 3 * SECOND);
   });
 });
