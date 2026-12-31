@@ -7,6 +7,9 @@ import type { TileState } from './tileStates';
 import { ringSize, type TileShape } from './tileRows';
 import { TileRing } from './TileRing';
 
+/** On the red of a light theme, the gray of the small words is too pale: Cosmos darkens its own alike. */
+const DARKER_MUTED = 'not-dark:[--color-text-muted:var(--color-gray-600)]';
+
 /** The bar or the ring of a tile, as its look says. */
 function PartsChart({
   parts,
@@ -103,7 +106,7 @@ export function ChartTile({
           )
         }
         chartPosition={shape.beside ? 'end' : 'bottom'}
-        className={`${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
+        className={`${state === null ? '' : DARKER_MUTED} ${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
       />
       {hasArrow && (
         <button
