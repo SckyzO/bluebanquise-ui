@@ -18,6 +18,7 @@ import {
   fromWire,
   type Refresh,
 } from '../data/normalize';
+import { createKeep } from '../data/normalize/keep';
 import { addressesOf } from '../data/normalize/federator';
 import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
@@ -437,15 +438,22 @@ export function createLiveSource({
     answered();
   }
 
+  /** Of what this file makes, then of what `fromWire` does: the names are not shared. */
+  const keep = createKeep();
+  const keepRead = createKeep();
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
     const part = hosts.part();
     if (part.data === null) return part;
-    const list = fromFederator(part.data, prefixes);
+    const answer = part.data;
     const { data } = gpus.part();
-    if (data === null) return { ...part, data: list };
-    const models = fromGpuInventory(data, rules, new Set(list.map((h) => h.name)));
-    return { ...part, data: list.map((h) => ({ ...h, gpus: models.get(h.name) ?? [] })) };
+    const list = keep('inventory', [answer, data], () => {
+      const hosts = fromFederator(answer, prefixes);
+      if (data === null) return hosts;
+      const models = fromGpuInventory(data, rules, new Set(hosts.map((h) => h.name)));
+      return hosts.map((h) => ({ ...h, gpus: models.get(h.name) ?? [] }));
+    });
+    return { ...part, data: list };
   }
 
   const feed = createFeed(FEED_CAPS);
@@ -453,7 +461,8 @@ export function createLiveSource({
   function build(): Snapshot {
     const at = now();
     const inventory = inventoryPart();
-    const known = inventory.data && new Map(inventory.data.map((h) => [h.name, h]));
+    const { data: list } = inventory;
+    const known = keep('known', [list], () => list && new Map(list.map((h) => [h.name, h])));
     const prometheus = prometheusAlerts.part();
     const { pending, unreached } = arrivals(prometheus, alerts.part(), known, at);
     const board = store.board.part();
@@ -478,7 +487,7 @@ export function createLiveSource({
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
-    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
+    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepRead);
     return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 
