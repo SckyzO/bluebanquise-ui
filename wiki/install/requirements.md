@@ -27,6 +27,8 @@ BBUI is one container, on the management node or on a machine that reaches it. I
 
 BBUI reads them. It acts on Slurm and Supervision in one case, the [planned maintenances](live-site.md#planned-maintenances). A pack that is not there says "Not installed on this site". When Alertmanager or Prometheus does not answer, a banner on every page says so.
 
+The oldest versions that BBUI is tested with are Prometheus 2.55.1, Alertmanager 0.28.1 and Loki 3.0.0. Older ones may work, but nobody has tried them.
+
 To see whether a pack answers, ask for its summary with one of the packs' accounts:
 
 ```bash

@@ -34,7 +34,7 @@ A script can leave a note, take nodes, write down a repair, [plan a maintenance]
     ```
 
     ```text
-    {"version":"0.3.0","schema":5,"engine":"sqlite","worker":null}
+    {"version":"0.4.0","schema":5,"engine":"sqlite","worker":null}
     ```
 
 Do not write `-u alice:password` in a script or a command: the list of processes can show it to everyone on the machine, and your shell keeps it in its history. Keep `https://` too, since the login goes with each request.
