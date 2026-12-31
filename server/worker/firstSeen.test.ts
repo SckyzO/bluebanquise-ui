@@ -290,6 +290,21 @@ describe('createFirstSeenStep', { timeout: 20_000 }, () => {
     expect(quick).toBeLessThanOrEqual(30);
   });
 
+  it('a clock that jumps while the lists are read does not make them wait for hours', async () => {
+    drain('c001');
+    let hasSlept = false;
+    cluster.site.intercept = ({ path }) => {
+      if (path !== 'supervision/api/hosts' || hasSlept) return;
+      hasSlept = true;
+      cluster.site.at += 3 * HOUR;
+    };
+    await run(MINUTE);
+    expect(hasSlept).toBe(true);
+    drain('c002');
+    await run(15 * MINUTE);
+    expect(Object.keys(await held())).toEqual([DRAIN, 'c002|slurm:drain:IB link']);
+  });
+
   it('an account with the viewer level asks for one list every ten minutes, until it has the operator one', async () => {
     cluster.played.setLevel('viewer');
     drain('c001');

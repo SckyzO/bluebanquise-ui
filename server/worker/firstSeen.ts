@@ -110,7 +110,9 @@ export function createFirstSeenStep(deps: Deps): WorkerStep {
     const { askedAt, isMissed } = memory;
     const startedAt = now();
     const listed = await seen.withLists();
-    const restMs = Math.max(LISTS_EVERY_MS, LISTS_REST * (now() - startedAt));
+    // The machine can have slept meanwhile, or its clock have moved: the rest has an end.
+    const tookMs = now() - startedAt;
+    const restMs = Math.min(RESEND_MS, Math.max(LISTS_EVERY_MS, LISTS_REST * tookMs));
     memory = { ...memory, askedAt: startedAt, restMs };
     if (listed === null) {
       // Slurm was read again meanwhile: the next round has what it says now. Twice in a row, the steps
