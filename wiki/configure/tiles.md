@@ -49,10 +49,10 @@ The help icon of a line, of the Power chart or of a tile of the Slurm page shows
 
 ## When the Overview turns red
 
-| Key              | Default | Range         | What it sets                                                                                                        |
-| ---------------- | ------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `downRedPercent` | `5`     | 1 to 100      | The share of the compute nodes that are down, in percent, from which their tile turns red. One node down never does |
-| `downRedRack`    | `true`  | true or false | Whether the tile also turns red when a whole rack is down, whatever its share of the cluster                        |
+| Key              | Default | Range         | What it sets                                                                                                                                  |
+| ---------------- | ------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `downRedPercent` | `5`     | 1 to 100      | The share of the compute nodes that are down, in percent, from which their tile turns red. One node down never does: it turns the tile orange |
+| `downRedRack`    | `true`  | true or false | Whether the tile also turns red when a whole rack is down, whatever its share of the cluster                                                  |
 
 Write a whole number for the first, such as `10` or `"10"`, and `true` or `false` for the second.
 
@@ -74,10 +74,18 @@ Four more keys of `overview` say how the Overview looks for whoever has not chan
 | ------------ | ------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `tilesLook`  | `bars`  | `bars`, `bars-compact`, `rings`, `rings-compact` or `mixed` | The charts in the tiles                                                                                                             |
 | `cpuGpuTile` | `true`  | true or false                                               | Whether the tile of the CPUs and the GPUs is there. It has no effect with a compact look, which has no such tile, except on a phone |
-| `alertsRed`  | `false` | true or false                                               | Whether "Firing alerts" turns red when a critical alert fires                                                                       |
+| `tilesColor` | `all`   | `all`, `alerts` or `none`                                   | Which tiles take the color of their state: the four that have one, "Firing alerts" alone, or none                                   |
 | `needsRows`  | `10`    | 5 or 10                                                     | The most rows in "What needs someone". A phone shows 6 at most                                                                      |
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
+
+[What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Issues, nobody on it" an orange one.
+
+The tiles are filled only with the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another one, `tilesColor` changes nothing.
+
+While Prometheus does not answer, "Firing alerts" and "Issues, nobody on it" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
+
+`tilesColor` takes the place of `alertsRed`, which no release had. A `config.json` that still has it works: `false` gives `none`, and `true` gives `alerts`. When both are there, `tilesColor` wins. A later version will stop reading `alertsRed`, so write `tilesColor` instead.
 
 In the demo, an admin can try other values in Settings, Pages.
 

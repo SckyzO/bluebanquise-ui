@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert, ReadFailure, Snapshot } from '../../data/model';
+import { HOUR } from '../../data/validate';
 import { makeAlert, makeHost, makeSnapshot, NOW } from '../operations/fixtures/ops';
 import {
   alertsState,
   areAlertsSure,
   areIssuesSure,
   computeState,
+  hasEveryAlert,
   infrastructureState,
   isComputeSure,
   isInfrastructureSure,
@@ -36,8 +38,10 @@ describe('the state of a tile', () => {
     ['info alone', fires('info', 'info'), 'success'],
     ['none', [], 'success'],
   ])('of the alerts, with %s', (_, firing, state) => {
-    expect(alertsState(firing, true)).toBe(state);
-    expect(alertsState(firing, false)).toBeNull();
+    expect(alertsState(firing, true, true)).toBe(state);
+    expect(alertsState(firing, false, true)).toBeNull();
+    // Those that are there keep their color when others may be missing: only green needs them all.
+    expect(alertsState(firing, true, false)).toBe(state === 'success' ? null : state);
   });
 
   it.each([
@@ -89,6 +93,7 @@ describe('a number is sure', () => {
   const CHECKS = {
     issues: areIssuesSure,
     alerts: areAlertsSure,
+    'every alert': hasEveryAlert,
     infrastructure: isInfrastructureSure,
     compute: isComputeSure,
   };
@@ -102,6 +107,7 @@ describe('a number is sure', () => {
   it.each([
     ['alerts', ['issues', 'alerts']],
     ['silences', []],
+    ['pending', ['issues', 'every alert']],
     ['inventory', ['issues', 'infrastructure', 'compute']],
     ['supervisionSummary', ['issues', 'infrastructure']],
     ['supervisionHosts', ['issues']],
@@ -121,6 +127,33 @@ describe('a number is sure', () => {
     expect(isComputeSure(silent)).toBe(true);
     const hosts = [makeHost('c001', { slurm: 'drain', notResponding: true })];
     expect(isComputeSure({ ...silent, hosts })).toBe(false);
+  });
+
+  it('but not for the compute nodes with old data of Supervision, when Slurm no longer hears one', () => {
+    const supervision = { ...base.sources.supervision, asOf: NOW - HOUR, judgedAt: NOW };
+    const old = { ...base, sources: { ...base.sources, supervision } };
+    expect(isComputeSure(old)).toBe(true);
+    const hosts = [makeHost('c001', { slurm: 'drain', notResponding: true })];
+    expect(isComputeSure({ ...old, hosts })).toBe(false);
+  });
+
+  it('but not of every alert while one that fires never reached Alertmanager', () => {
+    const unreached = [{ name: 'NodeDown', host: 'c001' }];
+    expect(unsure({ ...base, unreached })).toEqual(['issues', 'every alert']);
+  });
+
+  it('before Prometheus is asked, which is no failure', () => {
+    const pending = { asOf: null, failure: null };
+    expect(unsure({ ...base, reads: { ...base.reads, pending } })).toEqual([]);
+  });
+
+  it('but not for the infrastructure before Operation has answered', () => {
+    const waiting = (failure: ReadFailure | null): Snapshot => ({
+      ...base,
+      reads: { ...base.reads, operationSummary: { asOf: null, failure } },
+    });
+    expect(unsure(waiting(null))).toEqual(['infrastructure']);
+    expect(unsure(waiting(failure({ count: 1 })))).toEqual(['infrastructure']);
   });
 
   it('on a site that does not have the pack', () => {

@@ -1,4 +1,5 @@
 // The color of the four tiles of the Overview that have a state, and when their number is sure.
+import { freshness } from '../../components/freshness';
 import type { Alert, PackId, ReadId, Snapshot } from '../../data/model';
 import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
@@ -24,8 +25,16 @@ const allAnswer = ({ reads, sources }: Snapshot, ...ids: ReadId[]): boolean =>
     return !holds(reads[id].failure) || (pack !== undefined && !isInstalled(sources[pack]));
   });
 
+/**
+ * Whether no alert can be missing from those of Alertmanager. Without Prometheus none is renewed and
+ * no new one comes, and one that never reached Alertmanager is not among them.
+ */
+export const hasEveryAlert = (s: Snapshot): boolean =>
+  allAnswer(s, 'pending') && s.unreached.length === 0;
+
 export const areIssuesSure = (s: Snapshot): boolean =>
   notReadText(s) === null &&
+  hasEveryAlert(s) &&
   allAnswer(
     s,
     'inventory',
@@ -37,16 +46,22 @@ export const areIssuesSure = (s: Snapshot): boolean =>
     'board'
   );
 
+const isOld = ({ sources, now }: Snapshot, pack: PackId): boolean =>
+  freshness(sources[pack], sources[pack].judgedAt ?? now) === 'stale';
+
 export const areAlertsSure = (s: Snapshot): boolean => allAnswer(s, 'alerts');
 
+/** The tile waits for the other packs to have answered once, and not for Operation. */
 export const isInfrastructureSure = (s: Snapshot): boolean =>
+  (s.reads.operationSummary.asOf !== null || !isInstalled(s.sources.operation)) &&
   allAnswer(s, 'inventory', 'supervisionSummary', 'operationSummary', 'slurmSummary');
 
 /** Only Supervision says whether a node that Slurm no longer hears is in maintenance, or down. */
 export const isComputeSure = (s: Snapshot): boolean =>
   notReadText(s) === null &&
   allAnswer(s, 'inventory', 'slurmSummary') &&
-  (allAnswer(s, 'supervisionSummary') || !s.hosts.some((h) => h.notResponding));
+  ((allAnswer(s, 'supervisionSummary') && !isOld(s, 'supervision')) ||
+    !s.hosts.some((h) => h.notResponding));
 
 /**
  * `count`: the issues that nobody is on, null while it is not known. With a source missing it is a
@@ -58,11 +73,19 @@ export function issuesState(count: number | null, isSure: boolean): TileState | 
   return isSure ? 'success' : null;
 }
 
-/** Of the alerts that fire (`firingAlerts`). Info alone asks for nothing. */
-export function alertsState(firing: readonly Alert[], isSure: boolean): TileState | null {
+/**
+ * Of the alerts that fire (`firingAlerts`). Info alone asks for nothing. Without `hasEvery`, a worse
+ * one may be missing: what is there keeps its color, and nothing is green.
+ */
+export function alertsState(
+  firing: readonly Alert[],
+  isSure: boolean,
+  hasEvery: boolean
+): TileState | null {
   if (!isSure) return null;
   if (firing.some((a) => a.severity === 'critical')) return 'danger';
-  return firing.some((a) => a.severity === 'warning') ? 'warning' : 'success';
+  if (firing.some((a) => a.severity === 'warning')) return 'warning';
+  return hasEvery ? 'success' : null;
 }
 
 export function infrastructureState(

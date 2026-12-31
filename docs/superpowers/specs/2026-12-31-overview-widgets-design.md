@@ -129,6 +129,7 @@ Each choice has a large drawing of the page with the place in blue, and two sent
 
 - The whole tile takes the tint: `KpiCard` with `variant="tinted"` and the intent. The bars and the legend stay readable. A full color was shown and refused.
 - **No color without a sure number.** A tile with "No data yet" or "Stale", or whose number comes from a read that fails (`holds`), has none. Alertmanager silent is never green.
+- **Prometheus silent, no green** for "Firing alerts" and "Issues, nobody on it": without it, or with an alert that never reached Alertmanager, their number is a minimum. Red and orange stay.
 - **One exception, "Issues, nobody on it".** With a source missing, its number is a minimum, and its line says what is missing. One or more is still orange. None is no color, never green.
 - The number and the words already say what the color says.
 - An alert that is silenced, inhibited or ignored in `config.json` does not count, as today.

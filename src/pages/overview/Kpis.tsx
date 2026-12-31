@@ -54,6 +54,7 @@ import {
   areAlertsSure,
   areIssuesSure,
   computeState,
+  hasEveryAlert,
   infrastructureState,
   isComputeSure,
   isInfrastructureSure,
@@ -220,6 +221,7 @@ function AlertsTile({ shape }: TileProps) {
   const { phone } = useWindow();
   const { hostless } = useNowData();
   const isSure = useSnapshot(areAlertsSure);
+  const hasEvery = useSnapshot(hasEveryAlert);
   const fill = useFill();
   const none = missing(useSnapshot(waitingForAlerts), null);
   const firing = useMemo(() => firingAlerts(alerts), [alerts]);
@@ -232,7 +234,7 @@ function AlertsTile({ shape }: TileProps) {
       icon={Siren}
       href="/alerts"
       value={none?.value ?? countText(firing.length)}
-      state={fill('alerts', alertsState(firing, isSure && none === null))}
+      state={fill('alerts', alertsState(firing, isSure && none === null, hasEvery))}
       sub={
         none?.sub ?? (
           <>

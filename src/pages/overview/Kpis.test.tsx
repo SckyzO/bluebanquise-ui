@@ -669,7 +669,8 @@ describe('the color of the tiles', () => {
   });
 
   it('goes with Alertmanager, but for the issues that are there without it', () => {
-    const lost = { alerts: [critical], reads: reads({ alerts: failed(2, null) }) };
+    // An alert that fires on a host is an issue by itself: none is left here.
+    const lost = { alerts: [], reads: reads({ alerts: failed(2, null) }) };
     const none = renderKpis(sourceOf({ hosts: SITE, ...lost }));
     expect(fill(ALERTS)).toBeNull();
     expect(fill(ISSUES)).toBeNull();
@@ -677,6 +678,28 @@ describe('the color of the tiles', () => {
     none.unmount();
     renderKpis(sourceOf({ hosts: bend({ c001: { slurm: 'down' } }), ...lost }));
     expect(fill(ALERTS)).toBeNull();
+    expect(fill(ISSUES)).toBe('amber');
+  });
+
+  it.each([
+    ['board', ISSUES],
+    ['pending', ISSUES],
+    ['pending', ALERTS],
+    ['supervisionHosts', ISSUES],
+    ['operationSummary', INFRASTRUCTURE],
+    ['slurmSummary', COMPUTE],
+  ] as const)('goes once %s fails after an answer: "%s" is not green', (id, label) => {
+    const well = renderKpis(sourceOf({ hosts: SITE }));
+    expect(fill(label)).toBe('green');
+    well.unmount();
+    renderKpis(sourceOf({ hosts: SITE, reads: reads({ [id]: failed(2) }) }));
+    expect(fill(label)).toBeNull();
+  });
+
+  it('stays red or orange without Prometheus: Alertmanager still gives those alerts', () => {
+    const lost = reads({ pending: failed(2) });
+    renderKpis(sourceOf({ hosts: SITE, alerts: [critical], reads: lost }));
+    expect(fill(ALERTS)).toBe('red');
     expect(fill(ISSUES)).toBe('amber');
   });
 
