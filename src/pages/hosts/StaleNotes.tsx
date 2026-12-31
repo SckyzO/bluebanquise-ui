@@ -16,7 +16,7 @@ export function StaleNotes() {
   const leftOut = useSnapshot(leftOutText);
   return (
     <>
-      {/* The banner says that its last data shows: true of its column, not of the state. */}
+      {/* The banner says that what a pack gave may have changed: of its column, not of the state. */}
       {leftOut !== null && waitingForHosts(reads) === null && (
         <p className="text-sm">{`State without ${leftOut}`}</p>
       )}
