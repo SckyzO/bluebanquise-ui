@@ -1,12 +1,10 @@
-// What the band "Since your visit" counts: the news since the last "Mark as read", or of
-// the last 24 hours with none. Counts only: the band shows no free text. The band and the
-// Overview's handover line say it in the same words, from `handoverText`.
+// What is new since the last "Mark as seen", or in the last 24 hours with none: its counts, their
+// words and their links, and the new issues (`useNews`).
 import { formatWhen } from '../../app/time';
 import type { Board, Snapshot } from '../../data/model';
 import type { Can } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
 import { hasBack, type JournalPeriod } from './params';
-import { missingTitle, type Missing } from './missing';
 import type { Item } from './types';
 
 const DAY = 86_400_000;
@@ -14,7 +12,7 @@ const DAY = 86_400_000;
 export interface Handover {
   /** The last visit, else 24 hours before the snapshot. */
   since: number;
-  /** `since` is the last visit: "Since your visit", else "In the last 24 hours". */
+  /** `since` is the last visit, not 24 hours ago. */
   fromVisit: boolean;
   /** The issues, Detected and Taken, that started after `since`. */
   newIssues: number;
@@ -25,22 +23,46 @@ export interface Handover {
   maintenances: number;
 }
 
-/** Where the band starts, and Now with ?since=visit: the last visit, else 24 hours before `now`. */
+/** Where the news starts, and Now with ?since=visit: the last visit, else 24 hours before `now`. */
 export function sinceOf(board: Board, now: number): number {
   return board.me.lastVisit ?? now - DAY;
 }
 
 /**
- * An issue that started after `since`, as the band counts it and Now marks it "New": by the
- * signals that name it, not by its age, as a node drained for weeks that goes down is news. A visit
- * at T has read what started at T. A time that is the snapshot's, for want of one, does not say when
- * the issue started: a viewer's board has no first-seen time to settle it, so its untimed issues
- * would be new at every visit. A maintenance is planned work, not news.
+ * When an issue became news: by the signals that name it, not by its age, as a node drained for
+ * weeks that goes down is news. Null when nobody knows: a time that is the snapshot's, for want of
+ * one, does not say when the issue started. A viewer's board has no first-seen time to settle it, so
+ * its untimed issues would be new at every visit. Null for a maintenance: planned work, not news.
  */
-export function isNewSince(item: Item, since: number): boolean {
-  if (item.kind !== 'issue') return false;
+function newsTimeOf(item: Item): number | null {
+  if (item.kind !== 'issue') return null;
   const times = [...item.signals.values()].filter((s) => !s.atIsFallback).map((s) => s.at);
-  return times.length > 0 && Math.min(...times) > since;
+  return times.length > 0 ? Math.min(...times) : null;
+}
+
+/** What is counted as new, and marked "New" in Now. A visit at T has read what started at T. */
+export function isNewSince(item: Item, since: number): boolean {
+  const at = newsTimeOf(item);
+  return at !== null && at > since;
+}
+
+/** An issue of the news, with no free text for a viewer. */
+export interface NewIssue {
+  hosts: string[];
+  title: string;
+  /** When it became news, which is not the age of its oldest signal. */
+  at: number;
+}
+
+/** The new issues, the newest first. */
+export function newIssuesOf(items: readonly Item[], since: number, canRead: boolean): NewIssue[] {
+  return items
+    .flatMap((item): NewIssue[] => {
+      const at = newsTimeOf(item);
+      const title = canRead ? item.title : item.publicTitle;
+      return at !== null && at > since ? [{ hosts: item.hosts, title, at }] : [];
+    })
+    .sort((a, b) => b.at - a.at);
 }
 
 export function handoverOf(
@@ -60,11 +82,11 @@ export function handoverOf(
   };
 }
 
-/** One count of the band: the number, then its words, and where it leads. */
+/** One count of the news: the number, then its words, and where it leads. */
 export interface HandoverCount {
   key: 'issues' | 'returned' | 'notes' | 'maintenances';
   count: number;
-  /** For one or for several: "new issue", "new issues", "returned to production". */
+  /** For one or for several: "new issue", "new issues", "back in production". */
   words: string;
   /** Null for a viewer's notes and maintenances: the Journal is locked, so they are plain text. */
   href: string | null;
@@ -73,39 +95,28 @@ export interface HandoverCount {
 /** The counts of what was done by actions sent through BBUI: said only where it sends them (`hasBack`). */
 const FROM_ACTIONS: ReadonlySet<HandoverCount['key']> = new Set(['returned', 'maintenances']);
 
-/** What the band says, and the Overview's handover line with it. */
+/** What is new, in words. */
 export interface HandoverText {
-  /** Its window, which names the region: "Since your visit", "In the last 24 hours". */
-  name: string;
-  /** Before the counts: "Since your visit, 10 Dec 17:00 UTC", or "In the last 24 hours". */
-  since: string;
-  /** The counts above 0, in the band's order. */
+  /** "New since 10 Dec 17:00 UTC", or "New in the last 24 hours". */
+  title: string;
+  /** The counts above 0: the issues, the returns, the notes, the maintenances started. */
   counts: HandoverCount[];
-  /**
-   * What it says with no count: "Nothing new since your visit", or, where the returns cannot be
-   * said, "No new issue or note since your visit"; while a source of Now has no fresh data, its name
-   * and since when.
-   */
-  nothing: string;
 }
 
 /**
- * The band's words for `handover`, with their links, so the band and the Overview line
- * never say it two ways. New issues open Now with ?since=visit, returns its Back stage.
- * Notes and maintenances open the Journal from the visit + 1 ms (the board counts entries strictly
- * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
- * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.
- * Where the source sends no action (`hasBack`), returns and maintenances started are left out, and
- * no news is said of the issues and the notes alone. `missing` is a source of the news with no
- * fresh data: what came is still news, but no news is not said.
+ * The words of `handover`, with their links, written once for every place that says what is new.
+ * New issues open Now with ?since=visit, returns its Back stage. Notes and maintenances open the
+ * Journal from the visit + 1 ms (the board counts entries strictly after it), or on its last 24
+ * hours with no visit, as the Journal names any `?since` "Since your visit"; with `canRead` false (a
+ * viewer) they lead nowhere, and a note's text is never shown. Where the source sends no action
+ * (`hasBack`), returns and maintenances started are left out.
  */
 export function handoverText(
   handover: Handover,
   canRead: boolean,
   now: number,
   timeZone: string | undefined,
-  can: Pick<Can, 'actions'>,
-  missing: Missing | null
+  can: Pick<Can, 'actions'>
 ): HandoverText {
   const { since, fromVisit } = handover;
   const back = hasBack(can);
@@ -129,7 +140,7 @@ export function handoverText(
     {
       key: 'returned',
       count: handover.returned,
-      words: 'returned to production',
+      words: 'back in production',
       href: '/operations?since=visit&stage=back',
     },
     {
@@ -146,15 +157,8 @@ export function handoverText(
     },
   ];
   return {
-    name: fromVisit ? 'Since your visit' : 'In the last 24 hours',
-    since: fromVisit
-      ? `Since your visit, ${formatWhen(since, now, timeZone)}`
-      : 'In the last 24 hours',
+    title: fromVisit ? `New since ${formatWhen(since, now, timeZone)}` : 'New in the last 24 hours',
     // A count of 0 is left out.
     counts: all.filter((c) => c.count > 0 && (back || !FROM_ACTIONS.has(c.key))),
-    nothing:
-      missing !== null
-        ? missingTitle(missing, now, timeZone)
-        : `${back ? 'Nothing new' : 'No new issue or note'} ${fromVisit ? 'since your visit' : 'in the last 24 hours'}`,
   };
 }

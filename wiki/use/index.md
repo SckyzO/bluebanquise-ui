@@ -14,7 +14,7 @@ What needs someone comes first. At the top right, "6 services OK" says that Blue
 
 When a service does not answer, or gives old data, it says "5 of 6 services OK". [A banner](#when-a-service-does-not-answer) under the title then says which one, and what you miss.
 
-The line under the title says what is new since your last visit. Then come the tiles:
+Beside the title, a counter such as "10 new" says how much is [new since your last visit](#what-is-new-since-your-visit). Under it come the tiles:
 
 - **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
 - **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
@@ -165,6 +165,18 @@ The Journal shows the last 90 days, the longest period that it offers. Search a 
 "Age" counts from when the failure began. When the packs do not say it, it counts from when BBUI first saw the failure, which can be [a little later](../install/packs.md#when-failures-began).
 
 "Last update" has the newest thing that somebody wrote or did about the nodes since then, such as a note or a drain, or what a planned maintenance did to them. A plan that did not start is not there, since it would hide the note of a colleague: a banner says it.
+
+### What is new since your visit
+
+"10 new", beside the title of the Overview and of Operations, counts the new issues, the nodes back in production, the notes of the others and the maintenances that they started. When nothing is new, there is no counter.
+
+Click it for the list: the six newest issues, then how many more there are, and a link for each of the other counts. "All of it in Operations" opens the Now tab with "New" on the issues that began since your visit.
+
+**Your visit ends when you click "Mark as seen"**, and only then. To open a page or to close BBUI ends nothing, so the news stays until you say that you have seen it. The counter then goes from both pages, for you alone. If you have never clicked it, the list has the last 24 hours.
+
+An orange "News not known" means that nothing new came, but that a source has no fresh data: there may be something new that BBUI cannot see. Click it to read which one. On a phone, it is an orange triangle alone.
+
+A viewer has the same counts, but cannot open the notes nor the maintenances, which are in the Journal.
 
 ### The order of the list
 

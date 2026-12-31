@@ -4,6 +4,7 @@ import { MAP_CHOICE_KEYS } from '../app/keptChoice';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
 import type { Role } from '../app/role';
 import { mapsSiteKey } from '../components/maps/modes';
+import { newsWindow } from '../components/news/fixtures';
 import { LIVE_DEFAULTS } from '../config';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -1146,7 +1147,7 @@ describe('what needs someone, on a live site', () => {
     expect(said(ISSUES)).toBe(`${ISSUES}33 nodes, oldest 3 h 55 (c018)`);
     // The details are not read here: no start to give.
     expect(rowOf('c212')).toHaveTextContent(/^Maintenancec212—unknownMaintenanceIn maintenance/);
-    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toBeVisible();
+    expect(newsWindow()).toHaveAccessibleName('New in the last 24 hours');
     // They come with the actions and the plans.
     expect(main()).not.toHaveTextContent(/Back in production|Next plan|Plan running/i);
     expect(document.body).not.toHaveTextContent(/Demo(?!Host)/);

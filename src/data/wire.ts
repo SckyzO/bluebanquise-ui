@@ -571,7 +571,7 @@ export interface BbuiHostRecord {
 }
 
 /**
- * `GET /api/v1/board?today=<ISO>`: what Now, the band and the Overview tiles need, for the user of
+ * `GET /api/v1/board?today=<ISO>`: what Now, the news and the Overview tiles need, for the user of
  * the request. `today` is midnight in the user's zone. The answer carries `ETag:
  * "<revision>-<today>-<user>-<role>-<minute>"`, `<minute>` being the time in whole minutes: a client
  * asks again with `If-None-Match` and keeps what it has on a 304. The revision alone is not enough:

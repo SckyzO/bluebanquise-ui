@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { boxes, scrollWidths, switchRole } from './helpers';
+import { boxes, newsCounter, openNews, scrollWidths, switchRole } from './helpers';
 
 /** The counter of the stage `label`, above Now's table. */
 const stageButton = (page: Page, label: string) =>
@@ -524,16 +524,19 @@ test.describe('Operations on the Overview', () => {
       );
   const needs = (page: Page) => page.getByRole('table', { name: 'What needs someone' });
 
-  test('the handover line, and the tile of the issues that nobody is on', async ({ page }) => {
+  test('the counter of the news, and the tile of the issues that nobody is on', async ({
+    page,
+  }) => {
     await page.goto('/');
-    const line = page.getByRole('region', { name: 'Since your visit' });
-    await expect(line).toContainText('7 new issues, 2 returned to production, 1 note');
-    await expect(line.getByRole('link', { name: 'Operations' })).toHaveAttribute(
-      'href',
-      '/operations'
-    );
-    // The band's own controls stay on Operations.
-    await expect(line.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
+    await expect(newsCounter(page)).toHaveText('10 new');
+    const news = await openNews(page);
+    await expect(news.getByRole('listitem')).toHaveCount(6);
+    for (const name of ['1 more issue', '2 back in production', '1 note']) {
+      await expect(news.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await expect(news).toHaveCount(0);
+    await expect(newsCounter(page)).toBeFocused();
 
     const issues = tile(page, 'Issues, nobody on it');
     // The number, then the one of its part in the legend.
@@ -589,33 +592,55 @@ test.describe('Operations on the Overview', () => {
     await expect(first).toContainText('c[129-160] (32, r05)');
   });
 
-  test('"Operations →" leads to the band: "See what changed" opens Now since the visit, "Mark as read" clears it', async ({
+  test('the news leads to an issue, and to what is new in Now, from both pages', async ({
     page,
   }) => {
     await page.goto('/');
-    await page
-      .getByRole('region', { name: 'Since your visit' })
-      .getByRole('link', { name: 'Operations' })
-      .click();
-    await expect(page).toHaveURL(/\/operations$/);
-    const band = page.getByRole('region', { name: 'Since your visit' });
-    await expect(band).toContainText('7 new issues, 2 returned to production, 1 note');
+    await (await openNews(page)).getByRole('link', { name: 'login3' }).click();
+    await expect(page).toHaveURL(/\/operations\?issue=login3$/);
+    const panel = page.getByRole('dialog').filter({ hasText: 'login3' });
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
 
-    await band.getByRole('link', { name: 'See what changed' }).click();
+    // On the page that the link leads to, the window closes too.
+    const news = await openNews(page);
+    await news.getByRole('link', { name: 'All of it in Operations' }).click();
     await expect(page).toHaveURL(/\/operations\?since=visit$/);
+    await expect(news).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Remove Since your visit, / })).toBeVisible();
-
-    await band.getByRole('button', { name: 'Mark as read' }).click();
-    await expect(band).toContainText('Nothing new since your visit');
-    // The Overview line reads the same visit.
-    await page
-      .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Overview', exact: true })
-      .click();
-    await expect(page.getByRole('region', { name: 'Since your visit' })).toContainText(
-      'Nothing new since your visit'
-    );
   });
+
+  for (const width of [1440, 390]) {
+    test(`"Mark as seen" empties both pages, and neither moves, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/operations');
+      await expect(newsCounter(page)).toBeVisible();
+      const tabs = page.getByRole('tablist').first();
+      const [tabsBefore] = await boxes(page, tabs);
+      const overview = async () => {
+        await page.goBack();
+        await expect(page.getByRole('heading', { name: 'Cluster overview' })).toBeVisible();
+      };
+      // The Overview first in the history: a reload would forget the visit.
+      await page.goto('/');
+      await expect(newsCounter(page)).toBeVisible();
+      const tiles = page.getByText('Firing alerts', { exact: true }).first();
+      const [tilesBefore] = await boxes(page, tiles);
+      await (await openNews(page)).getByRole('link', { name: 'All of it in Operations' }).click();
+      await expect(page).toHaveURL(/\/operations\?since=visit$/);
+
+      await (await openNews(page)).getByRole('button', { name: 'Mark as seen' }).click();
+      await expect(newsCounter(page)).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+      expect((await boxes(page, tabs))[0].y).toBe(tabsBefore.y);
+      await overview();
+      await expect(newsCounter(page)).toHaveCount(0);
+      expect((await boxes(page, tiles))[0].y).toBe(tilesBefore.y);
+    });
+  }
 
   test('a long plan reason wraps in the link under the list, and leads to Planned', async ({
     page,

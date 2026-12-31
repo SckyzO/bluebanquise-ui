@@ -503,7 +503,7 @@ export function oldestAge(rows: readonly Row[], now: number): string {
 
 function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Counter> {
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
-  // With ?since=visit, an issue counter says how many of its rows are new, as the band counts
+  // With ?since=visit, an issue counter says how many of its rows are new, as the news counts
   // them; its number stays its rows, so a pick never shows more than it says. Its words are the
   // window's, as Back's label: with no visit, the last 24 hours. Before the store has said when the
   // last visit was, nothing is new since it.
@@ -559,7 +559,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
   };
 }
 
-// The fourth counter says its window: with ?since=visit and no visit, the band's 24 hours.
+// The fourth counter says its window: with ?since=visit and no visit, the 24 hours of the news.
 function backLabel({ window, board }: StagesInput): string {
   if (window.kind === 'today') return 'Back today';
   return board.me.lastVisit === null ? 'In the last 24 hours' : 'Returned since your visit';

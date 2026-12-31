@@ -3,6 +3,7 @@ import { axeViolations } from './axe';
 import {
   bootFromNetwork,
   openAtSize,
+  openNews,
   openSettings,
   openStorm,
   SETTINGS_TAB_LABELS,
@@ -189,6 +190,18 @@ for (const viewport of VIEWPORTS) {
         await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toHaveCount(
           0
         );
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
+      test(`axe finds nothing on the list of what is new in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/');
+        await openNews(page);
         await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
         expect(await axeViolations(page)).toEqual([]);
       });

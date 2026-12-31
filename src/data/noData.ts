@@ -39,8 +39,8 @@ export const STORE_NAME = "BBUI's store";
 /**
  * The store, while its board has never answered: nobody can say yet who is on what. Once it has
  * answered, the board it gave stays.
- * The banner then names a store that goes silent (`outagesOf`), and the band of the news, when it
- * has none, one that refuses the read too (`HandoverLine`).
+ * The banner then names a store that goes silent (`outagesOf`), and the news, when it has
+ * none, one that refuses the read too (`useNews`).
  */
 export function waitingForStore({ board }: Pick<Snapshot['reads'], 'board'>): Unanswered | null {
   return board.asOf === null ? { read: board, source: STORE_NAME } : null;

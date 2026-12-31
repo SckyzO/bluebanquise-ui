@@ -28,7 +28,7 @@ export const isReturn = (action: string | null) => action !== null && RETURNS.ha
 // A maintenance started, by name whatever the kind, so a planned start counts.
 const STARTS = new Set([actionName('supervision', 'maintenance start'), TAKE_OUT_OF_PRODUCTION]);
 
-/** Start maintenance or Take out of production: what the band counts as a maintenance started. */
+/** Start maintenance or Take out of production: what the news counts as a maintenance started. */
 export const isStart = (action: string | null) => action !== null && STARTS.has(action);
 
 /**

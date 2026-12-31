@@ -12,9 +12,8 @@ import {
   makeSnapshot,
   seededOps,
 } from './fixtures/ops';
-import { handoverOf, handoverText, isNewSince, type Handover } from './handover';
+import { handoverOf, handoverText, isNewSince, newIssuesOf, type Handover } from './handover';
 import { itemsOf } from './issues';
-import type { Missing } from './missing';
 
 const VISIT = NOW - 16 * HOUR;
 
@@ -126,6 +125,33 @@ describe('isNewSince', () => {
   });
 });
 
+describe('newIssuesOf', () => {
+  it('has the issues that are counted, the newest first, by when they became news', () => {
+    // Out for weeks, down since the visit: the age of what is new.
+    const { signals } = makeItem({ hosts: ['c003'], start: VISIT + 3 * HOUR });
+    const items = [
+      makeItem({ hosts: ['c001'], start: VISIT + MINUTE }),
+      makeItem({ hosts: ['c002'], start: VISIT - MINUTE }),
+      makeItem({ hosts: ['c003'], start: VISIT - 500 * HOUR, signals }),
+      makeItem({ hosts: ['c004'], start: VISIT + HOUR }),
+      makeItem({ hosts: ['c005'], start: NOW, startIsFallback: true }),
+      makeItem({ hosts: ['c006'], kind: 'maintenance', start: VISIT + HOUR }),
+    ];
+    expect(newIssuesOf(items, VISIT, true)).toEqual([
+      { hosts: ['c003'], title: 'Kernel errors (dmesg)', at: VISIT + 3 * HOUR },
+      { hosts: ['c004'], title: 'Kernel errors (dmesg)', at: VISIT + HOUR },
+      { hosts: ['c001'], title: 'Kernel errors (dmesg)', at: VISIT + MINUTE },
+    ]);
+  });
+
+  it('gives a viewer the title with no free text', () => {
+    const item = makeItem({ title: 'Slurm: PSU, ask Paul', publicTitle: 'Slurm: drained' });
+    const titles = (canRead: boolean) => newIssuesOf([item], VISIT, canRead).map((i) => i.title);
+    expect(titles(true)).toEqual(['Slurm: PSU, ask Paul']);
+    expect(titles(false)).toEqual(['Slurm: drained']);
+  });
+});
+
 describe('handoverText', () => {
   const news: Handover = {
     since: VISIT,
@@ -138,16 +164,15 @@ describe('handoverText', () => {
   // The Journal from the visit + 1 ms: since_last_visit counts what comes strictly after it.
   const after = encodeURIComponent(new Date(VISIT + 1).toISOString());
 
-  it('says the window, then each count with its words and its place, in the band order', () => {
-    expect(handoverText(news, true, NOW, 'UTC', CAN_ALL, null)).toEqual({
-      name: 'Since your visit',
-      since: 'Since your visit, 10 Dec 17:00 UTC',
+  it('says the window, then each count with its words and its place, in their order', () => {
+    expect(handoverText(news, true, NOW, 'UTC', CAN_ALL)).toEqual({
+      title: 'New since 10 Dec 17:00 UTC',
       counts: [
         { key: 'issues', count: 4, words: 'new issues', href: '/operations?since=visit' },
         {
           key: 'returned',
           count: 2,
-          words: 'returned to production',
+          words: 'back in production',
           href: '/operations?since=visit&stage=back',
         },
         {
@@ -163,30 +188,25 @@ describe('handoverText', () => {
           href: `/operations?tab=journal&kind=maintenances&since=${after}`,
         },
       ],
-      nothing: 'Nothing new since your visit',
     });
   });
 
   it('words a count of one, and leaves out a count of 0', () => {
     const one = { ...news, newIssues: 1, returned: 0, notes: 1, maintenances: 2 };
     expect(
-      handoverText(one, true, NOW, 'UTC', CAN_ALL, null).counts.map((c) => [
-        c.key,
-        c.count,
-        c.words,
-      ])
+      handoverText(one, true, NOW, 'UTC', CAN_ALL).counts.map((c) => [c.key, c.count, c.words])
     ).toEqual([
       ['issues', 1, 'new issue'],
       ['notes', 1, 'note'],
       ['maintenances', 2, 'maintenances started'],
     ]);
     const none = { ...news, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
-    expect(handoverText(none, true, NOW, 'UTC', CAN_ALL, null).counts).toEqual([]);
+    expect(handoverText(none, true, NOW, 'UTC', CAN_ALL).counts).toEqual([]);
   });
 
   it('a viewer gets notes and maintenances with no place: the Journal is locked', () => {
     expect(
-      handoverText(news, false, NOW, 'UTC', CAN_ALL, null).counts.map((c) => [c.key, c.href])
+      handoverText(news, false, NOW, 'UTC', CAN_ALL).counts.map((c) => [c.key, c.href])
     ).toEqual([
       ['issues', '/operations?since=visit'],
       ['returned', '/operations?since=visit&stage=back'],
@@ -196,12 +216,8 @@ describe('handoverText', () => {
   });
 
   it('with no visit, names the last 24 hours, and the Journal opens its own period', () => {
-    const text = handoverText({ ...news, fromVisit: false }, true, NOW, 'UTC', CAN_ALL, null);
-    expect(text).toMatchObject({
-      name: 'In the last 24 hours',
-      since: 'In the last 24 hours',
-      nothing: 'Nothing new in the last 24 hours',
-    });
+    const text = handoverText({ ...news, fromVisit: false }, true, NOW, 'UTC', CAN_ALL);
+    expect(text.title).toBe('New in the last 24 hours');
     expect(text.counts.map((c) => c.href)).toEqual([
       '/operations?since=visit',
       '/operations?since=visit&stage=back',
@@ -210,36 +226,12 @@ describe('handoverText', () => {
     ]);
   });
 
-  it('without the actions, says neither the returns nor the maintenances, even in "nothing new"', () => {
-    const textOf = (h: Handover) => handoverText(h, true, NOW, 'UTC', CAN_NOTHING, null);
-    expect(textOf(news).counts.map((c) => [c.key, c.count])).toEqual([
+  it('without the actions, says neither the returns nor the maintenances', () => {
+    expect(
+      handoverText(news, true, NOW, 'UTC', CAN_NOTHING).counts.map((c) => [c.key, c.count])
+    ).toEqual([
       ['issues', 4],
       ['notes', 3],
     ]);
-    const quiet = { ...news, newIssues: 0, notes: 0 };
-    expect(textOf(quiet)).toMatchObject({
-      counts: [],
-      nothing: 'No new issue or note since your visit',
-    });
-    expect(textOf({ ...quiet, fromVisit: false }).nothing).toBe(
-      'No new issue or note in the last 24 hours'
-    );
   });
-
-  it.each([CAN_ALL, CAN_NOTHING])(
-    'says no news of nothing while a source of it is stale',
-    (can) => {
-      const quiet = { ...news, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
-      const slurm = { asOf: NOW - HOUR, failure: null };
-      const missing = { read: slurm, source: 'Slurm', since: NOW - HOUR };
-      const textOf = (h: Handover, one: Missing) => handoverText(h, true, NOW, 'UTC', can, one);
-      expect(textOf(quiet, missing)).toMatchObject({
-        counts: [],
-        nothing: 'Slurm has no fresh data since 08:00 UTC',
-      });
-      expect(textOf(quiet, { ...missing, since: null }).nothing).toBe('No data yet from Slurm');
-      // What came is news all the same.
-      expect(textOf({ ...quiet, notes: 3 }, missing).counts).toMatchObject([{ key: 'notes' }]);
-    }
-  );
 });
