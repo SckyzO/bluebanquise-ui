@@ -4,6 +4,7 @@ import { MAP_CHOICE_KEYS } from '../app/keptChoice';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
 import type { Role } from '../app/role';
 import { mapsSiteKey } from '../components/maps/modes';
+import { newsCounter, newsWindow, queryCounter } from '../components/news/fixtures';
 import { LIVE_DEFAULTS } from '../config';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -253,9 +254,7 @@ describe('the overview of a live site', () => {
       [RANGE]: hang,
       [AUDIT_LINES]: hang,
     });
-    expect(screen.getByRole('heading', { level: 1 }).parentElement).toHaveTextContent(
-      /^Cluster overviewCluster$/
-    );
+    expect(main()).toHaveTextContent(/^Cluster overviewClusterChecking the services/);
     for (const label of [ISSUES, ...COUNTS]) {
       expect(said(label)).toContain(`${label}No data yetNo answer yet from the host list.`);
     }
@@ -288,7 +287,7 @@ describe('the overview of a live site', () => {
     expect(said(ISSUES)).toMatch(/22 nodes.*No answer yet from Alertmanager\.$/);
     expect(needing()).toEqual(['c017', 'c330', 'c212']);
     expect(alertsLink()).toBeNull();
-    expect(main()).toHaveTextContent('No data yet from Alertmanager');
+    expect(queryCounter()).toBeNull();
     expect(said(ALLOCATED)).toBe(HALF);
     // Under the jobs.
     expect(happened()).toHaveTextContent(/c\[211-212\].*No answer yet from Alertmanager\.$/);
@@ -1146,7 +1145,7 @@ describe('what needs someone, on a live site', () => {
     expect(said(ISSUES)).toBe(`${ISSUES}33 nodes, oldest 3 h 55 (c018)`);
     // The details are not read here: no start to give.
     expect(rowOf('c212')).toHaveTextContent(/^Maintenancec212—unknownMaintenanceIn maintenance/);
-    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toBeVisible();
+    expect(newsWindow()).toHaveAccessibleName('New in the last 24 hours');
     // They come with the actions and the plans.
     expect(main()).not.toHaveTextContent(/Back in production|Next plan|Plan running/i);
     expect(document.body).not.toHaveTextContent(/Demo(?!Host)/);
@@ -1223,6 +1222,7 @@ describe('what needs someone, on a live site', () => {
     expect(said(INFRASTRUCTURE)).toBe(infrastructure ?? `${INFRASTRUCTURE}${none}`);
     expect(needs()).toHaveTextContent(`No data yet from ${source}No answer yet from ${source}.`);
     expect(main()).not.toHaveTextContent(/no issue|Nothing needs anyone|No new issue/);
+    expect(queryCounter()).toBeNull();
   });
 
   describe('once a source goes quiet', () => {
@@ -1248,6 +1248,7 @@ describe('what needs someone, on a live site', () => {
         expect(said(ISSUES)).toBe(`${ISSUES}Stale${source} data is stale`);
         expect(needs()).toHaveTextContent(`${source} has no fresh data since`);
         expect(main()).not.toHaveTextContent(/no issue|Nothing needs anyone|No new issue/);
+        expect(newsCounter()).toHaveTextContent('News not known');
       },
       OUTAGE_TIMEOUT
     );

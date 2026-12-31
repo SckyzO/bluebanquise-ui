@@ -1,5 +1,6 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
 import { SourceBanner } from '../app/SourceBanner';
+import { NewsCounter } from '../components/news/NewsCounter';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
@@ -12,15 +13,17 @@ import { Kpis } from './overview/Kpis';
 import { LoadCard } from './overview/LoadCard';
 import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
-import { NowDataProvider } from './overview/nowData';
+import { NowDataProvider, useNowData } from './overview/nowData';
 import { OverviewChoicesProvider } from './overview/overviewChoices';
 import { ServicesLine } from './overview/ServicesLine';
 import { useHasHappened } from './overview/useHasHappened';
-import { VisitLine } from './overview/VisitLine';
 
 // null before the inventory has answered.
 const selectHostCount = (s: Snapshot) =>
   s.reads.inventory.asOf === null ? null : s.inventory.length;
+
+// Under the provider, which the page is not.
+const News = () => <NewsCounter now={useNowData()} />;
 
 export function Overview() {
   const { clusterName } = useConfig();
@@ -36,6 +39,7 @@ export function Overview() {
       description={
         hostCount === null ? clusterName : `${clusterName}, ${countText(hostCount)} hosts`
       }
+      badge={<News />}
     />
   );
   return (
@@ -62,7 +66,6 @@ export function Overview() {
               </div>
             )}
             <SourceBanner />
-            <VisitLine />
             <Kpis />
             <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
               <NeedsCard />

@@ -420,7 +420,7 @@ export interface BoardEntry {
   text: string | null;
 }
 
-/** What the board of BBUI's store gives the user: what Now, the band and the Overview tiles read. */
+/** What the board of BBUI's store gives the user: what Now, the news and the Overview tiles read. */
 export interface Board {
   /** Goes up with every write to the store, the store's own included. */
   revision: number;
@@ -430,7 +430,7 @@ export interface Board {
   claimByHost: ReadonlyMap<string, Claim>;
   /** Scheduled, waiting and running plans, and those that ended, were held or cancelled in 7 days. */
   plans: Plan[];
-  /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
+  /** `lastVisit`: the user's last "Mark as seen", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };
   /**
    * By host: the newest entry on it in the last 7 days, but for the removal of a text. The entry's

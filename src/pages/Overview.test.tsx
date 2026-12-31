@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { newsCounter } from '../components/news/fixtures';
 import { ConfigContext, DEFAULT_CONFIG, type Config, type KpiKey } from '../config';
 import type { Series, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
@@ -251,13 +252,13 @@ describe('Overview', () => {
     expect(happenedTitle()).toBeInTheDocument();
   });
 
-  it('has the services, the visit, the tiles, the list and the map first, then the charts and what happened', () => {
+  it('has the news, the services, the tiles, the list and the map first, then the charts and what happened', () => {
     renderOverview();
     const parts = [
       screen.getByRole('heading', { level: 1 }),
+      newsCounter(),
       servicesWord(),
       displayButton(),
-      screen.getByRole('region', { name: 'Since your visit' }),
       ...TILES.map((label) => screen.getByText(label)),
       needs(),
       screen.getByRole('region', { name: 'Cluster map' }),
@@ -299,9 +300,9 @@ describe('Overview', () => {
     isChanged();
   });
 
-  it('gives a viewer the visit, the six tiles and the way to Operations too', () => {
+  it('gives a viewer the news, the six tiles and the way to Operations too', () => {
     renderOverview('viewer');
-    expect(screen.getByRole('region', { name: 'Since your visit' })).toBeInTheDocument();
+    expect(newsCounter()).toBeInTheDocument();
     for (const label of TILES) expect(tile(label)).toBeInTheDocument();
     expect(within(tile('Issues, nobody on it')).getByRole('link')).toHaveAttribute(
       'href',

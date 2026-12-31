@@ -240,7 +240,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
 }
 
 /** What a board holds, with records where the model has maps. */
-interface BoardParts {
+export interface BoardParts {
   revision?: number;
   claims?: Claim[];
   plans?: Board['plans'];

@@ -447,7 +447,7 @@ describe('useOperations', () => {
   const backOf = (ops: ReturnType<typeof render>) =>
     ops.stages.rows.filter((r) => r.stage === 'back').map((r) => r.hosts[0]);
 
-  it('Back today starts at midnight; with ?since=visit, where the band starts: the last visit, else 24 hours back', () => {
+  it('Back today starts at midnight; with ?since=visit, where the news starts: the last visit, else 24 hours back', () => {
     const visited = makeBoard({ me: { user: 'jdoe', lastVisit: NOW - 22 * HOUR }, back });
     const snapshot = makeSnapshot({ hosts, alerts, board: visited });
 
