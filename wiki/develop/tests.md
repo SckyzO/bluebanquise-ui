@@ -39,7 +39,7 @@ They all need `make build-image` and `make install` once, and none of them needs
 
 **A test in a browser waits for something on the page,** never for a fixed time.
 
-**A new page or a new view goes in `tests/e2e/axe.spec.ts`,** which looks for accessibility faults with [axe](https://github.com/dequelabs/axe-core), dark and light, on a desktop and on a phone. Any fault fails it, those of the design system too.
+**A new page or a new view goes in `tests/e2e/axe.spec.ts`,** which looks for accessibility faults with [axe](https://github.com/dequelabs/axe-core), dark and light, on a desktop and on a phone. Any fault fails it, those of the design system too. A test elsewhere that calls the scan (`axeViolations`) asks for reduced motion, as this file does: the text of a notification that fades in or out is too pale for a moment.
 
 **Two pictures of the same page differ** while its charts draw their lines, even with the clock stopped. To compare your own, take `STILL` and `freeze` from `tests/still.ts`: they stop the animations, the clock, and the partial redraws of Chromium, which change a few pixels from one run to the next.
 

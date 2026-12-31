@@ -1252,6 +1252,8 @@ for (const theme of ['deep-blue', 'light']) {
   test(`a probe that Prometheus did not answer reads "Not checked", in the ${theme} theme`, async ({
     page,
   }) => {
+    // axe would read the contrast of a toast that starts to fade during its scan.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript((theme) => {
       localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
     }, theme);

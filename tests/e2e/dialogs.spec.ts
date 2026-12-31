@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
 
-// The size of a laptop: a dialog on many nodes is taller than it. No motion: axe reads the contrast of
-// a toast as it is, half faded in included.
+// The size of a laptop: a dialog on many nodes is taller than it. No motion: axe
+// would read the contrast of a toast that starts to fade during its scan.
 test.use({
   viewport: { width: 1366, height: 768 },
   contextOptions: { reducedMotion: 'reduce' },
