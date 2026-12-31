@@ -26,6 +26,17 @@ describe('share', () => {
     expect(prev).toEqual(copy());
   });
 
+  it('gives the new value itself when it holds every old part that is the same', () => {
+    const [c1, c2] = prev.hosts;
+    const c3 = { name: 'c3', packs: {} };
+    const hosts = [c2!, c1!, c3];
+    expect(share(prev.hosts, hosts)).toBe(hosts);
+    const next = { hosts, n: 2 };
+    expect(share(prev, next)).toBe(next);
+    // The next time it is the same object: nothing in it is compared.
+    expect(share(next, { hosts, n: 3 }).hosts).toBe(hosts);
+  });
+
   it.each(['fp', 'id', 'name'])('finds the items of a list again by their %s', (key) => {
     const item = (value: string) => ({ [key]: value, labels: { of: value } });
     const before = ['a', 'b', 'c'].map(item);

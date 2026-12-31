@@ -3017,6 +3017,21 @@ describe('what the source cannot do yet', () => {
     leave();
   });
 
+  it('gives the first of two hosts of one name, and a host of the last list only', async () => {
+    const host = (name: string, group: string) => ({ host: name, group });
+    let hosts = [host('c017', 'fn_first'), host('c017', 'fn_second'), host('c018', 'fn_first')];
+    const { source, leave } = opened({ [HOSTS]: () => json({ hosts }) });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const group = { group: 'fn_first' };
+    expect(source.hostDetail('c017')).toMatchObject({ host: group, inventory: group });
+    expect(source.hostDetail('c018')).toMatchObject({ host: group, inventory: group });
+    hosts = [host('c017', 'fn_third')];
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(source.hostDetail('c017')).toMatchObject({ host: { group: 'fn_third' } });
+    expect(source.hostDetail('c018')).toBeNull();
+    leave();
+  });
+
   it('gives the same detail of a host until the next snapshot', async () => {
     const { source, leave } = opened();
     expect(source.hostDetail('c017')).toBe(source.hostDetail('c017'));

@@ -18,6 +18,7 @@ import {
   fromWire,
   type Refresh,
 } from '../data/normalize';
+import { createKeep } from '../data/normalize/keep';
 import { addressesOf } from '../data/normalize/federator';
 import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
@@ -126,6 +127,23 @@ function ofAnswer<T, R>(poller: Poller<T>, compute: (data: T) => R): () => R | n
     if (data === null) return null;
     if (last?.data !== data) last = { data, made: compute(data) };
     return last.made;
+  };
+}
+
+/**
+ * Finds an item of a list by its name, the first one that has it. The names are listed once, and
+ * again when `list` gives another one: a page asks for hundreds of hosts out of thousands.
+ */
+function firstByName<T extends { name: string }>(list: () => readonly T[]) {
+  let last: { list: readonly T[]; byName: Map<string, T> } | null = null;
+  return (name: string): T | undefined => {
+    const items = list();
+    if (last?.list !== items) {
+      const byName = new Map<string, T>();
+      for (const item of items) if (!byName.has(item.name)) byName.set(item.name, item);
+      last = { list: items, byName };
+    }
+    return last.byName.get(name);
   };
 }
 
@@ -436,15 +454,23 @@ export function createLiveSource({
     answered();
   }
 
+  /** The memory of what is made here. It holds the very lists that the snapshot gives, not a copy. */
+  const keep = createKeep(share);
+  /** The memory of `fromWire`: apart, since both name what they keep. */
+  const keepInWire = createKeep(share);
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
     const part = hosts.part();
     if (part.data === null) return part;
-    const list = fromFederator(part.data, prefixes);
+    const answer = part.data;
     const { data } = gpus.part();
-    if (data === null) return { ...part, data: list };
-    const models = fromGpuInventory(data, rules, new Set(list.map((h) => h.name)));
-    return { ...part, data: list.map((h) => ({ ...h, gpus: models.get(h.name) ?? [] })) };
+    const list = keep('inventory', [answer, data], () => {
+      const hosts = fromFederator(answer, prefixes);
+      if (data === null) return hosts;
+      const models = fromGpuInventory(data, rules, new Set(hosts.map((h) => h.name)));
+      return hosts.map((h) => ({ ...h, gpus: models.get(h.name) ?? [] }));
+    });
+    return { ...part, data: list };
   }
 
   const feed = createFeed(FEED_CAPS);
@@ -452,7 +478,8 @@ export function createLiveSource({
   function build(): Snapshot {
     const at = now();
     const inventory = inventoryPart();
-    const known = inventory.data && new Map(inventory.data.map((h) => [h.name, h]));
+    const { data: list } = inventory;
+    const known = keep('known', [list], () => list && new Map(list.map((h) => [h.name, h])));
     const prometheus = prometheusAlerts.part();
     const { pending, unreached } = arrivals(prometheus, alerts.part(), known, at);
     const board = store.board.part();
@@ -477,15 +504,16 @@ export function createLiveSource({
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
-    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
+    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepInWire);
     return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 
   let snapshot = build();
   let published = clock.now();
+  const hostNamed = firstByName(() => snapshot.hosts);
+  const inventoryOf = firstByName(() => snapshot.inventory);
   /** Whether the list of the cluster's GPUs has answered, and has none for this host. */
-  const hasNoGpu = (name: string) =>
-    snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
+  const hasNoGpu = (name: string) => inventoryOf(name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
   /** Makes a snapshot. One that is `beside` the others does not change when they come. */
   function publish({ beside = false } = {}) {
@@ -835,8 +863,8 @@ export function createLiveSource({
   }
   function readHost(name: string, own: OwnParts, record: OwnRecord): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
-    const host = snapshot.hosts.find((h) => h.name === name);
-    const inventory = snapshot.inventory.find((h) => h.name === name);
+    const host = hostNamed(name);
+    const inventory = inventoryOf(name);
     if (host === undefined || inventory === undefined) return null;
     const { interfaces, supervision, events, reads } = own;
     const { notes, logbook, read } = record;

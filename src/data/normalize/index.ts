@@ -1,7 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import type { Host, PackId, SourceTile, Snapshot } from '../model';
+import type { ActionJob, Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError, isStale } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
@@ -17,6 +17,7 @@ import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './
 import { fromFederator } from './federator';
 import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
+import { createKeep, type Keep } from './keep';
 import { fromAlertsDay, fromPromRange } from './metrics';
 import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
@@ -166,51 +167,40 @@ function isNoneChecked(
 }
 
 /**
- * Everything the screens read, from the last answer of every read, but the board: the source reads
- * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
- * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
- * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
- * it. Nothing here does so for Supervision's events. `rules` are the site's: which host an alert is
- * about, and which alerts it leaves out. `slurmTimeZone` is the zone of the Slurm server, null for
- * the browser's own. `judgedAt` is for the states of the hosts, and for what says that they are old:
- * the time a pack's data is judged at, when it is not `now` (live/index.ts).
- * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
- * own (live/index.ts).
+ * How many of the times of a pack's data are too old at `at`. For the same data, the same count
+ * means that the same hosts are: the oldest are the first to be.
  */
-export function fromWire(
-  given: WireParts,
+function oldAt(pack: PackId, data: SummaryV1 | null, at: number, keep: Keep): number {
+  if (data === null) return 0;
+  const times = keep(`times of ${pack}`, [data], () => [
+    ...new Set(Object.values(data.hosts).map((h) => h.as_of)),
+  ]);
+  return times.filter((asOf) => isStale(asOf * 1000, data.refresh, at)).length;
+}
+
+/** The hosts of the inventory, with what the packs say of each. `leftOut` does not count in `fed`. */
+function hostsOf(
+  { inventory, summaries, supervisionHosts, slurmHosts }: WireParts,
+  {
+    actions,
+    leftOut,
+    isUnprobed,
+  }: { actions: ActionJob[]; leftOut: PackId[]; isUnprobed: boolean },
   now: number,
-  refresh: Refresh,
-  rules: AlertRules = DEFAULT_ALERT_RULES,
-  slurmTimeZone: string | null = null,
-  judgedAt?: ReadonlyMap<PackId, number>
-): Omit<Snapshot, 'board'> {
-  const parts = installedOnly(given);
-  const { packJobs } = parts;
-  const { supervision, operation, slurm } = parts.summaries;
-  const states = fromSummaries(parts.summaries, now, judgedAt);
-  const slurmNodes = read(parts.slurmHosts, (a) => fromSlurmHosts(a, slurmTimeZone), new Map());
-  const actions = fromPackJobs({
-    supervision: packJobs.supervision.data ?? [],
-    operation: packJobs.operation.data ?? [],
-    slurm: packJobs.slurm.data ?? [],
-  });
+  slurmTimeZone: string | null,
+  judgedAt: ReadonlyMap<PackId, number> | undefined
+): Host[] {
+  const { supervision, operation, slurm } = summaries;
+  const states = fromSummaries(summaries, now, judgedAt);
+  const slurmNodes = read(slurmHosts, (a) => fromSlurmHosts(a, slurmTimeZone), new Map());
   const slurmChanges = slurmChangesOf(actions);
-  const probed = new Map(parts.supervisionHosts.data?.hosts.map((h) => [h.host, h]));
-  // Until it answers, nothing says that a host is OK. The other packs do not have every host.
-  const unprobed: Host['packs'] =
-    supervision.data === null && !isAbsent(supervision) ? { supervision: 'unknown' } : {};
-
-  const leftOut = new Set<string>(
-    (Object.keys(parts.summaries) as PackId[]).filter((p) => isLeftOut(p, parts.summaries[p]))
-  );
-
-  const inventory = parts.inventory.data;
-  const hosts = (inventory ?? []).map((h) => {
+  const probed = new Map(supervisionHosts.data?.hosts.map((h) => [h.host, h]));
+  const unprobed: Host['packs'] = isUnprobed ? { supervision: 'unknown' } : {};
+  return (inventory.data ?? []).map((h) => {
     const packs = { ...unprobed, ...states.get(h.name) };
     const inList = probed.get(h.name);
     const { failed, latched } = errorsOf(supervision.data?.hosts[h.name], inList);
-    const counted = Object.entries(packs).filter(([pack]) => !leftOut.has(pack));
+    const counted = Object.entries(packs).filter(([pack]) => !leftOut.includes(pack as PackId));
     const values = counted.map(([, state]) => state);
     const fed = fedState(values);
     const listed = slurmNodes.get(h.name);
@@ -235,8 +225,72 @@ export function fromWire(
       partitions: listed?.partitions ?? [],
     };
   });
+}
 
-  const known = inventory === null ? null : new Map(inventory.map((h) => [h.name, h]));
+/**
+ * Everything the screens read, from the last answer of every read, but the board: the source reads
+ * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
+ * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
+ * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
+ * it. Nothing here does so for Supervision's events. `rules` are the site's: which host an alert is
+ * about, and which alerts it leaves out. `slurmTimeZone` is the zone of the Slurm server, null for
+ * the browser's own. `judgedAt` is for the states of the hosts, and for what says that they are old:
+ * the time a pack's data is judged at, when it is not `now` (live/index.ts).
+ * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
+ * own (live/index.ts).
+ * `keep` is the memory of a source that reads often: the lists that thousands of hosts make long are
+ * then made again only when what they come from has changed, the age of the packs' data included. A
+ * browser that changes its own time zone meanwhile is seen at the next answer only.
+ */
+export function fromWire(
+  given: WireParts,
+  now: number,
+  refresh: Refresh,
+  rules: AlertRules = DEFAULT_ALERT_RULES,
+  slurmTimeZone: string | null = null,
+  judgedAt?: ReadonlyMap<PackId, number>,
+  keep: Keep = createKeep()
+): Omit<Snapshot, 'board'> {
+  const parts = installedOnly(given);
+  const { packJobs } = parts;
+  const { supervision, operation, slurm } = parts.summaries;
+  const actions = keep(
+    'actions',
+    [packJobs.supervision.data, packJobs.operation.data, packJobs.slurm.data],
+    () =>
+      fromPackJobs({
+        supervision: packJobs.supervision.data ?? [],
+        operation: packJobs.operation.data ?? [],
+        slurm: packJobs.slurm.data ?? [],
+      })
+  );
+  // Until it answers, nothing says that a host is OK. The other packs do not have every host.
+  const isUnprobed = supervision.data === null && !isAbsent(supervision);
+  const packIds = Object.keys(parts.summaries) as PackId[];
+  const leftOut = packIds.filter((p) => isLeftOut(p, parts.summaries[p]));
+  const old = packIds.map((p) => oldAt(p, parts.summaries[p].data, judgedAt?.get(p) ?? now, keep));
+  const inventory = parts.inventory.data;
+  const hosts = keep(
+    'hosts',
+    [
+      inventory,
+      supervision.data,
+      operation.data,
+      slurm.data,
+      parts.supervisionHosts.data,
+      parts.slurmHosts.data,
+      slurmTimeZone,
+      actions,
+      isUnprobed,
+      leftOut.join(),
+      ...old,
+    ],
+    () => hostsOf(parts, { actions, leftOut, isUnprobed }, now, slurmTimeZone, judgedAt)
+  );
+
+  const known = keep('known', [inventory], () =>
+    inventory === null ? null : new Map(inventory.map((h) => [h.name, h]))
+  );
   const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
   const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
   const audit = read(parts.audit, ({ lines }) => fromAudit(lines, new Set(known?.keys())), []);
@@ -276,7 +330,9 @@ export function fromWire(
     // It takes the time of each sight: the live source finds them (live/arrivals.ts).
     unreached: NONE_LOST,
     silences: read(parts.silences, fromSilences, []),
-    jobs: read(parts.jobs, fromSlurmrestd, { running: [], pending: [] }),
+    jobs: keep('jobs', [parts.jobs.data], () =>
+      read(parts.jobs, fromSlurmrestd, { running: [], pending: [] })
+    ),
     jobCounts: slurm.data === null ? null : jobCountsOf(slurm.data.cluster.text),
     events: [...read(parts.supervisionEvents, fromSupervisionEvents, []), ...audit].sort(byNewest),
     actions,
