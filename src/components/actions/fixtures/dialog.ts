@@ -103,8 +103,12 @@ function Location() {
  * when the test publishes jobs. `recordAction` is spied on; `wrap` gives the providers for `user` in
  * `role`. The source serves what `can` says.
  */
-export function dialogSource(packs: Actions = stubAct(), can: Can = CAN_ALL) {
-  const real = createSimulatorSource(createWorld(SENT_AT));
+export function dialogSource(
+  packs: Actions = stubAct(),
+  can: Can = CAN_ALL,
+  world = createWorld(SENT_AT)
+) {
+  const real = createSimulatorSource(world);
   const recordAction = vi.spyOn(real.store, 'recordAction');
   let jobs: ActionJob[] = [];
   let snapshot: Snapshot | null = null;

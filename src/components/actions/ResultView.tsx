@@ -1,12 +1,13 @@
 import { Button, Modal, OutcomeList, ProgressBar } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { breakable } from '../breakable';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
-import type { MaintenanceStep, SentAction } from './useBatches';
+import { callName, notSentText } from './guards';
+import { hasBatchesLeft, useBatches, type MaintenanceStep, type SentAction } from './useBatches';
 
 /** An action the dialog sent: never Probe now, a button with no dialog. */
 export type DialogSent = SentAction & { key: DialogKey };
@@ -92,8 +93,15 @@ function rowsOf(
     if (batch.refused !== null) {
       return batch.hosts.map((host) => ({ host, state: 'failed' as const, text: batch.refused }));
     }
-    const when = `Batch ${i + 1} of ${batches.length}, at ${formatClock(batch.sentAt ?? batch.due, timeZone)}`;
     const id = batch.job;
+    const at = batch.sentAt ?? batch.due;
+    const time =
+      id === null && sent.asking
+        ? 'not sent'
+        : at === null
+          ? 'once the one before has ended'
+          : `at ${formatClock(at, timeZone)}`;
+    const when = `${callName(sent.key) === 'part' ? 'Part' : 'Batch'} ${i + 1} of ${batches.length}, ${time}`;
     if (id === null)
       return batch.hosts.map((host) => ({ host, state: 'waiting' as const, text: when }));
     return batch.hosts.map((host) => rowOf(host, jobs.get(id), when));
@@ -105,7 +113,8 @@ function rowsOf(
  * done with the pack's detail, failed, or not done yet. The tally is read once, when no node is
  * left to wait for. Each failed row's Retry, "Retry the N failed" and "Open c304" come then, but
  * not "Open c304" on c304's own page. Closing stops nothing: the jobs go on, and a take-out's
- * maintenance with them.
+ * maintenance with them; the batches left of a power change stop with "Stop the rest", as in their
+ * toast, which waits until the result closes.
  */
 export function ResultView({
   sent,
@@ -127,7 +136,11 @@ export function ResultView({
   // The host whose page is open, whatever its section, if any: "Open c017" there would open the
   // page already shown.
   const here = useMatch('/hosts/:name/*')?.params.name ?? null;
-  const jobs = useMemo(() => new Map(actions.map((job) => [job.id, job])), [actions]);
+  // Its jobs as last seen: the packs keep the last ones only, and a whole cluster starts more.
+  const [jobs, setJobs] = useState<ReadonlyMap<string, ActionJob>>(() => new Map());
+  const mine = useMemo(() => new Set(sent.jobs), [sent.jobs]);
+  const news = actions.filter((job) => mine.has(job.id) && jobs.get(job.id) !== job);
+  if (news.length > 0) setJobs(new Map([...jobs, ...news.map((job) => [job.id, job] as const)]));
   const rows = rowsOf(sent, jobs, timeZone);
   const done = rows.filter((row) => row.state === 'done').length;
   const failed = rows.filter((row) => row.state === 'failed').map((row) => row.host);
@@ -136,6 +149,13 @@ export function ResultView({
   const close = useRef<HTMLButtonElement>(null);
   // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
   useEffect(() => close.current?.focus(), []);
+  const { open, stop, resume } = useBatches();
+  useEffect(() => open(sent.id), [open, sent.id]);
+  // The button pressed goes away with what it answers: Close takes the focus.
+  const answer = (act: (id: string) => void) => {
+    act(sent.id);
+    close.current?.focus();
+  };
 
   return (
     <>
@@ -175,6 +195,12 @@ export function ResultView({
               ) : undefined,
           }))}
         />
+        {sent.asking && (
+          <p className="text-sm">
+            {notSentText(rows.filter((row) => row.state === 'waiting').length)}: this tab was
+            asleep.
+          </p>
+        )}
         <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm wrap-anywhere">
           Journal: <strong className="font-semibold">{breakable(journalLead(sent))}</strong>,{' '}
           {`"${sent.reason}"`}
@@ -185,7 +211,18 @@ export function ResultView({
           {finished ? tally : ''}
         </p>
       </Modal.Body>
-      <Modal.Footer>
+      <Modal.Footer className="flex-wrap">
+        {/* First, as in the toast: a second press on it must not fall on "Stop the rest". */}
+        {sent.asking && (
+          <Button variant="secondary" onClick={() => answer(resume)}>
+            Send them
+          </Button>
+        )}
+        {hasBatchesLeft(sent) && (
+          <Button variant="secondary" onClick={() => answer(stop)}>
+            {sent.asking ? 'Leave them' : 'Stop the rest'}
+          </Button>
+        )}
         {finished && failed.length > 1 && (
           <Button variant="secondary" onClick={() => onRetry(failed)}>
             Retry the {failed.length} failed

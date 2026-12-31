@@ -13,7 +13,7 @@ import { toastsOf } from '../../test-toast';
 import { askOf } from '../actionAsks';
 import { BatchRunner } from './BatchRunner';
 import { dialogSource, jobOf } from './fixtures/dialog';
-import { BATCH_GAP_MS } from './guards';
+import { jobWaitMs } from './guards';
 import {
   NOT_SENT_ROLE,
   useBatches,
@@ -25,7 +25,12 @@ import { useNodeAction, type SendNodeAction } from './useNodeAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    dismiss: vi.fn(),
+  }),
 }));
 
 afterEach(() => vi.clearAllMocks());
@@ -219,12 +224,13 @@ describe('useNodeAction', () => {
     expect(recordAction).not.toHaveBeenCalled();
   });
 
-  it('a power change on more than 8 nodes goes in batches, the first one at once', () => {
+  it('a power reset on more than 50 nodes goes in batches, the first one at once', () => {
     const packs = stubAct();
     const { send } = mount('admin', { act: packs });
-    const sent = send('powerReset', names(9), 'cooling');
-    expect(packs.power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
-    expect(sent?.batches?.map((b) => b.hosts)).toEqual([names(8), ['c009']]);
+    const sent = send('powerReset', names(51), 'cooling');
+    const batches = sent!.batches!.map((b) => b.hosts);
+    expect(batches.map((b) => b.length)).toEqual([50, 1]);
+    expect(packs.power).toHaveBeenCalledExactlyOnceWith(batches[0], 'reset', 'jdoe');
   });
 
   it("an action names the user in the pack's audit line and in the journal", () => {
@@ -257,10 +263,11 @@ describe('useNodeAction', () => {
     onTestFinished(() => void vi.useRealTimers());
     const packs = stubAct();
     const { send, become } = mount('admin', { act: packs, user: 'alice' });
-    send('powerReset', names(9), 'cooling');
+    const sent = send('powerReset', names(51), 'cooling');
     become('bob');
-    act(() => void vi.advanceTimersByTime(BATCH_GAP_MS));
-    expect(packs.power).toHaveBeenLastCalledWith(['c009'], 'reset', 'alice');
+    // The stub's job never ends: the next batch goes after the longest wait.
+    act(() => void vi.advanceTimersByTime(jobWaitMs(50)));
+    expect(packs.power).toHaveBeenLastCalledWith(sent!.batches![1]!.hosts, 'reset', 'alice');
   });
 
   it('Silence sends its matchers, its end and the comment, with no job and no toast', () => {

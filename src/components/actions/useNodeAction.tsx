@@ -10,7 +10,7 @@ import { EXPIRE_SILENCE_ASK, REASON_ASKS, SILENCE_ASK, askOf, requestOf } from '
 import { noticeText } from '../noticeText';
 import { useRunAction } from '../useRunAction';
 import { noticeTitle, shortId } from './actionText';
-import { BATCH_SIZE, batchesOf, isPowerChange, roleRefusal } from './guards';
+import { batchesOf, isPowerChange, racksOf, roleRefusal } from './guards';
 import { NO_SILENCE } from './menuItems';
 import { useBatches, type SendKey, type SentAction } from './useBatches';
 
@@ -48,8 +48,8 @@ export type SendNodeAction = (
 
 /**
  * The one way a screen sends an action on nodes. At send it reads the role again: a viewer sends
- * nothing, nor does an operator a power change on more than one node. Power on, off and reset on
- * more than 8 nodes go to the Shell's batches; anything else goes in one call through
+ * nothing, nor does an operator a power change on more than one node. A power on, off or
+ * reset that takes several calls goes to the Shell's batches; anything else goes in one call through
  * `useRunAction`, which toasts the job and journals the action with its reason. Take out of
  * production sends its drain, which carries the one entry under the take-out's name, and the
  * Shell's runner starts maintenance once the drain ends. Probe now asks no reason and is not
@@ -84,9 +84,9 @@ export function useNodeAction(): SendNodeAction {
       const refusal = roleRefusal(roleNow.current, key, Math.max(checked, hosts.length));
       if (refusal !== null) return refuse(refusal);
       const said = key === 'probe' ? '' : reason;
-      if (isPowerChange(key) && hosts.length > BATCH_SIZE) {
-        const order = new Map(source.getSnapshot().hosts.map((h, i) => [h.name, i]));
-        return start(key, batchesOf(key, hosts, order), said, onRefused);
+      if (isPowerChange(key)) {
+        const batches = batchesOf(key, hosts, racksOf(source.getSnapshot().hosts));
+        if (batches.length > 1) return start(key, batches, said, onRefused);
       }
       const sentAs = (id: string, answered: SentAction['answered']): SentAction => ({
         id,
@@ -97,6 +97,7 @@ export function useNodeAction(): SendNodeAction {
         sentAt: source.getSnapshot().now,
         jobs: answered === null ? [id] : [],
         batches: null,
+        asking: false,
         maintenance: key === 'takeOut' ? { job: null, refused: null } : null,
         answered,
       });
