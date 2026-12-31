@@ -12,6 +12,11 @@ import type { WorkerStep } from './worker';
 
 /** How long the packs' lists are left alone after they were asked for: as a page does. */
 const LISTS_EVERY_MS = 2 * 60_000;
+/**
+ * And how many times what they took, answer or not: the next tick waits for them, and with it the
+ * plans, a tenth of the time at most.
+ */
+const LISTS_REST = 10;
 /** How often every key is sent again: the store drops one that nobody has sent for a day. */
 const RESEND_MS = 10 * 60_000;
 
@@ -35,6 +40,8 @@ type Memory = {
   /** When the lists were asked for, and when every key was last sent, ms. */
   askedAt: number;
   sentAt: number;
+  /** How long the lists are left alone since `askedAt`, ms. */
+  restMs: number;
   /** Whether Slurm had been read again before its list, the last time. */
   isMissed: boolean;
 };
@@ -43,6 +50,7 @@ const NOTHING_YET: Memory = {
   looked: new Set(),
   askedAt: -Infinity,
   sentAt: -Infinity,
+  restMs: LISTS_EVERY_MS,
   isMissed: false,
 };
 
@@ -85,7 +93,7 @@ export function createFirstSeenStep(deps: Deps): WorkerStep {
     lastTerm = lease.term();
     // An account that cannot be used is tried now and then: no other call may see that it can be again.
     const isRefused = fault() !== null;
-    if (!isPast(memory.askedAt, isRefused ? RESEND_MS : LISTS_EVERY_MS)) return;
+    if (!isPast(memory.askedAt, isRefused ? RESEND_MS : memory.restMs)) return;
 
     const held = await repository.firstSeen();
     if (seen.unwell === '' && held.size === 0 && !isRefused) {
@@ -94,14 +102,16 @@ export function createFirstSeenStep(deps: Deps): WorkerStep {
     }
     const isResend = isPast(memory.sentAt, RESEND_MS);
     const maybe = maybeEnded(seen, held);
-    // The lists are heavy for the packs: they are read only for what they can change.
+    // The lists are long: they are read only for what they can change.
     const isDue =
       isResend || seen.unwell !== memory.unwell || maybe.some((key) => !memory.looked.has(key));
     if (!isDue) return;
 
     const { askedAt, isMissed } = memory;
-    memory = { ...memory, askedAt: now() };
+    const startedAt = now();
     const listed = await seen.withLists();
+    const restMs = Math.max(LISTS_EVERY_MS, LISTS_REST * (now() - startedAt));
+    memory = { ...memory, askedAt: startedAt, restMs };
     if (listed === null) {
       // Slurm was read again meanwhile: the next round has what it says now. Twice in a row, the steps
       // before this one are long, and the packs at work: they are left alone.

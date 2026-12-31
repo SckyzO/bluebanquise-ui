@@ -593,7 +593,7 @@ export interface BbuiBoard {
    * maintenance and Take out of production, whatever the kind).
    */
   since_last_visit: { notes: number; maintenances: number };
-  /** By `<host>|<cause>`: when a UI first saw a signal that has no time of its own. */
+  /** By `<host>|<cause>`: when BBUI first saw a signal that has no time of its own. */
   first_seen: Record<string, string>;
 }
 

@@ -261,6 +261,35 @@ describe('createFirstSeenStep', { timeout: 20_000 }, () => {
     expect(cluster.site.lines.slice(1)).toEqual(['the worker keeps when failures began again']);
   });
 
+  it('leaves lists that are slow alone for longer: they take a tenth of the time, whether they come or not', async () => {
+    const { pass } = cluster;
+    const asked = async (seconds: number, answer?: () => Response) => {
+      cluster.site.intercept = async ({ path }) => {
+        if (path !== 'supervision/api/hosts') return;
+        await pass(seconds * 1000);
+        return answer?.();
+      };
+      listsRead();
+      let n = 0;
+      for (const end = cluster.site.at + HOUR; cluster.site.at < end;) {
+        drain(`c${String(++n).padStart(3, '0')}`, `cable ${cluster.site.at}`);
+        await run(30_000);
+      }
+      return listsRead()[0];
+    };
+    // At once, then every 5 minutes, or a little more than 4.
+    const failing = await asked(30, () => new Response('no', { status: 504 }));
+    expect(failing).toBeGreaterThanOrEqual(10);
+    expect(failing).toBeLessThanOrEqual(13);
+    const slow = await asked(25);
+    expect(slow).toBeGreaterThanOrEqual(12);
+    expect(slow).toBeLessThanOrEqual(15);
+    // One that fails at once is asked for every 2 minutes, as before.
+    const quick = await asked(0, () => new Response('no', { status: 502 }));
+    expect(quick).toBeGreaterThan(20);
+    expect(quick).toBeLessThanOrEqual(30);
+  });
+
   it('an account with the viewer level asks for one list every ten minutes, until it has the operator one', async () => {
     cluster.played.setLevel('viewer');
     drain('c001');
@@ -340,6 +369,56 @@ describe('createFirstSeenStep', { timeout: 20_000 }, () => {
         : undefined;
     await run(MINUTE);
     expect(Object.keys(await held())).toEqual([DRAIN]);
+  });
+
+  it('the jobs of the pack date a drain that Slurm gave another time, and spare a node just resumed', async () => {
+    const ended = CLUSTER_NOW / 1000 - 60;
+    const job = (action: string, name: string, reason?: string) => ({
+      job: `${action}-${name}`,
+      action,
+      reason,
+      hosts: name,
+      by: 'jdoe',
+      started: ended - 5,
+      ended,
+      results: { [name]: { ok: true, detail: '' } },
+    });
+    cluster.site.intercept = ({ path }) =>
+      path === 'slurm/api/jobs'
+        ? Response.json({ jobs: [job('drain', 'c001', 'IB link'), job('resume', 'c003')] })
+        : undefined;
+    // Slurm lost both once drained, and wrote the time of the loss. No job is left of the second.
+    for (const name of ['c001', 'c002']) {
+      Object.assign(drain(name, 'IB link : Not responding'), { reasonAt: CLUSTER_NOW });
+    }
+    // Neither answers, and one was resumed a minute ago.
+    for (const name of ['c003', 'c004']) {
+      host(cluster.world, name).power.state = 'off';
+      sup(name).probed = false;
+    }
+    await run(MINUTE);
+    const keys = Object.keys(await held()).filter((key) => key.includes('|slurm:'));
+    expect(keys).toEqual(['c002|slurm:drain:IB link', 'c004|slurm:down:']);
+  });
+
+  it('leaves a key alone that a page sent while the lists were read', async () => {
+    drain('c001');
+    const { repository, site } = cluster;
+    const at = CLUSTER_NOW - 5 * MINUTE;
+    let revision: number | null = null;
+    site.intercept = async ({ path }) => {
+      if (path !== 'slurm/api/hosts' || revision !== null) return;
+      await repository.write(async (rows) => {
+        await rows.sendFirstSeen([DRAIN], at, site.at);
+        await rows.moveRevision();
+      });
+      revision = await repository.revision();
+    };
+    await run(MINUTE);
+    expect(revision).not.toBeNull();
+    expect(await held()).toEqual({ [DRAIN]: at });
+    // Nothing is new for the pages.
+    expect(await repository.revision()).toBe(revision);
   });
 
   it('writes nothing from a round that is too old', async () => {

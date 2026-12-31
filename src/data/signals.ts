@@ -25,7 +25,7 @@ export interface Signal {
   also: string;
   chip: Chip;
   rank: number;
-  /** Its own time, else when a UI first saw it, else the snapshot's. */
+  /** Its own time, else when BBUI first saw it, else the snapshot's. */
   at: number;
   /** `at` is the snapshot's time, standing in for one: none from the packs, none seen yet. */
   atIsFallback: boolean;

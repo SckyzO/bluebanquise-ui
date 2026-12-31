@@ -110,7 +110,7 @@ BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, or w
 
 Supervision does not always say since when a check fails, nor Slurm since when a node is drained or down. BBUI then counts from the first time it saw the failure. With its account, it looks by itself, so the age in Operations is right even when no page was open that night.
 
-It looks when a host changes state in the summary of Supervision or Slurm, about every 2 minutes at most, and every 10 minutes as long as something is wrong. It then reads three lists: `supervision/api/hosts`, `slurm/api/hosts` and `slurm/api/jobs`. The packs give them to an `operator` only. As a `viewer`, the account keeps no such time.
+It looks when a host changes state in the summary of Supervision or Slurm, about every 2 minutes at most, less often when the lists are slow to come, and every 10 minutes as long as something is wrong. It then reads three lists: `supervision/api/hosts`, `slurm/api/hosts` and `slurm/api/jobs`. The packs give them to an `operator` only. As a `viewer`, the account keeps no such time.
 
 BBUI forgets a time once the failure is over, or when nothing has shown the failure for a day. Two cases to know:
 

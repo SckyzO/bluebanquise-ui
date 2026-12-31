@@ -60,7 +60,7 @@ export type Seen = {
   /**
    * Reads the lists that only an operator may, and gives the snapshot with them: why Slurm holds a
    * node and since when, what a pass could not check, which error is latched behind another. They are
-   * heavy for the packs. Null when Slurm's pack has read Slurm again since this round, and `silent`
+   * long. Null when Slurm's pack has read Slurm again since this round, and `silent`
    * when a list says nothing: why, in one line.
    */
   withLists(): Promise<Seen['snapshot'] | { silent: string } | null>;

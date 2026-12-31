@@ -81,7 +81,7 @@ A claim ends when its nodes are back in production, with no page open. So the se
 
 One server per database does this work. It holds a lease in the database, renews it every 10 seconds, and loses it after 60 without a word. Each write of the worker checks the lease in its own transaction (`asLeader`, in `lease.ts`), so a server that was stuck writes nothing late. The packs are never called inside a transaction.
 
-It also keeps when a failure was first seen, for those that the packs do not date, with the rules of the pages: the signals of a node are in `src/data/signals.ts`, which both read. The summaries of a round do not say since when Slurm holds a node, nor what a pass could not check, so this step reads the packs' lists, which are heavy. It asks for them only when the summaries changed, when a time it holds looks over, and every 10 minutes. It runs last, so that the claims and the plans of a tick do not wait for the lists. The next tick does.
+It also keeps when a failure was first seen, for those that the packs do not date, with the rules of the pages: the signals of a node are in `src/data/signals.ts`, which both read. The summaries of a round do not say since when Slurm holds a node, nor what a pass could not check, so this step reads the packs' lists, which are long. It asks for them only when the summaries changed, when a time it holds looks over, and every 10 minutes. It runs last, so that the claims and the plans of a tick do not wait for the lists. The next tick does.
 
 The worker also runs the planned maintenances, and there it changes the cluster. Three choices come from that:
 
