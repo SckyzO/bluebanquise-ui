@@ -20,11 +20,11 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
     docker tag bluebanquise-ui:latest bluebanquise-ui:previous
     ```
 
-    Then get the new version, `v0.3.1` in this example, and build it:
+    Then get the new version, `v0.4.0` in this example, and build it:
 
     ```bash
     git fetch --tags
-    git checkout v0.3.1
+    git checkout v0.4.0
     make image
     ```
 
@@ -34,11 +34,11 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
     docker inspect -f '{{.Config.Image}}' bbui
     ```
 
-    Always run a version, such as `v0.3.1`. `latest` moves at each release, so it cannot take you back.
+    Always run a version, such as `v0.4.0`. `latest` moves at each release, so it cannot take you back.
 
 2. [Back up the database](backup.md). With PostgreSQL this is the only copy you will have.
 
-3. Remove the container. The data directory is outside it and stays:
+3. Remove the container. The data directory is outside it and stays. If [several BBUI share a database](#several-bbui-on-one-database), remove them all.
 
     ```bash
     docker stop bbui && docker rm bbui
@@ -55,12 +55,20 @@ The [changelog](https://github.com/SckyzO/bluebanquise-ui/blob/main/CHANGELOG.md
 5. Look at the line BBUI prints when it starts, with `docker logs bbui`. If the database had to change, the line ends with what was done. With SQLite, it also names the copy that BBUI made first:
 
     ```text
-    SQLite database moved from schema 2 to 3, copy in bbui.db.schema-2.before-0.3.1
+    SQLite database moved from schema 3 to 5, copy in bbui.db.schema-3.before-0.4.0
     ```
 
 The schema is the version of the database's layout. The copy is in the data directory, and its name gives the schema it holds. BBUI keeps the three latest copies. If it cannot make the copy, on a full disk for example, it changes nothing and does not start.
 
 A change of schema is done whole or not at all. If it fails, BBUI does not start, and the old image still opens the database.
+
+### Several BBUI on one database
+
+Remove [all of them](../install/database.md#several-bbui-on-one-database) before you start the first new one. It changes the database, and an old BBUI that still runs does not see it: it goes on with a database that it does not know.
+
+Start one, wait for its start line, then start the others. One that starts too early waits 5 seconds, then stops with `Another BBUI may be migrating it`. It changes nothing: start it again, unless Docker does it for you.
+
+To go back, remove them all too, before you restore the database.
 
 ## Go back
 
@@ -71,14 +79,14 @@ If the start line did not say `moved from schema`, the database has not changed.
 If the start line said `moved from schema`, the old version refuses to start. With SQLite, it says:
 
 ```text
-bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.1
+bbui: the database is at schema 5, this BBUI knows up to 3: run a newer image, or restore bbui.db.schema-3.before-0.4.0
 ```
 
 You then have to put the copy back, and **you lose what was written since the upgrade**. With PostgreSQL, go to [the end of this section](#with-postgresql). With SQLite, as root, with the name of your copy in the second line:
 
 ```bash
 cd /var/lib/bluebanquise-ui
-copy=bbui.db.schema-2.before-0.3.1
+copy=bbui.db.schema-3.before-0.4.0
 docker stop bbui &&
   cp "$copy" restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&
@@ -108,7 +116,7 @@ BBUI makes no copy, and the message ends with `restore your own copy`: the dump 
 
 2. [Restore the dump into a new database](backup.md#postgresql), with the `createdb` and `pg_restore` commands.
 3. Put the name of that database in the address you give BBUI, in [its file](../install/database.md#postgresql) or in `BBUI_DATABASE_URL`.
-4. Give the `docker run` command with the old image. The start line ends with the old schema, such as `PostgreSQL database at schema 2`.
+4. Give the `docker run` command with the old image. The start line ends with the old schema, such as `PostgreSQL database at schema 3`.
 
 A [text removed](remove-a-secret.md) since the upgrade is back on the pages here too: remove it again after the next upgrade. The newer database is still on the server. Drop it once you no longer need it.
 
@@ -118,7 +126,7 @@ Your variables still work, and so does your `config.json.template` if you have o
 
 Before the upgrade:
 
-- **Make the backup.** The database moves from schema 2 to 3. With PostgreSQL, BBUI makes no copy of its own.
+- **Make the backup.** The database moves from schema 2 to 5. With PostgreSQL, BBUI makes no copy of its own.
 - **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana. v0.2.0 took `loki` for it. Without this key, the links that open the logs in Explore are gone: "Open in Loki" on the Overview and on a host, and "Open in Explore". It has no variable: if you have no `config.json.template` yet, [make one](../configure/index.md#use-a-template).
 - **Check `BBUI_PACKS_URL`.** BBUI now needs it each time somebody writes on a page. With a wrong address, the page says "Not saved". [Connect the packs](../install/packs.md#check-it) says how to check it.
 - **If BBUI listens on another address than `127.0.0.1`,** [tell it which proxy to trust](logins.md#tell-bbui-which-proxy-to-trust). Until then, it does not limit the failed logins.

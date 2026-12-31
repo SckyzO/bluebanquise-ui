@@ -6,7 +6,7 @@ icon: lucide/key-round
 
 BBUI has no accounts of its own. People log in with the account they use for the packs, and its role decides what they see.
 
-On these pages, the container is called `bbui` (`docker ps` gives the name of yours) and the image `bluebanquise-ui:latest`. If you run the released image, write its name instead, such as `ghcr.io/sckyzo/bluebanquise-ui:v0.3.1`.
+On these pages, the container is called `bbui` (`docker ps` gives the name of yours) and the image `bluebanquise-ui:latest`. If you run the released image, write its name instead, such as `ghcr.io/sckyzo/bluebanquise-ui:v0.4.0`.
 
 ## Add an account or change a password
 
@@ -46,6 +46,19 @@ In a script, send the password through a pipe, with `-i` alone:
 ```bash
 printf '%s\n' "$password" | docker run --rm -i bluebanquise-ui:latest hash-password
 ```
+
+## What a session can ask the tools
+
+The pages show what the role allows. Behind them, BBUI's server passes their questions on to the tools. It checks the role and the path, not what the question is about:
+
+| Role       | What its session can read                                                                                                              |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewer`   | The alerts and the silences of Alertmanager, without the comment and the author of a silence. In Prometheus, anything                  |
+| `operator` | Also the comments and the authors of the silences, anything in Loki, and the running and pending jobs of slurmrestd, with a few fields |
+
+So [`logs.selector`](../configure/names.md#logs) and [`alerts.ignore`](../configure/names.md#alerts) choose what the pages show, and protect nothing. If your Prometheus holds data that a viewer must not read, or your Loki logs that an operator must not, do not give that person an account, or give BBUI the address of a server that does not have them.
+
+Nobody can write through this way: no silence, no deletion.
 
 ## The limit of failed logins
 

@@ -18,7 +18,7 @@ Open <http://localhost:8080>: the sidebar says "zephyr" under "BlueBanquise UI".
 
 The browser reads its settings from `/config.json`, which BBUI writes from a template. Use your own to set what has no variable, such as [the names of your site](names.md) or [the custom links](look.md#custom-links).
 
-1.  Copy the template of the image. On a live site, take it from the version you run, with its tag at the end of the name, such as `bluebanquise-ui:v0.3.1`:
+1.  Copy the template of the image. On a live site, take it from the version you run, with its tag at the end of the name, such as `bluebanquise-ui:v0.4.0`:
 
     ```bash
     docker run --rm --entrypoint cat ghcr.io/sckyzo/bluebanquise-ui \
@@ -78,6 +78,12 @@ BBUI starts all the same, and a yellow banner on every page says what is wrong:
 - **The file is not JSON**: "config.json is not valid JSON: using the defaults." Nothing in your template applies.
 - **A value is wrong**: it takes its default, and the rest applies. For example, "config.json has invalid values (links.grafana must be an http(s) URL): the defaults are used for them."
 - **A key is unknown inside an object**: "config.json has unknown keys (kpis.cpu): they are ignored."
+
+If BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims), its log says it too when it starts, for `hosts` and `alerts`, since they decide [what ends a claim](names.md#what-ends-a-claim):
+
+```text
+config.json: alerts.ignore must be Prometheus matchers, such as alertname="Watchdog"
+```
 
 Two mistakes give no banner: a misspelled key at the top level, such as `kpi` for `kpis`, and one inside [the look of a state](look.md#node-map-style), such as `colour` for `intent`. After a change, check in Settings that your value is there.
 
