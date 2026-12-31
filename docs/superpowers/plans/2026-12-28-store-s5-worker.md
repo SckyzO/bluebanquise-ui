@@ -1,7 +1,5 @@
 # BBUI store, S5: the worker. Implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** On a live site, BBUI's server ends the claims whose nodes are back in production, and runs the planned maintenances: it drains the nodes, puts them in maintenance, and brings them back.
 
 **Architecture:** `server/worker/` runs in the server, under a lease in the database. Every 30 s it reads the packs, the federator and Alertmanager with a service account, and turns the answers into the `Snapshot` the pages use, through `src/data/normalize/`. The rules (when a claim ends, which step is due, what comes back) stay in `src/store/`, which the simulator calls too. A plan's step is written before the packs are called and closed after, so a stop in the middle is picked up from what the packs say.
