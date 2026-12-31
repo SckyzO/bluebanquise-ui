@@ -720,7 +720,7 @@ export const FIND_LIMIT_MS = 10_000;
 | Creating and expiring silences, `can.silences`, the box "Until the maintenance ends" | #265 |
 | The random order that `bluebanquise-power --random` has and the pack does not pass on, which spreads the nodes over the racks; reading the pack's delay | A proposal to BlueBanquise, which waits for the maintainer. Nothing here needs it |
 | Several instances of a pack: which one has a node | #450 |
-| The trial of one probe on a live site | #122, after this plan |
+| The trial of one probe on a live site | #528, after this plan |
 | Power batches sent by the server | Not planned. No tab to keep open, but the server would have to keep the password of the person, or the AUDIT line of the pack would say `bbui` in place of their name. A very large site has another way: one request, spread by the pack |
 | A button "Send without c003" when a busy node refuses the whole call | An issue of its own, after this plan. Until then the person takes the node out of the dialog |
 | Following a result by more than its id | #154, for the demo's Director |
