@@ -30,7 +30,7 @@ export type Troubles = {
 const LINES_MAX = 3;
 
 /** The words for a silence, or for several: with one unreadable, they are true of a silent one too. */
-const silence = (names: string[], unreadable: boolean) =>
+export const silence = (names: string[], unreadable: boolean) =>
   `${joinNames(names)} ${names.length === 1 ? 'has' : 'have'} ${unreadable ? 'given no answer BBUI can read' : 'not answered'}`;
 
 /** For how long the first of them has given nothing. */

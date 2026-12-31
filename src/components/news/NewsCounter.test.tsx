@@ -209,7 +209,7 @@ describe('NewsCounter', () => {
       renderNews(withOldSlurm(newsOf(0)));
       expect(newsCounter()).toHaveTextContent('News not known');
       expect(newsWindow()).toHaveTextContent(
-        'What is new is not known. Slurm has no fresh data since 08:00 UTC.'
+        'What is new is not known: Slurm has no fresh data since 08:00 UTC.'
       );
       expect(within(newsWindow()).queryByRole('button')).toBeNull();
     });
@@ -219,6 +219,16 @@ describe('NewsCounter', () => {
       expect(newsCounter()).toHaveTextContent('2 new');
     });
 
+    it('says so as soon as the banner does, while its data is not old yet', () => {
+      const failure = down({ since: NOW - 12 * MINUTE });
+      const supervisionSummary = { asOf: NOW - 12 * MINUTE, failure };
+      renderNews(withReads(newsOf(0), { supervisionSummary }));
+      expect(newsCounter()).toHaveTextContent('News not known');
+      expect(newsWindow()).toHaveTextContent(
+        'What is new is not known: Supervision has not answered for 12 min.'
+      );
+    });
+
     it('waits for one that has not answered yet, until its reads fail', () => {
       const none = newsOf(0);
       const { publish } = renderNews(withReads(none, { alerts: BOARD_UNREAD }));
@@ -226,7 +236,18 @@ describe('NewsCounter', () => {
       publish(withReads(none, { alerts: { asOf: null, failure: down({ count: 1 }) } }));
       expect(queryCounter()).toBeNull();
       publish(withReads(none, { alerts: { asOf: null, failure: down() } }));
-      expect(newsWindow()).toHaveTextContent('No data yet from Alertmanager.');
+      expect(newsWindow()).toHaveTextContent(
+        'What is new is not known: Alertmanager has not answered for 1 min.'
+      );
+      publish(withReads(none, { alerts: { asOf: null, failure: down({ kind: 'unreadable' }) } }));
+      expect(newsWindow()).toHaveTextContent(
+        'What is new is not known: Alertmanager has given no answer BBUI can read for 1 min.'
+      );
+      const failure = down({ kind: 'refused', count: 1 });
+      publish(withReads(none, { alerts: { asOf: null, failure } }));
+      expect(newsWindow()).toHaveTextContent(
+        'What is new is not known: Your account cannot read Alertmanager.'
+      );
     });
   });
 
@@ -241,12 +262,16 @@ describe('NewsCounter', () => {
     });
 
     it.each([
-      ['silent', down()],
-      ['that refuses the read', down({ kind: 'refused', count: 1 })],
-    ])('%s, does not say that nothing is new', (_, failure) => {
+      ['silent', down(), "BBUI's store has not answered for 1 min."],
+      [
+        'that refuses the read',
+        down({ kind: 'refused', count: 1 }),
+        "Your account cannot read BBUI's store.",
+      ],
+    ])('%s, does not say that nothing is new', (_, failure, why) => {
       const board = { asOf: NOW - HOUR, failure };
       const { publish } = renderNews(withReads(newsOf(0), { board }));
-      expect(newsWindow()).toHaveTextContent("BBUI's store has no fresh data since 08:00 UTC.");
+      expect(newsWindow()).toHaveTextContent(`What is new is not known: ${why}`);
       // Its last counts are still news.
       publish(withReads(newsOf(0, OTHERS), { board }));
       expect(newsCounter()).toHaveTextContent('6 new');

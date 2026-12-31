@@ -2,9 +2,14 @@
 import { useMemo, useRef } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
-import { STORE_NAME, waitingForStore } from '../../data/noData';
+import { shortAge } from '../../data/age';
+import type { Snapshot } from '../../data/model';
+import { HOST_LIST, noDataText, STORE_NAME, waitingForStore } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
+import { outagesOf, type OutageId } from '../../data/outages';
+import { sentence } from '../../data/sentence';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
+import { silence } from '../../data/troubles';
 import {
   handoverOf,
   handoverText,
@@ -12,7 +17,7 @@ import {
   type HandoverText,
   type NewIssue,
 } from '../../pages/operations/handover';
-import { missingTitle, type Missing } from '../../pages/operations/missing';
+import { noFreshDataSince, type Missing } from '../../pages/operations/missing';
 import type { NowData } from '../../pages/operations/useOperations';
 import { sayFailure } from '../useStoreWrite';
 
@@ -22,7 +27,7 @@ export interface News extends HandoverText {
   /** The new issues, the newest first. */
   issues: NewIssue[];
   /**
-   * With nothing to count, what has no fresh data, "Slurm has no fresh data since 08:50 UTC": that
+   * With nothing to count, which source is missing, "Slurm has not answered for 12 min.": that
    * nothing is new would be false.
    */
   unknown: string | null;
@@ -30,14 +35,45 @@ export interface News extends HandoverText {
   markSeen: () => Promise<boolean>;
 }
 
-/** Whether a source is missing, and not only awaited since the page opened. */
-const isMissing = ({ since, read }: Missing) =>
-  since !== null || read.asOf !== null || holds(read.failure);
+/** What gives BBUI the issues and the last visit. */
+const NEWS_FROM: ReadonlySet<OutageId> = new Set([
+  'inventory',
+  'supervision',
+  'slurm',
+  'alertmanager',
+  'board',
+]);
+
+/**
+ * Which source leaves the news not known, as a sentence: one that the banner names, in its words and
+ * at the same time, or one that gives old data. Null for one that is only awaited since the page
+ * opened.
+ */
+function missingOf(
+  s: Snapshot,
+  waiting: Missing | null | undefined,
+  timeZone: string | undefined
+): string | null {
+  const outage = outagesOf(s).find(({ id }) => NEWS_FROM.has(id));
+  if (outage !== undefined) {
+    const { name, since, why, answers, unreadable } = outage;
+    if (answers) return sentence(why);
+    return `${silence([name], unreadable)} for ${shortAge(since ?? s.now, s.now)}.`;
+  }
+  // These two have no banner when they refuse the read.
+  const refusing = [
+    { read: s.reads.inventory, source: HOST_LIST },
+    { read: s.reads.board, source: STORE_NAME },
+  ].find(({ read }) => holds(read.failure));
+  if (refusing !== undefined) return noDataText(refusing);
+  return waiting && waiting.since !== null
+    ? `${noFreshDataSince(waiting.source, waiting.since, s.now, timeZone)}.`
+    : null;
+}
 
 /**
  * What is new since the last "Mark as seen", or in the last 24 hours with none. Null while there is
  * nothing to say: nothing is new, or the store, which has the last visit, has not answered yet.
- * A store that no longer gives its board, silent or refusing the read, may lack news too.
  *
  * "Mark as seen" is a personal marker, not an action on the cluster, so a viewer may use it and it
  * does not go through `useStoreWrite`. One mark at a time: a second click gets the answer of the
@@ -55,15 +91,11 @@ export function useNews({ items, board, waiting }: NowData): News | null {
   );
   const underWay = useRef<Promise<boolean> | null>(null);
 
-  const { now, reads } = snapshot;
-  if (waitingForStore(reads) !== null) return null;
-  const text = handoverText(handover, canRead, now, timeZone, can);
+  if (waitingForStore(snapshot.reads) !== null) return null;
+  const text = handoverText(handover, canRead, snapshot.now, timeZone, can);
   const total = text.counts.reduce((sum, { count }) => sum + count, 0);
-  const oldBoard = holds(reads.board.failure)
-    ? { read: reads.board, source: STORE_NAME, since: reads.board.asOf }
-    : null;
-  const missing = [waiting.detected ?? null, oldBoard].find((m) => m !== null && isMissing(m));
-  if (total === 0 && !missing) return null;
+  const unknown = total === 0 ? missingOf(snapshot, waiting.detected, timeZone) : null;
+  if (total === 0 && unknown === null) return null;
 
   const mark = async () => {
     try {
@@ -81,7 +113,7 @@ export function useNews({ items, board, waiting }: NowData): News | null {
     ...text,
     total,
     issues,
-    unknown: total === 0 && missing ? missingTitle(missing, now, timeZone) : null,
+    unknown,
     markSeen: () => (underWay.current ??= mark()),
   };
 }

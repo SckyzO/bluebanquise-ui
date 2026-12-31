@@ -50,7 +50,7 @@ export function Overview() {
           <div className="flex flex-col gap-5">
             {phone ? (
               <div className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-4">
                   {title}
                   <DisplayButton />
                 </div>

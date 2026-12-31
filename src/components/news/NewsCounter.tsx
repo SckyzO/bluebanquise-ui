@@ -122,11 +122,10 @@ function Counter({ news, markSeen }: { news: News; markSeen: () => Promise<boole
         </Popover.Trigger>
       ) : (
         <Popover.Trigger
-          className={`${PILL} border border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-400`}
+          className={`${PILL} border border-amber-500/60 bg-amber-500/10 text-amber-700 max-sm:ms-0 dark:text-amber-400`}
         >
           <TriangleAlert aria-hidden className="size-3.5" />
-          {/* A phone has no room for it beside the title. */}
-          <span className="max-sm:sr-only">News not known</span>
+          News not known
         </Popover.Trigger>
       )}
       <Popover.Content
@@ -147,7 +146,7 @@ function Counter({ news, markSeen }: { news: News; markSeen: () => Promise<boole
         {news.unknown === null ? (
           <List news={news} close={close} />
         ) : (
-          <p className="px-4 py-3 text-sm">What is new is not known. {news.unknown}.</p>
+          <p className="px-4 py-3 text-sm">What is new is not known: {news.unknown}</p>
         )}
       </Popover.Content>
     </Popover>
@@ -156,7 +155,8 @@ function Counter({ news, markSeen }: { news: News; markSeen: () => Promise<boole
 
 /**
  * How much is new since the visit, in the `badge` of the page's header; a click gives the list.
- * Nothing while nothing is new. As high as the title, so that the page does not move when it comes.
+ * Nothing while nothing is new. As high as the title, so that the page does not move when it comes;
+ * on a phone, "News not known" goes under the title, where the banner moves the page anyway.
  */
 export function NewsCounter({ now }: { now: NowData }) {
   const news = useNews(now);
