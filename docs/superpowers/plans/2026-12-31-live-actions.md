@@ -39,7 +39,7 @@ Mine, to check while reading:
 4. **The browser calls the packs, not BBUI's server.** See "The path of an action".
 5. **One call to a pack at a time, not four.** The spec said four. The browser has six connections to the site, and the packs' reads have two of them. An action takes one of the two, and the other stays with the reads: a hundred acknowledges on a slow pack hold back neither the alerts nor the pages of the other packs.
 6. **BBUI never sends an action twice by itself.** An answer that is lost is looked for, and a person decides what comes next. When it is not found, the batches that were still to go stay unsent.
-7. **The entry of an action says which nodes it reached,** which it did not, and which nobody can tell. A group is marked "no clear answer" before it leaves, and each mark says all that is known of the entry, so one that is lost is repaired by the next. A tab that dies leaves nodes in doubt, never a false "not sent". This replaces the second entry "Power reset not sent". One rule then covers a closed tab, a role that changed, a batch refused and an answer lost.
+7. **The entry of an action says which nodes it reached,** which it did not, and which nobody can tell. A group is marked "no clear answer" before it leaves, and each mark says all that is known of the entry, so one that is lost is repaired by the next. A tab that dies leaves nodes in doubt. It leaves a false "not sent" only when the mark before a group is lost and the tab dies before the next one: two accidents at once, which I accept. This replaces the second entry "Power reset not sent". One rule then covers a closed tab, a role that changed, a batch refused and an answer lost.
 8. **A set of nodes too long for a pack is cut in two, and again,** as the worker does: 1000 characters at most in `hosts`.
 9. **A node that a pack does not know is left out by the menu,** with why ("no BMC", "not supervised"), as a node that Slurm does not have is today. One unknown name makes Operation and Slurm refuse the whole call.
 10. **A busy node refuses the whole call,** in the pack's words, as in the demo. The page does not send the others alone: the person chose a set.
@@ -65,20 +65,20 @@ browser ── GET /webui/slurm/api/jobs/<id> ► Slurm pack 4. every 2 s until 
 | A viewer | The buttons are absent or disabled, and the pack answers 403 with its own AUDIT line. BBUI's gate is for comfort, the pack's is the one that counts |
 | The login has expired or changed, in the middle of a batch | Before each call, `/me` must have accepted the login less than 5 s ago and since the click, for the same user. Else it is asked again. Refused, or another user: nothing goes, and the entry keeps the nodes left. One case is left: a pack that answers 401 itself opens the browser's window, and the browser sends the same call again with what is typed there. The pack's AUDIT line then has the true name, and BBUI's journal refuses an entry that the person of the click did not write |
 | The browser's login window opens over an action | A pack that refused the login, to a read or to an action, is left alone for 10 minutes: an action on it says so at once and sends nothing. An action with no answer begins no such wait by itself; the read that then looks for its job does, as every read |
-| A click that leaves late, behind reads that hang | A call that has not left 10 s after its turn came, `/me` included, does not leave: "Slurm was not asked: nothing was sent." |
+| A click that leaves late, behind reads that hang | The first call of an action that has not left 30 s after the click does not leave, nor any call 10 s after its turn came, `/me` included: "Slurm was not asked: nothing was sent." |
 | A script under BBUI's origin | The policy of today, which allows no inline script. It weighs more from A5 on: no pull request of this plan loosens it |
 
 ## A job until its end
 
 - **Followed every 2 s,** one request per pack: `api/jobs/<id>` for one job, `api/jobs` for several, and by its id a job that this list of 50 no longer has. Supervision has no list: its probes are asked by id, the oldest first, 8 at most in a round. The follow goes on in a hidden tab.
 - **The tab is closed:** the pack goes on. What was not sent is not sent, so the browser asks before it leaves, and Log out asks too. After a reload, the jobs of Operation and Slurm are in the packs' lists, and the entry says which nodes were reached. A tab that dies between the pack's first answer and the entry, a fraction of a second, leaves the AUDIT line of the pack alone.
-- **Log out during a call:** the call, its mark and its entry end together, within the 5 s that Log out gives to the writes. Log out goes on after 5 s whatever is still out, and the page that follows says that something may not be saved, as today.
+- **Log out during a call:** the call that is out, its mark and its entry end together, within the 5 s that Log out gives to the writes. No new call leaves for a pack after the click, not even for the hosts left in a group, and the last mark goes, between two batches too. Log out goes on after 5 s whatever is still out, and the page that follows says that something may not be saved, as today.
 - **The role goes down to viewer during a call:** the pack has decided. The entry is refused, and the toast "Not written to the journal" says so. The job can no longer be read (403): it ends on screen with "Your account can no longer read this job.".
 - **The pack goes silent:** the job stays "running" on screen, with "Slurm has not answered since 14:02.". The follow falls back to every 30 s, and never ends a job by itself.
 - **A 404 on the job:** it ends with "The pack no longer has this job: look at the nodes.", as not confirmed.
 - **The pack's worker restarted:** the pack ends the job `failed`, with a sentence and no result. That sentence goes to each node, as not confirmed (Task 1).
 - **What is an answer:** a 4xx of the pack in JSON is a refusal, and a 202 with a job, or a 200 of Supervision, a yes. A 503 of Apache with no JSON means that the pack is down and got nothing: a refusal too. Anything else, a 500 or a 202 with no job included, is an answer lost, as are 20 s of silence, a cut, a 502 and a 504.
-- **The answer to the call is lost:** BBUI looks once for a job of the same person, action and nodes, that was in no list before and that this tab does not know. Its start may look up to 5 minutes older than the call, as the worker allows (`CLOCKS_MS`): the packs write whole seconds, on a clock of their own. For Supervision, the host's own events tell: an acknowledge, a start or an end of maintenance by this person, with this reason, that was not there before. Found: it goes on as if nothing had happened. Not found: "Not confirmed", and an entry is written all the same with those nodes as `unclear`.
+- **The answer to the call is lost:** BBUI looks once for a job of the same person, action and nodes, that was in no list before and that this tab does not know. Its start may look up to 5 minutes older than the call, as the worker allows (`CLOCKS_MS`): the packs write whole seconds, on a clock of their own. For Supervision, the host's own events tell: an acknowledge, a start or an end of maintenance by this person, with this reason, that this tab had not read before the call or, on a host it had not read, that is not older than the call by more than the same 5 minutes. The search has 10 s: the pack that lost an answer may be down. Found: it goes on as if nothing had happened. Not found: "Not confirmed", and an entry is written all the same with those nodes as `unclear`.
 - **The pack is in trouble:** in a set that goes one host at a time, the second lost answer stops the rest, as in the worker. The hosts left are not sent, and the entry says so.
 - **Two people at once:** the pack decides. The second one gets its 409, in its words ("Already in a running job, wait for its end: c003"). For Supervision, it is per host ("already in maintenance").
 - **A node that is not confirmed has no Retry,** whatever the reason: the pack may have acted.
@@ -339,21 +339,22 @@ export function updated(entry: StoreEntry): string[];
 // whose `by` is not its login. StoreOperations gains:
 /**
  * `POST /api/v1/journal/<id>/nodes`: the hosts still pending and those in doubt, all of them; the
- * others are reached, for good. `isLast`: no other mark will come. The author's own entry, within
- * 24 h of it, whatever their role now.
+ * others are reached, for good. `n` grows with each mark of the entry: one that comes after a later
+ * one is ignored. `isLast`: no other will come. The author's own entry, within 24 h of it, whatever
+ * their role now.
  */
-markNodes(id: string, now: { pending: string[]; unclear: string[]; isLast: boolean }): Awaitable<void>;
+markNodes(id: string, now: { n: number; pending: string[]; unclear: string[]; isLast: boolean }): Awaitable<void>;
 ```
 
-Two columns on `entries`, `pending` and `unclear`, `TEXT`, null by default: a folded node set, as `hosts` is. An entry written before has neither, and reads as today.
+Three columns on `entries`, null by default: `pending` and `unclear`, `TEXT`, a folded node set as `hosts` is, and `last_mark`, `INTEGER`, the `n` of the last mark taken. An entry written before has none of them, and reads as today.
 
 - [ ] **Step 1: Write the failing tests,** in `contract.ts`, so three times:
-  - an entry on 24 nodes with 16 pending; a mark with 8 `unclear` and 8 pending: 8 are reached; one with 8 pending alone: 16 are; the same mark again changes nothing; `unclear` goes back to `pending` for a batch refused; a node once reached stays reached, whatever a late mark says;
+  - an entry on 24 nodes with 16 pending; a mark with 8 `unclear` and 8 pending: 8 are reached; one with 8 pending alone: 16 are; the same mark again changes nothing; `unclear` goes back to `pending` for a batch refused; a node once reached stays reached; mark 2 that comes after mark 3 changes nothing: what mark 3 has in doubt does not go back to pending;
   - `markNodes` by the author who has become a viewer: accepted. 24 h after the entry: `invalid`. By another person, an admin included: `forbidden`. A host that is not in the entry: `invalid`. An unknown entry: `unknown`. An entry that is no action: `invalid`;
   - a node pending or unclear is not in `back`, and is in no return's title. It is not in `last_updates`, but for the pending ones of a take-out. One in doubt never is: it may be the drain that was lost. The journal still finds the entry by that node;
   - an entry with a `by` that is not the login: `forbidden`, "You are now signed in as alice: the entry was not written."; one with no `by`, from a script, is taken as today;
   - an entry whose nodes are all `unclear` is taken, and counts none as reached;
-  - `markNodes` moves neither the time of the entry nor its place. Only the last one moves the revision of the board: 675 batches must not make every open page read it 675 times.
+  - `markNodes` moves neither the time of the entry nor its place. The last one moves the revision, and any other when none of this entry has moved it for a minute: 675 batches must not make every open page read the board 675 times, and `records.ts` reads a host again only when the revision moves. After a tab that died, the other pages may so be behind by the marks of its last minute, until somebody writes.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/store.test.ts server/http/store.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement:** the rule in `src/store/entries.ts`, the pair of migrations, the route, and an audit line `journal.nodes` for the last mark, with the id and the counts. The route is no `operator(…)` one, and does not go through `writeOn`, which refuses a viewer and asks the inventory: a mark must pass with the packs down. The comments of `operations.ts` and `roles.ts` that say what a viewer may write, and `wiki/use/roles.md`, change with it. Every reader that asks "was this done on that host" goes through `reached` or `updated`: `board.ts`, and the users of `isReturn` and `isStart`.
 - [ ] **Step 4: Run** the same and `make test-pg`. Expected: PASS. **Commit** `feat(store): keep which nodes an action reached`.
@@ -368,8 +369,9 @@ Two columns on `entries`, `pending` and `unclear`, `TEXT`, null by default: a fo
   - a page that dies while batch 2 is out: its 8 nodes are `unclear`, those of batch 3 pending;
   - "a viewer after the first batch": the toast "not sent" as today, no second entry, 16 nodes pending;
   - a batch refused goes back to pending, and the next ones go. A batch with no clear answer stays `unclear`, and the next ones do not go: the toast says so, and they can be sent again from the result. When that is the first batch, the entry has its 8 nodes `unclear` and the 16 others pending;
-  - the first entry was refused: the batches go on, with no mark, and the toast has said it once. It was lost: BBUI looks once in the journal for an entry of this person, this action and these nodes, written since the click. Found: its id is taken and the marks go on. Not found: as refused;
+  - the first entry was refused: the batches go on, with no mark, and the toast has said it once. It was lost: BBUI looks in the journal for an entry of this person, this action and these nodes, written since the click on the clock of the server (`now` of the live source). It looks at once, and again before the last mark, since a slow store may write it late. Found: its id is taken and the marks go on. Not found: as refused;
   - an action with groups in `later`: `BatchRunner` sends them one after the other, through the role gate, with the same marks. A group that stops at its second lost answer leaves the next ones unsent;
+  - Log out between batch 12 and batch 13: the last mark goes, and batch 12 is reached;
   - a mark does not wait for the screens, as the other writes of the store do (`shown`): it would hold the batch back;
   - a take-out, from a list or from a host's page, writes its nodes as pending, marks them `unclear` as Start maintenance goes, and reached once it took them. One whose drain had no clear answer is `unclear` from the start, and its maintenance does not go;
   - the Journal says `8 of 24 nodes reached`, `8 not confirmed`, and for a take-out `maintenance not started on 2 of 12 nodes`; a host's Journal says `not sent to this node`, `not confirmed on this node`, or `maintenance not started on this node`.
@@ -396,6 +398,7 @@ write(name: string, url: string, init: { method: 'POST' | 'DELETE'; json: unknow
 // act.ts
 export const PACK_WRITE_TIMEOUT_MS = 20_000;
 export const START_LIMIT_MS = 10_000; // from its turn to its departure, `/me` included
+export const CLICK_LIMIT_MS = 30_000; // from the click to the departure of the first call
 export const HOSTS_MAX = 1000;
 export const GROUP = 8;
 export function createAct(deps: {
@@ -408,7 +411,7 @@ export function createAct(deps: {
 asOne<T>(work: () => Promise<T>): Promise<T>;
 ```
 
-`write` asks `/me` unless it has answered since the action began and less than 5 s ago (`LOGIN_FRESH_MS`), and goes only if the login is accepted and its user is `by`: the `login` that `createHttp` gets gains `get(): Me`, which the session has already. `packs(pack).write` has the same signature. The writes go one at a time, for all the packs. The one whose turn it is takes one of the two places of the packs, before the reads that wait; the other place is never a write's. It does not take the turn of its pack, which is for the reads. It refuses at once while the pack is left alone for a refused login, not after a mere silence.
+`write` asks `/me` unless it has answered since the action began and less than 5 s ago (`LOGIN_FRESH_MS`), and goes only if the login is accepted and its user is `by`: the `login` that `createHttp` gets gains `get(): Me`, which the session has already. `packs(pack).write` has the same signature. The writes go one at a time, for all the packs, and the turn is given call by call, in the order they came: an action of one call passes between two hosts of a group. The one whose turn it is takes one of the two places of the packs, before the reads that wait; the other place is never a write's. It does not take the turn of its pack, which is for the reads. It refuses at once while the pack is left alone for a refused login, not after a mere silence.
 
 `startLive.ts` gives `createPacks` the fetch that Log out cuts at once. A write to a pack, the `/me` before it and the search after a lost answer go through the ordinary one and the signal of `writes`, as the writes of the store do: else they would never answer once Log out is clicked. `end` itself resolves at 5 s, whatever is still open.
 
@@ -418,7 +421,8 @@ asOne<T>(work: () => Promise<T>): Promise<T>;
   - "another person": `/me` gives `alice` where `jdoe` acts: nothing is sent, "You are now signed in as alice: nothing was sent.";
   - a set of 1272 characters goes as two calls, one after the other, with one entry in `Snapshot.actions` that holds the results of both. The second is refused with a 409, or finds another login: `act` settles with the hosts of the first in `took`, and the others have that sentence as their result. Its answer is lost: they are `unclear`;
   - "one at a time": 100 acknowledges, each answered after 20 s: never more than one out; an Alertmanager read asked meanwhile goes at once, and so does a read of Slurm;
-  - two reads hang on the two places, or `/me` does: 10 s after the click, "Slurm was not asked: nothing was sent.", and nothing leaves later;
+  - two reads hang on the two places, or `/me` does: 10 s after its turn, "Slurm was not asked: nothing was sent.", and nothing leaves later. Behind a group of 8 acknowledges of 20 s each, a drain leaves after the one that is out; one whose turn has not come 30 s after the click says the same and never leaves;
+  - Log out while host 3 of a group of 8 is out: hosts 4 to 8 do not leave, and the entry has them as pending;
   - a group of 8 with two lost answers stops there: the hosts left were not sent, and say so;
   - "one refused among others": 3 hosts, the second gets a 409: `took` has the two others, its result is the pack's sentence; a first group refused whole: `act` sends the next one by itself; all refused: it rejects with the first sentence;
   - `later` has one item per group of 8 hosts after the first, and nothing of it leaves before `send`;
@@ -441,16 +445,20 @@ export type Follow = {
   job(pack: PackId, id: string, told: (job: PackJob) => void): void;
   /** A call whose answer was lost: the job it started, or null. */
   find(pack: 'operation' | 'slurm', sent: { action: string; hosts: string[]; by: string; at: number }): Promise<string | null>;
+  /** The same for one host of Supervision, by its events. */
+  findEvent(sent: { action: 'ack' | 'maintStart' | 'maintStop'; host: string; by: string; reason: string; at: number }): Promise<boolean>;
 };
+/** How long a search may take. Past it, nothing was found. */
+export const FIND_LIMIT_MS = 10_000;
 ```
 
 - [ ] **Step 1: Write the failing tests:**
   - one job: asked at 2 s and 4 s, then never again once the job has ended; the summary, the lists and the watched hosts of that pack are then read at once, and the entry ends only with that snapshot or after 5 s;
-  - 12 jobs of Operation: one request of `api/jobs` every 2 s, and `api/jobs/<id>` for one the list lacks; 20 probes: 8 requests at most in a round. The follow reads as the other reads of a pack do, one at a time and first in line;
+  - 12 jobs of Operation: one request of `api/jobs` every 2 s, and `api/jobs/<id>` for one the list lacks; 20 probes: 8 requests at most in a round. The follow reads as the other reads of a pack do, one at a time and first in line, and no round starts while a read of that pack has waited since the one before: with 20 slow probes, the lists of Supervision are still read;
   - three failures: every 30 s, the job still `running`, and the result says "Slurm has not answered since 14:02."; an answer brings back the 2 s;
   - a 403 ends it, "Your account can no longer read this job."; a 404 in JSON ends it, "The pack no longer has this job: look at the nodes."; both with every host `isUnclear`; a 404 in HTML is a silence;
   - "a lost answer whose job is there": the list has a job of `jdoe`, `power reset`, on the same nodes, which neither the last list nor this tab knew: `act` settles with it, and one `POST` was sent in all. The same with a `started` cut to the second, so before the call, and with a clock of the pack 4 minutes late. A job of `alice`, on other nodes, known before the call, or 6 minutes older: `unclear`;
-  - a lost answer of an acknowledge, of a start and of an end of maintenance: the event of `jdoe` with that reason, which was not there before, is on the host: taken. The host is as wanted, by the hand of `alice`: `unclear`. Of a probe: `unclear`;
+  - a lost answer of an acknowledge, of a start and of an end of maintenance: the event of `jdoe` with that reason is on the host, and this tab had not read it before: taken. The same on a host that no page had read, with an event 4 minutes older than the call; 6 minutes older: `unclear`. The pack does not answer the search: `unclear` after 10 s. The host is as wanted, by the hand of `alice`: `unclear`. Of a probe: `unclear`;
   - a job whose `by` is not the person of the click: its result says "Sent as alice.".
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(live): follow a job to its end`.

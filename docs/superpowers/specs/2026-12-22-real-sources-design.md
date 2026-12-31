@@ -384,7 +384,7 @@ After the reads (maintainer). The store came first in the end, so an action is w
 - `hosts` takes 1000 characters at most: a longer set goes in several calls, with one result.
 - Every action has an entry in `Snapshot.actions`. For acknowledge and maintenance, which the pack does at once with no job, the live source keeps the entry itself.
 - An action that answers with a job is followed every 2 s until it ends, with one request per pack. The job goes on when the page closes. A pack that goes silent ends no job on screen.
-- **An answer that is lost** is looked for among the pack's jobs, or in the state of the host. BBUI never sends an action twice by itself: with nothing found, it says "Not confirmed".
+- **An answer that is lost** is looked for among the pack's jobs, or in the host's events for Supervision. BBUI never sends an action twice by itself: with nothing found, it says "Not confirmed".
 - An action the pack takes one host at a time (probe, acknowledge, maintenance) sends one request at a time. Closing the page during it stops the hosts not sent yet, so the browser asks first, and so does Log out.
 - When an action ends, the summary and the details it touches are read again at once.
 - **The journal says which nodes an action reached,** apart from those that nothing was sent to and those with no clear answer. The pack's audit line stays the other trace, in the event feed and in the Journal of the host.
