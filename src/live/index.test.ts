@@ -902,6 +902,7 @@ describe('the lines of the services in the bell', () => {
       ['the network is cut', cut, cut],
       ['nothing comes back', hang, hang],
       ['it is stopped behind Apache', stopped, undefined],
+      ['another page comes in its place', () => new Response('<title>Welcome</title>'), undefined],
     ];
 
     it.each(WAYS)('say nothing, nor when it comes back: %s', async (_, relay, packs) => {

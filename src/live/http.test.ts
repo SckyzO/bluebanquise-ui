@@ -265,6 +265,16 @@ describe('a failure', () => {
     expect(await outcome(setup(answer).read(url))).toMatchObject({ kind: 'down', ofBbui });
   });
 
+  it('to read a good answer is of BBUI when it is a page that is not from it', async () => {
+    // The login page of a network, or a proxy that says it is in maintenance.
+    const portal = () => new Response('<title>Welcome</title>');
+    const kind = 'unreadable';
+    expect(await outcome(setup(portal).read(ALERTS))).toMatchObject({ kind, ofBbui: true });
+    expect(await outcome(setup(portal).read(HOSTS))).toMatchObject({ kind, ofBbui: false });
+    const odd = () => bbui('{}', 200);
+    expect(await outcome(setup(odd).read(ALERTS))).toMatchObject({ kind, ofBbui: false });
+  });
+
   it('to read a tool is of the tool, and a refusal of BBUI is not silence', async () => {
     const unreadable = setup(() => relayed(500, 'gave an answer BBUI cannot read')).read(ALERTS);
     expect(await outcome(unreadable)).toMatchObject({ kind: 'unreadable', ofBbui: false });

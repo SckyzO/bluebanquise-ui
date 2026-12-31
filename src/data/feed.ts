@@ -401,7 +401,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
       const told = down.get(id);
       if (told === undefined) {
         silent.push(id);
-        isUnreadable ||= outage.unreadable;
+        isUnreadable ||= quiet.some((read) => reads[read].failure!.kind === 'unreadable');
       }
       // With no failure yet, so that the first ones date it.
       const start = { since: Infinity, failedAt: -Infinity, failures: new Map<ReadId, string>() };

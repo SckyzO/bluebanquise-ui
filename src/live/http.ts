@@ -285,7 +285,9 @@ export function createHttp({
         });
       }
       if (body === undefined || !check(body)) {
-        throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`);
+        throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`, {
+          ofBbui: ofBbui && !headers.has('content-security-policy'),
+        });
       }
       return body;
     },

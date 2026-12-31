@@ -1478,6 +1478,13 @@ describe('createFeed on the services', () => {
       expect(words(90)).toEqual([]);
     });
 
+    it('gives no word to the line of the reads that are silent for sure', () => {
+      const { words } = site();
+      words(0);
+      const silences = fails(0, 2, { kind: 'unreadable', toolSince: null });
+      expect(words(30, { alerts: fails(0), silences })[0]![0]).toBe('Alertmanager does not answer');
+    });
+
     it('has one once the service itself is silent, which counts from there', () => {
       const { words } = site();
       words(0);
