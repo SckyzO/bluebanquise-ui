@@ -3,43 +3,47 @@
 // inventory. For a script of their own, it gives one to start from. BBUI writes nothing itself, so
 // what was typed is lost when the panel closes.
 import { AlertBanner, Button, Drawer, SegmentedControl } from '@sckyzo/cosmos-react';
+import { Play } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
 import { ON_QUERY } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
-import { fold } from '../../data/nodeset';
+import { packVerdict } from '../../data/packTrial';
 import { takeBackText, wholeBlock } from '../../data/probeLines';
 import { scriptNameError, scriptSkeleton } from '../../data/probeScript';
 import { siteGroups } from '../../data/probeTargets';
-import { useSnapshot } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { verdictOf } from '../../data/trial';
 import { CopyButton } from '../CopyButton';
 import { TypedCount } from '../TypedCount';
 import {
   acceptsGroup,
+  formOf,
   GROUP_REFUSED,
   listedScripts,
   readForm,
   readLines,
+  readTried,
   untriedText,
   type Form,
   type Kind,
   type OnQuery,
+  type ProbeDraft,
 } from './form';
 import { InventoryLines } from './InventoryLines';
 import { PackProbeFields } from './PackProbeFields';
+import { PackTrial } from './PackTrial';
 import { QueryFields } from './QueryFields';
 import { QueryTrial } from './QueryTrial';
 import { ScriptFields, ScriptInstall } from './ScriptHelp';
 import { StepTitle } from './StepTitle';
+import { TryByHand } from './TryByHand';
 import { useProbeGroups } from './useProbeGroups';
 import { useProbeScripts } from './useProbeScripts';
+import { useProbeTests } from './useProbeTests';
 import { useTrial } from './useTrial';
 import { WhereFields, type PendingGroup } from './WhereFields';
-
-/** What the panel opens with. With `hosts`, it opens on "Some hosts". */
-export type ProbeDraft = { probe: string; args: string; hosts: string[] | null };
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectReads = (s: Snapshot) => s.reads;
@@ -65,27 +69,22 @@ export function AddProbePanel({
   onClose(): void;
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
-  const [form, setForm] = useState<Form>(() => ({
-    kind: 'pack',
-    onQuery: { name: '', query: '', side: 'above', threshold: '' },
-    script: 'ssh_check_site_health',
-    probe: draft?.probe ?? '',
-    args: draft?.args ?? '',
-    where: draft?.hosts ? 'hosts' : 'groups',
-    groups: [],
-    hosts: fold(draft?.hosts ?? []),
-    name: null,
-  }));
+  const [form, setForm] = useState<Form>(() => formOf(draft));
   // The count of hosts, typed for the form as it was and for what one try said of it: a change or
   // another try asks it again.
   const [typed, setTyped] = useState<{ text: string; trial: object | null }>(NOTHING_TYPED);
   const [pending, setPending] = useState<PendingGroup | null>(null);
   // The last copy, and why it failed; `n` tells it from the one before, to say it again.
   const [copy, setCopy] = useState<{ n: number; failed: string | null } | null>(null);
+  // The hosts to try a probe of the pack on, null while they follow step 2.
+  const [triedOn, setTriedOn] = useState<string | null>(null);
+  const { run, start, drop } = useProbeTests();
   const change = (part: Partial<Form>) => {
     setForm((now) => ({ ...now, ...part }));
     setTyped(NOTHING_TYPED);
     setCopy(null);
+    // What was tried is no longer what the lines say.
+    drop();
   };
   const copied = (failed: string | null) => setCopy((last) => ({ n: (last?.n ?? 0) + 1, failed }));
   const onCopy = (done: boolean) =>
@@ -95,7 +94,8 @@ export function AddProbePanel({
   const reads = useSnapshot(selectReads);
   const slurmKnown = useSnapshot(selectSlurmKnown);
   const { groups, error: groupsError, retry: retryGroups } = useProbeGroups(true);
-  const { scripts, error: scriptsError, retry: retryScripts } = useProbeScripts(true);
+  const { scripts, test, error: scriptsError, retry: retryScripts } = useProbeScripts(true);
+  const { can } = useSource();
   const list = useMemo(() => siteGroups(inventory, groups), [inventory, groups]);
   const names = useMemo(() => new Set(inventory.map((h) => h.name)), [inventory]);
   const listed = useMemo(() => listedScripts(scripts), [scripts]);
@@ -119,7 +119,35 @@ export function AddProbePanel({
     probe.query !== null && trial.now !== null && reach !== null
       ? verdictOf(probe.query, trial.now, reach, trial.running)
       : null;
-  const typedCount = typed.trial === trial.id ? typed.text : '';
+  // A probe of the pack is tried where Supervision can run one alone, and BBUI may ask it.
+  const isPack = form.kind === 'pack';
+  const runsAlone = isPack && test && can.testProbe;
+  // Why it is tried by hand elsewhere, null until Supervision has answered.
+  let byHand: string | null = null;
+  if (test) byHand = 'BBUI cannot run one probe alone on a live site yet.';
+  else if (scripts !== null || scriptsError?.kind === 'absent') {
+    byHand = "This site's Supervision cannot run one probe alone.";
+  } else if (scriptsError !== null) {
+    byHand = "BBUI cannot see whether this site's Supervision can run one probe alone.";
+  }
+  const triedHosts = readTried(triedOn, reading, hostsKnown ? names : null);
+  const canTry = probe.entry !== null && triedHosts.hosts.length > 0;
+  const tryIt = () => {
+    if (probe.entry === null || !canTry) return;
+    setCopy(null);
+    start(probe.entry.key, probe.entry.args, triedHosts.hosts);
+  };
+  const packSays =
+    run !== null && run.endedAt !== null
+      ? packVerdict(run.rows, tried.length > 0 ? reach : null)
+      : null;
+  // A trial that gave no result has tried nothing: the count is asked as before.
+  const wasTried = packSays !== null && run!.rows.some((row) => row.test?.ok != null);
+  let failing: number | null = null;
+  if (isQuery) failing = verdict?.failing.length ?? null;
+  else if (wasTried) failing = packSays.failing.length;
+  const trialId = isQuery ? trial.id : (run?.id ?? null);
+  const typedCount = typed.trial === trialId ? typed.text : '';
   let onQuery: OnQuery = 'asking';
   if (scripts !== null) onQuery = scripts.some((s) => s.name === ON_QUERY) ? 'yes' : 'no';
   // A site without the list is taken as one without the probe: its lines would fail on every host.
@@ -129,7 +157,7 @@ export function AddProbePanel({
     pending,
     trial,
     onQuery,
-    failing: verdict === null ? null : verdict.failing.length,
+    failing,
     typed: typedCount,
   });
 
@@ -160,7 +188,7 @@ export function AddProbePanel({
     <Drawer open onClose={onClose} width="w-[80rem]" initialFocus="title" returnFocus={returnFocus}>
       <Drawer.Header
         title="Add a probe"
-        description={`BBUI prepares it${isQuery ? ' and tries it' : ''}. The inventory holds it.`}
+        description={`BBUI prepares it${isQuery || runsAlone ? ' and tries it' : ''}. The inventory holds it.`}
         onClose={onClose}
       />
       <Drawer.Body>
@@ -295,16 +323,27 @@ export function AddProbePanel({
                       hosts={tried}
                       verdict={verdict}
                     />
+                  ) : runsAlone ? (
+                    <PackTrial
+                      hosts={triedHosts.text}
+                      error={triedHosts.error}
+                      onHosts={(hosts) => {
+                        setTriedOn(hosts);
+                        setTyped(NOTHING_TYPED);
+                        setCopy(null);
+                        drop();
+                      }}
+                      onEnter={tryIt}
+                      untried={
+                        canTry
+                          ? 'Nothing runs until you press Try it.'
+                          : 'Fill in the probe and these hosts to try it.'
+                      }
+                      run={run}
+                      verdict={packSays}
+                    />
                   ) : (
-                    <div className="flex flex-col gap-3">
-                      <StepTitle n={3} title="Try it" />
-                      <p className="text-sm text-(--color-text-secondary)">
-                        This site&apos;s Supervision cannot run one probe alone. To try it: put one
-                        host in maintenance, add the probe for it, apply the role, then use Probe
-                        now. If it fails, take the lines out and apply the role again before you end
-                        the maintenance.
-                      </p>
-                    </div>
+                    <TryByHand why={byHand} />
                   )}
                   <div className="flex flex-col gap-3">
                     <StepTitle n={4} title="Add it to the inventory" />
@@ -318,7 +357,7 @@ export function AddProbePanel({
                         hint={count.hint}
                         value={typedCount}
                         onChange={(text) => {
-                          setTyped({ text, trial: trial.id });
+                          setTyped({ text, trial: trialId });
                           setCopy(null);
                         }}
                       />
@@ -376,6 +415,11 @@ export function AddProbePanel({
           />
         ) : (
           <>
+            {runsAlone && (
+              <Button variant="secondary" icon={Play} disabled={!canTry} onClick={tryIt}>
+                {run === null ? 'Try it' : 'Try again'}
+              </Button>
+            )}
             <CopyButton
               text={
                 probe.entry === null

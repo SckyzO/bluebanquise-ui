@@ -13,7 +13,7 @@ vi.mock('./AddProbePanel', () => {
 const page = (role: Role) => (
   <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_NOTHING, null)}>
     <p>The page</p>
-    <AddProbeButton variant="primary" />
+    <AddProbeButton />
   </RoleContext>
 );
 const button = () => screen.queryByRole('button', { name: 'Add a probe' });

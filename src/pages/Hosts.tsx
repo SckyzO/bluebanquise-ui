@@ -241,7 +241,7 @@ export function Hosts() {
         actions={
           <>
             <SavedFilters page="hosts" />
-            {addsProbes && <AddProbeButton variant="primary" />}
+            {addsProbes && <AddProbeButton />}
           </>
         }
       />

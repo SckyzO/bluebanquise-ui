@@ -7,7 +7,8 @@ import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld, DEFAULT_SEED } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
-import { AddProbePanel, type ProbeDraft } from './AddProbePanel';
+import { AddProbePanel } from './AddProbePanel';
+import type { ProbeDraft } from './form';
 
 const MOUNT = '/scratch 10.20.5.1@o2ib:/scratch';
 const FILL_IN = 'Fill in the probe and where it goes to see the lines.';
@@ -74,7 +75,9 @@ const marked = (el: HTMLElement) =>
 describe('a probe of the pack on a group', () => {
   it('says what it checks and does, then gives the lines once the count is typed', async () => {
     await renderPanel();
-    expect(panel()).toHaveAccessibleDescription('BBUI prepares it. The inventory holds it.');
+    expect(panel()).toHaveAccessibleDescription(
+      'BBUI prepares it and tries it. The inventory holds it.'
+    );
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'What it checks',
       'Where',
@@ -94,7 +97,9 @@ describe('a probe of the pack on a group', () => {
     expect(probe()).toHaveAccessibleDescription(
       'The file system is mounted, from the expected source. Runs on the host, over SSH.'
     );
-    expect(args()).toHaveAccessibleDescription('/mount/point expected_source');
+    expect(args()).toHaveAccessibleDescription(
+      'Usage from the script: /mount/point expected_source'
+    );
     type(args(), MOUNT);
     addGroup('fn_compute');
     expect(panel()).toHaveTextContent(
@@ -285,7 +290,7 @@ describe('a probe of the pack on a group', () => {
   it('takes the name of a script typed whole, or its label, as that script', async () => {
     await renderPanel();
     type(probe(), ' ssh_check_fs_usage ');
-    expect(args()).toHaveAccessibleDescription('/path 80');
+    expect(args()).toHaveAccessibleDescription('Usage from the script: /path 80');
     type(probe(), 'BMC answers check_bmc');
     expect(probe()).toHaveAccessibleDescription(
       'The BMC answers, and reports no fault. Runs on the management host.'
@@ -403,11 +408,36 @@ describe('a probe of the pack on a group', () => {
     }
   });
 
-  it('says how to try it by hand', async () => {
-    await renderPanel();
+  it.each([
+    [false, true, "This site's Supervision cannot run one probe alone."],
+    [true, false, 'BBUI cannot run one probe alone on a live site yet.'],
+  ])('says how to try it by hand: Supervision can %s, BBUI may %s', async (test, may, why) => {
+    await renderPanel({}, (real) => ({
+      can: { ...real.can, testProbe: may },
+      queryProbeScripts: async () => ({ ...(await real.queryProbeScripts()), test }),
+    }));
+    expect(panel()).toHaveAccessibleDescription('BBUI prepares it. The inventory holds it.');
     expect(panel()).toHaveTextContent(
-      "This site's Supervision cannot run one probe alone. To try it: put one host in maintenance, add the probe for it, apply the role, then use Probe now. If it fails, take the lines out and apply the role again before you end the maintenance."
+      `${why} To try it: put one host in maintenance, add the probe for it, apply the role, then use Probe now. If it fails, take the lines out and apply the role again before you end the maintenance.`
     );
+    expect(screen.queryByRole('button', { name: 'Try it' })).toBeNull();
+  });
+
+  it('does not say what Supervision can run when its answer did not come', async () => {
+    await renderPanel({}, () => ({
+      queryProbeScripts: () =>
+        Promise.reject(new ReadError('down', 'Supervision does not answer.')),
+    }));
+    expect(panel()).toHaveTextContent(
+      "BBUI cannot see whether this site's Supervision can run one probe alone. To try it: put one host in maintenance"
+    );
+    expect(panel()).not.toHaveTextContent('cannot run one probe alone');
+  });
+
+  it('says neither until Supervision has answered', async () => {
+    await renderPanel({}, () => ({ queryProbeScripts: () => new Promise(() => {}) }));
+    expect(panel()).toHaveTextContent('Asking Supervision what it can run…');
+    expect(panel()).not.toHaveTextContent('put one host in maintenance');
   });
 });
 

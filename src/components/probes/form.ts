@@ -9,6 +9,7 @@ import {
   groupPiece,
   hostArgsError,
   probePiece,
+  queryOfArgs,
   quoteArg,
   templateError,
   type InventoryPiece,
@@ -54,6 +55,9 @@ export type Form = {
   /** The new group's name once edited; null while it follows the probe. */
   name: string | null;
 };
+
+/** What the panel opens with. With `hosts`, it opens on "Some hosts". */
+export type ProbeDraft = { probe: string; args: string; hosts: string[] | null };
 
 /** What the site has given. `groups` is null when it does not give them. */
 export type Site = {
@@ -298,6 +302,58 @@ function describeChoice({
     texts.push(`${countOf(reached.length)}. ${reachText(reach)}`, ...sets);
   else texts.push(...sets, reachText(reach));
   return { texts, setters: others.map((s) => s.args) };
+}
+
+/** How many hosts a probe of the pack is tried on, unless the reader says others. */
+const TRIED_FIRST = 4;
+
+/**
+ * The hosts to try a probe of the pack on: `typed`, or the first ones of the choice while it is null.
+ * They are among the hosts chosen, once BBUI knows them all.
+ */
+export function readTried(
+  typed: string | null,
+  { tried, reached }: Reading,
+  names: ReadonlySet<string> | null
+): { text: string; hosts: string[]; error: string | null } {
+  const text = typed ?? fold(reached.slice(0, TRIED_FIRST));
+  const picked = hostsOf(text, names);
+  const refused = (error: string | null) => ({ text, hosts: NOBODY, error });
+  if ('error' in picked) return refused(picked.error);
+  const { hosts } = picked;
+  if (hosts.length > TYPED_COUNT_ABOVE) {
+    return refused(`${countText(hosts.length)} hosts: ${TYPED_COUNT_ABOVE} at most.`);
+  }
+  const chosen = new Set(tried);
+  const others = hosts.filter((name) => tried.length > 0 && !chosen.has(name));
+  return others.length > 0
+    ? refused(`Not in step 2: ${fold(others)}.`)
+    : { text, hosts, error: null };
+}
+
+/** The form that a draft opens on: a probe on a query goes to the fields of a query. */
+export function formOf(draft: Partial<ProbeDraft> | undefined): Form {
+  const { probe = '', args = '', hosts = null } = draft ?? {};
+  const [script, name = ''] = probe.split('@');
+  const isQuery = script === ON_QUERY;
+  const query = isQuery ? queryOfArgs(args) : null;
+  return {
+    kind: isQuery ? 'query' : 'pack',
+    onQuery: {
+      name,
+      query: query?.query ?? '',
+      side: query?.side ?? 'above',
+      threshold: query === null ? '' : String(query.threshold),
+    },
+    script: 'ssh_check_site_health',
+    // The panel names a script, and not a second probe of it.
+    probe: isQuery ? '' : script!,
+    args: isQuery ? '' : args,
+    where: hosts === null ? 'groups' : 'hosts',
+    groups: [],
+    hosts: fold(hosts ?? []),
+    name: null,
+  };
 }
 
 /** Why there is nothing to try yet, when `tried` or the query is missing. */
