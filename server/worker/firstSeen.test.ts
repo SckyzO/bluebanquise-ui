@@ -97,6 +97,24 @@ describe('createFirstSeenStep', { timeout: 20_000 }, () => {
     expect((await held())[DRAIN]).toBeGreaterThan(first + 5 * MINUTE);
   });
 
+  // The page forgets the key of a node that is back, and the drain that comes next has the same text.
+  it.each([
+    ['', [], 2 * MINUTE],
+    [', while the lists are left alone', [], MINUTE],
+    [', beside another drain', ['c002'], MINUTE],
+  ])('dates a drain that comes back the same after a page forgot it%s', async (_, others, ms) => {
+    for (const name of ['c001', ...others]) drain(name);
+    await run(MINUTE);
+    const first = (await held())[DRAIN]!;
+    resume('c001');
+    await cluster.repository.write((rows) => rows.dropFirstSeen([DRAIN]));
+    await run(ms);
+    expect(await held()).not.toHaveProperty([DRAIN]);
+    drain('c001');
+    await run(3 * MINUTE);
+    expect((await held())[DRAIN]).toBeGreaterThan(first + ms);
+  });
+
   it('forgets a check once it passes and the error is acknowledged', async () => {
     host(cluster.world, 'c001').faults[DMESG] = 'an error';
     await run(5 * MINUTE);
@@ -164,7 +182,7 @@ describe('createFirstSeenStep', { timeout: 20_000 }, () => {
     expect(Object.keys(await held()).length).toBeGreaterThan(30);
   });
 
-  it('a page and the worker keep the older time of a key', async () => {
+  it('the first time of a key that reaches the store stays, of a page or of the worker', async () => {
     const at = CLUSTER_NOW - 5 * MINUTE;
     await cluster.repository.write((rows) => rows.sendFirstSeen([DRAIN], at, at));
     drain('c001');

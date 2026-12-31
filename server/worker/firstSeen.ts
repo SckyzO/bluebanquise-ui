@@ -33,7 +33,7 @@ type Deps = {
 
 /** What the step remembers, for as long as this server keeps the lease. */
 type Memory = {
-  /** `Seen.unwell` at the last report. */
+  /** `Seen.unwell` at the last report, null once a round had another. */
   unwell: string | null;
   /** The keys that looked over in the summaries, and that the lists did not end. */
   looked: ReadonlySet<string>;
@@ -91,6 +91,9 @@ export function createFirstSeenStep(deps: Deps): WorkerStep {
     lastRound = seen.startedAt;
     if (lease.term() !== lastTerm) memory = NOTHING_YET;
     lastTerm = lease.term();
+    // Kept for when the lists have rested: a failure can come back the same by then, and a page have
+    // forgotten its key meanwhile.
+    if (seen.unwell !== memory.unwell) memory = { ...memory, unwell: null };
     // An account that cannot be used is tried now and then: no other call may see that it can be again.
     const isRefused = fault() !== null;
     if (!isPast(memory.askedAt, isRefused ? RESEND_MS : memory.restMs)) return;
