@@ -1,6 +1,7 @@
 import { Activity, Bell, CircleCheck, Cpu, Server, Siren } from 'lucide-react';
 import { useMemo, type ComponentType, type ReactNode } from 'react';
 import { usePageAccess } from '../../app/pages';
+import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { freshness } from '../../components/freshness';
 import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
@@ -46,8 +47,19 @@ import {
   wordOf,
   type TilePart,
 } from './tileParts';
-import { ringSize, rowsOf, type TileShape } from './tileRows';
 import { NestedRings } from './TileRing';
+import { ringSize, rowsOf, type TileShape } from './tileRows';
+import {
+  alertsState,
+  areAlertsSure,
+  areIssuesSure,
+  computeState,
+  infrastructureState,
+  isComputeSure,
+  isInfrastructureSure,
+  issuesState,
+  type TileState,
+} from './tileStates';
 import type { Tile } from './useTile';
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -121,6 +133,18 @@ const missing = (waiting: string | null, old: string | null) =>
       ? { value: 'Stale', intent: 'warning' as const, sub: old }
       : null;
 
+/**
+ * The state that fills a tile, null for one left as it is: the choice of the reader decides which
+ * tiles are. None with another style of the node map than the default one, chosen to do without
+ * these colors.
+ */
+function useFill(): (tile: 'alerts' | 'other', state: TileState | null) => TileState | null {
+  const { tilesColor } = useOverviewChoices();
+  const isDefault = useNodeMapStyle().style.preset === 'bluebanquise';
+  return (tile, state) =>
+    isDefault && (tilesColor === 'all' || tilesColor === tile) ? state : null;
+}
+
 type TileProps = { shape: TileShape };
 
 /**
@@ -133,6 +157,8 @@ function IssuesTile({ shape }: TileProps) {
   const { stages, waiting } = useNowData();
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
+  const isSure = useSnapshot(areIssuesSure);
+  const fill = useFill();
   const { counters, rows } = stages;
   const { count } = counters.detected;
   // Every issue is Detected or Taken: the Now tab's badge.
@@ -167,6 +193,7 @@ function IssuesTile({ shape }: TileProps) {
       href="/operations?stage=detected"
       value={isOld ? 'Stale' : hasNumber ? countText(count) : 'No data yet'}
       intent={isOld || (hasNumber && count > 0) ? 'warning' : 'neutral'}
+      state={fill('other', issuesState(hasNumber ? count : null, isSure && source === null))}
       sub={
         <>
           {!isNone && (
@@ -185,28 +212,27 @@ function IssuesTile({ shape }: TileProps) {
 }
 
 /**
- * Those that fire, silenced and inhibited ones left out. No color unless it is asked for: some always
- * do.
+ * Those that fire, silenced and inhibited ones left out. Not filled, it has no color.
  */
 function AlertsTile({ shape }: TileProps) {
   const alerts = useSnapshot(selectAlerts);
   const reads = useSnapshot(selectReads);
   const { phone } = useWindow();
   const { hostless } = useNowData();
-  const { alertsRed } = useOverviewChoices();
+  const isSure = useSnapshot(areAlertsSure);
+  const fill = useFill();
   const none = missing(useSnapshot(waitingForAlerts), null);
   const firing = useMemo(() => firingAlerts(alerts), [alerts]);
   const parts = none === null ? alertParts(firing) : undefined;
   const mixed = shape.look === 'mixed' ? parts : undefined;
   const line = phone ? criticalLine(firing) : alertsLine(alerts, hostless);
-  const isRed = alertsRed && none === null && firing.some((a) => a.severity === 'critical');
   return (
     <ChartTile
       label="Firing alerts"
       icon={Siren}
       href="/alerts"
       value={none?.value ?? countText(firing.length)}
-      intent={isRed ? 'danger' : 'neutral'}
+      state={fill('alerts', alertsState(firing, isSure && none === null))}
       sub={
         none?.sub ?? (
           <>
@@ -237,6 +263,8 @@ function ComputeTile({ shape }: TileProps) {
     () => computeOf(hosts, { percent, rack, whole }),
     [hosts, percent, rack, whole]
   );
+  const isSure = useSnapshot(isComputeSure);
+  const fill = useFill();
   const canOpen = usePageAccess()('/slurm') === 'open';
   const parts = none === null ? computeParts(counts) : undefined;
   const mixed = shape.look === 'mixed' ? parts : undefined;
@@ -251,6 +279,7 @@ function ComputeTile({ shape }: TileProps) {
       href={canOpen ? '/slurm' : '/hosts'}
       value={none?.value ?? `${countText(counts.production)} / ${countText(counts.total)}`}
       intent={none === null ? (counts.red ? 'danger' : 'neutral') : none.intent}
+      state={fill('other', computeState(counts, isSure && none === null))}
       sub={
         <>
           {words?.length ? (
@@ -280,6 +309,8 @@ function InfrastructureTile({ shape }: TileProps) {
     () => infrastructureOf(hosts, slurm, { percent, rack, whole }, phone),
     [hosts, slurm, percent, rack, whole, phone]
   );
+  const isSure = useSnapshot(isInfrastructureSure);
+  const fill = useFill();
   const { notOk } = counts;
   const href =
     none !== null || notOk.length === 0
@@ -297,6 +328,7 @@ function InfrastructureTile({ shape }: TileProps) {
       href={href}
       value={none?.value ?? `${countText(counts.ok)} / ${countText(counts.total)}`}
       intent={none === null && counts.red ? 'danger' : 'neutral'}
+      state={fill('other', infrastructureState(counts, isSure && none === null))}
       sub={
         <>
           {worst === undefined ? (

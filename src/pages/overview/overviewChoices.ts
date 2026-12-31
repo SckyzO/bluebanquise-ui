@@ -4,17 +4,19 @@ import { createContext, createElement, useContext, type ReactNode } from 'react'
 import { OVERVIEW_CHOICE_KEYS, useKeptChoice } from '../../app/keptChoice';
 import {
   NEEDS_ROWS,
+  TILES_COLORS,
   TILES_LOOKS,
   useConfig,
   type NeedsRows,
   type OverviewConfig,
+  type TilesColor,
   type TilesLook,
 } from '../../config';
 
 interface Chosen {
   look: TilesLook;
   cpuGpuTile: boolean;
-  alertsRed: boolean;
+  tilesColor: TilesColor;
   needsRows: NeedsRows;
 }
 
@@ -44,33 +46,33 @@ function useChoices(site: OverviewConfig): OverviewChoices {
   const starts = {
     look: site.tilesLook,
     cpuGpuTile: `${site.cpuGpuTile}`,
-    alertsRed: `${site.alertsRed}`,
+    tilesColor: site.tilesColor,
     needsRows: `${site.needsRows}`,
   } as const;
   const [look, setLook] = useChoice('look', starts.look, TILES_LOOKS);
   const [cpuGpuTile, setCpuGpuTile] = useChoice('cpuGpuTile', starts.cpuGpuTile, BOOLEANS);
-  const [alertsRed, setAlertsRed] = useChoice('alertsRed', starts.alertsRed, BOOLEANS);
+  const [tilesColor, setTilesColor] = useChoice('tilesColor', starts.tilesColor, TILES_COLORS);
   const [needsRows, setNeedsRows] = useChoice('needsRows', starts.needsRows, ROWS);
   return {
     look,
     cpuGpuTile: cpuGpuTile === 'true',
-    alertsRed: alertsRed === 'true',
+    tilesColor,
     needsRows: Number(needsRows) as NeedsRows,
     set: (next) => {
       if (next.look !== undefined) setLook(next.look);
       if (next.cpuGpuTile !== undefined) setCpuGpuTile(`${next.cpuGpuTile}`);
-      if (next.alertsRed !== undefined) setAlertsRed(`${next.alertsRed}`);
+      if (next.tilesColor !== undefined) setTilesColor(next.tilesColor);
       if (next.needsRows !== undefined) setNeedsRows(`${next.needsRows}`);
     },
     isKept:
       look !== starts.look ||
       cpuGpuTile !== starts.cpuGpuTile ||
-      alertsRed !== starts.alertsRed ||
+      tilesColor !== starts.tilesColor ||
       needsRows !== starts.needsRows,
     forget: () => {
       setLook(starts.look);
       setCpuGpuTile(starts.cpuGpuTile);
-      setAlertsRed(starts.alertsRed);
+      setTilesColor(starts.tilesColor);
       setNeedsRows(starts.needsRows);
     },
   };

@@ -21,15 +21,19 @@ export const MAP_CHOICE_KEYS = {
 export const OVERVIEW_CHOICE_KEYS = {
   look: 'bbui.overview.look',
   cpuGpuTile: 'bbui.overview.cpuGpuTile',
-  alertsRed: 'bbui.overview.alertsRed',
+  tilesColor: 'bbui.overview.tilesColor',
   needsRows: 'bbui.overview.needsRows',
 } as const;
+
+/** What `tilesColor` replaces: no longer read, and still removed with the others. */
+const OLD_ALERTS_RED_KEY = 'bbui.overview.alertsRed';
 
 /** Every view whose choice is kept in the browser. "Clear browser data" in Profile removes them. */
 export const CHOICE_KEYS: readonly string[] = [
   PARTITIONS_LAYOUT_KEY,
   ...Object.values(MAP_CHOICE_KEYS),
   ...Object.values(OVERVIEW_CHOICE_KEYS),
+  OLD_ALERTS_RED_KEY,
   OUT_CHOICE_KEY,
   NODES_CHOICE_KEY,
   ALERTS_CHOICE_KEY,

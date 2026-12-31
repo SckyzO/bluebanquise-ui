@@ -3,6 +3,7 @@ import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Legend, TileBar } from './TileBar';
 import type { TilePart } from './tileParts';
+import type { TileState } from './tileStates';
 import { ringSize, type TileShape } from './tileRows';
 import { TileRing } from './TileRing';
 
@@ -31,7 +32,8 @@ function PartsChart({
 /**
  * A number of the Overview with its chart: a `chart` of its own, or the bar or the ring of its
  * `parts`; with neither, no chart. Where the bar has no legend, an arrow opens it: a button beside
- * the link, since a link holds none. `name` is what the arrow names, for a label cut short.
+ * the link, since a link holds none. `name` is what the arrow names, for a label cut short. `state`
+ * fills the tile with its color; without it, `intent` colors the number and the border alone.
  */
 export function ChartTile({
   label,
@@ -40,6 +42,7 @@ export function ChartTile({
   value,
   sub,
   intent,
+  state = null,
   href,
   parts,
   chart,
@@ -52,6 +55,7 @@ export function ChartTile({
   value: ReactNode;
   sub: ReactNode;
   intent?: KpiCardIntent;
+  state?: TileState | null;
   href?: string;
   parts?: readonly TilePart[];
   chart?: ReactNode;
@@ -86,7 +90,8 @@ export function ChartTile({
             )}
           </span>
         }
-        intent={intent}
+        intent={state ?? intent}
+        variant={state === null ? 'outline' : 'tinted'}
         href={href}
         loading={loading}
         chart={

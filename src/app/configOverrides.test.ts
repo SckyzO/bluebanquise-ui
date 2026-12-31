@@ -282,7 +282,7 @@ describe('config overrides', () => {
         downRedRack: false,
         tilesLook: 'rings' as const,
         cpuGpuTile: false,
-        alertsRed: true,
+        tilesColor: 'alerts' as const,
         needsRows: 5 as const,
       },
     };
@@ -300,6 +300,9 @@ describe('config overrides', () => {
       { downRedRack: 'maybe' },
       { tilesLook: 'donut' },
       { needsRows: 6 },
+      { tilesColor: 'red' },
+      // The key of before, tried in Settings: the site's value holds.
+      { alertsRed: false },
       'red',
     ])('keeps the deployed values for a stored %j', (overview) => {
       localStorage.setItem('bbui.config', JSON.stringify({ overview }));

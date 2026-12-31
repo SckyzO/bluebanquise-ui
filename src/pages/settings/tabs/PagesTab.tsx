@@ -9,6 +9,7 @@ import {
   type NodesLayoutSetting,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
+  type TilesColor,
 } from '../../../config';
 import type { VerdictColor } from '../../../data/verdict';
 import type { SettingsFields } from '../fields';
@@ -24,13 +25,14 @@ import {
   NODES_LAYOUT_OPTIONS,
   OUT_OPTIONS,
   OVERVIEW,
+  TILES_COLOR_OPTIONS,
+  TILES_COLOR_WORDS,
   VERDICT_COLOR_OPTIONS,
   YES_NO,
 } from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import {
   ALERTS_GROUP,
-  ALERTS_RED,
   CARDS_MAX,
   CPU_GPU_TILE,
   DOWN_RED_PERCENT,
@@ -42,6 +44,7 @@ import {
   NODES_LAYOUT,
   OUT_OF_PRODUCTION,
   PARTITIONS_LAYOUT,
+  TILES_COLOR,
   TILES_LOOK,
   VERDICT_COLOR,
 } from '../useConfigDraft';
@@ -135,11 +138,11 @@ export function PagesTab({
             onChange={(value) => pick(CPU_GPU_TILE, value)}
           />
         </FormRow>
-        <FormRow label={OVERVIEW.alertsRed} description="When a critical alert fires">
+        <FormRow label={OVERVIEW.tilesColor} description={TILES_COLOR_WORDS}>
           <SegmentedControl
-            options={YES_NO}
-            value={draft[ALERTS_RED] as 'true' | 'false'}
-            onChange={(value) => pick(ALERTS_RED, value)}
+            options={TILES_COLOR_OPTIONS}
+            value={draft[TILES_COLOR] as TilesColor}
+            onChange={(value) => pick(TILES_COLOR, value)}
           />
         </FormRow>
         <FormRow label={OVERVIEW.needsRows}>
