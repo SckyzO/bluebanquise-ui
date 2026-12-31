@@ -352,9 +352,90 @@ export function testTables(open: () => Promise<Database>): void {
   });
 }
 
-/** A note as schema 2 kept it, in the SQL of both engines, and what the repository gives of it. */
-export const ADD_NOTE = `INSERT INTO entries (kind, hosts, text, author, created_at)
-VALUES ('note', 'c017', 'Fan noisy', 'jdoe', 5)`;
+/** What each schema was the first to keep, in the SQL of both engines. The last schema has no line. */
+const OLD_ROWS: readonly (readonly string[])[] = [
+  ["INSERT INTO users (name, last_visit) VALUES ('jdoe', 4)"],
+  [
+    `INSERT INTO entries (kind, hosts, text, author, created_at)
+     VALUES ('note', 'c017', 'Fan noisy', 'jdoe', 5)`,
+    `INSERT INTO entries (kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at)
+     VALUES ('logbook', 'c[017-018]', 'replaced', 'New fan', 'Fan', 'S1', 'T1', 3, 2, 'akim', 6)`,
+    "INSERT INTO entry_hosts (entry_id, host) VALUES (1, 'c017'), (2, 'c017'), (2, 'c018')",
+    "INSERT INTO claims (author, since) VALUES ('jdoe', 7)",
+    "INSERT INTO claim_hosts (host, claim_id) VALUES ('c017', 1), ('c018', 1)",
+    "INSERT INTO first_seen (key, at, last_sent_at) VALUES ('c017', 8, 9)",
+    'UPDATE revision SET value = 10',
+  ],
+  [
+    `INSERT INTO entries (kind, hosts, text, author, created_at, redacted_by, redacted_at, redacted_reason)
+     VALUES ('note', 'c018', '', 'jdoe', 11, 'alice', 12, 'A password')`,
+    "INSERT INTO entry_hosts (entry_id, host) VALUES (3, 'c018')",
+  ],
+  [
+    "UPDATE worker SET holder = 'one', heartbeat_at = 13",
+    'INSERT INTO gaps (started_at, ended_at) VALUES (14, 15)',
+  ],
+];
+
+/** The schemas a site may upgrade from: every one but the last. */
+export const OLD_SCHEMAS = OLD_ROWS.map((_, index) => index + 1);
+
+/** Writes what a site had at `schema`. */
+export async function addOldRows(db: Statements, schema: number): Promise<void> {
+  for (const sql of OLD_ROWS.slice(0, schema).flat()) await db.query(sql);
+}
+
+/** Once the database has moved from `schema`, the repository gives all of it and still writes. */
+export async function testOldRows(repository: Repository, schema: number): Promise<void> {
+  const { claims, entriesOn, entriesSince, firstSeen, gapsSince, lastVisit } = repository;
+  expect(await lastVisit('jdoe')).toBe(4);
+  const logbook = {
+    ...OLD_NOTE,
+    id: 'l-2',
+    kind: 'logbook',
+    hosts: ['c017', 'c018'],
+    action: 'replaced',
+    text: 'New fan',
+    part: 'Fan',
+    serial: 'S1',
+    ticket: 'T1',
+    by: 'akim',
+    at: 6,
+    outSince: 3,
+    batches: 2,
+  };
+  const removed = { by: 'alice', at: 12, reason: 'A password' };
+  const emptied = { ...OLD_NOTE, id: 'n-3', hosts: ['c018'], text: '', at: 11, removed };
+  const hasStore = schema >= 2;
+  const hasRemoval = schema >= 3;
+  const hasWorker = schema >= 4;
+  const entries = [...(hasRemoval ? [emptied] : []), ...(hasStore ? [logbook, OLD_NOTE] : [])];
+  expect(await entriesSince(0)).toEqual(entries);
+  expect(await entriesOn(['c017'])).toEqual(hasStore ? [logbook, OLD_NOTE] : []);
+  expect(await repository.hasRemovedText()).toBe(hasRemoval);
+  const claim = { id: 'c-1', hosts: ['c017', 'c018'], by: 'jdoe', since: 7 };
+  expect(await claims()).toEqual(hasStore ? [claim] : []);
+  expect(await firstSeen()).toEqual(new Map(hasStore ? [['c017', { at: 8, lastSent: 9 }]] : []));
+  expect(await repository.revision()).toBe(hasStore ? 10 : 0);
+  expect(await repository.worker()).toEqual({
+    holder: hasWorker ? 'one' : null,
+    heartbeatAt: hasWorker ? 13 : null,
+  });
+  expect(await gapsSince(0)).toEqual(hasWorker ? [{ from: 14, to: 15 }] : []);
+  expect(await repository.slurmSeen()).toBeNull();
+  expect(await repository.plans({ since: 0 })).toEqual([]);
+
+  const event = { ...OLD_NOTE, kind: 'plan', action: 'planned', plan: 'p-1' } as const;
+  const added = await repository.write(async (rows) => {
+    await rows.addPlan(NEW_PLAN);
+    return rows.addEntry(event);
+  });
+  expect(added.id).toMatch(new RegExp(`-${entries.length + 1}$`));
+  expect(await repository.entry(added.id)).toEqual(added);
+  expect(await repository.plan('p-1')).toEqual(planRow(NEW_PLAN));
+}
+
+/** The first note of `OLD_ROWS`, as the repository gives it. */
 export const OLD_NOTE = {
   id: 'n-1',
   kind: 'note',
