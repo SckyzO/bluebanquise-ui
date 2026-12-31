@@ -487,7 +487,7 @@ export function createLiveSource({
   const hasNoGpu = (name: string) =>
     snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
-  /** Makes a snapshot. One that is `beside` the others changes nothing to when they come. */
+  /** Makes a snapshot. One that is `beside` the others does not change when they come. */
   function publish({ beside = false } = {}) {
     if (!beside) {
       changed = false;
@@ -768,8 +768,8 @@ export function createLiveSource({
     awake();
     runHostReads();
     changed = true;
-    // At once for a viewer: what the role may not read leaves the screen. What an operator had as a
-    // viewer stays there until it is read again, as after any answer.
+    // At once for a viewer: what the role may not read leaves the screen. For an operator, at the
+    // usual time.
     const isDue = sincePublished() >= TICK_MS;
     if (listeners.size > 0 && (isDue || !operates)) publish({ beside: !isDue });
     beginRound([...allLists, batchJobs, audit, store.board, silences]);

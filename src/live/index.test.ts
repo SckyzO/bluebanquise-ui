@@ -435,8 +435,19 @@ describe('reads that begin together', () => {
   });
 
   it('make no more snapshots than one each time, beside those of every second', async () => {
-    const { hide, snapshots } = opened({}, slowSite('operator'));
-    await pass(SECOND);
+    const { source, hide, snapshots } = opened(
+      {},
+      slowSite('operator', {
+        [recordOf('c017')]: later(150, (_query, _signal, given) => given!()),
+      })
+    );
+    await pass(300);
+    expect(snapshots).toHaveLength(1);
+    // What is asked once they are in waits for the tick, answer after answer.
+    source.watchHosts(['c017'], 'page');
+    await pass(600);
+    expect(snapshots).toHaveLength(1);
+    await pass(100);
     expect(snapshots).toHaveLength(2);
     await pass(9 * SECOND);
     hide(true);
