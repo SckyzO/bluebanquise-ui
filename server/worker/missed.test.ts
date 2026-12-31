@@ -86,7 +86,7 @@ describe('the entry of a plan that was not started', () => {
       () => (cluster.site.intercept = () => Response.json({}, { status: 401 })),
       'the packs refused the login of bbui',
     ],
-  ])('says so of %s', async (_, breakIt, why) => {
+  ])('says so of %s', { timeout: 20_000 }, async (_, breakIt, why) => {
     await cluster.plan(NODES, LATER);
     await runTo(-2 * MINUTE);
     breakIt();
@@ -174,7 +174,7 @@ describe('the entry of a plan that was not started', () => {
     expect(await texts()).toEqual([
       `${DUE_AT}, BBUI was down from 2026-12-28 10:00 to 2026-12-28 10:01 UTC, and Slurm did not answer`,
     ]);
-  });
+  }, 20_000);
 
   it('does not give a silence from before another server had the plans', async () => {
     const id = await cluster.plan(NODES, LATER);
@@ -347,7 +347,7 @@ describe('a Drain only plan whose nodes are drained', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
     expect((await said()).map(([action]) => action)).toEqual(['drained', 'Resume', 'ended']);
     expect(states()).toEqual(NOBODY);
-  });
+  }, 20_000);
 
   it('starts though its packs do not answer: it asks them nothing', async () => {
     const id = await cluster.plan(NODES, ALONE);

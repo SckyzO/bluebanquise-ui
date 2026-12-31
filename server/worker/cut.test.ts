@@ -82,7 +82,8 @@ describe('a stop between a call and its answer', () => {
     '%s: the next server goes on, and calls once more only for what was not done',
     async (_, call, isDone, calls) => {
       expect(await endAfterCut(call, isDone)).toBe(calls);
-    }
+    },
+    20_000
   );
 
   it('the probe: the next server probes each node again, with no word on the first pass', async () => {

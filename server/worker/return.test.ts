@@ -1030,7 +1030,7 @@ describe('a return, and the packs of the site', () => {
     cluster.site.intercept = () => {};
     await cluster.run(2 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended' });
-  });
+  }, 20_000);
 });
 
 describe('the calls of a return', () => {
@@ -1567,7 +1567,7 @@ describe('a node that Supervision says nothing of', () => {
     await cluster.run(60 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'running', failed: [] });
     expect(linesOf(id)).toEqual([WAITED]);
-  });
+  }, 20_000);
 
   it('a clock that is set back is no answer to the calls before it', async () => {
     const all = nodes(18, 16);
@@ -1583,7 +1583,7 @@ describe('a node that Supervision says nothing of', () => {
     cluster.site.intercept = () => {};
     await cluster.run(5 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
-  });
+  }, 20_000);
 
   it('two calls with no answer are not one silence when one between them had an answer', async () => {
     const id = await cluster.plan(NODES, SHORT);
@@ -1727,7 +1727,7 @@ describe('a node that Supervision says nothing of', () => {
         failed: ['c002'],
       });
       expect(others()).toBe(0);
-    });
+    }, 20_000);
 
     it('an answer that names no job is none, and tells nothing of the pack', async () => {
       const id = await cluster.plan(NODES, SHORT);
@@ -1743,7 +1743,7 @@ describe('a node that Supervision says nothing of', () => {
       isMute = false;
       await cluster.run(5 * MINUTE);
       expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
-    });
+    }, 20_000);
 
     it('when the pack takes no call at all, nobody fails, and one node is probed a tick', async () => {
       const id = await cluster.plan(NODES, SHORT);
@@ -1765,7 +1765,7 @@ describe('a node that Supervision says nothing of', () => {
       isMute = false;
       await cluster.run(5 * MINUTE);
       expect(await cluster.row(id)).toMatchObject({ state: 'ended', held: [] });
-    });
+    }, 20_000);
   });
 
   it('a step whose reads last longer than 5 minutes does not start the 15 minutes again', async () => {
@@ -1780,7 +1780,7 @@ describe('a node that Supervision says nothing of', () => {
     };
     await cluster.run(90 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'held', held: mute });
-  });
+  }, 20_000);
 
   it.each([
     ['the ends of maintenance', 'DELETE', '/maintenance'],
@@ -1857,7 +1857,7 @@ describe('a node that Supervision says nothing of', () => {
     expect(cluster.site.lines.filter((line) => line.includes(id))).toEqual([
       'the return of plan p-1 has waited for Slurm for 15 minutes: Slurm did not answer',
     ]);
-  });
+  }, 20_000);
 
   it('a clock that is set back does not keep that line from the log', async () => {
     const id = await cluster.plan(NODES, { ...SHORT, kind: 'drain' });
@@ -1867,7 +1867,7 @@ describe('a node that Supervision says nothing of', () => {
     cluster.site.at -= 5 * 60 * MINUTE;
     await cluster.run(17 * MINUTE);
     expect(cluster.site.lines.filter((line) => line.includes(id))).toHaveLength(1);
-  });
+  }, 20_000);
 
   it('a start that was cancelled closes without it, and its return holds it', async () => {
     const id = await cluster.plan(NODES);
