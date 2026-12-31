@@ -169,6 +169,22 @@ describe('the board', () => {
     ]);
   });
 
+  it('a plan that did not start is no update of its nodes, then or at its end, and its cancel by a person is', () => {
+    const ofPlan = (id: string, action: string, hosts: string[], by: string, at: number) =>
+      entry(id, { kind: 'plan', hosts, action, by, at });
+    const entries = [
+      ofPlan('j-5', 'cancelled', ['c1', 'c2'], 'bbui', NOW - 1),
+      ofPlan('j-4', 'not started', ['c1', 'c2'], 'bbui', NOW - 2),
+      entry('n-3', { hosts: ['c1'], text: 'rebooting it', at: NOW - HOUR }),
+      ofPlan('j-2', 'cancelled', ['c3'], 'alice', NOW - 2 * HOUR),
+      ofPlan('j-1', 'created', ['c3'], 'alice', NOW - 3 * HOUR),
+    ];
+    const board = buildBoard(store({ entries }), JDOE, TODAY, NOW);
+    expect(updateOf(board, 'c1')).toMatchObject({ kind: 'note', text: 'rebooting it' });
+    expect(updateOf(board, 'c2')).toBeUndefined();
+    expect(updateOf(board, 'c3')).toMatchObject({ kind: 'plan', action: 'cancelled' });
+  });
+
   it('the last updates give each node once, however many entries cover it', () => {
     // 1000 nodes whose numbers do not fold into a range, one note on all of them, then one on each
     // of ten nested halves.
