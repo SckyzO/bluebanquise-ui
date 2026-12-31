@@ -76,9 +76,12 @@ for target in test-e2e 'test-e2e-image SHARD=1/4' test-screens docs-pictures; do
   browsers 2 "E2E_WORKERS=2 make $target"
   for wrong in 0 9 -1 2.5 four 50% '2 4'; do
     what="make $target E2E_WORKERS='$wrong'"
+    rm -f "$E2E_LOCK"
     mk "${command[@]}" E2E_WORKERS="$wrong"
     [ "$code" -ne 0 ] || fail "$what: exits 0"
     [ ! -s "$FAKE_LOG" ] || fail "$what: calls docker"
+    # Taking the lock makes its file.
+    [ ! -e "$E2E_LOCK" ] || fail "$what: takes the lock"
     grep -q 'E2E_WORKERS must be one of: 1 2 3 4 5 6 7 8' "$dir/out" || fail "$what: does not say what it takes"
   done
 done

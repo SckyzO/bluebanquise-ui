@@ -97,7 +97,7 @@ test-docs: ## Check the links to the wiki's pages, the table of variables, the n
 	git ls-files -z --cached --others --exclude-standard > /dev/null
 	git ls-files -z --cached --others --exclude-standard | $(DOCKER_RUN) -i --network none $(DEV_IMAGE) node tests/docs/docs.mjs
 
-test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed; E2E_WORKERS=<1 to 8> browsers at once, here and in the other Playwright runs of the pages)
+test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed; E2E_WORKERS=<1 to 8> sets how many browsers run at once, here and in test-e2e-image, test-screens and docs-pictures)
 	$(check-workers)tests/e2e-lock.sh tests/e2e-dev.sh
 
 test-pg: ## The database tests against PostgreSQL 15 and 18 (private docker network, no host port, under the machine lock)
@@ -123,9 +123,10 @@ check-steps: deps lint format-check typecheck test test-make test-docs build tes
 
 # -j1: the steps run one after the other even under make -j, deps before anything reads node_modules
 # and test-build after build. The line starts make again, so make -n check runs it too: a dry run
-# also waits for the lock. SHARD is emptied: a check runs every test, whatever the caller has set.
+# also waits for the lock. SHARD is emptied: a check runs every test, whatever the caller has set. So
+# is E2E_WORKERS, which a check does not use: a wrong one would fail test-make.
 check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + test-docs + build + test-build
-	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps SHARD=
+	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps SHARD= E2E_WORKERS=
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
 	tests/e2e-lock.sh docker build -t $(IMAGE) .

@@ -6,7 +6,8 @@ import { cpus } from 'node:os';
  * which took a machine of 16 GB out of memory. The Makefile refuses the same values before the run
  * waits for the machine lock.
  */
-export function workersOf(asked: string | undefined, cores: number): number {
+export function workersOf(value: string | undefined, cores: number): number {
+  const asked = value?.trim();
   if (!asked) return Math.min(8, Math.max(1, Math.floor(cores / 2)));
   if (!/^[1-8]$/.test(asked)) {
     throw new Error(`E2E_WORKERS must be from 1 to 8, not '${asked}'`);
