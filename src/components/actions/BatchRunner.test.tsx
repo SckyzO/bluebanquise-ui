@@ -397,6 +397,27 @@ describe('stop the rest', () => {
     expect(screen.queryByText(/nodes sent/)).toBeNull();
   });
 
+  it('pressed just before a batch is due, that batch does not go', () => {
+    const { send, sizes } = mount();
+    send('powerReset', names(400));
+    play(19 * S);
+    act(() => vi.advanceTimersByTime(990));
+    press('Stop the rest');
+    play(MIN);
+    expect(sizes()).toEqual([50, 50]);
+  });
+
+  it('pressed on a page too busy to answer before the batch is due, that batch does not go', () => {
+    const { send, sizes } = mount();
+    send('powerReset', names(400));
+    play(19 * S);
+    // The page is busy for 2 s: the clock goes on, and the press runs before the late timer.
+    vi.setSystemTime(Date.now() + 2 * S);
+    press('Stop the rest');
+    play(MIN);
+    expect(sizes()).toEqual([50, 50]);
+  });
+
   it('a second press, while the toast leaves, does nothing more', () => {
     const { send, recordAction } = mount();
     send('powerReset', names(150));
