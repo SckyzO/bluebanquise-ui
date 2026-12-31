@@ -527,14 +527,15 @@ test.describe('on a phone', () => {
     expect(await hosts()).toEqual(before);
   });
 
-  test('five whole hosts are on the first screen, and no box scrolls sideways', async ({
+  // Four and not five since the cards have a line to select them all, which takes 45 px.
+  test('four whole hosts are on the first screen, and no box scrolls sideways', async ({
     page,
   }) => {
     await openCards(page);
     const ends = await cards(page).evaluateAll((all) =>
       all.map((li) => li.getBoundingClientRect().bottom)
     );
-    expect(ends.filter((end) => end <= 844).length).toBeGreaterThanOrEqual(5);
+    expect(ends.filter((end) => end <= 844).length).toBeGreaterThanOrEqual(4);
     const sideways = await list(page).evaluate((el) =>
       [el, ...el.querySelectorAll('*')]
         .filter((box) => ['auto', 'scroll'].includes(getComputedStyle(box).overflowX))
