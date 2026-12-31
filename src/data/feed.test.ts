@@ -1410,6 +1410,62 @@ describe('createFeed on the services', () => {
     });
   });
 
+  describe('a time when nobody asked, for a service whose reads come back one after the other', () => {
+    const NIGHT = 600 * MIN;
+    /** Slurm silent for ten minutes, then nobody asks until `NIGHT`. */
+    function slurmDown() {
+      const one = site();
+      one.words(0);
+      for (let t = 30; t <= 10 * MIN; t += 30) {
+        one.words(t, { slurmSummary: fails(0, t / 15), slurmHosts: fails(0, t / 15) });
+      }
+      return one.words;
+    }
+    const old = { slurmSummary: fails(0, 40), slurmHosts: fails(0, 40) };
+
+    it('does not count it when they still fail', () => {
+      const words = slurmDown();
+      const anew = (count: number) => fails(0, count, { since: T0 + NIGHT * 1000 });
+      // The first to fail again is dated anew, the other not yet.
+      words(NIGHT, { ...old, slurmSummary: anew(41) });
+      words(NIGHT + 1, { slurmSummary: anew(41), slurmHosts: anew(41) });
+      words(NIGHT + 120, { slurmSummary: anew(42), slurmHosts: anew(42) });
+      expect(words(NIGHT + 4 * MIN)).toEqual([
+        ['Slurm answers again', 'After 4 minutes without an answer.'],
+      ]);
+    });
+
+    it('does not count it when they answer', () => {
+      const words = slurmDown();
+      expect(words(NIGHT, { slurmHosts: old.slurmHosts })).toEqual([]);
+      expect(words(NIGHT + 2)).toEqual([
+        ['Slurm answers again', 'After at least 10 minutes without an answer.'],
+      ]);
+    });
+  });
+
+  it.each<[string, ReadState]>([
+    ['refuses', fails(0, 2, { kind: 'refused' })],
+    ['has never answered', never(fails(0))],
+  ])('says each outage of a pack that has a list that %s', (_, list) => {
+    const { words } = site();
+    const well = { slurmHosts: list };
+    words(0, { slurmHosts: list.asOf === null ? { asOf: null, failure: null } : list });
+    const titles = (...of: Parameters<typeof words>) => words(...of).map(([title]) => title);
+    expect(titles(30, well)).toEqual([]);
+    expect(titles(60, { ...well, slurmSummary: fails(30) })).toEqual(['Slurm does not answer']);
+    expect(titles(90, well)).toEqual(['Slurm answers again']);
+    expect(titles(120, { ...well, slurmSummary: fails(90) })).toEqual(['Slurm does not answer']);
+  });
+
+  it('says that a pack answers again when one of its lists comes back with a refusal', () => {
+    const { words } = site();
+    words(0);
+    words(30, { slurmSummary: fails(0), slurmHosts: fails(0) });
+    const refused = { slurmHosts: fails(0, 1, { kind: 'refused' }) };
+    expect(words(60, refused)[0]![0]).toBe('Slurm answers again');
+  });
+
   describe('a service nobody can judge, as while BBUI checks no login', () => {
     const muted = { muted: new Set<SourceId>(['prometheus']) };
 

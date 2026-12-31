@@ -21,6 +21,7 @@ import type {
 } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
+import { isSilence } from './normalize/parts';
 import { isQuiet, lostOf, outagesOf, SERVICE_READS } from './outages';
 import { SOURCE_NAMES } from './sourceNames';
 import { alertKey, alertTransitions, identified } from './transitions';
@@ -86,11 +87,10 @@ const UNASKED_MS = 180_000;
 /** A service that has a line for its outage, until it answers. */
 interface DownService {
   since: number;
-  /** The last failure seen of its reads, and when: it changes with each question that fails. */
-  failures: string;
+  /** When a question to it was last seen to fail. */
   failedAt: number;
-  /** Its reads that gave nothing then. */
-  reads: ReadId[];
+  /** Its reads that fell silent, each with its last failure, which each question that fails changes. */
+  failures: Map<ReadId, string>;
 }
 
 const servicesTitle = ({ ids, state }: ServiceNews): string => {
@@ -353,9 +353,37 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   /**
+   * Whether a service told of as down answers again: one of the reads that fell silent does, and none
+   * is still silent. One that refuses since is there, but a refusal alone ends nothing. null once the
+   * role has dropped them all: there is nothing more to say.
+   */
+  function isBack({ failures }: DownService, reads: Site['reads']): boolean | null {
+    const left = [...failures.keys()]
+      .map((read) => reads[read])
+      .filter(({ asOf, failure }) => asOf !== null || failure !== null);
+    if (left.length === 0) return null;
+    const isSilent = left.some(({ failure }) => failure !== null && isSilence(failure.kind));
+    return !isSilent && left.some(({ failure }) => failure === null);
+  }
+
+  /** A service told of as down, with the reads of it that are silent now. */
+  function stillDown(before: DownService, silent: ReadId[], reads: Site['reads'], now: number) {
+    const textOf = (read: ReadId) => `${reads[read].failure!.since} ${reads[read].failure!.count}`;
+    const failed = silent.filter((read) => before.failures.get(read) !== textOf(read));
+    if (failed.length === 0) return before;
+    // After a time when nobody asked, a read dates its failure anew (live/poller.ts), each its own.
+    const anew = Math.min(...failed.map((read) => reads[read].failure!.since));
+    return {
+      since: now - before.failedAt > UNASKED_MS ? anew : before.since,
+      failedAt: now,
+      failures: new Map([...before.failures, ...failed.map((r) => [r, textOf(r)] as const)]),
+    };
+  }
+
+  /**
    * One line for the services that fall silent together, and one for those that answer again: the
-   * banner's rule (outages.ts), and only of a read that has answered once. One that refuses answers,
-   * and has the banner alone. An outage ends with an answer of each read that gave nothing.
+   * banner's rule (outages.ts), and only of the reads that have answered once. A service that refuses
+   * answers, and has the banner alone.
    */
   function noteServices({ sources, reads }: Site, muted: ReadonlySet<SourceId>, now: number) {
     const outages = new Map(outagesOf({ sources, reads }).map((outage) => [outage.id, outage]));
@@ -364,33 +392,25 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const back = new Map<SourceId, DownService>();
     for (const { id } of SOURCE_NAMES) {
       if (muted.has(id)) continue;
-      const outage = outages.get(id);
       const before = down.get(id);
-      if (outage === undefined) {
-        if (before === undefined) continue;
-        // One dropped since, as when the role changes, has nothing more to say.
-        const left = before.reads.filter((r) => reads[r].asOf !== null || reads[r].failure);
-        if (left.some((read) => reads[read].failure !== null)) continue;
-        down.delete(id);
-        if (left.length > 0) back.set(id, before);
-      } else if (!outage.answers && outage.since !== null) {
-        const quiet = SERVICE_READS[id].filter(
-          (r) => reads[r].failure && isQuiet(reads[r].failure)
-        );
-        if (before === undefined && quiet.every((read) => reads[read].asOf === null)) continue;
-        const failures = quiet
-          .map((read) => `${read} ${reads[read].failure!.since} ${reads[read].failure!.count}`)
-          .join();
-        if (before === undefined) {
-          silent.push(id);
-          isUnreadable ||= outage.unreadable;
-          down.set(id, { since: outage.since, failures, failedAt: now, reads: quiet });
-        } else if (before.failures !== failures) {
-          // After a time when nobody asked, the read dates its failure anew (live/poller.ts).
-          const since = now - before.failedAt > UNASKED_MS ? outage.since : before.since;
-          down.set(id, { since, failures, failedAt: now, reads: quiet });
-        }
+      const ends = before === undefined ? false : isBack(before, reads);
+      if (ends !== false) down.delete(id);
+      if (before !== undefined && ends === true) back.set(id, before);
+      const outage = outages.get(id);
+      if (outage === undefined || outage.answers) continue;
+      const quiet = SERVICE_READS[id].filter((read) => {
+        const { asOf, failure } = reads[read];
+        return asOf !== null && failure !== null && isQuiet(failure);
+      });
+      if (quiet.length === 0) continue;
+      const told = down.get(id);
+      if (told === undefined) {
+        silent.push(id);
+        isUnreadable ||= outage.unreadable;
       }
+      // With no failure yet, so that the first ones date it.
+      const start = { since: Infinity, failedAt: -Infinity, failures: new Map<ReadId, string>() };
+      down.set(id, stillDown(told ?? start, quiet, reads, now));
     }
     if (back.size > 0) {
       const body = lengthOf([...back.values()], now);

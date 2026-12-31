@@ -150,7 +150,7 @@ Some actions end with no result for any node, for example when the pack restarte
 The bell also says when a service stops answering, such as "Prometheus does not answer", and what you miss. When it answers again, a second line says how long it did not. The button "See services" opens the Overview. The open page is what watches the services:
 
 - With BBUI closed, an outage leaves no line. A service that is already down when you open the page has the banner alone, until it has answered once.
-- "After at least 10 minutes without an answer" means that nobody asked for a while, because the tab was hidden or your computer slept.
+- "After at least 10 minutes without an answer" means that BBUI could not tell for a while, for example because the tab was hidden or your computer slept.
 - These lines make no sound and no browser notification, which stay for the alerts.
 - A viewer has them too, except for Loki, which they do not read.
 

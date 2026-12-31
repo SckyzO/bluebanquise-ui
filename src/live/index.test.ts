@@ -49,6 +49,7 @@ import {
   RULES,
   SILENCES,
   SLURM_HOSTS,
+  SLURM_JOBS,
   SUMMARIES,
   summaryNow,
   together,
@@ -751,6 +752,27 @@ describe('the lines of the services in the bell', () => {
       ['Prometheus answers again', 'After 4 minutes without an answer.'],
       DOWN,
     ]);
+  });
+
+  it('count from the return too for a pack that hangs, whose reads fail one after the other', async () => {
+    const site = liveSite();
+    site.become({ user: 'jdoe', role: 'operator' });
+    const { answers, hide, snapshot } = opened({}, site);
+    const urls = [SUMMARIES.slurm, SLURM_HOSTS, SLURM_JOBS];
+    const before = urls.map((url) => answers[url]!);
+    await pass(SECOND);
+    for (const url of urls) answers[url] = hang;
+    await pass(10 * MINUTE);
+    expect(titles({ snapshot })).toEqual(['Slurm does not answer']);
+    hide(true);
+    await pass(9 * HOUR);
+    hide(false);
+    await pass(5 * MINUTE);
+    urls.forEach((url, i) => (answers[url] = before[i]!));
+    await pass(5 * MINUTE);
+    const [[title, body]] = told({ snapshot }) as [[string, string]];
+    expect(title).toBe('Slurm answers again');
+    expect(body).toMatch(/^After \d minutes without an answer\.$/);
   });
 
   describe('while BBUI checks no login', () => {
