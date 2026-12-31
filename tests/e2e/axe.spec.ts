@@ -267,7 +267,7 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
-      test(`axe finds nothing on the open tooltip of a source in the ${theme} theme`, async ({
+      test(`axe finds nothing on the open tooltip of a chart in the ${theme} theme`, async ({
         page,
       }) => {
         await page.addInitScript((theme) => {
@@ -275,8 +275,9 @@ for (const viewport of VIEWPORTS) {
         }, theme);
         await page.goto('/');
         await expect(needs(page)).toBeVisible();
-        await page.getByRole('list', { name: 'Data sources' }).getByRole('button').first().focus();
-        const tooltip = page.getByRole('tooltip').getByText(/Updated .* ago\./);
+        const words = /^Prometheus expression: /;
+        await page.getByRole('button', { name: words }).first().focus();
+        const tooltip = page.getByRole('tooltip').getByText(words);
         await expect(tooltip).toBeVisible();
         await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
         expect(await axeViolations(page)).toEqual([]);
