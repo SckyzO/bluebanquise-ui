@@ -47,6 +47,8 @@ A banner says it on every page, in words such as these:
 
 Each service has its line, up to three. With more, one line has all the names. At the right, "The 5 others answer" says that the rest is well. The host list, slurmrestd and BBUI's store have a line too when they do not answer, though "6 services OK" does not count them.
 
+The [bell](#what-an-action-did) has a line too when a service stops answering, and another when it answers again. Old data and a refusal have the banner alone.
+
 [Troubleshooting](../run/troubleshooting.md#has-not-answered-for-5-minutes) says where to look.
 
 ### The colors of the tiles
@@ -144,6 +146,13 @@ A new line also shows for ten seconds at the bottom right, with a button. For an
 Click the line of an action to see every node that failed, under the reason its pack gave. You can open a node, copy the names, or open them all in Hosts. The nodes that are done are counted, and "Show" gives their names. The red text of "What happened" on the Overview opens the same window, and so does the red badge, such as "44 failed", in the tables of actions of Slurm and of a host's page.
 
 Some actions end with no result for any node, for example when the pack restarted in the middle. The window then gives the message of the pack. Some of the nodes may have been done: check their state before you ask again.
+
+The bell also says when a service stops answering, such as "Prometheus does not answer", and what you miss. When it answers again, a second line says how long it did not. The button "See services" opens the Overview. The open page is what watches the services:
+
+- With BBUI closed, an outage leaves no line. A service that is already down when you open the page has the banner alone, until it has answered once.
+- "After at least 10 minutes without an answer" means that nobody asked for a while, because the tab was hidden or your computer slept.
+- These lines make no sound and no browser notification, which stay for the alerts.
+- A viewer has them too, except for Loki, which they do not read.
 
 The bell keeps its last 40 lines, until you load the page again. On a live site, the tables keep what the packs still list, and both have the actions of Operation and Slurm only: Supervision keeps no list of its own.
 

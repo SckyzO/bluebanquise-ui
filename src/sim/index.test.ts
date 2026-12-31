@@ -2017,6 +2017,68 @@ describe('a Prometheus that is stopped', () => {
     unsubscribe();
   });
 
+  describe('in the bell', () => {
+    const lines = (source: ReturnType<typeof createSimulatorSource>) =>
+      source
+        .getSnapshot()
+        .notifications.filter((n) => n.kind === 'service')
+        .map((n) => [n.title, n.body]);
+    const DOWN = [
+      'Prometheus does not answer',
+      'No charts, no CPU and GPU numbers, and no new alert can fire.',
+    ];
+
+    it('has a line at once, and one when it is started again', () => {
+      const { source, unsubscribe } = stopped();
+      expect(lines(source)).toEqual([DOWN]);
+      vi.advanceTimersByTime(12 * 60_000);
+      expect(lines(source)).toEqual([DOWN]);
+      source.director.stopPrometheus(false);
+      expect(lines(source)).toEqual([
+        ['Prometheus answers again', 'After 12 minutes without an answer.'],
+        DOWN,
+      ]);
+      unsubscribe();
+    });
+
+    it('counts the whole stop when the page ran nothing for a while, as the banner does', () => {
+      const { source, unsubscribe } = stopped();
+      // One tick catches up with the twelve minutes.
+      vi.setSystemTime(Date.now() + 12 * 60_000);
+      vi.advanceTimersByTime(1000);
+      source.director.stopPrometheus(false);
+      expect(lines(source)[0]).toEqual([
+        'Prometheus answers again',
+        'After 12 minutes without an answer.',
+      ]);
+      unsubscribe();
+    });
+
+    it('has them too when nobody reads the snapshots in between', () => {
+      const source = createSimulatorSource(createWorld(NOW));
+      source.getSnapshot();
+      source.director.stopPrometheus(true);
+      source.director.stopPrometheus(false);
+      expect(lines(source).map(([title]) => title)).toEqual(['Prometheus answers again', DOWN[0]]);
+    });
+
+    it('has one line for the stop that a step back plays again, and none after a reset', () => {
+      const { source, unsubscribe } = stopped();
+      const { director } = source;
+      director.select('gpu');
+      director.next();
+      vi.advanceTimersByTime(20_000);
+      director.next();
+      director.previous();
+      expect(director.getState().prometheusDown).toBe(true);
+      expect(lines(source)).toEqual([DOWN]);
+      director.reset();
+      vi.advanceTimersByTime(5000);
+      expect(lines(source)).toEqual([]);
+      unsubscribe();
+    });
+  });
+
   it('says so of the source, and leaves the alerts and Alertmanager as they are', () => {
     const { source, unsubscribe } = stopped();
     const other = createSimulatorSource(createWorld(NOW));

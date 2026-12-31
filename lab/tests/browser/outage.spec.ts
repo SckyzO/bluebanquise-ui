@@ -8,17 +8,26 @@ import { AKIM, fire, outage, tile } from './helpers';
 const BEFORE = 'LabFiresBefore';
 const DURING = 'LabFiresDuring';
 
-/** The names of the alerts the bell tells of. */
-async function notified(page: Page): Promise<string[]> {
+/** The lines of the bell that say this. */
+async function linesOf(page: Page, words: RegExp): Promise<string[]> {
   await page.getByRole('button', { name: /^Notifications/ }).click();
   const panel = page.getByRole('dialog', { name: 'Notifications' });
   await expect(panel).toBeVisible();
-  const titles = panel.getByText(/ firing$|: \d+ alerts, one notification$/);
-  const names = (await titles.allInnerTexts()).map((title) => title.split(/ |:/)[0]!);
+  const lines = await panel.getByText(words).allInnerTexts();
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  return names;
+  return lines;
 }
+
+/** The names of the alerts the bell tells of. */
+const notified = async (page: Page) =>
+  (await linesOf(page, / firing$|: \d+ alerts, one notification$/)).map(
+    (title) => title.split(/ |:/)[0]!
+  );
+
+/** What the bell says of the services, the newest first. */
+const ofServices = (page: Page) =>
+  linesOf(page, / (does|do) not answer$| answers? again$|^After .* without an answer\.$/);
 
 const nav = (page: Page, name: string) =>
   page.locator('aside').getByRole('link', { name, exact: true }).click();
@@ -72,6 +81,7 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   // Two reads that fail, 15 s apart. Nothing answers at the address of a stopped container, so each
   // can take BBUI 10 s.
   await expect(banner).toBeVisible({ timeout: 60_000 });
+  expect(await ofServices(page)).toEqual(['Prometheus does not answer']);
   await expect(
     page.getByText('No charts, no CPU and GPU numbers, and no new alert can fire.').first()
   ).toBeVisible();
@@ -90,6 +100,11 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   // every 30 s, then for a read of the page, every 15 s.
   await expect(allocated).not.toContainText('Could not refresh', { timeout: 60_000 });
   await expect(allocated).toContainText(BOTH, { timeout: 60_000 });
+  expect(await ofServices(page)).toEqual([
+    'Prometheus answers again',
+    expect.stringMatching(/^After (\d+ seconds|1 minute|\d+ minutes) without an answer\.$/),
+    'Prometheus does not answer',
+  ]);
   // Nor again of what it told of before the outage.
   expect(await told()).toEqual([DURING]);
 });

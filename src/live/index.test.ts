@@ -617,6 +617,237 @@ describe('the notifications', () => {
   });
 });
 
+describe('the lines of the services in the bell', () => {
+  type Site = ReturnType<typeof opened>;
+  const told = ({ snapshot }: Pick<Site, 'snapshot'>) =>
+    snapshot()
+      .notifications.filter((n) => n.kind === 'service')
+      .map((n) => [n.title, n.body]);
+  const titles = (site: Pick<Site, 'snapshot'>) => told(site).map(([title]) => title);
+  const DOWN = [
+    'Prometheus does not answer',
+    'No charts, no CPU and GPU numbers, and no new alert can fire.',
+  ];
+  const well = () => json(promAlerts);
+
+  it('come with the banner, at the second read that fails, then when it answers again', async () => {
+    const site = opened();
+    const { answers, snapshot } = site;
+    await pass(SECOND);
+    answers[PENDING] = down;
+    await pass(15 * SECOND);
+    expect(snapshot().reads.pending.failure).toMatchObject({ count: 1 });
+    expect(told(site)).toEqual([]);
+    await pass(15 * SECOND);
+    expect(troublesOf(snapshot(), { canRead: true, hasLoki: false })).not.toBeNull();
+    expect(told(site)).toEqual([DOWN]);
+    const [line] = snapshot().notifications;
+    await pass(11 * MINUTE + 30 * SECOND);
+    // The same object: the bell does not draw it again.
+    expect(snapshot().notifications).toEqual([line]);
+    expect(snapshot().notifications[0]).toBe(line);
+    answers[PENDING] = well;
+    await pass(30 * SECOND);
+    expect(told(site)).toEqual([
+      ['Prometheus answers again', 'After 12 minutes without an answer.'],
+      DOWN,
+    ]);
+  });
+
+  it('leave out a service that is down when the page opens, until it has answered', async () => {
+    const site = opened({ [PENDING]: down });
+    const { answers, snapshot } = site;
+    await pass(5 * MINUTE);
+    expect(outagesOf(snapshot()).map(({ id }) => id)).toEqual(['prometheus']);
+    answers[PENDING] = well;
+    await pass(MINUTE);
+    expect(outagesOf(snapshot())).toEqual([]);
+    expect(told(site)).toEqual([]);
+    answers[PENDING] = down;
+    await pass(MINUTE);
+    expect(told(site)).toEqual([DOWN]);
+  });
+
+  describe('when the tab was hidden, or the machine slept', () => {
+    const WAYS: [string, (site: Site, ms: number) => Promise<void>][] = [
+      [
+        'a tab hidden',
+        async ({ hide }, ms) => {
+          hide(true);
+          await pass(ms);
+          hide(false);
+        },
+      ],
+      [
+        'a machine that slept',
+        async (_, ms) => {
+          sleep(ms);
+          await pass(SECOND);
+        },
+      ],
+    ];
+
+    it.each(WAYS)('say nothing on return: %s', async (_, away) => {
+      const site = opened();
+      const { snapshots } = site;
+      await pass(20 * SECOND);
+      await away(site, 2 * HOUR);
+      await pass(MINUTE);
+      expect(snapshots.flatMap((s) => s.notifications)).toEqual([]);
+    });
+
+    it.each(WAYS)(
+      'say nothing of a read that failed once before, and once on return, before the network: %s',
+      async (name, away) => {
+        const site = opened();
+        const { answers, snapshot, snapshots } = site;
+        const urls = [HOSTS, ALERTS, SILENCES, PENDING, ...Object.values(SUMMARIES)];
+        const before = urls.map((url) => answers[url]!);
+        await pass(SECOND);
+        answers[PENDING] = down;
+        await pass(15 * SECOND);
+        expect(snapshot().reads.pending.failure).toMatchObject({ count: 1 });
+        // Alertmanager is read in a hidden tab too: there, it answers.
+        if (name === 'a machine that slept') for (const url of urls) answers[url] = down;
+        await away(site, 2 * HOUR);
+        await pass(SECOND);
+        expect(snapshot().reads.pending.failure).toMatchObject({ count: 1 });
+        urls.forEach((url, i) => (answers[url] = before[i]!));
+        await pass(MINUTE);
+        expect(snapshots.flatMap((s) => s.notifications)).toEqual([]);
+      }
+    );
+
+    it.each(WAYS)(
+      'say how long a service was seen silent, not how long nobody asked: %s',
+      async (_, away) => {
+        const site = opened();
+        const { answers } = site;
+        await pass(SECOND);
+        answers[PENDING] = down;
+        await pass(5 * MINUTE);
+        answers[PENDING] = well;
+        await away(site, 9 * HOUR);
+        await pass(MINUTE);
+        expect(told(site)).toEqual([
+          ['Prometheus answers again', 'After at least 5 minutes without an answer.'],
+          DOWN,
+        ]);
+      }
+    );
+  });
+
+  it('count from the return of the page when the service is still silent then', async () => {
+    const site = opened();
+    const { answers } = site;
+    await pass(SECOND);
+    answers[PENDING] = down;
+    await pass(5 * MINUTE);
+    sleep(9 * HOUR);
+    await pass(4 * MINUTE + 10 * SECOND);
+    answers[PENDING] = well;
+    await pass(15 * SECOND);
+    expect(told(site)).toEqual([
+      ['Prometheus answers again', 'After 4 minutes without an answer.'],
+      DOWN,
+    ]);
+  });
+
+  describe('while BBUI checks no login', () => {
+    it('say nothing, nor once it does again, before each service has answered', async () => {
+      const site = opened();
+      const { session, unblock, answers, snapshot, snapshots } = site;
+      await pass(SECOND);
+      session.block('Too many failed logins', 600);
+      await pass(10 * MINUTE);
+      expect(outagesOf(snapshot())).not.toEqual([]);
+      // Slow to answer, as snapshots go on.
+      for (const url of [ALERTS, PENDING]) {
+        const answer = answers[url]!;
+        answers[url] = (...of) =>
+          new Promise((resolve) => setTimeout(() => resolve(answer(...of)), 8 * SECOND));
+      }
+      const [first] = Object.values(SUMMARIES);
+      const summary = answers[first!]!;
+      answers[first!] = down;
+      unblock();
+      await pass(5 * SECOND);
+      // One read that fails is one: those of the block do not count.
+      answers[first!] = summary;
+      await pass(2 * MINUTE);
+      expect(outagesOf(snapshot())).toEqual([]);
+      expect(snapshots.flatMap((s) => s.notifications)).toEqual([]);
+    });
+
+    it('tell of a service that is silent twice after it', async () => {
+      const site = opened();
+      const { session, unblock, answers } = site;
+      await pass(SECOND);
+      session.block('Too many failed logins', 600);
+      answers[PENDING] = down;
+      await pass(10 * MINUTE);
+      unblock();
+      await pass(5 * SECOND);
+      expect(titles(site)).toEqual([]);
+      await pass(30 * SECOND);
+      expect(titles(site)).toEqual([DOWN[0]]);
+    });
+
+    it('tell of a pack whose lists the role no longer reads since', async () => {
+      const site = opened();
+      const { session, unblock, answers, become } = site;
+      become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      session.block('Too many failed logins', 600);
+      await pass(10 * MINUTE);
+      unblock();
+      become({ user: 'jdoe', role: 'viewer' });
+      await pass(MINUTE);
+      answers[SUMMARIES.operation] = down;
+      await pass(2 * MINUTE);
+      expect(titles(site)).toEqual(['Operation does not answer']);
+    });
+
+    it('tell that a service answers again only once it is over', async () => {
+      const site = opened();
+      const { session, unblock, answers } = site;
+      await pass(SECOND);
+      answers[PENDING] = down;
+      await pass(MINUTE);
+      expect(titles(site)).toEqual([DOWN[0]]);
+      session.block('Too many failed logins', 600);
+      answers[PENDING] = well;
+      await pass(10 * MINUTE);
+      expect(titles(site)).toEqual([DOWN[0]]);
+      unblock();
+      await pass(SECOND);
+      expect(titles(site)).toEqual(['Prometheus answers again', DOWN[0]]);
+    });
+  });
+
+  it('say nothing of a login that is refused', async () => {
+    const site = opened();
+    const { session, snapshots } = site;
+    await pass(SECOND);
+    session.refuse();
+    await pass(10 * MINUTE);
+    expect(snapshots.flatMap((s) => s.notifications)).toEqual([]);
+  });
+
+  it('say nothing of what a role that reads less no longer reads', async () => {
+    const site = opened({}, liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(['loki'])));
+    const { become, answers } = site;
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(SECOND);
+    answers[AUDIT_LINES] = down;
+    await pass(2 * MINUTE);
+    expect(titles(site)).toEqual(['Loki does not answer']);
+    become({ user: 'jdoe', role: 'viewer' });
+    await pass(MINUTE);
+    expect(titles(site)).toEqual(['Loki does not answer']);
+  });
+});
+
 describe('a tab hidden for long, whose ticks come once a minute', () => {
   const SLOWED: Clock = { ...browserClock, every: (_, run) => browserClock.every(MINUTE, run) };
   const DOWN = amAlert('NodeDown', { host: 'mg1' });
