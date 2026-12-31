@@ -207,6 +207,16 @@ describe('ResultView', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('keeps what the first jobs did once the pack forgets them', () => {
+    const { batches, end, play, publish } = mountBatches();
+    end(1, [batches[0]![0]!]);
+    play(BATCH_GAP_MS);
+    // The pack's list is bounded: the oldest jobs leave it.
+    act(() => publish([]));
+    expect(row(batches[0]![0]!)).toHaveTextContent('Failed: the BMC does not answer');
+    expect(row(batches[0]![1]!)).toHaveTextContent('Done: reset');
+  });
+
   it('Stop the rest leaves the batches left unsent, and gives the focus to Close', () => {
     const { packs, batches, end, play } = mountBatches();
     end(1);

@@ -1,13 +1,12 @@
 import { Button, Modal, OutcomeList, ProgressBar } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
-import { countText } from '../../data/clusterSize';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { breakable } from '../breakable';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
-import { callName } from './guards';
+import { callName, notSentText } from './guards';
 import { hasBatchesLeft, useBatches, type MaintenanceStep, type SentAction } from './useBatches';
 
 /** An action the dialog sent: never Probe now, a button with no dialog. */
@@ -137,7 +136,11 @@ export function ResultView({
   // The host whose page is open, whatever its section, if any: "Open c017" there would open the
   // page already shown.
   const here = useMatch('/hosts/:name/*')?.params.name ?? null;
-  const jobs = useMemo(() => new Map(actions.map((job) => [job.id, job])), [actions]);
+  // Its jobs as last seen: the packs keep the last ones only, and a whole cluster starts more.
+  const [jobs, setJobs] = useState<ReadonlyMap<string, ActionJob>>(() => new Map());
+  const mine = useMemo(() => new Set(sent.jobs), [sent.jobs]);
+  const news = actions.filter((job) => mine.has(job.id) && jobs.get(job.id) !== job);
+  if (news.length > 0) setJobs(new Map([...jobs, ...news.map((job) => [job.id, job] as const)]));
   const rows = rowsOf(sent, jobs, timeZone);
   const done = rows.filter((row) => row.state === 'done').length;
   const failed = rows.filter((row) => row.state === 'failed').map((row) => row.host);
@@ -194,8 +197,8 @@ export function ResultView({
         />
         {sent.asking && (
           <p className="text-sm">
-            {countText(rows.filter((row) => row.state === 'waiting').length)} nodes were not sent:
-            this tab was asleep.
+            {notSentText(rows.filter((row) => row.state === 'waiting').length)}: this tab was
+            asleep.
           </p>
         )}
         <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm wrap-anywhere">
@@ -209,14 +212,15 @@ export function ResultView({
         </p>
       </Modal.Body>
       <Modal.Footer className="flex-wrap">
-        {hasBatchesLeft(sent) && (
-          <Button variant="secondary" onClick={() => answer(stop)}>
-            {sent.asking ? 'Leave them' : 'Stop the rest'}
-          </Button>
-        )}
+        {/* First, as in the toast: a second press on it must not fall on "Stop the rest". */}
         {sent.asking && (
           <Button variant="secondary" onClick={() => answer(resume)}>
             Send them
+          </Button>
+        )}
+        {hasBatchesLeft(sent) && (
+          <Button variant="secondary" onClick={() => answer(stop)}>
+            {sent.asking ? 'Leave them' : 'Stop the rest'}
           </Button>
         )}
         {finished && failed.length > 1 && (

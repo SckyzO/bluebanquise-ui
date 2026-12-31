@@ -138,6 +138,10 @@ export function batchesOf(
 /** What the calls of a power change are named: a power off goes in parts. */
 export const callName = (key: AnyKey): 'part' | 'batch' => (key === 'powerOff' ? 'part' : 'batch');
 
+/** "338 nodes were not sent", "1 node was not sent". */
+export const notSentText = (nodes: number): string =>
+  nodes === 1 ? '1 node was not sent' : `${countText(nodes)} nodes were not sent`;
+
 /** "about 20 seconds", "about 1 minute", "about 9 minutes". */
 export function aboutTime(ms: number): string {
   const seconds = Math.round(ms / 1000);

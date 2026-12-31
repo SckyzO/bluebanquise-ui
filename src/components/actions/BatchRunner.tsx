@@ -19,6 +19,7 @@ import {
   dueNow,
   inOneRequest,
   jobWaitMs,
+  notSentText,
   roleRefusal,
 } from './guards';
 import { takeOutNext } from './takeOut';
@@ -246,6 +247,8 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         batches: 1,
       };
       let asking = false;
+      // Nothing is left to do: the toast's button can still be pressed while it leaves the page.
+      let done = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let nodesSent = batches[0]!.length;
       // The parts that have ended, and the time they took together.
@@ -287,7 +290,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         if (asking) {
           toastAsking(
             first,
-            `${countText(batches.slice(next).flat().length)} nodes were not sent.`,
+            `${notSentText(batches.slice(next).flat().length)}.`,
             `${noticeTitle(key, hosts)}: this tab was asleep.`,
             { onSend: resume, onLeave: stop }
           );
@@ -309,6 +312,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       };
 
       const over = () => {
+        done = true;
         clearTimeout(timer);
         dismissBatchToast(first);
         sendings.current.delete(first);
@@ -395,8 +399,8 @@ export function BatchRunner({ children }: { children: ReactNode }) {
               wakeIn(open.at + jobWaitMs(open.nodes) - now);
               break;
             }
-            // A job slower than the pace moves the schedule.
-            due += Math.max(0, took - open.batches * gap);
+            // A job slower than the pace moves the schedule to its end: the next batch goes alone.
+            if (took > open.batches * gap) due = Math.max(due, open.at + took);
             open = null;
             if (gap === 0) {
               ended++;
@@ -430,17 +434,20 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       };
 
       const stop = () => {
+        if (done) return;
         leaveUnsent(next, count, NOT_SENT_STOPPED, STOPPED);
         change(() => ({ asking: false }));
         over();
       };
       const resume = () => {
+        if (done || !asking) return;
         asking = false;
         due = clock();
         change(() => ({ asking: false }));
         wake();
       };
       const drop = () => {
+        done = true;
         clearTimeout(timer);
         dismissBatchToast(first);
       };
@@ -545,6 +552,8 @@ export function BatchRunner({ children }: { children: ReactNode }) {
           a phone this one, which stays for minutes, would cover the buttons of every dialog. */}
       <Toaster
         id={BATCH_TOASTS}
+        // Two power changes at once show both their buttons.
+        expand
         position="top-center"
         offset={{ top: 72 }}
         mobileOffset={{ top: 72 }}

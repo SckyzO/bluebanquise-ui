@@ -77,7 +77,7 @@ function Host({
 }) {
   useRouteFocus();
   const [open, setOpen] = useState(startOpen);
-  // The Shell's batches, which a power change on more than 8 nodes goes to.
+  // The Shell's batches, which a power change of several batches goes to.
   return (
     <BatchRunner>
       <button onClick={() => setOpen(true)}>Open the palette</button>

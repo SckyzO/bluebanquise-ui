@@ -1,6 +1,6 @@
 import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { ActionJob } from '../../data/model';
@@ -8,7 +8,7 @@ import { fold } from '../../data/nodeset';
 import { createWorld, DEFAULT_SEED } from '../../sim/world';
 import { SENT_AT, dialogSource, jobOf, stubAct } from './fixtures/dialog';
 import { batchesOf, racksOf, type PowerChangeKey } from './guards';
-import { NOT_SENT_STOPPED, useBatches, type SentAction } from './useBatches';
+import { NOT_SENT_ROLE, NOT_SENT_STOPPED, useBatches, type SentAction } from './useBatches';
 import { useNodeAction } from './useNodeAction';
 
 const S = 1000;
@@ -229,6 +229,21 @@ describe('a hidden tab', () => {
     expect(screen.queryByText(/were not sent/)).toBeNull();
   }, 30_000);
 
+  it('back in view after a group on slow BMCs, one batch goes at a time again', () => {
+    // Two minutes for the 300 nodes sent together, 5 s for a batch.
+    const { send, sizes, calls } = mount((nodes) => (nodes > 50 ? 2 * MIN : 5 * S));
+    hidden = true;
+    send('powerReset', names(800));
+    play(121 * S);
+    expect(sizes()).toEqual([50, 300]);
+    comeIntoView();
+    play(5 * MIN);
+    // Each later one waits its 10 s.
+    expect(sizes().slice(2)).toEqual(Array.from({ length: 9 }, () => 50));
+    const at = calls.map((c) => c.at);
+    expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(2 * MIN);
+  });
+
   it('a power off sends one part a wake, and never asks', () => {
     hidden = true;
     const { send, times, sizes } = mount(() => 20 * S);
@@ -319,11 +334,28 @@ describe('a long sleep', () => {
     expect(screen.getByText('Power reset: 150 of 400 nodes sent')).toBeInTheDocument();
   });
 
+  it('says "1 node was not sent." of one', () => {
+    const { send } = mount();
+    send('powerReset', names(51));
+    play(6 * S);
+    sleep(8 * MIN);
+    expect(screen.getByText('1 node was not sent.')).toBeInTheDocument();
+  });
+
   it('Send them goes through the role gate', () => {
-    const { sizes, setRole } = asleep(6 * MIN);
+    const { sizes, setRole, now, id, recordAction } = asleep(6 * MIN);
     setRole('operator');
     press('Send them');
     expect(sizes()).toEqual([50]);
+    expect(
+      now(id)
+        .batches!.slice(1)
+        .every((b) => b.refused === NOT_SENT_ROLE)
+    ).toBe(true);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: 'Power reset not sent', text: 'the role changed' }),
+      'jdoe'
+    );
   });
 
   it('Leave them: nothing more goes, and the journal says so', () => {
@@ -365,6 +397,60 @@ describe('stop the rest', () => {
     expect(screen.queryByText(/nodes sent/)).toBeNull();
   });
 
+  it('a second press, while the toast leaves, does nothing more', () => {
+    const { send, recordAction } = mount();
+    send('powerReset', names(150));
+    const button = screen.getByRole('button', { name: 'Stop the rest' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    // The action's own entry, then the one of what was not sent.
+    expect(recordAction).toHaveBeenCalledTimes(2);
+  });
+
+  it('pressed as the last batch goes, it writes nothing', () => {
+    const { send, recordAction } = mount();
+    send('powerReset', names(100));
+    const button = screen.getByRole('button', { name: 'Stop the rest' });
+    act(() => vi.advanceTimersByTime(10 * S));
+    fireEvent.click(button);
+    expect(recordAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('reached with the keyboard, its toast leaves the focus on the page', () => {
+    const { send } = mount();
+    const heading = document.createElement('h1');
+    document.body.append(heading);
+    onTestFinished(() => heading.remove());
+    send('powerReset', names(150));
+    // Tab goes to the toast itself, then to its button.
+    const button = screen.getByRole('button', { name: 'Stop the rest' });
+    act(() => button.closest('li')!.focus());
+    act(() => button.focus());
+    press('Stop the rest');
+    play(3 * S);
+    expect(heading).toHaveFocus();
+  });
+
+  it('that goes by itself while its button has the focus leaves it on the page', () => {
+    const { send } = mount();
+    const heading = document.createElement('h1');
+    document.body.append(heading);
+    onTestFinished(() => heading.remove());
+    send('powerReset', names(100));
+    act(() => screen.getByRole('button', { name: 'Stop the rest' }).focus());
+    play(12 * S);
+    expect(heading).toHaveFocus();
+  });
+
+  it('two power changes at once: both toasts are open, each with its button', () => {
+    const { send } = mount();
+    send('powerReset', names(150));
+    send('powerOn', names(300).slice(150));
+    play(S);
+    const toasts = screen.getAllByRole('button', { name: 'Stop the rest' });
+    expect(toasts.map((b) => b.closest('li')!.dataset.expanded)).toEqual(['true', 'true']);
+  });
+
   it('the toast goes with the last batch', () => {
     const { send } = mount();
     send('powerOn', names(100));
@@ -399,13 +485,12 @@ describe('stop the rest', () => {
 
   it('a result that opens, closes and opens at once, as StrictMode does, shows no toast', () => {
     const { send, open } = mount();
-    let id = '';
-    act(() => {
-      id = send('powerReset', names(300)).id;
-    });
-    open(id)();
+    const { id } = send('powerReset', names(300));
+    const close = open(id);
+    play(3 * S);
+    close();
     open(id);
-    play(S);
+    play(3 * S);
     expect(screen.queryByText(/nodes sent/)).toBeNull();
   });
 
