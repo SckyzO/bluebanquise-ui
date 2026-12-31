@@ -69,7 +69,7 @@ export async function startStore(
   await worker.lease.hold();
   const inventory = createInventory({ ...packs, now });
   const live = createLiveHandler({
-    site: loadSite(dir, { basePath: '/', mode: 'live', tools: [] }),
+    site: loadSite(dir, { basePath: '/', mode: 'live', tools: [], plans: true }),
     config: makeAsset(Buffer.from('{}'), 'application/json'),
     basePath: '/',
     metrics: createMetrics(),

@@ -200,9 +200,9 @@ describe('SilenceDialog', () => {
     expect(radio('12 h')).toBeChecked();
   });
 
-  it('without plans, no "Until the maintenance ends", and 4 h even when every host is in maintenance', () => {
+  it('where nothing ends a silence with a maintenance, no "Until the maintenance ends", and 4 h even when every host is in maintenance', () => {
     // c211 and c212 are in maintenance.
-    mount(['c211', 'c212'], { can: { ...CAN_ALL, plans: false } });
+    mount(['c211', 'c212'], { can: { ...CAN_ALL, silenceLinks: false } });
     expectChoices('For', ['1 h', '4 h', '12 h', '24 h', '48 h', 'Custom']);
     expect(radio('4 h')).toBeChecked();
     expect(confirm()).toBeEnabled();

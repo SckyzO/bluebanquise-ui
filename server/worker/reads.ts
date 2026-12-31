@@ -136,7 +136,7 @@ export function createReads(deps: Deps): Reads {
     if (stop.aborted) return null;
     errors.set(source, (errors.get(source) ?? 0) + 1);
     // The client of the packs has a line for the account.
-    if (logged.get(source) === 'failed' || failure === packs.fault()) return null;
+    if (logged.get(source) === 'failed' || failure === packs.fault()?.why) return null;
     logged.set(source, 'failed');
     log(`the worker cannot read ${source}: ${failure}`);
     return null;

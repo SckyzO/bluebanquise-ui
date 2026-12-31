@@ -220,7 +220,7 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
  * count typed above 16 nodes. "Until the maintenance ends" is offered when every node is in
  * maintenance, and is then the default unless `hours` says another: Alertmanager gets a 7-day end
  * and the store a link that expires it once the maintenance ends. It is absent where the source ends
- * nothing with a maintenance (`can.plans`). Confirm sends it through `useNodeAction`, under its role
+ * nothing with a maintenance (`can.silenceLinks`). Confirm sends it through `useNodeAction`, under its role
  * gate, and the dialog turns into the silence made, once the store has answered for the link.
  * `NodeActionDialogs` opens it, so a role change closes it.
  */
@@ -283,7 +283,7 @@ export function SilenceDialog({
   });
   const [scope, setScope] = useState(names[0] ?? EVERY);
   const [choice, setChoice] = useState(() =>
-    hours === undefined && source.can.plans && outOf(item.hosts).length === 0
+    hours === undefined && source.can.silenceLinks && outOf(item.hosts).length === 0
       ? UNTIL
       : String(hours ?? DEFAULT_HOURS)
   );
@@ -382,7 +382,7 @@ export function SilenceDialog({
     hours === undefined || HOURS.includes(hours) ? HOURS : [...HOURS, hours].sort((a, b) => a - b);
   const forOptions = [
     ...lengths.map((h) => ({ value: String(h), label: `${h} h` })),
-    ...(source.can.plans
+    ...(source.can.silenceLinks
       ? [
           {
             value: UNTIL,

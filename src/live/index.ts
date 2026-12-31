@@ -152,6 +152,7 @@ export function createLiveSource({
   now,
   hidden,
   tools,
+  plans,
 }: {
   basePath: string;
   /** Read once, here. */
@@ -165,6 +166,8 @@ export function createLiveSource({
   hidden: Hidden;
   /** The optional tools that the site has set up. */
   tools: ReadonlySet<OptionalTool>;
+  /** Whether the server runs the planned maintenances. */
+  plans: boolean;
 }): DataSource {
   const rules: AlertRules = {
     labels: config.hosts.labels,
@@ -810,7 +813,7 @@ export function createLiveSource({
   };
 
   return {
-    can: { actions: false, silences: false, plans: false, routing: false },
+    can: { actions: false, silences: false, plans, routing: false, silenceLinks: false },
     subscribe(listener) {
       listeners.add(listener);
       start();
@@ -862,6 +865,7 @@ export function createLiveSource({
       asOperator(operator.signal, STORE_NAME, (signal) => store.journal(q, signal), left),
     queryThread: (names, since, left) =>
       asOperator(operator.signal, STORE_NAME, (signal) => store.thread(names, since, signal), left),
+    queryPlanRunner: store.planRunner,
     queryProbeGroups: () => proposed("the groups' probes", askProbeGroups),
     queryProbeScripts: () => proposed('the probe scripts', askProbeScripts),
     setTimeZone: store.setTimeZone,

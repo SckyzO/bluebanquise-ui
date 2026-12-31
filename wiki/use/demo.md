@@ -49,6 +49,12 @@ Look at the Overview: "Rack r05 is down" comes first in "What needs someone", th
 
 Look at Operations: the plan in Planned, the nodes in Now while the maintenance runs, then "Back today".
 
+### Missed plan
+
+BBUI was stopped when the maintenance of `c[033-064]` was due, and is back 80 minutes later. The plan waits for someone.
+
+Look at Now and Planned in Operations: the banner, then the panel of the plan, which says why. The second step starts it. You can also start or cancel it yourself.
+
 ## What the demo does its own way
 
 - A power change on more than 8 hosts goes in batches, sent by the page. Keep its tab open and in front until the last one. A new cluster (a reset, a step back or another size) drops the batches left.

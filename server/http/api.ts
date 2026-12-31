@@ -20,10 +20,12 @@ import { dueStep, PLAN_ID, type StorePlan } from '../../src/store/plans';
 import { entryToWire } from '../../src/store/reads';
 import type { AuditFields } from '../auth/audit';
 import type { Level } from '../auth/users';
-import type { Worker } from '../worker/worker';
 import { CommitUnknown, Outage, type Database } from '../db/database';
+import type { WorkerRow } from '../db/repository';
 import { NoInventory, type Inventory } from '../store/inventory';
 import { NoWorker, type Caller, type ServerStore } from '../store/store';
+import { isHeld } from '../worker/lease';
+import type { Worker } from '../worker/worker';
 import { BadBody } from './body';
 import { opaqueTags } from './pages';
 
@@ -68,6 +70,8 @@ type Deps = {
   worker: Pick<Worker, 'state' | 'wake'> | null;
   /** The times without a worker that end at `at` or later. */
   gapsSince(at: number): Promise<readonly unknown[]>;
+  /** The lease of the worker, as the servers of the database share it. */
+  workerRow(): Promise<WorkerRow>;
   now(): number;
 };
 
@@ -647,10 +651,17 @@ export function createApi(deps: Deps): {
     return { status: 204 };
   }
 
-  /** null when the database does not answer: the rest of the status says what it can. */
-  async function countGaps(): Promise<number | null> {
+  /**
+   * What the database says of the worker, on this server or on another. null when it does not
+   * answer: the rest of the status says what it can.
+   */
+  async function readWorker(): Promise<{ gaps: number; running: boolean } | null> {
     try {
-      return (await deps.gapsSince(now() - GAPS_SHOWN_MS)).length;
+      const [gaps, row] = await Promise.all([
+        deps.gapsSince(now() - GAPS_SHOWN_MS),
+        deps.workerRow(),
+      ]);
+      return { gaps: gaps.length, running: isHeld(row, now()) };
     } catch (error) {
       if (error instanceof Outage) return null;
       throw error;
@@ -660,11 +671,14 @@ export function createApi(deps: Deps): {
   async function workerStatus() {
     if (worker === null) return null;
     const { leader, lastTick, fault } = worker.state();
+    const read = await readWorker();
     return {
+      running: read?.running ?? null,
       leader,
       last_tick: lastTick === null ? null : iso(lastTick),
-      gaps_7d: await countGaps(),
-      fault,
+      gaps_7d: read?.gaps ?? null,
+      fault: fault?.why ?? null,
+      fault_since: fault === null ? null : iso(fault.since),
     };
   }
 

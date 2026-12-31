@@ -49,7 +49,7 @@ These passwords are public: never use them on a site. Grafana, Prometheus, Alert
 
 ## Play a scenario
 
-The control page plays the three scenarios of [the demo](../use/demo.md): `gpu`, `rack` and `plan`. It shows the step, the alert to expect and how long until it fires. From a terminal:
+The control page plays three scenarios of [the demo](../use/demo.md): `gpu`, `rack` and `plan`. The fourth, "Missed plan", stops the BBUI of the demo, and nothing in the lab stops its own. The page shows the step, the alert to expect and how long until it fires. From a terminal:
 
 ```bash
 make lab-reset                   # a new cluster

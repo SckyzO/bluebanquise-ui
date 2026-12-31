@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Database } from '../db/database';
 import { createRepository, type Repository } from '../db/repository';
 import { LEASE_NOW, testLease, twoServers } from '../testing/lease';
-import { createLease, LeaseLost } from './lease';
+import { createLease, isHeld, LeaseLost } from './lease';
 
 describe('the lease, on a SQLite file', () => {
   let dir: string;
@@ -186,5 +186,20 @@ describe('the lease, on a SQLite file', () => {
     });
     expect(await holding).toBe(true);
     expect(await repository.worker()).toEqual({ holder: 'a', heartbeatAt: LEASE_NOW + 5000 });
+  });
+});
+
+describe('isHeld', () => {
+  const at = 1_000_000;
+  it.each([
+    ['a heartbeat of now', 'a', at, true],
+    ['one of a minute ago', 'a', at - 60_000, false],
+    ['one of just under a minute ago', 'a', at - 59_999, true],
+    ['one of a clock that was set back a little', 'a', at + 60_000, true],
+    ['one of a clock that was set back', 'a', at + 60_001, false],
+    ['a lease given back', null, at, false],
+    ['a database that no server has worked on', null, null, false],
+  ])('%s: %s, %s gives %s', (_name, holder, heartbeatAt, held) => {
+    expect(isHeld({ holder, heartbeatAt }, at)).toBe(held);
   });
 });

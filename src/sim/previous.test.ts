@@ -35,7 +35,10 @@ function shown(s: Snapshot, runStart: number): unknown {
   const relative = (value: unknown): unknown => {
     if (typeof value === 'number') return value > 1e12 ? value - s.now : value;
     if (typeof value === 'string') {
-      return value.replace(/\b1\d{18}\b/g, (ns) => `${Number(ns.slice(0, 13)) - s.now}`);
+      // A minute in the text of a plan's entry follows the step, which is played again later.
+      return value
+        .replace(/\b1\d{18}\b/g, (ns) => `${Number(ns.slice(0, 13)) - s.now}`)
+        .replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d\b/g, 'a minute');
     }
     if (value instanceof Map) return relative([...value]);
     if (Array.isArray(value)) return value.map(relative);
@@ -430,6 +433,7 @@ describe('previous on a bare environment', () => {
     const renew = (at: number) => (world = createWorld(at));
     const lengths: number[] = [];
     const director = createDirector({
+      scenarios: SCENARIOS,
       world: () => world,
       run,
       store: {

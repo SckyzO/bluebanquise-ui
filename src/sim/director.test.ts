@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createDirector } from './director';
+import { SCENARIOS } from './scenarios';
 import { sampleMetrics } from './metrics';
 import { advance, createWorld } from './world';
 
 describe('director testSource', () => {
   const world = createWorld(Date.UTC(2026, 11, 14));
   const director = createDirector({
+    scenarios: SCENARIOS,
     world: () => world,
     run: () => '',
     store: {} as never,
@@ -30,6 +32,7 @@ describe('director runStart', () => {
     const start = Date.UTC(2026, 11, 14, 8);
     const world = createWorld(start);
     const director = createDirector({
+      scenarios: SCENARIOS,
       world: () => world,
       run: () => '',
       store: {} as never,
@@ -48,6 +51,7 @@ describe('director measuredSince', () => {
   function setup() {
     const world = createWorld(start);
     const director = createDirector({
+      scenarios: SCENARIOS,
       world: () => world,
       run: () => '',
       store: {} as never,
@@ -87,6 +91,7 @@ describe('director setIdentity', () => {
   it('tells the simulator who is logged in', () => {
     const identify = vi.fn();
     const director = createDirector({
+      scenarios: SCENARIOS,
       world: () => createWorld(Date.UTC(2026, 11, 14)),
       run: () => '',
       store: {} as never,
@@ -105,6 +110,7 @@ describe('director autoplay interval', () => {
     const world = createWorld(NOW);
     const director = createDirector(
       {
+        scenarios: SCENARIOS,
         world: () => world,
         run: () => 'job-1',
         store: {

@@ -69,14 +69,14 @@ Somebody who takes a node can forget to say "I'm done". With an account on the p
     -e BBUI_SERVICE_PASSWORD_FILE=/etc/bluebanquise-ui/service-password \
     ```
 
-5. **Check it** a minute later. `fault` must be `null` and `leader` must be `true`:
+5. **Check it** a minute later. `fault` must be `null` and `running` must be `true`:
 
     ```bash
     curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
     ```
 
     ```text
-    {"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null}}
+    {"version":"0.3.0","schema":5,"engine":"sqlite","worker":{"running":true,"leader":true,"last_tick":"2026-12-29T20:15:30.412Z","gaps_7d":0,"fault":null,"fault_since":null}}
     ```
 
 To change the password, write the new hash in `users.yml` and the new password in the file. BBUI reads the file again by itself.
@@ -108,7 +108,7 @@ BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, or w
 
 ### What BBUI does for a planned maintenance
 
-An operator [plans it with curl](../scripts/index.md#plan-a-maintenance). At the times of the plan, BBUI asks the packs, as `bbui`:
+An operator plans it [in Operations](../use/index.md#planned-maintenances) or [with curl](../scripts/index.md#plan-a-maintenance). At the times of the plan, BBUI asks the packs, as `bbui`:
 
 - **Slurm:** drain the nodes, and resume them at the end.
 - **Supervision:** put the nodes in maintenance, probe them at the end, and end the maintenance of those that pass.

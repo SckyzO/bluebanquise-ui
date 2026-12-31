@@ -278,6 +278,9 @@ describe('needsLinks', () => {
       at: NOW - 48 * HOUR,
       state: 'scheduled',
       held: [],
+      drained: null,
+      maintained: [],
+      failed: [],
     };
     const withPlan = (over: Partial<Plan> = {}) => ({
       board: makeBoard({ plans: [{ ...plan, ...over }] }),
@@ -293,9 +296,29 @@ describe('needsLinks', () => {
     });
 
     it('says the one running', () => {
-      const running = withPlan({ state: 'running', startsAt: NOW - HOUR });
+      const all = expand('c[033-064]');
+      const running = withPlan({ state: 'running', startsAt: NOW - HOUR, maintained: all });
       expect(linksIn(running).plan?.text).toBe('Plan running: rack r02 firmware (32 nodes)');
       expect(linksIn(running, { canRead: false }).plan?.text).toBe('Plan running: 32 nodes');
+    });
+
+    it('counts the nodes that a running one took, and not those it left', () => {
+      const textOf = (over: Partial<Plan>, canRead = true) =>
+        linksIn(withPlan({ state: 'running', ...over }), { canRead }).plan?.text;
+      expect(textOf({ maintained: ['c033'] })).toBe('Plan running: rack r02 firmware (1 node)');
+      expect(textOf({})).toBe('Plan running: rack r02 firmware (no node taken)');
+      expect(textOf({}, false)).toBe('Plan running: no node taken');
+      expect(textOf({ kind: 'drain', drained: ['c033', 'c034'] })).toBe(
+        'Plan running: rack r02 firmware (2 nodes)'
+      );
+    });
+
+    it('says first the one that was not started', () => {
+      const running: Plan = { ...plan, id: 'p-2', state: 'running', startsAt: NOW - 5 * HOUR };
+      const missed: Plan = { ...plan, state: 'waiting', startsAt: NOW - HOUR };
+      const board = makeBoard({ plans: [running, missed] });
+      expect(linksIn({ board }).plan?.text).toBe('Plan not started: rack r02 firmware (32 nodes)');
+      expect(linksIn({ board }, { canRead: false }).plan?.text).toBe('Plan not started: 32 nodes');
     });
 
     it('is not there past 7 days, nor on a source that has no plans', () => {

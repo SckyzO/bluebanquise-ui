@@ -56,6 +56,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
     },
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
     queryThread: () => Promise.resolve({ entries: [], more: false }),
+    queryPlanRunner: () => Promise.resolve({ running: true, fault: null }),
     queryProbeGroups: () => Promise.resolve([]),
     queryProbeScripts: () => Promise.resolve([]),
     setTimeZone: () => {},
@@ -71,6 +72,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,
+      startPlan: unused,
       linkSilence: unused,
     },
   };

@@ -21,6 +21,7 @@ import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { dayKey, momentOf, mondayOf } from './calendar';
 import { plannedParams } from './params';
+import { NotStarted } from './NotStarted';
 import { PlanDialog } from './PlanDialog';
 import { atDefaultHour } from './planForm';
 import {
@@ -29,10 +30,12 @@ import {
   PLAN_STATE_LABELS,
   eventTitle,
   nodeCount,
+  planIntent,
   planName,
   upcomingPlans,
 } from './planned';
 import { PlanPanel } from './PlanPanel';
+import { PlanRunnerBanner } from './PlanRunnerBanner';
 
 const selectPlans = (s: Snapshot) => s.board.plans;
 const selectNow = (s: Snapshot) => s.now;
@@ -142,14 +145,18 @@ export function PlannedTab() {
           start: new Date(p.startsAt),
           end: new Date(p.endsAt),
           allDay: false,
-          intent: PLAN_KIND_INTENTS[p.kind],
+          intent: planIntent(p),
         })),
     [plans]
   );
 
   return (
     <div className="flex flex-col gap-4">
+      <PlanRunnerBanner />
+      <NotStarted onOpen={(id) => change('plan', id)} />
       <div className="hidden md:block">
+        {/* The calendar's own title is an h3. */}
+        <h2 className="sr-only">Calendar of the plans</h2>
         <EventCalendar
           events={events}
           view={view}
@@ -212,6 +219,9 @@ function NextDays({
                     <Badge intent={PLAN_KIND_INTENTS[p.kind]}>{PLAN_KIND_LABELS[p.kind]}</Badge>
                     {p.state === 'running' && (
                       <Badge intent="info">{PLAN_STATE_LABELS.running}</Badge>
+                    )}
+                    {p.state === 'waiting' && (
+                      <Badge intent="danger">{PLAN_STATE_LABELS.waiting}</Badge>
                     )}
                   </div>
                   <button

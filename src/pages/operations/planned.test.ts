@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Plan } from '../../data/model';
+import type { Host, Plan } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
-import { HOUR, NOW } from './fixtures/ops';
-import { eventTitle, nodeCount, planName, upcomingPlans } from './planned';
+import { HOUR, NOW, makeHost } from './fixtures/ops';
+import { eventTitle, heldGroups, nodeCount, planIntent, planName, upcomingPlans } from './planned';
 
 const DAY = 24 * HOUR;
 
@@ -22,6 +22,9 @@ function makePlan(id: string, startsAt: number, over: Partial<Plan> = {}): Plan 
     at: NOW - DAY,
     state: 'scheduled',
     held: [],
+    drained: null,
+    maintained: [],
+    failed: [],
     ...over,
   };
 }
@@ -37,8 +40,11 @@ describe('upcomingPlans', () => {
       makePlan('p-ended', NOW - 2 * DAY, { state: 'ended' }),
       makePlan('p-held', NOW - 2 * DAY, { state: 'held', held: ['c001'] }),
       makePlan('p-cancelled', NOW + HOUR, { state: 'cancelled' }),
+      // It waits for a person, however long ago it was due.
+      makePlan('p-missed', NOW - 9 * DAY, { state: 'waiting' }),
     ];
     expect(upcomingPlans(plans, NOW).map((p) => p.id)).toEqual([
+      'p-missed',
       'p-running',
       'p-soon',
       'p-later',
@@ -107,5 +113,97 @@ describe('eventTitle', () => {
     expect(eventTitle(makePlan('p-1', NOW, { hosts, reason: null, kind: 'drain' }))).toBe(
       'Drain only on c[033-035], 3 nodes, jdoe'
     );
+  });
+});
+
+describe('a plan that was not started', () => {
+  it('says so first in the calendar, in red, whatever its kind', () => {
+    const missed = makePlan('p-1', NOW, { state: 'waiting' });
+    expect(eventTitle(missed)).toBe('Not started: Fan swap, 1 node, jdoe');
+    expect(eventTitle({ ...missed, kind: 'drain' })).toBe('Not started: Drain c001, Fan swap');
+    expect(planIntent({ ...missed, kind: 'drain' })).toBe('danger');
+    expect(planIntent({ ...missed, state: 'scheduled' })).toBe('brand');
+  });
+});
+
+describe('heldGroups', () => {
+  const plan = (over: Partial<Plan>) => makePlan('p-1', NOW - DAY, { state: 'held', ...over });
+  const maintenance = { supervision: 'maintenance', slurm: 'ok' } as const;
+
+  it('tells the nodes still out from those that are back, by what the packs say now', () => {
+    const REFUSAL = 'Low RealMemory (reported:1 < 100.00% of configured:2)';
+    const hosts = [
+      makeHost('c001', { packs: maintenance }),
+      // The Resume of its end failed on it, and it is still drained: it has not come back.
+      makeHost('c002', { slurm: 'drain', slurmReason: '[bbui] Fan swap (plan p-1, jdoe)' }),
+      makeHost('c003'),
+      makeHost('c004'),
+      makeHost('c005', { slurm: 'drain', slurmReason: REFUSAL }),
+      makeHost('c006', { packs: { supervision: 'unknown', slurm: 'unknown' }, fed: 'unknown' }),
+    ];
+    const held = ['c001', 'c002', 'c003', 'c004', 'c005', 'c006', 'c007'];
+    expect(heldGroups(plan({ hosts: held, held, failed: ['c002', 'c003'] }), hosts, true)).toEqual([
+      { why: 'out', hosts: ['c001', 'c002'] },
+      { why: 'refused', hosts: ['c005'] },
+      { why: 'failed', hosts: ['c003'] },
+      { why: 'back', hosts: ['c004'] },
+      { why: 'unknown', hosts: ['c006', 'c007'] },
+    ]);
+  });
+
+  it.each<[string, Partial<Host>, string]>([
+    [
+      'Slurm is old',
+      { packs: { supervision: 'error', slurm: 'unknown' }, fed: 'error' },
+      'unknown',
+    ],
+    // What it said before does not count either.
+    [
+      'Slurm is old, and had the node drained',
+      { packs: { supervision: 'ok', slurm: 'unknown' }, slurm: 'drain', fed: 'unknown' },
+      'unknown',
+    ],
+    ['Supervision is old', { packs: { supervision: 'unknown', slurm: 'ok' } }, 'unknown'],
+    [
+      'Supervision is old, and Slurm has the node drained',
+      { packs: { supervision: 'unknown', slurm: 'ok' }, slurm: 'drain', fed: 'unknown' },
+      'out',
+    ],
+    [
+      'Slurm is old, and Supervision has the node in maintenance',
+      { packs: { supervision: 'maintenance', slurm: 'unknown' }, fed: 'maintenance' },
+      'out',
+    ],
+    [
+      'Operation alone is old',
+      { packs: { supervision: 'ok', operation: 'unknown', slurm: 'ok' }, fed: 'unknown' },
+      'failed',
+    ],
+    ['a node with no Slurm', { packs: { supervision: 'ok' }, slurm: null }, 'failed'],
+  ])('%s: tells of a node only what the packs it needs say', (_, over, why) => {
+    const held = ['c001'];
+    const groups = heldGroups(
+      plan({ hosts: held, held, failed: held }),
+      [makeHost('c001', over)],
+      true
+    );
+    expect(groups).toEqual([{ why, hosts: held }]);
+  });
+
+  it('calls no node back while Slurm has never answered: it may still be drained', () => {
+    const held = ['c001', 'c002'];
+    const hosts = [
+      makeHost('c001', { packs: { supervision: 'ok' }, slurm: null }),
+      makeHost('c002', { packs: { supervision: 'maintenance' }, slurm: null }),
+    ];
+    expect(heldGroups(plan({ hosts: held, held }), hosts, false)).toEqual([
+      { why: 'out', hosts: ['c002'] },
+      { why: 'unknown', hosts: ['c001'] },
+    ]);
+  });
+
+  it('says nothing of the other nodes of the plan, nor of a plan cancelled with none held', () => {
+    const cancelled = plan({ state: 'cancelled', failed: ['c001'] });
+    expect(heldGroups(cancelled, [makeHost('c001')], true)).toEqual([]);
   });
 });

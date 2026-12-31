@@ -533,12 +533,14 @@ describe('menuItems', () => {
     expect(items([node('c001')], 'operator', { running }).get('drain')!.disabled).toBeNull();
   });
 
-  it('Silence… promises the end of the maintenance only where a source has plans', () => {
+  it('Silence… promises the end of the maintenance only where a source ends it then', () => {
     const said = (can: Can) => items(MIXED, 'operator', { can }).get('silence')!.description;
     expect(said(CAN_ALL)).toBe(
       'Mutes an alert, or every alert, for a while or until the maintenance ends.'
     );
-    expect(said({ ...CAN_ALL, plans: false })).toBe('Mutes an alert, or every alert, for a while.');
+    expect(said({ ...CAN_ALL, silenceLinks: false })).toBe(
+      'Mutes an alert, or every alert, for a while.'
+    );
   });
 
   it('gives no item a source cannot serve, on one node or many, for any role', () => {

@@ -1,4 +1,4 @@
-import type { Reads, Repository, Writes } from '../db/repository';
+import type { Reads, Repository, WorkerRow, Writes } from '../db/repository';
 
 /** How often the worker renews its lease, ms. */
 export const TICK_MS = 10_000;
@@ -11,6 +11,13 @@ const GAP_MS = 30_000;
  * 30 s, and another server takes the lease after 60.
  */
 const FRESH_MS = 30_000;
+
+/** Whether a server has the lease at `now`: a heartbeat far in the future is from before a clock was set back. */
+export function isHeld({ holder, heartbeatAt }: WorkerRow, now: number): boolean {
+  if (holder === null || heartbeatAt === null) return false;
+  const age = now - heartbeatAt;
+  return age < LEASE_MS && age >= -LEASE_MS;
+}
 
 /** Another server does the store's work now. */
 export class LeaseLost extends Error {
@@ -55,12 +62,9 @@ export function createLease({ repository, holder, now }: Deps): Lease {
       const last = await rows.worker();
       // Read here: the write may have waited for another one.
       const at = now();
-      if (last.heartbeatAt !== null) {
-        const age = at - last.heartbeatAt;
-        // A heartbeat far in the future is from before a clock was set back.
-        const alive = age < LEASE_MS && age >= -LEASE_MS;
-        if (last.holder !== null && last.holder !== holder && alive) return null;
-        if (age > GAP_MS) await rows.addGap({ from: last.heartbeatAt, to: at });
+      if (last.holder !== holder && isHeld(last, at)) return null;
+      if (last.heartbeatAt !== null && at - last.heartbeatAt > GAP_MS) {
+        await rows.addGap({ from: last.heartbeatAt, to: at });
       }
       if (last.holder !== holder) term += 1;
       await rows.setWorker(holder, at);

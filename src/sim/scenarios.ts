@@ -10,7 +10,7 @@ import type { BbuiLogbookPost } from '../data/wire';
 import { keepEnded } from './alertsDay';
 import { GPU_MODEL, xidLine } from './gpus';
 import { bootSequence, consolePush, NO_BMC } from './operation';
-import { endPlanNow, startPlanNow } from './planner';
+import { endPlanNow, movePlan, missPlan, startPlan, startPlanNow } from './planner';
 import { forMs } from './rules';
 import { loseNode, restoreNode } from './slurm';
 import { resumable } from './slurm-actions';
@@ -97,7 +97,7 @@ interface ScenarioStep {
 }
 
 export interface Scenario {
-  id: 'gpu' | 'rack' | 'plan';
+  id: 'gpu' | 'rack' | 'plan' | 'missed';
   title: string;
   desc: string;
   steps: ScenarioStep[];
@@ -492,4 +492,55 @@ const planned: Scenario = {
   ],
 };
 
-export const SCENARIOS: readonly Scenario[] = [gpu, rack, planned];
+const MISSED_HOSTS = 'c[033-064]';
+const MISSED_REASON = 'rack r02 firmware';
+
+// The plan that BBUI misses is one of the demo's own, made two days before the run.
+function missedPlan(w: World) {
+  const plan = w.bbui.plans.find(
+    (p) => p.reason === MISSED_REASON && fold(p.hosts) === MISSED_HOSTS
+  );
+  if (plan === undefined)
+    throw new Error(`There is no plan "${MISSED_REASON}" on ${MISSED_HOSTS}.`);
+  return plan;
+}
+
+// It acts on the simulated store alone. The lab leaves it out: the plans there are of a BBUI that
+// nothing stops.
+const missed: Scenario = {
+  id: 'missed',
+  title: 'Missed plan',
+  desc: 'BBUI was stopped when a maintenance was due: the plan waits for a person, who starts it or cancels it.',
+  steps: [
+    {
+      label: 'BBUI is back after a stop: a plan was due meanwhile',
+      view: '/operations?tab=planned',
+      expect: {
+        text: `The plan on ${MISSED_HOSTS} did not start. Nothing has changed on its nodes.`,
+      },
+      // Due 80 minutes ago, for 4 hours, while BBUI was down.
+      run: ({ w }) => {
+        const { id } = missedPlan(w);
+        const dueAt = w.now - 80 * MINUTE;
+        movePlan(w, id, dueAt, dueAt + 240 * MINUTE);
+        missPlan(w, id, { from: dueAt - 5 * MINUTE, to: w.now });
+      },
+    },
+    {
+      label: `${PRESENTER} starts it now`,
+      view: '/operations?stage=maintenance',
+      expect: {
+        text: `${MISSED_HOSTS} draining in Slurm and in maintenance in Supervision. The end stays as planned.`,
+      },
+      // The presenter may have started it from the page, or cancelled it.
+      run: ({ w }) => {
+        const plan = missedPlan(w);
+        if (plan.state !== 'waiting') return;
+        startPlan(w, plan.id, PRESENTER);
+        advance(w, w.now);
+      },
+    },
+  ],
+};
+
+export const SCENARIOS: readonly Scenario[] = [gpu, rack, planned, missed];

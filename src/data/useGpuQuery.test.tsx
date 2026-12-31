@@ -82,6 +82,7 @@ function fakeSource(
     },
     queryJournal: () => Promise.resolve({ entries: [], total: 0, authors: [] }),
     queryThread: () => Promise.resolve({ entries: [], more: false }),
+    queryPlanRunner: () => Promise.resolve({ running: true, fault: null }),
     queryProbeGroups: () => Promise.resolve([]),
     queryProbeScripts: () => Promise.resolve([]),
     setTimeZone: () => {},
@@ -97,6 +98,7 @@ function fakeSource(
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,
+      startPlan: unused,
       linkSilence: unused,
     },
   };

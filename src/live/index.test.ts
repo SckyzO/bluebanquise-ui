@@ -2743,16 +2743,13 @@ describe('what the source cannot do yet', () => {
     leave();
   });
 
-  it('refuses every action in the call, and rejects the plans and the links of a silence', async () => {
+  it('refuses every action in the call, and rejects the link of a silence', async () => {
     const { source, asked } = liveSite();
     const { act, store } = source;
     const actions = Object.values(act) as (() => unknown)[];
     expect(actions).toHaveLength(9);
     for (const call of actions) expect(call).toThrow('BBUI only reads this site');
-    const { plan, cancelPlan, endPlan, linkSilence } = store;
-    for (const write of [plan, cancelPlan, endPlan, linkSilence] as (() => Promise<unknown>)[]) {
-      await expect(write()).rejects.toThrow('BBUI only reads this site');
-    }
+    await expect(store.linkSilence('s-1', ['c001'])).rejects.toThrow('BBUI only reads this site');
     expect(asked).toEqual([]);
   });
 });

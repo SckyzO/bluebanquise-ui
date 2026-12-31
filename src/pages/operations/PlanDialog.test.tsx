@@ -370,6 +370,24 @@ describe('PlanDialog', () => {
     expect(said('Nodes')).toBe('4 nodes, 4 Slurm nodes, running jobs not known');
   });
 
+  it('leaves it to the store to find the Slurm nodes while Slurm has never answered', () => {
+    const { source } = spiedSource();
+    const seen = source.getSnapshot();
+    const snapshot = {
+      ...seen,
+      hosts: seen.hosts.map((h) => ({ ...h, slurm: null })),
+      reads: { ...seen.reads, slurmSummary: { asOf: null, failure: null } },
+    };
+    render(createElement(PlanDialog, { at: null, onClose: () => {} }), {
+      wrapper: providers({ ...source, getSnapshot: () => snapshot }, 'operator'),
+    });
+    type('Kind', 'drain');
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'Network cut');
+    expect(said('Nodes')).toMatch(/^4 nodes, Slurm nodes not known, [^.]*$/);
+    expect(submit()).toBeEnabled();
+  });
+
   it('says the node count, the Slurm nodes and their running jobs', () => {
     renderDialog(null);
     type('Nodes', 'c[065-068]');

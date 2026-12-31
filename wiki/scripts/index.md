@@ -118,7 +118,7 @@ Pass a node set with `--data-urlencode`, as here: curl gives brackets in an addr
 
 ## Plan a maintenance
 
-At the times you give, BBUI drains nodes, puts them in maintenance, then checks them and brings them back. A page to plan it comes later: for now, use curl.
+At the times you give, BBUI drains nodes, puts them in maintenance, then checks them and brings them back. You can also plan it [in Operations](../use/index.md#planned-maintenances).
 
 BBUI does this with [its own account on the packs](../install/packs.md#let-bbui-end-the-claims). Check first that `worker` is not `null` in the answer of `$api/status`, and that its `fault` is `null`.
 

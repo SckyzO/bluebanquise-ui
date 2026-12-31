@@ -3,11 +3,11 @@ import type { Actions } from '../../src/data/source';
 import { createStoreHttp } from '../../src/data/storeHttp';
 import { createDirector, type Director } from '../../src/sim/director';
 import { power } from '../../src/sim/operation';
-import type { ScenarioStore } from '../../src/sim/scenarios';
+import { SCENARIOS, type ScenarioStore } from '../../src/sim/scenarios';
 import { drain, resume } from '../../src/sim/slurm-actions';
 import { ack, maintStart, maintStop, probe } from '../../src/sim/supervision';
 import type { World } from '../../src/sim/world';
-import { minute } from '../../src/store/checks';
+import { minute } from '../../src/store/entries';
 import { Unconfirmed } from '../../src/store/errors';
 import type { Awaitable, PlanOperations, StoreOperations } from '../../src/store/operations';
 import { describeError } from './health';
@@ -152,6 +152,8 @@ type Deps = {
 export function createLabDirector({ ref, now, store, afterWrite }: Deps): Director {
   return createDirector(
     {
+      // The plans here are BBUI's, whose worker nothing stops: it misses none.
+      scenarios: SCENARIOS.filter((s) => s.id !== 'missed'),
       world: ref.get,
       run: (request) => request.send(labActions(ref.get)),
       store,

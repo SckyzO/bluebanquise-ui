@@ -30,7 +30,7 @@ type Deps = {
   /** Whose failed logins a request counts for, or null when it is not known. */
   clientOf(req: IncomingMessage): string | null;
   relay: ReturnType<typeof createRelay>;
-  repository: Pick<Repository, 'lastVisit' | 'check' | 'gapsSince'>;
+  repository: Pick<Repository, 'lastVisit' | 'check' | 'gapsSince' | 'worker'>;
   store: ServerStore;
   inventory: Inventory;
   /** The time of day, ms. */
@@ -87,6 +87,7 @@ export function createLiveHandler(deps: Deps): {
     status: deps.status,
     worker: deps.worker,
     gapsSince: (at) => repository.gapsSince(at),
+    workerRow: () => repository.worker(),
     now: deps.now,
   });
 

@@ -1,18 +1,26 @@
 // BBUI's own store on a live site: the board, read again and again, the other reads, and the
 // writes, each of which ends once the screens have what it changed.
 import { startOfDay } from '../data/day';
-import type { Board, FailureKind, JournalPage, JournalQuery, JournalThread } from '../data/model';
+import type {
+  Board,
+  FailureKind,
+  JournalPage,
+  JournalQuery,
+  JournalThread,
+  PlanRunner,
+} from '../data/model';
 import {
   fromBbuiBoard,
   fromBbuiHost,
   fromBbuiJournal,
+  fromBbuiStatus,
   fromBbuiThread,
 } from '../data/normalize/bbui';
 import { STORE_NAME } from '../data/noData';
 import { ReadError } from '../data/readError';
 import type { StoreActions } from '../data/source';
 import { BadAnswer, createStoreHttp } from '../data/storeHttp';
-import type { BbuiBoard, BbuiHostRecord, BbuiRecords } from '../data/wire';
+import type { BbuiBoard, BbuiHostRecord, BbuiRecords, BbuiStatus } from '../data/wire';
 import { StoreError, type RefusalKind } from '../store/errors';
 import type { Awaitable } from '../store/operations';
 import { listAt, readable } from './checks';
@@ -89,8 +97,6 @@ function oncePer<W, T>(make: (wire: W) => T): (wire: W) => T {
   };
 }
 
-const refuseWrite = () => Promise.reject(new Error(READ_ONLY));
-
 export function createLiveStore({
   http,
   clock,
@@ -116,10 +122,11 @@ export function createLiveStore({
   setTimeZone(zone: string | undefined): void;
   journal(q: JournalQuery, signal: AbortSignal): Promise<JournalPage>;
   thread(hosts: string[], since: number, signal: AbortSignal): Promise<JournalThread>;
+  planRunner(signal: AbortSignal): Promise<PlanRunner>;
   /** `soon`: after a write, so it does not wait in the queue of the reads. */
   records(hosts: string[], signal: AbortSignal, soon?: boolean): Promise<BbuiRecords>;
   host(name: string, signal: AbortSignal, soon?: boolean): Promise<BbuiHostRecord>;
-  /** The writes. `user` is ignored: the server takes the login. The plans' calls reject. */
+  /** The writes. `user` is ignored: the server takes the login. A link of a silence rejects. */
   actions: StoreActions;
 } {
   const reads = createStoreHttp(async (path, init) => {
@@ -159,6 +166,11 @@ export function createLiveStore({
   const boardOf = oncePer(reader<BbuiBoard, Board>('claims', fromBbuiBoard));
   const journalOf = reader('entries', fromBbuiJournal);
   const threadOf = reader('entries', fromBbuiThread);
+  const runnerOf = (wire: BbuiStatus) => {
+    // One of an older BBUI, or of something else, says nothing of the plans.
+    if (typeof wire !== 'object' || wire === null || wire.worker === undefined) throw unreadable();
+    return fromBbuiStatus(wire, now());
+  };
   // Given as they are, once tried: who reads them must not meet the fault.
   const hostOf = reader<BbuiHostRecord, BbuiHostRecord>('notes', (wire) => {
     fromBbuiHost(wire);
@@ -234,6 +246,7 @@ export function createLiveStore({
       read(signal, async () => threadOf(await reads.thread(hosts, since, signal))),
     records: (hosts, signal, soon) =>
       read(signal, async () => recordsOf(await reads.records(hosts, signal)), { soon }),
+    planRunner: (signal) => read(signal, async () => runnerOf(await reads.status(signal))),
     host: (name, signal, soon) =>
       read(signal, async () => hostOf(await reads.host(name, signal)), { soon }),
     actions: {
@@ -246,10 +259,11 @@ export function createLiveStore({
       reportFirstSeen: async (...report) => reports.reportFirstSeen(...report),
       addLogbookEntry: (host, entry) => write(() => writes.addLogbookEntry(host, entry)),
       removeText: (id, reason) => write(() => writes.removeText(id, reason)),
-      plan: refuseWrite,
-      cancelPlan: refuseWrite,
-      endPlan: refuseWrite,
-      linkSilence: refuseWrite,
+      plan: (input) => write(() => writes.plan(input)),
+      cancelPlan: (id, reason) => write(() => writes.cancelPlan(id, reason)),
+      endPlan: (id, reason) => write(() => writes.endPlan(id, reason)),
+      startPlan: (id) => write(() => writes.startPlan(id)),
+      linkSilence: () => Promise.reject(new Error(READ_ONLY)),
     },
   };
 }

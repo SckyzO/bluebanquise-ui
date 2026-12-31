@@ -96,7 +96,7 @@ With neither, a node of the claim is not back yet: see [when a claim ends](../in
 
 ## A planned maintenance did not start
 
-The plan is `waiting`: its drain or its start was more than 15 minutes late. The journal says why after `Not started: due at … UTC`, in the Journal tab of Operations or [with curl](../scripts/index.md#follow-it):
+The plan is `waiting`: its drain or its start was more than 15 minutes late. The journal says why after `Not started: due at … UTC`, in the panel of the plan, in the Journal tab of Operations or [with curl](../scripts/index.md#follow-it):
 
 | In the journal                                                                                           | What to do                                                                                                                                |
 | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +109,7 @@ The plan is `waiting`: its drain or its start was more than 15 minutes late. The
 | Another sentence                                                                                         | Usually what the pack said when it refused the nodes                                                                                      |
 | Nothing after the time                                                                                   | BBUI does not know, for example because it restarted meanwhile. Look at the log                                                           |
 
-Then [start the plan now, or cancel it](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
+Then start the plan now or cancel it, [in Operations](../use/index.md#when-a-plan-did-not-start) or [with curl](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
 
 A plan that is late and still `scheduled` often waits for another one, which has to give back a node they share. It starts by itself after that. If there is no such plan, perhaps no BBUI runs the plans: look at `worker` in [`/status`](watch.md#version).
 

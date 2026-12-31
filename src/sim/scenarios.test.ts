@@ -876,6 +876,67 @@ describe('the rack scenario', () => {
   );
 });
 
+describe('the scenario of a plan that did not start', () => {
+  const MINUTE = 60_000;
+  const NODES = expand('c[033-064]');
+
+  function missed() {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    source.director.select('missed');
+    const plan = () =>
+      source.getSnapshot().board.plans.find((p) => p.reason === 'rack r02 firmware')!;
+    const out = () => NODES.filter((name) => simHost(world, name).sup.maintenance !== null);
+    return { world, source, plan, out, unsubscribe };
+  }
+
+  it('leaves the plan of the demo to a person, with the reason in its journal', () => {
+    const { world, source, plan, out, unsubscribe } = missed();
+    const before = out();
+    source.director.next();
+    expect(source.director.getState().error).toBeNull();
+    const dueAt = NOW - 80 * MINUTE;
+    expect(plan()).toMatchObject({
+      state: 'waiting',
+      hosts: NODES,
+      startsAt: dueAt,
+      endsAt: dueAt + 240 * MINUTE,
+      drained: null,
+    });
+    const entry = world.bbui.entries.find((e) => e.action === 'not started');
+    expect(entry).toMatchObject({ by: 'bbui', at: NOW, plan: plan().id });
+    expect(entry?.text).toMatch(/^Not started: due at .+ UTC, BBUI was down from .+ to .+ UTC$/);
+    expect(out()).toEqual(before);
+    unsubscribe();
+  });
+
+  it('then jdoe starts it, however soon Next comes, and its end stays', () => {
+    const { source, plan, out, unsubscribe } = missed();
+    source.director.next();
+    const { endsAt } = plan();
+    source.director.next();
+    expect(plan()).toMatchObject({ state: 'running', startsAt: NOW, endsAt });
+    expect(plan().drained).toEqual(plan().maintained);
+    vi.advanceTimersByTime(10_000);
+    expect(out()).toEqual(NODES);
+    unsubscribe();
+  });
+
+  it('leaves alone a plan that the presenter cancelled meanwhile, and refuses to miss it', async () => {
+    const { source, plan, unsubscribe } = missed();
+    source.director.next();
+    await source.store.cancelPlan(plan().id, 'Postponed', 'jdoe');
+    source.director.next();
+    expect(plan().state).toBe('cancelled');
+    expect(source.director.getState()).toMatchObject({ step: 1, error: null });
+    source.director.select('missed');
+    source.director.next();
+    expect(source.director.getState().error).toMatch(/cancelled: only a scheduled plan can move/);
+    unsubscribe();
+  });
+});
+
 describe('the planned maintenance scenario', () => {
   const MINUTE = 60_000;
   const NODES = expand('c[065-068]');
@@ -1136,6 +1197,7 @@ describe('the Director', () => {
       record: async (e: ActionRecord) => recorded.push(e.action),
     };
     const director = createDirector({
+      scenarios: SCENARIOS,
       world: () => world,
       run: (request, user) => runAction(env, request, user).id,
       store: act,
@@ -1368,6 +1430,7 @@ describe('what each step says, for the lab', () => {
       null,
     ],
     [null, null, null, null],
+    [null, null],
   ];
 
   it('every step says what must appear, in one sentence', () => {
