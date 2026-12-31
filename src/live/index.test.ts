@@ -1611,18 +1611,16 @@ describe('an alert that goes from pending to firing', () => {
     await pass(MINUTE);
     for (const s of snapshots) expect(s.alerts, String(s.now - START)).toHaveLength(1);
     expect(snapshot().alerts[0]).toMatchObject({ fp: REACHED.fingerprint, state: 'firing' });
-    expect(snapshot().sources.prometheus.text).toBe('0 pending');
     expect(snapshot().notifications.map((n) => n.title)).toEqual(['NodeDown firing']);
   });
 
-  it('counts in the tile of Prometheus as long as it is listed as pending', async () => {
+  it('is listed as pending until Alertmanager has it', async () => {
     const { answers, snapshot } = await pendingFor(11 * SECOND);
     const [before] = snapshot().alerts;
     answers[PENDING] = () => json(FIRING_ONE);
     await pass(5 * SECOND);
     expect(snapshot().reads.pending.asOf).toBe(START + 15 * SECOND);
     expect(snapshot().alerts).toEqual([before]);
-    expect(snapshot().sources.prometheus.text).toBe('1 pending');
   });
 
   it('is gone with no event when it resolves before it fires', async () => {

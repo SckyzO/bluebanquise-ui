@@ -37,7 +37,6 @@ function site(
 ): Pick<Snapshot, 'sources' | 'reads'> {
   const tile = (id: SourceId): SourceTile => ({
     text: '',
-    version: null,
     asOf: NOW,
     refresh: 10,
     failure: null,

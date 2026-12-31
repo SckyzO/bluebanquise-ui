@@ -83,8 +83,8 @@ describe('createSimulatorSource', () => {
       slurmReason: '[jdoe] DIMM B2 swap',
     });
     expect(snapshot.hosts.find((h) => h.name === 'c001')?.slurmReason).toBe('');
-    expect(snapshot.sources.slurm).toMatchObject({ version: '1.0.0', refresh: 30 });
-    expect(snapshot.sources.loki).toMatchObject({ asOf: NOW, version: null });
+    expect(snapshot.sources.slurm).toMatchObject({ refresh: 30 });
+    expect(snapshot.sources.loki).toMatchObject({ asOf: NOW });
     expect(snapshot.events.length).toBeGreaterThan(0);
     expect(snapshot.actions).toHaveLength(3);
   });
@@ -2062,16 +2062,14 @@ describe('the pending alerts while Prometheus is stopped', () => {
     return { world, source, unsubscribe, pend, shown };
   }
 
-  it('are those of its last answer, in the list and in the count of its tile', () => {
+  it('are those of its last answer', () => {
     const { source, unsubscribe, pend, shown } = withPending();
     pend('NodeHighLoad', NOW + HOUR);
     source.director.stopPrometheus(true);
-    const { text } = source.getSnapshot().sources.prometheus;
     pend('HostSwapUsageHigh', NOW + HOUR);
     vi.advanceTimersByTime(5000);
     expect([shown('NodeHighLoad'), shown('HostSwapUsageHigh')]).toEqual([['pending'], []]);
     expect(source.getSnapshot().ruleAlerts.some((a) => a.name === 'HostSwapUsageHigh')).toBe(false);
-    expect(source.getSnapshot().sources.prometheus.text).toBe(text);
     source.director.stopPrometheus(false);
     expect([shown('NodeHighLoad'), shown('HostSwapUsageHigh')]).toEqual([['pending'], ['pending']]);
     unsubscribe();
@@ -2097,7 +2095,8 @@ describe('the pending alerts while Prometheus is stopped', () => {
     const { world, source, unsubscribe, pend, shown } = withPending();
     pend('NodeClockSkew', NOW + 5000);
     source.director.stopPrometheus(true);
-    const count = () => Number.parseInt(source.getSnapshot().sources.prometheus.text);
+    const count = () =>
+      source.getSnapshot().alerts.filter(({ state }) => state === 'pending').length;
     const before = count();
     expect(shown('NodeClockSkew')).toEqual(['pending']);
     vi.advanceTimersByTime(10_000);

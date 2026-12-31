@@ -10,7 +10,7 @@ The pages of a live site cannot send actions yet. A live site lacks some buttons
 
 ## Overview
 
-What needs someone comes first. At the top right, "6 services OK" says that BlueBanquise's packs, Alertmanager, Prometheus and Loki all answer with fresh data. Click it to see each one: what it gives, how old its data is, and what it says. The count leaves out what your site does not have, and Loki for a viewer.
+What needs someone comes first. At the top right, "6 services OK" says that BlueBanquise's packs, Alertmanager, Prometheus and Loki all answer with fresh data. Click it to see each one: what it gives, and how old its data is. Under one that is not well, a line says why, and what you miss. The count leaves out what your site does not have, and Loki for a viewer.
 
 When a service does not answer, or gives old data, it says "5 of 6 services OK". [A banner](#when-a-service-does-not-answer) under the title then says which one, and what you miss.
 

@@ -8,7 +8,7 @@ import type { SourceId } from '../../data/model';
 import { absenceOf, servicesOf, type Service, type ServiceState } from '../../data/services';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
-import { serviceNotes } from './serviceNotes';
+import { serviceNote } from './serviceNote';
 
 /** What each one is for. */
 const GIVES: Record<SourceId, string> = {
@@ -87,6 +87,7 @@ export function ServicesLine() {
             const ink = isWell
               ? 'text-(--color-text-secondary)'
               : `font-medium ${MARKS[service.state].ink}`;
+            const note = serviceNote(service, snapshot.reads);
             return (
               <li key={service.id} className={ROW}>
                 <Mark state={service.state} />
@@ -98,9 +99,11 @@ export function ServicesLine() {
                   {service.state === 'ok' && <span className="sr-only">OK, </span>}
                   {ageOf(service, snapshot.now)}
                 </span>
-                <span className="order-2 col-[2/-1] mt-0.5 text-xs text-(--color-text-muted)">
-                  {serviceNotes(service, snapshot)}
-                </span>
+                {note !== null && (
+                  <span className="order-2 col-[2/-1] mt-0.5 text-xs text-(--color-text-muted)">
+                    {note}
+                  </span>
+                )}
               </li>
             );
           })}

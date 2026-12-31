@@ -36,7 +36,7 @@ The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch wo
 
 - `sourceState` gives the state and its words. Only those that the site has, that `config.json` names and that the role reads are counted. A viewer has 5 on a site with Loki.
 - One that has not answered yet is no fault and no success: until each has answered or failed, the word is "Checking the services" (my call).
-- The word is a button. A click opens the window of the services: the plain list first (name, what it does, age of the answer), then the 24 hours, once they are built.
+- The word is a button. A click opens the window of the services: the plain list first (name, what it does, age of the answer, and under a service that is not well a gray line with the reason and what it costs), then the 24 hours, once they are built.
 
 **Coming back to the tab.** A hidden tab reads Alertmanager alone, and shows what it had when it comes back, before the new answers. That data is old by the clock and nobody is at fault. So a pack is judged at `sources[pack].judgedAt` when it is there, and a tool is old only once a read of it has ended since the tab came back or the machine woke. Neither the word nor the banner moves meanwhile.
 

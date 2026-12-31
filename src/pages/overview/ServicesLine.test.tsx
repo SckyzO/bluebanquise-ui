@@ -61,7 +61,6 @@ function withSources(
 
 const NEVER: SourceTile = {
   text: '',
-  version: null,
   asOf: 0,
   refresh: null,
   failure: null,
@@ -132,17 +131,13 @@ describe('the word of the services', () => {
 });
 
 describe('the window of the services', () => {
-  it('has a line for each: what it gives, how old it is, and what it says', () => {
+  it('has one line for each while all is well: what it gives, and how old it is', () => {
     mount();
     expect(
       serviceRows().map((row) => ALL.find((name) => row.textContent.startsWith(name)))
     ).toEqual(ALL);
-    expect(serviceRow('Slurm')).toHaveTextContent(
-      /^SlurmNode states and jobsOK, \d+ s ago.+Refreshes every 30 s\. Slurm pack \d+\.\d+\.\d+\.$/
-    );
-    expect(serviceRow('Loki')).toHaveTextContent(
-      /^LokiLogs, what happenedOK, \d+ s ago(No|\d+) pack events? in 24 h\.$/
-    );
+    expect(serviceRow('Slurm')).toHaveTextContent(/^SlurmNode states and jobsOK, \d+ s ago$/);
+    expect(serviceRow('Loki')).toHaveTextContent(/^LokiLogs, what happenedOK, \d+ s ago$/);
     for (const name of ALL) expect(mark(serviceRow(name))).toContain('text-green');
   });
 
@@ -151,7 +146,7 @@ describe('the window of the services', () => {
     mount(simulated);
     act(() => simulated.director.stopPrometheus(true));
     expect(serviceRow('Prometheus')).toHaveTextContent(
-      /down, \d+ s ?No charts, no CPU and GPU numbers, and no new alert can fire\. .+ Last answer: \d+ pending\.$/
+      /down, \d+ sNo charts, no CPU and GPU numbers, and no new alert can fire\. Prometheus .+\.$/
     );
     expect(mark(serviceRow('Prometheus'))).toContain('text-red');
     expect(mark(serviceRow('Loki'))).toContain('text-green');
@@ -164,7 +159,7 @@ describe('the window of the services', () => {
       }))
     );
     expect(serviceRow('Slurm')).toHaveTextContent(
-      /old, 10 minThe node states and the jobs may have changed since\./
+      /old, 10 minThe node states and the jobs may have changed since\.$/
     );
     expect(mark(serviceRow('Slurm'))).toContain('text-amber');
   });

@@ -89,7 +89,6 @@ describe('the banner of the sources', () => {
 
   it('comes with the second failure, together with the words of the source, and not before', async () => {
     const { answers } = await opened();
-    expect(serviceRow('Prometheus')).toHaveTextContent(/2 pending\.$/);
     expect(servicesWord()).toHaveTextContent('5 services OK');
     answers[PENDING] = down;
     // Its first failure is 15 s after its first answer.
@@ -104,7 +103,7 @@ describe('the banner of the sources', () => {
     expect(banner()).toHaveTextContent(
       new RegExp(`^Prometheus has not answered for \\d\\d seconds\\. ${LOST}The 4 others answer$`)
     );
-    expect(serviceRow('Prometheus')).toHaveTextContent('Last answer: 2 pending.');
+    expect(serviceRow('Prometheus')).toHaveTextContent(/down, \d\d s.*The tool does not answer\.$/);
     answers[PENDING] = () => json({ status: 'success', data: { alerts: [] } });
     await pass(16 * SECOND);
     expect(banner()).toBeEmptyDOMElement();
@@ -129,7 +128,7 @@ describe('the banner of the sources', () => {
       /^Prometheus has given no answer BBUI can read for \d\d seconds\. No charts/
     );
     expect(serviceRow('Prometheus')).toHaveTextContent(
-      /Prometheus answered something BBUI cannot read\. Last answer: 2 pending\.$/
+      /Prometheus answered something BBUI cannot read\.$/
     );
   });
 

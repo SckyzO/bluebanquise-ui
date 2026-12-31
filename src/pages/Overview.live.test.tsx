@@ -136,7 +136,7 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toHaveTextContent('3 alerts fire, 1 of them about no host');
     expect(main()).toHaveTextContent('532.0 kW');
     expect(happened()).toHaveTextContent('Drain c[017-018] Slurm by jdoe');
-    expectNote('Loki', '1 pack event in 24 h');
+    expect(servicesWord()).toHaveTextContent('6 services OK');
     expectNoNone();
   });
 
@@ -184,7 +184,7 @@ describe('the overview of a live site', () => {
     it('says that nothing happened once all have answered', async () => {
       await openLive('/', { ...NO_JOBS, [ALERTS]: () => json([]) });
       expect(happened()).toHaveTextContent('Nothing happened in 24 hours');
-      expectNote('Loki', 'No pack event in 24 h');
+      expect(servicesWord()).toHaveTextContent('6 services OK');
     });
 
     it('lists the jobs alone on a site without Loki, which its source says', async () => {
@@ -344,7 +344,6 @@ describe('the overview of a live site', () => {
     await openLive('/', { ...PROMETHEUS_DOWN, [AUDIT_LINES]: hang });
     expect(said(ISSUES)).toContain(`${ISSUES}33 nodes`);
     expect(alertsLink()).toHaveTextContent('3 alerts fire');
-    expect(serviceRow('Prometheus')).not.toHaveTextContent(/pending/);
     expectNoNumber(ALLOCATED);
     expectNoNone();
   });
@@ -362,8 +361,6 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toBeNull();
     expect(said(ISSUES)).toMatch(/22 nodes, oldest 2 h 59 \(c017\)$/);
     expect(needing()).toEqual(['c017', 'c330', 'c212']);
-    expectNote('Alertmanager', '0 firing');
-    expectNote('Prometheus', '0 pending');
   });
 
   describe('when slurm_exporter gives nothing', () => {
@@ -554,8 +551,6 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(said(COMPUTE)).toContain(COMPUTE_SAID);
     expect(said(INFRASTRUCTURE)).toContain(INFRASTRUCTURE_SAID);
     expect(needing()).toEqual(['c018', 'c017', 'c330', 'c212']);
-    expectNote('Operation', '4 on, 1 off, 1 BMC error');
-    expectNote('Supervision', '3 ok, 2 error, 1 maintenance');
     expect(layers()).toEqual(['Federated', 'Supervision', 'Power', 'Slurm', 'Alerts']);
     expect(host('c330')).toHaveAccessibleName('c330, Error');
     expect(screen.getByText('Watch list')).toBeInTheDocument();
