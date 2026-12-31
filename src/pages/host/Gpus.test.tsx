@@ -353,6 +353,31 @@ describe('the GPUs section', () => {
     expect(entryOf('gpuPowerW', 2)).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('hides no other GPU than the one chosen when one leaves the chart', async () => {
+    vi.useFakeTimers();
+    const NAMES = ['GPU 0', 'GPU 2', 'GPU 3'];
+    let gone = false;
+    const without1 = <T,>(gpus: T[], index: (g: T) => number) =>
+      gone ? gpus.filter((g) => index(g) !== 1) : gpus;
+    const { pause } = mount(
+      bent({
+        now: (gpus) => without1(gpus, (g) => g.index),
+        range: (gpus) => without1(gpus, (g) => g.gpu),
+      })
+    );
+    await act(async () => {});
+    fireEvent.click(entryOf('gpuPowerW', 2));
+    expect(entryOf('gpuPowerW', 2)).toHaveAttribute('aria-pressed', 'false');
+    // The last points of GPU 1 leave the range: Pause has the charts ask once more.
+    gone = true;
+    pause();
+    await act(async () => {});
+    expect(chartOf('Power').series.map((s) => s.name)).toEqual(NAMES);
+    for (const n of [0, 3]) {
+      expect(entryOf('gpuPowerW', n)).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+
   it('marks GPU 2 in trouble after the Xid', async () => {
     vi.useFakeTimers();
     const world = createWorld(NOW);

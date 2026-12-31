@@ -83,6 +83,9 @@ const GpuPlot = memo(function GpuPlot({
   return (
     <div ref={box}>
       <LineAreaChart
+        // Cosmos knows a hidden curve by its place: when a GPU comes or goes, the chart starts over
+        // with every curve shown, rather than hide another one.
+        key={lines.map((l) => l.gpu).join()}
         series={lines.map((l) => ({ name: `GPU ${l.gpu}`, data: l.data }))}
         categories={categories}
         xTicks={xTicks}
