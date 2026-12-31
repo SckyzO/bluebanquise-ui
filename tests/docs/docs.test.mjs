@@ -442,11 +442,13 @@ test('refuses an example at another schema than the last, or of another version 
   const example = (schema, version = '1.2.0') => ({
     ...tree(migrations),
     [page('install/start.md')]: `new SQLite database at schema ${schema}\n`,
+    [page('run/backup.md')]: `ends with \`SQLite database at schema ${schema}\`\n`,
     [page('run/upgrade.md')]:
-      'moved from schema 1 to 2, copy in bbui.db.schema-1.before-1.2.0\nthe old `PostgreSQL database at schema 1`\n',
+      'moved from schema 1 to 2, copy in bbui.db.schema-1.before-1.2.0\n',
     [status]: `{"version":"${version}","schema":2}\n`,
   });
   passes(example(2));
   fails(example(1), `${page('install/start.md')}:1`, /at schema 1: the last migration is 2/);
+  fails(example(1), `${page('run/backup.md')}:1`, /SQLite database at schema 1: the last/);
   fails(example(2, '1.1.0'), `${status}:1`, /the example of wiki\/run\/upgrade\.md:1 is of 1\.2\.0/);
 });

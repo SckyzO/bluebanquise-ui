@@ -64,7 +64,7 @@ A change of schema is done whole or not at all. If it fails, BBUI does not start
 
 ### Several BBUI on one database
 
-Remove [all of them](../install/database.md#several-bbui-on-one-database) before you start the first new one. It changes the database, and an old BBUI that still runs does not see it: it goes on with a database that it does not know.
+Remove [all of them](../install/database.md#several-bbui-on-one-database) before you start the first new one. The new one changes the database. An old one that still runs does not notice, and goes on with a database that it does not know.
 
 Start one, wait for its start line, then start the others. One that starts too early waits 5 seconds, then stops with `Another BBUI may be migrating it`. It changes nothing: start it again, unless Docker does it for you.
 

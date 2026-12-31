@@ -67,10 +67,12 @@ You no longer need the mount of `/var/lib/bluebanquise-ui`. An address without a
 
 ### Several BBUI on one database
 
-Several BBUI can share a PostgreSQL database, on one machine or more. When one stops, the others still serve the pages. With SQLite, run only one.
+Several BBUI can share a PostgreSQL database, on one machine or more. With SQLite, run only one.
 
-- **Give them all the same settings:** the address of the database, the same `config.json.template`, and the same [account on the packs](packs.md#let-bbui-end-the-claims). One of them at a time ends the claims and runs the planned maintenances, and another takes over when it stops. [Watch it](../run/watch.md#version) says how to see which one.
-- **Keep their machines at the same time,** with NTP for example.
+- **Give them all the same settings,** but for the address below: the address of the database, the same `config.json.template`, and the same [account on the packs](packs.md#let-bbui-end-the-claims). One of them at a time ends the claims and runs the planned maintenances, and another takes over when it stops. [Watch it](../run/watch.md#version) says how to see which one.
+- **Give each one its own address:** on one machine, another port in `BBUI_LISTEN` and another container name. When one stops, the others still serve the pages, if your proxy sends the requests to them.
+- **Put the same accounts on each machine,** in `users.yml` and `users.d`.
+- **Keep the clocks of their machines in step,** with NTP for example.
 - **Each one counts the failed logins** [by itself](../run/logins.md#the-limit-of-failed-logins).
 - **Before an upgrade, [stop them all](../run/upgrade.md#several-bbui-on-one-database).**
 

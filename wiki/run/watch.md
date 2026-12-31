@@ -101,7 +101,7 @@ The counters start again at zero with BBUI. They only move when somebody asks: w
 - `api`: BBUI's own API, which the pages and [your scripts](../scripts/index.md) use.
 - `relay`: the questions to the four tools.
 - `healthz`, `readyz` and `metrics`: the three paths above.
-- `other`: the rest, such as an address that does not exist.
+- `other`: the rest. Most are pages asked for without a good login (401), or while BBUI cannot check logins (503).
 
 The last two rules are for a site where BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). These metrics are absent without it:
 
@@ -136,7 +136,7 @@ curl --netrc-file ~/.bbui-netrc -G --data-urlencode 'q=not started' $api/journal
 | `the worker keeps when failures began again`         | It is over                                                                                                                                                                                                                                  |
 | `the worker reads … again`                           | It is over                                                                                                                                                                                                                                  |
 | `the … of plan … has waited for … for 15 minutes: …` | A pack does not answer for a [planned maintenance](troubleshooting.md#a-planned-maintenance-does-not-end). `drain`, `start` or `return` says for which step                                                                                 |
-| `the worker failed: …`                               | A fault in BBUI, on another part of what it does by itself, such as the claims. It tries again by itself, and logs the same fault once                                                                                                      |
+| `the worker failed: …`                               | A fault in BBUI, in the work that it does by itself, such as ending the claims. It tries again, and logs the same fault once                                                                                                                |
 | `the worker failed on plan …: …`                     | A fault in BBUI on this plan. BBUI tries again, and the other plans go on                                                                                                                                                                   |
 | `GET … failed: …`, or another method                 | A fault in BBUI on this request: the page got an error 500. `BbuiInternalErrors` above is for these                                                                                                                                         |
 | `cannot read the Slurm nodes: …`                     | Somebody could not make a plan of the kind `drain`. The end of the line says why                                                                                                                                                            |

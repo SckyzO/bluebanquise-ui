@@ -56,7 +56,7 @@ The pages show what the role allows. Behind them, BBUI's server passes their que
 | `viewer`   | The alerts and the silences of Alertmanager, without the comment and the author of a silence. In Prometheus, anything                  |
 | `operator` | Also the comments and the authors of the silences, anything in Loki, and the running and pending jobs of slurmrestd, with a few fields |
 
-So [`logs.selector`](../configure/names.md#logs) and [`alerts.ignore`](../configure/names.md#alerts) choose what the pages show, and protect nothing. If your Prometheus holds data that a viewer must not read, or your Loki logs that an operator must not, do not give that person an account, or give BBUI the address of a server that does not have them.
+So [`logs.selector`](../configure/names.md#logs) and [`alerts.ignore`](../configure/names.md#alerts) choose what the pages show, and protect nothing. If your Prometheus holds data that a viewer must not read, or your Loki logs that an operator must not, give that person no account, which also closes the packs to them. Or give BBUI the address of a server that does not have these data.
 
 Nobody can write through this way: no silence, no deletion.
 
