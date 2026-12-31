@@ -100,7 +100,7 @@ export const NOW_SOURCE_NAMES: Record<StalePack['pack'], string> = {
   alertmanager: ALERTMANAGER,
 };
 
-/** What Now reads of one snapshot: the page reads it once, for the tab, its badge and the band. */
+/** What Now reads of one snapshot: the page reads it once, for the tab, its badge and the news. */
 export interface NowData {
   items: Item[];
   stages: Stages;
@@ -193,7 +193,7 @@ function tooManyOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>)
 
 /**
  * The Now tab's data. `kind` says where Back today starts: `today` at midnight in the Times zone,
- * `visit` (`?since=visit`) where the band starts, the last visit, else 24 hours back, so the two
+ * `visit` (`?since=visit`) where the news starts, the last visit, else 24 hours back, so the two
  * count the same returns. `groupby` splits the rows by person or rack. `watch`: see
  * `useMaintenanceDetails`.
  */

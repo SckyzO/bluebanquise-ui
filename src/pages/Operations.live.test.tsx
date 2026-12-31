@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
+import { newsWindow } from '../components/news/fixtures';
 import { LIVE_DEFAULTS } from '../config';
 import { parseMatchers } from '../data/matchers';
 import type { SlurmHosts, SupervisionHostDetail } from '../data/wire';
@@ -183,7 +184,7 @@ describe.each([
     async (role) => {
       await open('/operations', {}, role);
       expect(tabs()).toEqual(['Now', 'Journal']);
-      expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toBeVisible();
+      expect(within(newsWindow()).getByRole('button', { name: 'Mark as seen' })).toBeVisible();
       expect(rows().map(({ Nodes, Who }) => [Nodes.split(' ')[0], Who])).toEqual([
         ['c018', 'nobody'],
         ['c017', 'nobody'],
@@ -192,9 +193,7 @@ describe.each([
       ]);
       expect(screen.getByRole('option', { name: 'Unclaimed (4)' })).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Group by person' })).toBeInTheDocument();
-      for (const name of ['Add a note', 'Mark as read']) {
-        expect(screen.getByRole('button', { name })).toBeVisible();
-      }
+      expect(screen.getByRole('button', { name: 'Add a note' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
       expect(document.body).not.toHaveTextContent(/Demo(?!Host)|Planned|Back today|in production/);
     }

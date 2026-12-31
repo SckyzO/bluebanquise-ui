@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { newsCounter, newsWindow, queryCounter } from '../components/news/fixtures';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -41,9 +42,10 @@ describe('Operations', () => {
     expect(screen.getByRole('heading', { level: 1, name: /Operations/ })).toBeInTheDocument();
     expect(screen.getByText('orion, 488 hosts. You are jdoe (operator).')).toBeInTheDocument();
     const badge = screen.getByText('Demo').closest('[tabindex]') as HTMLElement;
-    // On the title's line, right after it and outside the heading's name.
+    // On the title's line, after the news and outside the heading's name.
     const title = screen.getByRole('heading', { level: 1, name: 'Operations' });
-    expect(title.nextElementSibling).toContainElement(badge);
+    expect(title.parentElement).toHaveTextContent(/^Operations10 newDemo$/);
+    expect(title.parentElement).toContainElement(badge);
     expect(badge).toHaveAttribute('tabindex', '0');
     fireEvent.focus(badge);
     expect(
@@ -90,14 +92,13 @@ describe('Operations', () => {
     expect(note).toHaveClass(primary, { exact: true });
   });
 
-  it('names an old Slurm in the band instead of saying that nothing is new', () => {
+  it('names an old Slurm instead of saying that nothing is new', () => {
     const snapshot = makeSnapshot();
     const slurm = { ...snapshot.sources.slurm, asOf: NOW - 60 * MINUTE };
     const { source } = fakeSource({ ...snapshot, sources: { ...snapshot.sources, slurm } });
     render(<Operations />, { wrapper: nowWrapper(source) });
-    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toHaveTextContent(
-      /^Slurm has no fresh data since 08:00 UTC/
-    );
+    expect(newsCounter()).toHaveTextContent('News not known');
+    expect(newsWindow()).toHaveTextContent('Slurm has no fresh data since 08:00 UTC');
   });
 
   it('opens the plan dialog for an operator, and gives the focus back to its button', async () => {
@@ -176,7 +177,7 @@ describe('Operations', () => {
   });
 });
 
-describe('Operations, Now and the band', () => {
+describe('Operations, Now and the news', () => {
   // The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -191,19 +192,17 @@ describe('Operations, Now and the band', () => {
     render(<Operations />, {
       wrapper: nowWrapper({ ...createSimulatorSource(createWorld(NOW)), can }, role, url),
     });
-  const band = (name = 'Since your visit') => screen.getByRole('region', { name });
 
-  it('opens Now, its badge counting the Detected and Taken items, and keeps the band on every tab', () => {
+  it('opens Now, its badge counting the Detected and Taken items, and keeps the news on every tab', () => {
     renderAt('/operations', 'operator');
     // jsdom names the tab and its badge with no space between them.
     const now = screen.getByRole('tab', { name: /^Now\s?8$/ });
     expect(now).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('table', { name: 'Items' })).toBeInTheDocument();
-    expect(band()).toHaveTextContent('Since your visit, 10 Dec 17:00 UTC:');
-    expect(band()).toHaveTextContent('7 new issues, 2 returned to production, 1 note');
+    expect(newsCounter()).toHaveTextContent('10 new');
     fireEvent.click(screen.getByRole('tab', { name: 'Journal' }));
     expect(screen.getByRole('tab', { name: 'Journal' })).toHaveAttribute('aria-selected', 'true');
-    expect(band()).toBeInTheDocument();
+    expect(newsCounter()).toBeInTheDocument();
     expect(now).toHaveAttribute('aria-selected', 'false');
   });
 
@@ -215,7 +214,7 @@ describe('Operations, Now and the band', () => {
     );
   });
 
-  it('?tab=planned opens Planned, with the band above it', () => {
+  it('?tab=planned opens Planned, with the news above it', () => {
     setWindowWidth(390);
     renderAt('/operations?tab=planned', 'viewer');
     expect(screen.getByRole('tab', { name: /^Planned\s?3$/ })).toHaveAttribute(
@@ -223,7 +222,7 @@ describe('Operations, Now and the band', () => {
       'true'
     );
     expect(screen.getByRole('list', { name: 'Next 7 days' })).toBeInTheDocument();
-    expect(band()).toBeInTheDocument();
+    expect(newsCounter()).toBeInTheDocument();
   });
 
   it.each<Role>(['viewer', 'operator'])(
@@ -239,8 +238,7 @@ describe('Operations, Now and the band', () => {
       expect(screen.getByRole('table', { name: 'Items' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Add a note' })).toBeInTheDocument();
-      expect(band()).toHaveTextContent(/7 new issues, 1 note/);
-      expect(band()).not.toHaveTextContent(/returned|maintenance/);
+      expect(newsCounter()).toHaveTextContent('8 new');
     }
   );
 
@@ -266,16 +264,16 @@ describe('Operations, Now and the band', () => {
     expect(button.querySelector('svg')).not.toBeNull();
   });
 
-  it('Mark as read clears the band', () => {
+  it('"Mark as seen" empties the news', async () => {
     renderAt('/operations', 'operator');
-    fireEvent.click(within(band()).getByRole('button', { name: 'Mark as read' }));
-    expect(band()).toHaveTextContent(/^Nothing new since your visit/);
+    fireEvent.click(within(newsWindow()).getByRole('button', { name: 'Mark as seen' }));
+    await waitFor(() => expect(queryCounter()).toBeNull());
   });
 
-  it('a viewer marks as read too, and finds the Journal locked', () => {
+  it('a viewer marks as seen too, and finds the Journal locked', async () => {
     renderAt('/operations?tab=journal', 'viewer');
     expect(screen.getByText('The journal is locked')).toBeInTheDocument();
-    fireEvent.click(within(band()).getByRole('button', { name: 'Mark as read' }));
-    expect(band()).toHaveTextContent(/^Nothing new since your visit/);
+    fireEvent.click(within(newsWindow()).getByRole('button', { name: 'Mark as seen' }));
+    await waitFor(() => expect(queryCounter()).toBeNull());
   });
 });

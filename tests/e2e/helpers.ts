@@ -27,6 +27,16 @@ export async function boxes<T extends Locator[]>(
   return read as { [K in keyof T]: Box };
 }
 
+/** The counter of what is new since the visit, beside the title. */
+export const newsCounter = (page: Page) => page.getByRole('button', { name: /^\d+ new$/ });
+/** Its window, opened. */
+export async function openNews(page: Page): Promise<Locator> {
+  await newsCounter(page).click();
+  const news = page.getByRole('dialog', { name: /^New since / });
+  await expect(news).toBeVisible();
+  return news;
+}
+
 /**
  * What scrolls sideways at `width` px: the document, and each ancestor of `main` wider inside than
  * that, as "html (412)" or "div (431)"; empty when nothing does. The app scrolls inside the shell,

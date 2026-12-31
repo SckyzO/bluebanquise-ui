@@ -39,7 +39,7 @@ They all need `make build-image` and `make install` once, and none of them needs
 
 **A test in a browser waits for something on the page,** never for a fixed time.
 
-**A new page or a new view goes in `tests/e2e/axe.spec.ts`,** which looks for accessibility faults with [axe](https://github.com/dequelabs/axe-core), dark and light, on a desktop and on a phone. Any fault fails it, those of the design system too.
+**A new page or a new view goes in `tests/e2e/axe.spec.ts`,** which looks for accessibility faults with [axe](https://github.com/dequelabs/axe-core), dark and light, on a desktop and on a phone. Any fault fails it, those of the design system too. A test elsewhere that calls the scan (`axeViolations`) asks for reduced motion, as this file does: the text of a notification that fades in or out is too pale for a moment.
 
 **Two pictures of the same page differ** while its charts draw their lines, even with the clock stopped. To compare your own, take `STILL` and `freeze` from `tests/still.ts`: they stop the animations, the clock, and the partial redraws of Chromium, which change a few pixels from one run to the next.
 
@@ -64,6 +64,8 @@ flock /tmp/bbui-e2e.lock <command>
 ```
 
 `E2E_LOCK=<path>` moves the file: `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
+
+On a machine short of memory, `E2E_WORKERS=4 make test-e2e` starts 4 browsers at once, in place of one for two cores, up to 8. It takes 1 to 8, and also works for `make test-e2e-image`, `make test-screens` and `make docs-pictures`.
 
 A run stopped with Ctrl-C removes its containers and its network. After a `kill -9`, the next run removes those of the browser and database tests.
 

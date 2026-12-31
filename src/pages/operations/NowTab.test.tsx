@@ -12,6 +12,7 @@ import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
 import { setWindowWidth } from '../../test-window';
+import { newsCounter, queryCounter } from '../../components/news/fixtures';
 import { Operations } from '../Operations';
 import {
   MINUTE,
@@ -132,9 +133,9 @@ describe('NowTab', () => {
     expect(screen.getByRole('button', { name: /^Returned since your visit/ })).toHaveTextContent(
       /^Returned since your visit2/
     );
-    // A counter counts the rows it filters to; its line says how many are new. The band's 7 new
-    // issues are Detected's 5 and Taken's 2: c098 was Taken before the visit.
-    expect(screen.getByRole('link', { name: '7 new issues' })).toBeInTheDocument();
+    // A stage counts the rows it filters to; its line says how many are new. The 10 of the news are
+    // Detected's 5, Taken's 2, as c098 was Taken before the visit, the 2 returns and a note.
+    expect(newsCounter()).toHaveTextContent('10 new');
     expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
       /^Detected55 new since your visit$/
     );
@@ -473,8 +474,8 @@ describe('NowTab', () => {
       expect(whoCell('g013')).toHaveTextContent(/started by/);
       expect(within(table()).queryByText('nobody')).toBeNull();
       noTake();
-      // No band over the tab, whose news it would count from no visit.
-      expect(screen.queryByRole('region', { name: /^(Since|In the last)/ })).toBeNull();
+      // No counter beside the title: it would count from no visit.
+      expect(queryCounter()).toBeNull();
       // Writing waits for nothing.
       expect(screen.getByRole('button', { name: 'Add a note' })).toBeEnabled();
     });
@@ -554,7 +555,7 @@ describe('NowTab', () => {
       expect(whoCell('c330')).toHaveTextContent('nobody');
       expect(within(rowOf('c330')).getByRole('button', { name: 'Take it c330' })).toBeEnabled();
       expect(who('Unclaimed', 5)).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Since your visit' })).toBeInTheDocument();
+      expect(newsCounter()).toBeInTheDocument();
     });
   });
 

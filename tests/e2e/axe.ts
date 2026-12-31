@@ -17,7 +17,7 @@ export const belowFold = (page: Page) =>
   });
 
 /**
- * What axe finds wrong on the page as it is now, one line per element, as
+ * What axe finds wrong on the page once its running fades are over, one line per element, as
  * "color-contrast (serious) on .hint: #6a7282 on #f3f4f6, 4.39 for 4.5:1"; empty when all is well.
  * A rule that axe could not run is a line too: it would otherwise pass without having looked. What
  * axe cannot decide is not: the contrast of a text that a sideways scroll hides, or of one letter.
@@ -37,6 +37,15 @@ export async function axeViolations(page: Page): Promise<string[]> {
   await page.evaluate(axe.source);
   return page.evaluate(async () => {
     const { axe: scanner } = window as unknown as { axe: typeof axe };
+    // A notification that is still fading in has a paler text for a moment. An animation that repeats
+    // for ever is left alone, and one that is paused or long is waited for 2 s at most.
+    const fades = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.race([
+      Promise.allSettled(fades.map((animation) => animation.finished)),
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]);
     const { violations, incomplete } = await scanner.run();
     const failed = incomplete.flatMap(({ id, error }) =>
       error ? [`${id} could not run: ${error.message}`] : []

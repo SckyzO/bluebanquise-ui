@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { boxes, openSettings, scrollWidths, switchRole } from './helpers';
+import { boxes, openNews, openSettings, scrollWidths, switchRole } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
 // in `main` ends past the screen, and a full-page screenshot goes to test-results/phone/.
@@ -95,6 +95,12 @@ const heading = (name: string) => async (page: Page) => {
 
 const visits: Visit[] = [
   { name: 'overview', url: '/', ready: heading('Overview') },
+  {
+    name: 'overview-news',
+    url: '/',
+    ready: heading('Overview'),
+    open: async (page) => void (await openNews(page)),
+  },
   { name: 'hosts', url: '/hosts', ready: heading('Hosts') },
   { name: 'hosts-node-set', url: '/hosts?nodes=c[001-004]', ready: heading('Hosts') },
   {

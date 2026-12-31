@@ -366,7 +366,7 @@ describe('the counters', () => {
     const items = [
       makeItem({ hosts: ['c001'], start: visit + MINUTE }),
       makeItem({ hosts: ['c002'], start: visit - MINUTE }),
-      // No time of its own yet: no news, as the band counts it.
+      // No time of its own yet: no news, as the news counts it.
       makeItem({ hosts: ['c003'], start: NOW, startIsFallback: true }),
       makeItem({ hosts: ['c010'], start: visit + 2 * MINUTE }),
       makeItem({ hosts: ['c011'], start: visit - HOUR }),
@@ -431,7 +431,7 @@ describe('the counters', () => {
     const since = stagesFrom({ kind: 'visit', from: NOW - 16 * HOUR });
     expect(since.rows.map((r) => r.hosts)).toEqual([['c089'], ['c088']]);
     expect(since.counters.back).toMatchObject({ label: 'Returned since your visit', count: 2 });
-    // No visit: the window is the band's, the last 24 hours, and the counter says so.
+    // No visit: the window is the last 24 hours, as for the news, and the counter says so.
     const none = stagesFrom({ kind: 'visit', from: NOW - 24 * HOUR }, makeBoard({ back }));
     expect(none.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 3 });
     // The two windows never share a word: no visit, no "since your visit".
@@ -926,7 +926,7 @@ describe('actions and news', () => {
     ]);
   });
 
-  it('with ?since=visit, an issue is new when it started after the visit, as the band counts it', () => {
+  it('with ?since=visit, an issue is new when it started after the visit, as the news counts it', () => {
     const visit = NOW - 2 * HOUR;
     const items = [
       makeItem({ hosts: ['c001'], start: visit + 1 }),

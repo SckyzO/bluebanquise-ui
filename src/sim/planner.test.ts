@@ -298,7 +298,7 @@ describe('the planner', () => {
         ['plan', 'Resume', set, 'bbui', SIGNED, END + 1000, DRAIN],
         ['plan', 'ended', set, 'bbui', SIGNED, END + 1000, undefined],
       ]);
-      // The band counts the planned start as a maintenance started, by its name.
+      // The news counts the planned start as a maintenance started, by its name.
       expect(isStart(entriesOf(w, plan)[2].action)).toBe(true);
     },
     PLAN_TIMEOUT

@@ -1,4 +1,4 @@
-// What Now lists, read once for the Overview: its line of the visit, its first tile and its list
+// What Now lists, read once for the Overview: its news, its first tile and its list
 // share it.
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import { useOperations, type NowData } from '../operations/useOperations';

@@ -201,9 +201,9 @@ function recordStep(
   else record(w, plan, action, hosts, noted(plan, left, failures), PLAN_USER);
 }
 
-// The start: maintenance on every node, as bbui, under the pack action's name, so the band counts
+// The start: maintenance on every node, as bbui, under the pack action's name, so the news counts
 // it as a maintenance started; and the plan runs. A start that put no node in maintenance, a Drain
-// only one among them, started none: it writes no entry the band would count.
+// only one among them, started none: it writes no entry the news would count.
 function startStep(w: World, plan: SimPlan): void {
   plan.state = 'running';
   const left = new Map<string, string[]>();

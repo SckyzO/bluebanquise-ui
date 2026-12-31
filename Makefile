@@ -34,6 +34,12 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
+# Stops the target when the variable $1 is set to anything but one word of $2.
+one-of = $(if $(filter-out $2,$($1))$(word 2,$($1)),$(error $1 must be one of: $2))
+# E2E_WORKERS=4: how many browsers the Playwright runs of the pages start at once, for a machine short
+# of memory. tests/workers.ts reads it in their container; it is checked before the wait for the lock.
+check-workers = $(call one-of,E2E_WORKERS,1 2 3 4 5 6 7 8)
+
 .PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens measure-speed lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
 
 help: ## Show this help
@@ -68,7 +74,7 @@ typecheck: ## tsc --noEmit
 test: ## Vitest (SHARD=<n>/<count> runs one part of the test files)
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test$(if $(SHARD), --shard=$(SHARD))
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container and no network behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that make measure-speed takes the lock part by part and leaves nothing behind, that each worktree's e2e image has its own tag, that the compose services never run as root, that the CI runs every step of make check, that each part of make test-e2e-image runs what it says, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container and no network behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that make measure-speed takes the lock part by part and leaves nothing behind, that each worktree's e2e image has its own tag, that the compose services never run as root, that the CI runs every step of make check, that each part of make test-e2e-image runs what it says, that E2E_WORKERS reaches the Playwright runs, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
@@ -80,6 +86,7 @@ test-make: ## Check that make run passes only the BBUI_* variables that are set,
 	tests/make/compose-user.sh
 	tests/make/ci-steps.sh
 	tests/make/e2e-image-parts.sh
+	tests/make/e2e-workers.sh
 	tests/make/help-targets.sh
 
 # The host has no Node: the check runs in the dev image, which cannot run git in a worktree, so the
@@ -90,8 +97,8 @@ test-docs: ## Check the links to the wiki's pages, the table of variables, the n
 	git ls-files -z --cached --others --exclude-standard > /dev/null
 	git ls-files -z --cached --others --exclude-standard | $(DOCKER_RUN) -i --network none $(DEV_IMAGE) node tests/docs/docs.mjs
 
-test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
-	tests/e2e-lock.sh tests/e2e-dev.sh
+test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed; E2E_WORKERS=<1 to 8> sets how many browsers run at once, here and in test-e2e-image, test-screens and docs-pictures)
+	$(check-workers)tests/e2e-lock.sh tests/e2e-dev.sh
 
 test-pg: ## The database tests against PostgreSQL 15 and 18 (private docker network, no host port, under the machine lock)
 	tests/e2e-lock.sh tests/pg.sh
@@ -116,9 +123,10 @@ check-steps: deps lint format-check typecheck test test-make test-docs build tes
 
 # -j1: the steps run one after the other even under make -j, deps before anything reads node_modules
 # and test-build after build. The line starts make again, so make -n check runs it too: a dry run
-# also waits for the lock. SHARD is emptied: a check runs every test, whatever the caller has set.
+# also waits for the lock. SHARD is emptied: a check runs every test, whatever the caller has set. So
+# is E2E_WORKERS, which a check does not use: a wrong one would fail test-make.
 check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + test-docs + build + test-build
-	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps SHARD=
+	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps SHARD= E2E_WORKERS=
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
 	tests/e2e-lock.sh docker build -t $(IMAGE) .
@@ -135,7 +143,7 @@ run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables
 # in a row, never one inside the other. A part runs its tests alone: the CI checks the image once,
 # with make test-image.
 test-e2e-image: ## Playwright e2e against this worktree's own image tag, and the checks of make test-image (private docker network, no host port; SHARD=<n>/<count> runs one part of the Playwright tests, without the checks)
-	tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
+	$(check-workers)tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE)$(if $(SHARD), $(SHARD))
 	$(if $(SHARD),,tests/e2e-lock.sh docker/db-image.sh $(E2E_IMAGE))
 
@@ -153,7 +161,7 @@ SCREENS_BASE ?= origin/main
 # takes it nowhere. Its images are tagged after E2E_IMAGE, one pair per worktree, and removed when
 # it ends.
 test-screens: ## Picture the pages on SCREENS_BASE (origin/main) and on the working tree, fail on any pixel that differs (under the machine lock)
-	tests/e2e-lock.sh tests/screens/screens.sh $(SCREENS_BASE) $(E2E_IMAGE)
+	$(check-workers)tests/e2e-lock.sh tests/screens/screens.sh $(SCREENS_BASE) $(E2E_IMAGE)
 
 # How fast BBUI is, on a site that a process plays: figures to compare two states of the code on one
 # machine, never a test. The image first, then the lock taken again for each part, so that the other
@@ -164,7 +172,6 @@ SPEED_PARTS := load refresh memory server worker
 SPEED_SIZES := 488 10000
 SPEED_LIMIT := 900
 export AGAINST
-one-of = $(if $(filter-out $2,$($1))$(word 2,$($1)),$(error $1 must be one of: $2))
 measure-speed: ## Measure how fast BBUI is, at 488 and at 10,000 hosts (PART=load|refresh|memory|server|worker and SIZE=488|10000 for one of them, AGAINST=<folder of a kept run> to compare; never in make check, under the machine lock part by part)
 	$(call one-of,PART,$(SPEED_PARTS))$(call one-of,SIZE,$(SPEED_SIZES))tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	set -e; for part in $(or $(PART),$(SPEED_PARTS)); do \
@@ -242,7 +249,7 @@ DOCS_RUN := $(DOCKER_RUN) -e HOME=/tmp --tmpfs $(WORKSPACE)/.cache:uid=$(HOST_UI
 # One take of the lock for the build and the browser, as for test-screens. Its image is tagged after
 # E2E_IMAGE and removed when it ends.
 docs-pictures: ## Take the pictures of the wiki from the demo, light and dark, into wiki/images/ (under the machine lock)
-	tests/e2e-lock.sh tests/pictures/pictures.sh $(E2E_IMAGE)
+	$(check-workers)tests/e2e-lock.sh tests/pictures/pictures.sh $(E2E_IMAGE)
 
 docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link or a missing picture (make docs-pictures takes them)
 	@tests/pictures/missing.sh

@@ -67,7 +67,7 @@ export type HostWork = { job: string | null; note: string | null };
 export type Reads = {
   /** Goes up by one with each write that changes something. */
   revision(): Promise<number>;
-  /** The user's last "Mark as read", ms, or null. */
+  /** The user's last "Mark as seen", ms, or null. */
   lastVisit(user: string): Promise<number | null>;
   /** The entries written at `from` or later, and before `to`. */
   entriesSince(from: number, to?: number): Promise<StoreEntry[]>;
