@@ -76,7 +76,7 @@ make lab-logs                    # what the simulated site logs
 
 ## With and without the optional answers
 
-BBUI can use a few answers that it does not need: the groups of each host, the configuration of the probes, the list of the probe scripts installed, a probe on a Prometheus query, and a probe that says it could not check. The lab gives them all. To start it without them:
+BBUI can use a few answers that it does not need: the groups of each host, the configuration of the probes, the list of the probe scripts installed, a probe on a Prometheus query, a probe that says it could not check, and a test of one probe alone. The lab gives them all, but BBUI does not ask for the last one on a live site yet: only the demo does. To start it without them:
 
 ```bash
 make lab-up LAB_PROPOSED=0

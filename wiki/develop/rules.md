@@ -54,6 +54,18 @@ The host also waits while BBUI has not read its events. When nobody knows when t
 **Code:** `src/data/trial.ts`, and `trialPastQuery` and `trialFailedQuery` in `src/data/promql.ts`.
 **Tests:** `src/data/trial.test.ts`, and `lab/tests/trial.promtool.yml` on Prometheus itself, in `make lab-check`.
 
+## A test of one probe leaves nothing
+
+"Test a probe" and the trial of a script in "Add a probe" run one script once. Supervision then writes no event, runs no `on_fail`, and keeps the last pass, the errors and the state of the host as they were.
+
+- What the test finds is what a pass would find at that moment, with the same arguments.
+- Exit code 3 is "Not checked" for the scripts that ask for it, a failure for the others.
+- A trial goes on 16 hosts at most. A host with no result is never counted as one that passes.
+- The page asks `can.testProbe` of its `DataSource`, apart from `can.actions`: true in the demo, false on a live site.
+
+**Code:** `startProbeTest` in `src/sim/probeTest.ts`, and `packVerdict` in `src/data/packTrial.ts` for the words of the trial.
+**Tests:** `src/sim/probeTest.test.ts`, `src/data/packTrial.test.ts`, and `tests/e2e/test-probe.spec.ts`.
+
 ## The later group wins
 
 A host adds up the checks of every inventory group it is in, and of `all`, in the order `bluebanquise_supervision_checks` writes them. For example, if `fn_compute` then `rack_g03` both set `ssh_check_fs_usage`, the host gets the value of `rack_g03`.
