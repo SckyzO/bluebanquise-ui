@@ -1,7 +1,7 @@
 // Test helper: a page of the app on a live site, from the answers of its tools to the screen.
 import { act, render } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
-import { afterEach, TestRunner, vi } from 'vitest';
+import { TestRunner, vi } from 'vitest';
 import { App } from '../../app/App';
 import type { Role } from '../../app/role';
 import { routes } from '../../app/routes';
@@ -32,21 +32,11 @@ import {
 } from '../../live/fixtures/site';
 
 /**
- * The signal of the test that opened the page, which Vitest aborts when the test passes its limit.
- * Vitest does not stop its body: left alone, it goes on beside the next tests, and React draws
- * nothing for them while its act() is open, nor always after.
+ * The signal of the test that opened the page, which Vitest aborts when the test passes its limit. A
+ * pass then ends at once, with no timer left, and throws, which ends the body: test-setup.ts waits
+ * for it.
  */
 let limit: AbortSignal | undefined;
-
-// Before the cleanup of test-setup.ts, whose act() must be alone too: the hooks run last in, first
-// out. A pass ends at once with no timer left, then throws, which ends the body.
-afterEach(async () => {
-  if (!limit?.aborted) return;
-  vi.useRealTimers();
-  // Testing Library sets it for as long as an act() is open.
-  const react = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-  while (react.IS_REACT_ACT_ENVIRONMENT) await new Promise((resolve) => setTimeout(resolve));
-});
 
 /**
  * For a test that plays a minute of a page or more, to see data grow old or a tab come back. The
