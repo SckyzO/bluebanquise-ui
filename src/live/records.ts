@@ -119,6 +119,11 @@ export function createRecords({
    */
   detail(host: string, depth: 'page' | 'maintenance'): HostRecord;
   /**
+   * Whether the whole record of each host of a page is of the last board, or has failed. Those of a
+   * board that is not read are not asked for.
+   */
+  pagesAreRead(): boolean;
+  /**
    * To call at each answer of the board: reads what is not of this revision, and begins again after
    * `stop` or `drop`. Resolves when that has ended, answered or not. `soon`: a write waits for it,
    * so it goes around the queue.
@@ -365,6 +370,17 @@ export function createRecords({
       const record = { notes, logbook, read: { asOf: held?.at ?? null, failure } };
       entry.given[depth] = { held, failure, record };
       return record;
+    },
+    pagesAreRead() {
+      if (state !== 'running') return true;
+      const names = [...watches].flatMap(({ names, depth }) => (depth === 'page' ? names : []));
+      return names.filter(hasHost).every((host) => {
+        const entry = entries.get(host);
+        if (entry === undefined) return false;
+        const { whole, line } = entry;
+        const hasFailed = line.question?.revision === revision && line.question.request === null;
+        return whole?.revision === revision || hasFailed;
+      });
     },
     async boardRead(at, soon = false) {
       if (state === 'over') return;
