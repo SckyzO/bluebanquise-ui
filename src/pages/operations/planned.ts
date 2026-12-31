@@ -74,13 +74,13 @@ export function eventTitle(plan: Plan): string {
 
 function plannedTitle(plan: Plan): string {
   if (plan.kind === 'drain' && plan.reason !== null) {
-    return `Drain ${fold(plan.hosts)}, ${plan.reason}`;
+    return `Drain ${namesText(plan.hosts)}, ${plan.reason}`;
   }
   return [planName(plan), nodeCount(plan.hosts.length), plan.assignee].join(', ');
 }
 
-/** The nodes of a plan for a sentence that counts them too; null for a set too long for one. */
-export function shortSet({ hosts }: Plan): string | null {
+/** The nodes of a plan for a text that counts them too; null for a set too long for one. */
+export function shortSet({ hosts }: Pick<Plan, 'hosts'>): string | null {
   const set = fold(hosts);
   return set.length <= SAID_MAX ? set : null;
 }

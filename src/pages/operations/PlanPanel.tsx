@@ -21,11 +21,11 @@ import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { AppTable } from '../../components/table/AppTable';
-import { HostName, Nothing } from '../../components/table/cells';
+import { CountedSet, HostName, Nothing } from '../../components/table/cells';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Host, JournalQuery, Plan, Snapshot } from '../../data/model';
-import { fold, namesText } from '../../data/nodeset';
+import { namesText } from '../../data/nodeset';
 import { isSlurmKnown } from '../../data/packs';
 import { useSnapshot, useSource } from '../../data/source';
 import { HOUR, STORE_TEXT_MAX } from '../../data/validate';
@@ -39,6 +39,7 @@ import {
   PLAN_KIND_LABELS,
   PLAN_STATE_LABELS,
   planName,
+  shortSet,
 } from './planned';
 import { StartNowDialog } from './StartNowDialog';
 import { useJournal } from './useJournal';
@@ -179,7 +180,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   if (asked !== null && (!canWrite || asked !== offer)) setQuestion(null);
   if (starting && (!canWrite || !isWaiting)) setStarting(false);
   const name = planName(plan);
-  const set = fold(plan.hosts);
+  const set = shortSet(plan);
   // For a notice, which has no room for thousands of names.
   const said = namesText(plan.hosts);
   // They hold reasons: a viewer asks nothing.
@@ -220,11 +221,20 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
                 {PLAN_KIND_LABELS[plan.kind]}
               </DescriptionList.Item>
               <DescriptionList.Item label="Nodes">
-                <Link href={`/hosts?${new URLSearchParams({ nodes: set })}`} className="font-mono">
-                  {/* In one box: the link is a flex row. */}
-                  <span className="wrap-anywhere">{breakable(set)}</span>
-                </Link>
-                , {nodeCount(plan.hosts.length)}
+                {set === null ? (
+                  <CountedSet hosts={plan.hosts} />
+                ) : (
+                  <>
+                    <Link
+                      href={`/hosts?${new URLSearchParams({ nodes: set })}`}
+                      className="font-mono"
+                    >
+                      {/* In one box: the link is a flex row. */}
+                      <span className="wrap-anywhere">{breakable(set)}</span>
+                    </Link>
+                    , {nodeCount(plan.hosts.length)}
+                  </>
+                )}
               </DescriptionList.Item>
               {plan.reason !== null && (
                 <DescriptionList.Item label="Reason">{plan.reason}</DescriptionList.Item>
@@ -247,11 +257,14 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
               <DescriptionList.Item label="State">
                 {PLAN_STATE_LABELS[plan.state]}
               </DescriptionList.Item>
-              {heldGroups(plan, hosts, slurmKnown).map(({ why, hosts: held }) => (
-                <DescriptionList.Item key={why} label={HELD_LABELS[why]} mono>
-                  {fold(held)}
-                </DescriptionList.Item>
-              ))}
+              {heldGroups(plan, hosts, slurmKnown).map(({ why, hosts: held }) => {
+                const names = shortSet({ hosts: held });
+                return (
+                  <DescriptionList.Item key={why} label={HELD_LABELS[why]} mono={names !== null}>
+                    {names ?? <CountedSet hosts={held} />}
+                  </DescriptionList.Item>
+                );
+              })}
             </DescriptionList>
             <PlanNodes plan={plan} canOpen={canRead} />
             {canRead && <PlanJournal journal={journal} />}

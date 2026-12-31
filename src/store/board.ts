@@ -9,11 +9,15 @@ import { onOneLine } from '../data/validate';
 import type { BbuiBoard, BbuiBoardEntry, BbuiPlan } from '../data/wire';
 import type { StoreClaim } from './claims';
 import type { StoreEntry } from './entries';
-import { inPlanOrder, type StorePlan } from './plans';
+import { inPlanOrder, PLAN_USER, type StorePlan } from './plans';
 import { readsText } from './roles';
 
 /** A time as the wire gives it: ISO 8601, in UTC. */
 export const iso = (at: number) => new Date(at).toISOString();
+
+/** What BBUI writes of a plan that did not start: when its step was due, then at its end. */
+const isUnstarted = ({ kind, action, by }: StoreEntry) =>
+  kind === 'plan' && (action === 'not started' || (action === 'cancelled' && by === PLAN_USER));
 
 const DAY = 86_400_000;
 // The board's horizon: an item's last update, and the oldest return it lists.
@@ -161,12 +165,13 @@ export function buildBoard(
 
   // The entries are newest first: the first one on a host is its last update. An entry is listed
   // with those hosts alone, so a host is given once however many entries cover it. A removal is no
-  // update: a note of last week that is cleaned says nothing new of its nodes.
+  // update: a note of last week that is cleaned says nothing new of its nodes. Nor is a plan that did
+  // not start, or that BBUI cancels at its end for that: it would hide what a person wrote on each.
   const updated = new Set<string>();
   const lastUpdates: BbuiBoardEntry[] = [];
   for (const e of entries) {
     if (e.at < now - WEEK) break;
-    if (e.kind === 'removal') continue;
+    if (e.kind === 'removal' || isUnstarted(e)) continue;
     const fresh = e.hosts.filter((name) => !updated.has(name));
     if (fresh.length === 0) continue;
     for (const name of fresh) updated.add(name);

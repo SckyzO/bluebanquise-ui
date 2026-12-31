@@ -2,7 +2,7 @@
 
 The Overview says too much when all is well and too little when something breaks, and it does not fit in a browser window. This is the design of #531 (the top of the page) and of #532 (the widgets). The plan is `docs/superpowers/plans/2026-12-31-overview-widgets.md`.
 
-The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch worktree (local, git-ignored): `page1-montree.html`, `page2-montree.html`, and the pictures in `shots/`, which the plan names for each pull request. I approved both pages on 2026-12-31. "My call" marks what I settled while writing, without a question. "Not approved yet" marks what waits for a third page.
+The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch worktree (local, git-ignored): `page1-montree.html`, `page2-montree.html`, `choix-3.html`, and the pictures in `shots/`, which the plan names for each pull request. I approved the three pages on 2026-12-31. "My call" marks what I settled while writing, without a question.
 
 ## Decided on 2026-12-31
 
@@ -17,7 +17,10 @@ The mockups are in `.superpowers/sdd/2026-12-31-overview-cards/` of the batch wo
 | Two forms of a widget       | Both offered. Slurm queue and Maintenances start with form 2                                             |
 | My nodes and the racks      | Three widgets: "My nodes", "Racks to look at", and "My nodes and racks"                                  |
 | The cards of today          | They become widgets too and stay on the page, "Load and power" included                                  |
-| "Display"                   | It opens a drawer in place of its small menu, with the order of the lines. Its look is not approved yet  |
+| "Display"                   | It opens a drawer in place of its small menu, which shows the lines of the page                          |
+| The order                   | By lines: a whole line moves, or a widget from one line to another                                       |
+| The drawings in Profile     | The large ones, with their two sentences                                                                 |
+| The other styles of the map | The tiles follow all three. The default style does not change                                            |
 
 ## Part 1: the top of the page (#531)
 
@@ -109,13 +112,21 @@ It is the page that watches: an outage while BBUI is closed leaves no line. The 
 
 **The choice.** In Profile, Preferences, "New since your visit", first on the tab: Counter (default), Banner or Bell. It holds for both pages and stays in the browser.
 
-| Choice  | Where                                                                                                                                  |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Counter | Beside the title                                                                                                                       |
-| Banner  | Under the title, across the page: the three newest by name, the rest as counts, a cross that marks as seen. It adds a line to the page |
-| Bell    | At the top of the bell's panel, on every page. Its counts add to the number on the bell                                                |
+| Choice  | Where                                                                                                                                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Counter | Beside the title                                                                                                                                                                                                                |
+| Banner  | Under the title, across the page: the three newest by name, the rest as counts, a cross that marks as seen. It adds a line to the page                                                                                          |
+| Bell    | At the top of the bell's panel, on every page. Its counts add to the number on the bell. Under the new issues, the three newest by name (my call: the picture has the counts alone, and the card in Profile promises the names) |
 
-Each choice has a large drawing of the page with the place in blue, and two sentences. The drawings shown were too small: the larger ones are not approved yet.
+Three cards side by side, one under the other on a phone. Each has a drawing of the page as wide as its card, with the place in blue, and its words:
+
+| Card    | Its words                                                                                                 |
+| ------- | --------------------------------------------------------------------------------------------------------- |
+| Counter | "A number beside the title. Click it for the list. It takes no room on the page."                         |
+| Banner  | "A line across the page, with the newest by name. You close it, and it comes back when there is more."    |
+| Bell    | "At the top of the notifications, on every page. The bell has the number, and you open it for the names." |
+
+Above them: "Where Overview and Operations say what is new. With nothing new, nothing shows." The whole card can be clicked, and it is a radio button for the keyboard and for a screen reader, which reads its words and not its drawing.
 
 ### The colored tiles
 
@@ -150,7 +161,28 @@ Each choice has a large drawing of the page with the place in blue, and two sent
 
 What a person had chosen in their browser for `alertsRed`, or tried in the demo's Settings, is dropped, and they see the site's value. `alertsRed` goes with the first release after the one that brings `tilesColor`.
 
-**The other styles of the node map.** The tiles will follow the style: blue and orange with a shape beside the name for Colorblind-safe, no color for what is fine with High contrast, the shape alone with Shapes only. Not approved yet. Until then, whoever has another preset than BlueBanquise keeps the tiles of today: adding red and green for somebody who chose not to have them would be a step back.
+### The tiles in the other styles of the node map
+
+The tiles follow the style that the reader has: their own of Profile, or the site's. `BlueBanquise` stays as the tables above say.
+
+| Style           | Critical                           | Warning                      | Fine       | Shape beside the name |
+| --------------- | ---------------------------------- | ---------------------------- | ---------- | --------------------- |
+| Colorblind-safe | Dark orange, with a thicker border | Yellow, the amber of the map | Blue       | Yes                   |
+| High contrast   | Red, with a thicker border         | Orange, as with BlueBanquise | Not filled | Yes                   |
+| Shapes only     | Not filled                         | Not filled                   | Not filled | Yes, alone            |
+
+- **The shape:** a diamond for critical, a triangle for a warning, a check for fine. A screen reader has it in words, "Critical", "Warning", "OK". A tile with no sure number has neither color nor shape.
+- **The bars, the rings, the charts and their legends** take the colors of the style too, in every look, whatever `tilesColor` says (my call: they are the marks of the map). With High contrast and Shapes only, what is fine is gray. The CPUs and the GPUs keep their two colors, which say no state.
+- **`tilesColor` says which tiles tell their state, the style says how** (my call). With `alerts`, only "Firing alerts" has its fill and its shape. With `none`, no tile has either.
+- **The words of "Colored tiles" follow** (my call): "Orange, yellow or blue, by their state" with Colorblind-safe, "Red or orange, by their state" with High contrast, "A shape, by their state" with Shapes only.
+- **A tile that is not filled** still has today's red number and border for a rack that is down, and today's amber for an issue and for "Stale". They take the colors of the style: dark orange and yellow with Colorblind-safe, none with Shapes only (my call).
+- **Only the preset counts** (my call). A state that somebody edited in the map changes its marks on the map, and nothing on the tiles: a tile sums up several states.
+- **Some marks differ from those of the map,** as in the approved pictures. The part of a bar is always filled, so a free node is a lighter or a darker shade there, and a hollow mark on the map. With High contrast, a maintenance and an unknown state are gray in the tiles, and blue and pink on the map. With Shapes only, the parts have several grays, or a bar could not show them: critical is the strongest, near white in the dark themes and near black in the light ones.
+- The pictures show the light theme with Colorblind-safe alone. The pull request takes those of the two others, for me to see.
+
+Until this is built, whoever has another preset than BlueBanquise keeps the tiles of before: adding red and green for somebody who chose not to have them would be a step back.
+
+Not part of it: the "Detected" badge, the dot of an age and the dot "Error under maintenance" of the map stay red with every style, as today.
 
 ### The height
 
@@ -177,7 +209,7 @@ Measured on the mockup, at 2560x1270, a browser window on a 1440p screen:
 
 ### What stays fixed
 
-The title, the banner of an outage, the tiles and "What needs someone" cannot be hidden: without them the page could look calm on a bad day. All that is under them is a widget.
+The title, the banner of an outage, the tiles and "What needs someone" cannot be hidden: without them the page could look calm on a bad day. The cluster map can be hidden, and never moves: it is beside the list, which takes the whole width without it. All that is under them is a widget.
 
 ### The registry
 
@@ -185,24 +217,96 @@ One list says what each widget is. Adding one adds an entry and its component, a
 
 | Field                       | What it says                                                                                                                                                                            |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                        | In `config.json` and in the browser: `map`, `load`, `happened`, `queue`, `plans`, `mine`, `racks`, `mine-racks`, `storage`                                                              |
+| `id`                        | In `config.json` and in the browser: `load`, `happened`, `queue`, `plans`, `mine`, `racks`, `mine-racks`, `storage`. The map is not in the list: it has a place of its own              |
 | `title`, `words`, `drawing` | For Display                                                                                                                                                                             |
-| `width`                     | `wide` or `small`. Four small ones make a line                                                                                                                                          |
+| `places`                    | How many of the four places of a line it takes: two for "Load and power", one for every other                                                                                           |
 | `needs`                     | What it needs of the site and of the role: a missing pack or a role that may not read it takes it out of Display and of the page. A missing setting leaves it there, saying what to set |
 | `forms`                     | None, or two with their names. The first is the default                                                                                                                                 |
 | `Body`                      | The component                                                                                                                                                                           |
 
 An id that `config.json` names and that BBUI does not know gives a problem in the configuration banner. In a browser it is dropped in silence: a later version may have removed it.
 
-A widget that is hidden asks nothing of any source.
+A widget that is hidden asks nothing of any source. The CPU and GPU numbers are shared by "Load and power" and by their tile: they are asked while one of the two shows.
 
-### Where they go
+### The lines
 
-The page is a list of lines. The first one is "What needs someone", with the map beside it. "Load and power" and "What happened" share the next one, as today. The widgets added go four a line under the others, and the last line shares its width. Below 1880 px of window there are two a line, on a phone one.
+The page is a list of lines. The first is "What needs someone" with the map, always. The others hold the widgets.
 
-The order of the lines, and how a person changes it, is the drawer's: not approved yet. The key of `config.json` follows from it, so it is not written here.
+- **Four places a line.** "Load and power" takes two, every other widget one.
+- **The widgets of a line share its width,** by their places: one alone has the whole line, two small ones a half each. "Load and power" beside one other keeps the 3 to 2 of today, in line with the map above.
+- **From 1400 to 1880 px of window,** two widgets a row: "Load and power" has a row of its own, and so does the last one when it is alone. Below 1400 px, one a row, as today. The order is the same everywhere.
+- **At the start:** "Load and power" and "What happened" on one line, as today. The new widgets are hidden.
+- "What happened" beside another takes its height and scrolls inside, as today, at 1440 px too. Alone on its row, it has its own height.
+- A widget that the site or the role does not have leaves its room to the others, and an empty line is not drawn.
 
 Measured with two to four new widgets: the page is 283 to 297 px past a window of 2560x1270, a line of widgets. With four new ones and "Load and power" and "What happened" hidden, all fits.
+
+### In `config.json`
+
+```json
+{
+  "overview": {
+    "map": true,
+    "widgets": [["load", "happened"], ["queue", "plans"]],
+    "forms": { "queue": "reasons" }
+  }
+}
+```
+
+| Key       | Default                  | What it says                                                                                                                                             |
+| --------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `map`     | `true`                   | Whether the cluster map is beside "What needs someone" (my call)                                                                                         |
+| `widgets` | `[["load", "happened"]]` | The lines under the first one, from top to bottom, each a list of ids. An empty list is a page without widgets                                           |
+| `forms`   | The first of each widget | `queue`: `partitions` or `reasons`. `plans`: `timeline` or `list`. `storage`: `bars` or `curves` (my call, as each choice of Display has a site's value) |
+
+| Fault in `widgets` or `forms`                                       | After it                                                  |
+| ------------------------------------------------------------------- | --------------------------------------------------------- |
+| Not a list of lists of ids                                          | The default                                               |
+| An id that BBUI does not know, or `map`                             | It is left out, the rest stays                            |
+| The same id twice                                                   | The first one stays                                       |
+| `forms`: not an object, a widget without forms, or a form not known | That entry is left out, and the widget has its first form |
+| A line with more than four places                                   | What does not fit goes on a line right under it           |
+
+Each one is said in the banner of the configuration, as any other fault. These rules are my call.
+
+A choice made in the browser follows the rule of the others: it holds until the site changes its own value on that point. The lines are one point, the map one, and each form one. In a browser, an id not known is dropped in silence.
+
+### The drawer
+
+"Display" opens it on the right of the page, 520 px wide, with no veil: the page behind stays in use and changes at each click. On a phone it takes the whole screen. At 2560 px it hides the right fifth of the page, so part of the map: it has to be closed to see all.
+
+From top to bottom:
+
+| Part                 | What it has                                                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Title                | "Display", "The page changes as you choose. Kept in this browser, for you alone."                                                                                                  |
+| Line 1, always first | "What needs someone", with a lock and "Always here". "Cluster map", with a switch                                                                                                  |
+| Line 2, Line 3…      | A frame a line, with two arrows that move the whole line. In it, a row a widget: its drawing, its name, its words or the choice of its form, two arrows, a cross that takes it off |
+| Not on the page      | The other widgets, each with "Add"                                                                                                                                                 |
+| Look of the page     | What the menu has today: the charts in the tiles, the colored tiles, the CPU and GPU tile, the rows of "What needs someone"                                                        |
+| Foot                 | "Back to the site's choice", off when nothing is changed, and "Done"                                                                                                               |
+
+**The arrows of a widget.** One step is one of these:
+
+1. It changes place with the next one of its line.
+2. At the end of its line, it goes on a line of its own, right after.
+3. Alone on its line, it joins the next one, at its near end. Without room there, it passes that line.
+
+An arrow with nowhere to go is off. The first line is never one of them.
+
+**Add** puts a widget at the end of the last line, when it has room and does not hold "Load and power". Otherwise it starts a new line. So the line of today is never squeezed by an addition, and an arrow can still put a widget there.
+
+**What the reader sees and hears:**
+
+- The page scrolls to the line that has changed, at once with reduced motion.
+- The focus follows the widget: on the same arrow, or on the other one when that one is now off. When a whole line moves, on the arrow of the line. After "Add", on an arrow of the widget, or on its cross when both are off. After the cross, on its "Add". After "Back to the site's choice", which turns off under its own click, on the title.
+- A screen reader hears the new place: "Slurm queue: line 3, place 1 of 2", "Line 2 is now line 3", "Storage: not on the page", "Back to the site's choice".
+- The focus starts on the title. Escape and "Done" close the drawer, and the focus goes back to "Display".
+- No drag and drop: arrows work the same with a mouse, a finger and a keyboard.
+
+"Back to the site's choice" gives back everything of the drawer at once: the lines, the map, the forms and the look.
+
+**A widget kept in a browser and not offered now** (another role, a pack that went) is neither in the drawer nor on the page, and is not lost. A change of the other lines puts it after them, with the others in its case, on as many lines as their places need. So it comes back with its need (my call).
 
 ### The widgets
 
@@ -211,9 +315,11 @@ Measured with two to four new widgets: the page is 283 to 297 px past a window o
 | Slurm queue        | By reason: how many jobs, up to how long                      | By partition: running, waiting, why, the oldest        | 2       | `snapshot.jobs`, from slurmrestd. A viewer, or a site without slurmrestd, gets the two totals and one sentence that says why there is no more |
 | Maintenances       | A list of 4: when, for how long, what, who                    | 7 days across, a bar a plan, 5 at most, a line for now | 2       | `upcomingPlans`. A viewer reads the kind and the nodes, never the reason                                                                      |
 | My nodes           | 5 rows: nodes, state, what, age, or how many are ready        |                                                        |         | The rows of Now that are mine. A viewer takes nothing: not offered                                                                            |
-| Racks to look at   | 5 racks, the most errors first: a bar of states and its words |                                                        |         | `rackRows`. Not offered where no host has a rack                                                                                              |
+| Racks to look at   | 5 racks, the most errors first: a bar of states and its words |                                                        |         | `rackRows`, sorted again: the most hosts in error, then its own order, the share not OK. Not offered where no host has a rack                 |
 | My nodes and racks | 2 rows of the first, 3 of the second                          |                                                        |         | Both. For a viewer, "Racks to look at" alone is offered                                                                                       |
 | Storage            | A bar a file system, the fullest first                        | Its curve over 7 days                                  | 1       | Prometheus, by an expression that the site gives                                                                                              |
+
+In the drawer, the forms are "Partitions" and "Reasons" for Slurm queue, "Timeline" and "List" for Maintenances, "Bars" and "Curves" for Storage, the default first.
 
 Each one says so when it has nothing: "No job waits", "Nothing planned in 7 days", "You are on no node", "Every rack is OK". A list that is cut says how many more, with the link.
 
@@ -232,7 +338,7 @@ There is no default: which file systems count is the site's to say. Without the 
 
 ## Out of scope
 
-- Dragging or resizing on the page itself, several dashboards, a layout for each width.
+- Dragging, resizing a widget, several dashboards, a layout for each width.
 - Asking Thanos, and a history of Operation and of Slurm's pack: BBUI's server would have to count them.
 - An outage that happened while BBUI was closed.
 - The choices in BBUI's store: they stay in the browser, like the others.

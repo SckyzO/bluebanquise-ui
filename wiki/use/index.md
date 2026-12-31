@@ -141,6 +141,12 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)
 
+### How old, and what is new
+
+"Age" counts from when the failure began. When the packs do not say it, it counts from when BBUI first saw the failure, which can be [a little later](../install/packs.md#when-failures-began).
+
+"Last update" has the newest thing that somebody wrote or did about the nodes since then, such as a note or a drain, or what a planned maintenance did to them. A plan that did not start is not there, since it would hide the note of a colleague: a banner says it.
+
 ### The order of the list
 
 The issues that nobody is on come first, then those that somebody took, the maintenances, and the nodes that are back in production. Among the issues of each part, the most serious come first, by what the row says in "What":
@@ -158,7 +164,7 @@ Above 1,000 hosts, unless your site [says otherwise](../configure/look.md#the-ma
 
 ### Planned maintenances
 
-"Plan a maintenance" asks which nodes, why, and from when to when. At these times BBUI drains the nodes, puts them in maintenance, then checks them and brings them back, with no page open. The Planned tab has the plans in a calendar, or as a list of the next 7 days on a phone. Click a plan to see its nodes and what it did so far. Until it starts, you can cancel it. While it runs, "End now…" brings the nodes back at once.
+"Plan a maintenance" asks which nodes, why, and from when to when. BBUI drains the nodes 4 hours before the start, so that their jobs can end: "Drain from" changes that. It puts them in maintenance at the start. At the end, it checks them and brings them back. No page has to be open. The Planned tab has the plans in a calendar, or as a list of the next 7 days on a phone. Click a plan to see its nodes and what it did so far. When their names are too long to read, its panel gives how many nodes there are and in how many racks: point at the number to read every name. Until it starts, you can cancel it. While it runs, "End now…" checks the nodes at once: those that pass go back to production, and the others stay in maintenance. After a "Drain only", which has no maintenance, they all go back at once.
 
 A plan that is over can be Held: some nodes were not back, or a step failed on them. Its panel sorts them by how they are now, such as "Still out of production" or "Refused by Slurm".
 

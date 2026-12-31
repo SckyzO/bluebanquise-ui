@@ -32,6 +32,7 @@ import {
   nodeCount,
   planIntent,
   planName,
+  shortSet,
   upcomingPlans,
 } from './planned';
 import { PlanPanel } from './PlanPanel';
@@ -234,7 +235,7 @@ function NextDays({
                   <p className="text-sm text-(--color-text-secondary)">
                     {windowOf(p, now, timeZone)}:{' '}
                     {/* A viewer's name is the kind and the set: the line does not say it again. */}
-                    {p.reason !== null && (
+                    {p.reason !== null && shortSet(p) !== null && (
                       <>
                         <span className="font-mono">{breakable(fold(p.hosts))}</span>,{' '}
                       </>

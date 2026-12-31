@@ -99,7 +99,10 @@ export function prometheusAlertsUrl(links: Config['links']): string | null {
   return `${links.prometheus.replace(/\/+$/, '')}/alerts`;
 }
 
-/** The Prometheus expression browser on every series of the host. */
+/**
+ * The Prometheus expression browser on every series of the host. The page is /graph, not /query:
+ * Prometheus 2 has no /query, and Prometheus 3 sends /graph there with its expression.
+ */
 export function prometheusUrl(
   links: Config['links'],
   host: string,
@@ -107,5 +110,5 @@ export function prometheusUrl(
 ): string | null {
   if (links.prometheus === null) return null;
   const base = links.prometheus.replace(/\/+$/, '');
-  return `${base}/query?g0.expr=${encodeURIComponent(hostSeriesQuery(host, rules))}`;
+  return `${base}/graph?g0.expr=${encodeURIComponent(hostSeriesQuery(host, rules))}`;
 }
