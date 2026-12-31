@@ -474,6 +474,7 @@ test.describe('at 10,000 hosts', () => {
     await slow.poll(past, 'page 5').toBe(0);
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
+    await nav(page, 'Overview');
   });
 
   test('the view chosen is kept across a reload', async () => {
