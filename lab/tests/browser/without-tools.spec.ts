@@ -44,15 +44,19 @@ const gpuInventory = (page: Page) =>
 const allocated = (page: Page) => page.getByText(/^CPU(,| and)?( GPU)? allocated$/);
 const sidebar = (page: Page) => page.locator('aside');
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Host sections' });
-const source = (page: Page, name: string) =>
-  page.getByRole('list', { name: 'Data sources' }).getByRole('listitem').filter({ hasText: name });
+/** The line of a service in the window that the word at the top of the Overview opens. */
+async function serviceLine(page: Page, name: string) {
+  await page.getByRole('button', { name: /services OK$/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Services' });
+  return panel.getByRole('listitem').filter({ hasText: name });
+}
 
 test('a site without Loki, slurmrestd or a GPU shows the rest, and asks them nothing', async ({
   page,
 }) => {
   const seen = await withoutTools(page);
   await page.goto('');
-  await expect(source(page, 'Loki')).toContainText('not configured');
+  await expect(await serviceLine(page, 'Loki')).toContainText('Not configured on this site');
   await expect(sidebar(page).getByRole('link', { name: 'Slurm', exact: true })).toBeVisible();
   await expect(sidebar(page).getByRole('link', { name: 'Logs', exact: true })).toHaveCount(0);
   await expect(page.getByText('CPU allocated', { exact: true })).toBeVisible();
@@ -86,7 +90,7 @@ test('a site without the Slurm pack has nothing of Slurm', async ({ page }) => {
     route.fulfill({ status: 404, contentType: 'text/html', body: 'Not Found' })
   );
   await page.goto('');
-  await expect(source(page, 'Slurm')).toContainText('not installed');
+  await expect(await serviceLine(page, 'Slurm')).toContainText('Not installed on this site');
   await expect(sidebar(page).getByRole('link', { name: 'Hosts', exact: true })).toBeVisible();
   await expect(sidebar(page).getByRole('link', { name: 'Slurm', exact: true })).toHaveCount(0);
   await expect(page.getByText('Hosts OK', { exact: true })).toBeVisible();

@@ -185,7 +185,7 @@ describe('the board', () => {
     site.answers[BOARD] = down;
     await pass(25 * SECOND);
     expect(site.snapshot().reads.board).toMatchObject({ asOf: START, failure: { kind: 'down' } });
-    expect(outagesOf(site.snapshot())!.names).toEqual(["BBUI's store"]);
+    expect(outagesOf(site.snapshot()).map(({ name }) => name)).toEqual(["BBUI's store"]);
     expect(holders(site)).toEqual([['c017', 'alice']]);
   });
 

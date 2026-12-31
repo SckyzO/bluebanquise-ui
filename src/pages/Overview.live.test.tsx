@@ -51,6 +51,7 @@ import {
   SECOND,
   webPage,
 } from './fixtures/livePage';
+import { serviceRow, servicesWord } from './overview/fixtures/services';
 import { said, tile, tiles } from './overview/fixtures/tiles';
 
 // jsdom has no scrollIntoView, which the palette calls.
@@ -107,17 +108,11 @@ const needing = () => rows().map((row) => within(row).getAllByRole('cell')[1]!.t
 const rowOf = (nodes: string) => rows()[needing().indexOf(nodes)];
 /** The link of the alerts under the list, with what it says of them. */
 const alertsLink = () => within(needs()).queryByRole('link', { name: /alerts? fires?/ });
-/** The button of a source, by name: its words are after it, the rest in its tooltip. */
-const source = (name: string) =>
-  within(screen.getByRole('list', { name: 'Data sources' })).getByRole('button', {
-    name: new RegExp(`^${name}`),
-  });
-/** What the tooltip of a source has among its sentences. */
-const expectNote = (name: string, text: string) =>
-  expect(source(name)).toHaveAccessibleDescription(expect.stringContaining(text) as string);
+/** What the window of the services has among the sentences of one. */
+const expectNote = (name: string, text: string) => expect(serviceRow(name)).toHaveTextContent(text);
 /** What only an answer can say. */
 const NONE =
-  /(?<![\d.])0 |no issue|Nothing needs anyone|No new issue|Nothing new|Nothing happened|No action (yet|in)/;
+  /(?<![\d.])0 (?!of \d services)|no issue|Nothing needs anyone|No new issue|Nothing new|Nothing happened|No action (yet|in)/;
 
 /** The shell around the page too, for its sidebar. */
 const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
@@ -141,7 +136,7 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toHaveTextContent('3 alerts fire, 1 of them about no host');
     expect(main()).toHaveTextContent('532.0 kW');
     expect(happened()).toHaveTextContent('Drain c[017-018] Slurm by jdoe');
-    expectNote('Loki', '1 pack event in 24 h');
+    expect(servicesWord()).toHaveTextContent('6 services OK');
     expectNoNone();
   });
 
@@ -189,7 +184,7 @@ describe('the overview of a live site', () => {
     it('says that nothing happened once all have answered', async () => {
       await openLive('/', { ...NO_JOBS, [ALERTS]: () => json([]) });
       expect(happened()).toHaveTextContent('Nothing happened in 24 hours');
-      expectNote('Loki', 'No pack event in 24 h');
+      expect(servicesWord()).toHaveTextContent('6 services OK');
     });
 
     it('lists the jobs alone on a site without Loki, which its source says', async () => {
@@ -200,7 +195,7 @@ describe('the overview of a live site', () => {
         'Actions of the Operation and Slurm packs. The events need Loki.'
       );
       expect(screen.queryByRole('radio', { name: 'Everything' })).toBeNull();
-      expect(source('Loki')).toHaveAccessibleName('Loki, not configured');
+      expectNote('Loki', 'Not configured on this site');
       expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
     });
   });
@@ -349,7 +344,6 @@ describe('the overview of a live site', () => {
     await openLive('/', { ...PROMETHEUS_DOWN, [AUDIT_LINES]: hang });
     expect(said(ISSUES)).toContain(`${ISSUES}33 nodes`);
     expect(alertsLink()).toHaveTextContent('3 alerts fire');
-    expect(source('Prometheus')).not.toHaveAccessibleDescription(/pending/);
     expectNoNumber(ALLOCATED);
     expectNoNone();
   });
@@ -367,8 +361,6 @@ describe('the overview of a live site', () => {
     expect(alertsLink()).toBeNull();
     expect(said(ISSUES)).toMatch(/22 nodes, oldest 2 h 59 \(c017\)$/);
     expect(needing()).toEqual(['c017', 'c330', 'c212']);
-    expectNote('Alertmanager', '0 firing');
-    expectNote('Prometheus', '0 pending');
   });
 
   describe('when slurm_exporter gives nothing', () => {
@@ -559,8 +551,6 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(said(COMPUTE)).toContain(COMPUTE_SAID);
     expect(said(INFRASTRUCTURE)).toContain(INFRASTRUCTURE_SAID);
     expect(needing()).toEqual(['c018', 'c017', 'c330', 'c212']);
-    expectNote('Operation', '4 on, 1 off, 1 BMC error');
-    expectNote('Supervision', '3 ok, 2 error, 1 maintenance');
     expect(layers()).toEqual(['Federated', 'Supervision', 'Power', 'Slurm', 'Alerts']);
     expect(host('c330')).toHaveAccessibleName('c330, Error');
     expect(screen.getByText('Watch list')).toBeInTheDocument();
@@ -573,11 +563,10 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
   it('shows a site with Supervision only as that', async () => {
     await openLive('/', SUPERVISION_ONLY, role);
     for (const name of ['Operation', 'Slurm']) {
-      expect(source(name)).toHaveAccessibleName(`${name}, not installed`);
-      expect(source(name)).toHaveAccessibleDescription('Not installed on this site.');
+      expectNote(name, 'Not installed on this site');
     }
     // The red of Supervision's hosts is not its own: it answers.
-    expect(source('Supervision')).toHaveAccessibleName('Supervision');
+    expect(servicesWord()).toHaveTextContent(operates ? /^4 services OK$/ : /^3 services OK$/);
     // Nothing tells the compute nodes from the others, and there is no job.
     expect(labels()).toEqual([ISSUES, FIRING, 'Hosts OK']);
     expect(tile('Hosts OK')).toHaveTextContent('Hosts OK3 / 62 in error: c017, c330');
@@ -602,7 +591,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(needing()).toEqual(['c018', 'c212', 'c017']);
     expect(needs()).not.toHaveTextContent('unknown state');
     for (const name of ['Supervision', 'Operation', 'Slurm']) {
-      expect(source(name)).toHaveAccessibleName(`${name}, no answer`);
+      expect(serviceRow(name)).toHaveTextContent(/down, \d+ s/);
     }
     layer('sup');
     expect(host('c017')).toHaveAccessibleName('c017, No data yet');
@@ -851,7 +840,9 @@ it('leaves a silence of the packs that answered to the banner', OUTAGE, async ()
   const { answers } = await openLive('/');
   Object.assign(answers, PACKS_DOWN);
   await pass(62 * SECOND);
-  expect(screen.getByRole('alert')).toHaveTextContent('have not answered');
+  expect(screen.getAllByRole('alert').map((line) => line.textContent)).toEqual(
+    ['Supervision', 'Operation', 'Slurm'].map((name) => `${name} has not answered`)
+  );
   // Not old yet: they keep what they had.
   for (const label of COUNTS) expect(said(label)).toBe(SAID[label]);
 });
@@ -903,7 +894,7 @@ describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) 
       for (let failures = 2; failures <= 3; failures++) {
         await pass(31 * SECOND);
         expect(screen.getByRole('alert')).toHaveTextContent('Supervision has not answered');
-        expect(source('Supervision')).toHaveAccessibleName('Supervision, no answer');
+        expect(serviceRow('Supervision')).toHaveTextContent(/down, \d+ (s|min)/);
         expect(said(INFRASTRUCTURE)).toContain('No data yetThe tool does not answer');
         expect(said(COMPUTE)).toContain(COMPUTE_SAID);
       }
@@ -945,6 +936,82 @@ describe.each(BOTH)('a site with no pack at all, as %s', (role) => {
     );
     expect(layers()).toEqual(['Federated', 'Alerts']);
   });
+});
+
+describe('the services of a live site after a time when nobody asked', () => {
+  const MINUTE = 60 * SECOND;
+  /** Every tool and pack takes 10 s, but Alertmanager, which a hidden tab goes on reading. */
+  const slowDown = (answers: Record<string, Answer>) => {
+    for (const url of [HOSTS, ...Object.values(SUMMARIES), PENDING, AUDIT_LINES]) {
+      const answer = answers[url]!;
+      answers[url] = async (...asked) => {
+        await new Promise((resolve) => setTimeout(resolve, 10 * SECOND));
+        return answer(...asked);
+      };
+    }
+  };
+  const expectNoFault = () => {
+    expect(servicesWord()).toHaveTextContent('6 services OK');
+    expect(screen.queryByRole('alert')).toBeNull();
+  };
+
+  it('are not at fault when a hidden tab comes back, before a new answer', OUTAGE, async () => {
+    const { answers, hide } = await openLive('/');
+    act(() => hide(true));
+    await pass(10 * MINUTE);
+    slowDown(answers);
+    act(() => hide(false));
+    for (let s = 0; s < 60; s += 5) {
+      expectNoFault();
+      await pass(5 * SECOND);
+    }
+  });
+
+  it('are not at fault when the machine wakes, before a new answer', OUTAGE, async () => {
+    const { answers } = await openLive('/');
+    await pass(5 * SECOND);
+    slowDown(answers);
+    vi.setSystemTime(Date.now() + 10 * MINUTE);
+    for (let s = 0; s < 60; s += 5) {
+      await pass(5 * SECOND);
+      expectNoFault();
+    }
+  });
+
+  it('are old once the first question has failed, then down', OUTAGE, async () => {
+    const { answers, hide } = await openLive('/');
+    act(() => hide(true));
+    await pass(10 * MINUTE);
+    Object.assign(answers, PROMETHEUS_DOWN);
+    act(() => hide(false));
+    await pass(SECOND);
+    expect(screen.getByRole('alert')).toHaveTextContent('Prometheus gives old data');
+    await pass(20 * SECOND);
+    expect(screen.getByRole('alert')).toHaveTextContent('Prometheus has not answered');
+    expect(servicesWord()).toHaveTextContent('5 of 6 services OK');
+  });
+});
+
+it('tells a screen reader of an outage once, whatever the pages opened', OUTAGE, async () => {
+  const { answers, router } = await openLive('/', { [PENDING]: down });
+  await pass(20 * SECOND);
+  const SILENT = 'Prometheus has not answered';
+  /** The other alerts are a toast, or a chart that lacks its data. */
+  const announced = () =>
+    screen.queryAllByRole('alert').filter(({ textContent }) => textContent === SILENT);
+  expect(announced()).toHaveLength(1);
+  for (const path of ['/hosts', '/']) {
+    await act(() => router.navigate(path));
+    expect(screen.getByText(SILENT)).toBeVisible();
+    expect(announced()).toEqual([]);
+  }
+  // Again when it comes back.
+  answers[PENDING] = () => json(firing());
+  await pass(31 * SECOND);
+  expect(screen.queryByText(SILENT)).toBeNull();
+  answers[PENDING] = down;
+  await pass(40 * SECOND);
+  expect(announced()).toHaveLength(1);
 });
 
 describe('the map of a live site', () => {
@@ -1026,7 +1093,7 @@ describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
   it('draws what Slurm says, and nothing of the other packs', async () => {
     await openLive('/', { [SUMMARIES.supervision]: absent, [SUMMARIES.operation]: absent }, role);
     for (const name of ['Supervision', 'Operation']) {
-      expect(source(name)).toHaveAccessibleName(`${name}, not installed`);
+      expectNote(name, 'Not installed on this site');
     }
     expect(layers()).toEqual(['Federated', 'Slurm', 'Alerts']);
     expect(said(COMPUTE)).toContain(COMPUTE_SAID);

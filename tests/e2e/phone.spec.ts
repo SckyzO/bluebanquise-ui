@@ -221,23 +221,20 @@ test('the Overview has two tiles in a row at 390 px, then its list on cards', as
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
 
-  test('a tap on a source shows its tooltip inside the window at 390 px', async ({ page }) => {
+  test('a tap on the word of the services opens their window inside the page at 390 px', async ({
+    page,
+  }) => {
     await page.goto('/');
-    const sources = page.getByRole('list', { name: 'Data sources' }).getByRole('button');
-    await expect(sources).toHaveCount(6);
-    for (const source of await sources.all()) {
-      await source.tap();
-      const id = await source.getAttribute('aria-describedby');
-      const tooltip = page.locator(`[id="${id}"]`);
-      await expect(tooltip).toHaveCSS('opacity', '1');
-      await expect(tooltip).toContainText(/Updated .* ago\./);
-      const [box] = await boxes(page, tooltip);
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(WIDTH);
-      expect(await scrollWidths(page, WIDTH)).toEqual([]);
-      await source.tap();
-      await expect(tooltip).toHaveCSS('opacity', '0');
-    }
+    const word = page.getByRole('button', { name: '6 services OK' });
+    await word.tap();
+    const panel = page.getByRole('dialog', { name: 'Services' });
+    await expect(panel.getByRole('listitem')).toHaveCount(6);
+    const [box] = await boxes(page, panel);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(WIDTH);
+    expect(await scrollWidths(page, WIDTH)).toEqual([]);
+    await word.tap();
+    await expect(panel).toBeHidden();
   });
 });
 

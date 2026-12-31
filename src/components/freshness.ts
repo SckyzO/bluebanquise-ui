@@ -15,13 +15,3 @@ export function every(refresh: number): string {
   const minutes = Math.round(refresh / 60);
   return minutes === 1 ? 'minute' : `${minutes} minutes`;
 }
-
-/**
- * What a pack's info mark says: its refresh period, and its version when it gives one. null when the
- * pack never answered: neither is known.
- */
-export function refreshNote(tile: SourceTile, pack: string): string | null {
-  if (tile.refresh === null) return null;
-  const version = tile.version !== null ? ` ${pack} pack ${tile.version}.` : '';
-  return `Refreshes every ${every(tile.refresh)}.${version}`;
-}
