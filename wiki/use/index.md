@@ -12,7 +12,7 @@ The pages of a live site cannot send actions yet. A live site lacks some buttons
 
 What needs someone comes first. At the top right, each source has a dot: green when it answers and its data is fresh. Any other dot comes with its reason, such as "no answer" or "old data". Point at a source, or tap it, to read what it says and how old its data is.
 
-The line under the title says what is new since your last visit. Then come the tiles:
+The line under the title says what is new since your last visit. A visit ends when you choose "Mark as read", on Operations: opening a page does not count. If you never did, the line covers the last 24 hours. Then come the tiles:
 
 - **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
 - **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
@@ -124,6 +124,14 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)
 
+### Find an issue, or an old entry
+
+Now has the issues as they are at this moment. Click a stage at the top, such as "Taken", to keep its rows alone, and click it again to have them all. "Mine" keeps yours, and "Unclaimed" those that nobody is on. The search looks in the names of the nodes, the causes and the people. "Group by" makes a row per cause, per person or per rack.
+
+The Journal starts with the last 90 days, the longest period that it offers. Keep one kind of entry, such as "Notes" or "Maintenances", or the entries of a node or a set, of a group or of a person. It has what was done through BBUI: a command typed in a terminal is not there.
+
+"See what changed", beside "Mark as read", opens Now with a mark on the issues that began since your last visit.
+
 ### How old, and what is new
 
 "Age" counts from when the failure began. When the packs do not say it, it counts from when BBUI first saw the failure, which can be [a little later](../install/packs.md#when-failures-began).
@@ -174,9 +182,11 @@ The Racks tab has a line per rack, when your inventory gives racks: its hosts, a
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-light.png#only-light)](../images/shots/racks-light.png)
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-dark.png#only-dark)](../images/shots/racks-dark.png)
 
+The Groups tab, for [operators](roles.md), has a line per group of the inventory: the probes that the group sets, with their arguments, and what it does when one fails. A probe with a dashed border runs on the management host, the others on the host itself. Search a group or a probe by name, keep one kind of group, such as "Hardware", or click a line to list the hosts of the group. [Today's packs do not give the groups](../install/live-site.md#what-depends-on-your-site), so a site that runs them has no such tab.
+
 The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, unless your site [says otherwise](../configure/look.md), it counts them by state instead: click "Error" to list the hosts in error.
 
-An operator can prepare a new probe for Supervision with "Add a probe": a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
+An operator can prepare a new probe for Supervision with "Add a probe", at the top of the Groups tab, or of the list of hosts on a site without that tab. It can be a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
 
 In the demo, "Add a probe" also tries a script of the pack, once, on the hosts you name, 16 at most. Nothing runs until you press "Try it". A table gives the result, the time and the output for each host, and BBUI says which ones the probe would stop once added, and how many hosts were not tried. The trial itself stops nothing: no error, no drain. When every host you tried fails and the probe goes on more than 16 hosts, BBUI asks you to type their number before it gives the lines. A real site cannot try a script yet: BBUI then says how to do it by hand.
 
@@ -239,12 +249,27 @@ A group of more than 10 alerts starts closed. Its line says the racks where most
 
 The logs of every host, filtered by host, group, rack, unit, level or text. The rack filter is there when your inventory gives racks. New lines come in while you watch. For [operators](roles.md), on a site with Loki.
 
+- **Hosts** takes the start of a name: `g04` keeps g041 and g042. Separate several with commas, such as `g04, io`. With brackets, as in `c[001-016]`, the names are whole.
+- **Level**: with the three levels on, the page also has the lines whose level BBUI does not know. Turn one off, and they go too.
+- **Line contains** looks for the text as you type it, in capitals or not.
+
+The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-time-range). To read older ones, narrow the filters. Click a line to read it whole, and to keep the lines of its host.
+
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)](../images/shots/logs-light.png)
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)](../images/shots/logs-dark.png)
 
 ## Profile
 
 Your own preferences: theme, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
+
+### Be told of a new alert
+
+BBUI can show a notification of your system, or play a sound, when an alert starts to fire. Both are off until you turn them on, in Preferences. "Send a test" tries them.
+
+- **Keep BBUI open in a tab.** The notification comes only while you look at another tab or window, since the page itself says it otherwise. The sound comes in both cases.
+- **Notifications need HTTPS,** and your permission, which the browser asks for. Chrome on Android cannot show them: use the sound there.
+- **Only critical alerts count at first.** "From" adds the warnings.
+- **Alerts that start within 10 seconds make one notification,** unless you turn "Group bursts" off.
 
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
