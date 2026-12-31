@@ -14,6 +14,7 @@ import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createPlan } from '../../sim/planner';
 import { STEPS } from '../../sim/steps';
+import { fold } from '../../data/nodeset';
 import { createWorld, tick, type World } from '../../sim/world';
 import type { Plan } from '../../data/model';
 import { heldAnswer } from '../../test-answer';
@@ -623,6 +624,37 @@ describe('PlannedTab', () => {
     expect(field(drawer, 'Back in production')).toHaveTextContent('c004');
   });
 
+  it('a held plan counts its held nodes when they are many and scattered', () => {
+    const hosts = Array.from({ length: 40 }, (_, i) => `c${String(2 * i + 1).padStart(3, '0')}`);
+    const world = createWorld(NOW);
+    const plan = createPlan(
+      world,
+      {
+        kind: 'maintenance',
+        hosts,
+        reason: 'PDU swap',
+        drainAt: NOW + HOUR,
+        startsAt: NOW + HOUR,
+        endsAt: NOW + 2 * HOUR,
+        assignee: 'alice',
+      },
+      'alice'
+    );
+    Object.assign(
+      world.bbui.plans.find(({ id }) => id === plan.id)!,
+      {
+        state: 'held',
+        held: hosts,
+        drained: hosts,
+        failed: hosts,
+      }
+    );
+    renderTab(`/operations?tab=planned&plan=${plan.id}`, 'operator', world);
+    // All but those that this cluster has out of production already.
+    const failed = field(panel('PDU swap'), 'In production, but a step failed on it');
+    expect(failed).toHaveTextContent(/^3\d nodes in 3 racks$/);
+  });
+
   it('a 24 h drain lead reads in hours, as the plan dialog offers it', () => {
     const world = createWorld(NOW);
     const startsAt = NOW + 25 * HOUR;
@@ -642,6 +674,39 @@ describe('PlannedTab', () => {
     renderTab(`/operations?tab=planned&plan=${plan.id}`, 'operator', world);
     expect(field(panel('BIOS update'), 'Drain from')).toHaveTextContent(
       '24 h before the start (10:00 UTC)'
+    );
+  });
+
+  it('a long scattered set is counted, on its card and in the panel, which still give it all', () => {
+    // One node in two: no range says them.
+    const world = createWorld(NOW);
+    const hosts = Array.from({ length: 40 }, (_, i) => `c${String(2 * i + 1).padStart(3, '0')}`);
+    const set = fold(hosts);
+    const startsAt = NOW + 2 * HOUR;
+    const plan = createPlan(
+      world,
+      {
+        kind: 'maintenance',
+        hosts,
+        reason: 'PDU swap',
+        drainAt: startsAt,
+        startsAt,
+        endsAt: startsAt + HOUR,
+        assignee: 'alice',
+      },
+      'alice'
+    );
+    renderTab(`/operations?tab=planned&plan=${plan.id}`, 'operator', world);
+    const [card] = within(screen.getByRole('list', { name: 'Next 7 days' })).getAllByRole(
+      'listitem'
+    );
+    expect(card).toHaveTextContent(/UTC: 40 nodes, alice$/);
+    const nodes = field(panel('PDU swap'), 'Nodes') as HTMLElement;
+    expect(nodes).toHaveTextContent(/^40 nodes in 3 racks$/);
+    expect(within(nodes).getByTitle(set)).toBeInTheDocument();
+    expect(within(nodes).getByRole('link', { name: '40 nodes' })).toHaveAttribute(
+      'href',
+      `/hosts?${new URLSearchParams({ nodes: set })}`
     );
   });
 

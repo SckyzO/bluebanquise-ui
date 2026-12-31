@@ -28,7 +28,8 @@ const sent = (call: RegExp) => cluster.writes().filter((one) => call.test(one)).
 const DRAIN = /^POST slurm\/api\/drain$/;
 const START = /^POST supervision\/api\/hosts\/[^/]+\/maintenance$/;
 
-describe('a node that somebody puts back in service before the start', () => {
+// One plays two hours and a half of the cluster: about 4 s on a GitHub runner, and up to 7 on a slow one.
+describe('a node that somebody puts back in service before the start', { timeout: 20_000 }, () => {
   it('is left as it was, and the return does nothing on it', async () => {
     const id = await cluster.plan(NODES, { endsAt: cluster.site.at + 10 * MINUTE });
     await cluster.run(3 * MINUTE);

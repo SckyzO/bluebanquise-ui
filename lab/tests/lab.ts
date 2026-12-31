@@ -197,11 +197,15 @@ export async function resetWorld(): Promise<void> {
   if (res.status !== 200) throw new Error(`reset: ${res.status} ${await res.text()}`);
 }
 
-/** A call to the store of BBUI, as jdoe: a GET, or a POST of `json`. `path` is under `api/v1/`. */
-export function bbui(path: string, json?: unknown): Promise<Response> {
+/** A call to the store of BBUI, as jdoe: a GET, or a POST or PUT of `json`. `path` is under `api/v1/`. */
+export function bbui(
+  path: string,
+  json?: unknown,
+  method: 'POST' | 'PUT' = 'POST'
+): Promise<Response> {
   const url = `${HTTP}/webui/bbui/api/v1/${path}`;
   const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
-  return call(url, json === undefined ? jdoe : { ...jdoe, method: 'POST', json });
+  return call(url, json === undefined ? jdoe : { ...jdoe, method, json });
 }
 
 async function readBbui<T>(path: string): Promise<T> {
@@ -210,11 +214,17 @@ async function readBbui<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** The plans of BBUI, those of the last 7 days that are over included. */
-export async function bbuiPlans(): Promise<BbuiPlan[]> {
+async function bbuiBoard(): Promise<BbuiBoard> {
   const today = `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
-  return (await readBbui<BbuiBoard>(`board?today=${today}`)).plans;
+  return readBbui<BbuiBoard>(`board?today=${today}`);
 }
+
+/** The plans of BBUI, those of the last 7 days that are over included. */
+export const bbuiPlans = async (): Promise<BbuiPlan[]> => (await bbuiBoard()).plans;
+
+/** When BBUI first saw the failures with no time of their own, by `<host>|<cause>`. */
+export const firstSeen = async (): Promise<Record<string, string>> =>
+  (await bbuiBoard()).first_seen;
 
 /** What the Journal says of a plan, oldest first. */
 export async function planEntries(id: string): Promise<BbuiJournalEntry[]> {

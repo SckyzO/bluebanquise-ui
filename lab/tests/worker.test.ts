@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { BbuiPlan } from '../../src/data/wire';
+import type { BbuiPlan, SupervisionHosts } from '../../src/data/wire';
 import {
   bbui,
   bbuiPlans,
   call,
   control,
+  firstSeen,
   HTTP,
   PASSWORDS,
   planEntries,
@@ -14,7 +15,7 @@ import {
 
 // BBUI's worker, with its own account on the packs behind Apache. The claims it ends take more than
 // 2 minutes, and a plan starts 5 minutes after it is made at the earliest: slow/claims.test.ts and
-// slow/plans.test.ts have them.
+// slow/plans.test.ts have them. slow/firstSeen.test.ts has a failure that ends.
 
 /** The reads of the worker that gave nothing, by source, as Prometheus has them. */
 async function readErrors(): Promise<string[]> {
@@ -46,6 +47,28 @@ it('holds the lease, reads every source with its account and ticks', async () =>
     .toBeGreaterThan(since + 35_000);
   expect(await readErrors()).toEqual(errors);
 }, 150_000);
+
+it('keeps when the checks that fail were first seen, with no page open', async () => {
+  const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
+  const failing = async () => {
+    const res = await call(`${HTTP}/webui/supervision/api/hosts`, jdoe);
+    expect(res.status).toBe(200);
+    const { hosts } = (await res.json()) as SupervisionHosts;
+    return hosts.filter(({ failed }) => failed.length > 0);
+  };
+  expect(await failing()).not.toEqual([]);
+  // The browser tests come after these, so nothing but the worker reports one. It reads the lists of
+  // the packs every 2 minutes at most, after a round of 30 s.
+  const undated = async () => {
+    const seen = Object.keys(await firstSeen());
+    const isDated = (host: string) => seen.some((key) => key.startsWith(`${host}|check:`));
+    return (await failing()).map(({ host }) => host).filter((host) => !isDated(host));
+  };
+  await expect.poll(undated, { timeout: 180_000, interval: 2_000 }).toEqual([]);
+  for (const at of Object.values(await firstSeen())) {
+    expect(Date.parse(at)).toBeLessThanOrEqual(Date.now());
+  }
+}, 200_000);
 
 describe('the plan scenario', () => {
   const NODES = 'c[065-068]';

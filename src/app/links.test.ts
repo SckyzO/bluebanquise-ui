@@ -177,7 +177,7 @@ describe('prometheusAlertsUrl', () => {
 });
 
 describe('prometheusUrl', () => {
-  const expected = `http://mg1:9090/query?g0.expr=${encodeURIComponent(
+  const expected = `http://mg1:9090/graph?g0.expr=${encodeURIComponent(
     '{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}'
   )}`;
 

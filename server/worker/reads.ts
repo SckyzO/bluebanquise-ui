@@ -2,15 +2,23 @@
 // hosts, and the alerts on them.
 import type { SiteRules } from '../../src/data/alertRules';
 import type { Snapshot } from '../../src/data/model';
+import { readNodeset } from '../../src/data/nodeset';
 import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromWire } from '../../src/data/normalize';
 import { fromFederator } from '../../src/data/normalize/federator';
-import { NO_PARTS, type Part } from '../../src/data/normalize/parts';
+import { NO_PART, NO_PARTS, type Part, type WireParts } from '../../src/data/normalize/parts';
 import { isSlurmNotRead } from '../../src/data/normalize/summaries';
 import { isInstalled } from '../../src/data/packs';
-import type { AmAlertV2, FederatorHosts, PromAlertsResponse, SummaryV1 } from '../../src/data/wire';
+import type {
+  AmAlertV2,
+  FederatorHosts,
+  PackJob,
+  PromAlertsResponse,
+  SummaryV1,
+  SupervisionHosts,
+} from '../../src/data/wire';
 import type { ClearFacts } from '../../src/store/claims';
 import { errorCode } from '../relay/relay';
-import { isHostList } from '../store/inventory';
+import { isHostList, slurmListOf } from '../store/inventory';
 import type { Answer, PackClient, WorkerPack } from './packs';
 
 /** How often the worker reads, s. */
@@ -44,6 +52,18 @@ export type Seen = {
    * time of its answer for a host that it has never probed.
    */
   dataAt(host: string): number;
+  /**
+   * What Supervision and Slurm say of the hosts in error or in maintenance, in one text: it changes
+   * with any of them.
+   */
+  unwell: string;
+  /**
+   * Reads the lists that only an operator may, and gives the snapshot with them: why Slurm holds a
+   * node and since when, what a pass could not check, which error is latched behind another. They are
+   * long. Null when Slurm's pack has read Slurm again since this round, and `silent`
+   * when a list says nothing: why, in one line.
+   */
+  withLists(): Promise<Seen['snapshot'] | { silent: string } | null>;
 };
 
 /** Whether the site has a pack: `unknown` until it answers, or gives two 404s in a row. */
@@ -113,6 +133,20 @@ const isSummaryOf =
       (host) => isObject(host) && typeof host.text === 'string' && typeof host.as_of === 'number'
     );
   };
+
+/** The pack's jobs, but for those on a node set that BBUI cannot read. */
+const jobsIn = (body: unknown): PackJob[] | string => {
+  const jobs = (body as { jobs?: PackJob[] } | null)?.jobs;
+  if (!Array.isArray(jobs)) return NO_SENSE;
+  return jobs.filter(({ hosts }) => !('error' in readNodeset(hosts ?? '')));
+};
+
+const unwellIn = (pack: PlanPack, got: { data: SummaryV1 } | 'absent'): string[] =>
+  got === 'absent'
+    ? []
+    : Object.entries(got.data.hosts)
+        .filter(([, { state }]) => state === 'error' || state === 'maintenance')
+        .map(([host, { state, text }]) => `${pack} ${host} ${state} ${text}`);
 
 export function createReads(deps: Deps): Reads {
   const { packs, alertmanager, prometheus, fetch, rules, now, log, stop } = deps;
@@ -212,6 +246,19 @@ export function createReads(deps: Deps): Reads {
     return answered(tool, body);
   }
 
+  /** A list of a pack. It counts in no failure of `failed`: the summary of the pack has answered. */
+  async function readList<T>(
+    pack: PlanPack,
+    path: string,
+    listIn: (body: unknown) => T | string
+  ): Promise<{ data: T } | { silent: string }> {
+    const answer = await packs.get<unknown>(pack, path);
+    if ('silent' in answer) return { silent: `${pack}: ${answer.silent}` };
+    const list =
+      answer.status === 200 ? listIn(answer.body) : `the packs answered ${answer.status}`;
+    return typeof list === 'string' ? { silent: `${pack}: ${list}` } : { data: list };
+  }
+
   const inPrometheus = (body: PromAlertsResponse, hosts: Parameters<typeof fromPromAlerts>[2]) => [
     ...fromPromAlerts(body, rules, hosts),
     ...fromPromFiring(body, rules, hosts),
@@ -257,22 +304,60 @@ export function createReads(deps: Deps): Reads {
         got === 'absent' ? ABSENT : { data: got.data, at: startedAt, failure: null };
       const { rackPrefix: rack, islandPrefix: island } = rules;
       const inventory = fromFederator(cluster.data, { rack, island });
-      const snapshot = fromWire(
-        {
-          ...NO_PARTS,
-          inventory: partOf({ data: inventory }),
-          summaries: {
-            ...NO_PARTS.summaries,
-            supervision: partOf(supervision),
-            slurm: partOf(slurm),
-          },
-          alerts: partOf(alerts),
+      const parts: WireParts = {
+        ...NO_PARTS,
+        inventory: partOf({ data: inventory }),
+        summaries: {
+          ...NO_PARTS.summaries,
+          supervision: partOf(supervision),
+          slurm: partOf(slurm),
         },
-        now(),
-        // Only packs turn stale here, by the period in their summary.
-        { alertmanager: ROUND_S, prometheus: ROUND_S, loki: ROUND_S },
-        rules
-      );
+        alerts: partOf(alerts),
+      };
+      const snapshotOf = (given: WireParts) =>
+        fromWire(
+          given,
+          now(),
+          // Only packs turn stale here, by the period in their summary.
+          { alertmanager: ROUND_S, prometheus: ROUND_S, loki: ROUND_S },
+          rules
+        );
+
+      async function withLists(): ReturnType<Seen['withLists']> {
+        // A pack that the site does without has no list, which `fromWire` leaves out.
+        const none = { data: null };
+        // The first, since it says whether the others are of any use.
+        const nodes = slurm === 'absent' ? none : await readList('slurm', 'api/hosts', slurmListOf);
+        if ('silent' in nodes) return nodes;
+        // The reason of a node that came back in between would be gone, or another one.
+        const hasNodes = isRead(slurm) && Object.keys(slurm.data.hosts).length > 0;
+        if (hasNodes && nodes.data?.as_of !== slurm.data.as_of) return null;
+        const [probed, jobs] = await Promise.all([
+          supervision === 'absent'
+            ? none
+            : readList('supervision', 'api/hosts', (body) =>
+                isHostList(body) ? (body as unknown as SupervisionHosts) : NO_SENSE
+              ),
+          slurm === 'absent' ? none : readList('slurm', 'api/jobs', jobsIn),
+        ]);
+        if ('silent' in probed) return probed;
+        if ('silent' in jobs) return jobs;
+        const at = now();
+        const listOf = <T>({ data }: { data: T | null }): Part<T> =>
+          data === null ? NO_PART : { data, at, failure: null };
+        try {
+          return snapshotOf({
+            ...parts,
+            supervisionHosts: listOf(probed),
+            slurmHosts: listOf(nodes),
+            packJobs: { ...parts.packJobs, slurm: listOf(jobs) },
+          });
+        } catch {
+          return { silent: NO_SENSE };
+        }
+      }
+
+      const snapshot = snapshotOf(parts);
       const byName = new Map(inventory.map((host) => [host.name, host]));
       const holding = [...snapshot.alerts, ...inPrometheus(waiting.data, byName)];
       const said = [supervision, slurm].map((got) => (got === 'absent' ? {} : got.data.hosts));
@@ -282,6 +367,10 @@ export function createReads(deps: Deps): Reads {
         alerting: new Set(holding.flatMap(({ host }) => (host === null ? [] : [host]))),
         dataAt: (host) =>
           Math.min(startedAt, ...said.map((hosts) => (hosts[host]?.as_of ?? Infinity) * 1000)),
+        unwell: [...unwellIn('supervision', supervision), ...unwellIn('slurm', slurm)]
+          .sort()
+          .join('\n'),
+        withLists,
       };
     },
   };
