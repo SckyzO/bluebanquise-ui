@@ -1,7 +1,5 @@
 # Probes added by hand
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** An operator prepares a probe in BBUI, sees which hosts it would stop, and copies the lines into the inventory.
 
 **Architecture:** The rules are pure functions in `src/data/`: the lines to copy, the hosts reached, the verdict of a trial. One drawer in `src/components/probes/` draws them, opened from Hosts and from a host. A trial is a read of Prometheus through `DataSource`, answered by the relay on a live site and by a small evaluator in the simulator. "Not checked" is a third result, carried from the wire to the pages.

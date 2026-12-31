@@ -19,7 +19,7 @@ It follows two approved specs and completes them:
 ## Goals
 
 1. **See BBUI read the lab's real Prometheus and Alertmanager early** (maintainer). They come in the second of four read pull requests.
-2. **Then every page, read only** (maintainer), then the actions (maintainer), all before BBUI's store exists.
+2. **Then every page, read only** (maintainer), then the actions (maintainer). The store came between the two (#132, #133).
 3. **One login** for BBUI and the packs (maintainer).
 4. **A silent source keeps its last data, marked with its age** (maintainer).
 5. **BBUI works on today's packs.** Each route proposed upstream adds something, and nothing breaks without it.
@@ -83,7 +83,7 @@ The mockup, `mockup/real-sources.html`, shows seven screens of live mode at 2560
 
 **The configuration of a live site.** The defaults of `config.json` are the demo's: the name `atlas`, links to `mg1`. They sit in the Dockerfile and in the UI. In live mode there are none (my call): a link that is not set is absent, a cluster name that is not set reads "Cluster", and a `config.json` that cannot be read gives the same with today's warning. The image's defaults move from the Dockerfile to the server, which applies them in demo mode only, so the demo does not change. In live mode the server writes a known `BBUI_*` variable that is not set as an empty string, in its own template and in a mounted one, and the UI reads an empty string as "not set", with no warning.
 
-**What a source can do.** `DataSource` gains `can: { actions: boolean; silences: boolean; store: boolean }`, all true in the demo. The live source starts with all three false.
+**What a source can do.** `DataSource` gains `can`, all true in the demo. The live source starts with all of it false. Since the store is on every live site, `can.store` is gone, and `can` has `actions`, `silences`, `plans`, `routing` and `silenceLinks` (corrected on 2026-12-31).
 
 `useRole()` splits `canAct`:
 
@@ -92,7 +92,7 @@ The mockup, `mockup/real-sources.html`, shows seven screens of live mode at 2560
 | `canRead` | The operator level: hosts' details, logs, jobs, free text |
 | `canAct` | The operator level, and `can.actions` |
 | `canSilence` | The operator level, and `can.silences` |
-| `canWrite` | The operator level, and `can.store` |
+| `canWrite` | The operator level |
 
 A control that the source cannot serve is absent, not disabled (my call). Nothing in it is the reader's to unlock, and the read-only state is short.
 
@@ -191,7 +191,7 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 
 - **No general log lines in the snapshot.** `Snapshot.logs` goes: the host page's log card and section, and the Logs page, each run their own query (`queryLogs`), and the unit filter reads the names above. Loki's tile counts the pack events of the last 24 hours.
 - **By role.** The source starts after `/me` and never asks for what the role cannot read, so a 403 is a real surprise and not a normal answer.
-- **The packs' reads, corrected with PR 3's plan.** Prometheus gets 3 connections, its polls and the charts together; the packs and the federator 2 in all, and 1 each. That leaves 1 for Alertmanager and `/me`. `/me` is asked before a pack's read only when its last answer is more than 5 s old. When one read of a pack has to wait, the others of that pack wait with it.
+- **The packs' reads, corrected with PR 3's plan.** Prometheus gets 3 connections, its polls and the charts together; the packs and the federator 2 in all, and 1 each. That leaves 1 for Alertmanager and `/me`. `/me` is asked before a pack's read only when its last answer is more than 5 s old. When one read of a pack has to wait, the others of that pack wait with it. An action takes one of these two places, before the reads that wait, and never the other (added on 2026-12-31).
 - **One failure stays alone.** Each read has its own timer, its own last answer and its own error. A read never starts while the one before is still running. A failure is dated from the last answer, the time its tile shows, or from its own question when that left more than 35 s later: a host list read every 10 minutes has not been silent for ten.
 - **Loki and slurmrestd, corrected with PR 4's plan.** On a site that has one of them, Prometheus gets 2 connections, and Loki and slurmrestd share the third.
 - **The questions of a page** (added while building the live source), its charts and the GPUs table, go to Prometheus three at a time, and the others wait for their turn. The read of the alert rules, which came with the thresholds of a host's charts, takes its turn with them. Over HTTP/1.1 a browser keeps six connections to a site, so a Prometheus that hangs would else hold them all, and the alerts of Alertmanager would come late. A page that is left gives its questions up. When one finds Prometheus down, those that wait fail with it.
@@ -256,6 +256,8 @@ max(
 
 ### 7. The pages
 
+This is the read lot as it was designed, before the store. A live site has had the store since #388, so what this section leaves out for want of one is there today, and what needs the packs' actions comes with #264 (added on 2026-12-31).
+
 | Page | Live, read only |
 |---|---|
 | Overview | The map, the watch list, the charts, the source tiles, and an event feed with the alerts and the packs' audit lines. Of the four Operations tiles, two stay, side by side: "Issues", which counts every open issue since nobody can take one, and "In maintenance". The hand-over line, "Back in production today" and "Planned" need the store |
@@ -271,7 +273,7 @@ max(
 **The host page** reads what no list gives, while it is open: Supervision's `hosts/<host>` and its `/events` every 30 s, its `/config` and the federator's host every 10 minutes. The Console tab reads the console every 5 s, from the last offset.
 
 - `DataSource` gains `watchHosts(names): () => void`. The page declares the hosts it shows, the source reads them until the page leaves, and `hostDetail(name)` stays a plain read of what has arrived. It gives `{ status: 'loading' }` until the host list answers, then a detail whose parts may each be missing, or null for a host the inventory does not have. So the charts never wait for a pack.
-- **"Back to production"** stays. In the read lot it is a list to read, since BBUI cannot act on the packs yet: its buttons come back with the packs' actions (PR 5), for an operator, whether or not anyone has taken the issue. Until the store, it has no step 2, "Repair it, then write down what was done", since the note is in the store. Five steps are left, numbered 1 to 5.
+- **"Back to production"** stays. In the read lot it is a list to read, since BBUI cannot act on the packs yet: its buttons come back with the packs' actions (#264), for an operator, whether or not anyone has taken the issue. Until the store, it has no step 2, "Repair it, then write down what was done", since the note is in the store. Five steps are left, numbered 1 to 5.
 - **A pack without `/config`** answers 404 (every pack today). The Probes tab then lists the probes of the last pass, with their arguments, and "Where the probes come from" is absent. The Groups tab of Hosts is absent too when `api/groups` answers 404. The source asks again once an hour, not every 30 s.
 - **The Groups tab of Hosts** (`queryProbeGroups`) gets what a real request needs (my call): it stops after 35 s, as every read, so the tab offers its Retry instead of loading forever, and the source keeps the answer for 10 minutes, so a visit to Hosts does not ask for all of it again. A refusal shows on the Hosts list too, not only as a missing count.
 
@@ -374,16 +376,19 @@ From the first read pull request to the last, a page or a card whose source has 
 
 ### 11. The actions
 
-After the reads, before the store (maintainer).
+After the reads (maintainer). The store came first in the end, so an action is written in BBUI's journal, as in the demo. The plan is `../plans/2026-12-31-live-actions.md`, and this section was corrected with it on 2026-12-31.
 
-**The packs' actions.** `act` becomes asynchronous in both modes: each call gives a promise that settles when the pack has accepted the action, with the action's id, or fails with the pack's own message. The progress and the result per host come from `Snapshot.actions`, as today.
+**The packs' actions.** `act` becomes asynchronous in both modes: each call gives a promise that settles when the pack has accepted the action, with the action's id, or fails with the pack's own message when nothing was done. The progress and the result per host come from `Snapshot.actions`, as today.
 
-- The browser posts JSON to the pack, with the user's login, so the pack's audit line names the person.
+- The browser posts JSON to the pack, with the user's login, so the pack's audit line names the person. It first checks with `/me` that the login is still good and still the same person's.
+- `hosts` takes 1000 characters at most: a longer set goes in several calls, with one result.
 - Every action has an entry in `Snapshot.actions`. For acknowledge and maintenance, which the pack does at once with no job, the live source keeps the entry itself.
-- An action that answers with a job is followed every 2 s until it ends. The job goes on when the page closes.
-- An action the pack takes one host at a time (probe, acknowledge, maintenance) sends 4 requests at a time. Closing the page during it stops the hosts not sent yet, so the browser asks first.
+- An action that answers with a job is followed every 2 s until it ends, with one request per pack. The job goes on when the page closes. A pack that goes silent ends no job on screen.
+- **An answer that is lost** is looked for among the pack's jobs, or in the host's events for Supervision. BBUI never sends an action twice by itself: with nothing found, it says "Not confirmed".
+- An action the pack takes one host at a time (probe, acknowledge, maintenance) sends one request at a time. Closing the page during it stops the hosts not sent yet, so the browser asks first, and so does Log out.
 - When an action ends, the summary and the details it touches are read again at once.
-- **Nobody records it in BBUI yet.** The trace is the pack's audit line, which the event feed and the host's Events tab show (maintainer). The dialogs' note field and "I'm on it" box are absent until the store.
+- **The journal says which nodes an action reached,** apart from those that nothing was sent to and those with no clear answer. The pack's audit line stays the other trace, in the event feed and in the Journal of the host.
+- **A power change** goes from the page, as in the demo: on and reset at 300 nodes a minute at most, in batches of 50 spread over the racks, and off in parts of 200. A batch or a part waits for the end of the job before it. A site sets the pace of on and reset and the size of the parts, and 0 means one request. Above 50 nodes, the dialog carries a warning. What is left can be stopped, and does not go by itself after a sleep of more than 5 minutes.
 
 **The silences.** The relay opens `POST api/v2/silences` and `DELETE api/v2/silence/<id>` to operators, JSON only. The server sets `createdBy` to the login, whatever the body says, and prints an audit line with `pack="bbui"`, the silence's id and its matchers, without the comment. The audit query of section 8 then also takes the app `bluebanquise-ui`, the name that S8 has to give the service in journald. In the lab, BBUI's output does not go to Loki, so its own lines do not reach the feed there; `lab.sh` checks them in the container's log after the run. Linking a silence to a maintenance needs the store, so that box is absent.
 
@@ -427,7 +432,7 @@ Each pull request leaves a working app. `#132` is the store spec's S3.
 | 2 | `feat(live): read Prometheus and Alertmanager` | `src/live/` with its poller; `fromWire` by parts; the federator's host list; sections 4, 5 and 6; the banner; Alerts, the Overview's charts and tiles, the host's Metrics tab and GPUs | Nothing | PR 1, #122's three pull requests |
 | 3 | `feat(live): read the packs` and two more, in `2026-12-24-real-sources-packs.md` | Section 7. 3a: the map, Hosts, Slurm. 3b: the host page, Now, `watchHosts`, a pack without `/config`. 3c: Settings, read only | Nothing | PR 2 |
 | 4 | `feat(live): read Loki and slurmrestd`, as three in `2026-12-27-real-sources-logs.md` | 4a: section 8's settings, the one LogQL builder, the demo on the same labels. 4b: Loki and the event feed. 4c: the jobs; "Not connected yet" removed; the README | Nothing | PR 3. 4b also waits for the store on a live site (S4d-3) and #283 |
-| 5 | `feat(live): act on the packs` | Section 11, the packs | Nothing | PR 4 |
+| 5 | `feat(live): act on the packs`, as seven in `2026-12-31-live-actions.md` | Section 11, the packs | The journal | PR 4, the store on a live site |
 | 6 | `feat(live): create and expire silences` | Section 11, the silences | BBUI's audit line format in use (`pack="bbui"`) | PR 5 |
 
 - **The read lot is announced as done after PR 4** (maintainer). The lab shows each step from PR 1.
@@ -493,6 +498,6 @@ Each pull request leaves a working app. `#132` is the store spec's S3.
 
 ## Decisions
 
-**The maintainer's, 2026-12-22:** every page in read only as the first lot; the logins taken ahead from #132; Now kept read only, the store's parts hidden; the actions right after the read, with the packs' audit lines as the trace; the `groups` field, no Prometheus fallback, and BBUI working without it; source by source; a silent source's last data kept and marked; Settings read only in live mode; one silence per label, shown as one; a line on Alerts for what did not reach Alertmanager; a setting for the alerts about the whole cluster.
+**The maintainer's, 2026-12-22:** every page in read only as the first lot; the logins taken ahead from #132; Now kept read only, the store's parts hidden; the actions right after the read, with the packs' audit lines as the trace (the store came first, so BBUI's journal has them too); the `groups` field, no Prometheus fallback, and BBUI working without it; source by source; a silent source's last data kept and marked; Settings read only in live mode; one silence per label, shown as one; a line on Alerts for what did not reach Alertmanager; a setting for the alerts about the whole cluster.
 
 **Mine, to check while reading:** the mode in a meta tag; absent controls rather than disabled ones; the periods of section 3; the corrected clock; the hottest sensor; no demo defaults on a live site; the 10 minutes of the Groups tab; `{host}-bmc`; the GPUs seen in the last 7 days; the empty matchers of the silences; `slurm.timeZone`; following the logs by polling every 5 s; 100 hosts in maintenance read in detail; "not installed" on a 404; the host list in PR 2.
