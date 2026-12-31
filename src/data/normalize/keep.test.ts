@@ -1,6 +1,6 @@
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
 import { DEFAULT_ALERT_RULES } from '../hostOf';
 import type { Host, InventoryHost, PackId, ReadFailure } from '../model';
@@ -159,9 +159,12 @@ function nextOf(before: WireParts, now: number, site: ReturnType<typeof answersO
 }
 
 describe('what a source keeps of the answers that did not change', () => {
-  it('gives what is made anew, whatever answers, fails or grows old', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Reads drawn sites with a memory and without: they must agree. How often the hosts were kept. */
+  function compare(seeds: number) {
     let kept = 0;
-    for (let seed = 1; seed <= 40; seed++) {
+    for (let seed = 1; seed <= seeds; seed++) {
       const site = answersOf(mulberry32(seed));
       const keep = createKeep(share);
       let now = START;
@@ -181,9 +184,32 @@ describe('what a source keeps of the answers that did not change', () => {
         last = made.hosts;
       }
     }
+    return kept;
+  }
+
+  it('gives what is made anew, whatever answers, fails or grows old', () => {
+    const kept = compare(40);
     // It compares nothing if nothing is kept, or if all is.
     expect(kept).toBeGreaterThan(400);
     expect(kept).toBeLessThan(3_600);
+  });
+
+  it.each([
+    ['all', () => 1, 4],
+    ['some', mulberry32(4), 1],
+  ])('only works more once %s of the answers it knew have left the memory', (_, draw, times) => {
+    const Real = WeakRef;
+    // The garbage collector, at its worst: it takes what is asked for the moment before.
+    class Emptied<T extends object> extends Real<T> {
+      override deref = () => (draw() > 0.98 ? undefined : super.deref());
+    }
+    vi.stubGlobal('WeakRef', Emptied);
+    compare(10);
+    const make = vi.fn(() => ['c001']);
+    const keep = createKeep(share);
+    const answer = {};
+    for (let i = 0; i < 4; i++) expect(keep('hosts', [answer], make)).toEqual(['c001']);
+    expect(make).toHaveBeenCalledTimes(times);
   });
 
   it('turns the hosts of a silent pack old at the same millisecond as without it', () => {
