@@ -1,11 +1,14 @@
 // Test helper: a panel of the probes, opened from its button.
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
+// The code of the panels, before the first test: when many files run at once, it can take longer to
+// come than a test may last.
+import '../AddProbePanel';
+import '../TestProbePanel';
 
 /**
  * Opens the panel `title` from the button `name`: "Add a probe" by default. Its code comes on
- * demand: wait for it, however long the machine takes, and not for a second. No fake timer brings it
- * either.
+ * demand: wait for it, and not for a time. No fake timer brings it either.
  */
 export async function openProbePanel(name = 'Add a probe', title = name) {
   fireEvent.click(screen.getByRole('button', { name }));

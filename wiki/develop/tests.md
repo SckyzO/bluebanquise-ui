@@ -149,9 +149,12 @@ It does not run `make test-e2e`, `make test-screens` or anything of the lab: run
 GitHub's machines are slower than most. If a unit test times out there and not on yours, run its file with less than half a processor (two whole ones do not show it):
 
 ```bash
-docker run --rm --cpus=0.45 -v "$PWD:/workspace" -w /workspace -u "$(id -u):$(id -g)" \
+docker run --rm --cpus=0.45 -e VITEST_FS_MODULE_CACHE=false \
+  -v "$PWD:/workspace" -w /workspace -u "$(id -u):$(id -g)" \
   -e HOME=/home/node bluebanquise-ui-dev:latest pnpm vitest run <file>
 ```
+
+The variable matters: Vitest keeps the code it has prepared in `node_modules/.vitest-cache`, and the CI starts without it. With the cache, a test that is slow because it loads code is slow once, then never again.
 
 ## Releases
 
