@@ -55,14 +55,39 @@ describe('packVerdict', () => {
       intent: 'warning',
       failing: ['c003'],
       lines: [
-        '1 of 4 fails. Once added, this probe would stop c003 and Slurm would drain it. The trial itself stopped nothing.',
+        '1 of 4 fails. Once added, this probe would stop c003 and Slurm would drain it. The other 380 were not tried. The trial itself stopped nothing.',
       ],
+      allFail: false,
     });
     const two = names(4).map((n, i) => row(n, i > 1));
     expect(lines(two, reach(names(4)))[0]).toMatch(
       /^2 of 4 fail\. .* stop c\[001-002\] and Slurm would drain them\. /
     );
     expect(lines([row('c001', false)], reach(names(1)))[0]).toMatch(/^It fails\. Once added/);
+  });
+
+  it('counts the hosts that were not tried after a failure too', () => {
+    const four = names(4).map((n) => row(n, false));
+    const end = 'The trial itself stopped nothing.';
+    expect(lines(four, reach(names(384)))).toEqual([
+      `4 of 4 fail. Once added, this probe would stop c[001-004] and Slurm would drain them. The other 380 were not tried. ${end}`,
+    ]);
+    expect(lines(four, reach(names(5)))[0]).toMatch(
+      /drain them\. The other one was not tried\. The trial/
+    );
+    // Every one was tried, or how many are left is not known.
+    expect(lines(four, reach(names(4)))[0]).not.toContain('not tried');
+    expect(lines(four, null)).toEqual([`4 of 4 fail: c[001-004]. ${end}`]);
+  });
+
+  it('tells a trial where every host that was checked fails', () => {
+    const all = (rows: Tried[]) => packVerdict(rows, reach(names(384))).allFail;
+    expect(all([row('c001', false), row('c002', false)])).toBe(true);
+    // A host with no answer is no proof that the probe passes somewhere.
+    expect(all([row('c001', false), row('c002', null), none('c003')])).toBe(true);
+    expect(all([row('c001', false), row('c002', true)])).toBe(false);
+    expect(all([row('c001', true)])).toBe(false);
+    expect(all([row('c001', null), none('c002')])).toBe(false);
   });
 
   it.each([
@@ -91,6 +116,7 @@ describe('packVerdict', () => {
     expect(packVerdict(rows, reach(names(3)))).toEqual({
       intent: 'warning',
       failing: [],
+      allFail: false,
       lines: [
         'The one that was checked passes.',
         'Not checked on 1 host: c002.',

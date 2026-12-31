@@ -89,7 +89,7 @@ describe('the trial of a probe of the pack', () => {
       ['c004', 'OK', '0.4 s', 'OK: mounted'],
     ]);
     expect(panel()).toHaveTextContent(
-      '1 of 4 fails. Once added, this probe would stop c003 and Slurm would drain it. The trial itself stopped nothing.'
+      '1 of 4 fails. Once added, this probe would stop c003 and Slurm would drain it. The other 380 were not tried. The trial itself stopped nothing.'
     );
     // It was tried: the lines come without the count.
     expect(count()).toBeNull();
@@ -166,6 +166,45 @@ describe('the trial of a probe of the pack', () => {
     expect(count()).toHaveValue('384');
     await click('Try again');
     expect(count()).toHaveValue('');
+  });
+
+  it('asks the count again when every host fails and others were not tried', async () => {
+    await renderTrial(() => Promise.resolve(FAIL));
+    type(count()!, '384');
+    expect(button('Copy the lines')).toBeEnabled();
+    await click('Try it');
+    expect(count()).toHaveAccessibleName('Type 384 to see the lines');
+    expect(count()).toHaveValue('');
+    expect(count()).toHaveAccessibleDescription(
+      'Asked because every host checked fails. The other 380 were not tried.'
+    );
+    expect(button('Copy the lines')).toBeDisabled();
+    type(count()!, '4');
+    expect(button('Copy the lines')).toBeDisabled();
+    type(count()!, '384');
+    expect(button('Copy the lines')).toBeEnabled();
+  });
+
+  it('asks it with sixteen failed hosts out of seventeen, as above sixteen everywhere', async () => {
+    await renderTrial(() => Promise.resolve(FAIL), 'c[001-017]');
+    type(triedOn(), 'c[001-016]');
+    await click('Try it');
+    expect(count()).toHaveAccessibleName('Type 17 to see the lines');
+    expect(count()).toHaveAccessibleDescription(
+      'Asked because every host checked fails. The other one was not tried.'
+    );
+  });
+
+  it.each([
+    ['sixteen hosts in all', 'c[001-016]', 'c[001-004]'],
+    ['every host tried', 'c[001-004]', 'c[001-004]'],
+  ])('gives the lines after a failure on each one with %s', async (_, where, on) => {
+    await renderTrial(() => Promise.resolve(FAIL), where);
+    expect(triedOn()).toHaveValue(on);
+    await click('Try it');
+    expect(panel()).toHaveTextContent('4 of 4 fail.');
+    expect(count()).toBeNull();
+    expect(button('Copy the lines')).toBeEnabled();
   });
 
   it('goes with its cluster when the demo makes another', async () => {

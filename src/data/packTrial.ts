@@ -8,7 +8,10 @@ import { drainOf, namedHosts, unseenDrain, type Verdict } from './trial';
 /** A host of the trial: its result, or why it has none; neither while the probe runs there. */
 export type Tried = { host: string; test: ProbeTest | null; error: string | null };
 
-export type PackVerdict = Pick<Verdict, 'intent' | 'lines' | 'failing'>;
+export type PackVerdict = Pick<Verdict, 'intent' | 'lines' | 'failing'> & {
+  /** Every host that was checked fails, one at least: the others may well do the same. */
+  allFail: boolean;
+};
 
 /** What the probe would do to the hosts where it fails, without what the trial did. */
 function wouldStop(failing: string[], reach: Reach): string {
@@ -21,13 +24,18 @@ function wouldStop(failing: string[], reach: Reach): string {
   return unseen ? `${error} ${unseenDrain(failing)}.` : error;
 }
 
-function failText(failing: string[], total: number, reach: Reach | null): string {
+function failText(
+  failing: string[],
+  total: number,
+  reach: Reach | null,
+  untried: number | null
+): string {
   const count = `${failing.length} of ${total} ${failing.length === 1 ? 'fails' : 'fail'}`;
   const nothing = 'The trial itself stopped nothing.';
   if (reach === null) {
     return `${total === 1 ? 'It fails' : `${count}: ${fold(failing)}`}. ${nothing}`;
   }
-  return `${total === 1 ? 'It fails' : count}. ${wouldStop(failing, reach)} ${nothing}`;
+  return `${total === 1 ? 'It fails' : count}. ${wouldStop(failing, reach)}${untriedText(untried)} ${nothing}`;
 }
 
 function passText(total: number, untried: number | null): string {
@@ -40,11 +48,12 @@ function passText(total: number, untried: number | null): string {
 
 /** The hosts the probe would run on and the trial left out; null when their number is not known. */
 function untriedText(untried: number | null): string {
-  if (untried === null || untried === 0) return '';
-  return untried === 1
-    ? ' The other one was not tried.'
-    : ` The other ${countText(untried)} were not tried.`;
+  return untried === null || untried === 0 ? '' : ` ${othersText(untried)}`;
 }
+
+/** Says that `count` hosts, one at least, were left out of the trial. */
+export const othersText = (count: number): string =>
+  count === 1 ? 'The other one was not tried.' : `The other ${countText(count)} were not tried.`;
 
 /**
  * What the trial says, once each host has its result or a reason. `reach` holds the hosts that the
@@ -60,7 +69,7 @@ export function packVerdict(rows: readonly Tried[], reach: Reach | null): PackVe
 
   let first: string;
   if (checked === 0) first = 'The trial says nothing of this probe.';
-  else if (failing.length > 0) first = failText(failing, rows.length, reach);
+  else if (failing.length > 0) first = failText(failing, rows.length, reach, untried);
   else if (checked === rows.length) {
     first = passText(checked, untried);
   } else if (checked === 1) first = `The one that was checked passes.${untriedText(untried)}`;
@@ -70,5 +79,10 @@ export function packVerdict(rows: readonly Tried[], reach: Reach | null): PackVe
   if (unchecked.length > 0) lines.push(`Not checked on ${namedHosts(unchecked)}.`);
   if (without.length > 0) lines.push(`No result on ${namedHosts(without)}.`);
   const isSure = lines.length === 1 && failing.length === 0;
-  return { intent: isSure ? 'success' : 'warning', lines, failing };
+  return {
+    intent: isSure ? 'success' : 'warning',
+    lines,
+    failing,
+    allFail: checked > 0 && failing.length === checked,
+  };
 }

@@ -5,6 +5,7 @@ import { countText } from '../../data/clusterSize';
 import { joinNames } from '../../data/joinNames';
 import type { Host, ProbeGroup } from '../../data/model';
 import { fold } from '../../data/nodeset';
+import { othersText } from '../../data/packTrial';
 import {
   groupPiece,
   hostArgsError,
@@ -418,7 +419,11 @@ export type Lines = {
   blocks: LinesBlock[];
 };
 
-/** The lines. `failing` is how many hosts the trial says would fail, null when nothing was tried. */
+/**
+ * The lines. `failing` is how many hosts the trial says would fail, null when nothing was tried.
+ * `leftOut` is how many hosts were not tried when every one that was checked fails, 0 otherwise: the
+ * probe may then stop them all.
+ */
 export function readLines(
   form: Form,
   reading: Reading,
@@ -428,24 +433,19 @@ export function readLines(
     trial: Trial;
     onQuery: OnQuery;
     failing: number | null;
+    leftOut: number;
     /** The count of hosts, as typed. */
     typed: string;
   }
 ): Lines {
   const { reached, chosen, probe, newGroup } = reading;
-  const { waiting, failing, typed } = given;
+  const { waiting, failing, leftOut, typed } = given;
   const held = heldBy({ form, reading, waiting }, given);
-  const of = failing ?? reached.length;
-  const count =
-    held === null && of > TYPED_COUNT_ABOVE
-      ? {
-          of,
-          hint:
-            failing === null
-              ? `Asked because nothing was tried on these ${countText(of)} hosts.`
-              : `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`,
-        }
-      : null;
+  const of = failing === null || leftOut > 0 ? reached.length : failing;
+  let hint = `Asked when more than ${TYPED_COUNT_ABOVE} hosts would be stopped, as for every action.`;
+  if (failing === null) hint = `Asked because nothing was tried on these ${countText(of)} hosts.`;
+  else if (leftOut > 0) hint = `Asked because every host checked fails. ${othersText(leftOut)}`;
+  const count = held === null && of > TYPED_COUNT_ABOVE ? { of, hint } : null;
   const ready = held === null && (count === null || typed.trim() === String(count.of));
   const { entry } = probe;
   const pieces =

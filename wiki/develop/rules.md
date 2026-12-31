@@ -61,10 +61,11 @@ The host also waits while BBUI has not read its events. When nobody knows when t
 - What the test finds is what a pass would find at that moment, with the same arguments.
 - Exit code 3 is "Not checked" for the scripts that ask for it, a failure for the others.
 - A trial goes on 16 hosts at most. A host with no result is never counted as one that passes.
+- When every host that was checked fails and others were not tried, the probe may stop them all. Above 16 hosts, the panel then asks for their number before it gives the lines, as when nothing was tried.
 - The page asks `can.testProbe` of its `DataSource`, apart from `can.actions`: true in the demo, false on a live site.
 
-**Code:** `startProbeTest` in `src/sim/probeTest.ts`, and `packVerdict` in `src/data/packTrial.ts` for the words of the trial.
-**Tests:** `src/sim/probeTest.test.ts`, `src/data/packTrial.test.ts`, and `tests/e2e/test-probe.spec.ts`.
+**Code:** `startProbeTest` in `src/sim/probeTest.ts`, `packVerdict` in `src/data/packTrial.ts` for the words of the trial, and `readLines` in `src/components/probes/form.ts` for the number to type.
+**Tests:** `src/sim/probeTest.test.ts`, `src/data/packTrial.test.ts`, `src/components/probes/PackTrial.test.tsx`, and `tests/e2e/test-probe.spec.ts`.
 
 ## The later group wins
 

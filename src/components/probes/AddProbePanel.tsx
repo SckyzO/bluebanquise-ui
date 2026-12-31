@@ -146,6 +146,11 @@ export function AddProbePanel({
   let failing: number | null = null;
   if (isQuery) failing = verdict?.failing.length ?? null;
   else if (wasTried) failing = packSays.failing.length;
+  let leftOut = 0;
+  if (packSays?.allFail) {
+    const ran = new Set(run!.rows.map((row) => row.host));
+    leftOut = reading.reached.filter((name) => !ran.has(name)).length;
+  }
   const trialId = isQuery ? trial.id : (run?.id ?? null);
   const typedCount = typed.trial === trialId ? typed.text : '';
   let onQuery: OnQuery = 'asking';
@@ -158,6 +163,7 @@ export function AddProbePanel({
     trial,
     onQuery,
     failing,
+    leftOut,
     typed: typedCount,
   });
 
