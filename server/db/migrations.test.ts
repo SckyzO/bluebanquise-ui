@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   POSTGRES_MIGRATIONS,
@@ -7,6 +8,33 @@ import {
 } from './migrations';
 
 const file = (name: string) => `./migrations/${name}.sqlite.sql`;
+
+/**
+ * The SHA-256 of each file, as it was merged. A site may have run it, so it never changes again: a
+ * change is a new pair of files, with its line here.
+ */
+const MERGED: Record<string, { sqlite: string; pg: string }> = {
+  '0001_users': {
+    sqlite: '20e7ee680d6f12279e4e52a7f616755446c35ddc1e79c3078b7853587c918823',
+    pg: 'baf82f6f4ad74e39db3067ed0d6b3df0f91921e8c5c2d378ffc09b106d6dc5d4',
+  },
+  '0002_store': {
+    sqlite: '61693afbb01b4fde2a6572fdbf6140f6f3bf13fee0a1112852c902c9072cb80a',
+    pg: '2f27934d2797745eb0325157962f65c13b89fcb16b2d196c125e4704bd1388da',
+  },
+  '0003_redaction': {
+    sqlite: '4c8b3e828bb3bd6dba37ec4f7eee336d2bdf4f9e4f8c425119d2342c34421732',
+    pg: '5f5b6c06125706965fe6f2a4e560bc5dd808446b12951d0a974e91863d0ef48f',
+  },
+  '0004_worker': {
+    sqlite: '6e395909a8bbcc9ba71ea33a8d0e9ce23383358b784f181839983ea72ef048a3',
+    pg: '5a77fc7c77842a0bfb59059fe104d8ed9dde153b3d331aff5309a2231361a54d',
+  },
+  '0005_plans': {
+    sqlite: '874820d111b30cc2ba1cedfea77e5f47be2bc6a1cfe7eea91688928ce92913ef',
+    pg: '37929cea5b266672ffe9d8d4ab0d1ba945f82bf51fa81a22f0883b34abdb77ad',
+  },
+};
 
 describe('readMigrations', () => {
   it('sorts the files by number', () => {
@@ -53,5 +81,16 @@ describe('the migrations of the two engines', () => {
     for (const { sql } of migrations) {
       expect(sql).not.toMatch(/\b(BEGIN|COMMIT|ROLLBACK|PRAGMA)\b/i);
     }
+  });
+
+  it('never change once merged', () => {
+    const sums = (migrations: Migration[]) =>
+      migrations.map(({ sql }) => createHash('sha256').update(sql).digest('hex'));
+    const pg = sums(POSTGRES_MIGRATIONS);
+    const files = sums(SQLITE_MIGRATIONS).map((sqlite, index) => {
+      const { version, name } = SQLITE_MIGRATIONS[index]!;
+      return [`${String(version).padStart(4, '0')}_${name}`, { sqlite, pg: pg[index] }];
+    });
+    expect(Object.fromEntries(files)).toEqual(MERGED);
   });
 });
