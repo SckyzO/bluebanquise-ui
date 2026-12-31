@@ -63,9 +63,9 @@ The account was removed, its password changed, or you logged out in another tab.
 
 BBUI did not answer, so the browser may still have your login. Close the browser to be sure.
 
-## … has not answered for 5 minutes. Showing its last data.
+## … has not answered for 5 minutes.
 
-A banner names the source that is silent, or `has given no answer BBUI can read`. For Alertmanager, Prometheus, Loki and slurmrestd, BBUI's log has the reason:
+A red banner names the source that is silent, or `has given no answer BBUI can read`, and says [what you miss](../use/index.md#when-a-service-does-not-answer). The pages keep its last data. For Alertmanager, Prometheus, Loki and slurmrestd, BBUI's log has the reason:
 
 - `Prometheus does not answer: ECONNREFUSED`: nothing listens at the address BBUI has. In a container without `--network host`, `127.0.0.1` is the container itself.
 - `Prometheus took more than 30 seconds`: it is too slow.
@@ -75,6 +75,12 @@ A banner names the source that is silent, or `has given no answer BBUI can read`
 - `Can not use slurmrestd's token file …`: the end of the line says what is wrong with the file.
 
 The browser asks the packs itself, so that log does not say why a pack is silent. Open the pack's own page, with the same account. `Slurm refused a login that BBUI accepts.` means that this pack does not accept the account.
+
+## … gives old data, 9 minutes old.
+
+The pack answers, and what it gives has not changed for more than three of its refresh periods: the part of it that reads the hosts is late or stopped. Look at the log of that pack. For a tool such as Prometheus, BBUI has just asked again after a pause and got no answer: the banner turns red at the next failure, or goes away.
+
+`Slurm not read: …` is what the Slurm pack says when it answers and cannot read Slurm itself. The rest of the line is the error of Slurm's command.
 
 ## Not on the map: Slurm (unavailable).
 

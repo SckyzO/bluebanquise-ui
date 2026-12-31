@@ -12,6 +12,12 @@ export function durationText(since: number, now: number): string {
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
+/** The same, in seconds under a minute: "26 s", "12 min". */
+export function shortAge(since: number, now: number): string {
+  const seconds = Math.max(1, Math.floor((now - since) / 1000));
+  return seconds < 60 ? `${seconds} s` : durationText(since, now);
+}
+
 /** The same in whole words, from one second on: "40 seconds", "1 minute", "3 hours", then "2 days". */
 export function durationWords(since: number, now: number): string {
   const seconds = Math.max(1, Math.floor((now - since) / 1000));

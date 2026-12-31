@@ -76,8 +76,8 @@ export type ReadState = { asOf: number | null; failure: ReadFailure | null };
 
 /** One source: see `Snapshot.sources`. */
 export type SourceTile = {
+  /** What the summary of a pack says: Slurm's says there that it cannot read Slurm. Empty for a tool. */
   text: string;
-  version: string | null;
   asOf: number;
   /** null for a pack that never answered: its summary gives it. */
   refresh: number | null;

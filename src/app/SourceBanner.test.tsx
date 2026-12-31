@@ -18,7 +18,8 @@ import {
 } from '../live/fixtures/site';
 import { AllocatedProvider } from '../pages/overview/allocated';
 import { LoadCard } from '../pages/overview/LoadCard';
-import { SourcesLine } from '../pages/overview/SourcesLine';
+import { serviceRow, servicesWord } from '../pages/overview/fixtures/services';
+import { ServicesLine } from '../pages/overview/ServicesLine';
 import { createSimulatorSource } from '../sim';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
@@ -48,7 +49,7 @@ function mount(source: DataSource, session: Session | null) {
             <div data-testid="banner">
               <SourceBanner />
             </div>
-            <SourcesLine />
+            <ServicesLine />
             <AllocatedProvider>
               <LoadCard />
             </AllocatedProvider>
@@ -59,7 +60,10 @@ function mount(source: DataSource, session: Session | null) {
   );
 }
 
-/** A live site on screen, with `first` among its first answers. */
+/**
+ * A live site on screen, with `first` among its first answers. Its reader is a viewer, who has five
+ * services: Loki is for operators.
+ */
 async function opened(first: Record<string, Answer> = {}) {
   const site = liveSite();
   Object.assign(site.answers, { [RANGE]: () => json(error422, 422) }, first);
@@ -69,10 +73,7 @@ async function opened(first: Record<string, Answer> = {}) {
 }
 
 const banner = () => screen.getByTestId('banner');
-const source = (name: string) =>
-  within(screen.getByRole('list', { name: 'Data sources' })).getByRole('button', {
-    name: new RegExp(`^${name}`),
-  });
+const LOST = 'No charts, no CPU and GPU numbers, and no new alert can fire.';
 
 describe('the banner of the sources', () => {
   it('takes no place while the sources answer', async () => {
@@ -88,53 +89,53 @@ describe('the banner of the sources', () => {
 
   it('comes with the second failure, together with the words of the source, and not before', async () => {
     const { answers } = await opened();
-    expect(source('Prometheus')).toHaveAccessibleDescription(/^2 pending\. Updated/);
-    expect(source('Prometheus')).toHaveAccessibleName('Prometheus');
+    expect(servicesWord()).toHaveTextContent('5 services OK');
     answers[PENDING] = down;
     // Its first failure is 15 s after its first answer.
     await pass(16 * SECOND);
     expect(banner()).toBeEmptyDOMElement();
-    expect(source('Prometheus')).toHaveAccessibleName('Prometheus');
-    const unknown = () => source('Prometheus').textContent === 'Prometheus, no answer';
+    expect(servicesWord()).toHaveTextContent('5 services OK');
+    const unknown = () => servicesWord().textContent === '4 of 5 services OK';
     for (let s = 0; s < 20; s++) {
       await pass(SECOND);
       expect(unknown()).toBe(banner().childElementCount > 0);
     }
     expect(banner()).toHaveTextContent(
-      /^Prometheus has not answered for \d\d seconds\. Showing its last data\.$/
+      new RegExp(`^Prometheus has not answered for \\d\\d seconds\\. ${LOST}The 4 others answer$`)
     );
-    expect(source('Prometheus')).toHaveAccessibleDescription(/2 pending/);
+    expect(serviceRow('Prometheus')).toHaveTextContent(/down, \d\d s.*The tool does not answer\.$/);
     answers[PENDING] = () => json({ status: 'success', data: { alerts: [] } });
     await pass(16 * SECOND);
     expect(banner()).toBeEmptyDOMElement();
   });
 
-  it('is one for several, as old as the first, and promises no data that never came', async () => {
+  it('has a line for each, and promises no data that never came', async () => {
     await opened({ [HOSTS]: down, [ALERTS]: down, [SILENCES]: down });
     // The host list is read again 30 s after its failure.
     await pass(39 * SECOND);
     expect(banner()).toHaveTextContent(
-      /^The cluster's host list and Alertmanager have not answered for (39|40) seconds\.$/
+      /^The cluster's host list has not answered for (39|40) seconds\. No data from it yet\.Alertmanager has not answered for (39|40) seconds\. No data from it yet\.The 4 others answer$/
     );
-    expect(source('Alertmanager')).toHaveAccessibleName('Alertmanager, no answer');
+    expect(within(banner()).getAllByRole('alert')).toHaveLength(2);
+    expect(serviceRow('Alertmanager')).toHaveTextContent(/down, \d+ s/);
   });
 
-  it('does not call silent a source whose answers cannot be read, as its tooltip says', async () => {
+  it('does not call silent a source whose answers cannot be read, as its line says', async () => {
     const { answers } = await opened();
     answers[PENDING] = () => new Response('<!doctype html><title>Sign in</title>');
     await pass(40 * SECOND);
     expect(banner()).toHaveTextContent(
-      /^Prometheus has given no answer BBUI can read for \d\d seconds\. Showing its last data\.$/
+      /^Prometheus has given no answer BBUI can read for \d\d seconds\. No charts/
     );
-    expect(source('Prometheus')).toHaveAccessibleDescription(
-      /2 pending, \d\d seconds ago\. Prometheus answered something BBUI cannot read\./
+    expect(serviceRow('Prometheus')).toHaveTextContent(
+      /Prometheus answered something BBUI cannot read\.$/
     );
   });
 
   it('says that the host list refuses a good login, and not that it is silent', async () => {
     await opened({ [HOSTS]: refuse });
     expect(banner()).toHaveTextContent(
-      /^The cluster's host list refused a login that BBUI accepts\. No data for 1 second\.$/
+      /^The cluster's host list refused a login that BBUI accepts\. No data from it yet\.$/
     );
     expect(within(banner()).getByRole('alert')).toHaveTextContent(/BBUI accepts\.$/);
   });
@@ -182,16 +183,14 @@ describe('the banner of the sources', () => {
       /^Too many failed logins from 192\.0\.2\.10\. BBUI tries again by itself at \d\d:\d\d\.$/
     );
     expect(banner().childElementCount).toBe(1);
-    for (const name of ['Alertmanager', 'Prometheus', 'Slurm']) {
-      expect(source(name)).toHaveAccessibleDescription(/Too many failed logins/);
-      expect(source(name)).toHaveAccessibleName(`${name}, error`);
-    }
+    // Nor by the word, which is not there.
+    expect(screen.queryByRole('button', { name: /services/ })).toBeNull();
     // It ends: everything is read at once, before anyone is told that a source gave nothing.
     Object.assign(answers, good);
     act(unblock);
     await pass(SECOND);
     expect(banner()).toBeEmptyDOMElement();
-    expect(source('Slurm')).not.toHaveAccessibleDescription(/Too many failed logins/);
+    expect(servicesWord()).toHaveTextContent('5 services OK');
   });
 
   it('says when a block ends in the time zone of the profile', async () => {

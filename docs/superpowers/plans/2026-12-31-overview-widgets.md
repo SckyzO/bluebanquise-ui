@@ -102,7 +102,7 @@ W3 brings the forms, the first widget that has two. W5 has none, so it can run b
 **Produces:** `servicesOf(snapshot, role, tools): Service[]` with `{ id, name, state: 'ok' | 'old' | 'down' | 'waiting', since, lost }`, used by the word, the banner, E and F. `LOST: Record<SourceId | 'inventory' | 'jobs' | 'board', string>`: the banner names three reads that are no service.
 
 1. **`servicesOf`**, from `sourceState` and the inputs that `SourcesLine` makes today. Not installed, not configured, not allowed: not in the list. One place decides what is down, so the word and the banner cannot differ. Today they do: `outagesOf` reads each read on its own and leaves a refusal out, `sourceState` has one failure a service and says "error" for `notRead`. The spec settles each case.
-2. **The word** and its window with the plain list. The notes of today's tooltips (version, refresh period, reason of a refusal) go in the list: nothing that can be read today is lost.
+2. **The word** and its window with the plain list. While a service is well, it has one line, as in the picture. One that is down, old, refused or awaited has a gray line under it: the reason, and what it costs. The version of a pack, its refresh period and its last text are read nowhere any more, and the code that made them goes.
 3. **The banner.** It gains the red and the amber looks, the sentence and "The 5 others answer". Old data now shows a banner too.
 4. **Its place on the Overview**, under the title. The shell leaves it to that page.
 

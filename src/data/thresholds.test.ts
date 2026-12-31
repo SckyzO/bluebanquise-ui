@@ -513,7 +513,6 @@ describe('ruleNote', () => {
 describe('ruleAlertsKnown', () => {
   const tile = (over: Partial<SourceTile>): SourceTile => ({
     text: '',
-    version: null,
     asOf: NOW,
     refresh: 10,
     failure: null,

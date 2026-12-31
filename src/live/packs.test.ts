@@ -5,6 +5,7 @@ import type { FailureKind, PackId, Snapshot } from '../data/model';
 import { outagesOf } from '../data/outages';
 import { isInstalled, leftOutPacks } from '../data/packs';
 import { ReadError } from '../data/readError';
+import { servicesOf } from '../data/services';
 import { unsignedSilence } from '../data/silences';
 import type { AmSilenceV2, PackJob } from '../data/wire';
 import { browserClock } from './clock';
@@ -209,7 +210,7 @@ describe('a pack that hangs', () => {
     for (const read of [reads.operationSummary, reads.operationJobs]) {
       expect(read.failure?.message).toBe('Operation took more than 35 seconds.');
     }
-    expect(outagesOf(site.snapshot())?.names).toEqual(['Operation']);
+    expect(outagesOf(site.snapshot()).map(({ name }) => name)).toEqual(['Operation']);
   });
 
   it('leaves one of the six connections of a browser free, whatever else hangs', async () => {
@@ -242,9 +243,51 @@ describe('a pack that hangs', () => {
       expect(timesOf(site, ...OF_SLURM)).toEqual([35, 35, 35]);
       expect(site.snapshot().sources.slurm).toMatchObject({ failure: null });
       for (const { reads } of site.snapshots) expect(reads.slurmSummary.failure).toBeNull();
-      expect(outagesOf(site.snapshot())?.names).toEqual(["The cluster's host list", name]);
+      expect(outagesOf(site.snapshot()).map(({ name }) => name)).toEqual([
+        "The cluster's host list",
+        name,
+      ]);
     }
   );
+});
+
+describe('the state of a pack', () => {
+  const PACK_IDS = ['supervision', 'operation', 'slurm'] as const;
+  const stateOf = (site: Site, pack: PackId) =>
+    servicesOf(site.snapshot(), { canRead: true, hasLoki: true }).find(({ id }) => id === pack)!
+      .state;
+  /** Its states one after the other over this time, looked at every five seconds. */
+  async function statesOver(site: Site, pack: PackId, seconds: number) {
+    const states = [stateOf(site, pack)];
+    for (let i = 0; i < seconds; i += 5) {
+      await pass(5 * SECOND);
+      const state = stateOf(site, pack);
+      if (state !== states.at(-1)) states.push(state);
+    }
+    return states;
+  }
+
+  it.each(
+    PACK_IDS.flatMap((pack) => [[pack, 'fails', down] as const, [pack, 'hangs', hang] as const])
+  )('goes from well to down when %s %s, and stays down', async (pack, _how, answer) => {
+    const site = openedBy('operator');
+    await pass(SECOND);
+    site.answers[SUMMARIES[pack]] = answer;
+    expect(await statesOver(site, pack, 600)).toEqual(['ok', 'down']);
+  });
+
+  it.each(PACK_IDS)('is old while %s answers with the data of before, then down', async (pack) => {
+    const site = openedBy('operator');
+    const frozen = summaryNow(pack);
+    site.answers[SUMMARIES[pack]] = () => json(frozen);
+    await pass(SECOND);
+    // Old after three of its own periods, which are half an hour for Supervision.
+    const old = frozen.as_of + 3 * frozen.refresh - START / SECOND;
+    expect(await statesOver(site, pack, old - 10)).toEqual(['ok']);
+    expect(await statesOver(site, pack, 60)).toEqual(['ok', 'old']);
+    site.answers[SUMMARIES[pack]] = down;
+    expect(await statesOver(site, pack, 600)).toEqual(['old', 'down']);
+  });
 });
 
 describe('a list that fails while the summary of its pack is good', () => {
@@ -471,7 +514,9 @@ describe('a pack that refuses a good login', () => {
     for (const failure of failuresOf(site.snapshot())) {
       expect(failure).toMatchObject({ kind: 'down', message: REFUSED, refusedLogin: true });
     }
-    expect(outagesOf(site.snapshot())).toMatchObject({ names: ['Slurm'], refusal: REFUSED });
+    expect(outagesOf(site.snapshot())).toMatchObject([
+      { name: 'Slurm', why: REFUSED, answers: true },
+    ]);
     // Neither the tab nor the role brings a request forward.
     site.hide(true);
     site.hide(false);
@@ -547,7 +592,7 @@ describe('a pack that is not installed', () => {
     await pass(HUNG_WAIT_MS + 30 * SECOND);
     for (const s of site.snapshots) {
       expect(isInstalled(s.sources[pack])).toBe(false);
-      expect(outagesOf(s)).toBeNull();
+      expect(outagesOf(s)).toEqual([]);
       for (const host of s.hosts) expect(host.packs).not.toHaveProperty(pack);
     }
     site.answers[url] = refuse;
