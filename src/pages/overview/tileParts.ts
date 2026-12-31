@@ -1,4 +1,5 @@
 // What the bar of each tile of the Overview is cut in, with the words of its legend.
+import { seriesColor } from '@sckyzo/cosmos-charts';
 import { countText } from '../../data/clusterSize';
 import type { Alert } from '../../data/model';
 import type { Row } from '../operations/stages';
@@ -21,7 +22,7 @@ export const TONE_COLOR: Record<Tone, string> = {
   bad: 'var(--color-red-500)',
   quiet: 'var(--color-gray-400)',
   cpu: 'var(--color-brand-500, #465fff)',
-  gpu: 'var(--color-chart-2, #06b6d4)',
+  gpu: seriesColor(1),
 };
 
 export interface TilePart {
