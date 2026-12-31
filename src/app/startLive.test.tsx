@@ -90,7 +90,6 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  reactEnv.IS_REACT_ACT_ENVIRONMENT = true;
   act(() => root.unmount());
   document.body.replaceChildren();
   document.title = '';

@@ -8,7 +8,7 @@ import '../TestProbePanel';
 
 /**
  * Opens the panel `title` from the button `name`: "Add a probe" by default. Its code comes on
- * demand: wait for it, and not for a time. No fake timer brings it either.
+ * demand: wait until it is there, not for a set time. No fake timer brings it either.
  */
 export async function openProbePanel(name = 'Add a probe', title = name) {
   fireEvent.click(screen.getByRole('button', { name }));
