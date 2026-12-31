@@ -1,0 +1,74 @@
+// What a script of the pack would do once it is a probe, from a run of it on a few hosts.
+import type { ProbeTest } from './checks';
+import { countText } from './clusterSize';
+import { fold } from './nodeset';
+import type { Reach } from './probeTargets';
+import { drainOf, namedHosts, unseenDrain, type Verdict } from './trial';
+
+/** A host of the trial: its result, or why it has none; neither while the probe runs there. */
+export type Tried = { host: string; test: ProbeTest | null; error: string | null };
+
+export type PackVerdict = Pick<Verdict, 'intent' | 'lines' | 'failing'>;
+
+/** What the probe would do to the hosts where it fails, without what the trial did. */
+function wouldStop(failing: string[], reach: Reach): string {
+  const names = fold(failing);
+  const { drained, unseen } = drainOf(failing, reach);
+  if (drained !== null) {
+    return `Once added, this probe would stop ${names} and Slurm would drain ${drained}.`;
+  }
+  const error = `Once added, this probe would put ${names} in error.`;
+  return unseen ? `${error} ${unseenDrain(failing)}.` : error;
+}
+
+function failText(failing: string[], total: number, reach: Reach | null): string {
+  const count = `${failing.length} of ${total} ${failing.length === 1 ? 'fails' : 'fail'}`;
+  const nothing = 'The trial itself stopped nothing.';
+  if (reach === null) {
+    return `${total === 1 ? 'It fails' : `${count}: ${fold(failing)}`}. ${nothing}`;
+  }
+  return `${total === 1 ? 'It fails' : count}. ${wouldStop(failing, reach)} ${nothing}`;
+}
+
+function passText(total: number, untried: number | null): string {
+  if (untried === 0) {
+    const who = total === 1 ? 'It passes' : total === 2 ? 'Both pass' : `All ${total} pass`;
+    return `${who}. Once added, this probe would stop no host.`;
+  }
+  return `${total === 1 ? 'It passes.' : `None of the ${total} fails.`}${untriedText(untried)}`;
+}
+
+/** The hosts the probe would run on and the trial left out; null when their number is not known. */
+function untriedText(untried: number | null): string {
+  if (untried === null || untried === 0) return '';
+  return untried === 1
+    ? ' The other one was not tried.'
+    : ` The other ${countText(untried)} were not tried.`;
+}
+
+/**
+ * What the trial says, once each host has its result or a reason. `reach` holds the hosts that the
+ * probe would run on, all of `rows` among them; null when BBUI does not know them.
+ */
+export function packVerdict(rows: readonly Tried[], reach: Reach | null): PackVerdict {
+  const hostsOf = (part: (row: Tried) => boolean) => rows.filter(part).map((row) => row.host);
+  const failing = hostsOf(({ test }) => test?.ok === false);
+  const unchecked = hostsOf(({ test }) => test !== null && test.ok === null);
+  const without = hostsOf(({ test }) => test === null);
+  const checked = rows.length - unchecked.length - without.length;
+  const untried = reach === null ? null : reach.hosts.length - rows.length;
+
+  let first: string;
+  if (checked === 0) first = 'The trial says nothing of this probe.';
+  else if (failing.length > 0) first = failText(failing, rows.length, reach);
+  else if (checked === rows.length) {
+    first = passText(checked, untried);
+  } else if (checked === 1) first = `The one that was checked passes.${untriedText(untried)}`;
+  else first = `None of the ${checked} that were checked fails.${untriedText(untried)}`;
+
+  const lines = [first];
+  if (unchecked.length > 0) lines.push(`Not checked on ${namedHosts(unchecked)}.`);
+  if (without.length > 0) lines.push(`No result on ${namedHosts(without)}.`);
+  const isSure = lines.length === 1 && failing.length === 0;
+  return { intent: isSure ? 'success' : 'warning', lines, failing };
+}

@@ -813,7 +813,14 @@ export function createLiveSource({
   };
 
   return {
-    can: { actions: false, silences: false, plans, routing: false, silenceLinks: false },
+    can: {
+      actions: false,
+      silences: false,
+      plans,
+      routing: false,
+      silenceLinks: false,
+      testProbe: false,
+    },
     subscribe(listener) {
       listeners.add(listener);
       start();
@@ -868,6 +875,7 @@ export function createLiveSource({
     queryPlanRunner: store.planRunner,
     queryProbeGroups: () => proposed("the groups' probes", askProbeGroups),
     queryProbeScripts: () => proposed('the probe scripts', askProbeScripts),
+    testProbe: () => Promise.reject(new Error(READ_ONLY)),
     setTimeZone: store.setTimeZone,
     act: ACT,
     store: {

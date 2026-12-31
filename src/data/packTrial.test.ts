@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { packVerdict, type Tried } from './packTrial';
+import type { Reach } from './probeTargets';
+
+const row = (host: string, ok: boolean | null): Tried => ({
+  host,
+  test: { ok, exitCode: ok === null ? 3 : ok ? 0 : 2, tookMs: 400, output: '' },
+  error: null,
+});
+const none = (host: string): Tried => ({ host, test: null, error: 'No answer' });
+const names = (count: number) =>
+  Array.from({ length: count }, (_, i) => `c${String(i + 1).padStart(3, '0')}`);
+
+/** Slurm nodes that a group drains, unless `over` says otherwise. */
+const reach = (hosts: string[], over: Partial<Reach> = {}): Reach => ({
+  hosts,
+  missing: [],
+  nodes: hosts,
+  drained: { hosts, by: ['fn_compute'], unread: [] },
+  ...over,
+});
+const NO_DRAIN = { nodes: [], drained: { hosts: [], by: [], unread: [] } };
+
+const lines = (rows: Tried[], to: Reach | null) => packVerdict(rows, to).lines;
+
+describe('packVerdict', () => {
+  it('says that the probe would stop no host once every one was tried', () => {
+    const [a, b, c] = names(3).map((n) => row(n, true)) as [Tried, Tried, Tried];
+    const end = 'Once added, this probe would stop no host.';
+    expect(lines([a], reach(names(1)))).toEqual([`It passes. ${end}`]);
+    expect(lines([a, b], reach(names(2)))).toEqual([`Both pass. ${end}`]);
+    expect(lines([a, b, c], reach(names(3)))).toEqual([`All 3 pass. ${end}`]);
+    expect(packVerdict([a], reach(names(1)))).toMatchObject({ intent: 'success', failing: [] });
+  });
+
+  it('counts the hosts that were not tried, and promises nothing of them', () => {
+    const four = names(4).map((n) => row(n, true));
+    expect(lines(four, reach(names(384)))).toEqual([
+      'None of the 4 fails. The other 380 were not tried.',
+    ]);
+    expect(lines(four, reach(names(5)))).toEqual([
+      'None of the 4 fails. The other one was not tried.',
+    ]);
+    expect(lines(four.slice(0, 1), reach(names(384)))).toEqual([
+      'It passes. The other 383 were not tried.',
+    ]);
+    // A group that BBUI does not know: how many are left is not known either.
+    expect(lines(four, null)).toEqual(['None of the 4 fails.']);
+  });
+
+  it('names the hosts it would stop, and what Slurm would do', () => {
+    const rows = names(4).map((n, i) => row(n, i !== 2));
+    const said = packVerdict(rows, reach(names(384)));
+    expect(said).toEqual({
+      intent: 'warning',
+      failing: ['c003'],
+      lines: [
+        '1 of 4 fails. Once added, this probe would stop c003 and Slurm would drain it. The trial itself stopped nothing.',
+      ],
+    });
+    const two = names(4).map((n, i) => row(n, i > 1));
+    expect(lines(two, reach(names(4)))[0]).toMatch(
+      /^2 of 4 fail\. .* stop c\[001-002\] and Slurm would drain them\. /
+    );
+    expect(lines([row('c001', false)], reach(names(1)))[0]).toMatch(/^It fails\. Once added/);
+  });
+
+  it.each([
+    [NO_DRAIN, 'would put c001 in error. The trial'],
+    [
+      { nodes: null, drained: null },
+      'would put c001 in error. BBUI cannot see whether Slurm would drain it. The trial',
+    ],
+    [
+      { drained: { hosts: [], by: [], unread: ['fn_x'] } },
+      'would put c001 in error. BBUI cannot see whether Slurm would drain it. The trial',
+    ],
+  ])('says what it knows of the drain: %j', (over, text) => {
+    const rows = names(2).map((n) => row(n, n !== 'c001'));
+    expect(lines(rows, reach(names(2), over))[0]).toContain(text);
+  });
+
+  it('says only which fail where the hosts of step 2 are not known', () => {
+    expect(lines([row('c001', false), row('c002', true)], null)).toEqual([
+      '1 of 2 fails: c001. The trial itself stopped nothing.',
+    ]);
+  });
+
+  it('never says that a host with no answer passes', () => {
+    const rows = [row('c001', true), row('c002', null), none('c003')];
+    expect(packVerdict(rows, reach(names(3)))).toEqual({
+      intent: 'warning',
+      failing: [],
+      lines: [
+        'The one that was checked passes.',
+        'Not checked on 1 host: c002.',
+        'No result on 1 host: c003.',
+      ],
+    });
+    expect(lines([...rows, row('c004', true)], reach(names(4)))[0]).toBe(
+      'None of the 2 that were checked fails.'
+    );
+    // Neither says anything of the hosts that were not tried.
+    expect(lines(rows, reach(names(384)))).toEqual([
+      'The one that was checked passes. The other 381 were not tried.',
+      'Not checked on 1 host: c002.',
+      'No result on 1 host: c003.',
+    ]);
+    expect(lines([none('c001'), none('c002')], reach(names(2)))).toEqual([
+      'The trial says nothing of this probe.',
+      'No result on 2 hosts: c[001-002].',
+    ]);
+  });
+});

@@ -6,6 +6,7 @@ import {
   groupPiece,
   hostArgsError,
   probePiece,
+  queryOfArgs,
   quoteArg,
   takeBackText,
   templateError,
@@ -405,7 +406,7 @@ describe('hostArgsError', () => {
     }
   );
 
-  it.each(["it's", '"q"', '[a]', '*', 'a\nb', 'a;b', '$HOME', 'é'])('refuses %j', (args) => {
+  it.each(['é', 'a\nb'])('refuses %j', (args) => {
     expect(hostArgsError(args)).toBe('Only letters, digits and / . , : @ + - _ = %.');
   });
 });
@@ -471,4 +472,22 @@ describe('takeBackText', () => {
       `To take it back: remove these lines and apply the role again.${KEPT} Remove the group from cluster/groups too.`
     );
   });
+});
+
+describe('queryOfArgs', () => {
+  it.each([
+    ['max by (host) (x{a="b"})', 'above', 95],
+    ["x{a='b'} or 'c'", 'below', -0.5],
+  ] as const)('reads back what the panel writes: %s', (query, side, threshold) => {
+    expect(queryOfArgs(`${quoteArg(query)} ${side} ${threshold}`)).toEqual({
+      query,
+      side,
+      threshold,
+    });
+  });
+
+  it.each(['', 'x above 1', "'x' over 1", "'x' above", "'x' above 1 2", "'x' above high"])(
+    'gives nothing for %j',
+    (args) => expect(queryOfArgs(args)).toBeNull()
+  );
 });

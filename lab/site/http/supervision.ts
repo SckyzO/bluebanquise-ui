@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { SUPERVISION_MAX, validateReason } from '../../../src/data/validate';
+import type { SupervisionTestJob } from '../../../src/data/wire';
+import { audit } from '../../../src/sim/jobs';
+import { startProbeTest, TestRefused } from '../../../src/sim/probeTest';
 import { packJobs } from '../../../src/sim/serialize/jobs';
 import {
   supervisionConfig,
@@ -10,6 +14,7 @@ import {
   supervisionSummary,
 } from '../../../src/sim/serialize/supervision';
 import { ack, maintStart, maintStop, probe } from '../../../src/sim/supervision';
+import type { World } from '../../../src/sim/world';
 import type { Proposed } from '../proposed';
 import type { Ctx, Reply, Route } from './router';
 
@@ -17,9 +22,10 @@ import type { Ctx, Reply, Route } from './router';
 // the inventory does not have is a 404, before the body is looked at. Acknowledge and maintenance
 // are done at once and answer 200 or 409 (`result()` in the pack): only the probe has a job to
 // follow. The configuration of a host and of the groups are two routes proposed to the pack
-// (proposal 6 of lab/reference/README.md), and the scripts installed a third (proposal 12): with the
-// proposals off, the pack does not have them. The probe on a Prometheus query, and what was not
-// checked (proposals 9 and 10), leave its answers then.
+// (proposal 6 of lab/reference/README.md), the test of one probe a third (proposal 11), and the
+// scripts installed a fourth (proposal 12): with the proposals off, the pack does not have them.
+// The probe on a Prometheus query, and what was not checked (proposals 9 and 10), leave its answers
+// then.
 
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
 
@@ -60,6 +66,64 @@ function change(action: typeof ack, done: (host: string) => string): (ctx: Ctx) 
   });
 }
 
+// The jobs of the tests, beside the world: they are no action of the pack, and go with it on a reset.
+const testJobs = new WeakMap<World, Map<string, SupervisionTestJob>>();
+/** As many as the actions of a world. */
+const MAX_TESTS = 60;
+
+function testJobsOf(world: World): Map<string, SupervisionTestJob> {
+  const known = testJobs.get(world) ?? new Map<string, SupervisionTestJob>();
+  testJobs.set(world, known);
+  return known;
+}
+
+/** The probe and the arguments of a test: a line each, the second may be left out; else null. */
+function askedOf(body: unknown): { probe: string; args: string } | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { probe, args = '' } = body as { probe?: unknown; args?: unknown };
+  const isLine = (text: unknown): text is string =>
+    typeof text === 'string' && !/[\r\n]/.test(text);
+  return isLine(probe) && isLine(args) ? { probe, args } : null;
+}
+
+/** Runs one probe alone: 202 with its job, whose end has the `result`. The AUDIT line is its only trace. */
+const test = onHost(({ world, user, body }, host) => {
+  const asked = askedOf(body);
+  if (asked === null) {
+    const error = 'A probe and its arguments are needed, as one line each';
+    return { status: 400, body: { error } };
+  }
+  const { probe } = asked;
+  const jobs = testJobsOf(world);
+  const id = randomUUID();
+  const started = world.now / 1000;
+  const own = { job: id, action: 'test' as const, host, by: user.name, started };
+  try {
+    startProbeTest(world, host, asked, (result) => {
+      const said = result.error ? 'failed' : result.exit_code === 0 ? 'passed' : 'not checked';
+      const message = `${host}: ${probe} ${said}`;
+      const ended = world.now / 1000;
+      // The test itself went well, whatever the probe found.
+      if (jobs.has(id)) jobs.set(id, { ...own, state: 'success', message, ended, result });
+    });
+  } catch (error) {
+    if (!(error instanceof TestRefused)) throw error;
+    return { status: error.status, body: { error: error.message } };
+  }
+  jobs.set(id, { ...own, state: 'running', message: 'Test running', ended: null });
+  if (jobs.size > MAX_TESTS) jobs.delete(jobs.keys().next().value!);
+  audit(world, {
+    user: user.name,
+    pack: 'supervision',
+    action: 'test',
+    hosts: [host],
+    result: 'ok',
+    message: `Test of ${probe} requested, job ${id}`,
+  });
+  const message = `Test of ${probe} on ${host} requested`;
+  return { status: 202, body: { job: id, url: `api/jobs/${id}`, message } };
+});
+
 const routes = (proposed: boolean): readonly Route[] => [
   {
     method: 'GET',
@@ -92,7 +156,9 @@ const routes = (proposed: boolean): readonly Route[] => [
     path: 'api/jobs/:job',
     level: 'operator',
     run: ({ world, params }) => {
-      const job = packJobs(world, proposed).supervision.find((j) => j.job === params.job);
+      const job =
+        packJobs(world, proposed).supervision.find((j) => j.job === params.job) ??
+        (proposed ? testJobsOf(world).get(params.job) : undefined);
       return job ? ok(job) : { status: 404, body: { error: `No job ${params.job}` } };
     },
   },
@@ -153,6 +219,7 @@ const WITH_PROPOSED: readonly Route[] = [
     level: 'operator',
     run: () => ok(supervisionProbes()),
   },
+  { method: 'POST', path: 'api/hosts/:host/test', level: 'operator', run: test },
 ];
 
 export const supervisionRoutes = (proposed: Proposed): readonly Route[] =>

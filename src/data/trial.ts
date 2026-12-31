@@ -171,18 +171,38 @@ function isBusyness({ query, side }: ProbeQuery): boolean {
   return names.some((name) => said(name) && !NOT_USE.test(name));
 }
 
-function endOf(failing: string[], { drained, missing }: Reach): string {
+/**
+ * What Slurm would do of the hosts where the probe fails. `drained`: "it", "2 of them"…, null when it
+ * drains none that BBUI sees. `unseen`: it may drain them all the same.
+ */
+export function drainOf(
+  failing: string[],
+  { drained, missing }: Reach
+): { drained: string | null; unseen: boolean } {
   const them = failing.length === 1 ? 'it' : 'them';
-  if (drained === null) return `BBUI cannot see whether Slurm would drain ${them}`;
+  if (drained === null) return { drained: null, unseen: true };
   const byProbe = new Set(drained.hosts);
   const count = failing.filter((host) => byProbe.has(host)).length;
-  if (count === failing.length) return `Slurm would drain ${them}`;
+  if (count === failing.length) return { drained: them, unseen: false };
   // A command of the site's own may drain some, and so may that of a host in no host list.
   const unlisted = new Set(missing);
   const isSure = drained.unread.length === 0 && !failing.some((host) => unlisted.has(host));
-  if (count > 0) return `Slurm would drain ${isSure ? '' : 'at least '}${countText(count)} of them`;
+  if (count > 0) {
+    return { drained: `${isSure ? '' : 'at least '}${countText(count)} of them`, unseen: !isSure };
+  }
+  return { drained: null, unseen: !isSure };
+}
+
+/** Said by both trials of a host whose drain BBUI cannot see. */
+export const unseenDrain = (failing: string[]): string =>
+  `BBUI cannot see whether Slurm would drain ${failing.length === 1 ? 'it' : 'them'}`;
+
+function endOf(failing: string[], reach: Reach): string {
+  const { drained, unseen } = drainOf(failing, reach);
+  if (drained !== null) return `Slurm would drain ${drained}`;
+  if (reach.drained === null) return unseenDrain(failing);
   const go = failing.length === 1 ? 'goes in error' : 'go in error';
-  return isSure ? go : `${go}: BBUI cannot see whether Slurm would drain ${them}`;
+  return unseen ? `${go}: ${unseenDrain(failing)}` : go;
 }
 
 function busyLine(failing: string[], running: ReadonlySet<string>): string | null {
@@ -200,7 +220,7 @@ function busyLine(failing: string[], running: ReadonlySet<string>): string | nul
 export const NAMES_SHOWN = 9;
 
 /** "3 hosts: g[013,020,041]", cut when there are many. */
-function namedHosts(hosts: string[]): string {
+export function namedHosts(hosts: string[]): string {
   const count = hosts.length === 1 ? '1 host' : `${countText(hosts.length)} hosts`;
   const more = hosts.length - NAMES_SHOWN;
   const names = fold(hosts.slice(0, NAMES_SHOWN));

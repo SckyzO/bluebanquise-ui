@@ -17,7 +17,9 @@ import { after, host, pushEvent, type SimHost, type World } from './world';
 const MAX_TEXT = 1000;
 // The time between the first Error and the on_fail command (the simulation of the worker).
 const ON_FAIL_DELAY = 1600;
-const SSH_FAILED = 'SSH connection to the host failed';
+/** The temperature above which ssh_check_gpu_nvidia fails when it has no argument, in °C. */
+export const GPU_MAX = 85;
+export const SSH_FAILED = 'SSH connection to the host failed';
 
 /**
  * The state of a host in the pack (lib/common.py host_summary): maintenance wins, then an error
@@ -42,11 +44,10 @@ function xidErrors(h: SimHost, now: number): string | null {
     : ['Xid GPU errors detected in dmesg', ...lines].join('\n');
 }
 
-// The output of ssh_check_gpu_nvidia when a GPU of `h` is above the probe's argument, in °C; null
-// when none is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots)
+// The output of ssh_check_gpu_nvidia when a GPU of `h` is above `max`, its argument, in °C; null when
+// none is. In whole degrees, as nvidia-smi writes them; a GPU with no reading (the host boots)
 // is not above. The pack's script compares its first GPU only: here each GPU counts, and is named.
-function hotGpus(w: World, h: SimHost, now: number): string | null {
-  const max = Number(h.checks.probes.find((p) => p.id === 'ssh_check_gpu_nvidia')!.args);
+function hotGpus(w: World, h: SimHost, max: number, now: number): string | null {
   const i = w.metrics.index.get(h.inv.name)!;
   const hot: string[] = [];
   for (let g = 0; g < h.group.gpus; g++) {
@@ -58,68 +59,81 @@ function hotGpus(w: World, h: SimHost, now: number): string | null {
     : `GPU temperature too high (${hot.join(', ')}, threshold ${max}C)`;
 }
 
-type Outcome = 'failed' | 'notChecked';
+/** What a probe finds that does not pass, with its output. */
+type Finding = ['failed' | 'notChecked', string];
 
 // What check_prometheus finds on `h`, null when it passes. A value it cannot have is no failure.
 function askPrometheus(
   w: World,
   h: SimHost,
-  { query, above }: NonNullable<SimProbe['onQuery']>,
+  { query, side, threshold }: NonNullable<SimProbe['onQuery']>,
   now: number
-): [Outcome, string] | null {
+): Finding | null {
   if (w.prometheusDownAt !== null) {
     return ['notChecked', 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)'];
   }
   const { name } = h.inv;
   const values = demoValues(w, query, now, [h]).get(name);
   if (values === undefined) return ['notChecked', `No value for ${name} in Prometheus`];
-  const highest = Math.max(...values);
-  return highest > above
-    ? ['failed', `Value too high (${Math.round(highest * 10) / 10}, threshold ${above})`]
-    : null;
+  const isAbove = side === 'above';
+  const furthest = isAbove ? Math.max(...values) : Math.min(...values);
+  if (isAbove ? furthest <= threshold : furthest >= threshold) return null;
+  const found = Math.round(furthest * 10) / 10;
+  return ['failed', `Value too ${isAbove ? 'high' : 'low'} (${found}, threshold ${threshold})`];
 }
 
-// What fails in a pass and what could not be checked, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
-// id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
-// with its rack), and every via-SSH probe, the drift check included, behind it; check_bmc fails
-// when the BMC does not answer; then the faults of the host. ssh_check_gpu_nvidia fails on an Xid,
-// and stops there, or on a GPU too hot, which its script reads after. A host that boots passes
-// the gate: otherwise a probe during a reset outside maintenance would latch an error and drain the
-// node, and the rack scenario's probe right after its power returns would fail, leaving the rack in
-// error after its acknowledge. A probe on a query runs on the management host, whatever the gate says.
-function results(w: World, h: SimHost, now: number): Record<Outcome, Record<string, string>> {
-  const name = h.inv.name;
-  const sshDown = !powered(h);
-  const ids = h.checks.probes.map((p) => p.id);
-  const ordered = [
-    ...ids.filter((p) => p === 'ssh'),
-    ...ids.filter((p) => p !== 'ssh' && p !== 'drift').sort(),
-    ...ids.filter((p) => p === 'drift'),
-  ];
-  const viaSsh = new Set(h.checks.probes.filter((p) => p.viaSsh).map((p) => p.id));
-  const onQuery = new Map(h.checks.probes.map((p) => [p.id, p.onQuery]));
-  const failed: Record<string, string> = {};
-  const notChecked: Record<string, string> = {};
-  for (const probe of ordered) {
-    const question = onQuery.get(probe);
-    if (question !== undefined) {
-      const found = askPrometheus(w, h, question, now);
-      if (found !== null) (found[0] === 'failed' ? failed : notChecked)[probe] = found[1];
-    } else if (probe === 'ssh' && sshDown) {
-      failed[probe] = SSH_FAILED;
-    } else if (viaSsh.has(probe) && sshDown) {
-      failed[probe] = `Skipped: ${SSH_FAILED}`;
-    } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
-      const address = required(h.inv.bmcIp, `the BMC address of ${name}`);
-      failed[probe] = `Redfish: no answer from ${name}-bmc (${address}) after 10 s`;
-    } else if (h.faults[probe] !== undefined) {
-      failed[probe] = h.faults[probe];
-    } else if (probe === 'ssh_check_gpu_nvidia') {
-      const output = xidErrors(h, now) ?? hotGpus(w, h, now);
-      if (output !== null) failed[probe] = output;
-    }
+/**
+ * What `probe` finds on `h`, with its own arguments; null when it passes. The SSH gate fails when the
+ * host has no power (`powered`: off, or lost with its rack), and every via-SSH probe, the drift check
+ * included, behind it; check_bmc fails when the BMC does not answer; then the faults of the host.
+ * ssh_check_gpu_nvidia fails on an Xid, and stops there, or on a GPU too hot, which its script reads
+ * after. A host that boots passes the gate: otherwise a probe during a reset outside maintenance
+ * would latch an error and drain the node, and the rack scenario's probe right after its power
+ * returns would fail, leaving the rack in error after its acknowledge. A probe on a query runs on the
+ * management host, whatever the gate says.
+ */
+export function findingOf(w: World, h: SimHost, probe: SimProbe, now: number): Finding | null {
+  const { name } = h.inv;
+  const { id } = probe;
+  if (probe.onQuery !== undefined) return askPrometheus(w, h, probe.onQuery, now);
+  if (!powered(h)) {
+    if (id === 'ssh') return ['failed', SSH_FAILED];
+    if (probe.viaSsh) return ['failed', `Skipped: ${SSH_FAILED}`];
   }
-  return { failed, notChecked };
+  if (id === 'check_bmc' && h.power.state === 'bmc') {
+    const address = required(h.inv.bmcIp, `the BMC address of ${name}`);
+    return ['failed', `Redfish: no answer from ${name}-bmc (${address}) after 10 s`];
+  }
+  if (h.faults[id] !== undefined) return ['failed', h.faults[id]];
+  if (id === 'ssh_check_gpu_nvidia') {
+    const output =
+      xidErrors(h, now) ??
+      hotGpus(w, h, Number(probe.args.split(' ').find(Boolean) ?? GPU_MAX), now);
+    if (output !== null) return ['failed', output];
+  }
+  return null;
+}
+
+// What fails in a pass and what could not be checked, in the order of the pack's "Failed: …" text:
+// the SSH gate, the probes by id, then the drift check.
+function results(
+  w: World,
+  h: SimHost,
+  now: number
+): Record<'failed' | 'notChecked', Record<string, string>> {
+  const { probes } = h.checks;
+  const isProbe = ({ id }: SimProbe) => id !== 'ssh' && id !== 'drift';
+  const ordered = [
+    ...probes.filter(({ id }) => id === 'ssh'),
+    ...probes.filter(isProbe).sort((a, b) => (a.id < b.id ? -1 : 1)),
+    ...probes.filter(({ id }) => id === 'drift'),
+  ];
+  const found = { failed: {}, notChecked: {} } as ReturnType<typeof results>;
+  for (const probe of ordered) {
+    const finding = findingOf(w, h, probe, now);
+    if (finding !== null) found[finding[0]][probe.id] = finding[1];
+  }
+  return found;
 }
 
 // on_fail of a Slurm node: drain it with the failed probes as the reason, as the pack's command

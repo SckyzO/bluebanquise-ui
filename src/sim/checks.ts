@@ -2,7 +2,9 @@
 // for each host (`templates/hosts.yml.j2` of the pack).
 import { required } from '../data/inventoryFacts';
 import type { InventoryHost } from '../data/model';
+import { queryOfArgs } from '../data/probeLines';
 import { NODE_TEMPERATURE } from '../data/promql';
+import type { ProbeQuery } from '../data/trial';
 import type { SupervisionHostConfig, SupervisionSetting } from '../data/wire';
 
 /** The block of one group in the variable. */
@@ -131,8 +133,8 @@ export interface SimProbe {
   args: string;
   /** True when it runs over SSH, so the SSH gate must pass first. */
   viaSsh: boolean;
-  /** What a probe on a Prometheus query asks, and the value above which it fails. */
-  onQuery?: { query: string; above: number };
+  /** What a probe on a Prometheus query asks, and the values on which it fails. */
+  onQuery?: ProbeQuery;
 }
 
 const ON_QUERY = 'check_prometheus';
@@ -140,15 +142,12 @@ const ON_QUERY = 'check_prometheus';
 /** Whether a probe asks Prometheus, whatever name the site gives it after the script's. */
 export const isOnQuery = (id: string): boolean => id === ON_QUERY || id.startsWith(`${ON_QUERY}@`);
 
-const QUERY_ARGS = /^'([^']+)' above (\d+(?:\.\d+)?)$/;
-
-// The arguments of a probe on a query, split once for all its passes. Throws for others than those of
-// the simulated site: a query in single quotes, then `above` and a number.
-function questionOf(id: string, args: string): Pick<SimProbe, 'onQuery'> {
+// Split once for all the passes of the probe. Throws for a site whose probes the demo cannot run.
+function onQueryOf(id: string, args: string): Pick<SimProbe, 'onQuery'> {
   if (!isOnQuery(id)) return {};
-  const [, query, above] = QUERY_ARGS.exec(args) ?? [];
-  if (query === undefined) throw new Error(`${id} has arguments the demo cannot read: ${args}`);
-  return { onQuery: { query, above: Number(above) } };
+  const onQuery = queryOfArgs(args);
+  if (onQuery === null) throw new Error(`${id} has arguments the demo cannot read: ${args}`);
+  return { onQuery };
 }
 
 /** What a pass runs: the SSH gate when needed, the probes by name, the drift check. */
@@ -157,7 +156,7 @@ export function passOf(merged: ReturnType<typeof mergeChecks>): SimProbe[] {
     .sort()
     .map((id): SimProbe => {
       const args = String(merged.probes[id].value ?? '');
-      return { id, args, viaSsh: id.startsWith('ssh_'), ...questionOf(id, args) };
+      return { id, args, viaSsh: id.startsWith('ssh_'), ...onQueryOf(id, args) };
     });
   const drift = merged.drift_check.value;
   const gate = drift || probes.some((p) => p.viaSsh);

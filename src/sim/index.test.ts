@@ -586,13 +586,86 @@ describe('createSimulatorSource actions', () => {
 
     it('queryProbeScripts gives the scripts installed, and refuses a viewer', async () => {
       const source = createSimulatorSource();
-      const scripts = await source.queryProbeScripts();
+      const { test, scripts } = await source.queryProbeScripts();
+      expect(test).toBe(true);
       expect(scripts.map((s) => s.name)).toEqual(
         [...PACK_SCRIPTS.map((s) => s.name), 'check_prometheus'].sort()
       );
       for (const script of PACK_SCRIPTS) expect(scripts).toContainEqual(script);
       source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       await expect(source.queryProbeScripts()).rejects.toThrow('operators only');
+    });
+
+    describe('testProbe', () => {
+      const KERNEL = { host: 'c017', probe: 'ssh_check_dmesg_errors', args: 'crit' };
+      /** The end of a promise, once it has one. */
+      const endOf = (promise: Promise<unknown>) => {
+        const end: { is?: unknown } = {};
+        promise.then(
+          (value) => (end.is = value),
+          (error: unknown) => (end.is = error)
+        );
+        return end;
+      };
+
+      it('gives the result once the probe has run, and changes nothing the pages read', async () => {
+        const source = createSimulatorSource();
+        const leave = source.subscribe(() => {});
+        const { events, actions, notifications, board, alerts } = source.getSnapshot();
+        const { entries } = await source.queryJournal(query());
+        const detail = wholeDetail(source.hostDetail('c017'));
+        const test = endOf(source.testProbe(KERNEL));
+        await vi.advanceTimersByTimeAsync(599);
+        expect(test).toEqual({});
+        await vi.advanceTimersByTimeAsync(1);
+        expect(test.is).toMatchObject({ ok: false, exitCode: 2, tookMs: 600 });
+        const after = source.getSnapshot();
+        expect(after.events).toEqual(events);
+        expect(after.actions).toEqual(actions);
+        expect(after.notifications).toEqual(notifications);
+        expect(after.board).toEqual(board);
+        expect(after.alerts.length).toBe(alerts.length);
+        expect((await source.queryJournal(query())).entries).toEqual(entries);
+        expect(wholeDetail(source.hostDetail('c017')).supervision).toEqual(detail.supervision);
+        leave();
+      });
+
+      it('runs with nobody listening, and stops the clock once it has ended', async () => {
+        const source = createSimulatorSource();
+        const test = endOf(source.testProbe(KERNEL));
+        await vi.advanceTimersByTimeAsync(600);
+        expect(test.is).toMatchObject({ exitCode: 2 });
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('refuses a viewer, an unknown host and what Supervision refuses', async () => {
+        const source = createSimulatorSource();
+        await expect(source.testProbe({ ...KERNEL, host: 'nope' })).rejects.toThrow('inventory');
+        await expect(source.testProbe({ ...KERNEL, probe: '../x' })).rejects.toThrow('No probe');
+        source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+        await expect(source.testProbe(KERNEL)).rejects.toThrow('operators only');
+        expect(vi.getTimerCount()).toBe(0);
+      });
+
+      it('rejects when the cluster is made again before its end', async () => {
+        const source = createSimulatorSource();
+        const leave = source.subscribe(() => {});
+        const test = endOf(source.testProbe(KERNEL));
+        source.director.reset();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(test.is).toMatchObject({ message: 'The cluster was made again before the end.' });
+        leave();
+      });
+
+      it('rejects when its asker gives up', async () => {
+        const source = createSimulatorSource();
+        const left = new AbortController();
+        const test = endOf(source.testProbe({ ...KERNEL, signal: left.signal }));
+        left.abort();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(test.is).toBe(left.signal.reason);
+        expect(vi.getTimerCount()).toBe(0);
+      });
     });
 
     it('publishes when the identity changes, and not when it stays', () => {

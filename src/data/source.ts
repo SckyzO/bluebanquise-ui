@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { ProbeScript } from './checks';
+import type { ProbeScripts, ProbeTest } from './checks';
 import type { LogQuery } from './logQuery';
 import type {
   AlertRule,
@@ -190,10 +190,15 @@ export interface Can {
   routing: boolean;
   /** Ends a silence with the maintenance of its nodes. */
   silenceLinks: boolean;
+  /**
+   * Runs one probe alone (`testProbe`), where Supervision can. Apart from `actions`: a source may do
+   * one without the other.
+   */
+  testProbe: boolean;
 }
 
 /** What an action can need of a source; a write to BBUI's store needs nothing of it. */
-export type Need = Exclude<keyof Can, 'plans' | 'routing' | 'silenceLinks'>;
+export type Need = Exclude<keyof Can, 'plans' | 'routing' | 'silenceLinks' | 'testProbe'>;
 
 /** A question that its asker can give up: it then rejects. The simulator answers at once. */
 export type Abandonable = { signal?: AbortSignal };
@@ -329,7 +334,15 @@ export interface DataSource {
    * for a viewer, as the route needs the operator level (phase 2: 403), and with an `absent`
    * `ReadError` on a site whose Supervision does not have the route.
    */
-  queryProbeScripts(): Promise<ProbeScript[]>;
+  queryProbeScripts(): Promise<ProbeScripts>;
+  /**
+   * `POST /webui/supervision/api/hosts/<host>/test`: runs one installed script on a host, once, with
+   * these arguments, and gives its result when it ends. Supervision keeps nothing of it: no event, no
+   * action, and the last pass as it was. No action of `Actions` either: it has no job in the snapshot
+   * and no entry in the journal. Rejects for a viewer, an unknown host, a script that is not
+   * installed, arguments the script cannot take, and where `can.testProbe` is false.
+   */
+  testProbe(q: { host: string; probe: string; args: string } & Abandonable): Promise<ProbeTest>;
   /**
    * The zone of the Times preference (`undefined`: the browser's own). The board's `today` is
    * midnight there, as phase 2's client sends `?today=`.
