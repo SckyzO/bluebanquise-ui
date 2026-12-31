@@ -264,9 +264,14 @@ test.describe('a viewer', () => {
     });
     await page.goto('');
     await expect.poll(async () => (await drawn(page)).length).toBe(488);
-    await expect(
-      page.getByRole('button', { name: 'Loki, for operators only', exact: true })
-    ).toBeVisible();
+    // Loki is not one of a viewer's services: the window says why.
+    await page.getByRole('button', { name: '5 services OK', exact: true }).click();
+    const services = page.getByRole('dialog', { name: 'Services' });
+    await expect(services.getByRole('listitem').filter({ hasText: 'Loki' })).toContainText(
+      'For operators only'
+    );
+    await page.keyboard.press('Escape');
+    await expect(services).toHaveCount(0);
     await nav(page, 'Hosts');
     await expect(page.getByText(/^488 hosts, \d+ need a look\./)).toBeVisible();
     await expect(column(page, 'Supervision')).toBeVisible();

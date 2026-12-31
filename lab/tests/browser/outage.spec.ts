@@ -72,7 +72,9 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   // Two reads that fail, 15 s apart. Nothing answers at the address of a stopped container, so each
   // can take BBUI 10 s.
   await expect(banner).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText('Showing its last data.')).toBeVisible();
+  await expect(
+    page.getByText('No charts, no CPU and GPU numbers, and no new alert can fire.').first()
+  ).toBeVisible();
   // The tile asks every 15 s too, at times of its own.
   await expect(allocated).toContainText('Could not refresh', { timeout: 30_000 });
   await expect(allocated).toContainText(BOTH);

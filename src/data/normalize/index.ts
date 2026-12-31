@@ -1,8 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import { LOG_QUERY_LIMIT } from '../logQuery';
-import type { ActionJob, ClusterEvent, Host, PackId, SourceTile, Snapshot } from '../model';
+import type { ActionJob, Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError, isStale } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
@@ -82,11 +81,10 @@ function read<T, R>({ data }: Part<T>, normalize: (data: T) => R, missing: NoInf
  * What a tool says, from its reads: as old as the oldest that answered, with the failure that holds
  * and began first.
  */
-function toolTile(reads: Part<unknown>[], text: string, refresh: number): SourceTile {
+function toolTile(reads: Part<unknown>[], refresh: number): SourceTile {
   const answered = reads.flatMap((r) => r.at ?? []);
   return {
-    text,
-    version: null,
+    text: '',
     asOf: answered.length === 0 ? 0 : Math.min(...answered),
     refresh,
     failure: firstFailure(reads),
@@ -96,15 +94,6 @@ function toolTile(reads: Part<unknown>[], text: string, refresh: number): Source
 // Before the inventory answers, and where nobody looks for lost alerts: always these two lists.
 const NO_HOSTS: Snapshot['inventory'] = [];
 const NONE_LOST: Snapshot['unreached'] = [];
-
-const DAY_MS = 24 * 3_600_000;
-
-/** What the packs wrote in the last 24 h. Some are left out when one answer could not hold them. */
-function countOf(more: boolean, audit: ClusterEvent[], now: number): string {
-  if (more) return `More than ${LOG_QUERY_LIMIT} pack events in 24 h`;
-  const events = audit.filter((e) => e.ts >= now - DAY_MS).length;
-  return `${events === 0 ? 'No' : events} pack event${events > 1 ? 's' : ''} in 24 h`;
-}
 
 const namesNoHost = ({ data }: Part<SummaryV1>) =>
   data !== null && Object.keys(data.hosts).length === 0;
@@ -305,9 +294,6 @@ export function fromWire(
   const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
   const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
   const audit = read(parts.audit, ({ lines }) => fromAudit(lines, new Set(known?.keys())), []);
-  // A tool that never answered has no count: zero would read as an answer.
-  const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);
-  const firing = am.filter((a) => a.state === 'firing').length;
   return {
     now,
     hosts,
@@ -316,21 +302,9 @@ export function fromWire(
       supervision: packTile(supervision, [parts.supervisionHosts], judgedAt?.get('supervision')),
       operation: packTile(operation, [packJobs.operation], judgedAt?.get('operation')),
       slurm: packTile(slurm, [parts.slurmHosts, packJobs.slurm], judgedAt?.get('slurm')),
-      alertmanager: toolTile(
-        [parts.alerts, parts.silences],
-        count(parts.alerts, `${firing} firing`),
-        refresh.alertmanager
-      ),
-      prometheus: toolTile(
-        [parts.pending],
-        count(parts.pending, `${pending.length} pending`),
-        refresh.prometheus
-      ),
-      loki: toolTile(
-        [parts.audit],
-        read(parts.audit, ({ more }) => countOf(more, audit, now), ''),
-        refresh.loki
-      ),
+      alertmanager: toolTile([parts.alerts, parts.silences], refresh.alertmanager),
+      prometheus: toolTile([parts.pending], refresh.prometheus),
+      loki: toolTile([parts.audit], refresh.loki),
     },
     reads: {
       inventory: stateOf(parts.inventory),

@@ -1,110 +1,140 @@
-// The sources that have gone quiet, in the words of the banner over every page.
-import { durationWords } from './age';
+// What gives BBUI no good answer: the services of the site, and three reads that are no service.
 import type { ReadFailure, ReadId, ReadState, Snapshot, SourceId } from './model';
-import { SLURMRESTD, STORE_NAME } from './noData';
+import { refusalText, SLURMRESTD, STORE_NAME } from './noData';
 import { holds, isSilence } from './normalize/parts';
-import { joinNames } from './joinNames';
+import { isSlurmNotRead } from './normalize/summaries';
+import { isInstalled } from './packs';
 import { SOURCE_NAMES } from './sourceNames';
 
+export type OutageId = SourceId | 'inventory' | 'jobs' | 'board';
+
 export type Outage = {
-  /** The host list first, then in the order of the Overview's line, slurmrestd, BBUI's store last. */
-  names: string[];
+  id: OutageId;
+  name: string;
   /**
-   * Since when the one that has been quiet the longest gives nothing, in ms: its last answer, or
-   * its first question that failed.
+   * Since when it gives nothing, in ms: its last answer, or its first question that failed. null for
+   * a Slurm pack that has never read Slurm.
    */
-  since: number;
-  /** When it last answered, for one source alone; null when it never did, and for several. */
+  since: number | null;
+  /** The time of the last data that the failing reads gave, null when they never gave any. */
   lastAnswer: number | null;
-  /** Whether each of them has answered before, so that the page shows its last data. */
-  allAnswered: boolean;
-  /** Whether one of them answers, with nothing that BBUI can read: a refused login has no data. */
+  /** Whether its main read has come once, so that the page shows its last data. */
+  answered: boolean;
+  /** What its failure says. */
+  why: string;
+  /** Whether it does answer, and refuses or has nothing: `why` says it better than a silence. */
+  answers: boolean;
+  /** Whether it gives an answer that BBUI cannot read. */
   unreadable: boolean;
-  /** The sentence of its failure, for one source alone that refuses a good login. */
-  refusal: string | null;
 };
+
+/** What the pages miss, or what may be out of date, while one of them does not answer. */
+export const LOST: Record<OutageId, string> = {
+  supervision: 'The checks and the maintenances may have changed since.',
+  operation: 'The power states and the BMCs may have changed since.',
+  slurm: 'The node states and the jobs may have changed since.',
+  alertmanager: 'The alerts and the silences may have changed since.',
+  prometheus: 'No charts, no CPU and GPU numbers, and no new alert can fire.',
+  loki: 'No logs, and What happened misses the events of the packs.',
+  inventory: 'New hosts do not show.',
+  jobs: 'The lists of jobs may have changed since.',
+  board: 'Who is on what may have changed since, and nothing can be saved.',
+};
+
+/** These two sentences are true of a source that never answered too. The others tell of its data. */
+const LOST_ANYWAY: ReadonlySet<OutageId> = new Set(['prometheus', 'loki']);
+
+export const lostOf = (id: OutageId, answered: boolean): string =>
+  answered || LOST_ANYWAY.has(id) ? LOST[id] : 'No data from it yet.';
 
 /** A refusal or a wrong question is an answer: the tool is there. */
 export const isQuiet = (failure: ReadFailure): boolean => holds(failure) && isSilence(failure.kind);
 
-/** The failures of a source read by these, whether they all answered once, and the last answer. */
-function ofReads(reads: ReadState[]) {
-  const times = reads.flatMap((read) => read.asOf ?? []);
+/** What is read of each service: the read that its text comes from, then the others. */
+export const SERVICE_READS: Record<SourceId, readonly [ReadId, ...ReadId[]]> = {
+  supervision: ['supervisionSummary', 'supervisionHosts'],
+  operation: ['operationSummary', 'operationJobs'],
+  slurm: ['slurmSummary', 'slurmHosts', 'slurmJobs'],
+  alertmanager: ['alerts', 'silences'],
+  prometheus: ['pending'],
+  loki: ['audit'],
+};
+
+const PACKS: ReadonlySet<SourceId> = new Set(['supervision', 'operation', 'slurm']);
+export const isPack = (id: SourceId): boolean => PACKS.has(id);
+
+/** The outage that these failures make; null for none. */
+function outageOf(
+  { id, name }: Pick<Outage, 'id' | 'name'>,
+  reads: readonly ReadState[],
+  failures: readonly ReadFailure[]
+): Outage | null {
+  if (failures.length === 0) return null;
+  // One read that is refused does not hide the silence of another.
+  const quiet = failures.filter(isQuiet);
+  const own = quiet.length > 0 ? quiet : failures;
+  const refusal = own.find((f) => f.refusedLogin || !isSilence(f.kind));
+  const told = refusal ?? own[0]!;
+  const times = reads.flatMap(({ asOf, failure }) =>
+    asOf !== null && failure !== null && own.includes(failure) ? [asOf] : []
+  );
   return {
-    failures: reads.map((read) => read.failure),
-    answered: times.length === reads.length,
-    lastAnswer: times.length === 0 ? null : Math.max(...times),
+    id,
+    name,
+    since: Math.min(...own.map((f) => f.since)),
+    lastAnswer: times.length === 0 ? null : Math.min(...times),
+    answered: reads[0]!.asOf !== null,
+    why: refusalText(told, name) ?? told.message,
+    answers: refusal !== undefined,
+    unreadable: own.some((f) => f.kind === 'unreadable'),
   };
 }
 
-/** The summary of each pack, and its lists. */
-const PACK_READS: Partial<Record<SourceId, { summary: ReadId; lists: ReadId[] }>> = {
-  supervision: { summary: 'supervisionSummary', lists: ['supervisionHosts'] },
-  operation: { summary: 'operationSummary', lists: ['operationJobs'] },
-  slurm: { summary: 'slurmSummary', lists: ['slurmHosts', 'slurmJobs'] },
-};
-
-/** The sources that give BBUI no good answer, by a failure that `holds`; null for none. */
-export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
-  // The tile of a source with several reads holds one failure for them all, the oldest, which can
-  // be a refusal that hides the silence of another: each is read on its own.
-  const readsOf = (id: SourceId): ReadState[] => {
-    if (id === 'alertmanager') return [reads.alerts, reads.silences];
-    const pack = PACK_READS[id];
-    if (pack !== undefined) {
-      const lists = pack.lists.map((list) => reads[list]);
-      // A list never asked, as for a viewer, says nothing.
-      const asked = lists.filter((list) => list.asOf !== null || list.failure !== null);
-      return [reads[pack.summary], ...asked];
-    }
-    const { asOf, failure } = sources[id];
-    return [{ asOf: asOf === 0 ? null : asOf, failure }];
-  };
-  const all = [
-    { name: "The cluster's host list", ...ofReads([reads.inventory]) },
-    ...SOURCE_NAMES.map(({ id, name }) => ({ name, ...ofReads(readsOf(id)) })),
-    // Not one of `SOURCE_NAMES`, which have a tile each. Never asked, as for a viewer, it says nothing.
-    { name: SLURMRESTD, ...ofReads([reads.jobs]) },
-    { name: STORE_NAME, ...ofReads([reads.board]) },
-  ];
-  const quiet = all.flatMap(({ name, answered, lastAnswer, failures }) => {
-    const own = failures.flatMap((f) => (f !== null && isQuiet(f) ? [f] : []));
-    if (own.length === 0) return [];
-    return [{ name, answered, lastAnswer, since: Math.min(...own.map((f) => f.since)), own }];
-  });
-  if (quiet.length === 0) return null;
-  const failed = quiet.flatMap((source) => source.own);
-  const alone = quiet.length === 1 ? quiet[0] : null;
-  const refusal = alone?.own.find((f) => f.refusedLogin);
+/** The Slurm pack that answers, and cannot read Slurm: its text says why. */
+function notReadOutage(s: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
+  const { slurm } = s.sources;
+  if (!isSlurmNotRead(slurm.text)) return null;
+  // One that has never read it dates its empty summary from the question: that is no data.
+  const answered = s.reads.slurmSummary.asOf !== null;
   return {
-    names: quiet.map((source) => source.name),
-    since: Math.min(...quiet.map((source) => source.since)),
-    lastAnswer: alone?.lastAnswer ?? null,
-    allAnswered: quiet.every((source) => source.answered),
-    unreadable: failed.some((f) => f.kind === 'unreadable' || f.refusedLogin),
-    refusal: refusal?.message ?? null,
+    id: 'slurm',
+    name: 'Slurm',
+    since: answered ? slurm.asOf : null,
+    lastAnswer: answered ? slurm.asOf : null,
+    answered,
+    why: slurm.text,
+    answers: true,
+    unreadable: false,
   };
 }
 
 /**
- * `what` stays the same while the outage lasts; `detail` has its age. With one unreadable source
- * among them, it says what is true of a silent one too.
+ * All that gives no good answer, by a failure that `holds`: the host list first, then the services
+ * in the order of their names, slurmrestd, and BBUI's store last. A service that refuses is one of
+ * them, at once. The three others are there only when they are silent: the pages that need them say
+ * that they refuse.
  */
-export function outageText(
-  { names, since, lastAnswer, allAnswered, unreadable, refusal }: Outage,
-  now: number
-): { what: string; detail: string } {
-  const one = names.length === 1;
-  const ageOf = (from: number) => `for ${durationWords(from, now)}.`;
-  const last = allAnswered ? ` Showing ${one ? 'its' : 'their'} last data.` : '';
-  if (refusal !== null) {
-    // Its question can be long after its last answer: the host list is read every ten minutes.
-    const none =
-      lastAnswer === null ? `No data ${ageOf(since)}` : `No new data ${ageOf(lastAnswer)}`;
-    return { what: refusal, detail: `${none}${last}` };
-  }
-  return {
-    what: `${joinNames(names)} ${one ? 'has' : 'have'} ${unreadable ? 'given no answer BBUI can read' : 'not answered'}`,
-    detail: `${ageOf(since)}${last}`,
+export function outagesOf(s: Pick<Snapshot, 'sources' | 'reads'>): Outage[] {
+  const { sources, reads } = s;
+  // The tile of a service holds one failure for all its reads, the oldest: each is read on its own.
+  const service = ({ id, name }: { id: SourceId; name: string }) => {
+    if (isPack(id) && !isInstalled(sources[id])) return null;
+    const own = SERVICE_READS[id].map((read) => reads[read]);
+    const failures = own.map((read) => read.failure).filter(holds);
+    return outageOf({ id, name }, own, failures) ?? (id === 'slurm' ? notReadOutage(s) : null);
   };
+  const other = (id: 'inventory' | 'jobs' | 'board', name: string) => {
+    const { failure } = reads[id];
+    return outageOf(
+      { id, name },
+      [reads[id]],
+      failure !== null && isQuiet(failure) ? [failure] : []
+    );
+  };
+  return [
+    other('inventory', "The cluster's host list"),
+    ...SOURCE_NAMES.map(service),
+    other('jobs', SLURMRESTD),
+    other('board', STORE_NAME),
+  ].filter((outage) => outage !== null);
 }

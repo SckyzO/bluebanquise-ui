@@ -148,11 +148,10 @@ export function packTile(
   const counted = lists.filter((l) => data !== null || l.failure?.kind !== 'absent');
   const failure = firstFailure([summary, ...counted]);
   if (data === null) {
-    return { text: '', version: null, asOf: 0, refresh: null, failure };
+    return { text: '', asOf: 0, refresh: null, failure };
   }
   return {
     text: data.cluster.text,
-    version: data.version,
     asOf: data.as_of * 1000,
     refresh: data.refresh,
     failure,

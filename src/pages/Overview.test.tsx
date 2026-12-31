@@ -16,6 +16,7 @@ import { advance, createWorld, DEFAULT_SEED, freezeOperation } from '../sim/worl
 import type { ClusterSize } from '../sim/site';
 import { setWindowWidth } from '../test-window';
 import { Overview } from './Overview';
+import { serviceRow, servicesWord } from './overview/fixtures/services';
 import { said, tile, tiles } from './overview/fixtures/tiles';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -188,9 +189,6 @@ function withoutOperation(): DataSource {
 function withoutEvents(): DataSource {
   return reshaped(createSimulatorSource(), (s) => ({ ...s, events: [], actions: [] }));
 }
-/** The button of each source. */
-const sources = () =>
-  within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole('button');
 const displayButton = () => screen.getByRole('button', { name: 'Display' });
 const happenedTitle = () => screen.queryByRole('heading', { name: 'What happened' });
 
@@ -200,20 +198,14 @@ describe('Overview', () => {
     expect(screen.getByText('Nothing happened in 24 hours')).toBeInTheDocument();
   });
 
-  it('names the six sources, and says which has old data', () => {
+  it('says in one word that the six services answer, and in a banner which has old data', () => {
     renderOverview();
-    const names = () => sources().map((source) => source.textContent);
-    expect(names()).toEqual([
-      'Supervision',
-      'Operation',
-      'Slurm',
-      'Alertmanager',
-      'Prometheus',
-      'Loki',
-    ]);
+    expect(servicesWord()).toHaveTextContent('6 services OK');
+    expect(screen.queryByText('Operation gives old data')).toBeNull();
     cleanup();
     renderOverview('operator', withStaleOperation());
-    expect(names()[1]).toBe('Operation, old data');
+    expect(servicesWord()).toHaveTextContent('5 of 6 services OK');
+    expect(screen.getByRole('alert')).toHaveTextContent('Operation gives old data');
   });
 
   it('counts no host OK on the word of a stale Operation, and says how many it does not know', () => {
@@ -235,9 +227,9 @@ describe('Overview', () => {
 
   it('says no data, not stale, when Operation never answered', () => {
     renderOverview('operator', withoutOperation());
-    expect(sources()[1]).toHaveTextContent(/^Operation, no data yet$/);
+    expect(serviceRow('Operation')).toHaveTextContent('no data yet');
     // Neutral: the amber is for a source that answered and went quiet.
-    expect(sources()[1]!.querySelector('[class*="amber"]')).toBeNull();
+    expect(serviceRow('Operation').querySelector('[class*="amber"]')).toBeNull();
     expect(document.body).not.toHaveTextContent(/stale/i);
     // The packs that answered still say which hosts are OK.
     expect(tile('Infrastructure OK')).toHaveTextContent('39 / 40');
@@ -251,7 +243,7 @@ describe('Overview', () => {
     renderOverview('viewer');
     expect(happenedTitle()).toBeNull();
     expect(screen.queryByText(/need the operator level/)).toBeNull();
-    expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
+    expect(servicesWord()).toHaveTextContent('5 services OK');
   });
 
   it('shows an operator what happened on a source with no action', () => {
@@ -259,11 +251,11 @@ describe('Overview', () => {
     expect(happenedTitle()).toBeInTheDocument();
   });
 
-  it('has the sources, the visit, the tiles, the list and the map first, then the charts and what happened', () => {
+  it('has the services, the visit, the tiles, the list and the map first, then the charts and what happened', () => {
     renderOverview();
     const parts = [
       screen.getByRole('heading', { level: 1 }),
-      screen.getByRole('list', { name: 'Data sources' }),
+      servicesWord(),
       displayButton(),
       screen.getByRole('region', { name: 'Since your visit' }),
       ...TILES.map((label) => screen.getByText(label)),
@@ -278,15 +270,14 @@ describe('Overview', () => {
     expect(inPage).toEqual(parts);
   });
 
-  it('has the button beside the title on a phone, and the sources under', () => {
+  it('has the button beside the title on a phone, and the services under', () => {
     setWindowWidth(390);
     renderOverview();
     const title = screen.getByRole('heading', { level: 1 });
-    const list = screen.getByRole('list', { name: 'Data sources' });
     const line = displayButton().parentElement!;
     expect(line).toContainElement(title);
-    expect(line).not.toContainElement(list);
-    expect(line.nextElementSibling).toBe(list);
+    expect(line).not.toContainElement(servicesWord());
+    expect(line.nextElementSibling).toBe(servicesWord());
   });
 
   it('changes at once with what the button says, and is the same the next time', () => {

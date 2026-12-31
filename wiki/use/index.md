@@ -10,7 +10,9 @@ The pages of a live site cannot send actions yet. A live site lacks some buttons
 
 ## Overview
 
-What needs someone comes first. At the top right, each source has a dot: green when it answers and its data is fresh. Any other dot comes with its reason, such as "no answer" or "old data". Point at a source, or tap it, to read what it says and how old its data is.
+What needs someone comes first. At the top right, "6 services OK" says that BlueBanquise's packs, Alertmanager, Prometheus and Loki all answer with fresh data. Click it to see each one: what it gives, and how old its data is. Under one that is not well, a line says why, and what you miss. The count leaves out what your site does not have, and Loki for a viewer.
+
+When a service does not answer, or gives old data, it says "5 of 6 services OK". [A banner](#when-a-service-does-not-answer) under the title then says which one, and what you miss.
 
 The line under the title says what is new since your last visit. Then come the tiles:
 
@@ -35,6 +37,17 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+
+### When a service does not answer
+
+A banner says it on every page, in words such as these:
+
+- **Red:** "Prometheus has not answered for 12 minutes. No charts, no CPU and GPU numbers, and no new alert can fire." It comes at the second read in a row that fails: one missed answer changes nothing. A service that refuses your account is named at once.
+- **Amber:** "Operation gives old data, 9 minutes old. The power states and the BMCs may have changed since." The pack answers, with data older than three of its refresh periods.
+
+Each service has its line, up to three. With more, one line has all the names. At the right, "The 5 others answer" says that the rest is well. The host list, slurmrestd and BBUI's store have a line too when they do not answer, though "6 services OK" does not count them.
+
+[Troubleshooting](../run/troubleshooting.md#has-not-answered-for-5-minutes) says where to look.
 
 ### The colors of the tiles
 
@@ -141,6 +154,12 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)
 
+### Find an issue, or an old entry
+
+Now has the issues as they are at this moment. Click a stage at the top, such as "Taken", to see only its rows, and click it again to see them all. "Mine" keeps yours, and "Unclaimed" those that nobody is on. The search looks in the names of the nodes, the causes and the people. At first, the list groups the nodes by cause. "Group by person" cuts a row by who has its nodes, with those that nobody has apart. "Group by rack" cuts it by rack, and is there when your inventory gives racks.
+
+The Journal shows the last 90 days, the longest period that it offers. Search a word in it, such as the serial number of a part. You can also keep one kind of entry, such as "Notes" or "Maintenances", or the entries of a node or a set, of a group or of a person. It has only what was done through BBUI: a command typed in a terminal is not there, nor an action from the page of a pack.
+
 ### How old, and what is new
 
 "Age" counts from when the failure began. When the packs do not say it, it counts from when BBUI first saw the failure, which can be [a little later](../install/packs.md#when-failures-began).
@@ -191,9 +210,11 @@ The Racks tab has a line per rack, when your inventory gives racks: its hosts, a
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-light.png#only-light)](../images/shots/racks-light.png)
 [![The Racks tab of a cluster of 10,000 hosts, with the rack that is down on the first line](../images/shots/racks-dark.png#only-dark)](../images/shots/racks-dark.png)
 
+The Groups tab, for [operators](roles.md), has a line per group that sets something for Supervision in the inventory: its probes, with their arguments, and whether a failure runs a command, such as the one that drains the node. Point at "Yes" or "Yes, drain" to read this command. A probe with a dashed border runs on the management host, the others on the host itself. Search a group or a probe by name, keep one kind of group, such as "Hardware", or click a line to list the hosts of the group. [Today's packs do not give the groups](../install/live-site.md#what-depends-on-your-site), so a site that runs them has no such tab.
+
 The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, unless your site [says otherwise](../configure/look.md), it counts them by state instead: click "Error" to list the hosts in error.
 
-An operator can prepare a new probe for Supervision with "Add a probe": a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
+An operator can prepare a new probe for Supervision with "Add a probe", at the top of the Groups tab, or of the list of hosts on a site without that tab. It can be a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
 
 In the demo, "Add a probe" also tries a script of the pack, once, on the hosts you name, 16 at most. Nothing runs until you press "Try it". A table gives the result, the time and the output for each host, and BBUI says which ones the probe would stop once added, and how many hosts were not tried. The trial itself stops nothing: no error, no drain. When every host you tried fails and the probe goes on more than 16 hosts, BBUI asks you to type their number before it gives the lines. A real site cannot try a script yet: BBUI then says how to do it by hand.
 
@@ -258,6 +279,12 @@ A group of more than 10 alerts starts closed. Its line says the racks where most
 
 The logs of every host, filtered by host, group, rack, unit, level or text. The rack filter is there when your inventory gives racks. New lines come in while you watch. For [operators](roles.md), on a site with Loki.
 
+- **Hosts** takes the start of a name: `g04` keeps g041 and g042. Separate several with commas, such as `g04, io`. With a bracket anywhere in the field, every name must be whole, as in `c[001-016], io01`.
+- **error**, **warning** and **info** are the levels. With the three on, the page also has the lines whose level BBUI does not know. Turn one off, and they go too.
+- **Line contains** looks for exactly this text, in capitals or not. It is not a regular expression.
+
+The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-time-range). To read older ones, narrow the filters. Click a line to read it whole. The "+" button beside its host then keeps the lines of that host.
+
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)](../images/shots/logs-light.png)
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)](../images/shots/logs-dark.png)
 
@@ -267,6 +294,16 @@ Your own preferences: theme, time zone, notifications, keyboard, map style and s
 
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
+
+### Be told of a new alert
+
+BBUI can show a notification of your system, or play a sound, when an alert starts to fire. Both are off until you turn them on, in Preferences. Then try them with "Send a test".
+
+- **Keep BBUI open in a tab.** The notification comes only while the page is hidden, behind another tab for example. When it is not, the page itself shows the alert. The sound comes in both cases.
+- **Notifications need HTTPS,** and your permission, which the browser asks for. Chrome on Android cannot show them: use the sound there.
+- **The sound waits for a click each time you open or reload the page,** anywhere on it: the browser wants one first.
+- **Only critical alerts count at first.** Choose "Warning and up" in "From" to add the warnings.
+- **Alerts that start within 10 seconds make one notification and one sound,** at the end of the 10 seconds. Turn "Group bursts" off to be told of each alert apart, without the wait.
 
 ## Settings
 

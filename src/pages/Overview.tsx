@@ -1,4 +1,5 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
+import { SourceBanner } from '../app/SourceBanner';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
@@ -13,7 +14,7 @@ import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
 import { NowDataProvider } from './overview/nowData';
 import { OverviewChoicesProvider } from './overview/overviewChoices';
-import { SourcesLine } from './overview/SourcesLine';
+import { ServicesLine } from './overview/ServicesLine';
 import { useHasHappened } from './overview/useHasHappened';
 import { VisitLine } from './overview/VisitLine';
 
@@ -49,18 +50,18 @@ export function Overview() {
                   {title}
                   <DisplayButton />
                 </div>
-                <SourcesLine />
+                <ServicesLine />
               </div>
             ) : (
               <div className="flex items-start gap-4">
-                {/* The sources go under the title, whole, where they do not fit beside it. */}
                 <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-6 gap-y-3">
                   {title}
-                  <SourcesLine />
+                  <ServicesLine />
                 </div>
                 <DisplayButton />
               </div>
             )}
+            <SourceBanner />
             <VisitLine />
             <Kpis />
             <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
