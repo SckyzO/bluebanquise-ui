@@ -1,7 +1,8 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Role } from '../../app/role';
+import type { Blockage } from '../../app/blockage';
+import { LoginBlockedContext, LoginRefusedContext, type Role } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { ReadFailure, Snapshot } from '../../data/model';
 import type { DataSource } from '../../data/source';
@@ -70,14 +71,27 @@ function Page() {
   );
 }
 
+type Login = { refused?: boolean; blocked?: Blockage | null };
 function renderNews(
   first: Snapshot,
-  { role = 'operator', can = CAN_ALL }: { role?: Role; can?: DataSource['can'] } = {}
+  {
+    role = 'operator',
+    can = CAN_ALL,
+    refused = false,
+    blocked = null,
+  }: { role?: Role; can?: DataSource['can'] } & Login = {}
 ) {
   const { source, publish } = fakeSource(first);
   const markRead = vi.fn<DataSource['store']['markRead']>(() => Promise.resolve(NOW));
   const store = { ...source.store, markRead };
-  render(<Page />, { wrapper: nowWrapper({ ...source, can, store } as DataSource, role) });
+  render(
+    <LoginRefusedContext value={refused}>
+      <LoginBlockedContext value={blocked}>
+        <Page />
+      </LoginBlockedContext>
+    </LoginRefusedContext>,
+    { wrapper: nowWrapper({ ...source, can, store } as DataSource, role) }
+  );
   return { publish: (next: Snapshot) => act(() => publish(next)), markRead };
 }
 const links = () =>
@@ -251,6 +265,28 @@ describe('NewsCounter', () => {
     });
   });
 
+  // No service is at fault then, and the banner of the login says why nothing comes.
+  it.each<[string, Login]>([
+    ['refused', { refused: true }],
+    ['blocked', { blocked: { reason: 'Too many failed logins', until: 0 } }],
+  ])('blames no source while the login is %s, and keeps its counts', (_, login) => {
+    const alerts = { asOf: NOW - MINUTE, failure: down({ kind: 'unreadable' }) };
+    const { publish } = renderNews(withReads(newsOf(0), { alerts }), login);
+    expect(queryCounter()).toBeNull();
+    publish(withReads(newsOf(2), { alerts }));
+    expect(newsCounter()).toHaveTextContent('2 new');
+  });
+
+  // After a sleep, the page shows the alerts it had before the new answers.
+  it('says nothing of alerts that are old for want of a question', () => {
+    const none = newsOf(0);
+    const old = { asOf: NOW - 2 * HOUR, failure: null };
+    const { publish } = renderNews(withReads(none, { alerts: old }));
+    expect(queryCounter()).toBeNull();
+    publish(withReads(none, { alerts: { ...old, failure: down({ count: 1 }) } }));
+    expect(newsWindow()).toHaveTextContent('Alertmanager has no fresh data since 07:00 UTC.');
+  });
+
   describe('with a store', () => {
     it('that has not answered, shows nothing, then its news', () => {
       const { publish } = renderNews(withReads(newsOf(3), { board: BOARD_UNREAD }));
@@ -264,9 +300,9 @@ describe('NewsCounter', () => {
     it.each([
       ['silent', down(), "BBUI's store has not answered for 1 min."],
       [
-        'that refuses the read',
-        down({ kind: 'refused', count: 1 }),
-        "Your account cannot read BBUI's store.",
+        'that answers something else',
+        down({ kind: 'unreadable' }),
+        "BBUI's store has given no answer BBUI can read for 1 min.",
       ],
     ])('%s, does not say that nothing is new', (_, failure, why) => {
       const board = { asOf: NOW - HOUR, failure };
@@ -301,6 +337,24 @@ describe('NewsCounter', () => {
       const { publish } = renderNews(newsOf(2));
       publish(newsOf(0));
       expect(queryCounter()).toBeNull();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('takes the focus to the title when the news goes by itself under it', () => {
+      const { publish } = renderNews(newsOf(2));
+      newsCounter().focus();
+      publish(newsOf(0));
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    });
+
+    it('forgets a mark that failed once the focus is elsewhere', async () => {
+      const { publish, markRead } = renderNews(newsOf(2));
+      markRead.mockRejectedValueOnce(new Error('The store does not answer'));
+      markButton().focus();
+      await mark();
+      fireEvent.click(newsCounter());
+      act(() => (document.activeElement as HTMLElement).blur());
+      publish(newsOf(0));
       expect(document.body).toHaveFocus();
     });
 

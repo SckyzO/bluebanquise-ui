@@ -168,7 +168,7 @@ The Journal shows the last 90 days, the longest period that it offers. Search a 
 
 ### What is new since your visit
 
-"10 new", beside the title of the Overview and of Operations, counts the new issues, the nodes back in production, the notes of the others and the maintenances that they started. When nothing is new, there is no counter.
+"10 new", beside the title of the Overview and of Operations, counts the new issues, the returns to production, the notes of the others and the maintenances that they started. A return counts as one, whatever the number of nodes. On a live site, BBUI does not count the returns nor the maintenances yet. When nothing is new, there is no counter.
 
 Click it for the list: the six newest issues, then how many more there are, and a link for each of the other counts. "All of it in Operations" opens the Now tab with "New" on the issues that began since your visit.
 
@@ -176,7 +176,7 @@ Click it for the list: the six newest issues, then how many more there are, and 
 
 An orange "News not known" means that nothing new came, but that a source has no fresh data: there may be something new that BBUI cannot see. Click it to read which one.
 
-A viewer has the same counts, but cannot open the notes nor the maintenances, which are in the Journal.
+A viewer cannot open the notes nor the maintenances, which are in the Journal. On a live site, a viewer may have fewer issues in the count: BBUI leaves out those whose start it does not know, and it only knows some of them for an operator.
 
 ### The order of the list
 

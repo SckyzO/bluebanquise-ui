@@ -107,12 +107,12 @@ function List({ news, close }: { news: News; close: () => void }) {
 const PILL =
   'ms-1.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap';
 
-function Counter({ news, markSeen }: { news: News; markSeen: () => Promise<boolean> }) {
+function Counter({ news }: { news: News }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const close = () => setOpen(false);
   const mark = async () => {
-    if (await markSeen()) close();
+    if (await news.markSeen()) close();
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -122,7 +122,7 @@ function Counter({ news, markSeen }: { news: News; markSeen: () => Promise<boole
         </Popover.Trigger>
       ) : (
         <Popover.Trigger
-          className={`${PILL} border border-amber-500/60 bg-amber-500/10 text-amber-700 max-sm:ms-0 dark:text-amber-400`}
+          className={`${PILL} border border-amber-500/60 bg-amber-500/10 text-amber-800 max-sm:ms-0 dark:text-amber-400`}
         >
           <TriangleAlert aria-hidden className="size-3.5" />
           News not known
@@ -156,22 +156,26 @@ function Counter({ news, markSeen }: { news: News; markSeen: () => Promise<boole
 /**
  * How much is new since the visit, in the `badge` of the page's header; a click gives the list.
  * Nothing while nothing is new. As high as the title, so that the page does not move when it comes;
- * on a phone, "News not known" goes under the title, where the banner moves the page anyway.
+ * on a phone, "News not known" goes under the title.
  */
 export function NewsCounter({ now }: { now: NowData }) {
   const news = useNews(now);
   const isShown = news !== null;
-  const marked = useRef(false);
-  // The counter had the focus, and goes once its news is seen.
+  const hasFocus = useRef(false);
+  // The counter, or its window, had the focus and went with it: its news was seen, or is over.
   useEffect(() => {
-    if (isShown || !marked.current) return;
-    marked.current = false;
+    if (isShown || !hasFocus.current) return;
+    hasFocus.current = false;
     focusIfLost();
   }, [isShown]);
   if (news === null) return null;
-  const markSeen = () => {
-    marked.current = true;
-    return news.markSeen();
-  };
-  return <Counter news={news} markSeen={markSeen} />;
+  return (
+    <div
+      className="contents"
+      onFocus={() => void (hasFocus.current = true)}
+      onBlur={() => void (hasFocus.current = false)}
+    >
+      <Counter news={news} />
+    </div>
+  );
 }

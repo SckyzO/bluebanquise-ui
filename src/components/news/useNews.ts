@@ -1,13 +1,15 @@
 // What is new since the visit, for every place that says it.
-import { useMemo, useRef } from 'react';
-import { useRole } from '../../app/role';
+import { useContext, useMemo, useRef } from 'react';
+import { LoginBlockedContext, LoginRefusedContext, useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
+import { useReader } from '../../app/useReader';
 import { shortAge } from '../../data/age';
 import type { Snapshot } from '../../data/model';
-import { HOST_LIST, noDataText, STORE_NAME, waitingForStore } from '../../data/noData';
+import { HOST_LIST, noDataText, waitingForStore } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { outagesOf, type OutageId } from '../../data/outages';
 import { sentence } from '../../data/sentence';
+import { servicesOf, type Reader } from '../../data/services';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { silence } from '../../data/troubles';
 import {
@@ -17,7 +19,7 @@ import {
   type HandoverText,
   type NewIssue,
 } from '../../pages/operations/handover';
-import { noFreshDataSince, type Missing } from '../../pages/operations/missing';
+import { noFreshDataSince } from '../../pages/operations/missing';
 import type { NowData } from '../../pages/operations/useOperations';
 import { sayFailure } from '../useStoreWrite';
 
@@ -45,30 +47,24 @@ const NEWS_FROM: ReadonlySet<OutageId> = new Set([
 ]);
 
 /**
- * Which source leaves the news not known, as a sentence: one that the banner names, in its words and
- * at the same time, or one that gives old data. Null for one that is only awaited since the page
- * opened.
+ * Which source leaves the news not known, as a sentence: one that is down or gives old data, by the
+ * rules of the banner and of the word about the services, so that the three agree. Null for one that
+ * is only awaited since the page opened.
  */
-function missingOf(
-  s: Snapshot,
-  waiting: Missing | null | undefined,
-  timeZone: string | undefined
-): string | null {
+function missingOf(s: Snapshot, reader: Reader, timeZone: string | undefined): string | null {
   const outage = outagesOf(s).find(({ id }) => NEWS_FROM.has(id));
   if (outage !== undefined) {
     const { name, since, why, answers, unreadable } = outage;
     if (answers) return sentence(why);
     return `${silence([name], unreadable)} for ${shortAge(since ?? s.now, s.now)}.`;
   }
-  // These two have no banner when they refuse the read.
-  const refusing = [
-    { read: s.reads.inventory, source: HOST_LIST },
-    { read: s.reads.board, source: STORE_NAME },
-  ].find(({ read }) => holds(read.failure));
-  if (refusing !== undefined) return noDataText(refusing);
-  return waiting && waiting.since !== null
-    ? `${noFreshDataSince(waiting.source, waiting.since, s.now, timeZone)}.`
-    : null;
+  // The banner leaves this one to the pages.
+  const { inventory } = s.reads;
+  if (holds(inventory.failure)) return noDataText({ read: inventory, source: HOST_LIST });
+  const old = servicesOf(s, reader).find(({ id, state }) => state === 'old' && NEWS_FROM.has(id));
+  return old === undefined || old.since === null
+    ? null
+    : `${noFreshDataSince(old.name, old.since, s.now, timeZone)}.`;
 }
 
 /**
@@ -79,9 +75,12 @@ function missingOf(
  * does not go through `useStoreWrite`. One mark at a time: a second click gets the answer of the
  * first. A toast says why one failed.
  */
-export function useNews({ items, board, waiting }: NowData): News | null {
+export function useNews({ items, board }: NowData): News | null {
   const { store, can } = useSource();
   const { user, canRead } = useRole();
+  const reader = useReader();
+  const refused = useContext(LoginRefusedContext);
+  const blocked = useContext(LoginBlockedContext);
   const timeZone = useTimeZone();
   const snapshot = useSnapshot(selectSnapshot);
   const handover = useMemo(() => handoverOf(items, board, snapshot), [items, board, snapshot]);
@@ -94,7 +93,9 @@ export function useNews({ items, board, waiting }: NowData): News | null {
   if (waitingForStore(snapshot.reads) !== null) return null;
   const text = handoverText(handover, canRead, snapshot.now, timeZone, can);
   const total = text.counts.reduce((sum, { count }) => sum + count, 0);
-  const unknown = total === 0 ? missingOf(snapshot, waiting.detected, timeZone) : null;
+  // Every read fails then, and no source is at fault: the banner says why.
+  const isLoginFault = refused || blocked !== null;
+  const unknown = total === 0 && !isLoginFault ? missingOf(snapshot, reader, timeZone) : null;
   if (total === 0 && unknown === null) return null;
 
   const mark = async () => {
