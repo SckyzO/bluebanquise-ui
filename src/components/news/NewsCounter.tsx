@@ -104,8 +104,9 @@ function List({ news, close }: { news: News; close: () => void }) {
   );
 }
 
+/** A finger has 44 px at least: `after` reaches past the pill, whose height is the title's. */
 const PILL =
-  'ms-1.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap';
+  'relative after:absolute after:-inset-x-1 after:-inset-y-2.5 ms-1.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap';
 
 function Counter({ news }: { news: News }) {
   const [open, setOpen] = useState(false);
@@ -122,10 +123,10 @@ function Counter({ news }: { news: News }) {
         </Popover.Trigger>
       ) : (
         <Popover.Trigger
-          className={`${PILL} border border-amber-500/60 bg-amber-500/10 text-amber-800 max-sm:ms-0 dark:text-amber-400`}
+          className={`${PILL} border border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-400`}
         >
           <TriangleAlert aria-hidden className="size-3.5" />
-          News not known
+          <span className="max-sm:sr-only">News not known</span>
         </Popover.Trigger>
       )}
       <Popover.Content
@@ -155,8 +156,8 @@ function Counter({ news }: { news: News }) {
 
 /**
  * How much is new since the visit, in the `badge` of the page's header; a click gives the list.
- * Nothing while nothing is new. As high as the title, so that the page does not move when it comes;
- * on a phone, "News not known" goes under the title.
+ * Nothing while nothing is new. As high as the title, so that the page does not move when it comes:
+ * on a phone, "News not known" is its triangle alone.
  */
 export function NewsCounter({ now }: { now: NowData }) {
   const news = useNews(now);

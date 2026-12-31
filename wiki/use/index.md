@@ -174,7 +174,7 @@ Click it for the list: the six newest issues, then how many more there are, and 
 
 **Your visit ends when you click "Mark as seen"**, and only then. To open a page or to close BBUI ends nothing, so the news stays until you say that you have seen it. The counter then goes from both pages, for you alone. If you have never clicked it, the list has the last 24 hours.
 
-An orange "News not known" means that nothing new came, but that a source has no fresh data: there may be something new that BBUI cannot see. Click it to read which one.
+An orange "News not known" means that nothing new came, but that a source has no fresh data: there may be something new that BBUI cannot see. Click it to read which one. On a phone, it is an orange triangle alone.
 
 A viewer cannot open the notes nor the maintenances, which are in the Journal. On a live site, a viewer may have fewer issues in the count: BBUI leaves out those whose start it does not know, and it only knows some of them for an operator.
 

@@ -228,6 +228,12 @@ describe('NewsCounter', () => {
       expect(within(newsWindow()).queryByRole('button')).toBeNull();
     });
 
+    it('is its triangle alone on a phone, with its name for a screen reader', () => {
+      renderNews(withOldSlurm(newsOf(0)));
+      expect(within(newsCounter()).getByText('News not known')).toHaveClass('max-sm:sr-only');
+      expect(newsCounter()).toHaveAccessibleName('News not known');
+    });
+
     it('still counts what came', () => {
       renderNews(withOldSlurm(newsOf(2)));
       expect(newsCounter()).toHaveTextContent('2 new');
