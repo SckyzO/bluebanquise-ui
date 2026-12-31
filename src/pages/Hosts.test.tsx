@@ -14,6 +14,7 @@ import { heldAnswer } from '../test-answer';
 import { setWindowWidth } from '../test-window';
 import { LinkProvider, nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
+import { openProbePanel } from '../components/probes/fixtures/openPanel';
 import { Cut } from '../components/table/cells';
 import { Hosts } from './Hosts';
 
@@ -527,10 +528,9 @@ describe('Add a probe', () => {
     const held = heldGroups();
     render(page(held.source, 'operator', '/hosts?tab=groups'));
     await held.answer();
-    fireEvent.click(button()!);
-    const panel = await screen.findByRole('dialog', { name: 'Add a probe' });
-    expect(within(panel).getByRole('radio', { name: 'Groups' })).toBeChecked();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    const panel = await openProbePanel();
+    expect(panel.getByRole('radio', { name: 'Groups' })).toBeChecked();
+    fireEvent.click(panel.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(button()).toHaveFocus();
   });
@@ -540,8 +540,7 @@ describe('Add a probe', () => {
     const path = '/hosts?tab=groups';
     const { rerender } = render(page(held.source, 'operator', path));
     await held.answer();
-    fireEvent.click(button()!);
-    await screen.findByRole('dialog');
+    await openProbePanel();
     rerender(page(held.source, 'viewer', path));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     rerender(page(held.source, 'operator', path));

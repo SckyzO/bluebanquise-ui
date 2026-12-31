@@ -30,7 +30,9 @@ afterEach(() => void Reflect.deleteProperty(navigator, 'clipboard'));
 /** The panel on "Your own script", on the demo or on a site with these scripts. */
 async function renderScript(scripts?: () => Promise<ProbeScript[]>) {
   const source: DataSource = createSimulatorSource();
-  if (scripts) source.queryProbeScripts = scripts;
+  if (scripts) {
+    source.queryProbeScripts = async () => ({ test: false, scripts: await scripts() });
+  }
   const queryTrial = vi.spyOn(source, 'queryTrial');
   await act(async () => {
     render(
@@ -214,7 +216,7 @@ it('is not for a viewer, for whom nothing is asked', async () => {
     render(
       <DataSourceProvider source={source}>
         <RoleContext value={roleValue({ user: 'jdoe', role: 'viewer' }, CAN_NOTHING, null)}>
-          <AddProbeButton variant="primary" />
+          <AddProbeButton />
         </RoleContext>
       </DataSourceProvider>
     );

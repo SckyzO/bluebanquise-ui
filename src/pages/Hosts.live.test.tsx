@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openProbePanel } from '../components/probes/fixtures/openPanel';
 import hosts from '../live/fixtures/hosts.json';
 import {
   absent,
@@ -17,7 +18,6 @@ import {
   maintenances,
   openLive,
   OUTAGE,
-  openProbePanel,
   OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,

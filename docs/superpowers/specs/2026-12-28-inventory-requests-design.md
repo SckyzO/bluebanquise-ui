@@ -2,7 +2,7 @@
 
 An operator prepares a change of a probe in BBUI. BBUI keeps it as a request, with its author and its reason, and never writes the inventory. Someone on the management server accepts it with a small program, `bbui-inventory`, then runs Ansible.
 
-This is the design of issue #138. The code waits for BBUI's actions on a live site (#264) and for the Ansible role (#137). It builds on `2026-12-27-manual-probes-design.md` (the panel "Add a probe") and on `2026-12-15-bbui-store-design.md` (the store, the logins, the worker, the role).
+This is the design of issue #138. The code waits for BBUI's actions on a live site (#264) and for the Ansible role (#137). It builds on the panel "Add a probe", built with #122 (its design: `git show 40dbb3e8:docs/superpowers/specs/2026-12-27-manual-probes-design.md`), and on `2026-12-15-bbui-store-design.md` (the store, the logins, the worker, the role).
 
 The mockup is in `.superpowers/sdd/2026-12-28-138-mockup/` of the batch worktree (local, git-ignored). I approved it on 2026-12-28. "My call" marks what I settled while writing, without a question.
 
@@ -78,6 +78,7 @@ It is the rule of "Add a probe", above 16 hosts: "Type 64 to see the change".
 |---|---|---|
 | A new probe or a change, nothing was tried | Always | "Asked because nothing was tried on these 64 hosts." |
 | A new probe or a change that was tried | When more than 16 hosts would be stopped | "Asked when more than 16 hosts would be stopped, as for every action." |
+| A new probe or a change that was tried on a few hosts, and every host checked fails | When it goes on more than 16 hosts | "Asked because every host checked fails. The other 60 were not tried." |
 | A removal | Always | "Asked because this takes a probe off 64 hosts." |
 
 ### What can be typed
@@ -357,7 +358,7 @@ When BBUI or the program stops, nothing is lost and nothing is applied: requests
 
 ## What this changes in other specs
 
-- `2026-12-27-manual-probes-design.md`: "#138 will write them", and "an admin, with #138" as who adds a probe. BBUI writes nothing, and operators ask too.
+- The design of "Add a probe", removed when #122 closed, said "#138 will write them", and "an admin, with #138" as who adds a probe. BBUI writes nothing, and operators ask too.
 - The host page and the menus of a host: "Edit inventory", greyed since the start, goes. "Add a probe" in the Probes card and the Groups tab do its work.
 
 They are corrected with the pull request that builds each part.
