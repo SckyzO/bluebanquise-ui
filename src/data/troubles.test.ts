@@ -106,6 +106,15 @@ describe('troublesOf', () => {
     ]);
   });
 
+  it('gives no age to a Slurm that its pack never read', () => {
+    const text = 'Slurm not read: timeout';
+    const base = site({ slurmSummary: { asOf: null, failure: null } });
+    const slurm = { ...base.sources.slurm, text };
+    const s = { ...base, sources: { ...base.sources, slurm } };
+    const [line] = troublesOf(s, OPERATOR)!.lines;
+    expect(line).toMatchObject({ what: `${text}.`, age: '', rest: 'No data from it yet.' });
+  });
+
   it('puts those that are down first, and is red with one of them', () => {
     const both = troubles({ audit: failed(HOUR) }, { supervision: 2 * HOUR });
     expect(both).toMatchObject({ intent: 'danger', others: 'The 4 others answer' });
@@ -139,6 +148,8 @@ describe('troublesOf', () => {
     expect(said({ audit: failed(MINUTE) }, packs)).toEqual([
       'Loki has not answered for 1 minute. Supervision, Operation and Slurm give old data.',
     ]);
+    // A screen reader hears these too.
+    expect(troubles({ audit: failed(MINUTE) }, packs)!.lines[0]!.isRestSaid).toBe(true);
     expect(
       said({ audit: failed(MINUTE), pending: failed(HOUR), jobs: failed(1) }, { slurm: HOUR })
     ).toEqual([

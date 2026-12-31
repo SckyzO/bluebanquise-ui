@@ -12,8 +12,10 @@ export type TroubleLine = {
   what: string;
   /** Right after `what`, up to its full stop: it has the age. */
   age: string;
-  /** What it costs. */
+  /** What it costs; on the line of them all, which others give old data. */
   rest: string;
+  /** Whether `rest` names others that are not well, which a screen reader must hear too. */
+  isRestSaid?: true;
 };
 
 export type Troubles = {
@@ -31,6 +33,12 @@ const LINES_MAX = 3;
 const silence = (names: string[], unreadable: boolean) =>
   `${joinNames(names)} ${names.length === 1 ? 'has' : 'have'} ${unreadable ? 'given no answer BBUI can read' : 'not answered'}`;
 
+/** For how long the first of them has given nothing. */
+function ageOf(since: (number | null)[], now: number): string {
+  const known = since.filter((time) => time !== null);
+  return known.length === 0 ? '.' : ` for ${durationWords(Math.min(...known), now)}.`;
+}
+
 function downLine(outage: Outage, now: number): TroubleLine {
   const { id, name, since, lastAnswer, answered, why, answers, unreadable } = outage;
   const lost = lostOf(id, answered);
@@ -38,7 +46,7 @@ function downLine(outage: Outage, now: number): TroubleLine {
     return {
       key: `${id} down`,
       what: silence([name], unreadable),
-      age: ` for ${durationWords(since, now)}.`,
+      age: ageOf([since], now),
       rest: lost,
     };
   }
@@ -62,7 +70,6 @@ function allInOne(down: Outage[], old: Service[], now: number): TroubleLine {
     const oldest = Math.min(...old.map(({ since }) => since ?? now));
     return { key: 'all', what: olds, age: `, up to ${durationWords(oldest, now)} old.`, rest: '' };
   }
-  const since = Math.min(...down.map((outage) => outage.since));
   const unreadable = down.some((outage) => outage.unreadable || outage.answers);
   return {
     key: 'all',
@@ -70,8 +77,11 @@ function allInOne(down: Outage[], old: Service[], now: number): TroubleLine {
       down.map(({ name }) => name),
       unreadable
     ),
-    age: ` for ${durationWords(since, now)}.`,
-    rest: old.length === 0 ? '' : `${olds}.`,
+    age: ageOf(
+      down.map(({ since }) => since),
+      now
+    ),
+    ...(old.length === 0 ? { rest: '' } : { rest: `${olds}.`, isRestSaid: true }),
   };
 }
 

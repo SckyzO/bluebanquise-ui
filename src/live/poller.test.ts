@@ -658,7 +658,7 @@ describe("createPoller, for a pack's read", () => {
           old: holds(s.reads.slurmSummary.failure),
           installed: isInstalled(s.sources.slurm),
           banner: outage?.name ?? null,
-          ...(outage && { since: outage.since - START }),
+          ...(outage && { since: outage.since! - START }),
         });
       },
     });

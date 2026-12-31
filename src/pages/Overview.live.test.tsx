@@ -992,6 +992,28 @@ describe('the services of a live site after a time when nobody asked', () => {
   });
 });
 
+it('tells a screen reader of an outage once, whatever the pages opened', OUTAGE, async () => {
+  const { answers, router } = await openLive('/', { [PENDING]: down });
+  await pass(20 * SECOND);
+  const SILENT = 'Prometheus has not answered';
+  /** The other alerts are a toast, or a chart that lacks its data. */
+  const announced = () =>
+    screen.queryAllByRole('alert').filter(({ textContent }) => textContent === SILENT);
+  expect(announced()).toHaveLength(1);
+  for (const path of ['/hosts', '/']) {
+    await act(() => router.navigate(path));
+    expect(screen.getByText(SILENT)).toBeVisible();
+    expect(announced()).toEqual([]);
+  }
+  // Again when it comes back.
+  answers[PENDING] = () => json(firing());
+  await pass(31 * SECOND);
+  expect(screen.queryByText(SILENT)).toBeNull();
+  answers[PENDING] = down;
+  await pass(40 * SECOND);
+  expect(announced()).toHaveLength(1);
+});
+
 describe('the map of a live site', () => {
   it('falls back to Federated when the pack of the layer picked goes away', OUTAGE, async () => {
     const { answers } = await openLive('/');

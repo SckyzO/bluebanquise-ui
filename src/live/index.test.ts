@@ -134,8 +134,8 @@ describe('createLiveSource', () => {
       ['IpmiExporterDown', 'c330', 'pending'],
     ]);
     expect(silences).toHaveLength(1);
-    expect(sources.alertmanager).toMatchObject({ failure: null, text: '3 firing', refresh: 10 });
-    expect(sources.prometheus).toMatchObject({ failure: null, text: '2 pending', refresh: 15 });
+    expect(sources.alertmanager).toMatchObject({ failure: null, refresh: 10 });
+    expect(sources.prometheus).toMatchObject({ failure: null, refresh: 15 });
     expect(sources.loki.asOf).toBe(0);
     expect(reads.inventory.asOf).toBe(START);
     expect(reads.jobs.asOf).toBeNull();
@@ -2381,7 +2381,6 @@ describe("the packs' actions", () => {
     ]);
     expect(snapshot().sources.loki).toMatchObject({
       failure: null,
-      text: '1 pack event in 24 h',
       refresh: 30,
     });
     await pass(MINUTE);

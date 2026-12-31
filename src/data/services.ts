@@ -13,7 +13,7 @@ export type Service = {
   id: SourceId;
   name: string;
   state: ServiceState;
-  /** Since when a service that is down gives nothing; else the time of its data, null for none. */
+  /** Since when a service that is down gives nothing; else the time of its data. null for none. */
   since: number | null;
   /** What the pages miss while it is not well. */
   lost: string;
@@ -38,22 +38,28 @@ export function absenceOf(
 }
 
 /**
- * Whether what a service gives is old, though nothing says that it is down. A pack dates its data
- * itself, and is judged at `judgedAt` when a hidden tab or a sleep has stopped the reads. A tool is
- * asked again long before its data is old, so only the time when nobody asked makes it so: it is not
- * old until a question asked since has failed, which `since` dates after the last answer.
+ * The time of the old data that a service gives, though nothing says that it is down; null while its
+ * data is fresh. A pack dates its data itself, and is judged when it answered: the time between two
+ * reads, one missed read, a hidden tab and a sleep are not its fault. A tool is asked again long
+ * before its data is old, so only the time when nobody asked makes it so: it is not old until a
+ * question asked since has failed, which `since` dates after the last answer.
  */
-function isOld(id: SourceId, { sources, reads, now }: Snapshot): boolean {
-  const { asOf, refresh, judgedAt } = sources[id];
-  if (refresh === null) return false;
-  if (isPack(id)) return asOf !== 0 && isStale(asOf, refresh, judgedAt ?? now);
-  return SERVICE_READS[id].some((read) => {
+function oldSince(id: SourceId, { sources, reads, now }: Snapshot): number | null {
+  const { asOf, refresh } = sources[id];
+  if (refresh === null) return null;
+  if (isPack(id)) {
+    const answeredAt = reads[SERVICE_READS[id][0]].asOf;
+    return answeredAt !== null && isStale(asOf, refresh, answeredAt) ? asOf : null;
+  }
+  const old = SERVICE_READS[id].flatMap((read) => {
     const { asOf: at, failure } = reads[read];
-    return at !== null && failure !== null && failure.since > at && isStale(at, refresh, now);
+    const isOld = at !== null && failure !== null && failure.since > at;
+    return isOld && isStale(at, refresh, now) ? [at] : [];
   });
+  return old.length === 0 ? null : Math.min(...old);
 }
 
-/** The time of the data that the text of a service comes from; null before the first. */
+/** The time of the data of the main read of a service; null before the first. */
 function dataTime(id: SourceId, { sources, reads }: Snapshot): number | null {
   const { asOf } = reads[SERVICE_READS[id][0]];
   // A pack gives the age of its data, older than the read. A Slurm pack that has just started
@@ -70,9 +76,11 @@ export function servicesOf(s: Snapshot, reader: Reader): Service[] {
       const { since, answered, why } = outage;
       return { id, name, state: 'down', since, lost: lostOf(id, answered), why };
     }
+    const old = oldSince(id, s);
+    if (old !== null)
+      return { id, name, state: 'old', since: old, lost: lostOf(id, true), why: null };
     const at = dataTime(id, s);
-    const answered = at === null ? 'waiting' : 'ok';
-    const state = isOld(id, s) ? 'old' : answered;
+    const state = at === null ? 'waiting' : 'ok';
     return { id, name, state, since: at, lost: lostOf(id, at !== null), why: null };
   });
 }

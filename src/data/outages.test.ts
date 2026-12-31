@@ -129,13 +129,13 @@ describe('outagesOf', () => {
     expect(outagesOf(site({ inventory: failed(likeOne) }))).toMatchObject([{ answers: false }]);
   });
 
-  it('says when one never answered, or not whole', () => {
+  it('says when its main read never answered', () => {
     expect(outagesOf(site({ pending: failed({}, null) }))).toMatchObject([
       { answered: false, lastAnswer: null },
     ]);
-    // Asked together, its alerts came.
+    // Its alerts came, and are on the page.
     expect(outagesOf(site({ silences: failed({}, null) }))).toMatchObject([
-      { name: 'Alertmanager', answered: false },
+      { name: 'Alertmanager', answered: true, lastAnswer: null },
     ]);
   });
 
@@ -167,7 +167,8 @@ describe('outagesOf', () => {
     ] as const)('names %s when its %s fails twice, and its summary answers', (name, read) => {
       expect(outagesOf(site({ [read]: failed({ count: 1 }) }))).toEqual([]);
       expect(outagesOf(site({ [read]: failed() }))).toMatchObject([{ name, answered: true }]);
-      expect(outagesOf(site({ [read]: failed({}, null) }))).toMatchObject([{ answered: false }]);
+      // Its summary came: the page has its data.
+      expect(outagesOf(site({ [read]: failed({}, null) }))).toMatchObject([{ answered: true }]);
     });
 
     it('counts nothing of the lists for a viewer, who never asks for them', () => {
@@ -195,10 +196,14 @@ describe('outagesOf', () => {
 
     it('names a Slurm pack that cannot read Slurm, with its reason and the age of its data', () => {
       const text = 'Slurm not read: sinfo: error: Unable to contact slurm controller';
-      const at = (asOf: number) => outagesOf(site({}, { slurm: { text, asOf } }));
       const outage = { id: 'slurm', why: text, answers: true };
-      expect(at(NOW - HOUR)).toMatchObject([{ ...outage, lastAnswer: NOW - HOUR, answered: true }]);
-      expect(at(0)).toMatchObject([{ ...outage, lastAnswer: null, answered: false }]);
+      expect(outagesOf(site({}, { slurm: { text, asOf: NOW - HOUR } }))).toMatchObject([
+        { ...outage, since: NOW - HOUR, lastAnswer: NOW - HOUR, answered: true },
+      ]);
+      // It never read it: its summary has no host, and the time of the question.
+      expect(outagesOf(site({ slurmSummary: NEVER }, { slurm: { text } }))).toMatchObject([
+        { ...outage, since: null, lastAnswer: null, answered: false },
+      ]);
       // The pack goes silent after it: its text is of before.
       const silent = site({ slurmSummary: failed() }, { slurm: { text } });
       expect(outagesOf(silent)).toMatchObject([{ why: 'It does not answer.', answers: false }]);

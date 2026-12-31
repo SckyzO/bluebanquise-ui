@@ -22,7 +22,7 @@ const GIVES: Record<SourceId, string> = {
 
 const MARKS: Record<ServiceState, { icon: LucideIcon; ink: string }> = {
   ok: { icon: CircleCheck, ink: 'text-green-600 dark:text-green-400' },
-  old: { icon: TriangleAlert, ink: 'text-amber-600 dark:text-amber-400' },
+  old: { icon: TriangleAlert, ink: 'text-amber-700 dark:text-amber-400' },
   down: { icon: CircleX, ink: 'text-red-600 dark:text-red-400' },
   waiting: { icon: CircleDashed, ink: 'text-(--color-text-muted)' },
 };
@@ -36,15 +36,18 @@ function Mark({ state }: { state: ServiceState }) {
 /** The state that the word has the mark of, and the word. */
 function wordOf(services: Service[]): { state: ServiceState; word: string } {
   const has = (state: ServiceState) => services.some((service) => service.state === state);
-  if (has('waiting')) return { state: 'waiting', word: 'Checking the services' };
   const all = services.length;
   const well = services.filter(({ state }) => state === 'ok').length;
   if (well === all) return { state: 'ok', word: `${all} services OK` };
-  return { state: has('down') ? 'down' : 'old', word: `${well} of ${all} services OK` };
+  // The banner has these at once, whatever else is awaited.
+  if (has('down') || has('old')) {
+    return { state: has('down') ? 'down' : 'old', word: `${well} of ${all} services OK` };
+  }
+  return { state: 'waiting', word: 'Checking the services' };
 }
 
 function ageOf({ state, since }: Service, now: number): string {
-  if (since === null || state === 'waiting') return 'no data yet';
+  if (since === null) return state === 'down' ? 'down' : 'no data yet';
   const age = shortAge(since, now);
   return state === 'ok' ? `${age} ago` : `${state}, ${age}`;
 }

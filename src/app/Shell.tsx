@@ -49,6 +49,7 @@ import { useOpenLink } from './openLink';
 import { PAGES, usePageAccess } from './pages';
 import { useRouteFocus } from './routeFocus';
 import { ShortcutsHelp } from './ShortcutsHelp';
+import { SaidContext } from './said';
 import { SourceBanner } from './SourceBanner';
 import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
@@ -139,6 +140,7 @@ export function Shell() {
   const customizer = useMemo(() => ({ openCustomizer: () => setCustomizerOpen(true) }), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [said] = useState(() => new Set<string>());
   const director = useDirector();
   const [directorShown, toggleDirector] = useDirectorShown();
   const directorBadge = useRef<HTMLButtonElement>(null);
@@ -297,11 +299,13 @@ export function Shell() {
       >
         <PageContainer width="full" className={FILLED}>
           <ConfigBanner />
-          {/* The Overview has it under its title. */}
-          {pathname !== '/' && <SourceBanner className="mb-4" />}
-          <CustomizerContext value={customizer}>
-            <Outlet />
-          </CustomizerContext>
+          <SaidContext value={said}>
+            {/* The Overview has it under its title. */}
+            {pathname !== '/' && <SourceBanner className="mb-4" />}
+            <CustomizerContext value={customizer}>
+              <Outlet />
+            </CustomizerContext>
+          </SaidContext>
         </PageContainer>
       </CosmosShell>
       <Customizer

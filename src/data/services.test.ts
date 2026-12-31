@@ -108,18 +108,25 @@ describe('the state of a service', () => {
   });
 
   describe('of a pack', () => {
-    it('is old past three refresh periods of its data, whenever it was read', () => {
-      const at = (ms: number) => site({}, { operation: { asOf: NOW - ms } });
-      expect(stateOf(at(90 * SECOND), 'operation')).toBe('ok');
-      expect(stateOf(at(90 * SECOND + 1), 'operation')).toBe('old');
-      expect(servicesOf(at(9 * MINUTE), OPERATOR)[1]).toMatchObject({ since: NOW - 9 * MINUTE });
+    /** Data `ms` old when the pack gave it, `ago` ms ago. */
+    const given = (ms: number, ago = 0, failed: ReadFailure | null = null, refresh = 30) =>
+      site(
+        { operationSummary: { asOf: NOW - ago, failure: failed } },
+        { operation: { asOf: NOW - ago - ms, refresh } }
+      );
+
+    it('is old when it gives data past three of its refresh periods', () => {
+      expect(stateOf(given(90 * SECOND), 'operation')).toBe('ok');
+      expect(stateOf(given(90 * SECOND + 1), 'operation')).toBe('old');
+      expect(servicesOf(given(9 * MINUTE), OPERATOR)[1]).toMatchObject({ since: NOW - 9 * MINUTE });
     });
 
-    it('is judged at the time when the tab was hidden, or the machine slept', () => {
-      const asOf = NOW - 10 * MINUTE;
-      const judged = (judgedAt: number) => site({}, { operation: { asOf, judgedAt } });
-      expect(stateOf(judged(asOf + 20 * SECOND), 'operation')).toBe('ok');
-      expect(stateOf(judged(asOf + 100 * SECOND), 'operation')).toBe('old');
+    it('is not old between two reads, by one missed read, or after a time when nobody asked', () => {
+      // A pack that refreshes every 10 s, read every 30.
+      expect(stateOf(given(9 * SECOND, 29 * SECOND, null, 10), 'operation')).toBe('ok');
+      const once = failure({ count: 1, since: NOW - 30 * SECOND });
+      expect(stateOf(given(29 * SECOND, 64 * SECOND, once), 'operation')).toBe('ok');
+      expect(stateOf(given(20 * SECOND, 10 * MINUTE), 'operation')).toBe('ok');
     });
   });
 
@@ -142,7 +149,11 @@ describe('the state of a service', () => {
 
     it('goes by each of its two reads', () => {
       const silences = { asOf: before, failure: failure({ count: 1, since: NOW - SECOND }) };
-      expect(stateOf(site({ silences }), 'alertmanager')).toBe('old');
+      // By the age of the one that is old: the alerts have just come.
+      expect(servicesOf(site({ silences }), OPERATOR)[3]).toMatchObject({
+        state: 'old',
+        since: before,
+      });
     });
   });
 });

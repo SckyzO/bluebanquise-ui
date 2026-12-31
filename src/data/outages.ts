@@ -11,11 +11,14 @@ export type OutageId = SourceId | 'inventory' | 'jobs' | 'board';
 export type Outage = {
   id: OutageId;
   name: string;
-  /** Since when it gives nothing, in ms: its last answer, or its first question that failed. */
-  since: number;
+  /**
+   * Since when it gives nothing, in ms: its last answer, or its first question that failed. null for
+   * a Slurm pack that has never read Slurm.
+   */
+  since: number | null;
   /** The time of the last data that the failing reads gave, null when they never gave any. */
   lastAnswer: number | null;
-  /** Whether all that is asked of it has come once, so that the page shows its last data. */
+  /** Whether its main read has come once, so that the page shows its last data. */
   answered: boolean;
   /** What its failure says. */
   why: string;
@@ -80,8 +83,7 @@ function outageOf(
     name,
     since: Math.min(...own.map((f) => f.since)),
     lastAnswer: times.length === 0 ? null : Math.min(...times),
-    // A list never asked, as for a viewer, says nothing.
-    answered: reads.every((read) => read.asOf !== null || read.failure === null),
+    answered: reads[0]!.asOf !== null,
     why: refusalText(told, name) ?? told.message,
     answers: refusal !== undefined,
     unreadable: own.some((f) => f.kind === 'unreadable'),
@@ -89,13 +91,15 @@ function outageOf(
 }
 
 /** The Slurm pack that answers, and cannot read Slurm: its text says why. */
-function notReadOutage({ sources: { slurm } }: Pick<Snapshot, 'sources'>): Outage | null {
+function notReadOutage(s: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
+  const { slurm } = s.sources;
   if (!isSlurmNotRead(slurm.text)) return null;
-  const answered = slurm.asOf !== 0;
+  // One that has never read it dates its empty summary from the question: that is no data.
+  const answered = s.reads.slurmSummary.asOf !== null;
   return {
     id: 'slurm',
     name: 'Slurm',
-    since: slurm.asOf,
+    since: answered ? slurm.asOf : null,
     lastAnswer: answered ? slurm.asOf : null,
     answered,
     why: slurm.text,

@@ -114,6 +114,13 @@ describe('the word of the services', () => {
     expect(serviceRow('Prometheus')).toHaveTextContent('no data yetNo answer yet from Prometheus.');
   });
 
+  it('says what is wrong at once, whatever else it waits for', () => {
+    const audit = { asOf: null, failure: null };
+    mount(withSources(() => ({}), { pending: { asOf: 0, failure: DOWN }, audit }));
+    expect(servicesWord()).toHaveTextContent(/^4 of 6 services OK$/);
+    expect(mark(servicesWord())).toContain('text-red');
+  });
+
   it('gives way to the banner of a login that is refused or blocked', () => {
     const source = createSimulatorSource();
     const page = (refused: boolean, blocked: Blockage | null) => (
