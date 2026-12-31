@@ -352,7 +352,10 @@ export function testTables(open: () => Promise<Database>): void {
   });
 }
 
-/** What each schema was the first to keep, in the SQL of both engines. The last schema has no line. */
+/**
+ * What each schema was the first to keep, in the SQL of both engines, but for the last one. A new
+ * migration adds here what the schema before it brought, and to `testOldRows` what comes back of it.
+ */
 const OLD_ROWS: readonly (readonly string[])[] = [
   ["INSERT INTO users (name, last_visit) VALUES ('jdoe', 4)"],
   [
@@ -360,6 +363,9 @@ const OLD_ROWS: readonly (readonly string[])[] = [
      VALUES ('note', 'c017', 'Fan noisy', 'jdoe', 5)`,
     `INSERT INTO entries (kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at)
      VALUES ('logbook', 'c[017-018]', 'replaced', 'New fan', 'Fan', 'S1', 'T1', 3, 2, 'akim', 6)`,
+    // An action on no host.
+    `INSERT INTO entries (kind, hosts, action, text, author, created_at)
+     VALUES ('action', '', 'silence', 'NodeDown', 'jdoe', 7)`,
     "INSERT INTO entry_hosts (entry_id, host) VALUES (1, 'c017'), (2, 'c017'), (2, 'c018')",
     "INSERT INTO claims (author, since) VALUES ('jdoe', 7)",
     "INSERT INTO claim_hosts (host, claim_id) VALUES ('c017', 1), ('c018', 1)",
@@ -372,7 +378,7 @@ const OLD_ROWS: readonly (readonly string[])[] = [
   [
     `INSERT INTO entries (kind, hosts, text, author, created_at, redacted_by, redacted_at, redacted_reason)
      VALUES ('note', 'c018', '', 'jdoe', 11, 'alice', 12, 'A password')`,
-    "INSERT INTO entry_hosts (entry_id, host) VALUES (3, 'c018')",
+    "INSERT INTO entry_hosts (entry_id, host) VALUES (4, 'c018')",
   ],
   [
     "UPDATE worker SET holder = 'one', heartbeat_at = 13",
@@ -407,15 +413,27 @@ export async function testOldRows(repository: Repository, schema: number): Promi
     outSince: 3,
     batches: 2,
   };
+  const silence = {
+    ...OLD_NOTE,
+    id: 'j-3',
+    kind: 'action',
+    hosts: [],
+    action: 'silence',
+    text: 'NodeDown',
+    at: 7,
+  };
   const removed = { by: 'alice', at: 12, reason: 'A password' };
-  const emptied = { ...OLD_NOTE, id: 'n-3', hosts: ['c018'], text: '', at: 11, removed };
+  const emptied = { ...OLD_NOTE, id: 'n-4', hosts: ['c018'], text: '', at: 11, removed };
   const hasStore = schema >= 2;
   const hasRemoval = schema >= 3;
   const hasWorker = schema >= 4;
-  const entries = [...(hasRemoval ? [emptied] : []), ...(hasStore ? [logbook, OLD_NOTE] : [])];
+  const all = [emptied, silence, logbook, OLD_NOTE];
+  const entries = hasRemoval ? all : hasStore ? all.slice(1) : [];
   expect(await entriesSince(0)).toEqual(entries);
   expect(await entriesOn(['c017'])).toEqual(hasStore ? [logbook, OLD_NOTE] : []);
-  expect(await entriesOn(['c018'])).toEqual(entries.filter((entry) => entry !== OLD_NOTE));
+  expect(await entriesOn(['c018'])).toEqual(
+    entries.filter((entry) => entry !== silence && entry !== OLD_NOTE)
+  );
   expect(await repository.hasRemovedText()).toBe(hasRemoval);
   const claim = { id: 'c-1', hosts: ['c017', 'c018'], by: 'jdoe', since: 7 };
   expect(await claims()).toEqual(hasStore ? [claim] : []);

@@ -86,11 +86,11 @@ describe('the migrations of the two engines', () => {
   it('never change once merged', () => {
     const sums = (migrations: Migration[]) =>
       migrations.map(({ sql }) => createHash('sha256').update(sql).digest('hex'));
-    const names = SQLITE_MIGRATIONS.map(
-      ({ version, name }) => `${String(version).padStart(4, '0')}_${name}`
-    );
-    expect(names).toEqual(Object.keys(MERGED));
-    expect(sums(SQLITE_MIGRATIONS)).toEqual(Object.values(MERGED).map(({ sqlite }) => sqlite));
-    expect(sums(POSTGRES_MIGRATIONS)).toEqual(Object.values(MERGED).map(({ pg }) => pg));
+    const pg = sums(POSTGRES_MIGRATIONS);
+    const files = sums(SQLITE_MIGRATIONS).map((sqlite, index) => {
+      const { version, name } = SQLITE_MIGRATIONS[index]!;
+      return [`${String(version).padStart(4, '0')}_${name}`, { sqlite, pg: pg[index] }];
+    });
+    expect(Object.fromEntries(files)).toEqual(MERGED);
   });
 });
