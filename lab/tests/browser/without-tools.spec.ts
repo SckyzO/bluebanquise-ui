@@ -34,12 +34,11 @@ async function withoutTools(page: Page) {
 
 const askedOf = (asked: string[], tool: string) =>
   asked.filter((path) => path.includes(`/relay/${tool}/`));
-/** An answer of Prometheus to a query with all of these in it. */
-const answered = (page: Page, ...parts: string[]) =>
+/** Prometheus' answer to the inventory of the GPUs, which would list those of the lab. */
+const gpuInventory = (page: Page) =>
   page.waitForResponse((res) => {
-    const { pathname, searchParams } = new URL(res.url());
-    const query = searchParams.get('query') ?? '';
-    return pathname.includes('/relay/prometheus/') && parts.every((part) => query.includes(part));
+    const query = new URL(res.url()).searchParams.get('query') ?? '';
+    return query.startsWith('last_over_time(DCGM') && query.endsWith('[7d])');
   });
 /** The tile of what Slurm has given to jobs, under each of its names. */
 const allocated = (page: Page) => page.getByText(/^CPU(,| and)?( GPU)? allocated$/);
@@ -68,10 +67,10 @@ test('a site without Loki, slurmrestd or a GPU shows the rest, and asks them not
     'This card needs slurmrestd, which is not configured on this site.'
   );
 
-  // A node with GPUs, in the lab. Either answer would bring the link: the count waits for both.
-  const gpus = [answered(page, 'DCGM', '[7d]'), answered(page, 'DCGM', 'g042')];
+  // A node with GPUs, in the lab. The inventory would bring the link: the count waits for it.
+  const inventory = gpuInventory(page);
   await page.goto('hosts/g042');
-  await Promise.all(gpus);
+  await inventory;
   await expect(sections(page).getByRole('link', { name: /^Metrics/ })).toBeVisible();
   await page.waitForLoadState('networkidle');
   await expect(sections(page).getByRole('link', { name: /^(GPUs|Logs)/ })).toHaveCount(0);
