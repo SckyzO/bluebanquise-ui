@@ -93,8 +93,9 @@ const FEED_CAPS = { events: 400, notifications: 40 };
 /**
  * A snapshot comes out with an answer or a failure, or on a tick: at most once a second, and at
  * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
- * hidden for long. Two do not wait for that second: at the end of a write, and when a page opens on
- * a host whose newest entry alone was read.
+ * hidden for long. Some do not wait for that second: at the end of a write, when a page opens on a
+ * host whose newest entry alone was read, when the role changes, and when the reads that began
+ * together are all in.
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
@@ -183,19 +184,30 @@ export function createLiveSource({
   const over = new AbortController();
   // An answer came, or a failure, since the last snapshot.
   let changed = false;
+  /**
+   * The reads that begin together, when a page opens, a tab shows again or the role changes: since
+   * when, on the browser's clock, and those that have answered or failed. null once they all have,
+   * or after a second.
+   */
+  let round: { at: number; heard: Set<Poller<unknown>> } | null = null;
   const poll = <T>(
     { name, url, periodMs, check }: Read<T>,
     from: HttpReader,
     { confirmAbsent = false, changed = answered } = {}
-  ): Poller<T> =>
-    createPoller({
+  ): Poller<T> => {
+    const poller = createPoller({
       read: (signal) => from.json(name, url, check, signal),
       periodMs,
       clock,
       now,
       confirmAbsent,
-      changed,
+      changed() {
+        round?.heard.add(poller);
+        changed();
+      },
     });
+    return poller;
+  };
   const reads = readsOf(basePath, rules);
   const gate = createGate(tools.size > 0 ? AT_ONCE - 1 : AT_ONCE, { together: true });
   /**
@@ -254,6 +266,7 @@ export function createLiveSource({
     clock,
     now,
     changed() {
+      round?.heard.add(store.board);
       const { data, failure } = store.board.part();
       if (data !== null && failure === null) void records.boardRead(data.revision);
       answered();
@@ -294,7 +307,10 @@ export function createLiveSource({
     periodMs: AUDIT_PERIOD_MS,
     clock,
     now,
-    changed: answered,
+    changed() {
+      round?.heard.add(audit);
+      answered();
+    },
   });
   /** Slurm's own jobs: `slurmJobs` are the actions of its pack. */
   const batchJobs = poll(reads.batchJobs, aheadIn(sharedGate));
@@ -483,6 +499,36 @@ export function createLiveSource({
   // Either way: the browser's clock can be set back.
   const sincePublished = () => Math.abs(clock.now() - published);
 
+  /** Begins a round of the reads `again`: the others are not read anew. */
+  function beginRound(again: readonly Poller<unknown>[] = pollers) {
+    round = { at: clock.now(), heard: new Set(pollers.filter((one) => !again.includes(one))) };
+  }
+
+  /** Whether what the store has of the hosts of the pages was read, or failed. */
+  function recordsAreIn(): boolean {
+    // They wait for the board.
+    if (store.board.part().data === null) return true;
+    return [...pages].flat().every((name) => {
+      const { asOf, failure } = records.detail(name, 'page').read;
+      return asOf !== null || failure !== null || !hasHost(name);
+    });
+  }
+
+  /**
+   * Whether a round has just ended: nothing else is on its way for the pages, so there is nothing to
+   * wait for. A read that takes longer than a second is as any other: the next tick shows the rest.
+   */
+  function roundEnds(): boolean {
+    if (round === null) return false;
+    const { at, heard } = round;
+    const isLate = Math.abs(clock.now() - at) >= TICK_MS;
+    // The lists of a pack join once its summary has answered. The rules are not in the snapshot.
+    const isIn = (poller: Poller<unknown>) => heard.has(poller) || poller === alertRules;
+    const isOver = wanted().every(isIn) && hostReads.pagesAreRead() && recordsAreIn();
+    if (isLate || isOver) round = null;
+    return isOver && !isLate;
+  }
+
   function answered() {
     // The first answer after a sleep can come before the tick.
     awake();
@@ -490,7 +536,8 @@ export function createLiveSource({
     runHostReads();
     changed = true;
     // Too soon after the last one, it is left to the tick.
-    if (listeners.size > 0 && sincePublished() >= TICK_MS) publish();
+    const ends = roundEnds();
+    if (listeners.size > 0 && (ends || sincePublished() >= TICK_MS)) publish();
   }
 
   /** When the page last ran, on the browser's clock and in the site's time. */
@@ -612,6 +659,7 @@ export function createLiveSource({
   }
 
   function readAll() {
+    beginRound();
     for (const poller of pollers) poller.refresh();
     hostReads.refresh();
     consoles.refresh();
@@ -644,6 +692,7 @@ export function createLiveSource({
     }
     // Everything is read now: the next tick has no sleep to make up for.
     runsNow();
+    beginRound();
     for (const poller of wanted()) poller.start();
     for (const poller of always) poller.refresh();
     // The charts are asked now too, up to the time of the snapshot, which can be of a minute ago,
@@ -656,6 +705,7 @@ export function createLiveSource({
     if (over.signal.aborted) return;
     if (halt === null) {
       runsNow();
+      beginRound();
       const stopTicks = clock.every(TICK_MS, tick);
       const unwatch = hidden.subscribe(tabChanged);
       halt = () => {
@@ -718,7 +768,11 @@ export function createLiveSource({
     // Alertmanager's silences too: the relay keeps their comment and their author from a viewer.
     silences.forget();
     void silences.reread();
-    answered();
+    awake();
+    runHostReads();
+    // At once: what the role may not read leaves the screen.
+    if (listeners.size > 0) publish();
+    beginRound([...allLists, batchJobs, audit, store.board, silences]);
   }
   session.subscribe(sessionChanged);
   sessionChanged();
