@@ -12,7 +12,7 @@ The pages of a live site cannot send actions yet. A live site lacks some buttons
 
 What needs someone comes first. At the top right, each source has a dot: green when it answers and its data is fresh. Any other dot comes with its reason, such as "no answer" or "old data". Point at a source, or tap it, to read what it says and how old its data is.
 
-The line under the title says what is new since your last visit. A visit ends when you choose "Mark as read", on Operations: opening a page does not count. If you never did, the line covers the last 24 hours. Then come the tiles:
+The line under the title says what is new since your last visit. Then come the tiles:
 
 - **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
 - **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
@@ -129,8 +129,6 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 Now has the issues as they are at this moment. Click a stage at the top, such as "Taken", to keep its rows alone, and click it again to have them all. "Mine" keeps yours, and "Unclaimed" those that nobody is on. The search looks in the names of the nodes, the causes and the people. "Group by" makes a row per cause, per person or per rack.
 
 The Journal starts with the last 90 days, the longest period that it offers. Keep one kind of entry, such as "Notes" or "Maintenances", or the entries of a node or a set, of a group or of a person. It has what was done through BBUI: a command typed in a terminal is not there.
-
-"See what changed", beside "Mark as read", opens Now with a mark on the issues that began since your last visit.
 
 ### How old, and what is new
 
