@@ -33,9 +33,8 @@ export function StartNowDialog({
       intent="warning"
       layout="horizontal"
       title={`Start "${planName(plan)}" now`}
-      // On a phone, this layout has no padding beside the text.
       message={
-        <span className="block px-4 wrap-anywhere sm:px-0">
+        <span className="wrap-anywhere">
           {set !== null && (
             <>
               <span className="font-mono">{breakable(set)}</span>,{' '}

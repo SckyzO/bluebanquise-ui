@@ -467,11 +467,7 @@ export function IssuePanel({
     () => body.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
     []
   );
-  // The drawer's title, which names it: Cosmos gives no handle on it (wiki/develop/cosmos.md).
-  const heading = useCallback(() => {
-    const id = dialog()?.getAttribute('aria-labelledby');
-    return id ? document.getElementById(id) : null;
-  }, [dialog]);
+  const heading = useRef<HTMLHeadingElement>(null);
   const backToRow = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -482,7 +478,7 @@ export function IssuePanel({
     [node]
   );
   // The heading takes the focus as the panel opens, and as a click on a row moves it.
-  useLayoutEffect(() => focusHeading(heading()), [node, heading]);
+  useLayoutEffect(() => focusHeading(heading.current), [node]);
   // Closed with no row to go back to (a filter or another page of the table hides it, or its item
   // ended), the page heading takes the focus rather than <body>: after the drawer's own return,
   // which runs as the drawer leaves the page, before this cleanup.
@@ -495,9 +491,9 @@ export function IssuePanel({
   useLayoutEffect(() => {
     if (!over) return;
     if (focusIsLost() || dialog()?.contains(document.activeElement) === true) {
-      focusHeading(heading());
+      focusHeading(heading.current);
     }
-  }, [over, dialog, heading]);
+  }, [over, dialog]);
 
   // The dialog of a menu item, and the nodes the actions of `yours.request` took for the user.
   const [request, setRequest] = useState<NodeActionRequest | null>(null);
@@ -508,7 +504,7 @@ export function IssuePanel({
   const closeRequest = useCallback(() => setRequest(null), []);
   // A dialog gives the focus back to what opened it while it is in the panel, else to the heading.
   const open = (menuItem: MenuItem, opener: RefObject<HTMLElement | null>) => {
-    setRequest({ item: menuItem, returnFocus: backToOpener(opener, heading) });
+    setRequest({ item: menuItem, returnFocus: backToOpener(opener, () => heading.current) });
   };
   // Acting claims the nodes it acted on that nobody holds; a retry, nothing more, and the
   // result keeps saying what the action took. A Back row is nobody's. These claims have a queue of
@@ -551,17 +547,17 @@ export function IssuePanel({
   const focusClaim = useCallback(() => {
     const button = claimBox.current?.querySelector<HTMLElement>('button:not(:disabled)');
     if (button) button.focus();
-    else focusHeading(heading());
-  }, [heading]);
+    else focusHeading(heading.current);
+  }, []);
   useEffect(() => {
     if (claimed === null) return;
     // Kept where the user put it, in the panel or out of it; the heading is where a dialog left it.
     const active = document.activeElement;
     const inPanel = dialog()?.contains(active) === true;
     const kept = inPanel ? !focusIsLost() : focusMoved(claimed.from);
-    if (kept && active !== heading()) return;
+    if (kept && active !== heading.current) return;
     focusClaim();
-  }, [claimed, dialog, heading, focusClaim]);
+  }, [claimed, dialog, focusClaim]);
   // The board takes the button away with the focus, whatever the write's answer: before it, after a
   // failure (a claim kept though its answer was lost, a refusal whose board is late), or with no
   // write at all, when someone else takes the nodes.
@@ -604,7 +600,7 @@ export function IssuePanel({
         withBackdrop={false}
         returnFocus={backToRow}
       >
-        <Drawer.Header title={title} onClose={onClose} />
+        <Drawer.Header title={title} titleRef={heading} onClose={onClose} />
         <Drawer.Body>
           <div ref={body} className="flex flex-col gap-6">
             {hosts === null ? (

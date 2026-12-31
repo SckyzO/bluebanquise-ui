@@ -31,8 +31,8 @@ async function copyText(text: string, button: HTMLElement): Promise<boolean> {
 const COPIED_MS = 1500;
 
 /**
- * Cosmos's `Clipboard`, with its "Copied", for a `Button` of any look. That one needs a secure page
- * and says nothing when a copy fails: this one also copies over http, and `onCopy` hears how it went.
+ * Cosmos's `Clipboard`, with its "Copied", for a `Button` of any look: that one has neither the
+ * primary look nor the `xs` size (wiki/develop/cosmos.md). `onCopy` hears how the copy went.
  */
 export function CopyButton({
   text,

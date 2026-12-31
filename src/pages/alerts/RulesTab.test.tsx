@@ -305,12 +305,13 @@ describe('Now', () => {
   it("gives Prometheus's message of a rule in error, on keyboard focus too", () => {
     open(answered([rule('Broken', { error: 'many-to-many matching not allowed' })]), list());
     const error = within(now('Broken')).getByText('Error');
-    const tooltip = document.getElementById(error.getAttribute('aria-describedby')!)!;
-    expect(tooltip).toHaveTextContent(/^many-to-many matching not allowed$/);
-    expect(tooltip).toHaveClass('opacity-0');
+    // Looked up each time: it is another element once open.
+    const tooltip = () => document.getElementById(error.getAttribute('aria-describedby')!)!;
+    expect(tooltip()).toHaveTextContent(/^many-to-many matching not allowed$/);
+    expect(tooltip()).toHaveClass('opacity-0');
     expect(error).toHaveAttribute('tabindex', '0');
     act(() => error.focus());
-    expect(tooltip).toHaveClass('opacity-100');
+    expect(tooltip()).toHaveClass('opacity-100');
   });
 });
 

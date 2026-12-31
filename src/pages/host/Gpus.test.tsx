@@ -57,6 +57,7 @@ type ChartProps = {
   referenceLinesInTooltip?: boolean;
   formatValue?: (v: number) => string;
   referenceBands?: unknown;
+  legendValue?: (series: { name: string; data: number[] }, index: number) => unknown;
 };
 const chartOf = (title: string) => charts.get(`${title}, last 30 minutes`) as ChartProps;
 
@@ -150,6 +151,12 @@ const card = (key: string) => document.querySelector<HTMLElement>(`[data-gpu-met
 /** The square of `GPU n` inside `el`: the element just before the name. */
 const squareOf = (el: HTMLElement, n: number) =>
   within(el).getByText(`GPU ${n}`).previousElementSibling as HTMLElement;
+
+/** The entry of `GPU n` in the legend of a chart: a button that hides its curve. */
+const entryOf = (key: string, n: number) =>
+  within(card(key)).getByRole('button', { name: new RegExp(`^GPU ${n}`) });
+const chipOf = (key: string, n: number) =>
+  entryOf(key, n).querySelector<HTMLElement>('[aria-hidden]')!;
 
 /** Waits until the table and the six charts have drawn. */
 async function drawn() {
@@ -278,7 +285,7 @@ describe('the GPUs section', () => {
         chart.title
       );
       const props = chartOf(chart.title);
-      expect(props, chart.title).toMatchObject({ variant: 'line', height: 168, showLegend: false });
+      expect(props, chart.title).toMatchObject({ variant: 'line', height: 206, showLegend: true });
       expect(props.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
       expect(props.colors).toEqual([0, 1, 2, 3].map(gpuColor));
     }
@@ -328,10 +335,46 @@ describe('the GPUs section', () => {
     expect(card('gpuPowerW')).toHaveTextContent(
       `min ${Math.min(...values).toFixed(0)} W · max ${Math.max(...values).toFixed(0)} W`
     );
-    const legend = within(card('gpuPowerW').querySelector<HTMLElement>('[data-gpu-legend]')!);
     for (const g of gpus) {
-      expect(legend.getByText(`GPU ${g.index}`)).toBeInTheDocument();
-      expect(legend.getByText(`${g.powerW!.toFixed(0)} W`)).toBeInTheDocument();
+      expect(entryOf('gpuPowerW', g.index)).toHaveTextContent(
+        `GPU ${g.index}${g.powerW!.toFixed(0)} W`
+      );
+    }
+  });
+
+  it('hides the curve of a GPU at a click on the legend, on that chart alone', async () => {
+    mount(bent());
+    await drawn();
+    fireEvent.click(entryOf('gpuPowerW', 2));
+    expect(entryOf('gpuPowerW', 2)).toHaveAttribute('aria-pressed', 'false');
+    expect(entryOf('gpuPowerW', 1)).toHaveAttribute('aria-pressed', 'true');
+    expect(entryOf('gpuTemperature', 2)).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(entryOf('gpuPowerW', 2));
+    expect(entryOf('gpuPowerW', 2)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('hides no other GPU than the one chosen when one leaves the chart', async () => {
+    vi.useFakeTimers();
+    const NAMES = ['GPU 0', 'GPU 2', 'GPU 3'];
+    let gone = false;
+    const without1 = <T,>(gpus: T[], index: (g: T) => number) =>
+      gone ? gpus.filter((g) => index(g) !== 1) : gpus;
+    const { pause } = mount(
+      bent({
+        now: (gpus) => without1(gpus, (g) => g.index),
+        range: (gpus) => without1(gpus, (g) => g.gpu),
+      })
+    );
+    await act(async () => {});
+    fireEvent.click(entryOf('gpuPowerW', 2));
+    expect(entryOf('gpuPowerW', 2)).toHaveAttribute('aria-pressed', 'false');
+    // The last points of GPU 1 leave the range: Pause has the charts ask once more.
+    gone = true;
+    pause();
+    await act(async () => {});
+    expect(chartOf('Power').series.map((s) => s.name)).toEqual(NAMES);
+    for (const n of [0, 3]) {
+      expect(entryOf('gpuPowerW', n)).toHaveAttribute('aria-pressed', 'true');
     }
   });
 
@@ -410,7 +453,7 @@ describe('the GPUs section', () => {
     expect(rowOf(2)).not.toHaveAttribute('data-trouble');
   });
 
-  it('draws a chart again for its own answer only: not at each tick, nor at each answer of the GPUs now', async () => {
+  it('draws a chart again for what it shows only: not at each tick, nor when its legend says the same', async () => {
     vi.useFakeTimers();
     // The simulator's clock runs on the fake one: one tick of the world each second.
     vi.setSystemTime(NOW);
@@ -460,15 +503,14 @@ describe('the GPUs section', () => {
     expect(row.getByText('92 °C')).toHaveAttribute('data-intent', 'warning');
     expect(row.getByText('37')).toHaveAttribute('data-intent', 'warning');
     expect(within(rowOf(1)).getByText('0')).not.toHaveAttribute('data-intent');
-    // The legend of the temperature says it in the same colour.
-    const legend = within(card('gpuTemperature').querySelector<HTMLElement>('[data-gpu-legend]')!);
-    expect(legend.getByText('92 °C')).toHaveAttribute('data-intent', 'warning');
-    // Both say it in words too, for a screen reader; the replays have no threshold to be above.
-    const said = screen.getAllByText(', above the warning threshold');
-    expect(said).toHaveLength(2);
-    for (const hint of said) expect(hint).toHaveClass('sr-only');
+    // The legend of the temperature says it in words, in the same colour; the others have none.
+    const { legendValue, series } = chartOf('GPU temperature');
+    expect(legendValue!(series[2]!, 2)).toEqual({ text: '92 °C, above 85 °C', intent: 'warning' });
+    expect(legendValue!(series[1]!, 1)).not.toHaveProperty('intent');
+    expect(entryOf('gpuTemperature', 2)).toHaveTextContent('92 °C, above 85 °C');
+    // The table says it in words too, for a screen reader; the replays have no threshold.
+    expect(screen.getByText(', above the warning threshold')).toHaveClass('sr-only');
     expect(row.getByText('92 °C')).toHaveTextContent('92 °C, above the warning threshold');
-    expect(legend.getByText('92 °C')).toHaveTextContent('92 °C, above the warning threshold');
     expect(row.getByText('37')).toHaveTextContent(/^37$/);
   });
 
@@ -524,16 +566,15 @@ describe('the GPUs section', () => {
     expect(within(footRow()).getByText('3 GPUs')).toBeInTheDocument();
     // The models of the GPUs that answer, no longer the inventory's.
     expect(screen.getByText(/^3 × NVIDIA H100 80GB HBM3 · /)).toBeInTheDocument();
-    const legend = card('gpuTemperature').querySelector<HTMLElement>('[data-gpu-legend]')!;
-    expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
+    expect(chipOf('gpuTemperature', 2).style.background).toBe(gpuColor(2));
     // GPU 1 keeps its line on the chart: the legend lists it, in its place, with no value now.
     expect(
-      within(legend)
+      within(card('gpuTemperature'))
         .getAllByText(/^GPU \d$/)
         .map((el) => el.textContent)
     ).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
-    expect(within(legend).getByText('GPU 1').parentElement).toHaveTextContent('no sample');
-    expect(squareOf(legend, 1).style.backgroundColor).toBe(gpuColor(1));
+    expect(entryOf('gpuTemperature', 1)).toHaveTextContent('no sample');
+    expect(chipOf('gpuTemperature', 1).style.background).toBe(gpuColor(1));
   });
 
   it('says no sample for a GPU with no point in the range, and draws the others in their colours', async () => {
@@ -545,11 +586,11 @@ describe('the GPUs section', () => {
     );
     await drawn();
     const utilization = chartOf('Utilization');
-    expect(utilization.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 2', 'GPU 3']);
-    expect(utilization.colors).toEqual([0, 2, 3].map(gpuColor));
-    const legend = card('gpuUtilization').querySelector<HTMLElement>('[data-gpu-legend]')!;
-    expect(within(legend).getByText('GPU 1').parentElement).toHaveTextContent('no sample');
-    expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
+    expect(utilization.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
+    expect(utilization.series.map((s) => s.data.length > 0)).toEqual([true, false, true, true]);
+    expect(utilization.colors).toEqual([0, 1, 2, 3].map(gpuColor));
+    expect(entryOf('gpuUtilization', 1)).toHaveTextContent('no sample');
+    expect(chipOf('gpuUtilization', 2).style.background).toBe(gpuColor(2));
   });
 
   it("writes the probe's threshold in the tooltip with its own decimals", async () => {

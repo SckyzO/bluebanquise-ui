@@ -260,6 +260,7 @@ export function NodesTable() {
           )}
           <AppTable
             place="card"
+            stickyHeader="page"
             aria-label="Slurm nodes"
             rows={rows}
             columns={columns}

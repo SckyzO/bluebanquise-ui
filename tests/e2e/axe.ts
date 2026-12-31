@@ -2,13 +2,6 @@
 import { expect, type Page } from '@playwright/test';
 import axe from 'axe-core';
 
-// Faults of Cosmos 0.22.0, not of the app: wiki/develop/cosmos.md, "Still open", its lines on
-// `Tooltip` and `Menu`. Each is left out for its rule on its element only.
-const KNOWN = [
-  { rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' },
-  { rule: 'region', selector: '[role="menu"], [role="menu"] *' },
-];
-
 /**
  * How many px of the page are below the fold. The app scrolls in `main`, in a box around it, or in
  * the frame of a table that fills the page.
@@ -42,26 +35,21 @@ export async function axeViolations(page: Page): Promise<string[]> {
   // Not addScriptTag: the runtime image's CSP refuses an inline script. evaluate goes through the
   // browser's debugger protocol, which the CSP does not stop.
   await page.evaluate(axe.source);
-  return page.evaluate(async (known) => {
+  return page.evaluate(async () => {
     const { axe: scanner } = window as unknown as { axe: typeof axe };
-    const { violations, incomplete } = await scanner.run({ elementRef: true });
+    const { violations, incomplete } = await scanner.run();
     const failed = incomplete.flatMap(({ id, error }) =>
       error ? [`${id} could not run: ${error.message}`] : []
     );
     const found = violations.flatMap(({ id, help, nodes }) =>
-      nodes
-        .filter(
-          ({ element }) =>
-            !known.some(({ rule, selector }) => rule === id && element?.matches(selector))
-        )
-        .map(({ impact, target, any }) => {
-          const contrast = any.find((check) => check.id === 'color-contrast')?.data;
-          const why = contrast
-            ? `${contrast.fgColor} on ${contrast.bgColor}, ${contrast.contrastRatio} for ${contrast.expectedContrastRatio}`
-            : help;
-          return `${id} (${impact}) on ${target.join(' ')}: ${why}`;
-        })
+      nodes.map(({ impact, target, any }) => {
+        const contrast = any.find((check) => check.id === 'color-contrast')?.data;
+        const why = contrast
+          ? `${contrast.fgColor} on ${contrast.bgColor}, ${contrast.contrastRatio} for ${contrast.expectedContrastRatio}`
+          : help;
+        return `${id} (${impact}) on ${target.join(' ')}: ${why}`;
+      })
     );
     return [...failed, ...found];
-  }, KNOWN);
+  });
 }

@@ -39,7 +39,7 @@ const rowsOf = (probes: HTMLElement) => [...probes.querySelectorAll('li')];
 /** The labels of the lit rows, in the order shown. */
 const lit = (probes: HTMLElement) =>
   rowsOf(probes)
-    .filter((li) => li.hasAttribute('data-lit'))
+    .filter((li) => within(li).queryByText('Highlighted') !== null)
     .map((li) => li.querySelector('.font-medium')!.textContent);
 
 /** The block of a group in the card beside the list. */

@@ -209,6 +209,8 @@ Everything about one host: its probes, charts, jobs, logs, console and journal. 
 
 In the demo, "Test a probe", on the Probes tab, runs one probe once on the host, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it: the last pass and its errors stay as they were. "Add it to a group…" then prepares the lines for the inventory. On a real site, the button is "Add a probe".
 
+On the GPUs tab, each chart has a curve per GPU. Click a GPU in the legend of a chart to hide its curve there, and click it again to bring it back.
+
 [![The page of g042, out of production, with the steps to bring it back](../images/readme/host-light.png#only-light)](../images/readme/host-light.png)
 [![The page of g042, out of production, with the steps to bring it back](../images/readme/host-dark.png#only-dark)](../images/readme/host-dark.png)
 

@@ -261,6 +261,7 @@ export function Partitions({
       ) : (
         <AppTable
           place="card"
+          stickyHeader="page"
           aria-label="Partitions by node state"
           rows={shown}
           columns={columns}

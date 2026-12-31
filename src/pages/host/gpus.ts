@@ -1,22 +1,11 @@
+import { seriesColor } from '@sckyzo/cosmos-charts';
 import { alignSeries } from '../../data/alignSeries';
 import type { GpuMetric } from '../../data/range';
 import type { GpuSeries, HostGpu, ProbeConfig } from '../../data/model';
 
-/** The Cosmos chart palette, by GPU index (cosmos-charts 0.18.1 `core/colors.ts`). */
-export const GPU_COLORS: readonly string[] = [
-  'var(--color-brand-500, #465fff)',
-  'var(--color-chart-2, #06b6d4)',
-  'var(--color-chart-3, #8b5cf6)',
-  'var(--color-chart-4, #ec4899)',
-  'var(--color-chart-5, #64748b)',
-  'var(--color-chart-6, #f97316)',
-  'var(--color-chart-7, #14b8a6)',
-  'var(--color-chart-8, #84cc16)',
-];
-
 /** A GPU keeps its colour on every screen: it is picked by index, never by position in a list. */
 export function gpuColor(index: number): string {
-  return GPU_COLORS[index % GPU_COLORS.length];
+  return seriesColor(index);
 }
 
 /** GB of 10⁹ bytes, as `nvidia-smi` and the H100's "80GB" say. */
