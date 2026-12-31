@@ -14,6 +14,7 @@ import type {
   ClusterEvent,
   Notification,
   PackId,
+  ReadFailure,
   ReadId,
   ServiceNews,
   Snapshot,
@@ -79,7 +80,7 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
 
 /**
  * How long after its last failure nobody knows whether a service is still down: it was not asked,
- * in a hidden tab, on a machine that slept or while BBUI checked no login. A service that hangs is
+ * in a hidden tab, on a machine that slept or while BBUI gave no answer. A service that hangs is
  * asked again two minutes later, and the question can take 35 s.
  */
 const UNASKED_MS = 180_000;
@@ -170,22 +171,16 @@ type Site = Pick<Snapshot, 'sources' | 'reads'>;
 /** The part of a snapshot the feed reads. */
 type Observed = Pick<Snapshot, 'now' | 'actions'> & AlertReads & Site;
 
-/** What a snapshot does not say of the services. */
-export type Watch = {
-  /** What to judge them by in its place. */
-  site?: Site;
-  /** Those whose failures say nothing of them now: they neither fall silent nor come back. */
-  muted?: ReadonlySet<SourceId>;
-};
-
-const NONE: ReadonlySet<SourceId> = new Set();
+/** Since when a service does not answer a read; null when BBUI may be what does not. */
+const silentSince = ({ since, toolSince }: ReadFailure): number | null =>
+  toolSince === undefined ? since : toolSince;
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
  * alert events merged into `events` and the notifications; both are kept within `caps`. The audit
  * lines, a day of them, have a limit of their own, or an outage would push the actions out. `note`
- * takes one that nobody will see, of which only the part the feed reads is made. Both take what the
- * snapshot does not say of the services.
+ * takes one that nobody will see, of which only the part the feed reads is made. Both take what to
+ * judge the services by, when the snapshot does not say it.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
   const lasting = createLasting();
@@ -372,7 +367,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const failed = silent.filter((read) => before.failures.get(read) !== textOf(read));
     if (failed.length === 0) return before;
     // After a time when nobody asked, a read dates its failure anew (live/poller.ts), each its own.
-    const anew = Math.min(...failed.map((read) => reads[read].failure!.since));
+    const anew = Math.min(...failed.map((read) => silentSince(reads[read].failure!)!));
     return {
       since: now - before.failedAt > UNASKED_MS ? anew : before.since,
       failedAt: now,
@@ -383,15 +378,14 @@ export function createFeed(caps: { events: number; notifications: number }) {
   /**
    * One line for the services that fall silent together, and one for those that answer again: the
    * banner's rule (outages.ts), and only of the reads that have answered once. A service that refuses
-   * answers, and has the banner alone.
+   * answers, and has the banner alone, as has one whose silence may be of BBUI.
    */
-  function noteServices({ sources, reads }: Site, muted: ReadonlySet<SourceId>, now: number) {
+  function noteServices({ sources, reads }: Site, now: number) {
     const outages = new Map(outagesOf({ sources, reads }).map((outage) => [outage.id, outage]));
     const silent: SourceId[] = [];
     let isUnreadable = false;
     const back = new Map<SourceId, DownService>();
     for (const { id } of SOURCE_NAMES) {
-      if (muted.has(id)) continue;
       const before = down.get(id);
       const ends = before === undefined ? false : isBack(before, reads);
       if (ends !== false) down.delete(id);
@@ -400,7 +394,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
       if (outage === undefined || outage.answers) continue;
       const quiet = SERVICE_READS[id].filter((read) => {
         const { asOf, failure } = reads[read];
-        return asOf !== null && failure !== null && isQuiet(failure);
+        if (asOf === null || failure === null) return false;
+        return isQuiet(failure) && silentSince(failure) !== null;
       });
       if (quiet.length === 0) continue;
       const told = down.get(id);
@@ -423,7 +418,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   // Each starts with its own first answer: an empty list before it says nothing.
-  function note(read: Observed, { site = read, muted = NONE }: Watch = {}): void {
+  function note(read: Observed, site: Site = read): void {
     const { now, reads, actions } = read;
     if (reads.alerts.asOf !== null) noteAlerts(read, now);
     const answered: PackId[] = [
@@ -433,11 +428,11 @@ export function createFeed(caps: { events: number; notifications: number }) {
       ...(reads.slurmJobs.asOf === null ? [] : (['slurm'] as const)),
     ];
     noteJobs(actions, answered, now);
-    noteServices(site, muted, now);
+    noteServices(site, now);
   }
 
-  function observe(s: Snapshot, watch?: Watch): Snapshot {
-    note(s, watch);
+  function observe(s: Snapshot, site?: Site): Snapshot {
+    note(s, site);
     const lines = s.events.filter((e) => e.audit !== undefined).sort(byNewest);
     const others = s.events.filter((e) => e.audit === undefined);
     const events = [...others, ...alertEvents].sort(byNewest).slice(0, caps.events);

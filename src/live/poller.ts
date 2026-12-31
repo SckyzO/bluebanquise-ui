@@ -80,6 +80,11 @@ export function createTally<T>({
    * one that was not sent, while another read of its pack has the pack left alone.
    */
   let own = 0;
+  /**
+   * The row of the tool alone, once BBUI was what failed: its silences since. null when BBUI was
+   * not, since the last answer.
+   */
+  let ofTool: { since: number; count: number } | null = null;
   /** Since when a 404 waits for a second one; null when none does. */
   let absentSince: number | null = null;
 
@@ -98,13 +103,32 @@ export function createTally<T>({
     return at !== null && left >= at && left - at <= NEXT_MS ? at : left;
   }
 
+  /** What a failure says of the tool alone, after one of BBUI. */
+  function toolFailed(
+    { kind, unasked, ofBbui }: ReadError,
+    tries: number,
+    leftAt: number,
+    asked: boolean
+  ) {
+    if (ofBbui) ofTool = { since: 0, count: 0 };
+    // A refusal is an answer: the tool is there.
+    else if (!isSilence(kind)) ofTool = null;
+    else if (ofTool !== null && !unasked) {
+      // As the row of all: dated anew after a time when nobody asked, and counted if it held.
+      const count = asked || ofTool.count > 1 ? ofTool.count : 0;
+      const since = asked && count > 0 ? ofTool.since : silentSince(leftAt);
+      ofTool = { since, count: count + tries };
+    }
+  }
+
   function failed(error: unknown, { leftAt, dueAt }: { leftAt: number; dueAt: number }) {
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
-    const { kind, message, waitMs, refusedLogin, unasked } =
+    const read =
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
+    const { kind, message, waitMs, refusedLogin, unasked } = read;
     const asked = clock.now() - dueAt <= GAP_MS;
     const waited = asked ? absentSince : null;
     absentSince = null;
@@ -139,9 +163,11 @@ export function createTally<T>({
     if (!asked && own < 2) own = 0;
     // Whatever came before: a refusal, then a silence, are two failures of this read.
     if (!unasked) own += isSilence(kind) ? tries : 2;
+    toolFailed(read, tries, leftAt, asked);
     const failure = { kind, message, since, count: count + tries, refusedLogin };
     const unsent = holds(failure) && own < 2 && { unasked: true };
-    part = { ...part, failure: { ...failure, ...unsent } };
+    const alone = ofTool !== null && { toolSince: ofTool.count > 1 ? ofTool.since : null };
+    part = { ...part, failure: { ...failure, ...unsent, ...alone } };
     return waitMs ?? null;
   }
 
@@ -150,12 +176,14 @@ export function createTally<T>({
     answered(data) {
       part = { data, at: now(), failure: null };
       own = 0;
+      ofTool = null;
       absentSince = null;
     },
     failed,
     forget() {
       part = NO_PART;
       own = 0;
+      ofTool = null;
       absentSince = null;
     },
   };

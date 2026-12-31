@@ -86,8 +86,9 @@ export function createPacks({
         if (wait === null) return;
         const leftMs = leftOf(wait);
         if (leftMs === 0) return;
-        const { kind, message, refusedLogin } = wait.error;
-        throw new ReadError(kind, message, { waitMs: leftMs + afterMs, refusedLogin, unasked });
+        const { kind, message, refusedLogin, ofBbui } = wait.error;
+        const waitMs = leftMs + afterMs;
+        throw new ReadError(kind, message, { waitMs, refusedLogin, unasked, ofBbui });
       }
       function checkServer(unasked: boolean) {
         const place = first ? 0 : hung.size === 0 ? 1 : 2;

@@ -8,9 +8,8 @@ import type {
   ReadId,
   ReadState,
   Snapshot,
-  SourceId,
 } from './model';
-import { createFeed, forViewer, GROUP_WAIT_MS, type Watch } from './feed';
+import { createFeed, forViewer, GROUP_WAIT_MS } from './feed';
 import { fold } from './nodeset';
 
 const T0 = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -1218,9 +1217,9 @@ describe('createFeed on the services', () => {
   function site() {
     const feed = createFeed(CAPS);
     let before = new Set<string>();
-    const at = (t: number, reads: Reads = {}, watch?: Watch) => {
+    const at = (t: number, reads: Reads = {}) => {
       const s = snap(t, []);
-      const seen = feed.observe({ ...s, reads: { ...s.reads, ...reads } }, watch);
+      const seen = feed.observe({ ...s, reads: { ...s.reads, ...reads } });
       const lines = seen.notifications.filter((n) => !before.has(n.id));
       before = new Set(seen.notifications.map((n) => n.id));
       return lines;
@@ -1466,26 +1465,39 @@ describe('createFeed on the services', () => {
     expect(words(60, refused)[0]![0]).toBe('Slurm answers again');
   });
 
-  describe('a service nobody can judge, as while BBUI checks no login', () => {
-    const muted = { muted: new Set<SourceId>(['prometheus']) };
+  describe('a silence that may be of BBUI, not of the service', () => {
+    const unsure = (count: number) => ({ pending: fails(0, count, { toolSince: null }) });
 
-    it('has no line, neither for its silence nor for its return', () => {
+    it('has no line, nor has its end', () => {
       const { words } = site();
       words(0);
-      expect(words(30, { pending: fails(0), alerts: fails(0) }, muted)).toEqual([
+      expect(words(30, { ...unsure(2), alerts: fails(0) })).toEqual([
         ['Alertmanager does not answer', 'The alerts and the silences may have changed since.'],
       ]);
-      expect(words(60, {}, muted).map(([title]) => title)).toEqual(['Alertmanager answers again']);
+      expect(words(60, unsure(3)).map(([title]) => title)).toEqual(['Alertmanager answers again']);
       expect(words(90)).toEqual([]);
     });
 
-    it('keeps the outage it had before: its return has its line after', () => {
+    it('has one once the service itself is silent, which counts from there', () => {
       const { words } = site();
       words(0);
-      words(30, { pending: fails(0) });
-      expect(words(60, {}, muted)).toEqual([]);
-      expect(words(90, { pending: fails(0, 3) })).toEqual([]);
-      expect(words(120).map(([title]) => title)).toEqual(['Prometheus answers again']);
+      words(10 * MIN, unsure(40));
+      const own = { toolSince: T0 + 10 * MIN * 1000 };
+      expect(words(11 * MIN, { pending: fails(0, 42, own) })).toEqual([PROMETHEUS_DOWN]);
+      expect(words(12 * MIN)).toEqual([
+        ['Prometheus answers again', 'After 2 minutes without an answer.'],
+      ]);
+    });
+
+    it('does not end an outage told before, nor counts in its length', () => {
+      const { words } = site();
+      words(0);
+      for (let t = 30; t <= 5 * MIN; t += 30) words(t, { pending: fails(0, t / 15) });
+      expect(words(6 * MIN, unsure(21))).toEqual([]);
+      expect(words(20 * MIN, unsure(80))).toEqual([]);
+      expect(words(21 * MIN)).toEqual([
+        ['Prometheus answers again', 'After at least 5 minutes without an answer.'],
+      ]);
     });
   });
 
@@ -1505,8 +1517,8 @@ describe('createFeed on the services', () => {
     const s = snap(0, []);
     feed.observe(s);
     const site = { sources: SOURCES, reads: { ...s.reads, pending: fails(0) } };
-    feed.note(snap(1, downs(1)), { site });
-    const { notifications, reads } = feed.observe(snap(5, downs(1)), { site });
+    feed.note(snap(1, downs(1)), site);
+    const { notifications, reads } = feed.observe(snap(5, downs(1)), site);
     expect(notifications.map((n) => n.title)).toEqual([
       'NodeDown firing',
       'Prometheus does not answer',

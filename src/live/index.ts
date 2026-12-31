@@ -7,16 +7,7 @@ import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
 import { hostsOfIn } from '../data/logql';
-import type {
-  Board,
-  HostRead,
-  InventoryHost,
-  PackId,
-  ReadId,
-  ReadState,
-  Snapshot,
-  SourceId,
-} from '../data/model';
+import type { Board, HostRead, InventoryHost, PackId, ReadState, Snapshot } from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -32,7 +23,6 @@ import { addressesOf } from '../data/normalize/federator';
 import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
 import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
-import { SERVICE_READS } from '../data/outages';
 import { isSilent } from '../data/packs';
 import type { GroupPrefixes } from '../data/racks';
 import { ReadError } from '../data/readError';
@@ -231,7 +221,6 @@ export function createLiveSource({
       confirmAbsent,
       changed() {
         round?.heard.add(poller);
-        heardSinceBlock(poller);
         changed();
       },
     });
@@ -338,7 +327,6 @@ export function createLiveSource({
     now,
     changed() {
       round?.heard.add(audit);
-      heardSinceBlock(audit);
       answered();
     },
   });
@@ -485,44 +473,6 @@ export function createLiveSource({
     return { ...part, data: list };
   }
 
-  /** The reads that say whether a service answers. */
-  const readers: Partial<Record<ReadId, Poller<unknown>>> = {
-    supervisionSummary: summaries.supervision,
-    supervisionHosts,
-    operationSummary: summaries.operation,
-    operationJobs,
-    slurmSummary: summaries.slurm,
-    slurmHosts,
-    slurmJobs,
-    alerts,
-    silences,
-    pending: prometheusAlerts,
-    audit,
-  };
-  /**
-   * The reads that failed while BBUI checked no login, which says nothing of their service: how many
-   * times each must fail again before its failure does.
-   */
-  const blockedReads = new Map<Poller<unknown>, number>();
-  /** After each answer and each failure of a read. */
-  function heardSinceBlock(poller: Poller<unknown>) {
-    const left = blockedReads.get(poller);
-    if (left === undefined || session.blocked() !== null) return;
-    if (left === 1 || poller.part().failure === null) blockedReads.delete(poller);
-    else blockedReads.set(poller, left - 1);
-  }
-  /** The services that nothing can be said of now, because of the login. */
-  function mutedServices(): ReadonlySet<SourceId> {
-    const all = Object.keys(SERVICE_READS) as SourceId[];
-    if (session.blocked() !== null) return new Set(all);
-    // One dropped since, with the role, has no failure left.
-    const isBlocked = (read: ReadId) => {
-      const poller = readers[read];
-      return poller !== undefined && blockedReads.has(poller) && poller.part().failure !== null;
-    };
-    return new Set(all.filter((id) => SERVICE_READS[id].some(isBlocked)));
-  }
-
   const feed = createFeed(FEED_CAPS);
   const arrivals = createArrivals(rules);
   function build(): Snapshot {
@@ -555,10 +505,7 @@ export function createLiveSource({
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepInWire);
-    return feed.observe(
-      { ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD },
-      { muted: mutedServices() }
-    );
+    return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 
   let snapshot = build();
@@ -824,10 +771,7 @@ export function createLiveSource({
       return;
     }
     // Each read has failed since, and waits for its own time: a source would seem quiet until then.
-    if (blocked && session.blocked() === null) {
-      for (const poller of pollers) if (poller.part().failure) blockedReads.set(poller, 2);
-      readAll();
-    }
+    if (blocked && session.blocked() === null) readAll();
     blocked = session.blocked() !== null;
     if (mayOperate() === operates) return;
     operates = !operates;

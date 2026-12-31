@@ -160,7 +160,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     const parts = partsOf(wire, w.site.inventory, w.now);
     const last = silentOf(w);
     const answered = { ...fromWire(parts, w.now, REFRESH), board: boardFor(w) };
-    const seen = feed.observe(answered, { site: siteOf(answered, w.now) });
+    const seen = feed.observe(answered, siteOf(answered, w.now));
     if (last === null) return seen;
     const { pending: data, failure } = last;
     const pending = { data, at: failure.since, failure };
@@ -210,7 +210,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         ],
         actions: fromPackJobs(packJobs(world, true)),
       },
-      { site }
+      site
     );
   }
   // The rules never change here: only the time of their answer does.

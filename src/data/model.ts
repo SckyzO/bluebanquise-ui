@@ -45,6 +45,12 @@ export type ReadFailure = {
    * alone: that says nothing of what this one would have answered.
    */
   unasked?: boolean;
+  /**
+   * There once BBUI itself was what failed, since the last answer: since when the tool is silent on
+   * its own, in ms, or null while that is not known, until its second failure. The banner reads
+   * `since`, whoever failed.
+   */
+  toolSince?: number | null;
 };
 
 /**

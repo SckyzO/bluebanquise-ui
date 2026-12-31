@@ -101,6 +101,14 @@ const saidNo = (status: number, body: unknown): boolean =>
   REFUSALS.includes(status) ||
   QUERY_ERRORS.includes(((body ?? {}) as { errorType?: unknown }).errorType);
 
+/**
+ * Whether BBUI answers with an error of its own, not of the tool behind its relay. Every answer of
+ * BBUI has this header, the relay's too: without it, the proxy answers in the place of a BBUI that is
+ * stopped. The errors of the relay start with the name of the tool.
+ */
+const isOwnError = (headers: Headers, status: number, said: string): boolean =>
+  !headers.has('content-security-policy') || (status >= 500 && said.startsWith('BBUI '));
+
 /** How much of a tool's plain text a message holds. */
 const PLAIN_MAX = 300;
 
@@ -137,7 +145,9 @@ export function createHttp({
   const own = [`${basePath}api/`, `${basePath}relay/`];
   const refusal = () => new LoginRefused('BBUI refused the login');
   // The banner says until when.
-  const blockage = () => new ReadError('unreadable', TOO_MANY);
+  const blockage = () => new ReadError('unreadable', TOO_MANY, { ofBbui: true });
+  /** How many answers BBUI has given. */
+  let answers = 0;
   /** The last answer of `/me`, and when it came; null before the first. */
   let checked: { state: LoginState; at: number } | null = null;
 
@@ -180,8 +190,11 @@ export function createHttp({
       });
     try {
       const response = await answered(fetch(url, { ...init, signal: request.signal }), true);
-      if (ofBbui) heard(response.headers.get('date'));
       const { ok, status, headers } = response;
+      if (ofBbui) {
+        heard(headers.get('date'));
+        if (headers.has('content-security-policy')) answers += 1;
+      }
       // A 401 says all by itself: a body that breaks off must not hide it.
       const text = status === 401 ? '' : await answered(response.text(), false);
       return { ok, status, headers, text };
@@ -226,13 +239,18 @@ export function createHttp({
         if (state === 'unknown') {
           throw new ReadError(
             'down',
-            `${name} was not asked: BBUI cannot check logins at the moment.`
+            `${name} was not asked: BBUI cannot check logins at the moment.`,
+            { ofBbui: true }
           );
         }
       }
 
+      const before = answers;
       const silence = (late: boolean, unheard: boolean) => {
-        if (!late) return new ReadError('down', `${name} does not answer.`);
+        // Apache answers for a pack that is stopped, and the relay for a tool that hangs, before the
+        // time is up. A pack that hangs is silent alone: BBUI is asked every ten seconds or so.
+        const isLost = unheard && (!late || ofBbui || answers === before);
+        if (!late) return new ReadError('down', `${name} does not answer.`, { ofBbui: isLost });
         // While the browser's login window is open for a pack's 401, the request stays pending, so a
         // pack that gives no headers in time may have refused the login that /me has just accepted:
         // the next try would open the window again. A 401 of BBUI says that the login is over.
@@ -241,6 +259,7 @@ export function createHttp({
         return new ReadError('down', `${name} took more than ${seconds} seconds.`, {
           waitMs,
           late,
+          ofBbui: isLost,
         });
       };
       const answer = await exchange(url, {}, ofBbui, signal, READ_TIMEOUT_MS, silence);
@@ -262,6 +281,7 @@ export function createHttp({
           answered: saidNo(status, body),
           // The relay's, which waits less than the page.
           late: status === 504,
+          ofBbui: ofBbui && isOwnError(headers, status, errorOf(body) ?? text),
         });
       }
       if (body === undefined || !check(body)) {

@@ -13,6 +13,7 @@ import { noDataText } from '../data/noData';
 import { outagesOf } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
 import type { HostRead, PackId, Snapshot } from '../data/model';
+import { servicesOf } from '../data/services';
 import { troublesOf } from '../data/troubles';
 import type { AmAlertV2 } from '../data/wire';
 import { createArrivals } from './arrivals';
@@ -29,6 +30,7 @@ import {
   AUDIT_LINES,
   auditAnswer,
   BATCH_JOBS,
+  cut,
   down,
   firing,
   hang,
@@ -50,6 +52,7 @@ import {
   SILENCES,
   SLURM_HOSTS,
   SLURM_JOBS,
+  stopped,
   SUMMARIES,
   summaryNow,
   together,
@@ -844,6 +847,161 @@ describe('the lines of the services in the bell', () => {
       unblock();
       await pass(SECOND);
       expect(titles(site)).toEqual(['Prometheus answers again', DOWN[0]]);
+    });
+  });
+
+  it('tell of Loki after a time when BBUI checked no login', async () => {
+    const site = opened({}, liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(['loki'])));
+    const { session, unblock, answers, become } = site;
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(SECOND);
+    session.block('Too many failed logins', 600);
+    await pass(10 * MINUTE);
+    unblock();
+    await pass(5 * MINUTE);
+    answers[AUDIT_LINES] = down;
+    await pass(5 * MINUTE);
+    expect(titles(site)).toEqual(['Loki does not answer']);
+  });
+
+  it('count from the first failure after a time when BBUI checked no login', async () => {
+    const site = opened();
+    const { session, unblock, answers } = site;
+    await pass(SECOND);
+    session.block('Too many failed logins', 600);
+    await pass(10 * MINUTE);
+    answers[PENDING] = down;
+    unblock();
+    await pass(5 * MINUTE);
+    answers[PENDING] = well;
+    await pass(15 * SECOND);
+    expect(told(site)).toEqual([
+      ['Prometheus answers again', 'After 5 minutes without an answer.'],
+      DOWN,
+    ]);
+  });
+
+  describe('while BBUI itself does not answer', () => {
+    const RELAYED = [ALERTS, SILENCES, PENDING, BOARD];
+    const PACK_READS = [HOSTS, ...Object.values(SUMMARIES)];
+    /** What the page gets of the relay and of the packs, until the function it gives is called. */
+    function lose({ answers, login }: Site, ofRelay: Answer, ofPacks?: Answer) {
+      const before = { ...answers };
+      for (const url of RELAYED) answers[url] = ofRelay;
+      if (ofPacks) for (const url of PACK_READS) answers[url] = ofPacks;
+      login(() => Promise.resolve('unknown'));
+      return () => {
+        for (const url of [...RELAYED, ...PACK_READS]) {
+          if (before[url]) answers[url] = before[url];
+          else delete answers[url];
+        }
+        login(() => Promise.resolve('accepted'));
+      };
+    }
+    const WAYS: [string, Answer, Answer | undefined][] = [
+      ['the network is cut', cut, cut],
+      ['nothing comes back', hang, hang],
+      ['it is stopped behind Apache', stopped, undefined],
+    ];
+
+    it.each(WAYS)('say nothing, nor when it comes back: %s', async (_, relay, packs) => {
+      const site = opened();
+      const { snapshot, snapshots } = site;
+      await pass(SECOND);
+      const comeBack = lose(site, relay, packs);
+      await pass(5 * MINUTE);
+      // The banner still names them.
+      expect(outagesOf(snapshot()).map(({ id }) => id)).toContain('prometheus');
+      comeBack();
+      await pass(5 * MINUTE);
+      expect(outagesOf(snapshot())).toEqual([]);
+      expect(snapshots.flatMap((s) => s.notifications)).toEqual([]);
+    });
+
+    it.each<[string, Answer, string]>([
+      ['the network is cut', cut, 'does not answer.'],
+      ['nothing comes back', hang, 'took more than 35 seconds.'],
+      ['it is stopped behind Apache', stopped, 'answered HTTP 503.'],
+    ])('leave the banner and the services as they were: %s', async (_, answer, why) => {
+      const site = opened();
+      await pass(SECOND);
+      lose(site, answer, answer);
+      await pass(5 * MINUTE);
+      const s = site.snapshot();
+      const seen = { canRead: true, hasLoki: false };
+      expect(troublesOf(s, seen)).toMatchObject({
+        intent: 'danger',
+        lines: [
+          {
+            what: "Supervision, Operation, Slurm, Alertmanager, Prometheus and BBUI's store have not answered",
+            age: ' for 5 minutes.',
+          },
+        ],
+      });
+      const unasked = 'was not asked: BBUI cannot check logins at the moment.';
+      expect(servicesOf(s, seen)).toMatchObject([
+        ...['Supervision', 'Operation', 'Slurm'].map((name) => ({
+          name,
+          why: `${name} ${unasked}`,
+        })),
+        ...['Alertmanager', 'Prometheus'].map((name) => ({ name, why: `${name} ${why}` })),
+      ]);
+    });
+
+    it('say nothing in a hidden tab, where Alertmanager alone is read', async () => {
+      const site = opened();
+      const { hide, snapshots } = site;
+      await pass(SECOND);
+      hide(true);
+      const comeBack = lose(site, cut, cut);
+      await pass(10 * MINUTE);
+      comeBack();
+      await pass(MINUTE);
+      hide(false);
+      await pass(MINUTE);
+      expect(snapshots.flatMap((s) => s.notifications)).toEqual([]);
+    });
+
+    it('tell of a service that is down once it is back, and count from there', async () => {
+      const site = opened();
+      const { answers } = site;
+      await pass(SECOND);
+      const comeBack = lose(site, stopped);
+      await pass(10 * MINUTE);
+      comeBack();
+      answers[PENDING] = down;
+      await pass(MINUTE + 30 * SECOND);
+      expect(told(site)).toEqual([DOWN]);
+      await pass(2 * MINUTE + 30 * SECOND);
+      answers[PENDING] = well;
+      await pass(30 * SECOND);
+      const [[title, body]] = told(site) as [[string, string]];
+      expect(title).toBe('Prometheus answers again');
+      expect(body).toMatch(/^After [34] minutes without an answer\.$/);
+    });
+
+    it('end an outage told before only with an answer of the service', async () => {
+      const site = opened();
+      const { answers } = site;
+      await pass(SECOND);
+      answers[PENDING] = down;
+      await pass(5 * MINUTE);
+      const comeBack = lose(site, cut, cut);
+      await pass(10 * MINUTE);
+      comeBack();
+      await pass(MINUTE);
+      expect(told(site)).toEqual([DOWN]);
+      answers[PENDING] = well;
+      await pass(30 * SECOND);
+      expect(titles(site)).toEqual(['Prometheus answers again', DOWN[0]]);
+    });
+
+    it('still tell of a pack that is stopped behind Apache while BBUI answers', async () => {
+      const site = opened();
+      await pass(SECOND);
+      site.answers[SUMMARIES.slurm] = stopped;
+      await pass(3 * MINUTE);
+      expect(titles(site)).toEqual(['Slurm does not answer']);
     });
   });
 
