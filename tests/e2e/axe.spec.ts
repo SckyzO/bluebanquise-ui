@@ -250,6 +250,23 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
+      test(`axe finds nothing on the open tooltip of a source in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/');
+        await expect(needs(page)).toBeVisible();
+        await page.getByRole('list', { name: 'Data sources' }).getByRole('button').first().focus();
+        const tooltip = page.getByRole('tooltip').getByText(/Updated .* ago\./);
+        await expect(tooltip).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+        // Still open: the scan has read it.
+        await expect(tooltip).toBeVisible();
+      });
+
       test(`axe finds nothing on the open menu of a host in the ${theme} theme`, async ({
         page,
       }) => {
