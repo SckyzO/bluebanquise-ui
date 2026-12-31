@@ -22,6 +22,7 @@ import {
   fromBbuiThread,
   fromGpuNow,
   fromGpuRange,
+  fromProbeTest,
   fromPromRange,
   fromRules,
   fromSupervisionConfig,
@@ -57,6 +58,7 @@ import {
 } from './serialize/supervision';
 import { power } from './operation';
 import { SAMPLE_MS } from './metrics';
+import { startProbeTest } from './probeTest';
 import { DemoQueryError, demoPast, demoVector } from './promEval';
 import { queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
@@ -82,6 +84,7 @@ const REFRESH: Refresh = {
 const PROMETHEUS_DOWN = 'Prometheus does not answer';
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 const SCRIPTS_FOR_OPERATORS = 'The probe scripts are for operators only.';
+const TESTS_FOR_OPERATORS = 'The test of a probe is for operators only.';
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
 type SimulatorSource = DataSource & { director: Director };
@@ -246,6 +249,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     text: ConsoleText;
   };
   const consoles = new Set<ConsoleTail>();
+  /** What ends each test of a probe under way before its result. */
+  const tests = new Set<(why: unknown) => void>();
   function readOn(tail: ConsoleTail) {
     const followed = world.byName.get(tail.host);
     // Gone when the cluster has changed size: its console starts again if it comes back.
@@ -278,6 +283,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     feed = createFeed(world.caps);
     configs.clear();
     lastTick = world.now;
+    // The probes under way were to end on the clock of the world that is gone.
+    for (const end of tests) end(new Error('The cluster was made again before the end.'));
   }
 
   // The tails go on from here: the lines before were not sent as they came.
@@ -347,7 +354,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
 
   function stopIfIdle() {
-    if (listeners.size + tails.size + consoles.size === 0) stop();
+    if (listeners.size + tails.size + consoles.size + tests.size === 0) stop();
   }
 
   const act: DataSource['act'] = {
@@ -504,7 +511,14 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   const source: SimulatorSource = {
     director,
-    can: { actions: true, silences: true, plans: true, routing: true, silenceLinks: true },
+    can: {
+      actions: true,
+      silences: true,
+      plans: true,
+      routing: true,
+      silenceLinks: true,
+      testProbe: true,
+    },
     subscribe,
     getSnapshot: current,
     hostDetail(name) {
@@ -606,6 +620,29 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       new Promise((resolve) => {
         if (identity.role === 'viewer') throw new Error(SCRIPTS_FOR_OPERATORS);
         resolve(fromSupervisionProbes(supervisionProbes()));
+      }),
+    testProbe: ({ host, probe, args, signal }) =>
+      new Promise((resolve, reject) => {
+        if (identity.role === 'viewer') throw new Error(TESTS_FOR_OPERATORS);
+        signal?.throwIfAborted();
+        const over = () => {
+          tests.delete(end);
+          signal?.removeEventListener('abort', leave);
+          stopIfIdle();
+        };
+        const end = (why: unknown) => {
+          reject(why as Error);
+          over();
+        };
+        const leave = () => end(signal?.reason);
+        startProbeTest(world, host, { probe, args }, (result) => {
+          resolve(fromProbeTest(result));
+          over();
+        });
+        tests.add(end);
+        signal?.addEventListener('abort', leave);
+        if (interval === undefined) start();
+        else arm();
       }),
     setTimeZone(zone) {
       if (zone === timeZone) return;

@@ -11,6 +11,7 @@ import {
   fromSupervisionConfig,
   fromSupervisionEvents,
   fromSupervisionGroups,
+  fromProbeTest,
   fromSupervisionProbes,
   fromSupervisionHost,
   groupKind,
@@ -491,7 +492,7 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
 
 describe('fromSupervisionProbes', () => {
   const read = (name: string, usage: string | null, runs_on: 'host' | 'management' = 'host') =>
-    fromSupervisionProbes({ test: false, probes: [{ name, runs_on, usage }] })[0];
+    fromSupervisionProbes({ test: false, probes: [{ name, runs_on, usage }] }).scripts[0];
 
   it('takes the name of the script off its usage', () => {
     expect(read('ssh_check_fs_usage', 'ssh_check_fs_usage /path 80')).toEqual({
@@ -507,7 +508,35 @@ describe('fromSupervisionProbes', () => {
 
   it('leaves out ssh_gather, which is no probe', () => {
     const gather = { name: 'ssh_gather', runs_on: 'host' as const, usage: null };
-    expect(fromSupervisionProbes({ test: false, probes: [gather] })).toEqual([]);
+    expect(fromSupervisionProbes({ test: false, probes: [gather] }).scripts).toEqual([]);
+  });
+
+  it('says whether Supervision can run one probe alone', () => {
+    for (const test of [true, false]) {
+      expect(fromSupervisionProbes({ test, probes: [] })).toEqual({ test, scripts: [] });
+    }
+  });
+});
+
+describe('fromProbeTest', () => {
+  const wire = { args: '', exit_code: 0, error: false, duration: 0.35, stdout: 'OK', stderr: '' };
+
+  it.each([
+    ['a pass', {}, { ok: true, exitCode: 0 }],
+    ['a failure', { exit_code: 2, error: true }, { ok: false, exitCode: 2 }],
+    ['one that could not check', { exit_code: 3 }, { ok: null, exitCode: 3 }],
+    // Today's pack calls any code but 0 a failure.
+    ['a 3 that is an error', { exit_code: 3, error: true }, { ok: false, exitCode: 3 }],
+    ['a script that did not run', { exit_code: null, error: true }, { ok: false, exitCode: null }],
+  ])('reads %s', (_, part, expected) => {
+    expect(fromProbeTest({ ...wire, ...part })).toEqual({ ...expected, tookMs: 350, output: 'OK' });
+  });
+
+  it('gives the whole output, both streams', () => {
+    expect(fromProbeTest({ ...wire, stdout: 'Checking…\n', stderr: 'no route\n' }).output).toBe(
+      'Checking…\nno route'
+    );
+    expect(fromProbeTest({ ...wire, stdout: '' }).output).toBe('');
   });
 });
 

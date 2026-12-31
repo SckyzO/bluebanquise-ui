@@ -2,6 +2,7 @@
 // what it already has: of two equal keys, YAML keeps one and the other is gone.
 import { joinNames } from './joinNames';
 import type { ProbeGroup } from './model';
+import type { ProbeQuery } from './trial';
 
 /**
  * A probe as the inventory writes it; empty `args` for no argument. `folded` puts them on a line of
@@ -53,6 +54,21 @@ function probeLines({ key, args, folded = false }: ProbeEntry): string[] {
 
 /** The text as one argument of a probe: the pack splits them with Python's `shlex.split`. */
 export const quoteArg = (text: string): string => `'${text.replaceAll("'", `'"'"'`)}'`;
+
+// A query as `quoteArg` writes it, the side, then a number.
+const QUERY_ARGS = /^'((?:[^']|'"'"')+)' (above|below) ([+-]?(?:\d+\.?\d*|\.\d+))$/;
+
+/** The arguments of a probe on a query, read back; null for others than those that BBUI writes. */
+export function queryOfArgs(args: string): ProbeQuery | null {
+  const [, query, side, threshold] = QUERY_ARGS.exec(args.trim()) ?? [];
+  return query === undefined
+    ? null
+    : {
+        query: query.replaceAll(`'"'"'`, "'"),
+        side: side === 'above' ? 'above' : 'below',
+        threshold: Number(threshold),
+      };
+}
 
 const groupLines = (entry: ProbeEntry, group: string): string[] => [
   `  ${yamlKey(group)}:`,

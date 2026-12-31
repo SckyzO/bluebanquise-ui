@@ -1,5 +1,5 @@
 // Supervision events, probe configuration and last pass of a host.
-import { checkLabel, PACK_SCRIPTS, type ProbeScript } from '../checks';
+import { checkLabel, PACK_SCRIPTS, type ProbeScripts, type ProbeTest } from '../checks';
 import { runsOverSsh } from '../rules';
 import type {
   ClusterEvent,
@@ -14,6 +14,7 @@ import type {
   SupervisionGroups,
   SupervisionHostConfig,
   SupervisionHostDetail,
+  SupervisionProbeResult,
   SupervisionProbes,
   SupervisionSetting,
 } from '../wire';
@@ -101,11 +102,11 @@ export function fromSupervisionGroups(wire: SupervisionGroups): ProbeGroup[] {
 }
 
 /** In the folder of the probes, but it gathers facts for the drift check and is not one. */
-const NOT_A_PROBE = 'ssh_gather';
+export const NOT_A_PROBE = 'ssh_gather';
 
 /** The scripts installed, from `GET /webui/supervision/api/probes`. */
-export function fromSupervisionProbes({ probes }: SupervisionProbes): ProbeScript[] {
-  return probes
+export function fromSupervisionProbes({ test, probes }: SupervisionProbes): ProbeScripts {
+  const scripts = probes
     .filter(({ name }) => name !== NOT_A_PROBE)
     .map(({ name, runs_on, usage }) => {
       // The line starts with the name of the script, which the page writes already.
@@ -118,6 +119,7 @@ export function fromSupervisionProbes({ probes }: SupervisionProbes): ProbeScrip
         needsArgs: PACK_SCRIPTS.some((s) => s.name === name && s.needsArgs),
       };
     });
+  return { test, scripts };
 }
 
 type Check = { id: string; args: string };
@@ -146,6 +148,21 @@ const checksOfPass = (pass: NonNullable<SupervisionHostDetail['probes']>): Check
 
 /** The exit code of a probe that could not check, when the pack does not call it an error. */
 const NOT_CHECKED = 3;
+
+/** The result of one probe run alone, from the `result` of its job. */
+export function fromProbeTest(result: SupervisionProbeResult): ProbeTest {
+  const { error, exit_code: exitCode, duration, stdout, stderr } = result;
+  return {
+    // `error` first: today's pack calls any code but 0 a failure.
+    ok: error ? false : exitCode === NOT_CHECKED ? null : true,
+    exitCode,
+    tookMs: Math.round(duration * 1000),
+    output: [stdout, stderr]
+      .map((text) => text.trimEnd())
+      .filter(Boolean)
+      .join('\n'),
+  };
+}
 
 const SSH_FAILED = 'SSH connection to the host failed';
 

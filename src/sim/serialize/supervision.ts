@@ -168,7 +168,7 @@ export function supervisionProbes(): SupervisionProbes {
     { name: 'ssh_gather', onHost: true, usage: null },
   ];
   return {
-    test: false,
+    test: true,
     probes: [...pack, ...others]
       .sort((a, b) => (a.name < b.name ? -1 : 1))
       .map(({ name, onHost, usage }) => ({

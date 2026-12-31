@@ -14,6 +14,7 @@ import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
 import { useThread } from '../pages/operations/useThread';
 import { Unconfirmed } from '../store/errors';
 import { browserClock } from './clock';
+import { READ_ONLY } from './store';
 import {
   ALERTS,
   down,
@@ -128,10 +129,20 @@ it('sends no action on the site, and has plans where the server runs them', () =
     plans: false,
     routing: false,
     silenceLinks: false,
+    testProbe: false,
   };
   expect(liveSite().source.can).toEqual(can);
   const planned = liveSite(undefined, undefined, undefined, undefined, true);
   expect(planned.source.can).toEqual({ ...can, plans: true });
+});
+
+it('runs no probe on the site, which its Supervision may be able to', async () => {
+  const site = await openedBy();
+  const asked = site.asked.length;
+  await expect(
+    site.source.testProbe({ host: 'c001', probe: 'check_bmc', args: '' })
+  ).rejects.toThrow(READ_ONLY);
+  expect(site.asked).toHaveLength(asked);
 });
 
 describe('the board', () => {
