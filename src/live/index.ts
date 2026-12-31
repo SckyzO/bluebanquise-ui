@@ -128,6 +128,23 @@ function ofAnswer<T, R>(poller: Poller<T>, compute: (data: T) => R): () => R | n
   };
 }
 
+/**
+ * Finds an item of a list by its name, the first one that has it. The names are listed once, and
+ * again when `list` gives another one: a page asks for hundreds of hosts out of thousands.
+ */
+function firstByName<T extends { name: string }>(list: () => readonly T[]) {
+  let last: { list: readonly T[]; byName: Map<string, T> } | null = null;
+  return (name: string): T | undefined => {
+    const items = list();
+    if (last?.list !== items) {
+      const byName = new Map<string, T>();
+      for (const item of items) if (!byName.has(item.name)) byName.set(item.name, item);
+      last = { list: items, byName };
+    }
+    return last.byName.get(name);
+  };
+}
+
 /** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
 function tell(listeners: ReadonlySet<() => void>) {
   for (const listener of [...listeners]) if (listeners.has(listener)) listener();
@@ -467,9 +484,10 @@ export function createLiveSource({
 
   let snapshot = build();
   let published = clock.now();
+  const hostNamed = firstByName(() => snapshot.hosts);
+  const inventoryOf = firstByName(() => snapshot.inventory);
   /** Whether the list of the cluster's GPUs has answered, and has none for this host. */
-  const hasNoGpu = (name: string) =>
-    snapshot.inventory.find((h) => h.name === name)?.gpus?.length === 0;
+  const hasNoGpu = (name: string) => inventoryOf(name)?.gpus?.length === 0;
   const listeners = new Set<() => void>();
   function publish() {
     changed = false;
@@ -781,8 +799,8 @@ export function createLiveSource({
   }
   function readHost(name: string, own: OwnParts, record: OwnRecord): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
-    const host = snapshot.hosts.find((h) => h.name === name);
-    const inventory = snapshot.inventory.find((h) => h.name === name);
+    const host = hostNamed(name);
+    const inventory = inventoryOf(name);
     if (host === undefined || inventory === undefined) return null;
     const { interfaces, supervision, events, reads } = own;
     const { notes, logbook, read } = record;
