@@ -8,12 +8,14 @@ import { SQLITE_MIGRATIONS } from './migrations';
 import { createRepository } from './repository';
 import { openSqlite } from './sqlite';
 import {
-  ADD_NOTE,
+  addOldRows,
   MANY_HOSTS_TIMEOUT,
   NEW_PLAN,
   OLD_NOTE,
+  OLD_SCHEMAS,
   planRow,
   testManyHosts,
+  testOldRows,
   testPlans,
   testRemovedText,
 } from './testing';
@@ -240,15 +242,20 @@ describe('createRepository on a SQLite file', () => {
     await db.close();
   });
 
-  it('a database at schema 2 keeps its notes', async () => {
+  it('tries every schema a site may upgrade from', () => {
+    expect(OLD_SCHEMAS).toHaveLength(SQLITE_MIGRATIONS.length - 1);
+  });
+
+  it.each(OLD_SCHEMAS)('a database at schema %i keeps what it has', async (schema) => {
     const path = join(dir, 'old.db');
     const options = { appVersion: '0.5.0', now: () => 1, log };
-    const old = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS.slice(0, 2) });
-    await old.query(ADD_NOTE);
+    const migrations = SQLITE_MIGRATIONS.slice(0, schema);
+    const old = await openSqlite(path, { ...options, migrations });
+    await addOldRows(old, schema);
     await old.close();
     const moved = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS });
-    expect(moved.opened).toMatchObject({ from: 2, schema: SQLITE_MIGRATIONS.length });
-    expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
+    expect(moved.opened).toMatchObject({ from: schema, schema: SQLITE_MIGRATIONS.length });
+    await testOldRows(createRepository(moved, log), schema);
     await moved.close();
   });
 

@@ -377,3 +377,58 @@ test('fails on a built site with a style sheet that loads from elsewhere', () =>
   assert.equal(status, 1, out);
   assert.match(out, /another site/);
 });
+
+const rules = page('develop/rules.md');
+const cited = tree({
+  Makefile: 'DOCS_IMAGE := zensical/zensical:0.1.8@sha256:0a\ncheck: ## All\ntest-docs:\n',
+  'lab/tests/browser/now.spec.ts': '',
+  'src/data/rules.test.ts': "describe('federated state', () => {});\n",
+});
+
+test('passes paths, make targets and names of tests that exist', () => {
+  const lines = [
+    '`server/settings.ts`, `server/settings.ts:12`, `server/http/`, `tests/browser/`',
+    '`lab/.render/`, `lab/.render/rules.yml`, `other/place.ts`, `server/*.ts`, server/gone.ts',
+    '`server/my-branch`, `server/some-action`',
+    '`make check`, `make check test-docs`, `make test-docs PART=load`, make it',
+    '`make -C lab gone`, `make -n check`, `make lab-*`, `make check 2>&1 | tee log`',
+    '```bash',
+    'make check   # everything, make gone too',
+    '```',
+    '```text',
+    'make sure of it',
+    '```',
+  ];
+  const named = '**Tests:** `src/data/rules.test.ts`, "federated state", and `server/settings.ts`.\n';
+  passes({ ...cited, [page('index.md')]: lines.join('\n'), [rules]: named });
+});
+
+test('refuses a path that is not in the repository, in any Markdown file but the records', () => {
+  const text = '# Notes\n\nIn `server/gone.ts`.\n';
+  for (const file of ['NOTES.md', page('index.md')]) {
+    fails({ ...cited, [file]: text }, `${file}:3`, /server\/gone\.ts is not in the repository/);
+  }
+  passes({ ...cited, 'docs/superpowers/plans/old.md': text });
+  passes({ ...cited, 'CHANGELOG.md': `${cited['CHANGELOG.md']}\nThe file \`server/gone.ts\` left.\n` });
+});
+
+test('refuses a make target that does not exist, in a sentence and in a block', () => {
+  const commands = ['make gone X=1', '$ make gone', 'LAB=0 make gone', 'make check && make gone'];
+  const blocks = commands.map((command) => `# Notes\n\`\`\`bash\n${command}\n\`\`\`\n`);
+  for (const text of ['# Notes\n\nRun `make check gone`.\n', ...blocks]) {
+    fails({ ...cited, 'NOTES.md': text }, 'NOTES.md:3', /make gone is no target of Makefile/);
+  }
+});
+
+test('refuses the name of a test that its file does not have', () => {
+  const named = (line) => ({ ...cited, [rules]: `# Rules\n\n${line}\n` });
+  const at = `${rules}:3`;
+  const gone = '**Test:** `src/data/rules.test.ts`, "the old name".';
+  fails(named(gone), at, /"the old name" is not in src\/data\/rules\.test\.ts/);
+  fails(named('**Test:** "federated state".'), at, /is not in a file named before it/);
+});
+
+test('refuses a README of more than 120 lines', () => {
+  passes(tree({ 'README.md': 'A line.\n'.repeat(120) }));
+  fails(tree({ 'README.md': 'A line.\n'.repeat(121) }), 'README.md:121', /121 lines, 120 at most/);
+});

@@ -5,15 +5,16 @@ import { createServerStore, type Caller } from '../../store/store';
 import { testLease } from '../../testing/lease';
 import { wordsOf } from '../../worker/words';
 import { openDatabase, type Database } from '../database';
-import { POSTGRES_MIGRATIONS } from '../migrations';
+import { POSTGRES_MIGRATIONS, type Migration } from '../migrations';
 import { openPostgres } from '../postgres';
 import { createRepository, type Repository } from '../repository';
 import {
-  ADD_NOTE,
+  addOldRows,
   MANY_HOSTS_TIMEOUT,
   NEW_PLAN,
-  OLD_NOTE,
+  OLD_SCHEMAS,
   testManyHosts,
+  testOldRows,
   testPlans,
   testRemovedText,
 } from '../testing';
@@ -150,12 +151,11 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       MANY_HOSTS_TIMEOUT
     );
 
-    it('a database at schema 2 keeps its notes', async () => {
+    it.each(OLD_SCHEMAS)('a database at schema %i keeps what it has', async (schema) => {
       const old = `${name}_old`;
       await admin.query(`CREATE DATABASE ${old}`);
       const url = Object.assign(new URL(server), { pathname: `/${old}` }).href;
-      const start = async (schema: number) => {
-        const migrations = POSTGRES_MIGRATIONS.slice(0, schema);
+      const start = async (migrations: Migration[]) => {
         const log = (line: string) => void logs.push(line);
         const db = await openPostgres(url, {
           migrations,
@@ -166,12 +166,12 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
         databases.push(db);
         return db;
       };
-      await (await start(2)).query(ADD_NOTE);
+      await addOldRows(await start(POSTGRES_MIGRATIONS.slice(0, schema)), schema);
+      const moved = await start(POSTGRES_MIGRATIONS);
       const last = POSTGRES_MIGRATIONS.length;
-      const moved = await start(last);
-      expect(moved.opened).toEqual({ from: 2, schema: last, copy: null });
+      expect(moved.opened).toEqual({ from: schema, schema: last, copy: null });
       const log = (line: string) => void logs.push(line);
-      expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
+      await testOldRows(createRepository(moved, log), schema);
     });
 
     it('takes hosts out of their claims, and never gives an id twice', async () => {

@@ -168,6 +168,11 @@ export function createHosts({
   /** The same object until the next answer or failure of the host. */
   detail(host: string): OwnParts;
   /**
+   * Whether nothing is asked, nor due, of the hosts of the pages. Those of Now do not count: there
+   * can be a hundred of them, read one after the other.
+   */
+  pagesAreRead(): boolean;
+  /**
    * Runs, and reads at once the hosts of a page: those of Now keep their wait. Already
    * running, looks again at what there is to read.
    */
@@ -482,6 +487,15 @@ export function createHosts({
       if (entry === undefined || isLost(entry)) return NOTHING;
       entry.parts ??= ownParts(host, entry);
       return entry.parts;
+    },
+    pagesAreRead() {
+      if (state !== 'running') return true;
+      return [...watched].every(([host, depth]) => {
+        if (depth !== 'page') return true;
+        if (reading?.host === host) return false;
+        const { routes: own } = entryOf(host);
+        return routesAt(depth).every((route) => dueIn(host, own, route, depth) !== 0);
+      });
     },
     start() {
       if (state === 'over') return;
