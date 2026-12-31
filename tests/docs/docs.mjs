@@ -6,6 +6,8 @@
 // - the nav of zensical.toml has every page, and no other, and no part without a page;
 // - the Markdown extensions of zensical.toml are the ones of the version that builds the site;
 // - every json and jsonc block of the pages parses;
+// - the answers and the log lines that the pages show have the last schema of the database, and one
+//   version of BBUI, the same in all of them;
 // - each file, folder/ and make target of the repository that a Markdown file has as code is there, but
 //   in the records and the changelog, which may name one of their time;
 // - each test that wiki/develop/rules.md names, "in quotes", is in the file named before it;
@@ -26,6 +28,7 @@ const CHANGELOG = 'CHANGELOG.md';
 const RULES = 'wiki/develop/rules.md';
 const README = 'README.md';
 const README_MAX = 120;
+const MIGRATION = /^server\/db\/migrations\/(\d{4})_\w+\.sqlite\.sql$/;
 const SOURCES = ['server/settings.ts', 'server/http/configJson.ts'];
 // The specs and the mockup are records, which may name a page of their time.
 const RECORDS = ['docs/superpowers/', 'mockup/'];
@@ -422,6 +425,36 @@ function checkExamples(pages) {
   }
 }
 
+/** What BBUI says of its schema and of its version, as its log and its API write it. */
+const SCHEMAS = [
+  /"schema":(\d+)/g,
+  /\bnew \w+ database at schema (\d+)/g,
+  /\bfrom schema \d+ to (\d+)/g,
+  /\bdatabase is at schema (\d+)/g,
+];
+const VERSIONS = [/"version":"(\d+\.\d+\.\d+)"/g, /\.before-(\d+\.\d+\.\d+)/g];
+
+function checkVersions(pages, files) {
+  const schema = Math.max(0, ...[...files.keys()].map((name) => Number(MIGRATION.exec(name)?.[1] ?? 0)));
+  let first = null;
+  for (const name of pages) {
+    const file = `${PAGES}/${name}`;
+    for (const [index, line] of read(file).split('\n').entries()) {
+      for (const [said, number] of SCHEMAS.flatMap((form) => [...line.matchAll(form)])) {
+        if (Number(number) !== schema) {
+          fail(file, index + 1, `${said}: the last migration is ${schema}`);
+        }
+      }
+      for (const [said, version] of VERSIONS.flatMap((form) => [...line.matchAll(form)])) {
+        first ??= { version, at: `${file}:${index + 1}` };
+        if (version !== first.version) {
+          fail(file, index + 1, `${said}: the example of ${first.at} is of ${first.version}`);
+        }
+      }
+    }
+  }
+}
+
 function checkChangelog() {
   const text = read(CHANGELOG);
   if (text === null) return fail(CHANGELOG, 0, 'not found');
@@ -447,7 +480,8 @@ const pages = listPages();
 checkNav(pages);
 if (read(CONFIG) !== null) checkExtensions();
 checkExamples(pages);
+checkVersions(pages, files);
 if (failures > 0) process.exit(1);
 console.log(
-  'ok: the links to the pages, the table of variables, the changelog, the nav, the extensions, the examples, the paths, the make targets and the tests named hold'
+  'ok: the links to the pages, the table of variables, the changelog, the nav, the extensions, the examples and their versions, the paths, the make targets and the tests named hold'
 );
