@@ -40,7 +40,7 @@ one-of = $(if $(filter-out $2,$($1))$(word 2,$($1)),$(error $1 must be one of: $
 # of memory. tests/workers.ts reads it in their container; it is checked before the wait for the lock.
 check-workers = $(call one-of,E2E_WORKERS,1 2 3 4 5 6 7 8)
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens measure-speed lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-demo docs-serve deps check-steps
+.PHONY: help build-image install dev lint dead-code format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens measure-speed lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-demo docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -60,6 +60,10 @@ dev: ## Vite dev server on http://localhost:5173
 
 lint: ## ESLint
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm lint
+
+# knip, twice (knip.jsonc says why). A program that a script starts has its line there.
+dead-code: ## knip: the files, exports and dependencies that nothing uses
+	$(DOCKER_RUN) $(DEV_IMAGE) pnpm dead-code
 
 format: ## Prettier --write
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm format
@@ -120,13 +124,13 @@ deps:
 	@cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || { echo "deps: node_modules does not match pnpm-lock.yaml, running make install"; $(PNPM_INSTALL); }
 
 # check's steps, in this order, under the lock make check holds: none of them takes it again.
-check-steps: deps lint format-check typecheck test test-make test-docs build test-build
+check-steps: deps lint dead-code format-check typecheck test test-make test-docs build test-build
 
 # -j1: the steps run one after the other even under make -j, deps before anything reads node_modules
 # and test-build after build. The line starts make again, so make -n check runs it too: a dry run
 # also waits for the lock. SHARD is emptied: a check runs every test, whatever the caller has set. So
 # is E2E_WORKERS, which a check does not use: a wrong one would fail test-make.
-check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + test-docs + build + test-build
+check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + dead-code + format-check + typecheck + test + test-make + test-docs + build + test-build
 	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps SHARD= E2E_WORKERS=
 
 image: ## Build the runtime image (bluebanquise-ui:latest)

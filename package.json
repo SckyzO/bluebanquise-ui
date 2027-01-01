@@ -14,6 +14,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && vite build --config vite.server.config.ts",
     "lint": "eslint . --max-warnings 0",
+    "dead-code": "knip && knip --production --files",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p lab && tsc --noEmit -p lab/site/control && tsc --noEmit -p lab/tests/browser",
     "test": "vitest run",

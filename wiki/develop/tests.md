@@ -10,7 +10,7 @@ Before each commit:
 make check
 ```
 
-It runs the linter, the format check, the type check, the unit tests, the checks of the Makefile and of this wiki, then the build and its checks. Its database tests use SQLite alone. If the packages are behind `pnpm-lock.yaml`, it installs them first. `make format` fixes what the format check finds.
+It runs the linter, the search for dead code, the format check, the type check, the unit tests, the checks of the Makefile and of this wiki, then the build and its checks. Its database tests use SQLite alone. If the packages are behind `pnpm-lock.yaml`, it installs them first. `make format` fixes what the format check finds.
 
 ## Before a pull request
 

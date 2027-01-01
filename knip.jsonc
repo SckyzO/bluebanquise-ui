@@ -11,12 +11,13 @@
     "lab/packs/{ask,report}.ts!",
     "tests/speed/{site,run}.ts!",
     "tests/docs/docs.mjs!",
+    "tests/pages/{address.js,page.mjs,serve.mjs}!",
     // zensical.toml loads them.
     "wiki/javascripts/{keyboard,width}.js!",
     "wiki/stylesheets/{home,logo,look,pictures,tables}.css!",
     "playwright.config.ts",
-    "{tests/pictures,tests/screens,lab/tests}/playwright.config.ts",
-    "{tests/e2e,tests/pictures,tests/screens,lab/tests/browser}/*.spec.ts",
+    "{tests/pages,tests/pictures,tests/screens,lab/tests}/playwright.config.ts",
+    "{tests/e2e,tests/pages,tests/pictures,tests/screens,lab/tests/browser}/*.spec.ts",
   ],
   "project": [
     "**/*.{ts,tsx,js,mjs,css}!",
