@@ -5,13 +5,11 @@ import { useTimeRange } from '../../app/timeRangeContext';
 import { HistoryNote } from '../../components/HistoryNote';
 import { RefreshError } from '../../components/RefreshError';
 import { refreshErrorOf } from '../../data/refreshError';
-import { levelOf } from '../../data/thresholds';
-import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import type { RangeAnswer } from '../../data/useRangeQuery';
 import { AboveThreshold } from './AboveThreshold';
 import {
   formatWithLimits,
-  LIMIT_NAMES,
-  limitsOf,
+  limitLines,
   METRICS,
   SPARK_POINTS,
   tileScaleOf,
@@ -20,7 +18,7 @@ import {
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
-import { useThresholds } from './useThresholds';
+import { useMetricCharts, useMetricValue } from './useMetric';
 
 function Tile({
   metric,
@@ -35,16 +33,8 @@ function Tile({
   paused: boolean;
   phrase: string;
 }) {
-  const { rangeMs } = useTimeRange();
-  // The value is the newest sample, whatever the range, as in the Metrics section.
-  const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
+  const { current, last, limits, level, intent } = useMetricValue(metric, host, chart, paused);
   const data = (chart.series?.points ?? []).map((p) => p.v);
-  const last = current.series?.points.at(-1)?.v;
-  const answer = useThresholds(host, metric.key, chart, rangeMs, paused);
-  const thresholds = answer?.state === 'known' ? answer.thresholds : null;
-  const level = thresholds && levelOf(thresholds, last);
-  const limits = limitsOf(metric, thresholds);
-  const intent = limits.find((l) => l.level === level)?.intent;
   const scale = tileScaleOf(
     metric,
     limits.map((l) => l.at)
@@ -97,12 +87,7 @@ function Tile({
               height={34}
               min={scale.min}
               max={scale.max}
-              referenceLines={limits.map(({ level, at, intent }) => ({
-                value: at,
-                name: LIMIT_NAMES[level],
-                intent,
-                dashed: true,
-              }))}
+              referenceLines={limitLines(limits)}
               referenceLinesInTooltip
               label={metric.title}
               formatValue={formatWithLimits(
@@ -121,13 +106,8 @@ function Tile({
 
 /** The Overview's four metric tiles: the Metrics section's queries, a sparkline with no axis each. */
 export function MetricTiles({ host, paused }: { host: string; paused: boolean }) {
-  const { range, rangeMs } = useTimeRange();
-  // One query per series: a fixed set, so the hooks are written out.
-  const cpu = useRangeQuery('cpu', host, rangeMs, paused);
-  const memory = useRangeQuery('memory', host, rangeMs, paused);
-  const temperature = useRangeQuery('temperature', host, rangeMs, paused);
-  const powerW = useRangeQuery('powerW', host, rangeMs, paused);
-  const answers = { cpu, memory, temperature, powerW };
+  const { range } = useTimeRange();
+  const charts = useMetricCharts(host, paused);
   const phrase = rangePhrase(range);
   return (
     <OverviewCard
@@ -138,7 +118,7 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
         // The note is about the range's history: on a narrow card the two wrap together.
         <span className="inline-flex items-center gap-1.5">
           <CardMeta>Prometheus, {phrase}</CardMeta>
-          <HistoryNote start={cpu.start} since={cpu.since} />
+          <HistoryNote start={charts.cpu.start} since={charts.cpu.since} />
         </span>
       }
       action={<SectionLink section="metrics">Metrics</SectionLink>}
@@ -150,7 +130,7 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
               key={metric.key}
               metric={metric}
               host={host}
-              chart={answers[metric.key]}
+              chart={charts[metric.key]}
               paused={paused}
               phrase={phrase}
             />
