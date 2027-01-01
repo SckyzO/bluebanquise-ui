@@ -27,7 +27,7 @@ If Operation or Slurm stops answering, the map says "Not on the map" with its na
 
 ## An error stays until someone acknowledges it
 
-To acknowledge is to say "I have seen it". Until then the host stays in Error, even if the probe passes again. If the probe still fails, repair the host first: it stays in Error.
+To acknowledge is to say "I have seen it". Until then the host stays in Error, even if the probe passes again. If the probe still fails, repair the host first: it stays in Error. [Bring it back](out-and-back.md#bring-it-back) has the steps in order.
 
 ## A host in maintenance is left alone
 
