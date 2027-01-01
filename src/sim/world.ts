@@ -265,6 +265,8 @@ export interface World {
    * the pages, nor those of the probes. The alerts go on as they were.
    */
   prometheusDownAt: number | null;
+  /** Its stops of the last day that are over, the oldest first: it has no sample of them. */
+  prometheusStops: { from: number; to: number }[];
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
 }
@@ -358,6 +360,12 @@ export function freezeOperation(w: World, frozen: boolean): void {
 /** Stops Prometheus, or starts it again. */
 export function stopPrometheus(w: World, down: boolean): void {
   if ((w.prometheusDownAt !== null) === down) return;
+  if (w.prometheusDownAt !== null) {
+    w.prometheusStops = [
+      ...w.prometheusStops.filter(({ to }) => to > w.now - 24 * 3_600_000),
+      { from: w.prometheusDownAt, to: w.now },
+    ];
+  }
   w.prometheusDownAt = down ? w.now : null;
 }
 
@@ -457,6 +465,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED, size: ClusterSize 
     },
     metrics: createMetricStore(hosts),
     prometheusDownAt: null,
+    prometheusStops: [],
     timers: [],
   };
   site.baseline(w, now);

@@ -218,6 +218,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
   return {
     now,
     hosts: [],
+    otherPasses: new Map(),
     inventory: [],
     sources: Object.fromEntries(SOURCES.map((id) => [id, freshTile(now)])) as Record<
       SourceId,

@@ -20,6 +20,7 @@ import {
   Server,
   Settings2,
   Sigma,
+  Sparkles,
   SquareStack,
   TriangleAlert,
   UserRound,
@@ -34,6 +35,7 @@ type CardTone = NonNullable<Parameters<typeof SectionCard>[0]['iconTone']>;
 const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   time: [Clock, 'blue'],
   notifications: [Bell, 'amber'],
+  news: [Sparkles, 'brand'],
   keyboard: [Keyboard, 'violet'],
   'saved-filters': [Filter, 'gray'],
   'node-map-style': [LayoutGrid, 'green'],

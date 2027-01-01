@@ -1,4 +1,5 @@
 // Supervision events, probe configuration and last pass of a host.
+import { SERVICES_CHECK } from '../hostServices';
 import { checkLabel, PACK_SCRIPTS, type ProbeScripts, type ProbeTest } from '../checks';
 import { runsOverSsh } from '../rules';
 import type {
@@ -188,9 +189,17 @@ export function fromSupervisionHost(
   const pass = detail.probes;
   const { maintenance } = detail;
   const checks = config !== null ? checksOfConfig(config) : pass !== null ? checksOfPass(pass) : [];
+  const services = pass?.probes[SERVICES_CHECK];
   return {
     config,
-    lastProbe: detail.summary.last_probe === null ? null : Date.parse(detail.summary.last_probe),
+    ...(services && {
+      services: {
+        args: String(services.args ?? ''),
+        ok: services.error ? false : services.exit_code === NOT_CHECKED ? null : true,
+        output: `${services.stdout}\n${services.stderr}`,
+      },
+    }),
+    lastProbe: timeOf(detail.summary.last_probe),
     latched: detail.summary.latched,
     probes: checks.map(({ id, args }) => {
       const label = checkLabel(id);

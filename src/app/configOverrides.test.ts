@@ -284,6 +284,13 @@ describe('config overrides', () => {
         cpuGpuTile: false,
         tilesColor: 'alerts' as const,
         needsRows: 5 as const,
+        serviceJobs: {
+          supervision: null,
+          alertmanager: 'am',
+          prometheus: 'prom',
+          loki: 'loki',
+        },
+        serviceHosts: 'adm[1-2]',
         map: false,
         widgets: [['happened'], ['load']] as const,
         forms: { queue: 'reasons' as const, plans: 'list' as const },

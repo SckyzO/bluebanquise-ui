@@ -383,12 +383,21 @@ describe('loadConfig', () => {
         cpuGpuTile: true,
         tilesColor: 'all',
         needsRows: 'auto',
+        serviceJobs: {
+          supervision: 'bluebanquise_supervision',
+          alertmanager: 'alertmanager',
+          prometheus: 'prometheus_master',
+          loki: null,
+        },
+        serviceHosts: 'mg1',
         map: true,
         widgets: [['load', 'happened']],
         forms: { queue: 'partitions', plans: 'timeline' },
       });
       for (const mode of ['demo', 'live'] as const) {
-        const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
+        // The name of a host is of the demo's cluster.
+        const serviceHosts = mode === 'demo' ? 'mg1' : null;
+        const defaults = { ...DEFAULT_CONFIG.overview, serviceHosts, warning: null };
         expect(await load(undefined, mode)).toEqual(defaults);
         expect(await load({}, mode)).toEqual(defaults);
       }
@@ -503,6 +512,73 @@ describe('loadConfig', () => {
       });
     });
 
+    describe('serviceJobs', () => {
+      const { serviceJobs } = DEFAULT_CONFIG.overview;
+
+      it.each([
+        [{ loki: 'loki' }, { loki: 'loki' }],
+        [{ loki: ' loki.main ' }, { loki: 'loki.main' }],
+        [{ alertmanager: null }, { alertmanager: null }],
+        [
+          { prometheus: '', supervision: 'sup' },
+          { prometheus: null, supervision: 'sup' },
+        ],
+        [{}, {}],
+      ])('takes %j, and keeps the other jobs', async (jobs, expected) => {
+        expect(await load({ serviceJobs: jobs })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          serviceJobs: { ...serviceJobs, ...expected },
+          warning: null,
+        });
+      });
+
+      it.each([3, true, ['loki'], {}])('refuses %j for a job', async (loki) => {
+        expect(await load({ serviceJobs: { loki, prometheus: 'prom' } })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          serviceJobs: { ...serviceJobs, prometheus: 'prom' },
+          warning: invalid(
+            'overview.serviceJobs.loki must be the name of a scrape job of Prometheus, or null'
+          ),
+        });
+      });
+
+      it('refuses what is not an object, and names a service that has no job', async () => {
+        expect(await load({ serviceJobs: 'loki' })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: invalid('overview.serviceJobs must be an object'),
+        });
+        expect(await load({ serviceJobs: { slurm: 'slurm_exporter' } })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: 'config.json has unknown keys (overview.serviceJobs.slurm): they are ignored.',
+        });
+      });
+    });
+
+    describe('serviceHosts', () => {
+      it.each([
+        ['mg[1-2]', 'mg[1-2]'],
+        [' mg1,adm1 ', 'mg1,adm1'],
+        ['mg[1-4]', 'mg[1-4]'],
+        ['', null],
+        [null, null],
+      ])('takes %j', async (serviceHosts, expected) => {
+        for (const mode of ['demo', 'live'] as const) {
+          expect(await load({ serviceHosts }, mode)).toEqual({
+            ...DEFAULT_CONFIG.overview,
+            serviceHosts: expected,
+            warning: null,
+          });
+        }
+      });
+
+      it.each([3, ['mg1'], 'mg[1-', 'mg[1-5]'])('refuses %j', async (serviceHosts) => {
+        expect(await load({ serviceHosts })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: invalid('overview.serviceHosts must be a node set of 4 hosts at most, or null'),
+        });
+      });
+    });
+
     it('keeps the rest of the widgets when one is at fault, and says which', async () => {
       const widgets = [['load', 'disk'], ['map', 'load'], ['happened']];
       const faults =
@@ -510,6 +586,7 @@ describe('loadConfig', () => {
       for (const mode of ['demo', 'live'] as const) {
         expect(await load({ widgets }, mode)).toEqual({
           ...DEFAULT_CONFIG.overview,
+          serviceHosts: mode === 'demo' ? 'mg1' : null,
           widgets: [['load'], ['happened']],
           warning: `config.json has ${faults}`,
         });
