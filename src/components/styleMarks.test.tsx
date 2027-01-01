@@ -91,7 +91,10 @@ describe.each(PRESET_IDS)('with %s', (preset) => {
     const color = (word: string) => {
       const badge = screen.getByText(word).closest('[class*="bg-"]')!;
       const name = /bg-(\w+)-/.exec(badge.className)![1];
-      const isOrange = badge.parentElement!.className.includes('red-700:var(--color-orange');
+      // Each red of the badge, its light background among them.
+      const isOrange = [100, 400, 500, 700].every((rank) =>
+        badge.parentElement!.className.includes(`[--color-red-${rank}:var(--color-orange-`)
+      );
       return name === 'red' && isOrange ? 'orange' : name;
     };
     expect(['Detected', 'Taken', 'Maintenance', 'Back'].map(color)).toEqual(
@@ -123,6 +126,8 @@ describe.each(PRESET_IDS)('with %s', (preset) => {
       <NodeMark look={{ intent: 'info', fill: 'hatched', shape: 'square' }} dot />
     );
     const dot = container.querySelector('.absolute')!;
+    expect(dot.className).toContain('bg-red-500');
+    expect(remaps(dot)).toEqual(EXPECTED[preset]);
     expect(dot.className.includes('rotate-45')).toBe(preset !== 'bluebanquise');
     expect(dot.className.includes('rounded-full')).toBe(preset === 'bluebanquise');
   });

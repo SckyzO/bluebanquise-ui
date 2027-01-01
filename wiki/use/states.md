@@ -47,7 +47,7 @@ A host's page says "Draining" while jobs still run on it, then "Drained". The li
 
 ## A drained node that stops answering stays Drained
 
-If you power off a drained node to repair it, it stays "Drained", with "not responding" beside it. Its general state is then Error, or Maintenance with the red dot.
+If you power off a drained node to repair it, it stays "Drained", with "not responding" beside it. Its general state is then Error, or Maintenance with the mark of an error.
 
 ## A resumed node is Resuming first
 

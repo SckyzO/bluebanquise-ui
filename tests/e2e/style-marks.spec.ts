@@ -49,6 +49,23 @@ for (const preset of PRESETS) {
   });
 }
 
+test('with Shapes only, that mark stays in sight in forced colors against the theme', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' });
+  await keep(page, 'shapes', 'light');
+  await page.goto('/');
+  const { color } = await marksIn(page, /^c017, Maintenance, error under maintenance$/);
+  const canvas = await page.evaluate(() => {
+    const box = document.body.appendChild(document.createElement('i'));
+    box.style.cssText = 'forced-color-adjust: none; color: CanvasText; background: Canvas';
+    const { color, backgroundColor } = getComputedStyle(box);
+    return { color, backgroundColor };
+  });
+  expect(canvas.color).not.toBe(canvas.backgroundColor);
+  expect(color).toBe(canvas.color);
+});
+
 for (const theme of ['deep-blue', 'dark', 'light', 'sand']) {
   for (const preset of PRESETS) {
     test(`axe finds nothing in Now with ${preset} in the ${theme} theme`, async ({ page }) => {

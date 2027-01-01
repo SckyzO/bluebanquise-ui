@@ -2,14 +2,19 @@
 // the map: a wrapper, or the mark itself, gives other values to those colors.
 import type { PresetId } from './nodeMapStyle';
 
+/**
+ * The strongest gray follows the theme of BBUI, and forced colors can have the other background: a
+ * mark that keeps its own color there would be lost on it.
+ */
+export const SEEN_IN_FORCED_COLORS = 'forced-colors:[--tile-gray-strongest:CanvasText]';
+
 /** The dots: the color alone, with no word on it. */
 export const DOT_COLORS: Record<PresetId, string> = {
   bluebanquise: '',
   colorblind:
     '[--color-red-500:var(--color-category-orange)] [--color-green-500:var(--color-blue-500)]',
   contrast: '[--color-green-500:var(--tile-gray-fine)]',
-  shapes:
-    '[--color-red-500:var(--tile-gray-strongest)] [--color-amber-500:var(--tile-gray-strong)] [--color-blue-500:var(--tile-gray-free)] [--color-green-500:var(--tile-gray-fine)]',
+  shapes: `[--color-red-500:var(--tile-gray-strongest)] [--color-amber-500:var(--tile-gray-strong)] [--color-blue-500:var(--tile-gray-free)] [--color-green-500:var(--tile-gray-fine)] ${SEEN_IN_FORCED_COLORS}`,
 };
 
 /**
