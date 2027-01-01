@@ -203,7 +203,7 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
   const left = rows.length - shown.length;
   // What makes a line old, or keeps one out.
   const sources = [waiting.maintenance, waiting.taken].filter((m) => m != null);
-  const notes = new Set(sources.map((missing) => missingTitle(missing, now, timeZone)));
+  const notes = new Set(sources.map((missing) => `${missingTitle(missing, now, timeZone)}.`));
   if (isPartial) notes.add(PARTIAL);
   return (
     <>
@@ -265,8 +265,8 @@ function useRacks() {
       const source = NOW_SOURCE_NAMES[pack];
       if (pack === 'alertmanager' || names.includes(source)) return [];
       return since === null
-        ? `No data yet from ${source}`
-        : noFreshDataSince(source, since, snapshot.now, timeZone);
+        ? `No data yet from ${source}.`
+        : `${noFreshDataSince(source, since, snapshot.now, timeZone)}.`;
     }),
   ];
   return {

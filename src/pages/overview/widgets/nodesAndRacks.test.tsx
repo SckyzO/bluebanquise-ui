@@ -171,7 +171,7 @@ describe('my nodes', () => {
     const board = makeBoard({ claims: [claim('jdoe', 'c1')] });
     mountOf({ hosts, board, ...old }, MyNodesCard);
     expect(texts('My nodes')).toEqual(['c1Taken, not in Operations now1 min']);
-    expect(screen.getByText(/^Alertmanager has no fresh data since /)).toBeVisible();
+    expect(screen.getByText(/^Alertmanager has no fresh data since .*\.$/)).toBeVisible();
   });
 
   describe('in maintenance', () => {
@@ -293,7 +293,7 @@ describe('my nodes', () => {
       const old = { ...snapshot, sources: { ...sources, alertmanager }, reads };
       mount(fakeSource(old).source, RacksCard);
       mount(fakeSource(old).source, MyNodesCard);
-      expect(screen.getByText(/^Alertmanager has no fresh data since /)).toBeVisible();
+      expect(screen.getByText(/^Alertmanager has no fresh data since .*\.$/)).toBeVisible();
       expect(screen.getAllByText(/^Who started some of the maintenances/)).toHaveLength(2);
     });
 
@@ -401,7 +401,7 @@ describe('the racks to look at', () => {
       const unread = { ...reads, slurmSummary: { asOf: null, failure: null } };
       const { unmount } = mountOf({ hosts: rack('r01', 4), reads: unread }, RacksCard);
       expect(screen.queryByText('Every rack is OK')).toBeNull();
-      expect(screen.getByText('No data yet from Slurm')).toBeVisible();
+      expect(screen.getByText('No data yet from Slurm.')).toBeVisible();
       unmount();
       const absent: ReadFailure = { ...DOWN, kind: 'absent' };
       const slurm = { ...sources.slurm, asOf: 0, failure: absent };
@@ -414,7 +414,7 @@ describe('the racks to look at', () => {
       const unread = { ...reads, slurmSummary: { asOf: null, failure: null } };
       const { unmount } = mountOf({ hosts, reads: unread }, RacksCard);
       expect(rows('Racks to look at')).toHaveLength(1);
-      expect(screen.getByText('No data yet from Slurm')).toBeVisible();
+      expect(screen.getByText('No data yet from Slurm.')).toBeVisible();
       unmount();
       const supervision = { ...sources.supervision, asOf: NOW - HOUR };
       const operation = { ...sources.operation, asOf: NOW - HOUR };
@@ -423,8 +423,8 @@ describe('the racks to look at', () => {
       mountOf({ hosts, sources: old, reads: silent }, RacksCard);
       expect(rows('Racks to look at')).toHaveLength(1);
       expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
-      expect(screen.getByText(/^Supervision has no fresh data since /)).toBeVisible();
-      expect(screen.getByText(/^Operation has no fresh data since /)).toBeVisible();
+      expect(screen.getByText(/^Supervision has no fresh data since .*\.$/)).toBeVisible();
+      expect(screen.getByText(/^Operation has no fresh data since .*\.$/)).toBeVisible();
       expect(screen.queryByText(/^Slurm has no fresh data/)).toBeNull();
     });
   });
