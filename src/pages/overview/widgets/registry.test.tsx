@@ -4,14 +4,15 @@ import { describe, expect, it } from 'vitest';
 import type { OptionalTool } from '../../../app/mode';
 import type { Role } from '../../../app/role';
 import { ToolsContext } from '../../../app/site';
-import { WIDGET_LINES, WIDGET_PLACES, type WidgetId } from '../../../components/widgetLines';
+import { WIDGET_INFO, type WidgetId } from '../../../components/widgetLines';
+import { DEFAULT_OVERVIEW } from '../../../config';
 import type { Snapshot } from '../../../data/model';
 import { NOW, makeSnapshot } from '../../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../../operations/fixtures/source';
 import { WIDGETS } from './registry';
 import { useWidgetSite } from './useWidgetSite';
 
-const IDS = Object.keys(WIDGETS) as WidgetId[];
+const IDS = Object.keys(WIDGET_INFO) as WidgetId[];
 
 /** A site without these packs. */
 function without(...packs: ('operation' | 'slurm')[]): Partial<Snapshot> {
@@ -25,9 +26,9 @@ function without(...packs: ('operation' | 'slurm')[]): Partial<Snapshot> {
 }
 
 describe('the registry', () => {
-  it('has the ids that have a place, each on one line at most', () => {
-    expect(IDS.sort()).toEqual(Object.keys(WIDGET_PLACES).sort());
-    const placed = WIDGET_LINES.flat();
+  it('has each widget once, and the page starts with some of them', () => {
+    expect(Object.keys(WIDGETS).sort()).toEqual([...IDS].sort());
+    const placed = DEFAULT_OVERVIEW.widgets.flat();
     expect(placed).toEqual([...new Set(placed)]);
   });
 
@@ -49,6 +50,6 @@ describe('the registry', () => {
       </Now>
     );
     const site = renderHook(useWidgetSite, { wrapper }).result.current;
-    expect(WIDGET_LINES.flat().filter((id) => WIDGETS[id].isOffered(site))).toEqual(offered);
+    expect(IDS.filter((id) => WIDGETS[id].isOffered(site))).toEqual(offered);
   });
 });

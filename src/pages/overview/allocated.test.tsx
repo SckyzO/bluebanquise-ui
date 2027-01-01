@@ -2,10 +2,12 @@ import { act, render, renderHook } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
 import type { Snapshot } from '../../data/model';
 import type { RangeMetric } from '../../data/range';
 import type { DataSource } from '../../data/source';
 import type { Director } from '../../sim/director';
+import { setWindowWidth } from '../../test-window';
 import { fakeSource, nowWrapper } from '../operations/fixtures/source';
 import { makeSnapshot, NOW } from '../operations/fixtures/ops';
 import { AllocatedProvider, useAllocated } from './allocated';
@@ -66,7 +68,11 @@ const pass = (ms: number) =>
 function mount(site: DataSource, director: Pick<Director, 'measuredSince'> | null = null) {
   const Providers = nowWrapper(site);
   const wrapper = ({ children }: { children: ReactNode }) => {
-    const page = <AllocatedProvider>{children}</AllocatedProvider>;
+    const page = (
+      <OverviewChoicesProvider>
+        <AllocatedProvider>{children}</AllocatedProvider>
+      </OverviewChoicesProvider>
+    );
     return (
       <Providers>
         {director === null ? (
@@ -103,6 +109,8 @@ const ABSENT = {
 } as const;
 
 beforeEach(() => {
+  setWindowWidth(2560);
+  localStorage.clear();
   vi.useFakeTimers({ now: NOW });
 });
 afterEach(() => {
@@ -239,9 +247,11 @@ describe('the CPUs and the GPUs allocated', () => {
     const Providers = nowWrapper(site);
     render(
       <Providers>
-        <AllocatedProvider>
-          <Page />
-        </AllocatedProvider>
+        <OverviewChoicesProvider>
+          <AllocatedProvider>
+            <Page />
+          </AllocatedProvider>
+        </OverviewChoicesProvider>
       </Providers>
     );
     await pass(60 * SECOND);
@@ -252,4 +262,40 @@ describe('the CPUs and the GPUs allocated', () => {
     );
     expect(mounted).toHaveBeenCalledTimes(1);
   });
+
+  // The card, the tile, its look and the window, then whether Prometheus is asked.
+  it.each([
+    [true, true, 'bars', 2560, true],
+    [true, false, 'bars', 2560, true],
+    [false, true, 'bars', 2560, true],
+    [false, false, 'bars', 2560, false],
+    // A compact look has no such tile, except on a phone.
+    [false, true, 'bars-compact', 2560, false],
+    [false, true, 'bars-compact', 390, true],
+    [true, true, 'bars-compact', 2560, true],
+  ] as const)(
+    'with the card: %s, the tile: %s, %s at %i px, are asked: %s',
+    async (card, cpuGpuTile, tilesLook, px, isAsked) => {
+      setWindowWidth(px);
+      const { site, asked } = siteOf();
+      const Providers = nowWrapper(site);
+      const overview: Config['overview'] = {
+        ...{ ...DEFAULT_CONFIG.overview, cpuGpuTile, tilesLook },
+        widgets: card ? [['happened'], ['load']] : [['happened']],
+      };
+      render(
+        <ConfigContext value={{ config: { ...DEFAULT_CONFIG, overview }, warning: null }}>
+          <Providers>
+            <OverviewChoicesProvider>
+              <AllocatedProvider />
+            </OverviewChoicesProvider>
+          </Providers>
+        </ConfigContext>
+      );
+      await pass(60 * SECOND);
+      expect(new Set(asked().map((q) => q.metric))).toEqual(
+        new Set(isAsked ? ['cpuAllocRatio', 'gpuAllocRatio'] : [])
+      );
+    }
+  );
 });

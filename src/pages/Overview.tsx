@@ -5,7 +5,6 @@ import { useMapMode } from '../components/maps/useMapMode';
 import { NewsBanner } from '../components/news/NewsBanner';
 import { NewsCounter } from '../components/news/NewsCounter';
 import { useWindow } from '../components/table/widths';
-import { WIDGET_LINES } from '../components/widgetLines';
 import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
@@ -31,13 +30,13 @@ const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
 );
 
 export function Overview() {
-  const { clusterName } = useConfig();
+  const { clusterName, overview } = useConfig();
   const { split, phone } = useWindow();
   const hostCount = useSnapshot(selectHostCount);
   const map = useMapMode('overview');
   const [newsHeight, setNewsHeight] = useState(0);
   // Two cards side by side share a height, whatever each holds.
-  const columns = split ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
+  const columns = split && overview.map ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
   const title = (
     <PageHeader
       as="h1"
@@ -76,9 +75,9 @@ export function Overview() {
             <Kpis />
             <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
               <NeedsCard mapMode={map.mode} newsHeight={newsHeight} />
-              <MapCard {...map} />
+              {overview.map && <MapCard {...map} />}
             </div>
-            {WIDGET_LINES.map((ids) => (
+            {overview.widgets.map((ids) => (
               <WidgetLine key={ids.join(' ')} ids={ids} />
             ))}
           </div>

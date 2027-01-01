@@ -1,5 +1,8 @@
+import { Fragment } from 'react';
 import { Legend } from './TileBar';
-import { RING_GAP, ringSpans, spoken, TONE_COLOR, type TilePart, type Tone } from './tileParts';
+import { RING_GAP, ringSpans, spoken, TONE_COLOR, type TilePart } from './tileParts';
+import { partLook } from './tileStyle';
+import { useTilePreset } from './useTilePreset';
 
 const TURN = 360;
 
@@ -9,13 +12,13 @@ function Arc({
   width,
   from = 0,
   span,
-  tone,
+  color,
 }: {
   radius: number;
   width: number;
   from?: number;
   span: number;
-  tone: Tone;
+  color: string;
 }) {
   const length = 2 * Math.PI * radius;
   return (
@@ -27,7 +30,36 @@ function Arc({
       strokeWidth={width}
       strokeDasharray={`${(span / TURN) * length} ${length}`}
       strokeDashoffset={(-from / TURN) * length}
-      style={{ stroke: TONE_COLOR[tone] }}
+      style={{ stroke: color }}
+    />
+  );
+}
+
+/** Dark stripes across an arc, 3 units in each 7. */
+function Stripes({
+  radius,
+  width,
+  from,
+  span,
+}: {
+  radius: number;
+  width: number;
+  from: number;
+  span: number;
+}) {
+  const length = 2 * Math.PI * radius;
+  const count = Math.max(1, Math.floor(((span / TURN) * length) / 7));
+  const dashes = Array.from({ length: count }, () => '3 4').join(' ');
+  return (
+    <circle
+      data-stripes
+      cx="50"
+      cy="50"
+      r={radius}
+      fill="none"
+      strokeWidth={width}
+      strokeDasharray={`0 ${(from / TURN) * length} ${dashes} 0 ${length}`}
+      className="stroke-black/60"
     />
   );
 }
@@ -61,21 +93,22 @@ export function TileRing({
   size: number;
   legend?: boolean;
 }) {
+  const preset = useTilePreset();
   const spans = ringSpans(parts.map((part) => part.value));
   return (
     <span className={`relative flex items-center ${size < 50 ? 'gap-1.5' : 'gap-3'}`}>
       <svg {...DRAWING} width={size} height={size}>
         {parts.length === 0 && <Track radius={40} width={16} />}
-        {parts.map(({ label, tone }, i) => (
-          <Arc
-            key={label}
-            radius={40}
-            width={16}
-            from={spans.slice(0, i).reduce((sum, span) => sum + span + RING_GAP, 0)}
-            span={spans[i]!}
-            tone={tone}
-          />
-        ))}
+        {parts.map((part, i) => {
+          const { color, hatched } = partLook(preset, part);
+          const from = spans.slice(0, i).reduce((sum, span) => sum + span + RING_GAP, 0);
+          return (
+            <Fragment key={part.label}>
+              <Arc radius={40} width={16} from={from} span={spans[i]!} color={color} />
+              {hatched && <Stripes radius={40} width={16} from={from} span={spans[i]!} />}
+            </Fragment>
+          );
+        })}
       </svg>
       {legend && <Legend parts={parts} layout="column" />}
       <span className="sr-only">{spoken(parts)}</span>
@@ -103,7 +136,7 @@ export function NestedRings({
         <g key={tone}>
           <Track radius={radius} width={12} />
           {value !== null && (
-            <Arc radius={radius} width={12} span={(value / 100) * TURN} tone={tone} />
+            <Arc radius={radius} width={12} span={(value / 100) * TURN} color={TONE_COLOR[tone]} />
           )}
         </g>
       ))}

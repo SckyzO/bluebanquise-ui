@@ -143,6 +143,38 @@ describe('createFirstSeenStep', { timeout: 20_000 }, () => {
     expect(listsRead()).toEqual([6, 6, 6]);
   });
 
+  it('keeps the time of a check that fails again between the summary and the list', async () => {
+    const key = `c001|check:${DMESG}`;
+    await cluster.repository.write((rows) =>
+      rows.sendFirstSeen([key], CLUSTER_NOW - HOUR, CLUSTER_NOW)
+    );
+    const c001 = host(cluster.world, 'c001');
+    cluster.site.intercept = ({ path }) => {
+      if (c001.faults[DMESG] !== undefined) return;
+      // The summary says ok: the pass could not check it. Another pass runs before the list is read.
+      c001.sup.notChecked = { [DMESG]: 'no answer' };
+      if (path !== 'supervision/api/hosts') return;
+      c001.faults[DMESG] = 'an error';
+      const failed = { [DMESG]: 'an error' };
+      Object.assign(c001.sup, { failed, notChecked: {}, latched: true, last: cluster.world.now });
+    };
+    await run(10 * MINUTE);
+    expect(c001.faults[DMESG]).toBe('an error');
+    expect(await held()).toMatchObject({ [key]: CLUSTER_NOW - HOUR });
+  });
+
+  it('keeps for more than a day the time of a check that fails behind another', async () => {
+    const key = 'c001|check:ssh_check_services';
+    const sentAt = CLUSTER_NOW - 24 * HOUR + 5 * MINUTE;
+    await cluster.repository.write((rows) => rows.sendFirstSeen([key], sentAt - HOUR, sentAt));
+    const c001 = host(cluster.world, 'c001');
+    c001.faults = { [DMESG]: 'an error', ssh_check_services: 'an error' };
+    await run(20 * MINUTE);
+    expect(Object.keys(c001.sup.failed)).toEqual([DMESG, 'ssh_check_services']);
+    expect(await held()).toMatchObject({ [key]: sentAt - HOUR });
+    expect(Object.keys(await held())).toContain(`c001|check:${DMESG}`);
+  });
+
   it('a pack that says nothing fresh adds no key and ends none', async () => {
     drain('c001');
     await run(MINUTE);

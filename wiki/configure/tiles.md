@@ -12,7 +12,8 @@ Add these keys to [your template](index.md#use-a-template) to change what the ti
     "gpuAllocated": "sum(slurm_gpus_alloc{cluster=\"zephyr\"}) / sum(slurm_gpus_total{cluster=\"zephyr\"})"
   },
   "overview": {
-    "downRedPercent": 10
+    "downRedPercent": 10,
+    "widgets": [["load"], ["happened"]]
   },
   "operations": {
     "stormWindowMin": 10,
@@ -79,20 +80,49 @@ Four more keys of `overview` say how the Overview looks for whoever has not chan
 
 With `auto`, the list has from 5 to 10 rows:
 
-- On a wide screen, where the map is beside the list, the most rows with which the whole page fits in the window. When it cannot fit, as many as the map leaves room for.
+- On a wide screen, where the page has two columns, the most rows with which the whole page fits in the window. When it cannot fit, as many as the map beside the list leaves room for, or 5 without the map.
 - On a narrower one, the most rows with which the list ends in the window.
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
 
 [What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Issues, nobody on it" an orange one.
 
-The tiles are filled only with the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another one, `tilesColor` changes nothing.
+Those are the colors of the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another preset, `tilesColor` still says which tiles tell their state, and the preset says how: [other colors, a shape, or both](../use/index.md#the-tiles-in-the-other-styles).
 
 While Prometheus does not answer, "Firing alerts" and "Issues, nobody on it" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
 
 `tilesColor` takes the place of `alertsRed`, which no release had. A `config.json` that still has it works: `false` gives `none`, and `true` gives `alerts`. When both are there, `tilesColor` wins. A later version will stop reading `alertsRed`, so write `tilesColor` instead.
 
 In the demo, an admin can try other values in Settings, Pages.
+
+## The map and the widgets
+
+The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Two keys of `overview` set what is there:
+
+| Key       | Default                  | What it sets                                                                                            |
+| --------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `map`     | `true`                   | Whether the cluster map is there. Without it, the list takes the whole width                            |
+| `widgets` | `[["load", "happened"]]` | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
+
+| Widget     | What it is                                                                                                                                     | Places |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `load`     | "Load and power"                                                                                                                               | 2      |
+| `happened` | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room | 1      |
+
+A line has four places, and its widgets share its width by their places. "Load and power" beside one other widget takes three fifths of it, in line with the map. From 1400 to 1880 px of window, a row has two places, so "Load and power" is alone on its own. On a narrower window, each widget has a row. The order never changes.
+
+"What happened" beside another widget scrolls in the height of its row. Alone, it is as tall as its list.
+
+BBUI corrects what it cannot use, and the banner of the configuration says it:
+
+| In `widgets`                       | What BBUI does                                     |
+| ---------------------------------- | -------------------------------------------------- |
+| It is not a list of lists of names | It takes the default                               |
+| A name that it does not know       | It leaves it out. `map` is one: it has its own key |
+| The same name twice                | It keeps the first                                 |
+| More than four places on a line    | What does not fit goes on a new line, right under  |
+
+A widget that is on no line asks nothing of any source. Without "Load and power" and without the tile of the CPUs and the GPUs, BBUI does not ask Prometheus for their numbers on the Overview.
 
 ## The history of the services
 

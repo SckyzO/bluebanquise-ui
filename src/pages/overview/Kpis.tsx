@@ -1,7 +1,6 @@
 import { Activity, Bell, CircleCheck, Cpu, Server, Siren } from 'lucide-react';
 import { useMemo, type ComponentType, type ReactNode } from 'react';
 import { usePageAccess } from '../../app/pages';
-import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { freshness } from '../../components/freshness';
 import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
@@ -30,7 +29,7 @@ import { ChartTile } from './ChartTile';
 import { Failure } from './MetricKpi';
 import { AgesChart, AlertsChart, HostsChart, JobsChart, RacksChart, WordLine } from './mixedCharts';
 import { useNowData } from './nowData';
-import { isCompact, useOverviewChoices } from './overviewChoices';
+import { hasCpuGpuTile, useOverviewChoices } from './overviewChoices';
 import { firingAlerts } from './stats';
 import { Legend, Mark, TileMeter } from './TileBar';
 import { computeOf, infrastructureOf, type ComputeCounts, type RedRule } from './tileCounts';
@@ -135,15 +134,12 @@ const missing = (waiting: string | null, old: string | null) =>
       : null;
 
 /**
- * The state that fills a tile, null for one left as it is: the choice of the reader decides which
- * tiles are. None with another style of the node map than the default one, chosen to do without
- * these colors.
+ * The state that a tile tells, null for one left as it is: the choice of the reader decides which
+ * tiles do, and the style of the node map how.
  */
 function useFill(): (tile: 'alerts' | 'other', state: TileState | null) => TileState | null {
   const { tilesColor } = useOverviewChoices();
-  const isDefault = useNodeMapStyle().style.preset === 'bluebanquise';
-  return (tile, state) =>
-    isDefault && (tilesColor === 'all' || tilesColor === tile) ? state : null;
+  return (tile, state) => (tilesColor === 'all' || tilesColor === tile ? state : null);
 }
 
 type TileProps = { shape: TileShape };
@@ -563,9 +559,9 @@ export function Kpis() {
   const slurm = useSnapshot(hasSlurm);
   const hosts = !useSnapshot(hasNodesAlone) && !noPack;
   const window = useWindow();
-  const { look, cpuGpuTile } = useOverviewChoices();
-  // A phone draws the same tiles whatever the look.
-  const allocated = slurm && cpuGpuTile && (window.phone || !isCompact(look));
+  const choices = useOverviewChoices();
+  const { look } = choices;
+  const allocated = slurm && hasCpuGpuTile(choices, window.phone);
   const has = { hosts, slurm, allocated };
   const tiles = TILES.filter(({ needs }) => needs === undefined || has[needs]);
   const count = tiles.length;

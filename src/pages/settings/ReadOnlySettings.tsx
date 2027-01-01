@@ -15,6 +15,7 @@ import {
   sameLook,
   type NodeMapStyle,
 } from '../../components/nodeMapStyle';
+import { WIDGET_INFO, type WidgetLines } from '../../components/widgetLines';
 import { useConfig, type CustomLink } from '../../config';
 import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
@@ -98,6 +99,12 @@ export function ReadOnlySettings() {
               {labelOf(NEEDS_ROWS_OPTIONS, `${overview.needsRows}`)}
             </DescriptionList.Item>
             <Written label={OVERVIEW.serviceJobs} text={jobsText(overview.serviceJobs)} />
+            <DescriptionList.Item label={OVERVIEW.map}>
+              {labelOf(YES_NO, `${overview.map}`)}
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.widgets}>
+              <Widgets lines={overview.widgets} />
+            </DescriptionList.Item>
             {/* `Layout` alone would read as the partitions' here. */}
             <DescriptionList.Item label="Cluster map layout">
               {labelOf(MAP_LAYOUT_OPTIONS, maps.layout)}
@@ -227,6 +234,20 @@ function CustomLinks({ links }: { links: CustomLink[] }) {
             </Badge>
           )}
           <span className="block font-mono text-xs">{url}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The lines of widgets by number: the first line of the page is the list and the map. */
+function Widgets({ lines }: { lines: WidgetLines }) {
+  if (lines.length === 0) return 'None';
+  return (
+    <ul aria-label={OVERVIEW.widgets}>
+      {lines.map((line, i) => (
+        <li key={line.join(' ')}>
+          {`Line ${i + 2}: ${line.map((id) => WIDGET_INFO[id].title).join(', ')}`}
         </li>
       ))}
     </ul>

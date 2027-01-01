@@ -389,6 +389,8 @@ describe('loadConfig', () => {
           prometheus: 'prometheus_master',
           loki: null,
         },
+        map: true,
+        widgets: [['load', 'happened']],
       });
       for (const mode of ['demo', 'live'] as const) {
         const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
@@ -458,7 +460,12 @@ describe('loadConfig', () => {
       [{ needsRows: '5' }, { needsRows: 5 }],
       [{ needsRows: 10 }, { needsRows: 10 }],
       [{ needsRows: 'auto' }, { needsRows: 'auto' }],
-    ] as [object, object][])('starts the first row from %j', async (overview, expected) => {
+      [{ map: false }, { map: false }],
+      [{ map: 'false' }, { map: false }],
+      [{ widgets: [['happened', 'load']] }, { widgets: [['happened', 'load']] }],
+      [{ widgets: [['happened'], ['load']] }, { widgets: [['happened'], ['load']] }],
+      [{ widgets: [] }, { widgets: [] }],
+    ] as [object, object][])('starts the page from %j', async (overview, expected) => {
       expect(await load(overview)).toEqual({
         ...DEFAULT_CONFIG.overview,
         ...expected,
@@ -480,6 +487,11 @@ describe('loadConfig', () => {
       ...[6, 'ten', 'Auto', '', '05', 7.5, null].map((needsRows) => [
         { needsRows },
         'needsRows must be auto, 5 or 10',
+      ]),
+      ...['no', '', null].map((map) => [{ map }, 'map must be true or false']),
+      ...['load', null, ['load'], [['load', 1]]].map((widgets) => [
+        { widgets },
+        'widgets must be a list of lines, each a list of names, such as [["load"], ["happened"]]',
       ]),
     ] as [object, string][])('refuses %j', async (overview, problem) => {
       expect(await load({ ...overview, downRedPercent: 10 })).toEqual({
@@ -528,6 +540,23 @@ describe('loadConfig', () => {
           ...DEFAULT_CONFIG.overview,
           warning: 'config.json has unknown keys (overview.serviceJobs.slurm): they are ignored.',
         });
+      });
+    });
+
+    it('keeps the rest of the widgets when one is at fault, and says which', async () => {
+      const widgets = [['load', 'disk'], ['map', 'load'], ['happened']];
+      const faults =
+        'faults in overview.widgets ("disk" is not a widget; "map" is not a widget, overview.map shows it or not; "load" is there twice): the rest stays.';
+      for (const mode of ['demo', 'live'] as const) {
+        expect(await load({ widgets }, mode)).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          widgets: [['load'], ['happened']],
+          warning: `config.json has ${faults}`,
+        });
+      }
+      expect(await load({ widgets, map: 1, maps: {} })).toMatchObject({
+        widgets: [['load'], ['happened']],
+        warning: `${invalid('overview.map must be true or false')} It also has ${faults} It also has unknown keys (overview.maps): they are ignored.`,
       });
     });
 
