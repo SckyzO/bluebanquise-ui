@@ -2,7 +2,7 @@
 // drawer of "Display". drawer.spec.ts has the lines of widgets.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, belowFold } from './axe';
-import { openAtSize, scrollWidths } from './helpers';
+import { boxes, openAtSize, scrollWidths } from './helpers';
 
 const LOOKS = ['bars', 'rings', 'mixed', 'bars-compact', 'rings-compact'] as const;
 type Look = (typeof LOOKS)[number];
@@ -391,6 +391,11 @@ test('the panel is inside the window of a phone', async ({ page }) => {
   await button(page).click();
   await expect(panel(page)).toBeInViewport({ ratio: 1 });
   await expect(panel(page).getByRole('radio', { name: 'Rings', exact: true })).toHaveCount(0);
+  // As wide as their words, not as the drawer.
+  for (const name of ['Colored tiles', 'Rows']) {
+    const [choice] = await boxes(page, panel(page).getByRole('radiogroup', { name }));
+    expect(choice.width, name).toBeLessThan(200);
+  }
   expect(await scrollWidths(page, 390)).toEqual([]);
 });
 

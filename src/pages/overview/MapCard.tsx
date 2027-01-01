@@ -50,9 +50,11 @@ export function MapCard({ modes, mode, setMode }: ReturnType<typeof useMapMode>)
                 </h2>
                 <MapModes modes={modes} value={mode} onChange={setMode} />
               </div>
-              <p className="text-sm text-(--color-text-secondary)">{sub ?? SUBTITLES[layer]}</p>
-              {layer === 'fed' && leftOut !== null && (
+              {/* In the place of the line, not under it: the page is no higher while a pack is silent. */}
+              {layer === 'fed' && leftOut !== null ? (
                 <p className="text-sm">{`Not on the map: ${leftOut}`}</p>
+              ) : (
+                <p className="text-sm text-(--color-text-secondary)">{sub ?? SUBTITLES[layer]}</p>
               )}
             </div>
             {/* Five layers do not fit a phone's width as a row: a menu there, as wide as the card. */}
