@@ -392,7 +392,7 @@ describe('fromSupervisionHost', () => {
       ).services;
     };
     expect(servicesOf({})).toEqual({ args, ok: true, output: 'Up\n' });
-    // A warning of the remote shell hides nothing.
+    // A warning before the answer hides nothing.
     expect(servicesOf({ error: true, exit_code: 2, stderr: 'locale' })).toEqual({
       args,
       ok: false,
