@@ -132,7 +132,7 @@ describe('ChartTile', () => {
       ...DEFAULT_CONFIG,
       nodeMapStyle: { preset: 'contrast' as const, states: {} },
     };
-    const isInNumber = (shape: TileShape) => {
+    const isInNumber = (shape: TileShape, parts = PARTS) => {
       const { container, unmount } = render(
         <ConfigContext value={{ config, warning: null }}>
           <MemoryRouter>
@@ -142,7 +142,7 @@ describe('ChartTile', () => {
               value="9"
               sub="none silenced"
               state="danger"
-              parts={PARTS}
+              parts={parts}
               shape={shape}
             />
           </MemoryRouter>
@@ -157,6 +157,8 @@ describe('ChartTile', () => {
     expect(isInNumber(WIDE)).toBe(false);
     expect(isInNumber(PHONE)).toBe(false);
     expect(isInNumber({ ...WIDE, narrow: true, small: true, icon: false })).toBe(true);
+    // With no part there is no arrow, in a tile with no legend either.
+    expect(isInNumber(PHONE, [])).toBe(true);
   });
 
   it('holds nothing that a link may not', () => {

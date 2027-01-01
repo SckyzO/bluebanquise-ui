@@ -38,7 +38,11 @@ function PartMark({
   if (intent !== null) return mark;
   // A color that the map does not have takes the place of its blue, on this mark alone.
   return (
-    <span className="contents" style={{ '--node-grid-info': look.color } as CSSProperties}>
+    <span
+      // The strongest gray could be that of the card, which forced colors replace.
+      className={`contents ${look.tone === 'bad' ? 'forced-colors:[--node-grid-info:CanvasText]!' : ''}`}
+      style={{ '--node-grid-info': look.color } as CSSProperties}
+    >
       {mark}
     </span>
   );

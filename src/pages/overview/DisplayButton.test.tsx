@@ -66,7 +66,11 @@ describe('DisplayButton', () => {
     );
     fireEvent.click(button());
     expect(colors()).toHaveAccessibleDescription(words);
-    expect(look('Bars').closest('label, [role=radio]')!.innerHTML).not.toMatch(/--color-green-/);
+    for (const name of LOOKS) {
+      const drawing = look(name).closest('label, [role=radio]')!.querySelector('svg')!;
+      expect(drawing.innerHTML).toMatch(/--color-blue-500|--tile-gray-fine/);
+      expect(drawing.innerHTML).not.toContain('--color-green-');
+    }
   });
 
   it('offers the looks, the arrow keys in the order of the cards', () => {

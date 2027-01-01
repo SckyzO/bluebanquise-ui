@@ -26,7 +26,8 @@ function StateShape({ shape, word, color }: NonNullable<ReturnType<typeof stateS
       role="img"
       aria-label={word}
       data-state-shape={shape}
-      className="size-3 shrink-0 forced-color-adjust-none"
+      // Its gray could be that of the card, which forced colors replace.
+      className="size-3 shrink-0 forced-color-adjust-none forced-colors:text-[CanvasText]!"
       style={{ color }}
     >
       {PATH[shape]}
@@ -99,12 +100,12 @@ export function ChartTile({
   const preset = useTilePreset();
   const fill = tileFill(preset, state, intent);
   const mark = state === null ? null : stateShape(preset, state);
+  const hasArrow = !shape.legend && parts !== undefined && parts.length > 0;
   // A narrow tile with no arrow has no room beside a long name: under it, its number would be lower
   // than the others. The shape is then at the end of the line of the number.
-  const isBesideNumber = mark !== null && shape.narrow && shape.legend;
+  const isBesideNumber = mark !== null && shape.narrow && !hasArrow;
   const nameMark = isBesideNumber ? null : mark;
   const isBigRing = shape.look === 'rings' && shape.beside;
-  const hasArrow = !shape.legend && parts !== undefined && parts.length > 0;
   return (
     <div className="relative grid min-w-0 grid-cols-1">
       <KpiCard
@@ -124,7 +125,7 @@ export function ChartTile({
         }
         // The label wraps before the arrow, not under it. A wide tile has room for both on a line, and
         // its shape stays beside the name.
-        labelTrailingPosition={hasArrow && (shape.narrow || mark === null) ? 'end' : 'inline'}
+        labelTrailingPosition={mark === null || (hasArrow && shape.narrow) ? 'end' : 'inline'}
         icon={shape.icon ? icon : undefined}
         value={
           isBesideNumber ? (

@@ -59,7 +59,7 @@ export function partLook(
   return {
     tone: drawn,
     color: toneColor(preset, drawn),
-    // The bars of BlueBanquise are plain: there, two parts side by side never have the same color.
+    // Two parts side by side can have the same color or close grays. BlueBanquise keeps its plain bars.
     hatched: preset !== 'bluebanquise' && isHatched,
   };
 }
@@ -85,7 +85,7 @@ export const stateShape = (preset: PresetId, state: TileState) =>
 // `KpiCard` has no orange intent for a critical state: the tile has its own values of the red ones.
 // On this fill, the orange of a light theme is too pale for small words: they take the next one.
 const ORANGE =
-  '[--color-red-300:var(--color-orange-300)] [--color-red-400:var(--color-orange-400)] [--color-red-500:var(--color-orange-500)] [--color-red-700:var(--color-orange-800)]';
+  '[--color-red-50:var(--color-orange-50)] [--color-red-300:var(--color-orange-300)] [--color-red-400:var(--color-orange-400)] [--color-red-500:var(--color-orange-500)] [--color-red-700:var(--color-orange-800)]';
 // The ring is inside the border, so that the row does not grow with it.
 const THICK = 'border-red-500! bg-red-500/20! inset-ring inset-ring-red-500';
 

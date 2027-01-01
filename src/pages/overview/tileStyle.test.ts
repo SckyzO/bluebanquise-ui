@@ -119,6 +119,8 @@ describe('a tile that does not tell its state', () => {
     expect(safe).toMatchObject({ filled: false, intent: 'danger' });
     expect(safe.className).toContain('orange');
     expect(safe.className).not.toContain('inset-ring');
+    // The square of its icon too, in a light theme.
+    expect(safe.className).toContain('[--color-red-50:var(--color-orange-50)]');
     expect(tileFill('shapes', null, 'danger').intent).toBeUndefined();
   });
 

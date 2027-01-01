@@ -752,13 +752,20 @@ describe('the color of the tiles', () => {
       expect(within(tile(ALERTS)).getAllByRole('img', { name: 'Critical' })).toHaveLength(1);
     });
 
-    it.each(TILES_LOOKS)('has the colors of Colorblind-safe in the chart of %s', (tilesLook) => {
-      renderKpis(seeded(), 'operator', styled('colorblind', { tilesLook }));
-      expect(shapes().slice(0, 4)).toEqual(TOLD.slice(0, 4));
-      const chart = tile(COMPUTE).querySelector('[data-track], [data-columns]')!;
-      expect(chart.innerHTML).toContain('--color-blue-500');
-      expect(chart.innerHTML).not.toMatch(/--color-(green|red)-/);
-    });
+    const PRESETS = ['colorblind', 'contrast', 'shapes'] as const;
+    it.each(PRESETS.flatMap((preset) => TILES_LOOKS.map((look) => [preset, look] as const)))(
+      'has the colors of %s in the charts of %s',
+      (preset, tilesLook) => {
+        renderKpis(seeded(), 'operator', styled(preset, { tilesLook }));
+        expect(shapes().slice(0, 4)).toEqual(TOLD.slice(0, 4));
+        const chart = tile(COMPUTE).querySelector('[data-track], [data-columns]')!;
+        expect(chart.innerHTML).toContain(
+          preset === 'colorblind' ? '--color-blue-500' : '--tile-gray-fine'
+        );
+        expect(chart.innerHTML).not.toContain('--color-green-');
+        expect(chart.innerHTML.includes('--color-red-')).toBe(preset === 'contrast');
+      }
+    );
   });
 
   it('is that of a node down, and not of a drained one', () => {

@@ -312,7 +312,7 @@ test('the shape of a state is clear of the arrow and of the name, in the tile', 
 test('the numbers of the row are on one line with the shapes', async ({ page }) => {
   await keepStyle(page, 'contrast');
   await page.goto('/');
-  for (const size of [...WINDOWS, { width: 1400, height: 900 }]) {
+  for (const size of [...WINDOWS, { width: 1400, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await drawn(page, 'bars');
     await expect
@@ -321,9 +321,10 @@ test('the numbers of the row are on one line with the shapes', async ({ page }) 
           row(page).evaluate(
             (el) =>
               new Set(
-                [...el.querySelectorAll('.text-3xl')].map((number) =>
-                  Math.round(number.getBoundingClientRect().top)
-                )
+                [...el.children].map((tile) => {
+                  const number = tile.querySelector('.text-3xl')!.getBoundingClientRect();
+                  return Math.round(number.top - tile.getBoundingClientRect().top);
+                })
               ).size
           ),
         `${size.width} px`
@@ -419,21 +420,19 @@ test.describe('axe', () => {
         }
       }
 
-      if (theme !== 'deep-blue') {
-        for (const preset of ['colorblind', 'contrast', 'shapes'] as const) {
-          for (const width of [1440, 390]) {
-            test(`finds nothing on the tiles with ${preset} at ${width} px`, async ({ page }) => {
-              await page.setViewportSize({ width, height: 900 });
-              await keepStyle(page, preset);
-              // It has a tile of each state.
-              await openAtSize(page, 'Small');
-              await drawn(page, 'bars');
-              await expect
-                .poll(async () => [...new Set(await shapesOf(page))].sort())
-                .toEqual(['Critical', 'OK', 'Warning']);
-              expect(await axeViolations(page)).toEqual([]);
-            });
-          }
+      for (const preset of ['colorblind', 'contrast', 'shapes'] as const) {
+        for (const width of [1440, 390]) {
+          test(`finds nothing on the tiles with ${preset} at ${width} px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await keepStyle(page, preset);
+            // It has a tile of each state.
+            await openAtSize(page, 'Small');
+            await drawn(page, 'bars');
+            await expect
+              .poll(async () => [...new Set(await shapesOf(page))].sort())
+              .toEqual(['Critical', 'OK', 'Warning']);
+            expect(await axeViolations(page)).toEqual([]);
+          });
         }
       }
 
