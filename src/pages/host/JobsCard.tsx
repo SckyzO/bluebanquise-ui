@@ -8,10 +8,16 @@ import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import type { ReadState, SlurmJob } from '../../data/model';
 import { SLURMRESTD } from '../../data/noData';
+import {
+  dataAt,
+  isStale,
+  noFreshData,
+  saysDraining,
+  type HostDetailInput,
+} from '../../data/production';
 import { readRefreshError } from '../../data/refreshError';
 import { SLURM_LOOKS } from '../../data/slurmLooks';
 import { CardMeta, OverviewCard } from './OverviewCard';
-import { dataAt, isStale, noFreshData, saysDraining, type PackInput } from './production';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 
@@ -47,7 +53,7 @@ const idOf = (j: SlurmJob) => j.id;
  * Why no job runs on the host, past that none does; undefined when there is no more to say. With no
  * fresh Slurm data it gives no last state: it says so, as the Slurm tile does.
  */
-function whyNoJob(input: PackInput, when: (t: number) => string): string | undefined {
+function whyNoJob(input: HostDetailInput, when: (t: number) => string): string | undefined {
   const { slurm } = input.detail.host;
   if (isStale(input, 'slurm')) return noFreshData('slurm', dataAt(input, 'slurm'), when);
   if (slurm === null) return 'Not a Slurm node: no job runs here.';
@@ -58,7 +64,7 @@ function whyNoJob(input: PackInput, when: (t: number) => string): string | undef
 }
 
 /** The empty state of the Jobs section: no job runs on the host, or none is listed, and why. */
-export function NoJobs({ input, now }: { input: PackInput; now: number }) {
+export function NoJobs({ input, now }: { input: HostDetailInput; now: number }) {
   const timeZone = useTimeZone();
   const { name } = input.detail.host;
   return (
@@ -75,7 +81,7 @@ export function NoJobs({ input, now }: { input: PackInput; now: number }) {
  * The same in the Jobs card, as one line of text: a line of its own for a node draining or drained,
  * else the Jobs section's words.
  */
-function NoJobLine({ input, now }: { input: PackInput; now: number }) {
+function NoJobLine({ input, now }: { input: HostDetailInput; now: number }) {
   const timeZone = useTimeZone();
   const { name, slurm } = input.detail.host;
   const why = whyNoJob(input, (t) => formatWhen(t, now, timeZone));
@@ -96,7 +102,7 @@ export function JobsCard({
   read,
   now,
 }: {
-  input: PackInput;
+  input: HostDetailInput;
   /** The running jobs on the host, newest start first (`createJobsOn`). */
   jobs: SlurmJob[];
   /** The read that gives `jobs`. */

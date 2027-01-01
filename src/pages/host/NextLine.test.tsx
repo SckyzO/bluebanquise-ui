@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { hostFixture } from '../../data/fixtures/hosts';
+import { productionOf, productionSteps } from '../../data/production';
 import { NextLine } from './NextLine';
-import { productionOf, productionSteps } from './production';
 import type { RunView } from './useStepRun';
 
 const GOING: RunView = {

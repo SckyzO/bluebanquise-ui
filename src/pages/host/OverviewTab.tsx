@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Needs } from '../../app/Needs';
 import type { InventoryFact } from '../../data/inventoryFacts';
 import type { ReadState, SlurmJob } from '../../data/model';
+import type { HostInput } from '../../data/production';
 import { selectNow, useSnapshot } from '../../data/source';
 import type { GpuPresence } from './gpus';
 import { GpusCard } from './GpusCard';
@@ -11,7 +12,6 @@ import { JobsCard } from './JobsCard';
 import { JournalCard } from './JournalCard';
 import { LatestLogs } from './LatestLogs';
 import { MetricTiles } from './MetricTiles';
-import type { HostInput } from './production';
 import { ProbesSummary } from './ProbesSummary';
 import type { HostSection } from './sections';
 

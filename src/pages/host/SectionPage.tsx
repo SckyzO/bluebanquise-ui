@@ -9,6 +9,7 @@ import { RefreshError } from '../../components/RefreshError';
 import { PACK_NAMES } from '../../data/actionNames';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { ActionJob, ReadState, SlurmJob, Snapshot } from '../../data/model';
+import type { HostInput } from '../../data/production';
 import { heldError } from '../../data/refreshError';
 import { selectHosts, useSnapshot } from '../../data/source';
 import { useConsole } from '../../data/useConsole';
@@ -22,7 +23,6 @@ import { JournalPage } from './JournalPage';
 import { Metrics } from './Metrics';
 import { OverviewTab } from './OverviewTab';
 import { Probes } from './Probes';
-import type { HostInput } from './production';
 import type { HostSection } from './sections';
 
 /** What the host page's layout gives its section: the data it holds once, for every section. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Alert, ProbeResult } from '../../data/model';
 import { attentionRows, attentionText, type AttentionRow } from './attention';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
-import { isStale, productionOf, toHandle } from './production';
+import { isStale, productionOf, toHandle } from '../../data/production';
 
 // The rows the Actions count includes: those with an item in the Actions menu.
 const counted = (row: AttentionRow) =>

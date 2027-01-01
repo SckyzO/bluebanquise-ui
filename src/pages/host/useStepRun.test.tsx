@@ -7,9 +7,10 @@ import { CAN_ALL } from '../../data/fixtures/can';
 import { formatWhen } from '../../app/time';
 import type { Snapshot } from '../../data/model';
 import { wholeDetail } from '../../data/fixtures/hosts';
+import { productionSteps, type HostInput } from '../../data/production';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
-import { productionSteps, runStepsOf, type HostInput } from './production';
+import { runStepsOf } from './production';
 import { useStepRun } from './useStepRun';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({

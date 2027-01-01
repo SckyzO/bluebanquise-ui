@@ -37,18 +37,16 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { menuLabel } from '../../components/actionAsks';
 import { checkShort, notCheckedText } from '../../data/checks';
-import { staleText } from '../../data/production';
-import { selectNow, useSnapshot } from '../../data/source';
-import type { HostDialog } from './HostActionDialogs';
 import {
-  nextStep,
-  runBlockedReason,
-  slurmReasonParts,
-  stepsDone,
   type HostInput,
   type ProductionStep,
+  slurmReasonParts,
+  staleText,
   type StepId,
-} from './production';
+} from '../../data/production';
+import { selectNow, useSnapshot } from '../../data/source';
+import type { HostDialog } from './HostActionDialogs';
+import { nextStep, runBlockedReason, stepsDone } from './production';
 import { StepProgress } from './StepProgress';
 import { STEP_TITLES } from './stepWords';
 import { RunLine } from './RunLine';

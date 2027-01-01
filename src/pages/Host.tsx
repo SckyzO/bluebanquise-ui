@@ -20,6 +20,7 @@ import { hostEvents } from '../data/hostEvents';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
 import { isInstalled } from '../data/packs';
+import { productionOf, productionSteps } from '../data/production';
 import {
   selectNow,
   selectReads,
@@ -45,7 +46,7 @@ import { gpusInTrouble, gpuTempThreshold, hostHasGpus, type GpuPresence } from '
 import { createJobsOn } from './host/jobsOn';
 import { NextLine } from './host/NextLine';
 import { TodoCard } from './host/TodoCard';
-import { productionOf, productionSteps, runStepsOf } from './host/production';
+import { runStepsOf } from './host/production';
 import { SectionLinks } from './host/SectionLinks';
 import { SystemTiles } from './host/SystemTiles';
 import {

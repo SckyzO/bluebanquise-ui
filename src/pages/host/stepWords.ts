@@ -1,4 +1,4 @@
-import type { StepId } from './production';
+import type { StepId } from '../../data/production';
 
 /** The title of each step on the way back to production, as the card and the next-step line say it. */
 export const STEP_TITLES: Record<StepId, string> = {

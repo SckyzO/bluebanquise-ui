@@ -7,10 +7,10 @@ import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import { useWindow } from '../../components/table/widths';
 import type { ReadState, SlurmJob } from '../../data/model';
 import { SLURMRESTD } from '../../data/noData';
+import type { HostDetailInput } from '../../data/production';
 import { readRefreshError } from '../../data/refreshError';
 import { selectNow, useSnapshot } from '../../data/source';
 import { NoJobs } from './JobsCard';
-import type { PackInput } from './production';
 
 const idOf = (j: SlurmJob) => j.id;
 
@@ -20,7 +20,7 @@ export function JobsTab({
   jobs,
   read,
 }: {
-  input: PackInput;
+  input: HostDetailInput;
   jobs: SlurmJob[];
   /** The read that gives `jobs`. */
   read: ReadState;

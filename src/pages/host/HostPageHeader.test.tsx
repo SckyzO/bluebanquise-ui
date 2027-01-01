@@ -26,8 +26,8 @@ import { createWorld, type World } from '../../sim/world';
 import { createJobsOn } from './jobsOn';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
 import { hostFixture, wholeDetail } from '../../data/fixtures/hosts';
+import { productionOf, type HostInput } from '../../data/production';
 import { HostPageHeader } from './HostPageHeader';
-import { productionOf, type HostInput } from './production';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
