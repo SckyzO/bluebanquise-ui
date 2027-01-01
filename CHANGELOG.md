@@ -42,6 +42,7 @@ Apart from the planned maintenances, BBUI still does not act on the cluster: its
 - A check that failed behind another one for more than a day could look new in Operations.
 - "Open in Prometheus" gave a 404 with Prometheus 2.
 - When another operator logged in on a page left open, "Mine" could show the claims of the one before for up to ten seconds.
+- On a computer whose clock is wrong, the charts first showed another moment than now.
 
 ### To upgrade from 0.3.1
 
