@@ -80,11 +80,6 @@ function phoneColumns<T>(columns: ColumnDef<T>[], phone: (row: T) => Lines): Col
   );
 }
 
-// Cosmos sets out the paging by the width of the window: in a drawer or a card, its next arrow went out
-// of the frame. It wraps where the table has no room.
-const PAGING =
-  '[&>nav]:flex-wrap [&>nav>span]:whitespace-nowrap [&>nav>div]:flex-wrap [&>nav>div>div]:flex-wrap';
-
 function Table<T>({
   place,
   phone,
@@ -92,7 +87,6 @@ function Table<T>({
   pageSize = PAGE_SIZE[place],
   pagination = 'auto',
   stickyHeader = place === 'page' ? 'page' : 'box',
-  className = '',
   ...props
 }: AppTableProps<T>) {
   const { phone: onPhone } = useWindow();
@@ -110,7 +104,6 @@ function Table<T>({
       stickyHeader={stickyHeader}
       scrollToTopOnChange
       cardsSelectAll
-      className={`${PAGING} ${className}`}
       card={place === 'page'}
       mobileLayout={onPhone ? 'cards' : 'scroll'}
     />

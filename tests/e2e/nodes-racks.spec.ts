@@ -101,6 +101,29 @@ for (const width of [2560, 390]) {
   });
 }
 
+test('a bar stays long enough to read beside a long name, on a phone', async ({ page }) => {
+  await withThem(page);
+  await page.setViewportSize({ width: 390, height: 1270 });
+  await page.goto('/');
+  for (const title of TITLES.slice(1)) {
+    const list = card(page, title)
+      .getByRole('list')
+      .filter({ has: page.getByRole('img') });
+    await expect(list).toBeVisible();
+    // No rack of the demo has such a name, nor nodes in three states.
+    const widths = await list.evaluate((el) => {
+      el.style.setProperty('--name', '5.5rem');
+      for (const item of el.children)
+        item.lastElementChild!.textContent = '12 errors, 10 maint., 9 unknown of 32';
+      return [...el.querySelectorAll('[role="img"]')].map(
+        (bar) => bar.getBoundingClientRect().width
+      );
+    });
+    expect(Math.min(...widths), title).toBeGreaterThanOrEqual(48);
+  }
+  expect(await scrollWidths(page, 390)).toEqual([]);
+});
+
 for (const theme of ['deep-blue', 'light']) {
   for (const width of [1440, 390]) {
     test(`axe finds nothing on them at ${width} px in ${theme}`, async ({ page }) => {

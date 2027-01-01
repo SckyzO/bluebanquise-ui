@@ -10,7 +10,7 @@ import { createSimulatorSource } from '../../sim';
 import { handTicked } from '../../test-ticks';
 import { mapsSiteKey } from './modes';
 import { renderOn } from './fixtures/render';
-import { useClickAdds, useMapMode, useModeSub } from './useMapMode';
+import { useClickAdds, useMapMode, useModeClick, useModeSub } from './useMapMode';
 
 const KEY = MAP_CHOICE_KEYS.overview;
 
@@ -119,9 +119,12 @@ describe('useMapMode with no line of racks', () => {
 
 describe('the words of Dots', () => {
   function Words() {
-    return [useModeSub('dots'), useModeSub('dots', true), useClickAdds('dots')].map((words) => (
-      <p key={words}>{words}</p>
-    ));
+    return [
+      useModeSub('dots'),
+      useModeSub('dots', true),
+      useModeClick('dots'),
+      useClickAdds('dots'),
+    ].map((words) => <p key={words}>{words}</p>);
   }
   const words = () => screen.getAllByText(/./, { selector: 'p' }).map((p) => p.textContent);
 
@@ -130,6 +133,7 @@ describe('the words of Dots', () => {
     expect(words()).toEqual([
       'One dot per node. A click on one opens its rack',
       'One dot per node. Click one to add the nodes of its rack to the form.',
+      'A click on a dot opens its rack',
       'a rack',
     ]);
   });
@@ -139,6 +143,7 @@ describe('the words of Dots', () => {
     expect(words()).toEqual([
       'One dot per node. A click on one opens its slice of 32 names',
       'One dot per node. Click one to add the nodes of its slice of 32 names to the form.',
+      'A click on a dot opens its slice of 32 names',
       'a slice of 32 names',
     ]);
   });
