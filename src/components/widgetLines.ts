@@ -27,8 +27,8 @@ export const WIDGET_INFO = {
     forms: { timeline: 'Timeline', list: 'List' },
   },
   mine: { title: 'My nodes', places: 1 },
-  racks: { title: 'Racks to look at', places: 1 },
-  'mine-racks': { title: 'My nodes and racks', places: 1 },
+  racks: { title: 'Rack health', places: 1 },
+  'mine-racks': { title: 'Nodes and racks', places: 1 },
   storage: {
     title: 'Storage',
     places: 1,

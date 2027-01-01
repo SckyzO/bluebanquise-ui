@@ -146,8 +146,8 @@ The first line of the Overview has "What needs someone", with the cluster map be
 | `queue`      | "Slurm queue": how many jobs wait, and why. Only on a site with the Slurm pack. A viewer has the totals alone, and so does a site without [slurmrestd](../install/slurmrestd.md)                                        | 1      |
 | `plans`      | "Maintenances": those planned in the next 7 days. Only on a site where BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). A viewer reads their kind and their nodes, and not their reason | 1      |
 | `mine`       | "My nodes": the nodes that the reader took, and the maintenances that they started, in five lines. A viewer does not have it                                                                                            | 1      |
-| `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                                                                                             | 1      |
-| `mine-racks` | "My nodes and racks": two lines of the first and three of the second. It needs what both need                                                                                                                           | 1      |
+| `racks`      | "Rack health": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                                                                                                  | 1      |
+| `mine-racks` | "Nodes and racks": two lines of the first and three of the second. It needs what both need                                                                                                                              | 1      |
 | `storage`    | "Storage": how full the file systems are, the four fullest. Until you write [its expression](#storage), it says "Not configured"                                                                                        | 1      |
 
 Three widgets have several forms. The first is the default:

@@ -127,7 +127,7 @@ async function onCompute(panel: Locator) {
   await groups.press('Enter');
 }
 
-const ADDED_WIDGETS = ['Slurm queue', 'Maintenances', 'My nodes and racks', 'Storage'];
+const ADDED_WIDGETS = ['Slurm queue', 'Maintenances', 'Nodes and racks', 'Storage'];
 const widget = (page: Page, title: string) =>
   page.getByRole('region', { name: title, exact: true });
 
@@ -223,7 +223,7 @@ const VIEWS: Record<string, View> = {
       ...ADDED_WIDGETS.map((title) => widget(page, title)),
       widget(page, 'Slurm queue').getByRole('table'),
       widget(page, 'Maintenances').getByRole('list', { name: 'Maintenances' }),
-      widget(page, 'My nodes and racks').getByRole('list', { name: 'My nodes' }),
+      widget(page, 'Nodes and racks').getByRole('list', { name: 'My nodes' }),
       widget(page, 'Storage').getByRole('list', { name: 'Storage' }),
     ],
   },

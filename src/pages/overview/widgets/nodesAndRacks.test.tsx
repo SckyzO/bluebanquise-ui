@@ -332,7 +332,7 @@ const rack = (name: string, n: number, ...states: Host['fed'][]) =>
     makeHost(`${name}n${i}`, { rack: name, fed: states[i] ?? 'ok' })
   );
 
-describe('the racks to look at', () => {
+describe('the racks of Rack health', () => {
   it('are those with a node not OK: the most errors first, then the share not OK', () => {
     const hosts = [
       ...rack('r01', 4),
@@ -342,17 +342,17 @@ describe('the racks to look at', () => {
       ...rack('r05', 8, 'error', 'error', 'maintenance'),
     ];
     mountOf({ hosts }, RacksCard);
-    expect(screen.getByRole('region', { name: 'Racks to look at' })).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'Rack health' })).toHaveTextContent(
       '4 racks have a node not OK'
     );
-    expect(rows('Racks to look at').map((row) => row.textContent)).toEqual([
+    expect(rows('Rack health').map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^r05.*2 errors, 1 maint\. of 8$/),
       expect.stringMatching(/^r03.*1 error of 4$/),
       expect.stringMatching(/^r02.*3 maint\. of 4$/),
       expect.stringMatching(/^r04.*1 unknown of 2$/),
     ]);
     // What is wrong starts the bar.
-    expect(within(rows('Racks to look at')[0]!).getByRole('img')).toHaveAccessibleName(
+    expect(within(rows('Rack health')[0]!).getByRole('img')).toHaveAccessibleName(
       /error.*maint.*ok/i
     );
     expect(link('r03')).toHaveAttribute('href', '/hosts?nodes=r03n%5B0-3%5D');
@@ -362,7 +362,7 @@ describe('the racks to look at', () => {
   it('are five at most of 214, and a link says how many more', () => {
     const hosts = Array.from({ length: 214 }, (_, i) => rack(`r${i + 1}`, 32, 'error')).flat();
     mountOf({ hosts }, RacksCard);
-    expect(rows('Racks to look at')).toHaveLength(5);
+    expect(rows('Rack health')).toHaveLength(5);
     expect(screen.getByText('214 racks have a node not OK')).toBeVisible();
     expect(link('209 more racks')).toHaveAttribute('href', '/hosts?tab=racks');
   });
@@ -393,7 +393,7 @@ describe('the racks to look at', () => {
       expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
       unmount();
       mountOf({ hosts: rack('r01', 4, 'error'), reads: { ...reads, slurmSummary } }, RacksCard);
-      expect(rows('Racks to look at')).toHaveLength(1);
+      expect(rows('Rack health')).toHaveLength(1);
       expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
     });
 
@@ -413,7 +413,7 @@ describe('the racks to look at', () => {
       const hosts = rack('r01', 4, 'error');
       const unread = { ...reads, slurmSummary: { asOf: null, failure: null } };
       const { unmount } = mountOf({ hosts, reads: unread }, RacksCard);
-      expect(rows('Racks to look at')).toHaveLength(1);
+      expect(rows('Rack health')).toHaveLength(1);
       expect(screen.getByText('No data yet from Slurm.')).toBeVisible();
       unmount();
       const supervision = { ...sources.supervision, asOf: NOW - HOUR };
@@ -421,7 +421,7 @@ describe('the racks to look at', () => {
       const silent = { ...reads, slurmSummary };
       const old = { ...sources, supervision, operation };
       mountOf({ hosts, sources: old, reads: silent }, RacksCard);
-      expect(rows('Racks to look at')).toHaveLength(1);
+      expect(rows('Rack health')).toHaveLength(1);
       expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
       expect(screen.getByText(/^Supervision has no fresh data since .*\.$/)).toBeVisible();
       expect(screen.getByText(/^Operation has no fresh data since .*\.$/)).toBeVisible();
