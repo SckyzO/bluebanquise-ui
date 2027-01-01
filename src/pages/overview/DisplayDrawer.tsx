@@ -61,7 +61,7 @@ function Act({
       aria-label={label}
       title={label}
       disabled={disabled}
-      className="text-(--color-text-secondary) disabled:pointer-events-none disabled:opacity-25"
+      className="text-gray-600 disabled:pointer-events-none disabled:opacity-25 dark:text-gray-300"
       onClick={onClick}
     >
       <Icon aria-hidden />
