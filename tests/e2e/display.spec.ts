@@ -1,5 +1,5 @@
-// How the first row of the Overview looks: the five looks at each width, and the panel of the
-// "Display" button that chooses one.
+// How the first row of the Overview looks: the five looks at each width, and their part of the
+// drawer of "Display". drawer.spec.ts has the lines of widgets.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, belowFold } from './axe';
 import { openAtSize, scrollWidths } from './helpers';
@@ -334,11 +334,13 @@ test('the numbers of the row are on one line with the shapes', async ({ page }) 
   }
 });
 
-test('the keyboard alone opens the panel, picks a look and turns an option', async ({ page }) => {
+test('the keyboard alone picks a look and turns an option', async ({ page }) => {
   await page.goto('/');
   await button(page).focus();
   await page.keyboard.press('Enter');
   const look = (name: string) => panel(page).getByRole('radio', { name, exact: true });
+  await panel(page).getByRole('button', { name: 'Take What happened off the page' }).focus();
+  await page.keyboard.press('Tab');
   await expect(look('Bars')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(look('Rings')).toBeChecked();

@@ -97,7 +97,7 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## The map and the widgets
 
-The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Two keys of `overview` set what is there:
+The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Two keys of `overview` set what is there for whoever has not changed it with [the "Display" button](../use/index.md#the-display-button):
 
 | Key       | Default                  | What it sets                                                                                            |
 | --------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
@@ -121,6 +121,8 @@ BBUI corrects what it cannot use, and the banner of the configuration says it:
 | A name that it does not know       | It leaves it out. `map` is one: it has its own key |
 | The same name twice                | It keeps the first                                 |
 | More than four places on a line    | What does not fit goes on a new line, right under  |
+
+When you change one of the two, the choice that a person had made for it goes, and they see yours.
 
 A widget that is on no line asks nothing of any source. Without "Load and power" and without the tile of the CPUs and the GPUs, BBUI does not ask Prometheus for their numbers on the Overview.
 

@@ -7,8 +7,16 @@ import { isCompact, OverviewChoicesProvider, useOverviewChoices } from './overvi
 
 beforeEach(() => localStorage.clear());
 
-const STARTS = { look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 'auto' } as const;
-const OTHERS = { look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const;
+const STARTS = {
+  ...({ look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 'auto' } as const),
+  map: true,
+  widgets: [['load', 'happened']],
+} as const;
+const OTHERS = {
+  ...({ look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const),
+  map: false,
+  widgets: [['happened'], ['load']],
+} as const;
 
 /** The choices on a site whose config.json says `over`. */
 function open(over: Partial<OverviewConfig> = {}) {
@@ -31,6 +39,8 @@ describe('the choices of the Overview', () => {
       cpuGpuTile: false,
       tilesColor: 'alerts',
       needsRows: 5,
+      map: false,
+      widgets: [['happened'], ['load']],
     } as const;
     expect(open(site).result.current).toMatchObject({ ...OTHERS, isKept: false });
   });
@@ -52,6 +62,8 @@ describe('the choices of the Overview', () => {
     { cpuGpuTile: false },
     { tilesColor: 'none' },
     { needsRows: 5 },
+    { map: false },
+    { widgets: [] },
   ] as const)('are kept one by one: %j', (one) => {
     const { result } = open();
     act(() => result.current.set(one));
@@ -96,6 +108,31 @@ describe('the choices of the Overview', () => {
   it('are those of the site for a look that this version does not have', () => {
     localStorage.setItem(OVERVIEW_CHOICE_KEYS.look, '{"layout":"donut","site":"bars"}');
     expect(open().result.current).toMatchObject({ look: 'bars', isKept: false });
+  });
+
+  it('have the lines of the site again once the site changes them', () => {
+    const { result, unmount } = open();
+    act(() => result.current.set({ widgets: [['happened']] }));
+    unmount();
+    const site = open({ widgets: [['load'], ['happened']] }).result.current;
+    expect(site).toMatchObject({ widgets: [['load'], ['happened']], isKept: false });
+  });
+
+  it.each(['[["load"', '"load"', '["load"]', '{}'])(
+    'have the lines of the site when those kept are broken: %s',
+    (layout) => {
+      const site = JSON.stringify(DEFAULT_CONFIG.overview.widgets);
+      localStorage.setItem(OVERVIEW_CHOICE_KEYS.widgets, JSON.stringify({ layout, site }));
+      expect(open().result.current).toMatchObject(STARTS);
+      expect(open().result.current.isKept).toBe(false);
+    }
+  );
+
+  it('keep the lines without a widget that this version does not have', () => {
+    const site = JSON.stringify(DEFAULT_CONFIG.overview.widgets);
+    const layout = '[["gone","happened"],["load"]]';
+    localStorage.setItem(OVERVIEW_CHOICE_KEYS.widgets, JSON.stringify({ layout, site }));
+    expect(open().result.current.widgets).toEqual([['happened'], ['load']]);
   });
 
   it('leave the color chosen under the key of before', () => {

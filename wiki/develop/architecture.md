@@ -81,16 +81,16 @@ Dots, the view with a dot per node, is on trial. It draws on a canvas, which nei
 
 ## The widgets of the Overview
 
-Under "What needs someone" and the map, the Overview is made of lines of widgets. The page knows none of them by name: it draws the lines, and a registry says what each widget is. A line has four places. From 1880 px of window it is one row, from 1400 px it has two places a row, and under that, one widget a row.
+Under "What needs someone" and the map, the Overview is made of lines of widgets. The page knows none of them by name: it draws the lines, and a registry says what each widget is. The lines come from `useOverviewChoices`: those of the site, or those that the reader arranged in the drawer of "Display". All the widgets are in one box that wraps, so a card that goes to another line is not mounted again: it asks nothing more and its charts stay. A line has four places. From 1880 px of window it is one row, from 1400 px it has two places a row, and under that, one widget a row.
 
 To add a widget:
 
 1. Give it an id, a title and its number of places, one or two, in `WIDGET_INFO` of `src/components/widgetLines.ts`. The id is then a name that `config.json` may have. That file imports nothing: the configuration reads it, and the cards read the configuration.
 2. Write its card in `src/pages/overview/widgets/`. It fills the height of its row. `isBeside` tells it that another widget shares that row, for a list that has to scroll there.
-3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. A need that no widget had yet is one more field in `useWidgetSite.ts`.
+3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, its words and its small drawing for the drawer, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. A need that no widget had yet is one more field in `useWidgetSite.ts`.
 4. Say what it is in [the widgets that a site may name](../configure/tiles.md#the-map-and-the-widgets). To show it on a site that has written nothing, put its id on a line of `DEFAULT_OVERVIEW.widgets`, in `src/config.ts`.
 
-TypeScript names an entry that is missing, and nothing names a widget that is on no line. Such a widget is not mounted, so it must ask for its data itself, in its card.
+TypeScript names an entry that is missing, and the drawer offers a widget that is on no line. Such a widget is not mounted, so it must ask for its data itself, in its card.
 
 ## A relay that only reads
 

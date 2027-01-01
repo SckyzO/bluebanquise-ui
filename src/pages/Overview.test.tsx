@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
+import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../app/keptChoice';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { newsCounter } from '../components/news/fixtures/news';
 import { ConfigContext, DEFAULT_CONFIG, type Config, type KpiKey } from '../config';
@@ -301,6 +302,27 @@ describe('Overview', () => {
     renderTiles({ overview: { map: false } });
     expect(needs().closest('.grid')).toHaveClass('grid-cols-1');
     expect(within(needs()).getByRole('columnheader', { name: 'Last update' })).toBeVisible();
+  });
+
+  it('does as much for a reader who hides the map', () => {
+    setWindowWidth(1920);
+    keepChoice(OVERVIEW_CHOICE_KEYS.map, 'false', 'true');
+    renderTiles();
+    expect(regions()).not.toContain('Cluster map');
+    expect(needs().closest('.grid')).toHaveClass('grid-cols-1');
+    expect(within(needs()).getByRole('columnheader', { name: 'Last update' })).toBeVisible();
+  });
+
+  it('gives the focus back to the button, another one once the window is that of a phone', async () => {
+    setWindowWidth(2560);
+    renderOverview();
+    const before = displayButton();
+    before.focus();
+    fireEvent.click(before);
+    act(() => setWindowWidth(390));
+    expect(displayButton()).not.toBe(before);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(displayButton()).toHaveFocus());
   });
 
   it('has the button beside the title on a phone, and the services under', () => {
