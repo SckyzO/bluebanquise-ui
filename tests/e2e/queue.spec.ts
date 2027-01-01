@@ -1,7 +1,7 @@
-// "Slurm queue" on the Overview: added from the drawer, in its two forms, then on a phone.
+// "Slurm queue" on the Overview: added from the drawer, in its two forms, on a phone, then as a viewer has it.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
-import { scrollWidths } from './helpers';
+import { scrollWidths, switchRole } from './helpers';
 
 const queue = (page: Page) =>
   page.getByRole('main').getByRole('region', { name: 'Slurm queue', exact: true });
@@ -43,3 +43,31 @@ for (const width of [2560, 390]) {
     });
   }
 }
+
+test('on a phone, the drawer has the choice of the form', async ({ page }) => {
+  const overview = { widgets: [['queue']] };
+  await page.route('**/config.json', (route) => route.fulfill({ json: { overview } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(queue(page).getByRole('table')).toBeVisible();
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await form(page, 'Reasons').click();
+  await expect(form(page, 'Reasons')).toBeChecked();
+  expect(await scrollWidths(page, 390)).toEqual([]);
+  expect(await axeViolations(page)).toEqual([]);
+  await drawer(page).getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(queue(page)).toContainText('behind other jobs');
+});
+
+test('a viewer has the totals in the place of the jobs', async ({ page }) => {
+  const overview = { widgets: [['queue'], ['load']] };
+  await page.route('**/config.json', (route) => route.fulfill({ json: { overview } }));
+  await page.goto('/');
+  await expect(queue(page).getByRole('table')).toBeVisible();
+  await switchRole(page, 'Viewer');
+  await expect(queue(page).getByRole('table')).toHaveCount(0);
+  await expect(queue(page).getByRole('definition')).toHaveText([/^\d+$/, /^\d+$/]);
+  await expect(queue(page)).toContainText('needs the operator level');
+  await expect(queue(page).getByRole('link')).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
+});
