@@ -196,6 +196,8 @@ export function Notifications() {
                   caption={n.job === null ? undefined : `Job ${n.job.id}`}
                   time={`${formatClock(n.ts, timeZone)}${zoneSuffix(timeZone)}`}
                   unread={fresh.has(keyOf(n))}
+                  // BBUI itself has nothing to open.
+                  interactive={n.job !== null || n.href !== null}
                   onClick={() => follow(n, true)}
                 />
               ))

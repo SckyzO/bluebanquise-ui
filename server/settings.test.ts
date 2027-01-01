@@ -11,7 +11,15 @@ describe('readSettings', () => {
       host: '0.0.0.0',
       port: 8080,
       basePath: '/',
+      login: false,
     }));
+  it.each([
+    ['yes', true],
+    ['no', false],
+    ['', false],
+  ])('reads BBUI_DEMO_LOGIN=%s', (value, login) =>
+    expect(readSettings({ BBUI_DEMO_LOGIN: value })).toMatchObject({ mode: 'demo', login })
+  );
   it('reads BBUI_LISTEN', () =>
     expect(readSettings({ BBUI_LISTEN: '127.0.0.1:8099' })).toMatchObject({
       host: '127.0.0.1',
@@ -138,8 +146,12 @@ describe('readSettings, live mode', () => {
       host: '0.0.0.0',
       port: 8080,
       basePath: '/',
+      login: false,
     });
   });
+
+  it('takes BBUI_DEMO_LOGIN=no, which changes nothing', () =>
+    expect(readSettings({ ...live, BBUI_DEMO_LOGIN: 'no' })).toEqual(defaults));
 
   it('has the defaults of a live site', () => expect(readSettings(live)).toEqual(defaults));
 
@@ -210,6 +222,12 @@ describe('readSettings, live mode', () => {
 
   it.each([
     [{ BBUI_MODE: 'prod' }, 'BBUI_MODE must be demo or live, got "prod"'],
+    [{ BBUI_DEMO_LOGIN: 'true' }, 'BBUI_DEMO_LOGIN must be yes or no, got "true"'],
+    [{ ...live, BBUI_DEMO_LOGIN: 'true' }, 'BBUI_DEMO_LOGIN must be yes or no, got "true"'],
+    [
+      { ...live, BBUI_DEMO_LOGIN: 'yes' },
+      'BBUI_DEMO_LOGIN is for the demo: a live site logs in with the accounts of the packs',
+    ],
     [
       { ...live, BBUI_LOKI_API: 'ftp://loki' },
       'BBUI_LOKI_API must be an http or https URL, got "ftp://loki"',

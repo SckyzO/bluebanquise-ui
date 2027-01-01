@@ -130,7 +130,7 @@ describe('a held switch', () => {
         </RoleProvider>
       </DataSourceProvider>
     );
-    expect(screen.getByTestId('pending').textContent).toBe('null');
+    expect(screen.getByTestId('pending').textContent).toBe('false');
   });
 });
 

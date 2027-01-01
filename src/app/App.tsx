@@ -6,7 +6,7 @@ import { AppLink } from './AppLink';
 import { ConfigOverridesProvider } from './ConfigOverridesProvider';
 import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
-import type { Session } from './session';
+import type { Me, Session } from './session';
 import { TimeRangeProvider } from './TimeRangeProvider';
 
 // The router applies its state at once (`useTransitions={false}`): in a transition the commit comes
@@ -16,15 +16,18 @@ export function App({
   router,
   loaded,
   session = null,
+  account = null,
 }: {
   router: Parameters<typeof RouterProvider>[0]['router'];
   loaded: LoadedConfig;
   /** Who is logged in on a live site; null in the demo. */
   session?: Session | null;
+  /** Who logged in to the demo; null when it opens without its login page. */
+  account?: Me | null;
 }) {
   return (
     <SiteConfig loaded={loaded} live={session !== null}>
-      <RoleProvider session={session}>
+      <RoleProvider session={session} account={account}>
         <PreferencesProvider>
           <LinkProvider component={AppLink}>
             <TimeRangeProvider>

@@ -14,7 +14,7 @@ import { LogOutContext } from './logOutContext';
 import type { Mode } from './mode';
 import { loadPreferences } from './preferences';
 import { routes } from './routes';
-import { LOGIN_REFUSED, LoginRefused } from './session';
+import { LOGIN_REFUSED, LoginRefused, type Me } from './session';
 import { ToolsContext } from './site';
 import type { Started } from './started';
 import { StartScreen } from './StartScreen';
@@ -70,7 +70,26 @@ export async function start(
   }
   const page = await loaded();
   const router = createBrowserRouter(routes, { basename: routerBasename(basePath) });
-  const { session, logOut: forget } = started;
+  const { session, gate: Gate, logOut: forget } = started;
+  const appFor = (account: Me | null, logOut: (() => Promise<void>) | null) => (
+    <DataSourceProvider source={started.source}>
+      <DirectorProvider director={started.director}>
+        <ToolsContext value={started.tools}>
+          <LogOutContext value={logOut}>
+            <App router={router} loaded={page} session={session} account={account} />
+          </LogOutContext>
+        </ToolsContext>
+      </DirectorProvider>
+    </DataSourceProvider>
+  );
+  if (Gate !== null) {
+    root.render(
+      <StrictMode>
+        <Gate>{appFor}</Gate>
+      </StrictMode>
+    );
+    return;
+  }
   let leaving = false;
   const logOut =
     forget &&
@@ -89,17 +108,7 @@ export async function start(
       session?.refuse();
     });
   // Made once: drawing the line of Log out leaves the app as it is.
-  const app = (
-    <DataSourceProvider source={started.source}>
-      <DirectorProvider director={started.director}>
-        <ToolsContext value={started.tools}>
-          <LogOutContext value={logOut}>
-            <App router={router} loaded={page} session={session} />
-          </LogOutContext>
-        </ToolsContext>
-      </DirectorProvider>
-    </DataSourceProvider>
-  );
+  const app = appFor(null, logOut);
   const draw = () =>
     root.render(
       <StrictMode>

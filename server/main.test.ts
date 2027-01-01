@@ -185,6 +185,7 @@ describe('main', () => {
         .replace('name="bbui-mode" content="demo"', 'name="bbui-mode" content=""')
         .replace('name="bbui-tools" content="loki slurmrestd"', 'name="bbui-tools" content=""')
         .replace('name="bbui-plans" content="yes"', 'name="bbui-plans" content=""')
+        .replace('name="bbui-demo-login" content="no"', 'name="bbui-demo-login" content=""')
     );
     const port = await freePort();
     let stop = () => {};
@@ -197,9 +198,31 @@ describe('main', () => {
       expect(page).toContain('<meta name="bbui-mode" content="demo" />');
       expect(page).toContain('<meta name="bbui-tools" content="loki slurmrestd" />');
       expect(page).toContain('<meta name="bbui-plans" content="yes" />');
+      expect(page).toContain('<meta name="bbui-demo-login" content="no" />');
       const config = await fetch(`http://127.0.0.1:${port}/config.json`);
       expect(await config.json()).toEqual({ clusterName: 'atlas' });
       expect(err).toEqual([]);
+    } finally {
+      stop();
+      expect(await serving).toBe(0);
+    }
+  });
+
+  it('opens the demo on its login page with BBUI_DEMO_LOGIN=yes', async () => {
+    const port = await freePort();
+    let stop = () => {};
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    const env = { ...listen(port), BBUI_DEMO_LOGIN: 'yes' };
+    const serving = main(
+      [],
+      env,
+      makeIo(() => stopped),
+      paths
+    );
+    try {
+      await expect.poll(() => out.length).toBe(1);
+      const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      expect(page).toContain('<meta name="bbui-demo-login" content="yes" />');
     } finally {
       stop();
       expect(await serving).toBe(0);

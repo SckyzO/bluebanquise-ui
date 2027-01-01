@@ -1,7 +1,8 @@
 // What the strict build of the site (make docs) cannot see:
 // - in the files of the repository outside the pages, each address of the site and each path of a
 //   page names a page that is there, and its anchor a heading of that page; an address of a picture
-//   names one that make docs-pictures takes, since git has none of them;
+//   names one that make docs-pictures takes, since git has none of them. The demo is beside the
+//   pages, in demo/ (make docs-demo): a link to its first page passes, and no other;
 // - wiki/configure/variables.md names every BBUI_* variable that the server reads, and no other;
 // - the nav of zensical.toml has every page, and no other, and no part without a page;
 // - the Markdown extensions of zensical.toml are the ones of the version that builds the site;
@@ -208,6 +209,7 @@ function checkLinks(files) {
         const rest = link.slice(link.indexOf('/bluebanquise-ui') + '/bluebanquise-ui'.length);
         const [address, anchor] = rest.split('#');
         const path = address.split('?')[0].replace(/^\/+/, '');
+        if (path === 'demo/' && !anchor) continue;
         if (!path.startsWith('images/')) {
           checkTarget(file, index + 1, link, pageAt(path), anchor);
         } else if (!pictures.has(path)) {

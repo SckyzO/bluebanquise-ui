@@ -47,7 +47,13 @@ export function DirectorHost({
 
   useDirectorKeys(director, onToggle);
 
+  // What the Director had when the app was drawn is not new: in a demo with its login page, the next
+  // one to log in finds the scenario of the one before.
+  const seen = useRef({ scenario, step, error });
+
   useEffect(() => {
+    if (seen.current.error === error) return;
+    seen.current.error = error;
     if (error !== null) toast.error('Step refused', { description: error });
   }, [error]);
 
@@ -61,6 +67,8 @@ export function DirectorHost({
   useEffect(() => {
     // Only a new step navigates: switching Follow on does not. A step on its view already leaves
     // the URL as it is.
+    if (seen.current.scenario === scenario && seen.current.step === step) return;
+    seen.current = { ...seen.current, scenario, step };
     if (view === undefined || !director.getState().follow) return;
     if (onView(view, here.current)) return;
     void navigate(view);

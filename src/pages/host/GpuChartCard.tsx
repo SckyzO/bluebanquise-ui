@@ -1,6 +1,6 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { ErrorState } from '@sckyzo/cosmos-react';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
@@ -12,37 +12,6 @@ import { axisFloor, bands, formatWithLimits, rangeStats } from './metrics';
 
 /** What a chart keeps for its curves and its axis, whatever its legend takes over them. */
 const CURVES_PX = 168;
-
-/**
- * The height of the legend that Cosmos draws inside the chart, one line at first. Four GPUs take one
- * line or two with the width of the card, the font and the values. The legend comes after the chart,
- * once Recharts has measured it: hence the first observer. To remove once a chart of Cosmos can keep
- * the height of its curves (https://github.com/SckyzO/cosmos/issues/889).
- */
-function useLegendHeight() {
-  const [height, setHeight] = useState(38);
-  const box = useCallback((el: HTMLDivElement) => {
-    let legend: Element | null = null;
-    const size = new ResizeObserver(() => {
-      if (legend?.isConnected) setHeight(Math.ceil(legend.getBoundingClientRect().height));
-    });
-    const follow = () => {
-      const next = el.querySelector('.recharts-legend-wrapper');
-      if (next === legend) return;
-      size.disconnect();
-      legend = next;
-      if (legend !== null) size.observe(legend);
-    };
-    const content = new MutationObserver(follow);
-    content.observe(el, { childList: true, subtree: true });
-    follow();
-    return () => {
-      content.disconnect();
-      size.disconnect();
-    };
-  }, []);
-  return [box, height] as const;
-}
 
 /** What the legend writes after the name of a GPU. */
 type LegendText = { text: string; intent?: 'warning' };
@@ -78,54 +47,52 @@ const GpuPlot = memo(function GpuPlot({
   const { rangeMs } = useTimeRange();
   const timeZone = useTimeZone();
   const { categories, xTicks, formatXTick } = useTimeAxis(times, rangeMs);
-  const [box, legendHeight] = useLegendHeight();
   const texts = JSON.parse(legend) as LegendText[];
   return (
-    <div ref={box}>
-      <LineAreaChart
-        // Cosmos knows a hidden curve by its place: when a GPU comes or goes, the chart starts over
-        // with every curve shown, rather than hide another one.
-        key={lines.map((l) => l.gpu).join()}
-        series={lines.map((l) => ({ name: `GPU ${l.gpu}`, data: l.data }))}
-        categories={categories}
-        xTicks={xTicks}
-        formatXTick={formatXTick}
-        colors={lines.map((l) => gpuColor(l.gpu))}
-        variant="line"
-        height={CURVES_PX + legendHeight}
-        showLegend
-        legendValue={(_, i) => texts[i]}
-        min={axisFloor(chart, values, threshold === null ? [] : [threshold])}
-        max={chart.max ?? capacityGB ?? undefined}
-        // The threshold is a temperature, the only one a GPU chart has.
-        formatValue={
-          threshold === null ? chart.format : formatWithLimits(chart.format, '°C', [threshold])
-        }
-        xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
-        referenceLines={
-          threshold === null
-            ? undefined
-            : [
-                {
-                  value: threshold,
-                  label: `gpu_nvidia probe fails above ${threshold} °C`,
-                  name: 'Warning',
-                  intent: 'warning',
-                  dashed: true,
-                },
-              ]
-        }
-        referenceLinesInTooltip
-        // The band tints a step of the axis above the threshold at least: with no top, it would have
-        // no height while the GPUs run under it.
-        referenceBands={
-          threshold === null
-            ? undefined
-            : bands(chart, values, { warning: threshold, critical: null })
-        }
-        ariaLabel={`${chart.title}, ${phrase}`}
-      />
-    </div>
+    <LineAreaChart
+      // Cosmos knows a hidden curve by its place: when a GPU comes or goes, the chart starts over
+      // with every curve shown, rather than hide another one.
+      key={lines.map((l) => l.gpu).join()}
+      series={lines.map((l) => ({ name: `GPU ${l.gpu}`, data: l.data }))}
+      categories={categories}
+      xTicks={xTicks}
+      formatXTick={formatXTick}
+      colors={lines.map((l) => gpuColor(l.gpu))}
+      variant="line"
+      height={CURVES_PX}
+      heightOf="plot"
+      showLegend
+      legendValue={(_, i) => texts[i]}
+      min={axisFloor(chart, values, threshold === null ? [] : [threshold])}
+      max={chart.max ?? capacityGB ?? undefined}
+      // The threshold is a temperature, the only one a GPU chart has.
+      formatValue={
+        threshold === null ? chart.format : formatWithLimits(chart.format, '°C', [threshold])
+      }
+      xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
+      referenceLines={
+        threshold === null
+          ? undefined
+          : [
+              {
+                value: threshold,
+                label: `gpu_nvidia probe fails above ${threshold} °C`,
+                name: 'Warning',
+                intent: 'warning',
+                dashed: true,
+              },
+            ]
+      }
+      referenceLinesInTooltip
+      // The band tints a step of the axis above the threshold at least: with no top, it would have
+      // no height while the GPUs run under it.
+      referenceBands={
+        threshold === null
+          ? undefined
+          : bands(chart, values, { warning: threshold, critical: null })
+      }
+      ariaLabel={`${chart.title}, ${phrase}`}
+    />
   );
 });
 

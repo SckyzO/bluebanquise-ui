@@ -20,6 +20,8 @@ if [ "${#vars[@]}" -lt 11 ]; then
   echo "FAIL: ${#vars[@]} BBUI_* variables found in the Dockerfile's ENV and in DEMO_ENV ($config), not 11 or more" >&2
   exit 1
 fi
+# Its default is in the code of server/settings.ts, which neither of the two lists.
+vars+=(BBUI_DEMO_LOGIN)
 # MAKEFLAGS and friends too: run from `make check BBUI_X=...`, they would hand BBUI_X to the sub-make.
 clean_env=(-u MAKEFLAGS -u MFLAGS -u MAKELEVEL)
 for v in "${vars[@]}"; do clean_env+=(-u "$v"); done

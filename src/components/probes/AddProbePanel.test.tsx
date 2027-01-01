@@ -659,6 +659,10 @@ describe('a site that does not give everything', () => {
 });
 
 describe('a copy', () => {
+  /** What the panel says of a refusal. The button has an alert of its own, "Failed", before it. */
+  const refusal = () =>
+    screen.getByText(/^The browser refused the copy\./, { selector: '[role=alert]' });
+
   it('leaves its button as wide as it was', async () => {
     await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
     const pressed = button('Copy the lines');
@@ -677,6 +681,8 @@ describe('a copy', () => {
       return true;
     });
     await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
+    // As a press does in a browser: the copy gives the focus back to what had it.
+    button('Copy the lines').focus();
     await click(button('Copy the lines'));
     expect(copied).toBe('  probes_check_bmc:\n    probes:\n      check_bmc:\n');
     expect(button('Copied')).toHaveFocus();
@@ -702,15 +708,16 @@ describe('a copy', () => {
   it('says so each time the browser refuses it', async () => {
     writeText.mockRejectedValue(new Error('denied'));
     await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
-    await click(button('Copy the lines'));
-    const first = screen.getByRole('alert');
+    const pressed = button('Copy the lines');
+    await click(pressed);
+    const first = refusal();
     expect(first).toHaveTextContent(
       /^The browser refused the copy\. Select the lines and copy them\.$/
     );
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
     expect(said()).toEqual([]);
-    await click(button('Copy the lines'));
-    expect(screen.getByRole('alert')).not.toBe(first);
+    await click(pressed);
+    expect(refusal()).not.toBe(first);
   });
 
   it('sends to the blocks when the whole block of several groups is refused', async () => {
@@ -719,11 +726,11 @@ describe('a copy', () => {
     addGroup('fn_login');
     addGroup('fn_service');
     await click(button('Copy the whole block'));
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(refusal()).toHaveTextContent(
       /^The browser refused the copy\. Copy each block instead\.$/
     );
     await click(within(block('fn_login')).getByRole('button', { name: 'Copy' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Select the lines and copy them.');
+    expect(refusal()).toHaveTextContent('Select the lines and copy them.');
   });
 });
 

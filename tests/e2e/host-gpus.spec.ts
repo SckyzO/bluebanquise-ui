@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { boxes } from './helpers';
 
 // The GPUs section of a host with GPUs (g042 has four), its link, its Overview card, and the GPU
 // scenario's Xid. What the unit tests cannot say: real routes, a real chart and the Director.
@@ -84,17 +85,16 @@ test('the legend of a chart takes nothing from its curves, and hides one at a cl
     await page.setViewportSize({ width, height: 1000 });
     for (const key of KEYS) {
       const card = page.locator(`[data-gpu-metric="${key}"]`);
-      // The chart with no legend was 168 px high, axis included.
-      await expect
-        .poll(
-          async () => {
-            const chart = await card.locator('.recharts-wrapper').boundingBox();
-            const legend = await card.locator('.recharts-legend-wrapper').boundingBox();
-            return Math.floor(chart!.height - legend!.height);
-          },
-          { message: `${key} at ${width} px` }
-        )
-        .toBeGreaterThanOrEqual(167);
+      const chart = card.locator('.recharts-wrapper');
+      const legend = card.locator('.recharts-legend-wrapper');
+      // The legend is over the chart, which keeps its 168 px, axis included, however many lines the
+      // legend takes.
+      await expect(async () => {
+        const [plot, names] = await boxes(page, chart, legend);
+        expect(Math.round(plot.height)).toBe(168);
+        expect(names.height).toBeGreaterThan(0);
+        expect(names.y + names.height).toBeLessThanOrEqual(plot.y + 1);
+      }, `${key} at ${width} px`).toPass({ timeout: 10_000 });
     }
   }
   const power = page.locator('[data-gpu-metric="gpuPowerW"]');

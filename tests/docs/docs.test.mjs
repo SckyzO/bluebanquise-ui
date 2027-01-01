@@ -108,6 +108,12 @@ test('passes addresses and paths of pages and headings that exist', () => {
   passes({ ...guide, 'README.md': links.join('\n') });
 });
 
+test('passes the first page of the demo, and no other of its pages', () => {
+  passes({ ...guide, 'README.md': `<${site('demo/')}> or ${site('demo/?director=1')}\n` });
+  fails({ ...guide, 'README.md': site('demo/hosts/c017') }, 'README.md:1', /c017/);
+  fails({ ...guide, 'README.md': site('demo') }, 'README.md:1', /demo/);
+});
+
 test('fails on a dead address', () => {
   fails({ ...guide, 'README.md': `A UI.\n${site('install/nowhere/')}\n` }, 'README.md:2', /nowhere/);
 });

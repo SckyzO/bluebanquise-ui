@@ -50,6 +50,7 @@ type ChartProps = {
   colors?: string[];
   variant?: string;
   height?: number;
+  heightOf?: string;
   showLegend?: boolean;
   min?: number;
   max?: number;
@@ -285,7 +286,12 @@ describe('the GPUs section', () => {
         chart.title
       );
       const props = chartOf(chart.title);
-      expect(props, chart.title).toMatchObject({ variant: 'line', height: 206, showLegend: true });
+      expect(props, chart.title).toMatchObject({
+        variant: 'line',
+        height: 168,
+        heightOf: 'plot',
+        showLegend: true,
+      });
       expect(props.series.map((s) => s.name)).toEqual(['GPU 0', 'GPU 1', 'GPU 2', 'GPU 3']);
       expect(props.colors).toEqual([0, 1, 2, 3].map(gpuColor));
     }

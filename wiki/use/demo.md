@@ -8,7 +8,9 @@ The demo runs on a simulated cluster, in your browser: 488 hosts, or [20, or 10,
 
 ## Start it
 
-You need Docker:
+[Try it online](https://sckyzo.github.io/bluebanquise-ui/demo/), with nothing to install. It opens on [a login page](#open-it-on-a-login-page): click a name, then "Log in". It is the demo of the last release, and the cluster is your own: nobody else sees what you do.
+
+To run it on your machine, you need Docker:
 
 ```bash
 docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 ghcr.io/sckyzo/bluebanquise-ui:latest
@@ -18,7 +20,32 @@ Then open <http://localhost:8080/?director=1>. To build the image yourself, see 
 
 To stop the demo, press `Ctrl` + `C` in the terminal.
 
-You are `jdoe`, an operator. The user menu, at the top right, switches to another [role](roles.md). The demo sends actions, which the pages of a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
+On your machine, the demo opens at once. You are `jdoe`, an operator, and the user menu, at the top right, switches to another [role](roles.md).
+
+The demo sends actions, which the pages of a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
+
+## Open it on a login page
+
+The demo online opens on a login page, to see the cluster as several people do. To have it on your machine, start the demo with `BBUI_DEMO_LOGIN=yes`:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 \
+  -e BBUI_DEMO_LOGIN=yes \
+  ghcr.io/sckyzo/bluebanquise-ui:latest
+```
+
+It then asks who you are. The password of everyone is `demo`, and the page says so: click a name to fill it in.
+
+| User name  | Role     |
+| ---------- | -------- |
+| `jdoe`     | operator |
+| `alice`    | operator |
+| `mlefevre` | admin    |
+| `guest`    | viewer   |
+
+"Log out", in the user menu, comes back to this page, and the cluster goes on: log in as `alice` to see what `jdoe` has just done. What `jdoe` had not sent yet, such as the last batches of a power reset, is not sent, and the Journal says so. A reload keeps you logged in, in this tab alone, and puts the cluster back as it was.
+
+This page protects nothing. Everything runs in the browser of each visitor, who has a cluster of their own.
 
 ## Play a scenario
 

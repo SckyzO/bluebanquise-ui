@@ -1,8 +1,8 @@
 name: Docs
 
-# The wiki, on https://sckyzo.github.io/bluebanquise-ui/, with each release: the site describes the
-# last version, not main. wiki.yml builds the same site for a pull request and after a merge, and
-# publishes nothing.
+# The wiki, on https://sckyzo.github.io/bluebanquise-ui/, with each release, and the demo under demo/:
+# the site describes the last version, not main. wiki.yml builds the same site for a pull request and
+# after a merge, and publishes nothing.
 on:
   push:
     tags: ['v*']
@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       # The pictures are not in git: they are taken from the demo of this version.
-      - run: make build-image install docs-pictures docs
+      - run: make build-image install docs-pictures docs docs-demo
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist-wiki
