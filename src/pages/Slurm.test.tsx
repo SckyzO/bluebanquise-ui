@@ -11,7 +11,7 @@ import { PreferencesContext, type PreferencesContextValue } from '../app/prefere
 import { RoleContext, roleValue } from '../app/role';
 import { ToolsContext } from '../app/site';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
-import { legendStates } from '../components/mapLayers';
+import { LAYER_STATES } from '../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf, type NodeMapStyle } from '../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import type { Snapshot } from '../data/model';
@@ -1381,8 +1381,7 @@ describe('the partitions panel', () => {
         </ConfigContext>
       );
     };
-    const idOf = (label: string) =>
-      legendStates('slurm').find((e) => e.label === label)?.key ?? label;
+    const idOf = (label: string) => LAYER_STATES.slurm.find((e) => e.label === label)?.id ?? label;
     const has = (el: Element | null | undefined, look: MarkStyle) => {
       for (const c of tokens(look)) expect(el?.classList.contains(c), c).toBe(true);
     };
