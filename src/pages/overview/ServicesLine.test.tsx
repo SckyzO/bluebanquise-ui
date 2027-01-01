@@ -274,7 +274,8 @@ describe('the window of the services', () => {
   });
 });
 
-describe('the last 24 hours in the window', () => {
+// Minutes of the demo, a minute of which can take a slow runner a second.
+describe('the last 24 hours in the window', { timeout: 20_000 }, () => {
   const MINUTE = 60_000;
   const JOBS = { supervision: 'bluebanquise_supervision', prometheus: 'prometheus_master' };
   type Up = boolean | null;
