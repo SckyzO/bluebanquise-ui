@@ -299,6 +299,30 @@ describe('the board', () => {
     expect(boardFrom(NOW - 10 * DAY, NOW)).toBe(NOW - 10 * DAY);
   });
 
+  it('reads what was written before the nodes went out no more often for many returns than for one', () => {
+    let reads = 0;
+    // The board of a long-past visit has them both. The search for a title may end on the first one.
+    const first = entry('n-2', { text: 'weeks ago', at: NOW - 30 * DAY });
+    const old = new Proxy(entry('n-1', { text: 'months ago', at: NOW - 90 * DAY }), {
+      get(target, key, receiver) {
+        reads += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    const readsWith = (returns: number) => {
+      reads = 0;
+      const entries = Array.from({ length: returns }, (_, i) =>
+        did(`j-${returns + 2 - i}`, 'c1', 'Resume', 'back', (i + 1) * MIN, NOW - 6 * HOUR)
+      );
+      const lastVisit = new Map([['jdoe', NOW - 100 * DAY]]);
+      const s = store({ entries: [...entries, first, old], lastVisit });
+      const { back } = buildBoard(s, JDOE, TODAY, NOW);
+      expect(back.map((e) => e.title)).toEqual(entries.map(() => 'back'));
+      return reads;
+    };
+    expect(readsWith(50)).toBe(readsWith(1));
+  });
+
   it('needs the entries written since the oldest time out of its returns, for their titles', () => {
     const visit = NOW - 2 * DAY;
     const oldest = (entries: StoreEntry[], last: number | null = visit) =>

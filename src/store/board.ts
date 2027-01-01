@@ -75,18 +75,18 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   const { outSince } = back;
   if (outSince === undefined || outSince === null) return back.text;
   const hosts = new Set(back.hosts);
-  const meanwhile = (kind: StoreEntry['kind']) =>
-    // Newest first: the first one found is the newest.
-    entries.find(
-      (e) =>
-        e.kind === kind &&
-        e.removed === undefined &&
-        outSince <= e.at &&
-        e.at <= back.at &&
-        meets(e.hosts, hosts)
-    );
+  let note: StoreEntry | undefined;
+  // Newest first: the first one found is the newest, and past the time out there is none to find. A
+  // board has months of entries when its reader's last visit is that old.
+  for (const e of entries) {
+    if (e.at < outSince) break;
+    if (e.kind !== 'logbook' && e.kind !== 'note') continue;
+    if (e.at > back.at || e.removed !== undefined || !meets(e.hosts, hosts)) continue;
+    if (e.kind === 'logbook') return onOneLine(e.text);
+    note ??= e;
+  }
   // A title is one line, and prefills the reason of an action, which is one too.
-  return onOneLine((meanwhile('logbook') ?? meanwhile('note') ?? back).text);
+  return onOneLine((note ?? back).text);
 }
 
 const foldSome = (names: readonly string[]) => (names.length === 0 ? null : fold([...names]));
