@@ -1,5 +1,6 @@
 import { FormRow, NumberInput, SegmentedControl, Select } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
+import { useNodeMapStyle } from '../../../app/useNodeMapStyle';
 import {
   DOWN_RED_RANGE,
   MAPS_RANGES,
@@ -92,6 +93,8 @@ export function PagesTab({
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const { draft, edit, pick, text } = fields;
+  // What the site gives, whatever style this admin has for themselves.
+  const { site } = useNodeMapStyle();
   return (
     <>
       <SettingsSection
@@ -140,7 +143,7 @@ export function PagesTab({
             onChange={(value) => pick(CPU_GPU_TILE, value)}
           />
         </FormRow>
-        <FormRow label={OVERVIEW.tilesColor} description={TILES_COLOR_WORDS}>
+        <FormRow label={OVERVIEW.tilesColor} description={TILES_COLOR_WORDS[site.preset]}>
           <SegmentedControl
             options={TILES_COLOR_OPTIONS}
             value={draft[TILES_COLOR] as TilesColor}

@@ -3,6 +3,7 @@ import { Siren } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { ChartTile } from './ChartTile';
 import type { TilePart } from './tileParts';
 import type { TileShape } from './tileRows';
@@ -124,6 +125,40 @@ describe('ChartTile', () => {
     const phone = show({ shape: PHONE });
     expect(phone.container.querySelector('a svg')).toBeNull();
     expect(phone.container.innerHTML).toContain('text-2xl');
+  });
+
+  it('has the shape of its state beside its name, or its number where the name has no room', () => {
+    const config = {
+      ...DEFAULT_CONFIG,
+      nodeMapStyle: { preset: 'contrast' as const, states: {} },
+    };
+    const isInNumber = (shape: TileShape, parts = PARTS) => {
+      const { container, unmount } = render(
+        <ConfigContext value={{ config, warning: null }}>
+          <MemoryRouter>
+            <ChartTile
+              label="Firing alerts"
+              icon={Siren}
+              value="9"
+              sub="none silenced"
+              state="danger"
+              parts={parts}
+              shape={shape}
+            />
+          </MemoryRouter>
+        </ConfigContext>
+      );
+      const marks = container.querySelectorAll('[data-state-shape]');
+      expect(marks).toHaveLength(1);
+      const isIn = marks[0]!.closest('.text-3xl') !== null;
+      unmount();
+      return isIn;
+    };
+    expect(isInNumber(WIDE)).toBe(false);
+    expect(isInNumber(PHONE)).toBe(false);
+    expect(isInNumber({ ...WIDE, narrow: true, small: true, icon: false })).toBe(true);
+    // With no part there is no arrow, in a tile with no legend either.
+    expect(isInNumber(PHONE, [])).toBe(true);
   });
 
   it('holds nothing that a link may not', () => {

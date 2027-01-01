@@ -1,7 +1,6 @@
 import { Activity, Bell, CircleCheck, Cpu, Server, Siren } from 'lucide-react';
 import { useMemo, type ComponentType, type ReactNode } from 'react';
 import { usePageAccess } from '../../app/pages';
-import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { freshness } from '../../components/freshness';
 import { RefreshError } from '../../components/RefreshError';
 import { listOf } from '../../components/table/pageOf';
@@ -135,15 +134,12 @@ const missing = (waiting: string | null, old: string | null) =>
       : null;
 
 /**
- * The state that fills a tile, null for one left as it is: the choice of the reader decides which
- * tiles are. None with another style of the node map than the default one, chosen to do without
- * these colors.
+ * The state that a tile tells, null for one left as it is: the choice of the reader decides which
+ * tiles do, and the style of the node map how.
  */
 function useFill(): (tile: 'alerts' | 'other', state: TileState | null) => TileState | null {
   const { tilesColor } = useOverviewChoices();
-  const isDefault = useNodeMapStyle().style.preset === 'bluebanquise';
-  return (tile, state) =>
-    isDefault && (tilesColor === 'all' || tilesColor === tile) ? state : null;
+  return (tile, state) => (tilesColor === 'all' || tilesColor === tile ? state : null);
 }
 
 type TileProps = { shape: TileShape };
