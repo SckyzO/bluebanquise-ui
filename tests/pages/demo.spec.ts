@@ -43,8 +43,8 @@ test('the demo opens beside the wiki, under the content policy of the server', a
 test('an address of the demo asks for the login, then opens its page, and again after a reload', async ({
   page,
 }) => {
-  const address = /\/bluebanquise-ui\/demo\/hosts\/c017\?director=1$/;
-  await page.goto('demo/hosts/c017?director=1');
+  const address = /\/bluebanquise-ui\/demo\/hosts\/c017\?director=1#top$/;
+  await page.goto('demo/hosts/c017?director=1#top');
   await expect(nameField(page)).toBeVisible();
   await expect(page).toHaveURL(address);
   await logIn(page, 'alice');

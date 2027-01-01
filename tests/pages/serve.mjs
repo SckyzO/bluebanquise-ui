@@ -23,7 +23,7 @@ createServer((request, response) => {
     });
     response.end(readFileSync(join(root, file)));
   };
-  const { pathname } = new URL(request.url, 'http://localhost');
+  const { pathname, search } = new URL(request.url, 'http://localhost');
   // normalize: the path of a request stays under the root.
   const path = normalize(`/${decodeURIComponent(pathname).slice(base.length)}`);
   if (!pathname.startsWith(base)) return send(404, '404.html');
@@ -31,7 +31,7 @@ createServer((request, response) => {
   if (stat(`${path}.html`)?.isFile()) return send(200, `${path}.html`);
   if (stat(join(path, 'index.html'))?.isFile()) {
     if (path.endsWith('/')) return send(200, join(path, 'index.html'));
-    response.writeHead(301, { Location: `${pathname}/` });
+    response.writeHead(301, { Location: `${pathname}/${search}` });
     return response.end();
   }
   return send(404, '404.html');

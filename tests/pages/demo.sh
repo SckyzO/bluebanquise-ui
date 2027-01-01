@@ -44,7 +44,7 @@ rm -rf "$demo"
 mkdir "$demo"
 docker cp -q "$run_id-demo:/app/dist/." "$demo"
 docker exec -i "$run_id-demo" node --input-type=module - "$base" < tests/pages/page.mjs > "$demo/index.html"
-docker exec "$run_id-demo" node -e "fetch('http://127.0.0.1:8080${base}config.json').then((r) => r.text()).then(console.log)" > "$demo/config.json"
+docker exec "$run_id-demo" node -e "fetch('http://127.0.0.1:8080${base}config.json').then((r) => (r.ok ? r.text() : Promise.reject(new Error('config.json: ' + r.status)))).then(console.log)" > "$demo/config.json"
 cp tests/pages/address.js "$demo/"
 
 browse "$run_id-demo" -- --config tests/pages/playwright.config.ts

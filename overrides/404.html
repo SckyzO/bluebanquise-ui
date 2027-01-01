@@ -2,7 +2,7 @@
 {% block extrahead %}
   {#- GitHub Pages answers with this page for the whole site, and the demo, under demo/, has one file
       for all its pages. An address of the demo goes to that file with its page after the #, which
-      tests/pages/address.js puts back. First in the page, so that the reader does not see it. -#}
+      tests/pages/address.js puts back. Before the body, so that the reader does not see it. -#}
   <script>
     (function () {
       var demo = "{{ "demo/" | url }}";

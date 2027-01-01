@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # make docs-demo leaves a demo in dist-wiki/demo/ only once a browser has tried it: a server that does
-# not answer or a test that fails takes it away, so that docs.yml cannot publish it. It asks for the
+# not answer, a test that fails or a run that is stopped takes it away, so that docs.yml cannot publish it. It asks for the
 # site of make docs, holds the machine lock for its build and its browser, and removes all it started.
 # Checked with a stand-in docker first in PATH, on a copy, so that the worktree's site is left alone.
 set -euo pipefail
@@ -15,7 +15,7 @@ mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'FAKE'
 #!/usr/bin/env bash
 # Logs each call with the state of the lock (held or free). FAKE_FAILS names the call that fails: exec
-# (the page of the server) or browser (the Playwright run).
+# (the page of the server) or browser (the Playwright run), or stop: TERM comes during the Playwright run.
 # The lock's look for what a killed run left: none, not logged.
 if [ "$1" = ps ] || [ "$1 ${2:-}" = 'network ls' ]; then exit 0; fi
 if flock -n "$E2E_LOCK" true; then state=free; else state=held; fi
@@ -27,7 +27,15 @@ case "$1" in
     [ "${FAKE_FAILS:-}" != exec ] || exit 1
     echo served
     ;;
-  run) [[ "$*" != *'/playwright test --config tests/pages/'* || "${FAKE_FAILS:-}" != browser ]] || exit 1 ;;
+  run)
+    if [[ "$*" == *'/playwright test --config tests/pages/'* ]]; then
+      case "${FAKE_FAILS:-}" in
+        browser) exit 1 ;;
+        # Its parent is demo.sh, which then ends this sleep.
+        stop) kill -TERM "$PPID" && exec sleep 30 ;;
+      esac
+    fi
+    ;;
 esac
 exit 0
 FAKE
@@ -76,12 +84,12 @@ mk
 grep -q '^free | ' "$FAKE_LOG" && fail "make docs-demo calls docker without the lock"
 cleaned "a run that passes"
 
-# 3. Anything that fails leaves no demo.
-for what in exec browser; do
+# 3. Anything that fails, or a stop, leaves no demo.
+for what in exec browser stop; do
   FAKE_FAILS="$what" mk
-  [ "$code" -ne 0 ] || fail "$what fails: make docs-demo exits 0"
-  [ "$(files)" = "404.html " ] || fail "$what fails: it leaves $(files)"
-  cleaned "$what fails"
+  [ "$code" -ne 0 ] || fail "$what: make docs-demo exits 0"
+  [ "$(files)" = "404.html " ] || fail "$what: it leaves $(files)"
+  cleaned "$what"
 done
 
 [ "$status" -eq 0 ] && echo "ok: make docs-demo leaves a demo beside the wiki only once it has been tried in a browser"
