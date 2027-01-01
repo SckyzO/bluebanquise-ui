@@ -13,7 +13,7 @@ import { Unconfirmed } from '../store/errors';
  * (the result of an action that claimed its nodes). A failure is said whatever `done` is. True once
  * the write went through, if the component is still there to act on it; false otherwise.
  */
-export type StoreWriteDone = string | { warning: string } | null;
+type StoreWriteDone = string | { warning: string } | null;
 export type StoreWrite = <T>(
   done: string | ((result: T) => StoreWriteDone),
   write: () => Promise<T>

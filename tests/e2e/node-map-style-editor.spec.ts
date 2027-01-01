@@ -3,7 +3,7 @@ import { boxes } from './helpers';
 
 // Opens the node map style editor under Profile and returns its Preset radiogroup. A viewer or an
 // operator can do this: the section reads no role.
-export async function openOwnStyleEditor(page: Page): Promise<Locator> {
+async function openOwnStyleEditor(page: Page): Promise<Locator> {
   await page.goto('/profile?tab=node-map');
   await page.getByText('My own style', { exact: true }).click();
   const presets = page.getByRole('radiogroup', { name: 'Preset' });

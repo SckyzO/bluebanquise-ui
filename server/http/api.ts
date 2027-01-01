@@ -29,7 +29,7 @@ import type { Worker } from '../worker/worker';
 import { BadBody } from './body';
 import { opaqueTags } from './pages';
 
-export type ApiRequest = {
+type ApiRequest = {
   who: Caller;
   /** Without its question mark. */
   query: string;

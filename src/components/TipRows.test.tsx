@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
-import { legendStates, type Layer, type StateKey, type TipRow } from './mapLayers';
+import { LAYER_STATES, type Layer, type StateKey, type TipRow } from './mapLayers';
 import { presetLook } from './nodeMapStyle';
 import { TipRows } from './TipRows';
 
@@ -32,7 +32,7 @@ const LAYERS: Layer[] = ['sup', 'power', 'slurm', 'alerts'];
 describe('TipRows', () => {
   it('has a mark for every state a source can say, "No data yet" included', () => {
     for (const layer of LAYERS) {
-      const states = new Set<string>([...legendStates(layer).map((s) => s.key), 'unknown']);
+      const states = new Set<string>([...LAYER_STATES[layer].map((s) => s.id), 'unknown']);
       const rows = [...states].map((state): TipRow => {
         const words = [{ text: state, state: state as StateKey }];
         return { source: state, layer, state: state as StateKey, words };

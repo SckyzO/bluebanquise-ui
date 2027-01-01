@@ -4,7 +4,7 @@ import type { Host } from '../../data/model';
 import { compare, firstOf, unitsOf, type Unit } from '../../data/units';
 import { mapGroups } from '../mapLayers';
 
-export interface Zone {
+interface Zone {
   key: string;
   label: string;
   /** `size`: every host that the inventory has in the rack, drawn or not; of a slice, its hosts. */

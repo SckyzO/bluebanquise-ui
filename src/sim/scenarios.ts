@@ -80,7 +80,7 @@ interface ScenarioContext {
 /** A lab alert a step makes fire: `name` is a Prometheus alerting rule, `hosts` a node set. */
 export type StepAlert = { name: string; hosts: string };
 
-export type StepExpect = { text: string; alert?: StepAlert };
+type StepExpect = { text: string; alert?: StepAlert };
 
 interface ScenarioStep {
   label: string;

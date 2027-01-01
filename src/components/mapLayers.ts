@@ -231,11 +231,6 @@ export function stateLabel(layer: Layer, id: StateKey): string {
   return LAYER_STATES[layer].find((s) => s.id === id)?.label ?? id;
 }
 
-/** The states a layer can show, in legend order, whatever the snapshot. */
-export function legendStates(layer: Layer): { key: string; label: string }[] {
-  return LAYER_STATES[layer].map((s) => ({ key: s.id, label: s.label }));
-}
-
 // A group of more than 32 hosts would stand five rows tall or more in a share of a line: it takes
 // a line of its own, across the whole width. The smaller ones share the lines under it.
 const SHARED_MAX = 32;
@@ -266,7 +261,7 @@ const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unkno
 export const POWER_LABEL = { on: 'On', off: 'Off', bmc: 'BMC error', unknown: 'Unknown' };
 
 /** A few words of an answer, and the state they say. */
-export interface TipWord {
+interface TipWord {
   text: string;
   state: StateKey;
 }

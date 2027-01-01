@@ -31,16 +31,17 @@ Open http://localhost:5173. You must see the Overview of a simulated cluster, wh
 
 `make check` takes a few minutes. While you work, run one of its steps alone:
 
-| Command             | What it checks                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| `make lint`         | ESLint, which also holds [the rules of the simulator and of the store](architecture.md) |
-| `make format-check` | That `make format` would change nothing                                                 |
-| `make typecheck`    | The types                                                                               |
-| `make test`         | The unit tests. `make test SHARD=2/3` runs the second third of the files                |
-| `make test-make`    | The `Makefile` and its scripts, without Docker                                          |
-| `make test-docs`    | [This wiki](tests.md#this-wiki)                                                         |
-| `make build`        | That the application builds, into `dist/`                                               |
-| `make test-build`   | What `make build` has just written                                                      |
+| Command             | What it checks                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `make lint`         | ESLint, which also holds [the rules of the simulator and of the store](architecture.md)                                  |
+| `make dead-code`    | The files, exports and dependencies that nothing uses. A new program that a script starts needs its line in `knip.jsonc` |
+| `make format-check` | That `make format` would change nothing                                                                                  |
+| `make typecheck`    | The types                                                                                                                |
+| `make test`         | The unit tests. `make test SHARD=2/3` runs the second third of the files                                                 |
+| `make test-make`    | The `Makefile` and its scripts, without Docker                                                                           |
+| `make test-docs`    | [This wiki](tests.md#this-wiki)                                                                                          |
+| `make build`        | That the application builds, into `dist/`                                                                                |
+| `make test-build`   | What `make build` has just written                                                                                       |
 
 For a command that has no target, `./devctl run <command>` runs it in the development image, and `./devctl shell` opens a shell there. One test file, for example:
 

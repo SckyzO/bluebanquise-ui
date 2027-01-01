@@ -15,7 +15,7 @@ const EVERYTHING: PageCan = { actions: true, plans: true };
 export const hasBack = ({ actions }: Pick<Can, 'actions'>): boolean => actions;
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
-export const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
+const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
 
 export type OperationsTab = (typeof OPERATIONS_TABS)[number];
 

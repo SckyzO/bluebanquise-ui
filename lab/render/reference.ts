@@ -11,17 +11,17 @@ export class RenderError extends Error {
 }
 
 /** Ansible's `!unsafe` reads as the string it holds. */
-export const UNSAFE: ScalarTag = { tag: '!unsafe', resolve: (text) => text };
+const UNSAFE: ScalarTag = { tag: '!unsafe', resolve: (text) => text };
 
-export type Exporter = { name: string; port: number };
-export type SingleExporter = {
+type Exporter = { name: string; port: number };
+type SingleExporter = {
   name: string;
   address: string;
   port: number;
   scrape_interval?: string;
 };
 
-export type PrometheusVars = {
+type PrometheusVars = {
   prometheus_server_configuration_global: Record<string, unknown>;
   prometheus_server_prometheus_host: string;
   prometheus_server_alertmanager_host: string;

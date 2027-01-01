@@ -14,7 +14,7 @@ import type { WorkerStep } from './worker';
  * is, ms. Somebody takes a node, then drains it: until the drain shows, it reads as in production.
  * And a Prometheus that has just restarted has no alert until it has judged its rules.
  */
-export const CLAIM_SETTLE_MS = 120_000;
+const CLAIM_SETTLE_MS = 120_000;
 /**
  * Between two rounds in a row, at most: a round every 30 s, which may take 30 s and a tick more. A
  * round older than this ends nothing: the machine has slept.

@@ -2,7 +2,7 @@
 // one page have the same bytes.
 import type { Page, PlaywrightTestConfig } from '@playwright/test';
 
-export const FROZEN = new Date('2026-12-11T09:00:00Z');
+const FROZEN = new Date('2026-12-11T09:00:00Z');
 
 /**
  * Stops the page's clock at `ms` after FROZEN; call it before the page loads, then again to move the

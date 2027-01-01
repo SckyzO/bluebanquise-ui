@@ -27,8 +27,7 @@ const totalOf = (parts: readonly TilePart[]): number =>
   parts.reduce((sum, part) => sum + part.value, 0);
 
 /** "30 working, 2 down". */
-export const wordsOf = (parts: readonly TilePart[]): string =>
-  parts.map(wordOf).join(', ') || 'none';
+const wordsOf = (parts: readonly TilePart[]): string => parts.map(wordOf).join(', ') || 'none';
 
 // ─── The issues by age ───────────────────────────────────────────────────────────
 

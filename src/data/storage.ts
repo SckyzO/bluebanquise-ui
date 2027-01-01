@@ -10,7 +10,7 @@ export const STORAGE_RANGE_MS = 7 * DAY_MS;
 export const STORAGE_STEP_MS = HOUR_MS;
 
 /** One file system, its share used at each time it had one, the oldest first: never without a point. */
-export interface FileSystem {
+interface FileSystem {
   /** Empty for the series that have no `mountpoint` label. */
   mountpoint: string;
   points: Series['points'];
@@ -44,7 +44,7 @@ export const isFullSoon = ({ fullInMs }: FileSystemState): boolean =>
 /** The level of a percentage: what is written and its color go together. */
 export const fillLevel = (percent: number): FillLevel =>
   percent >= FULL_PERCENT ? 'full' : percent >= HIGH_PERCENT ? 'high' : null;
-export const HIGH_PERCENT = 80;
+const HIGH_PERCENT = 80;
 const FULL_PERCENT = 90;
 
 /** A quota can be passed. Far above it, the expression gives something else, such as percentages. */
