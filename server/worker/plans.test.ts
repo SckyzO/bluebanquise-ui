@@ -1690,6 +1690,28 @@ describe('what a step says', () => {
     expect(drainsSent()).toBe(1);
   });
 
+  it('a write that was lost for good is made again, and sends no second drain', async () => {
+    const id = await cluster.plan(NODES);
+    const { lease } = cluster.server();
+    const { asLeader } = lease;
+    let isLost = false;
+    // The write that closes the drain is undone, and nobody knows.
+    lease.asLeader = async (work) => {
+      if (isLost) return asLeader(work);
+      return asLeader(async (rows) => {
+        const result = await work(rows);
+        if (!(await rows.plan(id))?.drainRan) return result;
+        isLost = true;
+        throw new CommitUnknown('gone');
+      });
+    };
+    await cluster.run(6 * MINUTE);
+    expect(isLost).toBe(true);
+    expect(drainsSent()).toBe(1);
+    expect((await said()).map(([action]) => action)).toEqual(['drained', 'Start maintenance']);
+    expect(await cluster.row(id)).toMatchObject({ drained: NODES, maintained: NODES });
+  });
+
   it('plans that break have a line each, once, and do not hold up the others', async () => {
     const broken = [await cluster.plan(['c001']), await cluster.plan(['c002'])];
     const id = await cluster.plan(['c003']);
