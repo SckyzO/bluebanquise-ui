@@ -55,15 +55,30 @@ const kindOf = (plan: Plan) => (plan.reason === null ? null : PLAN_KIND_LABELS[p
 
 const stateOf = ({ state }: Plan) => (state === 'scheduled' ? null : PLAN_STATE_LABELS[state]);
 
-/** Under the name of a plan in the list: "4 nodes, alice". */
-function Details({ plan }: { plan: Plan }) {
+interface Times {
+  now: number;
+  timeZone: string | undefined;
+}
+
+/** "Due since 08:00", or "was due to end 08:00" of one that runs; null while it is on time. */
+function lateText({ state, startsAt, endsAt }: Plan, { now, timeZone }: Times): string | null {
+  const when = (t: number) => formatWithinWeek(t, now, timeZone);
+  if (state === 'scheduled' && startsAt <= now) return `Due since ${when(startsAt)}`;
+  if (state === 'running' && endsAt <= now) return `was due to end ${when(endsAt)}`;
+  return null;
+}
+
+/** Under the name of a plan in the list: "4 nodes, alice", after its state and how late it is. */
+function Details({ plan, ...times }: { plan: Plan } & Times) {
+  const state = [stateOf(plan), lateText(plan, times)].filter((part) => part !== null).join(', ');
   const kind = kindOf(plan);
   return (
     <>
-      {kind !== null && <span className="sr-only">{kind}, </span>}
-      {[stateOf(plan), nodeCount(plan.hosts.length), plan.assignee]
-        .filter((part) => part !== null)
-        .join(', ')}
+      {state !== '' && `${state}, `}
+      {kind !== null && (
+        <span className="sr-only">{state === '' ? kind : kind.toLowerCase()}, </span>
+      )}
+      {nodeCount(plan.hosts.length)}, {plan.assignee}
     </>
   );
 }
@@ -78,11 +93,6 @@ function firstOf<T>(items: readonly T[], max: number, planOf: (item: T) => Plan)
   ];
   const kept = new Set(ranked.slice(0, max));
   return items.filter((item) => kept.has(item));
-}
-
-interface Times {
-  now: number;
-  timeZone: string | undefined;
 }
 
 function List({ plans, now, timeZone }: { plans: readonly Plan[] } & Times) {
@@ -112,8 +122,8 @@ function List({ plans, now, timeZone }: { plans: readonly Plan[] } & Times) {
               >
                 {planName(plan)}
               </Link>
-              <span className="block truncate text-xs text-(--color-text-secondary)">
-                <Details plan={plan} />
+              <span className="block text-xs wrap-anywhere text-(--color-text-secondary)">
+                <Details plan={plan} now={now} timeZone={timeZone} />
               </span>
             </span>
           </li>
@@ -176,16 +186,16 @@ function Bar({ bar, now, timeZone }: { bar: PlanBar } & Times) {
 }
 
 /** What was not started, which waits for somebody, or what runs or is late, or what comes next. */
-function nextText(plans: readonly Plan[], { now, timeZone }: Times): string {
+function nextText(plans: readonly Plan[], times: Times): string {
   const plan = plans.find(isWaiting) ?? plans[0]!;
+  const late = lateText(plan, times);
   const what = `${PLAN_KIND_LABELS[plan.kind].toLowerCase()} by ${plan.assignee}`;
-  const when = (t: number) => formatWithinWeek(t, now, timeZone);
+  const when = (t: number) => formatWithinWeek(t, times.now, times.timeZone);
   if (isWaiting(plan)) return `Not started: ${what}, due ${when(dueAt(plan))}`;
   if (plan.state === 'running') {
-    const end = plan.endsAt <= now ? 'was due to end' : 'until';
-    return `Running: ${what}, ${end} ${when(plan.endsAt)}`;
+    return `Running: ${what}, ${late ?? `until ${when(plan.endsAt)}`}`;
   }
-  if (plan.startsAt <= now) return `Due since ${when(plan.startsAt)}: ${what}`;
+  if (late !== null) return `${late}: ${what}`;
   return `Next: ${when(plan.startsAt)}, ${what}`;
 }
 
