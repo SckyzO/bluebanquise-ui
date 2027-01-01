@@ -52,7 +52,8 @@ export function MapCard({ modes, mode, setMode }: ReturnType<typeof useMapMode>)
                 </h2>
                 <MapModes modes={modes} value={mode} onChange={setMode} />
               </div>
-              {/* In the place of the line, not under it: the page is no higher while a pack is silent. */}
+              {/* In the place of the line, not under it. Beside what a click opens it is a long one: as
+                  under any long line, a narrow card then puts its layers on a row of their own. */}
               {layer === 'fed' && leftOut !== null ? (
                 <p className="flex flex-wrap gap-x-1.5 text-sm text-(--color-text-secondary)">
                   <RefreshError what="Not on the map" error={leftOut} className="text-sm!" />{' '}
