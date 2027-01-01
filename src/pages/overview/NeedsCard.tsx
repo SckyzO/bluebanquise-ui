@@ -64,7 +64,10 @@ export function NeedsCard({ mapMode, newsHeight = 0 }: { mapMode: MapMode; newsH
     most,
     isSplit: split,
     firstData: firstDataOf(snapshot, canRead),
-    settledFor: `${look} ${cpuGpuTile} ${map} ${mapMode} ${JSON.stringify(widgets)} ${newsHeight}`,
+    // The role says which of the widgets are there.
+    settledFor: [look, cpuGpuTile, map, mapMode, JSON.stringify(widgets), canRead, newsHeight].join(
+      ' '
+    ),
     inList: title,
   });
   const rows = useMemo(() => all.slice(0, max), [all, max]);

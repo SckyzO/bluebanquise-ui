@@ -1,7 +1,7 @@
 // The lines of the Overview that a site writes in its config.json.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, belowFold } from './axe';
-import { scrollWidths } from './helpers';
+import { boxes, scrollWidths } from './helpers';
 
 /** Opens the Overview of a site whose config.json says this of it. */
 async function openWith(page: Page, overview: object) {
@@ -10,7 +10,6 @@ async function openWith(page: Page, overview: object) {
   await expect(card(page, 'What needs someone').locator('tbody tr').first()).toBeVisible();
 }
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
-const box = async (page: Page, name: string) => (await card(page, name).boundingBox())!;
 
 test.use({ viewport: { width: 2560, height: 1270 } });
 
@@ -18,18 +17,26 @@ test('a line has one widget on the whole width, and its own height', async ({ pa
   await openWith(page, { widgets: [['happened'], ['load']] });
   const list = page.getByRole('list', { name: 'What happened' });
   await expect(list).toBeVisible();
-  const [happened, load] = [await box(page, 'What happened'), await box(page, 'Load and power')];
+  await expect(card(page, 'What happened, scrollable')).toHaveCount(0);
+  const [happened, load, end] = await boxes(
+    page,
+    card(page, 'What happened'),
+    card(page, 'Load and power'),
+    list
+  );
   expect(load.width).toBeCloseTo(happened.width, 0);
   expect(load.y).toBeGreaterThan(happened.y + happened.height);
-  await expect(card(page, 'What happened, scrollable')).toHaveCount(0);
   // The whole of its list is in the card.
-  const end = (await list.boundingBox())!;
   expect(end.y + end.height).toBeLessThanOrEqual(happened.y + happened.height + 1);
 });
 
 test('the widgets of a line keep the order of the site, in line with the map', async ({ page }) => {
   await openWith(page, { widgets: [['happened', 'load']] });
-  const [happened, load] = [await box(page, 'What happened'), await box(page, 'Load and power')];
+  const [happened, load] = await boxes(
+    page,
+    card(page, 'What happened'),
+    card(page, 'Load and power')
+  );
   expect(load.x).toBeGreaterThan(happened.x + happened.width);
   expect(load.width / happened.width).toBeCloseTo(3 / 2, 1);
   expect(happened.height).toBeCloseTo(load.height, 0);
@@ -48,8 +55,12 @@ for (const [width, height] of [
     await page.goto('/');
     await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
     await expect(card(page, 'Cluster map')).toHaveCount(0);
-    const tiles = (await page.locator('[data-tiles]').boundingBox())!;
-    expect((await box(page, 'What needs someone')).width).toBeCloseTo(tiles.width, 0);
+    const [tiles, needs] = await boxes(
+      page,
+      page.locator('[data-tiles]'),
+      card(page, 'What needs someone')
+    );
+    expect(needs.width).toBeCloseTo(tiles.width, 0);
     expect(await scrollWidths(page, width)).toEqual([]);
     expect(await axeViolations(page)).toEqual([]);
   });

@@ -3,7 +3,7 @@ import { createElement, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
-import type { Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import type { MapMode } from '../../components/maps/modes';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
@@ -397,6 +397,30 @@ describe('NeedsCard', () => {
       windowHeight = 1250;
       rerender(page({ map: false, widgets: [] }));
       expect(bodyRows()).toHaveLength(10);
+    });
+
+    it('settles again for another role, which may not have every line of widgets', () => {
+      const source = fakeSource(makeSnapshot(causes(12))).source;
+      const page = (role: Role) => (
+        <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
+          <div style={{ overflowY: 'auto' }} data-testid="page">
+            <OverviewChoicesProvider>
+              <NowDataProvider>
+                <NeedsCard mapMode="marks" />
+              </NowDataProvider>
+            </OverviewChoicesProvider>
+          </div>
+        </RoleContext>
+      );
+      const { rerender } = render(page('operator'), { wrapper: nowWrapper(source) });
+      expect(bodyRows()).toHaveLength(7);
+      // "What happened" goes: as much room as a higher window gives.
+      windowHeight = 1250;
+      rerender(page('viewer'));
+      expect(bodyRows()).toHaveLength(10);
+      windowHeight = 1100;
+      rerender(page('operator'));
+      expect(bodyRows()).toHaveLength(7);
     });
 
     it('waits for what sets its own height once it is on the page, as the map in Dots', () => {
