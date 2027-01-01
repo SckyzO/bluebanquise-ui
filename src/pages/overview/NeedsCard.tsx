@@ -5,6 +5,7 @@ import { useCallback, useMemo, useRef, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
+import type { MapMode } from '../../components/maps/modes';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
@@ -33,7 +34,8 @@ const TITLE = 'What needs someone';
 const ROOM =
   'min-h-[calc(2*var(--spacing-cell-head)+1.34*var(--text-xs)+1px+var(--rows)*(2*var(--spacing-cell-body)+1.6*var(--text-sm)+1px))]';
 
-export function NeedsCard() {
+/** `mapMode`: the view of the map beside the list, each of its own height. */
+export function NeedsCard({ mapMode }: { mapMode: MapMode }) {
   const { canRead } = useRole();
   const { can } = useSource();
   const timeZone = useTimeZone();
@@ -56,11 +58,13 @@ export function NeedsCard() {
     most,
     isSplit: split,
     firstData: firstDataOf(snapshot, canRead),
-    settledFor: `${look} ${cpuGpuTile}`,
+    settledFor: `${look} ${cpuGpuTile} ${mapMode}`,
     inList: title,
   });
   const rows = useMemo(() => all.slice(0, max), [all, max]);
   const links = needsLinks({ snapshot, ops, canPlan: can.plans, canRead, timeZone });
+  // While measured, the line of links is there, for those to come.
+  const hasMore = all.length > rows.length || (isMeasured && links.length === 0);
 
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
@@ -153,10 +157,10 @@ export function NeedsCard() {
           }
         />
       </div>
-      {(all.length > rows.length || links.length > 0) && (
+      {(hasMore || links.length > 0) && (
         // At the end of the card, which the map beside it can make taller than its rows.
         <ul className="mt-auto flex flex-col gap-x-5 gap-y-2 px-4 py-3 sm:flex-row sm:flex-wrap">
-          {all.length > rows.length && (
+          {hasMore && (
             <li>
               <Link href="/operations" className="text-xs">
                 {count === null ? 'More' : `${countText(count - rows.length)} more`} in Operations

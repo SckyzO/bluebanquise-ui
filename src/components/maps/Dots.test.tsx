@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
@@ -111,6 +112,31 @@ describe('Dots', () => {
     expect(picture()).toHaveTextContent('Iceberg 2');
     expect(picture()).toHaveTextContent('32 nodes, 8 out');
     expect(screen.getByRole('button', { name: /^st1, / })).toBeInTheDocument();
+  });
+
+  it('has its height for a neighbour that measures the page before it is painted', () => {
+    const heights: string[] = [];
+    /** Drawn twice, as the map is once it knows its width; its effect comes before the map's. */
+    function Neighbour() {
+      const [turn, setTurn] = useState(0);
+      useLayoutEffect(() => {
+        const measure = () => {
+          heights.push(canvas().style.height);
+          if (turn === 0) setTurn(1);
+        };
+        measure();
+      }, [turn]);
+      return null;
+    }
+    renderOn(
+      hosts(),
+      <>
+        <Neighbour />
+        <Dots layer="fed" onUnit={vi.fn()} />
+      </>
+    );
+    expect(canvas().style.height).not.toBe('');
+    expect(heights.at(-1)).toBe(canvas().style.height);
   });
 
   it('counts each state in words above it', () => {

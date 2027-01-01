@@ -216,6 +216,31 @@ test.describe('with as many rows as the window holds', () => {
     await expect(listRows(page)).toHaveCount(5);
   });
 
+  test('the list settles again for another view of the map', async ({ page }) => {
+    // Too low for the page with the marks, the highest of the views.
+    await page.setViewportSize({ width: 2560, height: 1150 });
+    await page.goto('/');
+    const map = page.getByRole('region', { name: 'Cluster map' });
+    const view = (name: string) => map.getByRole('radio', { name, exact: true });
+    /** The rows of the list, and how far the page goes past the window. */
+    const settled = async () => ({
+      rows: await listRows(page).count(),
+      past: await belowFold(page),
+    });
+    await expect(view('Marks')).toBeChecked();
+    await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+    const before = await settled();
+    await view('Bars').click();
+    await expect.poll(async () => (await settled()).past).toBeLessThan(before.past);
+    const picked = await settled();
+    // The same as for who opens the page with this view.
+    await page.reload();
+    await expect(view('Bars')).toBeChecked();
+    await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+    await expect.poll(settled).toEqual(picked);
+    expect(picked.rows).toBeLessThan(before.rows);
+  });
+
   test('a number chosen in the panel stays, until Auto', async ({ page }) => {
     await page.goto('/');
     await expect(listRows(page)).toHaveCount(7);

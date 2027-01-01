@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { createElement } from 'react';
+import { createElement, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import type { Role } from '../../app/role';
+import type { MapMode } from '../../components/maps/modes';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
 import type { DataSource } from '../../data/source';
@@ -51,7 +52,7 @@ const renderCard = (source: DataSource = seeded(), role: Role = 'operator') =>
   render(
     <OverviewChoicesProvider>
       <NowDataProvider>
-        <NeedsCard />
+        <NeedsCard mapMode="marks" />
         {createElement(Address)}
       </NowDataProvider>
     </OverviewChoicesProvider>,
@@ -112,7 +113,7 @@ describe('NeedsCard', () => {
       <ConfigContext value={{ config, warning: null }}>
         <OverviewChoicesProvider>
           <NowDataProvider>
-            <NeedsCard />
+            <NeedsCard mapMode="marks" />
           </NowDataProvider>
         </OverviewChoicesProvider>
       </ConfigContext>,
@@ -190,9 +191,9 @@ describe('NeedsCard', () => {
 
   describe('with as many rows as the window holds', () => {
     const ROW = 50;
-    /** What is above the rows, the title of the page included, and under them. */
+    /** What is above the rows, the title of the page included, and the line of links under them. */
     const ABOVE = 400;
-    const BELOW = 50;
+    const LINKS = 50;
     /** In two columns, what is under the list and the map. */
     const CHARTS = 300;
     let windowHeight: number;
@@ -208,7 +209,8 @@ describe('NeedsCard', () => {
           .querySelector<HTMLElement>('[style*="--rows"]')
           ?.style.getPropertyValue('--rows') ?? 0
       );
-    const listBottom = () => ABOVE + Math.max(listed(), kept()) * ROW + BELOW;
+    const linksHeight = () => (document.querySelector('section ul') === null ? 0 : LINKS);
+    const listBottom = () => ABOVE + Math.max(listed(), kept()) * ROW + linksHeight();
     const scroller = () => document.querySelector<HTMLElement>('[data-testid="page"]')!;
 
     beforeEach(() => {
@@ -236,18 +238,31 @@ describe('NeedsCard', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    const openPage = (source: DataSource, role: Role = 'operator') =>
+    const openPage = (source: DataSource, role: Role = 'operator', beside?: ReactNode) =>
       render(
         <div style={{ overflowY: 'auto' }} data-testid="page">
           <OverviewChoicesProvider>
             <NowDataProvider>
-              <NeedsCard />
+              <WithMap />
+              {beside}
             </NowDataProvider>
             {createElement(Rows)}
           </OverviewChoicesProvider>
         </div>,
         { wrapper: nowWrapper(source, role) }
       );
+    /** The card, and the view of the map beside it, which a click changes. */
+    function WithMap() {
+      const [mapMode, setMapMode] = useState<MapMode>('marks');
+      return (
+        <>
+          <NeedsCard mapMode={mapMode} />
+          <button type="button" onClick={() => setMapMode('racks')}>
+            Racks
+          </button>
+        </>
+      );
+    }
     /** Picks a number of rows, as the Display button does. */
     function Rows() {
       const { set } = useOverviewChoices();
@@ -341,6 +356,33 @@ describe('NeedsCard', () => {
       expect(bodyRows()).toHaveLength(3);
       expect(measured).toHaveLength(before);
       expect(kept()).toBe(0);
+    });
+
+    it('settles again for the view of the map that the reader picks', () => {
+      mapHeight = 430;
+      open();
+      expect(bodyRows()).toHaveLength(7);
+      mapHeight = 530;
+      fireEvent.click(screen.getByRole('button', { name: 'Racks' }));
+      expect(bodyRows()).toHaveLength(9);
+    });
+
+    it('waits for what sets its own height once it is on the page, as the map in Dots', () => {
+      windowHeight = 1250;
+      mapHeight = 2000;
+      function Dots() {
+        const [, setWidth] = useState(0);
+        useLayoutEffect(() => {
+          const draw = () => {
+            mapHeight = 0;
+            setWidth(1);
+          };
+          draw();
+        }, []);
+        return null;
+      }
+      openPage(fakeSource(makeSnapshot(causes(12))).source, 'operator', <Dots />);
+      expect(bodyRows()).toHaveLength(10);
     });
 
     describe('while the first data comes', () => {

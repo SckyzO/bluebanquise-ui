@@ -106,7 +106,8 @@ function useLayoutTurn(inList: RefObject<Element | null>): number {
  * The most rows that the list may have, `most` at most. It is settled before the page is painted:
  * the list is drawn with each number in turn, from the most, and measured. Then again when the
  * window, its layout or `settledFor` changes, and when the first data is there. Never because a row
- * came or went: while `isMeasured`, the list keeps the room of the rows that it does not have.
+ * came or went: while `isMeasured`, the list keeps the room of the rows and of the links that it
+ * does not have.
  * Until the fonts are there, a row is a little lower: they settle it again too.
  *
  * @param isOn Whether the number follows the window: `most` otherwise.
@@ -136,29 +137,38 @@ export function useFittingRows({
   if (IN_ORDER.indexOf(firstData) > IN_ORDER.indexOf(data)) setData(firstData);
 
   const key = [isOn, most, isSplit, size, turn, fonts, data, settledFor].join(' ');
-  const start = { key, rows: most, past: [] as number[], isSettled: !isOn };
+  // Measured from the second drawing: the map in Dots gets its size once it is on the page.
+  const start = { key, rows: most, past: [] as number[], isDrawn: false, isSettled: !isOn };
   const [held, setHeld] = useState(start);
   let now = held;
   if (held.key !== key) {
     now = start;
     setHeld(start);
   }
-  const { rows, past, isSettled } = now;
+  const { rows, past, isDrawn, isSettled } = now;
 
   useLayoutEffect(() => {
     if (isSettled) return;
     const measure = () => {
+      if (!isDrawn) {
+        setHeld({ key, rows, past, isDrawn: true, isSettled });
+        return;
+      }
       const list = inList.current?.closest('section');
       const page = list && scrollerOf(list);
-      if (!page) return;
+      if (!page) {
+        // Nothing scrolls around the list: it has all its rows.
+        setHeld({ key, rows, past, isDrawn, isSettled: true });
+        return;
+      }
       const px = pastWindow(list, page, isSplit);
       const all = [...past, px];
       const isLast = px <= 0 || rows === LEAST;
       const next = isLast ? fittingRows(all, most) : rows - 1;
-      setHeld({ key, rows: next, past: all, isSettled: isLast });
+      setHeld({ key, rows: next, past: all, isDrawn, isSettled: isLast });
     };
     measure();
-  }, [isSettled, key, rows, past, most, isSplit, inList]);
+  }, [isSettled, isDrawn, key, rows, past, most, isSplit, inList]);
 
   // After each measure, since what it draws is what asks for a font. jsdom has none.
   useEffect(() => {
