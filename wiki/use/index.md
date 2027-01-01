@@ -327,7 +327,7 @@ The Overview and Operations say [what is new since your visit](#what-is-new-sinc
 
 - **Counter**, the one you start with: a number beside the title. Click it for the list. It takes no room on the page.
 - **Banner**: a line under the title, with the three newest issues by name and how many others there are. The cross does what "Mark as seen" does: the line goes, and comes back when there is more. It adds a line to the page, so the list of the Overview may have fewer rows, or the page may go past your window.
-- **Bell**: at the top of the notifications, on every page, with the three newest issues by name. The number on the bell counts the news with the notifications. When you open the bell, the notifications are read. The news stays in the number until you click "Mark as seen".
+- **Bell**: at the top of the notifications, on every page, with the three newest issues by name. The number on the bell counts the news with the notifications. When you open the bell, the notifications are read. The news stays in the number until you click "Mark as seen". The bell beats for a notification that you have not read, never for the news alone.
 
 With nothing new, nothing shows. When nothing new came but a source has no fresh data, the banner turns orange and says which one. The bell says it too, with no number.
 
