@@ -104,7 +104,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 The drawer only offers the widgets that your site and your role have. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
 
-"Maintenances" has those planned in the next 7 days, on a week or in a list. Click one to open it in Operations. A red one was not started, and waits for somebody.
+"Maintenances" has those planned in the next 7 days, on a week or in a list. Click one to open it in Operations. A red one was not started, and waits for somebody. The list also says when one is late: "Due since 08:00", or "was due to end 08:00" for one that still runs. The week says it under the days, when it shows every maintenance.
 
 "Storage" has the four fullest file systems, as bars or as curves over 7 days, once your site has written [its expression](../configure/tiles.md#storage). "Full in about 9 days" is the pace of the last 7 days: a purge or a large copy changes it.
 

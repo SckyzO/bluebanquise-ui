@@ -201,9 +201,40 @@ describe('the list', () => {
       'list'
     );
     expect(texts()).toEqual([
-      '10 Dec 22:00 UTCfor 9 d 11 hFan swapMaintenance, Running, 1 node, jdoe',
+      '10 Dec 22:00 UTCfor 9 d 11 hFan swapRunning, maintenance, 1 node, jdoe',
       'Sat 08:00 UTCfor 4 hFan swapUpdate, 4 nodes, alice',
     ]);
+  });
+});
+
+describe('a late one in the list', () => {
+  const details = (plan: Plan) => {
+    const { unmount } = open([plan], 'list');
+    const row = rows()[0]!.textContent;
+    unmount();
+    return row.slice(row.indexOf('Fan swap') + 'Fan swap'.length);
+  };
+
+  it('says since when it should have started', () => {
+    expect(details(makePlan('p-1', NOW - HOUR))).toBe(
+      'Due since 08:00 UTC, maintenance, 1 node, jdoe'
+    );
+    expect(details(makePlan('p-1', NOW + HOUR))).toBe('Maintenance, 1 node, jdoe');
+  });
+
+  it('says when it should have ended', () => {
+    const running = (endsAt: number) =>
+      details(makePlan('p-1', NOW - 7 * HOUR, { state: 'running', endsAt }));
+    expect(running(NOW - HOUR)).toBe(
+      'Running, was due to end 08:00 UTC, maintenance, 1 node, jdoe'
+    );
+    expect(running(NOW + HOUR)).toBe('Running, maintenance, 1 node, jdoe');
+  });
+
+  it('only says that it was not started when it waits for somebody', () => {
+    expect(details(makePlan('p-1', NOW - 7 * HOUR, { state: 'waiting' }))).toBe(
+      'Not started, maintenance, 1 node, jdoe'
+    );
   });
 });
 
