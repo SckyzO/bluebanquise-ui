@@ -170,7 +170,11 @@ export type MapsConfig = {
   marksMax: number;
 };
 
-export const DEFAULT_MAPS: MapsConfig = { layout: 'auto', hostsMax: 60, marksMax: 1000 };
+export const DEFAULT_MAPS: MapsConfig = {
+  layout: 'auto',
+  hostsMax: 60,
+  marksMax: 1000,
+};
 
 export const MAPS_RANGES: Record<'hostsMax' | 'marksMax', { min: number; max: number }> = {
   hostsMax: { min: 0, max: 200 },
@@ -187,7 +191,12 @@ export type LogsConfig = {
   datasource: string | null;
 };
 
-export type CustomLink = { name: string; url: string; icon?: string; operatorsOnly?: boolean };
+export type CustomLink = {
+  name: string;
+  url: string;
+  icon?: string;
+  operatorsOnly?: boolean;
+};
 
 export const CUSTOM_LINKS_MAX = 20;
 export const CUSTOM_LINK_NAME_MAX = 40;
@@ -292,7 +301,13 @@ export const DEFAULT_CONFIG: Config = {
 export const LIVE_DEFAULTS: Config = {
   ...DEFAULT_CONFIG,
   clusterName: 'Cluster',
-  links: { grafana: null, explore: null, alertmanager: null, prometheus: null, thanos: null },
+  links: {
+    grafana: null,
+    explore: null,
+    alertmanager: null,
+    prometheus: null,
+    thanos: null,
+  },
   logs: { ...DEFAULT_CONFIG.logs, datasource: null },
   overview: DEFAULT_OVERVIEW,
   kpis: { ...DEFAULT_KPI_EXPRESSIONS, storageUsed: null, storageFree: null },
@@ -387,12 +402,412 @@ const isTimeZone = (value: unknown): value is string => {
 // holds, that is no value rather than a wrong one.
 const isSet = (value: unknown): boolean => value !== undefined && value !== '';
 
+/**
+ * What an object of config.json gives: its value, with the one of the defaults for each key that is
+ * wrong, a line for each of these, and the keys that no field reads.
+ */
+type Read<T> = { value: T; problems: string[]; unknown: string[] };
+
+/**
+ * The object called `name`. Empty when the file has none, and when it is something else, which is a
+ * problem.
+ */
+function toRecord(raw: unknown, name: string, problems: string[]): Record<string, unknown> {
+  const value = raw ?? {};
+  if (isRecord(value)) return value;
+  problems.push(`${name} must be an object`);
+  return {};
+}
+
+// Keys that no field reads, in an object that has a fixed set. A typo there would otherwise leave
+// the default in place with no sign of it. A top-level key stays silent.
+const unknownKeys = (name: string, raw: unknown, known: object): string[] =>
+  isRecord(raw)
+    ? Object.keys(raw)
+        .filter((key) => !Object.hasOwn(known, key))
+        .map((key) => `${name}.${key}`)
+    : [];
+
+function readLinks(raw: unknown, base: Config['links']): Read<Config['links']> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'links', problems);
+  const links = { ...base };
+  for (const key of Object.keys(links) as (keyof Config['links'])[]) {
+    const candidate = written[key];
+    if (!isSet(candidate)) continue;
+    if (isHttpUrl(candidate)) links[key] = candidate;
+    else problems.push(`links.${key} must be an http(s) URL`);
+  }
+  return {
+    value: links,
+    problems,
+    unknown: unknownKeys('links', written, links),
+  };
+}
+
+/** The links of the site's own. One that is wrong is left out, and `leftOut` says why. */
+function readCustomLinks(raw: unknown): {
+  customLinks: CustomLink[];
+  problems: string[];
+  leftOut: string[];
+} {
+  const customLinks: CustomLink[] = [];
+  const leftOut: string[] = [];
+  if (raw === undefined) return { customLinks, problems: [], leftOut };
+  if (!Array.isArray(raw)) {
+    return { customLinks, problems: ['customLinks must be a list'], leftOut };
+  }
+  const items: unknown[] = raw;
+  items.slice(0, CUSTOM_LINKS_MAX).forEach((item, index) => {
+    const at = `customLinks[${index}]`;
+    if (!isRecord(item)) {
+      leftOut.push(`${at} must be an object`);
+      return;
+    }
+    const { name, url, icon, operatorsOnly } = item;
+    // A key no field reads (a typo such as `operatorOnly`) drops the link: kept, it could show
+    // to viewers a link meant for operators.
+    const strangers = Object.keys(item).filter((key) => !CUSTOM_LINK_KEYS.includes(key));
+    if (strangers.length > 0) {
+      leftOut.push(`${at} has an unknown key: ${strangers.join(', ')}`);
+    } else if (typeof name !== 'string' || !isCustomLinkName(name)) {
+      leftOut.push(`${at}.name must be 1 to ${CUSTOM_LINK_NAME_MAX} characters`);
+    } else if (!isHttpUrl(url)) {
+      leftOut.push(`${at}.url must be an http(s) URL`);
+    } else if (operatorsOnly !== undefined && typeof operatorsOnly !== 'boolean') {
+      leftOut.push(`${at}.operatorsOnly must be true or false`);
+    } else {
+      customLinks.push({
+        name: name.trim(),
+        url,
+        ...(typeof icon === 'string' && icon !== '' ? { icon } : {}),
+        ...(typeof operatorsOnly === 'boolean' ? { operatorsOnly } : {}),
+      });
+    }
+  });
+  if (items.length > CUSTOM_LINKS_MAX) {
+    leftOut.push(`customLinks has more than ${CUSTOM_LINKS_MAX} links: the rest are dropped`);
+  }
+  return { customLinks, problems: [], leftOut };
+}
+
+function readSlurm(raw: unknown, base: Config['slurm']): Read<Config['slurm']> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'slurm', problems);
+  const slurm = { ...base };
+  const { partitionsLayout, partitionsCardsMax, timeZone, outOfProduction, nodesLayout } = written;
+  if (isSet(partitionsLayout)) {
+    if (isLayoutSetting(partitionsLayout)) slurm.partitionsLayout = partitionsLayout;
+    else problems.push('slurm.partitionsLayout must be auto, cards or table');
+  }
+  if (isSet(partitionsCardsMax)) {
+    const max = toPositiveInt(partitionsCardsMax);
+    if (max !== null) slurm.partitionsCardsMax = max;
+    else problems.push('slurm.partitionsCardsMax must be a positive integer');
+  }
+  if (isSet(timeZone)) {
+    if (timeZone === null || isTimeZone(timeZone)) slurm.timeZone = timeZone;
+    else problems.push('slurm.timeZone must be a time zone, such as Europe/Paris');
+  }
+  if (isSet(outOfProduction)) {
+    if (isOutOfProduction(outOfProduction)) slurm.outOfProduction = outOfProduction;
+    else problems.push('slurm.outOfProduction must be auto, node or reason');
+  }
+  if (isSet(nodesLayout)) {
+    if (isNodesLayout(nodesLayout)) slurm.nodesLayout = nodesLayout;
+    else problems.push('slurm.nodesLayout must be auto, table, tiles or map');
+  }
+  return {
+    value: slurm,
+    problems,
+    unknown: unknownKeys('slurm', written, slurm),
+  };
+}
+
+function readHosts(raw: unknown, base: Config['hosts']): Read<Config['hosts']> {
+  const written = raw ?? {};
+  const naming = readHostRules(written, base);
+  const hosts = { ...base, ...naming.rules };
+  const problems: string[] = [];
+  if (isRecord(written) && isSet(written.verdictColor)) {
+    if (isVerdictColor(written.verdictColor)) hosts.verdictColor = written.verdictColor;
+    else problems.push('hosts.verdictColor must be risk, amber or worst');
+  }
+  problems.push(...naming.problems);
+  return {
+    value: hosts,
+    problems,
+    unknown: unknownKeys('hosts', written, hosts),
+  };
+}
+
+function readKpis(raw: unknown, base: Config['kpis']): Read<Config['kpis']> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'kpis', problems);
+  const kpis = { ...base };
+  for (const key of KPI_KEYS) {
+    if (written[key] === undefined) continue;
+    const expression = toExpression(written[key]);
+    if (expression !== null) kpis[key] = expression;
+    else {
+      problems.push(
+        `kpis.${key} must be a non-empty string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`
+      );
+    }
+  }
+  for (const key of ['storageUsed', 'storageFree'] as const) {
+    const text = written[key];
+    if (text === undefined) continue;
+    const expression = toExpression(text);
+    // An empty one says that the site has none.
+    if (expression !== null || text === null || isBlank(text)) kpis[key] = expression;
+    else {
+      problems.push(
+        `kpis.${key} must be a string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters, or null`
+      );
+    }
+  }
+  return { value: kpis, problems, unknown: unknownKeys('kpis', written, kpis) };
+}
+
+function readLogs(raw: unknown, base: LogsConfig): Read<LogsConfig> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'logs', problems);
+  const labels = toRecord(written.labels, 'logs.labels', problems);
+  const logs: LogsConfig = { ...base, labels: { ...base.labels } };
+  const { selector: text, datasource } = written;
+  if (text !== undefined) {
+    const selector = toSelector(text);
+    if (selector !== null) logs.selector = selector;
+    else {
+      problems.push(
+        'logs.selector must be a Loki selector that needs a value, such as {job="syslog"}'
+      );
+    }
+  }
+  // An empty one says that the site has none.
+  if (datasource === null) logs.datasource = null;
+  else if (typeof datasource === 'string') logs.datasource = datasource.trim() || null;
+  else if (datasource !== undefined) {
+    problems.push('logs.datasource must be the uid of a data source of Grafana');
+  }
+  for (const key of Object.keys(logs.labels) as (keyof LogsConfig['labels'])[]) {
+    const label = labels[key];
+    if (label === undefined) continue;
+    if (typeof label === 'string' && LABEL_NAME.test(label)) logs.labels[key] = label;
+    else if (key === 'group' && (label === null || label === '')) logs.labels.group = null;
+    else problems.push(`logs.labels.${key} must be a label name, such as host`);
+  }
+  return {
+    value: logs,
+    problems,
+    unknown: [
+      ...unknownKeys('logs', written, logs),
+      ...unknownKeys('logs.labels', labels, logs.labels),
+    ],
+  };
+}
+
+function readServiceJobs(raw: unknown, base: ServiceJobs): Read<ServiceJobs> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'overview.serviceJobs', problems);
+  const jobs = { ...base };
+  for (const id of Object.keys(jobs) as (keyof ServiceJobs)[]) {
+    const job = written[id];
+    if (job === undefined) continue;
+    // An empty one says that the site has none.
+    if (job === null) jobs[id] = null;
+    else if (typeof job === 'string') jobs[id] = job.trim() || null;
+    else {
+      problems.push(
+        `overview.serviceJobs.${id} must be the name of a scrape job of Prometheus, or null`
+      );
+    }
+  }
+  return {
+    value: jobs,
+    problems,
+    unknown: unknownKeys('overview.serviceJobs', written, jobs),
+  };
+}
+
+/** `faults` is for the widgets and their forms: what is wrong in one of them leaves the rest. */
+function readOverview(
+  raw: unknown,
+  base: OverviewConfig
+): Read<OverviewConfig> & { faults: string[] } {
+  const problems: string[] = [];
+  const faults: string[] = [];
+  const written = toRecord(raw, 'overview', problems);
+  const jobs = readServiceJobs(written.serviceJobs, base.serviceJobs);
+  problems.push(...jobs.problems);
+  const overview = { ...base, serviceJobs: jobs.value };
+  const {
+    serviceHosts,
+    downRedPercent,
+    tilesLook,
+    tilesColor,
+    alertsRed,
+    needsRows,
+    widgets,
+    forms,
+  } = written;
+  if (serviceHosts !== undefined) {
+    const text = serviceHosts === null ? '' : serviceHosts;
+    const read = typeof text === 'string' ? readNodeset(text) : null;
+    if (read !== null && 'hosts' in read && read.hosts.length <= SERVICE_HOSTS_MAX) {
+      overview.serviceHosts = String(text).trim() || null;
+    } else {
+      problems.push(
+        `overview.serviceHosts must be a node set of ${SERVICE_HOSTS_MAX} hosts at most, or null`
+      );
+    }
+  }
+  if (downRedPercent !== undefined) {
+    const { min, max } = DOWN_RED_RANGE;
+    const value = toIntInRange(downRedPercent, min, max);
+    if (value !== null) overview.downRedPercent = value;
+    else problems.push(`overview.downRedPercent must be a whole number from ${min} to ${max}`);
+  }
+  for (const key of ['downRedRack', 'cpuGpuTile', 'map'] as const) {
+    if (written[key] === undefined) continue;
+    const value = toBoolean(written[key]);
+    if (value !== null) overview[key] = value;
+    else problems.push(`overview.${key} must be true or false`);
+  }
+  if (tilesLook !== undefined) {
+    const look = TILES_LOOKS.find((known) => known === tilesLook);
+    if (look !== undefined) overview.tilesLook = look;
+    else {
+      problems.push('overview.tilesLook must be bars, bars-compact, rings, rings-compact or mixed');
+    }
+  }
+  // The key that `tilesColor` replaces, for the sites built before it: no color, or the alerts'.
+  if (alertsRed !== undefined) {
+    const value = toBoolean(alertsRed);
+    if (value !== null) overview.tilesColor = value ? 'alerts' : 'none';
+    else problems.push('overview.alertsRed must be true or false');
+  }
+  if (tilesColor !== undefined) {
+    const color = TILES_COLORS.find((known) => known === tilesColor);
+    overview.tilesColor = color ?? base.tilesColor;
+    if (color === undefined) problems.push('overview.tilesColor must be none, alerts or all');
+  }
+  if (needsRows !== undefined) {
+    const rows = NEEDS_ROWS.find((n) => n === needsRows || String(n) === needsRows);
+    if (rows !== undefined) overview.needsRows = rows;
+    else problems.push('overview.needsRows must be auto, 5 or 10');
+  }
+  if (widgets !== undefined) {
+    const read = readLines(widgets, WIDGET_INFO);
+    if (read === null) {
+      problems.push(
+        'overview.widgets must be a list of lines, each a list of names, such as [["load"], ["happened"]]'
+      );
+    } else {
+      overview.widgets = read.lines;
+      if (read.faults.length) faults.push(`overview.widgets (${read.faults.join('; ')})`);
+    }
+  }
+  if (isRecord(forms)) {
+    const read = readForms(forms, WIDGET_INFO);
+    overview.forms = { ...overview.forms, ...read.forms };
+    if (read.faults.length) faults.push(`overview.forms (${read.faults.join('; ')})`);
+  } else if (forms !== undefined) {
+    problems.push('overview.forms must be an object, such as {"queue": "reasons"}');
+  }
+  return {
+    value: overview,
+    problems,
+    faults,
+    unknown: [
+      ...unknownKeys('overview', written, { ...overview, alertsRed: null }),
+      ...jobs.unknown,
+    ],
+  };
+}
+
+function readMaps(raw: unknown, base: MapsConfig): Read<MapsConfig> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'maps', problems);
+  const maps = { ...base };
+  if (written.layout !== undefined) {
+    if (isMapLayout(written.layout)) maps.layout = written.layout;
+    else problems.push('maps.layout must be auto, hosts, marks, racks, bars or dots');
+  }
+  for (const key of ['hostsMax', 'marksMax'] as const) {
+    if (written[key] === undefined) continue;
+    const { min, max } = MAPS_RANGES[key];
+    const value = toIntInRange(written[key], min, max);
+    if (value !== null) maps[key] = value;
+    else problems.push(`maps.${key} must be a whole number from ${min} to ${max}`);
+  }
+  return { value: maps, problems, unknown: unknownKeys('maps', written, maps) };
+}
+
+function readOperations(raw: unknown, base: OperationsConfig): Read<OperationsConfig> {
+  const problems: string[] = [];
+  const written = toRecord(raw, 'operations', problems);
+  const operations = { ...base };
+  for (const key of Object.keys(operations) as (keyof OperationsConfig)[]) {
+    if (written[key] === undefined) continue;
+    const { min, max } = OPERATIONS_RANGES[key];
+    const value = toIntInRange(written[key], min, max);
+    if (value !== null) operations[key] = value;
+    else problems.push(`operations.${key} must be a whole number from ${min} to ${max}`);
+  }
+  if (operations.ageAmberMin >= operations.ageRedMin) {
+    problems.push('operations.ageAmberMin must be below operations.ageRedMin');
+    operations.ageAmberMin = base.ageAmberMin;
+    operations.ageRedMin = base.ageRedMin;
+  }
+  return {
+    value: operations,
+    problems,
+    unknown: unknownKeys('operations', written, operations),
+  };
+}
+
+/** `nodeMapStyle` is checked by its own module, which names its unknown layers and states too. */
+function readNodeMapStyle(raw: unknown, base: NodeMapStyle): Read<NodeMapStyle> {
+  if (raw === undefined) return { value: base, problems: [], unknown: [] };
+  const checked = validateNodeMapStyle(
+    isRecord(raw) && !isSet(raw.preset) ? { ...raw, preset: undefined } : raw
+  );
+  return {
+    value: checked.style,
+    problems: checked.problems.map((problem) => `nodeMapStyle: ${problem}`),
+    unknown: unknownKeys('nodeMapStyle', raw, { preset: null, states: null }),
+  };
+}
+
+// A deployed style cannot be refused for drawing two states the same: it is drawn as written
+// and the banner names each pair.
+const identicalStates = (style: NodeMapStyle): string[] =>
+  (Object.keys(LAYER_STATES) as Layer[]).flatMap((layer) =>
+    findings(style, layer)
+      .filter((finding) => finding.identical)
+      .map((finding) => {
+        return `nodeMapStyle draws ${stateLabel(layer, finding.a)} and ${stateLabel(layer, finding.b)} the same.`;
+      })
+  );
+
 // Keeps every valid field and falls back to the one of `base` for each invalid one.
 export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): LoadedConfig {
   if (!isRecord(parsed)) {
-    return { config: base, warning: 'config.json is not a JSON object: using the defaults.' };
+    return {
+      config: base,
+      warning: 'config.json is not a JSON object: using the defaults.',
+    };
   }
   const problems: string[] = [];
+  const unknown: string[] = [];
+  // The banner names the problems and the unknown keys in the order of these calls.
+  const take = <T>(read: Read<T>): T => {
+    problems.push(...read.problems);
+    unknown.push(...read.unknown);
+    return read.value;
+  };
 
   let clusterName = base.clusterName;
   if (isSet(parsed.clusterName)) {
@@ -402,362 +817,26 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       problems.push('clusterName must be a non-empty string');
     }
   }
-
-  const rawLinks = parsed.links ?? {};
-  if (!isRecord(rawLinks)) {
-    problems.push('links must be an object');
-  }
-  const links = { ...base.links };
-  if (isRecord(rawLinks)) {
-    for (const key of Object.keys(links) as (keyof Config['links'])[]) {
-      const candidate = rawLinks[key];
-      if (!isSet(candidate)) continue;
-      if (isHttpUrl(candidate)) links[key] = candidate;
-      else problems.push(`links.${key} must be an http(s) URL`);
-    }
-  }
-
-  const customLinks: CustomLink[] = [];
-  const leftOut: string[] = [];
-  if (parsed.customLinks !== undefined) {
-    if (!Array.isArray(parsed.customLinks)) {
-      problems.push('customLinks must be a list');
-    } else {
-      const items: unknown[] = parsed.customLinks;
-      items.slice(0, CUSTOM_LINKS_MAX).forEach((item, index) => {
-        const at = `customLinks[${index}]`;
-        if (!isRecord(item)) {
-          leftOut.push(`${at} must be an object`);
-          return;
-        }
-        const { name, url, icon, operatorsOnly } = item;
-        // A key no field reads (a typo such as `operatorOnly`) drops the link: kept, it could show
-        // to viewers a link meant for operators.
-        const strangers = Object.keys(item).filter((key) => !CUSTOM_LINK_KEYS.includes(key));
-        if (strangers.length > 0) {
-          leftOut.push(`${at} has an unknown key: ${strangers.join(', ')}`);
-        } else if (typeof name !== 'string' || !isCustomLinkName(name)) {
-          leftOut.push(`${at}.name must be 1 to ${CUSTOM_LINK_NAME_MAX} characters`);
-        } else if (!isHttpUrl(url)) {
-          leftOut.push(`${at}.url must be an http(s) URL`);
-        } else if (operatorsOnly !== undefined && typeof operatorsOnly !== 'boolean') {
-          leftOut.push(`${at}.operatorsOnly must be true or false`);
-        } else {
-          customLinks.push({
-            name: name.trim(),
-            url,
-            ...(typeof icon === 'string' && icon !== '' ? { icon } : {}),
-            ...(typeof operatorsOnly === 'boolean' ? { operatorsOnly } : {}),
-          });
-        }
-      });
-      if (items.length > CUSTOM_LINKS_MAX) {
-        leftOut.push(`customLinks has more than ${CUSTOM_LINKS_MAX} links: the rest are dropped`);
-      }
-    }
-  }
-
-  const rawSlurm = parsed.slurm ?? {};
-  if (!isRecord(rawSlurm)) {
-    problems.push('slurm must be an object');
-  }
-  const slurm = { ...base.slurm };
-  if (isRecord(rawSlurm)) {
-    if (isSet(rawSlurm.partitionsLayout)) {
-      if (isLayoutSetting(rawSlurm.partitionsLayout))
-        slurm.partitionsLayout = rawSlurm.partitionsLayout;
-      else problems.push('slurm.partitionsLayout must be auto, cards or table');
-    }
-    if (isSet(rawSlurm.partitionsCardsMax)) {
-      const max = toPositiveInt(rawSlurm.partitionsCardsMax);
-      if (max !== null) slurm.partitionsCardsMax = max;
-      else problems.push('slurm.partitionsCardsMax must be a positive integer');
-    }
-    const { timeZone, outOfProduction, nodesLayout } = rawSlurm;
-    if (isSet(timeZone)) {
-      if (timeZone === null || isTimeZone(timeZone)) slurm.timeZone = timeZone;
-      else problems.push('slurm.timeZone must be a time zone, such as Europe/Paris');
-    }
-    if (isSet(outOfProduction)) {
-      if (isOutOfProduction(outOfProduction)) slurm.outOfProduction = outOfProduction;
-      else problems.push('slurm.outOfProduction must be auto, node or reason');
-    }
-    if (isSet(nodesLayout)) {
-      if (isNodesLayout(nodesLayout)) slurm.nodesLayout = nodesLayout;
-      else problems.push('slurm.nodesLayout must be auto, table, tiles or map');
-    }
-  }
-
-  const rawHosts = parsed.hosts ?? {};
-  const readHosts = readHostRules(rawHosts, base.hosts);
-  const hosts = { ...base.hosts, ...readHosts.rules };
-  if (isRecord(rawHosts) && isSet(rawHosts.verdictColor)) {
-    if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
-    else problems.push('hosts.verdictColor must be risk, amber or worst');
-  }
-  problems.push(...readHosts.problems);
-
-  const rawKpis = parsed.kpis ?? {};
-  if (!isRecord(rawKpis)) {
-    problems.push('kpis must be an object');
-  }
-  const kpis = { ...base.kpis };
-  if (isRecord(rawKpis)) {
-    for (const key of KPI_KEYS) {
-      if (rawKpis[key] === undefined) continue;
-      const expression = toExpression(rawKpis[key]);
-      if (expression !== null) kpis[key] = expression;
-      else {
-        problems.push(
-          `kpis.${key} must be a non-empty string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`
-        );
-      }
-    }
-    for (const key of ['storageUsed', 'storageFree'] as const) {
-      const written = rawKpis[key];
-      if (written === undefined) continue;
-      const expression = toExpression(written);
-      // An empty one says that the site has none.
-      if (expression !== null || written === null || isBlank(written)) kpis[key] = expression;
-      else {
-        problems.push(
-          `kpis.${key} must be a string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters, or null`
-        );
-      }
-    }
-  }
-
+  const links = take(readLinks(parsed.links, base.links));
+  const { customLinks, leftOut, problems: linkProblems } = readCustomLinks(parsed.customLinks);
+  problems.push(...linkProblems);
+  const slurm = take(readSlurm(parsed.slurm, base.slurm));
+  const hosts = take(readHosts(parsed.hosts, base.hosts));
+  const kpis = take(readKpis(parsed.kpis, base.kpis));
   const rawAlerts = parsed.alerts ?? {};
-  const readTheAlerts = readAlerts(rawAlerts, base.alerts);
-  const { alerts } = readTheAlerts;
-  problems.push(...readTheAlerts.problems);
-
-  const rawLogs = parsed.logs ?? {};
-  if (!isRecord(rawLogs)) {
-    problems.push('logs must be an object');
-  }
-  const rawLogLabels = (isRecord(rawLogs) ? rawLogs.labels : undefined) ?? {};
-  if (!isRecord(rawLogLabels)) {
-    problems.push('logs.labels must be an object');
-  }
-  const logs: LogsConfig = { ...base.logs, labels: { ...base.logs.labels } };
-  if (isRecord(rawLogs)) {
-    if (rawLogs.selector !== undefined) {
-      const selector = toSelector(rawLogs.selector);
-      if (selector !== null) logs.selector = selector;
-      else {
-        problems.push(
-          'logs.selector must be a Loki selector that needs a value, such as {job="syslog"}'
-        );
-      }
-    }
-    // An empty one says that the site has none.
-    const { datasource } = rawLogs;
-    if (datasource === null) logs.datasource = null;
-    else if (typeof datasource === 'string') logs.datasource = datasource.trim() || null;
-    else if (datasource !== undefined) {
-      problems.push('logs.datasource must be the uid of a data source of Grafana');
-    }
-  }
-  if (isRecord(rawLogLabels)) {
-    for (const key of Object.keys(logs.labels) as (keyof LogsConfig['labels'])[]) {
-      const label = rawLogLabels[key];
-      if (label === undefined) continue;
-      if (typeof label === 'string' && LABEL_NAME.test(label)) logs.labels[key] = label;
-      else if (key === 'group' && (label === null || label === '')) logs.labels.group = null;
-      else problems.push(`logs.labels.${key} must be a label name, such as host`);
-    }
-  }
-
-  const rawOverview = parsed.overview ?? {};
-  if (!isRecord(rawOverview)) {
-    problems.push('overview must be an object');
-  }
-  const rawJobs = (isRecord(rawOverview) ? rawOverview.serviceJobs : undefined) ?? {};
-  if (!isRecord(rawJobs)) {
-    problems.push('overview.serviceJobs must be an object');
-  }
-  const serviceJobs = { ...base.overview.serviceJobs };
-  if (isRecord(rawJobs)) {
-    for (const id of Object.keys(serviceJobs) as (keyof ServiceJobs)[]) {
-      const job = rawJobs[id];
-      if (job === undefined) continue;
-      // An empty one says that the site has none.
-      if (job === null) serviceJobs[id] = null;
-      else if (typeof job === 'string') serviceJobs[id] = job.trim() || null;
-      else {
-        problems.push(
-          `overview.serviceJobs.${id} must be the name of a scrape job of Prometheus, or null`
-        );
-      }
-    }
-  }
-  const overview = { ...base.overview, serviceJobs };
-  const overviewFaults: string[] = [];
-  if (isRecord(rawOverview)) {
-    const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows, widgets, forms } =
-      rawOverview;
-    const { serviceHosts } = rawOverview;
-    if (serviceHosts !== undefined) {
-      const text = serviceHosts === null ? '' : serviceHosts;
-      const read = typeof text === 'string' ? readNodeset(text) : null;
-      if (read !== null && 'hosts' in read && read.hosts.length <= SERVICE_HOSTS_MAX) {
-        overview.serviceHosts = String(text).trim() || null;
-      } else {
-        problems.push(
-          `overview.serviceHosts must be a node set of ${SERVICE_HOSTS_MAX} hosts at most, or null`
-        );
-      }
-    }
-    if (downRedPercent !== undefined) {
-      const { min, max } = DOWN_RED_RANGE;
-      const value = toIntInRange(downRedPercent, min, max);
-      if (value !== null) overview.downRedPercent = value;
-      else problems.push(`overview.downRedPercent must be a whole number from ${min} to ${max}`);
-    }
-    for (const key of ['downRedRack', 'cpuGpuTile', 'map'] as const) {
-      if (rawOverview[key] === undefined) continue;
-      const value = toBoolean(rawOverview[key]);
-      if (value !== null) overview[key] = value;
-      else problems.push(`overview.${key} must be true or false`);
-    }
-    if (tilesLook !== undefined) {
-      const look = TILES_LOOKS.find((known) => known === tilesLook);
-      if (look !== undefined) overview.tilesLook = look;
-      else {
-        problems.push(
-          'overview.tilesLook must be bars, bars-compact, rings, rings-compact or mixed'
-        );
-      }
-    }
-    // The key that `tilesColor` replaces, for the sites built before it: no color, or the alerts'.
-    if (alertsRed !== undefined) {
-      const value = toBoolean(alertsRed);
-      if (value !== null) overview.tilesColor = value ? 'alerts' : 'none';
-      else problems.push('overview.alertsRed must be true or false');
-    }
-    if (tilesColor !== undefined) {
-      const color = TILES_COLORS.find((known) => known === tilesColor);
-      overview.tilesColor = color ?? base.overview.tilesColor;
-      if (color === undefined) problems.push('overview.tilesColor must be none, alerts or all');
-    }
-    if (needsRows !== undefined) {
-      const rows = NEEDS_ROWS.find((n) => n === needsRows || String(n) === needsRows);
-      if (rows !== undefined) overview.needsRows = rows;
-      else problems.push('overview.needsRows must be auto, 5 or 10');
-    }
-    if (widgets !== undefined) {
-      const read = readLines(widgets, WIDGET_INFO);
-      if (read === null) {
-        problems.push(
-          'overview.widgets must be a list of lines, each a list of names, such as [["load"], ["happened"]]'
-        );
-      } else {
-        overview.widgets = read.lines;
-        if (read.faults.length) {
-          overviewFaults.push(`overview.widgets (${read.faults.join('; ')})`);
-        }
-      }
-    }
-    if (isRecord(forms)) {
-      const read = readForms(forms, WIDGET_INFO);
-      overview.forms = { ...overview.forms, ...read.forms };
-      if (read.faults.length) overviewFaults.push(`overview.forms (${read.faults.join('; ')})`);
-    } else if (forms !== undefined) {
-      problems.push('overview.forms must be an object, such as {"queue": "reasons"}');
-    }
-  }
-
-  const rawMaps = parsed.maps ?? {};
-  if (!isRecord(rawMaps)) {
-    problems.push('maps must be an object');
-  }
-  const maps = { ...base.maps };
-  if (isRecord(rawMaps)) {
-    if (rawMaps.layout !== undefined) {
-      if (isMapLayout(rawMaps.layout)) maps.layout = rawMaps.layout;
-      else problems.push('maps.layout must be auto, hosts, marks, racks, bars or dots');
-    }
-    for (const key of ['hostsMax', 'marksMax'] as const) {
-      if (rawMaps[key] === undefined) continue;
-      const { min, max } = MAPS_RANGES[key];
-      const value = toIntInRange(rawMaps[key], min, max);
-      if (value !== null) maps[key] = value;
-      else problems.push(`maps.${key} must be a whole number from ${min} to ${max}`);
-    }
-  }
-
-  const rawOperations = parsed.operations ?? {};
-  if (!isRecord(rawOperations)) {
-    problems.push('operations must be an object');
-  }
-  const operations = { ...base.operations };
-  if (isRecord(rawOperations)) {
-    for (const key of Object.keys(operations) as (keyof OperationsConfig)[]) {
-      if (rawOperations[key] === undefined) continue;
-      const { min, max } = OPERATIONS_RANGES[key];
-      const value = toIntInRange(rawOperations[key], min, max);
-      if (value !== null) operations[key] = value;
-      else problems.push(`operations.${key} must be a whole number from ${min} to ${max}`);
-    }
-    if (operations.ageAmberMin >= operations.ageRedMin) {
-      problems.push('operations.ageAmberMin must be below operations.ageRedMin');
-      operations.ageAmberMin = base.operations.ageAmberMin;
-      operations.ageRedMin = base.operations.ageRedMin;
-    }
-  }
-
-  // `nodeMapStyle` is checked by its own module. Its unknown layers and states come back in its
-  // problems; the keys of the object itself are reported with the unknown keys below.
-  const rawStyle = parsed.nodeMapStyle;
-  let nodeMapStyle = base.nodeMapStyle;
-  if (rawStyle !== undefined) {
-    const checked = validateNodeMapStyle(
-      isRecord(rawStyle) && !isSet(rawStyle.preset) ? { ...rawStyle, preset: undefined } : rawStyle
-    );
-    nodeMapStyle = checked.style;
-    problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
-  }
-
-  // Keys that no field reads, under the eleven objects that have a fixed set. A typo there would
-  // otherwise leave the default in place with no sign of it. A top-level key stays silent.
-  const unknown = [
-    ['links', rawLinks, links],
-    ['slurm', rawSlurm, slurm],
-    ['hosts', rawHosts, hosts],
-    ['kpis', rawKpis, kpis],
-    ['alerts', rawAlerts, alerts],
-    ['logs', rawLogs, logs],
-    ['logs.labels', rawLogLabels, logs.labels],
-    ['overview', rawOverview, { ...overview, alertsRed: null }],
-    ['overview.serviceJobs', rawJobs, serviceJobs],
-    ['maps', rawMaps, maps],
-    ['operations', rawOperations, operations],
-  ].flatMap(([name, raw, known]) =>
-    isRecord(raw) && isRecord(known)
-      ? Object.keys(raw)
-          .filter((key) => !Object.hasOwn(known, key))
-          .map((key) => `${String(name)}.${key}`)
-      : []
-  );
-
-  if (isRecord(rawStyle)) {
-    unknown.push(
-      ...Object.keys(rawStyle)
-        .filter((key) => key !== 'preset' && key !== 'states')
-        .map((key) => `nodeMapStyle.${key}`)
-    );
-  }
-
-  // A deployed style cannot be refused for drawing two states the same: it is drawn as written
-  // and the banner names each pair.
-  const identical = (Object.keys(LAYER_STATES) as Layer[]).flatMap((layer) =>
-    findings(nodeMapStyle, layer)
-      .filter((finding) => finding.identical)
-      .map((finding) => {
-        return `nodeMapStyle draws ${stateLabel(layer, finding.a)} and ${stateLabel(layer, finding.b)} the same.`;
-      })
-  );
+  const read = readAlerts(rawAlerts, base.alerts);
+  const alerts = take({
+    value: read.alerts,
+    problems: read.problems,
+    unknown: unknownKeys('alerts', rawAlerts, read.alerts),
+  });
+  const logs = take(readLogs(parsed.logs, base.logs));
+  const readTheOverview = readOverview(parsed.overview, base.overview);
+  const overview = take(readTheOverview);
+  const overviewFaults = readTheOverview.faults;
+  const maps = take(readMaps(parsed.maps, base.maps));
+  const operations = take(readOperations(parsed.operations, base.operations));
+  const nodeMapStyle = take(readNodeMapStyle(parsed.nodeMapStyle, base.nodeMapStyle));
 
   const sentences = [
     problems.length
@@ -772,7 +851,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     unknown.length
       ? `${problems.length || leftOut.length || overviewFaults.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
       : null,
-    ...identical,
+    ...identicalStates(nodeMapStyle),
   ].filter((sentence) => sentence !== null);
   const warning = sentences.length ? sentences.join(' ') : null;
   return {
@@ -803,7 +882,10 @@ export async function loadConfig(
   mode: 'demo' | 'live' = 'demo'
 ): Promise<LoadedConfig> {
   const base = mode === 'live' ? LIVE_DEFAULTS : DEFAULT_CONFIG;
-  const defaults = (warning: string | null): LoadedConfig => ({ config: base, warning });
+  const defaults = (warning: string | null): LoadedConfig => ({
+    config: base,
+    warning,
+  });
   let response: Response;
   try {
     response = await fetch(`${basePath}config.json`);
