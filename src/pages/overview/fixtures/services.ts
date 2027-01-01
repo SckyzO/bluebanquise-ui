@@ -14,3 +14,5 @@ export const serviceRows = () => within(servicesWindow()).getAllByRole('listitem
 /** The line of a service, by its name. */
 export const serviceRow = (name: string): HTMLElement =>
   serviceRows().find((row) => within(row).queryByText(name, { exact: true }) !== null)!;
+/** The marks of its last 24 hours. */
+export const serviceMarks = (name: string) => within(serviceRow(name)).getByRole('img');

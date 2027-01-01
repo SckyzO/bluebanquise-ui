@@ -3,6 +3,7 @@
 import type { PromQueryRangeResponse } from '../../data/wire';
 import { HOST_SERIES } from '../../data/promql';
 import { isClusterMetric, type RangeQuery } from '../../data/range';
+import { DEFAULT_SERVICE_JOBS, HALF_HOUR_MS, HALF_HOURS } from '../../data/servicesDay';
 import { alertsDay } from '../alertsDay';
 import { rangeSeries } from '../history';
 import type { World } from '../world';
@@ -50,4 +51,29 @@ export function alertsDayMatrix(w: World, end: number): PromQueryRangeResponse {
       result: [...series.filter(({ values }) => values.length > 0), ran],
     },
   };
+}
+
+/** The scrape jobs of the demo that measure a service: those of the reference configuration. */
+const SCRAPED = Object.values(DEFAULT_SERVICE_JOBS).filter((job) => job !== null);
+
+/**
+ * The answer to `servicesDayQuery` over the 24 hours before `end`: each job up, and no point for a
+ * half hour that Prometheus spent stopped.
+ */
+export function servicesDayMatrix(
+  w: World,
+  jobs: readonly string[],
+  end: number
+): PromQueryRangeResponse {
+  const values = Array.from(
+    { length: HALF_HOURS },
+    (_, i) => end - (HALF_HOURS - 1 - i) * HALF_HOUR_MS
+  )
+    .filter((to) => !w.prometheusStops.some((s) => s.from <= to - HALF_HOUR_MS && s.to >= to))
+    .map((to) => sample([to, 1]));
+  const result = SCRAPED.filter((job) => values.length > 0 && jobs.includes(job)).map((job) => ({
+    metric: { job },
+    values,
+  }));
+  return { status: 'success', data: { resultType: 'matrix', result } };
 }

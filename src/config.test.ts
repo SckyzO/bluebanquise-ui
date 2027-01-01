@@ -383,6 +383,12 @@ describe('loadConfig', () => {
         cpuGpuTile: true,
         tilesColor: 'all',
         needsRows: 'auto',
+        serviceJobs: {
+          supervision: 'bluebanquise_supervision',
+          alertmanager: 'alertmanager',
+          prometheus: 'prometheus_master',
+          loki: null,
+        },
         map: true,
         widgets: [['load', 'happened']],
       });
@@ -492,6 +498,48 @@ describe('loadConfig', () => {
         ...DEFAULT_CONFIG.overview,
         downRedPercent: 10,
         warning: invalid(`overview.${problem}`),
+      });
+    });
+
+    describe('serviceJobs', () => {
+      const { serviceJobs } = DEFAULT_CONFIG.overview;
+
+      it.each([
+        [{ loki: 'loki' }, { loki: 'loki' }],
+        [{ loki: ' loki.main ' }, { loki: 'loki.main' }],
+        [{ alertmanager: null }, { alertmanager: null }],
+        [
+          { prometheus: '', supervision: 'sup' },
+          { prometheus: null, supervision: 'sup' },
+        ],
+        [{}, {}],
+      ])('takes %j, and keeps the other jobs', async (jobs, expected) => {
+        expect(await load({ serviceJobs: jobs })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          serviceJobs: { ...serviceJobs, ...expected },
+          warning: null,
+        });
+      });
+
+      it.each([3, true, ['loki'], {}])('refuses %j for a job', async (loki) => {
+        expect(await load({ serviceJobs: { loki, prometheus: 'prom' } })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          serviceJobs: { ...serviceJobs, prometheus: 'prom' },
+          warning: invalid(
+            'overview.serviceJobs.loki must be the name of a scrape job of Prometheus, or null'
+          ),
+        });
+      });
+
+      it('refuses what is not an object, and names a service that has no job', async () => {
+        expect(await load({ serviceJobs: 'loki' })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: invalid('overview.serviceJobs must be an object'),
+        });
+        expect(await load({ serviceJobs: { slurm: 'slurm_exporter' } })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: 'config.json has unknown keys (overview.serviceJobs.slurm): they are ignored.',
+        });
       });
     });
 
