@@ -19,9 +19,11 @@ A note has 1000 characters at most. If it is about an issue, you can also write 
 ## Write down a repair
 
 1. Open the page of the host.
-2. Under "Back to production", click "Logbook entry…". If this card is not there, go to the Journal card and change "Note" to "Logbook entry".
-3. Say what was done. The dialog also has the part, its serial number, and the ticket or RMA number. You can leave these three empty.
+2. In the Journal card, change "Note" to "Logbook entry", type what was done and click "Add". A dialog opens with your text.
+3. Add the part, its serial number, and the ticket or RMA number. You can leave these three empty.
 4. Click "Add entry".
+
+In the demo, "Logbook entry…" under "Back to production" opens the same dialog.
 
 [![A logbook entry for c017, with the part, its serial number and the RMA number](../images/shots/task-logbook-light.png#only-light)](../images/shots/task-logbook-light.png)
 [![A logbook entry for c017, with the part, its serial number and the RMA number](../images/shots/task-logbook-dark.png#only-dark)](../images/shots/task-logbook-dark.png)

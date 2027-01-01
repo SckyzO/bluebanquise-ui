@@ -14,14 +14,14 @@ You need to be an [operator](roles.md).
 
 1. On the page of the node, open "Actions" and choose "Take out of production…".
 2. Give the reason.
-3. Read what will happen, then click "Take out".
+3. Read what will happen, then confirm. The dialog closes, and the page shows how it goes.
 
 [![The dialog that takes c004 out of production: its job keeps running, and no new one starts](../images/shots/task-take-out-light.png#only-light)](../images/shots/task-take-out-light.png)
 [![The dialog that takes c004 out of production: its job keeps running, and no new one starts](../images/shots/task-take-out-dark.png#only-dark)](../images/shots/task-take-out-dark.png)
 
 BBUI drains the node in Slurm, then starts its maintenance in Supervision. The jobs that run go on until they end, so wait for the last one before you touch the machine. The node says "Draining", then "Drained".
 
-If Slurm refuses the drain, the maintenance does not start.
+Stay on the page of the node until BBUI has started the maintenance. If you leave before, the node is drained but not in maintenance. If Slurm refuses the drain, the maintenance does not start.
 
 ## Bring it back
 
@@ -34,17 +34,17 @@ The page of a node that is out has a card, "Back to production", with the steps 
 5. End the maintenance.
 6. Resume it in Slurm.
 
-A step that this node does not need is not there. A step that has to wait says what for.
+A step with nothing to do is already ticked, and a node that is not in Slurm has no step for Slurm. A step that has to wait says what for.
 
 [![The card "Back to production" of c017: it is drained, and the next step is to write down the repair](../images/shots/task-back-light.png#only-light)](../images/shots/task-back-light.png)
 [![The card "Back to production" of c017: it is drained, and the next step is to write down the repair](../images/shots/task-back-dark.png#only-dark)](../images/shots/task-back-dark.png)
 
-Each step has its button. To do the rest in one go, click "Run the remaining steps" and give a reason. BBUI needs the repair written down first. It stops at the first step that fails, and "Stop" ends it between two steps.
+Each step has its button. To do the rest in one go, click "Run the remaining steps" and give a reason. BBUI needs the repair written down first. It stops at the first step that fails, and "Stop" ends it between two steps. Stay on the page until the end: the steps stop when you leave it.
 
 [![The dialog that runs the last two steps for c211](../images/shots/task-run-light.png#only-light)](../images/shots/task-run-light.png)
 [![The dialog that runs the last two steps for c211](../images/shots/task-run-dark.png#only-dark)](../images/shots/task-run-dark.png)
 
-On a live site, this card has the same steps, without the buttons that act on the node. They get ticked as the packs see the change.
+On a live site, this card has the same steps, without any button. Write the repair in the Journal card. The steps get ticked as the packs see the change.
 
 ## Drain or resume from the Slurm page
 

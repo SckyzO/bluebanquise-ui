@@ -21,14 +21,14 @@ The number on "Actions" says how many things wait for you on this host. In the m
 
 ## Choose several hosts
 
-1. Open Hosts. Find the hosts with the search, the states, or a set such as `c[001-020]` in the "Nodes" field.
+1. Open Hosts. Find the hosts with the search, the states, or a set such as `c[001-020]` in the "Nodes" field, then `Enter`.
 2. Tick the ones you want, or tick the box at the top to have them all. A bar says how many you have.
 3. Use the buttons of the bar.
 
 [![Twenty hosts selected in the list, with the buttons that act on them](../images/shots/task-select-light.png#only-light)](../images/shots/task-select-light.png)
 [![Twenty hosts selected in the list, with the buttons that act on them](../images/shots/task-select-dark.png#only-dark)](../images/shots/task-select-dark.png)
 
-In the panel of an issue, every node is ticked at first. Clear the ones to leave alone. An action sent from there also puts your name on the nodes that [nobody has taken](take-an-issue.md), except a silence or a note.
+In the panel of an issue, every node is ticked at first. Clear the ones to leave alone. An action sent from there also puts your name on the nodes that [nobody has taken](take-an-issue.md). "Probe now", a note and a silence do not.
 
 ## Read before you confirm
 
@@ -38,20 +38,22 @@ Every action but "Probe now" opens a dialog, which:
 - says what will happen, such as how many jobs keep running;
 - asks for a reason, which the Journal keeps with your name.
 
-Above 16 hosts, you also type how many there are. If the number surprises you, go back and check your selection.
+A note is simpler: it asks for its text only.
+
+Above 16 hosts, an action also asks you to type how many there are. If the number surprises you, go back and check your selection.
 
 [![The dialog that drains 19 nodes: it leaves out one that is already drained, and asks to type the number](../images/shots/task-many-light.png#only-light)](../images/shots/task-many-light.png)
 [![The dialog that drains 19 nodes: it leaves out one that is already drained, and asks to type the number](../images/shots/task-many-dark.png#only-dark)](../images/shots/task-many-dark.png)
 
 ## See the result
 
-The dialog stays open and says how each host did. If one fails, its line gives the reason, with a "Retry" button for this host alone.
+For most actions, the dialog stays open and says how each host did. If one fails, its line gives the reason, with a "Retry" button for this host alone.
 
 [![The result of an action on four nodes: one failed, with its reason and a Retry button](../images/shots/task-result-light.png#only-light)](../images/shots/task-result-light.png)
 [![The result of an action on four nodes: one failed, with its reason and a Retry button](../images/shots/task-result-dark.png#only-dark)](../images/shots/task-result-dark.png)
 
-You can close the dialog before the end: the action goes on, and [the bell](index.md#what-an-action-did) says when it is over. A change of power that goes in several parts is the exception: [keep the page open](power.md#many-hosts-at-once).
+You can close the dialog before the end: the action goes on, and [the bell](index.md#what-an-action-did) says when it is over. Two actions need BBUI to stay open until the end: a change of power [in several parts](power.md#many-hosts-at-once), and "Take out of production…", which starts the maintenance after the drain. When you take one host out from its own page, the dialog closes at once and [you stay on that page](out-and-back.md#take-it-out).
 
 ## What a viewer sees
 
-A viewer has no box to select hosts and no page of a host. In the panel of an issue, the buttons are disabled: "Operator role needed."
+A viewer has no box to select hosts and no page of a host. In the panel of an issue, "Probe now" is disabled, and so is every item of "Power" and "Actions": "Operator role needed."
