@@ -43,7 +43,7 @@ const mount = (
 function withSources(
   change: (from: Snapshot) => Partial<Snapshot['sources']>,
   reads: Partial<Snapshot['reads']> = {},
-  bbui: (now: number) => Snapshot['bbui'] = () => null
+  more: (from: Snapshot) => Partial<Snapshot> = () => ({})
 ): DataSource {
   const source = createSimulatorSource();
   let last: { from: Snapshot; to: Snapshot } | null = null;
@@ -53,7 +53,7 @@ function withSources(
       const from = source.getSnapshot();
       if (last?.from !== from) {
         const sources = { ...from.sources, ...change(from) };
-        const to = { ...from, sources, reads: { ...from.reads, ...reads }, bbui: bbui(from.now) };
+        const to = { ...from, sources, reads: { ...from.reads, ...reads }, ...more(from) };
         last = { from, to };
       }
       return last.to;
@@ -143,19 +143,23 @@ describe('while BBUI itself does not answer', () => {
   const MINUTE = 60_000;
   const silent =
     (onlyErrors = false) =>
-    (now: number) => ({ since: now - 5 * MINUTE, failedAt: now, onlyErrors });
-  const old = ({ now, sources }: Snapshot) => ({
-    supervision: { ...sources.supervision, asOf: now - 5 * MINUTE },
-  });
+    ({ now }: Snapshot) => ({ bbui: { since: now - 5 * MINUTE, failedAt: now, onlyErrors } });
 
   it('says that the services are not known, in gray', () => {
-    mount(withSources(old, { pending: { asOf: 0, failure: DOWN } }, silent()));
+    mount(withSources(() => ({}), { pending: { asOf: 0, failure: DOWN } }, silent()));
     expect(servicesWord()).toHaveTextContent(/^Services not known$/);
     expect(mark(servicesWord())).toContain('text-(--color-text-muted)');
   });
 
   it('has the reason in the window, and when each last answered', () => {
-    mount(withSources(old, {}, silent()));
+    const lastRead = (from: Snapshot) => ({
+      ...silent()(from),
+      reads: {
+        ...from.reads,
+        supervisionSummary: { asOf: from.now - 5 * MINUTE, failure: DOWN },
+      },
+    });
+    mount(withSources(() => ({}), {}, lastRead));
     expect(servicesWindow()).toHaveTextContent(
       /^BBUI does not answer, so it cannot say how they are\.Supervision/
     );
@@ -168,7 +172,7 @@ describe('while BBUI itself does not answer', () => {
   });
 
   it('says so when it gives only errors', () => {
-    mount(withSources(old, {}, silent(true)));
+    mount(withSources(() => ({}), {}, silent(true)));
     expect(servicesWord()).toHaveTextContent(/^Services not known$/);
     expect(servicesWindow()).toHaveTextContent(
       /^BBUI gives only errors, so it cannot say how they are\./
