@@ -156,6 +156,8 @@ const VIEWS: Record<string, View> = {
       const panel = page.getByRole('dialog', { name: 'Display' });
       return [
         panel,
+        panel.getByText('Always here', { exact: true }),
+        panel.getByRole('button', { name: 'Move What happened down' }),
         panel.getByRole('radiogroup', { name: 'Charts in the tiles' }),
         panel.getByText('Rings compact', { exact: true }),
         panel.getByRole('button', { name: "Back to the site's choice" }),

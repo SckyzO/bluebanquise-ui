@@ -84,10 +84,26 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 ### The "Display" button
 
-"Display", at the top right, changes how the tiles look, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's choice" forgets them all. When your site changes [its own choice](../configure/tiles.md#how-the-first-row-starts), yours on that point goes too.
+"Display", at the top right, opens a drawer where you choose what is on the Overview and how it looks, for you alone. Each choice applies at once, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
 
-[![The panel of the Display button, with the five looks of the tiles, their colors and two more options](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
-[![The panel of the Display button, with the five looks of the tiles, their colors and two more options](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+[![The drawer of the Display button: the lines of widgets with their arrows, then the looks of the tiles](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
+[![The drawer of the Display button: the lines of widgets with their arrows, then the looks of the tiles](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+
+#### The widgets
+
+"What needs someone" is always on the first line. The cluster map beside it can be hidden: the list then takes the whole width. Under them, each line holds one to four widgets, and "Load and power" counts for two.
+
+| To                | Do this                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Move a widget     | Press its arrows. It changes place with the one beside it, then goes on a line of its own, then joins the next line. It passes a line that has no room |
+| Move a whole line | Press the arrows beside its name                                                                                                                       |
+| Take a widget off | Press its cross. It goes under "Not on the page"                                                                                                       |
+| Put a widget back | Press "Add". It goes at the end of the last line, or on a new one when there is no room or when "Load and power" is there                              |
+| Undo everything   | Press "Back to the site's choice", which also gives back the look of the page                                                                          |
+
+The drawer only offers the widgets that your site and your role have. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
+
+#### The look of the tiles
 
 | Look          | What a tile has                                                                          |
 | ------------- | ---------------------------------------------------------------------------------------- |
@@ -99,7 +115,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both.
 
-Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its panel does not offer the looks.
+Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its drawer does not offer the looks.
 
 With Mixed, point at a column or a mark to read what it counts:
 
