@@ -93,6 +93,9 @@ const issue = (page: Page) => page.getByRole('dialog', { name: /^Slurm: drained/
 
 /** The open panel or dialog of that name. */
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
+/** A dialog without the page behind it: its first child is the backdrop. */
+const box = (modal: Locator) => modal.locator('xpath=./*[2]');
+const drainForm = (page: Page) => page.getByRole('region', { name: 'Drain or resume' });
 const button = (within: Page | Locator, name: string | RegExp) =>
   within.getByRole('button', { name });
 const field = (within: Locator, name: string | RegExp) => within.getByRole('textbox', { name });
@@ -318,6 +321,7 @@ const VIEWS: Record<string, View> = {
   },
   // The pages of wiki/use/, one for each task.
   'shots/task-take': {
+    window: { width: 1440, height: 860 },
     open: at('/operations?issue=c145'),
     part: (page) => page.getByRole('dialog'),
     shows: (page) => [button(page.getByRole('dialog'), 'Take it')],
@@ -327,7 +331,7 @@ const VIEWS: Record<string, View> = {
       await page.goto('/operations?issue=c098');
       await button(issue(page), 'Take over…').click();
     },
-    part: (page) => page.getByRole('alertdialog'),
+    part: (page) => box(page.getByRole('alertdialog')),
     shows: (page) => [button(page.getByRole('alertdialog'), 'Take over')],
   },
   'shots/task-actions-menu': {
@@ -338,7 +342,7 @@ const VIEWS: Record<string, View> = {
     },
     shows: (page) => [
       h1(page, 'c017'),
-      page.getByRole('menuitem', { name: /^Acknowledge…/ }),
+      page.getByRole('menuitem', { name: /^Acknowledge error…/ }),
       page.getByRole('menuitem', { name: /^Drain…|^Resume…/ }),
     ],
   },
@@ -357,10 +361,10 @@ const VIEWS: Record<string, View> = {
       await pick(page, selection(page), /^Actions/, /^Drain…/);
       await field(page.getByRole('dialog'), /^Reason/).fill('switch replacement');
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [
-      field(page.getByRole('dialog'), 'Type 20 to confirm'),
-      button(page.getByRole('dialog'), 'Drain 20 nodes'),
+      field(page.getByRole('dialog'), 'Type 19 to confirm'),
+      button(page.getByRole('dialog'), 'Drain 19 nodes'),
     ],
   },
   'shots/task-result': {
@@ -373,7 +377,7 @@ const VIEWS: Record<string, View> = {
       await freeze(page, MINUTE);
       await expect(button(asks, /^Retry/).first()).toBeVisible();
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [button(page.getByRole('dialog'), 'Retry c330')],
   },
   'shots/task-take-out': {
@@ -382,7 +386,7 @@ const VIEWS: Record<string, View> = {
       await pick(page, page, /^Actions/, /^Take out of production…/);
       await field(page.getByRole('dialog'), /^Reason/).fill('DIMM swap');
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [
       page.getByRole('dialog').getByRole('list', { name: 'Impact' }),
       button(page.getByRole('dialog'), 'Take out'),
@@ -400,14 +404,9 @@ const VIEWS: Record<string, View> = {
   'shots/task-run': {
     open: async (page) => {
       await page.goto('/hosts/c211');
-      await button(todo(page), 'Logbook entry…').click();
-      const entry = page.getByRole('dialog');
-      await field(entry, /^What was done/).fill('Changed DIMM A3');
-      await button(entry, 'Add entry').click();
-      await expect(entry).toHaveCount(0);
       await button(todo(page), 'Run the remaining steps').click();
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [button(page.getByRole('dialog'), /^Run \d steps?$/)],
   },
   'shots/task-drain-form': {
@@ -417,8 +416,11 @@ const VIEWS: Record<string, View> = {
       await field(page.getByRole('main'), 'Nodes').fill('c[001-004]');
       await field(page.getByRole('main'), /^Reason/).fill('disk swap');
     },
-    part: (page) => page.getByRole('region', { name: 'Drain or resume' }),
-    shows: (page) => [button(page, 'Drain'), button(page, 'Resume')],
+    part: drainForm,
+    shows: (page) => [
+      drainForm(page).getByRole('button', { name: 'Drain', exact: true }),
+      drainForm(page).getByRole('button', { name: 'Resume', exact: true }),
+    ],
   },
   'shots/task-power-menu': {
     window: { width: 1440, height: 900 },
@@ -438,7 +440,7 @@ const VIEWS: Record<string, View> = {
       await pick(page, page, /^Power$/, /^Power off…/);
       await field(page.getByRole('dialog'), /^Reason/).fill('DIMM swap');
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [page.getByRole('dialog').getByRole('list', { name: 'Impact' })],
   },
   'shots/task-plan': {
@@ -449,11 +451,11 @@ const VIEWS: Record<string, View> = {
       await plan.getByLabel('Nodes').fill('c[065-068]');
       await plan.getByLabel(/^Reason/).fill('BIOS 2.4');
     },
-    part: (page) => dialog(page, 'Plan a maintenance'),
+    part: (page) => box(dialog(page, 'Plan a maintenance')),
     shows: (page) => [button(dialog(page, 'Plan a maintenance'), 'Plan maintenance')],
   },
   'shots/task-planned': {
-    window: { width: 1440, height: 1100 },
+    window: { width: 1440, height: 900 },
     open: at('/operations?tab=planned'),
     shows: (page) => [
       page.getByRole('tab', { name: /^Planned/ }),
@@ -466,9 +468,9 @@ const VIEWS: Record<string, View> = {
       await pick(page, page, /^Actions/, /^Silence…/);
       await field(page.getByRole('dialog'), /^Comment/).fill('Fan ordered, here on Monday');
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [
-      page.getByRole('dialog').getByRole('radiogroup', { name: 'Scope' }),
+      page.getByRole('dialog').getByRole('group', { name: 'Scope' }),
       button(page.getByRole('dialog'), 'Create silence'),
     ],
   },
@@ -476,16 +478,17 @@ const VIEWS: Record<string, View> = {
     window: { width: 1440, height: 900 },
     open: async (page) => {
       await page.goto('/alerts');
-      await page.getByText('c145', { exact: true }).first().click();
+      const row = page.getByRole('main').getByRole('row', { name: /c145/ });
+      await row.getByText('BlueBanquiseHostError').first().click();
     },
     shows: (page) => [button(page.getByRole('dialog'), /^Silence host 2 h/)],
   },
   'shots/task-logs': {
     window: { width: 1440, height: 1100 },
-    open: at('/logs?host=c017'),
+    open: at('/logs?unit=slurmd'),
     shows: (page) => [
       h1(page, 'Logs'),
-      page.getByRole('log', { name: 'Host logs' }).getByRole('button').last(),
+      page.getByRole('log', { name: 'Host logs' }).getByText('INFO', { exact: true }).last(),
     ],
   },
   'shots/task-log-line': {
@@ -541,9 +544,7 @@ const VIEWS: Record<string, View> = {
       await field(panel, 'Threshold').focus();
     },
     part: (page) => dialog(page, 'Add a probe'),
-    shows: (page) => [
-      dialog(page, 'Add a probe').getByText(/would fail now/).first(),
-    ],
+    shows: (page) => [dialog(page, 'Add a probe').getByText(/^No host would fail/)],
   },
   'shots/task-logbook': {
     open: async (page) => {
@@ -555,7 +556,7 @@ const VIEWS: Record<string, View> = {
       await field(entry, /^Serial/).fill('S4N0X1234');
       await field(entry, /^Ticket/).fill('RMA-8841');
     },
-    part: (page) => page.getByRole('dialog'),
+    part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [button(page.getByRole('dialog'), 'Add entry')],
   },
   'shots/task-journal': {

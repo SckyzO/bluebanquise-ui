@@ -1,0 +1,50 @@
+---
+icon: lucide/scroll-text
+---
+
+# Search the logs
+
+The Logs page has the lines of every host in one place. You can look for a word on the whole cluster without opening a terminal.
+
+This works in the demo, and on a live site that has Loki. It is for an [operator](roles.md).
+
+## Find a line
+
+1. Open Logs.
+2. Choose the time range, at the top right.
+3. Keep some hosts, with "Hosts", "Group" or "Rack".
+4. Keep one program with "Unit", such as `slurmd`.
+5. Turn off the levels that you do not want. To see the errors only, turn off "warning" and "info".
+6. Type a word or a phrase in "Line contains".
+
+Each filter takes lines away, and you need only the ones that help you. [The page of the screens](index.md#logs) says what each field accepts.
+
+[![The Logs page, with the lines of slurmd alone](../images/shots/task-logs-light.png#only-light)](../images/shots/task-logs-light.png)
+[![The Logs page, with the lines of slurmd alone](../images/shots/task-logs-dark.png#only-dark)](../images/shots/task-logs-dark.png)
+
+The page shows the newest 400 lines that match. If the line you want is older, add a filter or choose a shorter range.
+
+## Read one line
+
+Click a line. The panel has the whole text, its host, its unit and its level. Click the "+" beside one of them to keep the lines that have the same value.
+
+[![A kernel error, open in its panel, with the "+" buttons beside its host, its unit and its level](../images/shots/task-log-line-light.png#only-light)](../images/shots/task-log-line-light.png)
+[![A kernel error, open in its panel, with the "+" buttons beside its host, its unit and its level](../images/shots/task-log-line-dark.png#only-dark)](../images/shots/task-log-line-dark.png)
+
+## Stop the lines while you read
+
+New lines come in by themselves. Click "Pause" to hold them, and again to go on.
+
+## Keep the search, or share it
+
+- Copy the address of the page: a colleague who opens it gets the same filters.
+- "Save filter" keeps it [under a name](shortcuts.md#save-a-filter).
+- "Open in Explore" opens the same search in Grafana.
+
+## The logs of one host
+
+The page of a host has a Logs tab, with the lines of that host alone.
+
+## What a viewer sees
+
+Logs is not in the menu of a viewer. A link to it opens a page that says it needs the operator level.

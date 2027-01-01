@@ -25,7 +25,7 @@ Press `?` on any page for the shortcuts your role can use.
 | `Shift` + `S`                | Alerts: silence its host for 2 hours, at once, for operators, in the demo only          |
 | `Esc`                        | Close the open panel or dialog                                                          |
 
-Except `Ctrl` + `K` and `Esc`, these keys do nothing while you type in a field or while a dialog is open. To end a silence, choose "Expire" under Silences. The demo has [a few more](demo.md#the-presenters-keys), for the presenter.
+Except `Ctrl` + `K` and `Esc`, these keys do nothing while you type in a field or while a dialog is open. To end a silence, choose "Expire" under [Silences](silence-an-alert.md#end-it-sooner). The demo has [a few more](demo.md#the-presenters-keys), for the presenter.
 
 To turn the single-key shortcuts off, open Profile, Preferences, Keyboard. `Ctrl` + `K` keeps working.
 
