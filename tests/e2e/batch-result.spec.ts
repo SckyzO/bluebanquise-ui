@@ -2,7 +2,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxes, openAtSize, switchRole } from './helpers';
 
-// A page of 10,000 hosts can take a slow runner more than the 5 s of an assertion to draw.
+// A page of 10,000 hosts can take a slow runner more than the 5 s of an assertion to draw, and to
+// answer while the actions are sent.
 const slow = expect.configure({ timeout: 20_000 });
 
 /**
@@ -35,7 +36,7 @@ const wide = (dialog: Locator) =>
   );
 
 test.describe('at 10,000 hosts', () => {
-  test.describe.configure({ timeout: 90_000 });
+  test.describe.configure({ timeout: 180_000 });
 
   for (const [width, height] of [
     [2560, 1440],
@@ -54,17 +55,17 @@ test.describe('at 10,000 hosts', () => {
       const first = dialog.getByRole('list', { name: /^Nodes 1 to 50 of \d{4}$/ });
       await slow(first).toBeVisible();
       const rows = dialog.getByRole('listitem');
-      await expect.poll(() => rows.count()).toBeLessThanOrEqual(250);
+      await slow.poll(() => rows.count()).toBeLessThanOrEqual(250);
 
       // End goes to the last row, which is drawn; the first ones are not any more.
       await dialog.getByRole('region').focus();
       await page.keyboard.press('End');
       const last = dialog.getByRole('list', { name: /^Nodes \d+ to (\d+) of \1$/ });
       await slow(last.getByRole('listitem').last()).toBeInViewport();
-      await expect(first).toHaveCount(0);
+      await slow(first).toHaveCount(0);
       expect(await rows.count()).toBeLessThanOrEqual(250);
       expect(await wide(dialog)).toEqual([]);
-      await expect(dialog.getByRole('button', { name: 'Stop the rest' })).toBeInViewport({
+      await slow(dialog.getByRole('button', { name: 'Stop the rest' })).toBeInViewport({
         ratio: 1,
       });
 

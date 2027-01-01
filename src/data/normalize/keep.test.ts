@@ -192,7 +192,8 @@ describe('what a source keeps of the answers that did not change', () => {
     // It compares nothing if nothing is kept, or if all is.
     expect(kept).toBeGreaterThan(400);
     expect(kept).toBeLessThan(3_600);
-  });
+    // 4,000 snapshots, each compared with one made anew.
+  }, 20_000);
 
   it.each([
     ['all', () => 1, 4],

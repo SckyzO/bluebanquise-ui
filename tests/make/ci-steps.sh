@@ -5,9 +5,9 @@
 # matrix, fails here, and so does a job or a part that is there without counting (skipped, or its
 # failure dropped). A pull request that changes only Markdown leaves ci.yml out: its filter must skip
 # nothing else, and no Markdown file that a test reads. wiki.yml checks the Markdown of every pull
-# request and of main, docs.yml publishes the wiki of each release. SHARD=<n>/<count> runs one part of
-# `make test` or of `make test-e2e-image`, and `make check` always runs every unit test. Reads files
-# and `make -n`: nothing is run, docker is not needed.
+# request and of main, docs.yml builds and publishes the wiki of each release. SHARD=<n>/<count> runs
+# one part of `make test` or of `make test-e2e-image`, and `make check` always runs every unit test.
+# Reads files and `make -n`: nothing is run, docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -120,6 +120,23 @@ left=$(left_out .github/workflows/docs.yml 'docs-pictures docs docs-demo')
     tags: ['v*']
   workflow_dispatch:" ] || fail "docs.yml does not run at each release, and then only"
 
+# What the publication of <workflow> lacks, one line each. deploy-pages takes the artifact that the build
+# has uploaded, so it goes after it, with the rights that GitHub Pages asks for.
+unpublished() { # <workflow>
+  local build deploy
+  job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
+  build=$(job build "$1")
+  deploy=$(job deploy "$1")
+  grep -qE '^ *- uses: actions/upload-pages-artifact@' <<< "$build" || echo "the upload of the site"
+  grep -qE '^ *path: dist-wiki$' <<< "$build" || echo "dist-wiki, what it uploads"
+  grep -qE '^ *- uses: actions/deploy-pages@' <<< "$deploy" || echo "the job that publishes"
+  grep -qE '^    needs: build$' <<< "$deploy" || echo "the wait for the build"
+  grep -qE '^      pages: write$' <<< "$deploy" || echo "the right to write to the site"
+  grep -qE '^      id-token: write$' <<< "$deploy" || echo "the right to an identity token"
+}
+left=$(unpublished .github/workflows/docs.yml)
+[ -z "$left" ] || fail "docs.yml does not publish the wiki. Missing: $left"
+
 # 2. The reading above sees what is taken out: each step, each part, and a count that changes.
 sees() { # <what it must say> <sed expression>
   sed -E "$2" .github/workflows/ci.yml > "$dir/ci.yml"
@@ -152,6 +169,23 @@ sees "$filter" "s,^  push:,&\n    paths: ['src/**'],"
 sees 'SOURCE.md, which a test reads' "\,- 'lab/config/rules/prod/\*\*',d"
 # Before '!**.md', the pattern that puts the file back does nothing.
 sees 'SOURCE.md, which a test reads' "\,- 'lab/config/rules/prod/\*\*',d; s,^( *)- '\*\*',&\n\1- 'lab/config/rules/prod/**',"
+
+# The same of the publication.
+sees_unpublished() { # <what it must say> <sed expression>
+  sed -E "$2" .github/workflows/docs.yml > "$dir/docs.yml"
+  cmp -s .github/workflows/docs.yml "$dir/docs.yml" && fail "'$2' changes nothing in docs.yml"
+  local said
+  said=$(unpublished "$dir/docs.yml")
+  grep -qF "$1" <<< "$said" || fail "docs.yml without it, and nothing says '$1'"
+}
+sees_unpublished 'the job that publishes' '/^  deploy:$/,$d'
+sees_unpublished 'the job that publishes' '/uses: actions\/deploy-pages@/d'
+sees_unpublished 'the job that publishes' 's/^( *)- uses: actions\/deploy-pages@/\1# - uses: actions\/deploy-pages@/'
+sees_unpublished 'the upload of the site' '/uses: actions\/upload-pages-artifact@/d'
+sees_unpublished 'dist-wiki' 's/path: dist-wiki$/path: dist/'
+sees_unpublished 'the wait for the build' '/^    needs: build$/d'
+sees_unpublished 'the right to write to the site' '/^      pages: write$/d'
+sees_unpublished 'the right to an identity token' '/^      id-token: write$/d'
 
 # 3. SHARD reaches Vitest and docker/e2e-image.sh, and make check runs every test even when the caller
 #    has set it. A lock of this check's own: make -n check runs check's own line, which takes it.
