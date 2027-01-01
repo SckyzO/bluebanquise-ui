@@ -55,7 +55,10 @@ const nameOf = ({ mountpoint }: Pick<FileSystemState, 'mountpoint'>) =>
   mountpoint === '' ? 'no mountpoint' : mountpoint;
 
 const Name = ({ fs }: { fs: FileSystemState }) => (
-  <span className={fs.mountpoint === '' ? 'italic' : 'font-mono text-[13px]'} title={nameOf(fs)}>
+  <span
+    className={fs.mountpoint === '' ? 'pe-0.5 italic' : 'font-mono text-[13px]'}
+    title={nameOf(fs)}
+  >
     {nameOf(fs)}
   </span>
 );
