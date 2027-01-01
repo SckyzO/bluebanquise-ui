@@ -10,7 +10,7 @@ The pages of a live site cannot send actions yet. A live site lacks some buttons
 
 ## Overview
 
-What needs someone comes first. At the top right, "6 services OK" says that BlueBanquise's packs, Alertmanager, Prometheus and Loki all answer with fresh data. Click it to see each one: what it gives, and how old its data is. Under one that is not well, a line says why, and what you miss. The count leaves out what your site does not have, and Loki for a viewer.
+What needs someone comes first. At the top right, "6 services OK" says that BlueBanquise's packs, Alertmanager, Prometheus and Loki all answer with fresh data. Click it to see each one, with how old its data is and [its last 24 hours](#the-last-24-hours-of-the-services). Under one that is not well, a line says what you miss, and why. The count leaves out what your site does not have, and Loki for a viewer.
 
 When a service does not answer, or gives old data, it says "5 of 6 services OK". [A banner](#when-a-service-does-not-answer) under the title then says which one, and what you miss.
 
@@ -37,6 +37,20 @@ For operators, "What happened" lists the errors, the alerts and the actions of t
 
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
 [![The Overview: the issues that nobody is on, the alerts, the nodes in production, the jobs, the list of what needs someone, the cluster map and the charts](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
+
+### The last 24 hours of the services
+
+In the window of "6 services OK", each service that Prometheus measures has 48 marks, one for each half hour, up to now:
+
+- **Green:** it was up the whole half hour.
+- **Red:** it was down for a part of it. The last mark is red as long as the service is down.
+- **Gray:** nobody knows. When all the services lack the same half hour, Prometheus itself was stopped: that mark is red on its own line, and gray on the others.
+
+On the line of Prometheus, the half hours before its first measure stay gray: it may have been installed since. A stop of Prometheus of less than an hour can leave no red mark once it is back.
+
+While Prometheus is down, the window keeps the marks it had read. If it had none, it says "No history while Prometheus does not answer".
+
+Operation and Slurm have "No history: nothing measures it". The same words on another line mean that Prometheus does not measure that service, or under another name: see [the history of the services](../configure/tiles.md#the-history-of-the-services).
 
 ### When a service does not answer
 

@@ -125,11 +125,11 @@ export function ServicesDay({
                 {service.state === 'ok' && <span className="sr-only">OK, </span>}
                 {ageOf(service, now)}
               </span>
-              <span className="col-span-2 col-start-2 min-w-0 text-xs text-(--color-text-muted) sm:col-span-1 sm:col-start-auto">
+              <span className="min-w-0 text-xs text-(--color-text-muted) max-sm:col-[2/-1]">
                 {marks === null ? none : <Marks marks={marks} />}
               </span>
               {note !== null && (
-                <span className="order-2 col-span-2 col-start-2 text-xs text-(--color-text-secondary) sm:col-span-3">
+                <span className="order-2 col-[2/-1] text-xs text-(--color-text-secondary)">
                   {note}
                 </span>
               )}
