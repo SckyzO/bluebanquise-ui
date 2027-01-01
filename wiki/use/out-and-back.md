@@ -16,8 +16,8 @@ You need to be an [operator](roles.md).
 2. Give the reason.
 3. Read what will happen, then click "Take out".
 
-[![The dialog that takes c001 out of production, with what happens to its jobs](../images/shots/task-take-out-light.png#only-light)](../images/shots/task-take-out-light.png)
-[![The dialog that takes c001 out of production, with what happens to its jobs](../images/shots/task-take-out-dark.png#only-dark)](../images/shots/task-take-out-dark.png)
+[![The dialog that takes c004 out of production: its job keeps running, and no new one starts](../images/shots/task-take-out-light.png#only-light)](../images/shots/task-take-out-light.png)
+[![The dialog that takes c004 out of production: its job keeps running, and no new one starts](../images/shots/task-take-out-dark.png#only-dark)](../images/shots/task-take-out-dark.png)
 
 BBUI drains the node in Slurm, then starts its maintenance in Supervision. The jobs that run go on until they end, so wait for the last one before you touch the machine. The node says "Draining", then "Drained".
 
@@ -36,8 +36,8 @@ The page of a node that is out has a card, "Back to production", with the steps 
 
 A step that this node does not need is not there. A step that has to wait says what for.
 
-[![The card "Back to production" of c017: one step is done, the next one is to write down the repair](../images/shots/task-back-light.png#only-light)](../images/shots/task-back-light.png)
-[![The card "Back to production" of c017: one step is done, the next one is to write down the repair](../images/shots/task-back-dark.png#only-dark)](../images/shots/task-back-dark.png)
+[![The card "Back to production" of c017: it is drained, and the next step is to write down the repair](../images/shots/task-back-light.png#only-light)](../images/shots/task-back-light.png)
+[![The card "Back to production" of c017: it is drained, and the next step is to write down the repair](../images/shots/task-back-dark.png#only-dark)](../images/shots/task-back-dark.png)
 
 Each step has its button. To do the rest in one go, click "Run the remaining steps" and give a reason. BBUI needs the repair written down first. It stops at the first step that fails, and "Stop" ends it between two steps.
 

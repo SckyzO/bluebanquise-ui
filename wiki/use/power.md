@@ -20,11 +20,11 @@ An [operator](roles.md) can turn one host on or off. For several at once, you ne
 3. Read the dialog: it says which jobs run there.
 4. Give a reason, then confirm.
 
-[![The Power menu of c001](../images/shots/task-power-menu-light.png#only-light)](../images/shots/task-power-menu-light.png)
-[![The Power menu of c001](../images/shots/task-power-menu-dark.png#only-dark)](../images/shots/task-power-menu-dark.png)
+[![The Power menu of c004](../images/shots/task-power-menu-light.png#only-light)](../images/shots/task-power-menu-light.png)
+[![The Power menu of c004](../images/shots/task-power-menu-dark.png#only-dark)](../images/shots/task-power-menu-dark.png)
 
-[![The dialog that turns c001 off, with the jobs that run on it](../images/shots/task-power-off-light.png#only-light)](../images/shots/task-power-off-light.png)
-[![The dialog that turns c001 off, with the jobs that run on it](../images/shots/task-power-off-dark.png#only-dark)](../images/shots/task-power-off-dark.png)
+[![The dialog that turns c004 off, and says which jobs it kills](../images/shots/task-power-off-light.png#only-light)](../images/shots/task-power-off-light.png)
+[![The dialog that turns c004 off, and says which jobs it kills](../images/shots/task-power-off-dark.png#only-dark)](../images/shots/task-power-off-dark.png)
 
 To lose no job, [take the host out of production](out-and-back.md#take-it-out) first and wait for its jobs to end.
 

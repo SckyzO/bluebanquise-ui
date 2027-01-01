@@ -382,7 +382,7 @@ const VIEWS: Record<string, View> = {
   },
   'shots/task-take-out': {
     open: async (page) => {
-      await page.goto('/hosts/c001');
+      await page.goto('/hosts/c004');
       await pick(page, page, /^Actions/, /^Take out of production…/);
       await field(page.getByRole('dialog'), /^Reason/).fill('DIMM swap');
     },
@@ -425,18 +425,18 @@ const VIEWS: Record<string, View> = {
   'shots/task-power-menu': {
     window: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.goto('/hosts/c001');
+      await page.goto('/hosts/c004');
       await button(page, 'Power').click();
     },
     shows: (page) => [
-      h1(page, 'c001'),
+      h1(page, 'c004'),
       page.getByRole('menuitem', { name: /^Power off…/ }),
       page.getByRole('menuitem', { name: /^BIOS setup…/ }),
     ],
   },
   'shots/task-power-off': {
     open: async (page) => {
-      await page.goto('/hosts/c001');
+      await page.goto('/hosts/c004');
       await pick(page, page, /^Power$/, /^Power off…/);
       await field(page.getByRole('dialog'), /^Reason/).fill('DIMM swap');
     },
@@ -478,8 +478,7 @@ const VIEWS: Record<string, View> = {
     window: { width: 1440, height: 900 },
     open: async (page) => {
       await page.goto('/alerts');
-      const row = page.getByRole('main').getByRole('row', { name: /c145/ });
-      await row.getByText('BlueBanquiseHostError').first().click();
+      await button(page.getByRole('main'), /^BlueBanquiseHostError on c145/).click();
     },
     shows: (page) => [button(page.getByRole('dialog'), /^Silence host 2 h/)],
   },
@@ -500,6 +499,7 @@ const VIEWS: Record<string, View> = {
     shows: (page) => [dialog(page, 'Log line')],
   },
   'shots/task-test-probe': {
+    window: { width: 1440, height: 800 },
     open: async (page) => {
       await page.goto('/hosts/c017/probes');
       await button(page, 'Test a probe').click();
@@ -514,6 +514,7 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/task-probe-pack': {
+    window: { width: 2560, height: 1000 },
     open: async (page) => {
       await openAddProbe(page, 'Probe of the pack');
       const panel = dialog(page, 'Add a probe');
@@ -533,6 +534,7 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/task-probe-query': {
+    window: { width: 2560, height: 1000 },
     open: async (page) => {
       await openAddProbe(page, 'Prometheus query');
       const panel = dialog(page, 'Add a probe');
