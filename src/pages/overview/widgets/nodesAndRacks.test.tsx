@@ -167,6 +167,10 @@ describe('the racks to look at', () => {
       expect.stringMatching(/^r02.*3 maint\. of 4$/),
       expect.stringMatching(/^r04.*1 unknown of 2$/),
     ]);
+    // What is wrong starts the bar.
+    expect(within(rows('Racks to look at')[0]!).getByRole('img')).toHaveAccessibleName(
+      /error.*maint.*ok/i
+    );
     expect(link('r03')).toHaveAttribute('href', '/hosts?nodes=r03n%5B0-3%5D');
     expect(link('Racks')).toHaveAttribute('href', '/hosts?tab=racks');
   });

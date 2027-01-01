@@ -120,16 +120,22 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
         style={nameColumn(shown.map(nodesOf), 6.5)}
       >
         {shown.map((row) => (
-          <li key={rowKeyOf(row)} className="flex items-center gap-2.5">
+          // On a phone, what it has goes under its name.
+          <li
+            key={rowKeyOf(row)}
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:flex-nowrap"
+          >
             <Link
               href={hrefOf(row, details)}
               className="w-(--name) shrink-0 truncate font-mono text-[13px]"
             >
               {nodesOf(row)}
             </Link>
-            {row.item !== null && <ChipBadge chip={row.item.chip} />}
-            <Cut text={titleOf(row, canRead)} className="min-w-0 flex-1" />
-            <span className="shrink-0 text-xs text-(--color-text-secondary) tabular-nums">
+            <span className="order-last flex min-w-0 basis-full items-center gap-2.5 sm:order-none sm:flex-1 sm:basis-auto">
+              {row.item !== null && <ChipBadge chip={row.item.chip} />}
+              <Cut text={titleOf(row, canRead)} className="min-w-0 flex-1" />
+            </span>
+            <span className="ml-auto shrink-0 text-xs text-(--color-text-secondary) tabular-nums">
               {factOf(row, details, now)}
             </span>
           </li>
@@ -210,7 +216,7 @@ function RackList({
             >
               {rack.rack}
             </Link>
-            <RackBar counts={rack.counts} />
+            <RackBar okLast counts={rack.counts} />
             <span className="text-xs text-(--color-text-secondary) tabular-nums">
               {statesOf(rack)}
             </span>
