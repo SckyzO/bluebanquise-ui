@@ -35,26 +35,26 @@ describe('the registry', () => {
   const none = without('operation', 'slurm');
   const LOKI: readonly OptionalTool[] = ['loki'];
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
-    ['a site with it all', {}, LOKI, 'operator', ['load', 'happened', 'queue', 'plans']],
-    ['no Loki', {}, [], 'operator', ['load', 'happened', 'queue', 'plans']],
+    ['a site with it all', {}, LOKI, 'operator', ['load', 'happened', 'queue', 'plans', 'storage']],
+    ['no Loki', {}, [], 'operator', ['load', 'happened', 'queue', 'plans', 'storage']],
     [
       'no Loki, and Slurm alone',
       without('operation'),
       [],
       'operator',
-      ['load', 'happened', 'queue', 'plans'],
+      ['load', 'happened', 'queue', 'plans', 'storage'],
     ],
     [
       'no Loki, and Operation alone',
       without('slurm'),
       [],
       'operator',
-      ['load', 'happened', 'plans'],
+      ['load', 'happened', 'plans', 'storage'],
     ],
-    ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened', 'plans']],
-    ['none of the three', none, [], 'operator', ['load', 'plans']],
-    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans']],
-    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans']],
+    ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened', 'plans', 'storage']],
+    ['none of the three', none, [], 'operator', ['load', 'plans', 'storage']],
+    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans', 'storage']],
+    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans', 'storage']],
   ])('offers what the site and the role have: %s', (_, over, tools, role, offered) => {
     const Now = nowWrapper(fakeSource(makeSnapshot(over)).source, role);
     const wrapper = ({ children }: { children: ReactNode }) => (

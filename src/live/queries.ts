@@ -1,10 +1,17 @@
 // The questions a page asks. Of Prometheus: the charts of the cluster, of a host and of its GPUs,
 // the GPUs table, which rules cover a host, the alerts of the day, and the trial of a query. Of
 // Supervision: the groups of its configuration, and its probe scripts.
-import type { Config, KpiKey } from '../config';
+import type { Config, KpiKey, StorageExpressions } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
 import type { HostGpu } from '../data/model';
-import { fromAlertsDay, fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
+import {
+  fromAlertsDay,
+  fromGpuNow,
+  fromGpuRange,
+  fromPromRange,
+  fromStorageFree,
+  fromStorageUsed,
+} from '../data/normalize';
 import {
   alertsDayQuery,
   coverageQuery,
@@ -18,6 +25,7 @@ import {
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import { ReadError } from '../data/readError';
 import type { Abandonable, DataSource } from '../data/source';
+import { STORAGE_RANGE_MS, STORAGE_STEP_MS } from '../data/storage';
 import { countFailed, joinPoints, readTrial, TRIAL_RANGE_MS, TRIAL_STEP_MS } from '../data/trial';
 import {
   GPU_NOW_QUERIES,
@@ -49,6 +57,8 @@ const gpusOf = (answers: Partial<GpuNowWire>): HostGpu[] =>
     ...answers,
   });
 const isVector = readable(resultOf('vector'), (r: PromQueryResponse) => gpusOf({ power: r }));
+
+const isFree = readable(resultOf('vector'), fromStorageFree);
 
 const isAny = readable(isExpression, (r: PromAnyResponse) => {
   if (r.data.resultType !== 'vector') return;
@@ -90,6 +100,8 @@ export function createQueries({
   | 'queryGpus'
   | 'queryCovered'
   | 'queryAlertsDay'
+  | 'queryStorageUsed'
+  | 'queryStorageFree'
   | 'queryTrial'
   | 'queryTrialPast'
 > {
@@ -130,6 +142,12 @@ export function createQueries({
     if (!isClusterMetric(metric)) return hostQuery(metric, known(host ?? ''), rules);
     const tiles = Object.keys(KPI_METRIC) as KpiKey[];
     return kpis[tiles.find((tile) => KPI_METRIC[tile] === metric)!];
+  }
+
+  function set(key: keyof StorageExpressions): string {
+    const expression = kpis[key];
+    if (expression === null) throw new Error(`kpis.${key} is not set`);
+    return expression;
   }
 
   return {
@@ -192,6 +210,21 @@ export function createQueries({
         step: '3600',
       });
       return fromAlertsDay(await ask(`query_range?${params}`, isMatrix, signal), last * 1000);
+    },
+    async queryStorageUsed({ end, signal }) {
+      // Hours that end now, as above: the last point is the value now.
+      const last = Math.floor(end / 1000);
+      const params = new URLSearchParams({
+        query: set('storageUsed'),
+        start: String(last - STORAGE_RANGE_MS / 1000),
+        end: String(last),
+        step: String(STORAGE_STEP_MS / 1000),
+      });
+      return fromStorageUsed(await ask(`query_range?${params}`, isMatrix, signal), last * 1000);
+    },
+    async queryStorageFree({ end, signal }) {
+      const params = new URLSearchParams({ query: set('storageFree'), time: String(end / 1000) });
+      return fromStorageFree(await ask(`query?${params}`, isFree, signal));
     },
     async queryTrial({ query, hosts, end, signal }) {
       const params = new URLSearchParams({ query, time: String(end / 1000) });

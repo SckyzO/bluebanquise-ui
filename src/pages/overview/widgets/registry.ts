@@ -4,9 +4,16 @@ import type { ComponentType } from 'react';
 import type { WidgetId } from '../../../components/widgetLines';
 import { HappenedCard } from '../HappenedCard';
 import { LoadCard } from '../LoadCard';
-import { HappenedDrawing, LoadDrawing, PlansDrawing, QueueDrawing } from './drawings';
+import {
+  HappenedDrawing,
+  LoadDrawing,
+  PlansDrawing,
+  QueueDrawing,
+  StorageDrawing,
+} from './drawings';
 import { PlansCard } from './PlansCard';
 import { QueueCard } from './QueueCard';
+import { StorageCard } from './StorageCard';
 import type { WidgetSite } from './useWidgetSite';
 
 export interface Widget {
@@ -45,6 +52,13 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: PlansCard,
     words: 'The next 7 days',
     Drawing: PlansDrawing,
+  },
+  storage: {
+    // Without its expression, it says which setting to write.
+    isOffered: () => true,
+    Body: StorageCard,
+    words: 'Space used',
+    Drawing: StorageDrawing,
   },
 };
 

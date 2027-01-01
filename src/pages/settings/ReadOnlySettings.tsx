@@ -183,6 +183,8 @@ export function ReadOnlySettings() {
             {TILES.map(({ key, label }) => (
               <Written key={key} label={label} text={kpis[key]} />
             ))}
+            <Written label="Storage used" text={kpis.storageUsed} none="Not set" />
+            <Written label="Storage free" text={kpis.storageFree} none="Not set" />
           </ValuesCard>
           <ConfigFileCard holds="The values in use here, in the shape of the deployed file" />
         </div>

@@ -102,6 +102,7 @@ function useChoices(site: OverviewConfig): OverviewChoices {
   const forms = {
     queue: useForm('queue', site.forms),
     plans: useForm('plans', site.forms),
+    storage: useForm('storage', site.forms),
   };
   const widgets = useMemo(() => linesIn(written) ?? [], [written]);
   return {
@@ -111,7 +112,11 @@ function useChoices(site: OverviewConfig): OverviewChoices {
     needsRows: needsRowsOf(needsRows),
     map: map === 'true',
     widgets,
-    forms: { queue: forms.queue.form, plans: forms.plans.form },
+    forms: {
+      queue: forms.queue.form,
+      plans: forms.plans.form,
+      storage: forms.storage.form,
+    },
     set: (next) => {
       if (next.look !== undefined) setLook(next.look);
       if (next.cpuGpuTile !== undefined) setCpuGpuTile(`${next.cpuGpuTile}`);

@@ -10,6 +10,11 @@ const NAMES: Record<OptionalTool, string> = {
   slurmrestd: 'slurmrestd',
 };
 
+/** In the place of what a card shows, on a site that has not set up what `why` names. */
+export const NotConfigured = ({ why }: { why: string }) => (
+  <EmptyState compact icon={Unplug} title="Not configured" description={why} />
+);
+
 /**
  * What a card shows of an optional tool, or "Not configured" on a site that has not set it up. A
  * whole card gives its `title`, and the state shows in a card of that title; what is already in a
@@ -26,12 +31,7 @@ export function Needs({
 }) {
   if (useHasTool(part)) return children;
   const empty = (
-    <EmptyState
-      compact
-      icon={Unplug}
-      title="Not configured"
-      description={`This card needs ${NAMES[part]}, which is not configured on this site.`}
-    />
+    <NotConfigured why={`This card needs ${NAMES[part]}, which is not configured on this site.`} />
   );
   return title === undefined ? empty : <Panel title={title}>{empty}</Panel>;
 }

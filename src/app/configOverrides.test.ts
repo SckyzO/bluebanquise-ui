@@ -179,6 +179,8 @@ describe('config overrides', () => {
       clusterPower: 'sum(deployed_watts)',
       jobsRunning: DEFAULT_CONFIG.kpis.jobsRunning,
       jobsPending: DEFAULT_CONFIG.kpis.jobsPending,
+      storageUsed: DEFAULT_CONFIG.kpis.storageUsed,
+      storageFree: DEFAULT_CONFIG.kpis.storageFree,
     });
   });
 
@@ -191,6 +193,15 @@ describe('config overrides', () => {
       kpis: { gpuAllocated: '  ', cpuAllocated: 'x'.repeat(1001) },
     });
     expect(merged.kpis).toEqual(deployed.kpis);
+  });
+
+  it('configFile of a site without the storage reads again without it, over any defaults', () => {
+    const text = configFile(LIVE_DEFAULTS);
+    for (const base of [LIVE_DEFAULTS, DEFAULT_CONFIG]) {
+      const { config, warning } = validateConfig(JSON.parse(text), base);
+      expect(config.kpis).toEqual(LIVE_DEFAULTS.kpis);
+      expect(warning).toBeNull();
+    }
   });
 
   it('configFile writes kpis, and round-trips with no warning', () => {
@@ -286,7 +297,7 @@ describe('config overrides', () => {
         needsRows: 5 as const,
         map: false,
         widgets: [['happened'], ['load']] as const,
-        forms: { queue: 'reasons' as const, plans: 'list' as const },
+        forms: { queue: 'reasons' as const, plans: 'list' as const, storage: 'curves' as const },
       },
     };
 

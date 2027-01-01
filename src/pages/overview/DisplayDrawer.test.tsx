@@ -89,10 +89,11 @@ const frames = () =>
         'What happened',
         'Slurm queue',
         'Maintenances',
+        'Storage',
       ].filter((name) => within(frame).queryByText(name)),
     ]);
 /** What is not on the page at first. */
-const MORE = ['Slurm queue', 'Maintenances'];
+const MORE = ['Slurm queue', 'Maintenances', 'Storage'];
 const FIRST_LINE = ['Line 1, always first', 'What needs someone', 'Cluster map'];
 
 const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
@@ -364,7 +365,7 @@ describe('the drawer', () => {
   it('has nothing more to add once all is on the page', () => {
     open();
     for (const name of MORE) click(`Add ${name}`);
-    expect(onPage()).toBe('map | load happened | queue plans');
+    expect(onPage()).toBe('map | load happened | queue plans storage');
     expect(frames().at(-1)).toEqual(['Line 3', ...MORE]);
   });
 

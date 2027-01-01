@@ -47,6 +47,7 @@ const FILE = {
     clusterPower: 'sum(my_watts)',
     jobsRunning: 'sum(my_jobs)',
     jobsPending: 'sum(my_queue)',
+    storageUsed: 'max by (mountpoint) (my_disks)',
   },
   alerts: {
     groupBy: 'cause',
@@ -68,7 +69,7 @@ const FILE = {
     needsRows: 5,
     map: false,
     widgets: [['happened'], ['load']],
-    forms: { queue: 'reasons', plans: 'list' },
+    forms: { queue: 'reasons', plans: 'list', storage: 'curves' },
   },
   maps: { layout: 'bars', hostsMax: 20, marksMax: 500 },
   operations: {
@@ -149,7 +150,7 @@ describe('the settings of a live site', () => {
       ['Rows in What needs someone', '5'],
       ['Cluster map on the Overview', 'No'],
       ['Widgets of the Overview', 'Line 2: What happenedLine 3: Load and power'],
-      ['Forms of the widgets', 'Slurm queue: ReasonsMaintenances: List'],
+      ['Forms of the widgets', 'Slurm queue: ReasonsMaintenances: ListStorage: Curves'],
       ['Cluster map layout', 'Bars'],
       ['A tile per host up to', '20 hosts'],
       ['A mark per host up to', '500 hosts'],
@@ -205,6 +206,8 @@ describe('the settings of a live site', () => {
       ['Power', 'sum(my_watts)'],
       ['Jobs running', 'sum(my_jobs)'],
       ['Jobs pending', 'sum(my_queue)'],
+      ['Storage used', 'max by (mountpoint) (my_disks)'],
+      ['Storage free', 'Not set'],
     ]);
   });
 
@@ -226,7 +229,7 @@ describe('the settings of a live site', () => {
       ['Rows in What needs someone', 'Auto'],
       ['Cluster map on the Overview', 'Yes'],
       ['Widgets of the Overview', 'Line 2: Load and power, What happened'],
-      ['Forms of the widgets', 'Slurm queue: PartitionsMaintenances: Timeline'],
+      ['Forms of the widgets', 'Slurm queue: PartitionsMaintenances: TimelineStorage: Bars'],
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],

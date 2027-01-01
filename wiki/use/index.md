@@ -106,6 +106,8 @@ The drawer only offers the widgets that your site and your role have. When your 
 
 "Maintenances" has those planned in the next 7 days, on a week or in a list. Click one to open it in Operations. A red one was not started, and waits for somebody.
 
+"Storage" has the four fullest file systems, as bars or as curves over 7 days, once your site has written [its expression](../configure/tiles.md#storage). "Full in about 9 days" is the pace of the last 7 days: a purge or a large copy changes it.
+
 #### The look of the tiles
 
 | Look          | What a tile has                                                                          |

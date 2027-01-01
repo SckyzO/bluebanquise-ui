@@ -196,13 +196,15 @@ describe('loadConfig', () => {
   });
 
   describe('kpis', () => {
-    it('are the five default expressions when the key is absent, with no warning', async () => {
+    it('are the default expressions when the key is absent, with no warning', async () => {
       expect(DEFAULT_CONFIG.kpis).toEqual({
         cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
         gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
         clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
         jobsRunning: 'sum(slurm_jobs_running)',
         jobsPending: 'sum(slurm_jobs_pending)',
+        storageUsed: expect.stringMatching(/^max by \(mountpoint\)/) as string,
+        storageFree: expect.stringMatching(/^min by \(mountpoint\)/) as string,
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       const { config, warning } = await loadConfig();
@@ -234,6 +236,29 @@ describe('loadConfig', () => {
         expect(warning).toMatch(/kpis\.gpuAllocated/);
       }
     );
+
+    it('have no storage on a live site until it writes one, and none for null or an empty text', async () => {
+      expect(LIVE_DEFAULTS.kpis).toMatchObject({ storageUsed: null, storageFree: null });
+      const { config, warning } = validateConfig(
+        { kpis: { storageUsed: ' site_used ', storageFree: 'site_free' } },
+        LIVE_DEFAULTS
+      );
+      expect(config.kpis).toMatchObject({ storageUsed: 'site_used', storageFree: 'site_free' });
+      expect(warning).toBeNull();
+      for (const none of [null, '', '  ']) {
+        const read = validateConfig({ kpis: { storageUsed: none } });
+        expect(read.config.kpis.storageUsed).toBeNull();
+        expect(read.warning).toBeNull();
+      }
+    });
+
+    it.each([7, 'x'.repeat(1001)])('a storage expression of %j is a fault', (bad) => {
+      const { config, warning } = validateConfig({ kpis: { storageFree: bad } }, LIVE_DEFAULTS);
+      expect(config.kpis.storageFree).toBeNull();
+      expect(warning).toMatch(
+        /kpis\.storageFree must be a string of at most 1000 characters, or null/
+      );
+    });
 
     it('keeps an expression of 1000 characters', async () => {
       respond(JSON.stringify({ kpis: { cpuAllocated: 'x'.repeat(1000) } }));
@@ -385,7 +410,7 @@ describe('loadConfig', () => {
         needsRows: 'auto',
         map: true,
         widgets: [['load', 'happened']],
-        forms: { queue: 'partitions', plans: 'timeline' },
+        forms: { queue: 'partitions', plans: 'timeline', storage: 'bars' },
       });
       for (const mode of ['demo', 'live'] as const) {
         const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
@@ -462,7 +487,10 @@ describe('loadConfig', () => {
       [{ widgets: [] }, { widgets: [] }],
       [{ widgets: [['load'], ['queue']] }, { widgets: [['load'], ['queue']] }],
       [{ forms: {} }, {}],
-      [{ forms: { queue: 'reasons' } }, { forms: { queue: 'reasons', plans: 'timeline' } }],
+      [
+        { forms: { queue: 'reasons' } },
+        { forms: { queue: 'reasons', plans: 'timeline', storage: 'bars' } },
+      ],
     ] as [object, object][])('starts the page from %j', async (overview, expected) => {
       expect(await load(overview)).toEqual({
         ...DEFAULT_CONFIG.overview,
