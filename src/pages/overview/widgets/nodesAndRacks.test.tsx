@@ -96,10 +96,23 @@ describe('my nodes', () => {
     expect(screen.queryByText('You are on no node')).toBeNull();
     expect(screen.getByText("No data yet from BBUI's store")).toBeVisible();
     noBoard.unmount();
-    const alerts = { asOf: null, failure: DOWN };
-    mountOf({ reads: { ...reads, alerts } }, MyNodesCard);
+    const supervisionSummary = { asOf: null, failure: DOWN };
+    const noState = mountOf({ reads: { ...reads, supervisionSummary } }, MyNodesCard);
     expect(screen.queryByText('You are on no node')).toBeNull();
-    expect(screen.getByText('No data yet from Alertmanager')).toBeVisible();
+    expect(screen.getByText('No data yet from Supervision')).toBeVisible();
+    noState.unmount();
+    // The board is still the one of who was logged in before.
+    const board = makeBoard({ claims: [claim('jdoe', 'c1')] });
+    const { source } = fakeSource(makeSnapshot({ hosts: makeHosts('c[1-2]'), board }));
+    render(
+      <NowDataProvider>
+        <MyNodesCard />
+      </NowDataProvider>,
+      { wrapper: nowWrapper(source, 'operator', '/', 'alice') }
+    );
+    expect(screen.queryByText('You are on no node')).toBeNull();
+    expect(screen.queryByText('c1')).toBeNull();
+    expect(screen.getByText("No data yet from BBUI's store")).toBeVisible();
   });
 
   it('say a claim on a node that Operations does not list', () => {
@@ -113,6 +126,40 @@ describe('my nodes', () => {
     mountOf({ hosts, board }, MyNodesCard);
     expect(screen.queryByText('You are on no node')).toBeNull();
     expect(texts('My nodes')).toEqual(['c[1-2]Taken, not in Operations now1 min']);
+  });
+
+  it('are never those of another person, nor those that nobody took', () => {
+    const hosts = makeHosts('c[1-9]');
+    const alerts = hosts.map(({ name }) =>
+      makeAlert({ name: 'Hot', host: name, since: NOW - HOUR })
+    );
+    const board = makeBoard({ claims: [claim('jdoe', 'c1'), claim('alice', 'c2', 'c3')] });
+    mountOf({ hosts, alerts, board }, MyNodesCard);
+    expect(texts('My nodes')).toEqual(['c1WarningHot1 h']);
+  });
+
+  it('are five lines at most, with the one that Operations does not list', () => {
+    const hosts = makeHosts('c[1-9]');
+    const board = makeBoard({ claims: [claim('jdoe', ...hosts.map((h) => h.name))] });
+    mountOf({ hosts, alerts: alertsOn(hosts.slice(1)), board }, MyNodesCard);
+    expect(rows('My nodes')).toHaveLength(5);
+    expect(rows('My nodes')[4]).toHaveTextContent('c1Taken, not in Operations now');
+    expect(link('4 more in Operations')).toBeVisible();
+  });
+
+  it('say which source has nothing new, under the lines and alone', () => {
+    const hosts = makeHosts('c[1-2]');
+    const { sources } = makeSnapshot();
+    const alertmanager = { ...sources.alertmanager, asOf: NOW - HOUR };
+    const { reads } = makeSnapshot();
+    const old = {
+      sources: { ...sources, alertmanager },
+      reads: { ...reads, alerts: { asOf: NOW - HOUR, failure: null } },
+    };
+    const board = makeBoard({ claims: [claim('jdoe', 'c1')] });
+    mountOf({ hosts, board, ...old }, MyNodesCard);
+    expect(texts('My nodes')).toEqual(['c1Taken, not in Operations now1 min']);
+    expect(screen.getByText(/^Alertmanager has no fresh data since /)).toBeVisible();
   });
 
   describe('in maintenance', () => {
@@ -161,21 +208,64 @@ describe('my nodes', () => {
       expect(texts('My nodes')).toEqual(['c[1-2]MaintenanceIn maintenance—unknown']);
       answer('c1', 'c2');
       expect(texts('My nodes')).toEqual(['c[1-2]MaintenanceDIMM swap2 h']);
+      // c3 is alice's.
       answer('c3', 'c4');
+      expect(texts('My nodes')).toEqual(['c[1-2]MaintenanceDIMM swap2 h']);
+    });
+
+    it('say how many are ready when the whole maintenance is mine', () => {
+      const all = makeBoard({ claims: [claim('jdoe', 'c1', 'c2', 'c3')] });
+      const { source, answer } = site(all);
+      mount(source, MyNodesCard);
+      answer('c1', 'c2', 'c3');
+      expect(texts('My nodes')).toEqual(['c[1-3]MaintenanceDIMM swap2 h']);
+      answer('c4');
       expect(texts('My nodes')).toEqual([
         expect.stringMatching(/^c\[1-3\]MaintenanceDIMM swap\d of 3 ready$/),
       ]);
     });
 
+    it('stay mine when another person took a part of what I started', () => {
+      const { source, answer } = site(makeBoard({ claims: [claim('alice', 'c3')] }));
+      mount(source, MyNodesCard);
+      answer('c1', 'c2', 'c3', 'c4');
+      expect(texts('My nodes')).toEqual(['c[1-2]MaintenanceDIMM swap2 h']);
+    });
+
+    it("are not said to be nobody's when Supervision does not say who started them", () => {
+      const byNobody = (name: string): HostRead => {
+        const host = hosts.find((h) => h.name === name)!;
+        return maintenanceDetail(host, { since, by: '', reason: 'Fan' });
+      };
+      mount(fakeSource(makeSnapshot({ hosts }), byNobody).source, MyNodesCard);
+      expect(screen.queryByText('You are on no node')).toBeNull();
+      expect(screen.getByText('You took no node')).toBeVisible();
+    });
+
+    it('may be missing from the lines, which say so', () => {
+      const alerts = [makeAlert({ name: 'Hot', host: 'c9', since: NOW - HOUR })];
+      const board = makeBoard({ claims: [claim('jdoe', 'c9')] });
+      const snapshot = makeSnapshot({ hosts: [...hosts, makeHost('c9')], alerts, board });
+      mount(fakeSource(snapshot).source, MyNodesCard);
+      expect(texts('My nodes')).toEqual(['c9WarningHot1 h']);
+      expect(screen.getByText('Who started some of the maintenances is not known.')).toBeVisible();
+    });
+
     it('are not counted while the store has not given the record of one', () => {
       const unread = { asOf: null, failure: null };
-      const { source } = fakeSource(makeSnapshot({ hosts, board: taken }), (name) => {
+      const withoutRecord = (lacking: string) => (name: string) => {
         const detail = detailOf(name);
-        if (detail?.status !== 'ready' || name !== 'c3') return detail;
+        if (detail?.status !== 'ready' || name !== lacking) return detail;
         return { ...detail, reads: { ...detail.reads, store: unread } };
-      });
-      mount(source, MyNodesCard);
-      expect(texts('My nodes')).toEqual(['c[1-3]MaintenanceDIMM swap2 h']);
+      };
+      const all = makeBoard({ claims: [claim('jdoe', 'c1', 'c2', 'c3', 'c4')] });
+      const snapshot = makeSnapshot({ hosts, board: all });
+      const { unmount } = mount(fakeSource(snapshot, withoutRecord('c3')).source, MyNodesCard);
+      expect(texts('My nodes')).toContain('c[1-3]MaintenanceDIMM swap2 h');
+      unmount();
+      // One node has a step to say, its record or not.
+      mount(fakeSource(snapshot, withoutRecord('c4')).source, MyNodesCard);
+      expect(texts('My nodes')).toContain('c4MaintenanceFan2 h');
     });
 
     it('are mine when I started them and nobody took them', () => {
@@ -271,6 +361,19 @@ describe('the racks to look at', () => {
       const slurm = { ...sources.slurm, asOf: 0, failure: absent };
       mountOf({ hosts: rack('r01', 4), reads: unread, sources: { ...sources, slurm } }, RacksCard);
       expect(screen.getByText('Every rack is OK')).toBeVisible();
+    });
+
+    it('name under the list the one that has given nothing, or nothing new', () => {
+      const hosts = rack('r01', 4, 'error');
+      const unread = { ...reads, slurmSummary: { asOf: null, failure: null } };
+      const { unmount } = mountOf({ hosts, reads: unread }, RacksCard);
+      expect(rows('Racks to look at')).toHaveLength(1);
+      expect(screen.getByText('No data yet from Slurm')).toBeVisible();
+      unmount();
+      const supervision = { ...sources.supervision, asOf: NOW - HOUR };
+      mountOf({ hosts, sources: { ...sources, supervision } }, RacksCard);
+      expect(rows('Racks to look at')).toHaveLength(1);
+      expect(screen.getByText(/^Supervision has no fresh data since /)).toBeVisible();
     });
   });
 });
