@@ -405,7 +405,7 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
               Read from Prometheus {durationWords(at, now)} ago
             </p>
             {/* Even when Prometheus is silent: the banner over the page does not count this read. */}
-            <RefreshError error={holds(failure) ? why : null} />
+            <RefreshError error={holds(failure) && !failure.unsure ? why : null} />
           </div>
         )}
       </div>

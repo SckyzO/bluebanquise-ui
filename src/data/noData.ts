@@ -17,9 +17,11 @@ export type Unanswered = { read: ReadState; source: string };
 
 /**
  * Why it has given nothing yet. One that is not there, or answers something else, did answer: the
- * read says what. So does one that is down, once its failure counts.
+ * read says what. So does one that is down, once its failure counts. Not while BBUI, which failed,
+ * has not asked it again.
  */
 export function noDataText({ read: { failure }, source }: Unanswered): string {
+  if (failure?.unsure) return `No answer yet from ${source}.`;
   if (failure?.kind === 'down' && holds(failure)) return failure.message;
   if (failure?.kind === 'absent' || failure?.kind === 'unreadable') return failure.message;
   return refusalText(failure, source) ?? `No answer yet from ${source}.`;

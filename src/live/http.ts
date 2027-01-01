@@ -307,14 +307,16 @@ export function createHttp({
         const isQuiet = answers === before || (isOnTime && at - answeredAt > QUIET_MS);
         const isLost = unheard && (!late || ofBbui || isQuiet);
         if (isLost) bbui.failed(leftAt, false);
-        if (!late) return new ReadError('down', `${name} does not answer.`, { ofBbui: isLost });
+        // Nobody knows of the tool then: the sentence does not name it.
+        const who = isLost ? 'BBUI' : name;
+        if (!late) return new ReadError('down', `${who} does not answer.`, { ofBbui: isLost });
         // While the browser's login window is open for a pack's 401, the request stays pending, so a
         // pack that gives no headers in time may have refused the login that /me has just accepted:
         // the next try would open the window again. A 401 of BBUI says that the login is over.
         // When BBUI gave nothing either, the network took them all.
         const waitMs = unheard && !ofBbui && !isLost ? HUNG_WAIT_MS : undefined;
         const seconds = READ_TIMEOUT_MS / 1000;
-        return new ReadError('down', `${name} took more than ${seconds} seconds.`, {
+        return new ReadError('down', `${who} took more than ${seconds} seconds.`, {
           waitMs,
           late,
           ofBbui: isLost,
@@ -335,7 +337,10 @@ export function createHttp({
         if (ofBbui && toldBlock(status, body, headers)) throw blockage();
         const isPlain = plainErrors && status === 400 && body === undefined;
         const plain = isPlain ? plainErrorOf(text, headers) : null;
-        const message = errorOf(body) ?? plain ?? `${name} answered HTTP ${status}.`;
+        // The proxy's page, in place of a BBUI that is stopped.
+        const isStopped = fault?.said === null && kindOf(status) === 'down';
+        const bare = isStopped ? 'BBUI does not answer.' : `${name} answered HTTP ${status}.`;
+        const message = errorOf(body) ?? plain ?? bare;
         throw new ReadError(kindOf(status), message, {
           answered: saidNo(status, body),
           // The relay's, which waits less than the page.

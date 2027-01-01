@@ -18,8 +18,8 @@ export class ReadError extends Error {
   /** Whether no answer came in time: the tool may be down, or the question too heavy for it. */
   readonly late: boolean;
   /**
-   * Whether BBUI, its login or the way to it is what failed: that says nothing of the tool, whose
-   * name the message has all the same.
+   * Whether BBUI, its login or the way to it is what failed: that says nothing of the tool, though
+   * some of the messages name it.
    */
   readonly ofBbui: boolean;
   /** Whether BBUI did answer, with an error of its own, which the message gives. */

@@ -162,7 +162,13 @@ describe('an answer', () => {
     ['a text', () => json('bad matcher', 502)],
     ['null', () => json(null, 502)],
   ])('of status 502 with %s gives its status as the message', async (_, answer) => {
-    const { read } = setup(answer);
+    const { read } = setup(() => {
+      const response = answer();
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+        response.headers.set(name, value);
+      }
+      return response;
+    });
     await expect(read(ALERTS)).rejects.toMatchObject({
       kind: 'down',
       message: 'Prometheus answered HTTP 502.',
@@ -236,7 +242,7 @@ describe('an answer', () => {
     const { read } = setup(() => Promise.reject(new TypeError('Failed to fetch')));
     await expect(read(ALERTS)).rejects.toMatchObject({
       kind: 'down',
-      message: 'Prometheus does not answer.',
+      message: 'BBUI does not answer.',
     });
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -248,6 +254,11 @@ describe('a failure', () => {
     new Response(body, { status, headers: { 'Content-Security-Policy': "default-src 'self'" } });
   const said = (error: string, status: number) => bbui(JSON.stringify({ error }), status);
   const cut = () => Promise.reject(new TypeError('Failed to fetch'));
+  /** The headers of BBUI, and a body that the network cuts. */
+  const broken = () =>
+    new Response(new ReadableStream({ start: (out) => out.error(new TypeError('cut')) }), {
+      headers: SECURITY_HEADERS,
+    });
   /** What the relay answers when the tool gives nothing it can pass on. */
   const relayed = (...of: Parameters<typeof failed> extends [unknown, ...infer R] ? R : never) => {
     const { status, body } = failed('prometheus', ...of);
@@ -272,6 +283,24 @@ describe('a failure', () => {
     ['the network, on the way to a pack', HOSTS, cut, true],
   ])('is of %s', async (_, url, answer, ofBbui) => {
     expect(await outcome(setup(answer).read(url))).toMatchObject({ kind: 'down', ofBbui });
+  });
+
+  it.each<[string, Answer, string]>([
+    [
+      'the tool, whose own words say it',
+      () => relayed(502, NO_ANSWER),
+      'Prometheus does not answer',
+    ],
+    [
+      'the tool, by a page of its own',
+      () => bbui('<h1>Starting</h1>', 503),
+      'Prometheus answered HTTP 503.',
+    ],
+    ['the tool, whose body breaks off', broken, 'Prometheus does not answer.'],
+    ['BBUI, out of reach', cut, 'BBUI does not answer.'],
+    ['BBUI, whose proxy answers', page, 'BBUI does not answer.'],
+  ])('names what is silent: %s', async (_, answer, message) => {
+    expect(await outcome(setup(answer).read(ALERTS))).toMatchObject({ message });
   });
 
   it('to read a good answer is of BBUI when it is a page that is not from it', async () => {
@@ -487,10 +516,7 @@ describe('the time limit', () => {
     const late = setup(slow(READ_TIMEOUT_MS, () => json(['a'])));
     const given = outcome(late.read(ALERTS));
     await pass(READ_TIMEOUT_MS);
-    expect(await given).toMatchObject({
-      kind: 'down',
-      message: 'Prometheus took more than 35 seconds.',
-    });
+    expect(await given).toMatchObject({ kind: 'down', message: 'BBUI took more than 35 seconds.' });
     expect(late.signals[0]!.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });

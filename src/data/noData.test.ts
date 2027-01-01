@@ -18,6 +18,14 @@ describe('noDataText', () => {
     expect(text(read('down', 2))).toBe('The list does not answer.');
   });
 
+  it('waits for it too while BBUI, which failed, has not asked it again', () => {
+    for (const kind of ['down', 'unreadable'] as const) {
+      const { asOf, failure } = read(kind, 2);
+      const unsure = { asOf, failure: { ...failure!, unsure: true as const } };
+      expect(text(unsure)).toBe('No answer yet from the list.');
+    }
+  });
+
   it('says at once what a source that answers has said', () => {
     for (const kind of ['absent', 'unreadable', 'rejected'] as const) {
       expect(text(read(kind, 1))).toBe('The list does not answer.');

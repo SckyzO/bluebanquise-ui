@@ -3569,7 +3569,7 @@ describe('Loki and slurmrestd, on their one connection', () => {
   };
 
   describe.each([
-    ['give nothing', hang, 'Loki took more than 35 seconds.'],
+    ['give nothing', hang, 'BBUI took more than 35 seconds.'],
     ['get a 504 from the relay', late, 'The tool does not answer'],
   ])('when both %s', (_, slow, why) => {
     it('has every log question told, and the page that follows, though three wait', async () => {
@@ -3634,7 +3634,7 @@ describe('Loki and slurmrestd, on their one connection', () => {
         expect(Math.max(...waits)).toBeLessThanOrEqual(35 * SECOND);
       }
       expect(told).toEqual([]);
-      expect(snapshot().reads.audit.failure?.message).toBe('Loki took more than 35 seconds.');
+      expect(snapshot().reads.audit.failure?.message).toBe('BBUI took more than 35 seconds.');
     }
   );
 

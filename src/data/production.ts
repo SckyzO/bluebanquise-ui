@@ -224,7 +224,9 @@ export function noHostDataText(host: Listed, read: ReadState): string {
   if (notWatched(host, read)) return NOT_WATCHED;
   const { failure } = read;
   // The message of a 404 says that the pack does not have the host, which its summary lists.
-  if (!holds(failure) || failure.kind === 'absent') return noDataFrom(PACK_NAMES.supervision);
+  if (!holds(failure) || failure.unsure || failure.kind === 'absent') {
+    return noDataFrom(PACK_NAMES.supervision);
+  }
   return refusalText(failure, PACK_NAMES.supervision) ?? failure.message;
 }
 
