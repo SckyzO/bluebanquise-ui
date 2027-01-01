@@ -1,7 +1,6 @@
-import { NodeStateBar, type ColumnDef, type DataTableSort } from '@sckyzo/cosmos-react';
+import type { ColumnDef, DataTableSort } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
-import { useLayerMarks } from '../../components/maps/useRackLines';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
 import { Cut, Nothing } from '../../components/table/cells';
 import { listOf } from '../../components/table/pageOf';
@@ -12,6 +11,7 @@ import { fold } from '../../data/nodeset';
 import type { waitingForStates } from '../../data/packs';
 import { compare } from '../../data/units';
 import type { PackState } from '../../data/wire';
+import { RackBar } from './RackBar';
 import { rackRows, shareNotOk, type RackRow } from './rackRows';
 import { StaleNotes } from './StaleNotes';
 
@@ -25,7 +25,6 @@ type Row = RackRow & {
   href: string | null;
 };
 
-const NO_DATA = 'No data yet';
 const LABELS = { searchPlaceholder: 'Search a rack' };
 
 const rowKey = (r: Row) => r.rack;
@@ -43,13 +42,6 @@ function Nodes({ row: { set, href } }: { row: Row }) {
     <Link to={href} tabIndex={-1} className="text-brand-600 dark:text-brand-400 block">
       {text}
     </Link>
-  );
-}
-
-function Bar({ counts, waiting }: { counts: RackRow['counts']; waiting: boolean }) {
-  const { states } = useLayerMarks('fed');
-  return (
-    <NodeStateBar states={states} counts={waiting ? {} : counts} labels={{ empty: NO_DATA }} />
   );
 }
 
@@ -122,7 +114,7 @@ function racksColumns(
             key: 'states',
             label: 'States',
             minWidth: '8rem',
-            render: (r) => <Bar counts={r.counts} waiting={waiting} />,
+            render: (r) => <RackBar counts={waiting ? null : r.counts} />,
           } satisfies ColumnDef<Row>,
           ...(roomy
             ? [
@@ -162,7 +154,7 @@ const rackLines =
       </>
     ),
     second: r.island === null ? r.set : `${r.island} · ${r.set}`,
-    below: states ? <Bar counts={r.counts} waiting={waiting} /> : undefined,
+    below: states ? <RackBar counts={waiting ? null : r.counts} /> : undefined,
   });
 
 /**

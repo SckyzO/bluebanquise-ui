@@ -21,6 +21,9 @@ export const WIDGET_INFO = {
     places: 1,
     forms: { partitions: 'Partitions', reasons: 'Reasons' },
   },
+  mine: { title: 'My nodes', places: 1 },
+  racks: { title: 'Racks to look at', places: 1 },
+  'mine-racks': { title: 'My nodes and racks', places: 1 },
 } as const satisfies Record<string, Info>;
 
 export type WidgetId = keyof typeof WIDGET_INFO;

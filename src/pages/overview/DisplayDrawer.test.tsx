@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import type { PresetId } from '../../components/nodeMapStyle';
+import { WIDGET_INFO } from '../../components/widgetLines';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { setWindowWidth } from '../../test-window';
 import { makeSnapshot } from '../operations/fixtures/ops';
@@ -76,23 +77,23 @@ const click = (name: string) => {
 };
 /** The ids that the page has scrolled to. */
 const wentTo = () => scrolled.mock.contexts.map((el) => el.id);
+const PARTS = [
+  ...['What needs someone', 'Cluster map'],
+  ...Object.values(WIDGET_INFO).map(({ title }) => title),
+];
 /** The widgets of each frame of the drawer, by its title. */
 const frames = () =>
   within(panel())
     .getAllByRole('region')
     .map((frame) => [
       within(frame).getByRole('heading').textContent,
-      ...[
-        'What needs someone',
-        'Cluster map',
-        'Load and power',
-        'What happened',
-        'Slurm queue',
-      ].filter((name) => within(frame).queryByText(name)),
+      ...PARTS.filter((name) => within(frame).queryByText(name)),
     ]);
-/** What is not on the page at first. */
-const MORE = ['Slurm queue'];
 const FIRST_LINE = ['Line 1, always first', 'What needs someone', 'Cluster map'];
+/** What an operator may add to the page at the start: no host here has a rack. */
+const OFF = ['Slurm queue', 'My nodes'];
+/** And a viewer, who takes no node. */
+const OFF_VIEWER = OFF.filter((title) => title !== 'My nodes');
 
 const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
 const WORDS = [
@@ -238,7 +239,7 @@ describe('the drawer', () => {
     expect(frames()).toEqual([
       FIRST_LINE,
       ['Line 2', 'Load and power', 'What happened'],
-      ['Not on the page', ...MORE],
+      ['Not on the page', ...OFF],
     ]);
     expect(within(panel()).getByText('Always here')).toBeVisible();
     expect(press('Move line 2 up')).toBeDisabled();
@@ -316,12 +317,12 @@ describe('the drawer', () => {
     expect(press('Add Load and power')).toHaveFocus();
     expect(frames().slice(1)).toEqual([
       ['Line 2', 'What happened'],
-      ['Not on the page', 'Load and power', ...MORE],
+      ['Not on the page', 'Load and power', ...OFF],
     ]);
     click('Take What happened off the page');
     expect(onPage()).toBe('map');
     expect(frames().slice(1)).toEqual([
-      ['Not on the page', 'Load and power', 'What happened', ...MORE],
+      ['Not on the page', 'Load and power', 'What happened', ...OFF],
     ]);
 
     // Alone on the page, it has nowhere to go: the focus is on its cross.
@@ -344,11 +345,11 @@ describe('the drawer', () => {
     expect(frames()).toEqual([
       FIRST_LINE,
       ['Line 2', 'Load and power'],
-      ['Not on the page', 'Slurm queue'],
+      ['Not on the page', ...OFF_VIEWER],
     ]);
     click('Take Load and power off the page');
     expect(onPage()).toBe('map | happened');
-    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', 'Slurm queue']]);
+    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', ...OFF_VIEWER]]);
     click('Add Load and power');
     expect(onPage()).toBe('map | load | happened');
     viewer.unmount();
@@ -356,7 +357,7 @@ describe('the drawer', () => {
     expect(frames().slice(1)).toEqual([
       ['Line 2', 'Load and power'],
       ['Line 3', 'What happened'],
-      ['Not on the page', ...MORE],
+      ['Not on the page', ...OFF],
     ]);
   });
 

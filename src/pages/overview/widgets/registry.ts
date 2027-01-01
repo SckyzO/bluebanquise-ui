@@ -4,7 +4,15 @@ import type { ComponentType } from 'react';
 import type { WidgetId } from '../../../components/widgetLines';
 import { HappenedCard } from '../HappenedCard';
 import { LoadCard } from '../LoadCard';
-import { HappenedDrawing, LoadDrawing, QueueDrawing } from './drawings';
+import {
+  HappenedDrawing,
+  LoadDrawing,
+  MyNodesAndRacksDrawing,
+  MyNodesDrawing,
+  QueueDrawing,
+  RacksDrawing,
+} from './drawings';
+import { MyNodesAndRacksCard, MyNodesCard, RacksCard } from './nodesAndRacks';
 import { QueueCard } from './QueueCard';
 import type { WidgetSite } from './useWidgetSite';
 
@@ -38,6 +46,25 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: QueueCard,
     words: 'Why jobs wait',
     Drawing: QueueDrawing,
+  },
+  mine: {
+    // A viewer takes no node.
+    isOffered: (site) => site.canRead,
+    Body: MyNodesCard,
+    words: 'What I took',
+    Drawing: MyNodesDrawing,
+  },
+  racks: {
+    isOffered: (site) => site.hasRacks,
+    Body: RacksCard,
+    words: 'The worst first',
+    Drawing: RacksDrawing,
+  },
+  'mine-racks': {
+    isOffered: (site) => site.canRead && site.hasRacks,
+    Body: MyNodesAndRacksCard,
+    words: 'The two in one, shorter',
+    Drawing: MyNodesAndRacksDrawing,
   },
 };
 

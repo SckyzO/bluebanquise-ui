@@ -105,11 +105,14 @@ The first line of the Overview has "What needs someone", with the cluster map be
 | `widgets` | `[["load", "happened"]]`    | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
 | `forms`   | `{ "queue": "partitions" }` | How a widget that has several forms is drawn                                                            |
 
-| Widget     | What it is                                                                                                                                                                       | Places |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `load`     | "Load and power"                                                                                                                                                                 | 2      |
-| `happened` | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room                                   | 1      |
-| `queue`    | "Slurm queue": how many jobs wait, and why. Only on a site with the Slurm pack. A viewer has the totals alone, and so does a site without [slurmrestd](../install/slurmrestd.md) | 1      |
+| Widget       | What it is                                                                                                                                                                       | Places |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `load`       | "Load and power"                                                                                                                                                                 | 2      |
+| `happened`   | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room                                   | 1      |
+| `queue`      | "Slurm queue": how many jobs wait, and why. Only on a site with the Slurm pack. A viewer has the totals alone, and so does a site without [slurmrestd](../install/slurmrestd.md) | 1      |
+| `mine`       | "My nodes": the nodes that the reader took, and the maintenances that they started, in five lines. A viewer does not have it                                                     | 1      |
+| `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                                                      | 1      |
+| `mine-racks` | "My nodes and racks": two lines of the first and three of the second. It needs what both need                                                                                    | 1      |
 
 One widget has several forms. The first is the default:
 
