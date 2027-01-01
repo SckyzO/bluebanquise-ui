@@ -385,7 +385,7 @@ describe('loadConfig', () => {
         needsRows: 'auto',
         map: true,
         widgets: [['load', 'happened']],
-        forms: { queue: 'partitions' },
+        forms: { queue: 'partitions', plans: 'timeline' },
       });
       for (const mode of ['demo', 'live'] as const) {
         const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
@@ -462,7 +462,7 @@ describe('loadConfig', () => {
       [{ widgets: [] }, { widgets: [] }],
       [{ widgets: [['load'], ['queue']] }, { widgets: [['load'], ['queue']] }],
       [{ forms: {} }, {}],
-      [{ forms: { queue: 'reasons' } }, { forms: { queue: 'reasons' } }],
+      [{ forms: { queue: 'reasons' } }, { forms: { queue: 'reasons', plans: 'timeline' } }],
     ] as [object, object][])('starts the page from %j', async (overview, expected) => {
       expect(await load(overview)).toEqual({
         ...DEFAULT_CONFIG.overview,

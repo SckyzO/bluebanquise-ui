@@ -88,10 +88,11 @@ const frames = () =>
         'Load and power',
         'What happened',
         'Slurm queue',
+        'Maintenances',
       ].filter((name) => within(frame).queryByText(name)),
     ]);
 /** What is not on the page at first. */
-const MORE = ['Slurm queue'];
+const MORE = ['Slurm queue', 'Maintenances'];
 const FIRST_LINE = ['Line 1, always first', 'What needs someone', 'Cluster map'];
 
 const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
@@ -344,11 +345,11 @@ describe('the drawer', () => {
     expect(frames()).toEqual([
       FIRST_LINE,
       ['Line 2', 'Load and power'],
-      ['Not on the page', 'Slurm queue'],
+      ['Not on the page', ...MORE],
     ]);
     click('Take Load and power off the page');
     expect(onPage()).toBe('map | happened');
-    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', 'Slurm queue']]);
+    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', ...MORE]]);
     click('Add Load and power');
     expect(onPage()).toBe('map | load | happened');
     viewer.unmount();
@@ -362,9 +363,9 @@ describe('the drawer', () => {
 
   it('has nothing more to add once all is on the page', () => {
     open();
-    click('Add Slurm queue');
-    expect(onPage()).toBe('map | load happened | queue');
-    expect(frames().at(-1)).toEqual(['Line 3', 'Slurm queue']);
+    for (const name of MORE) click(`Add ${name}`);
+    expect(onPage()).toBe('map | load happened | queue plans');
+    expect(frames().at(-1)).toEqual(['Line 3', ...MORE]);
   });
 
   it('offers the forms of a widget in the place of its words, once it is on the page', () => {

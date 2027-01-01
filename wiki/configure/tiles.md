@@ -99,24 +99,27 @@ In the demo, an admin can try other values in Settings, Pages.
 
 The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Display" button](../use/index.md#the-display-button):
 
-| Key       | Default                     | What it sets                                                                                            |
-| --------- | --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `map`     | `true`                      | Whether the cluster map is there. Without it, the list takes the whole width                            |
-| `widgets` | `[["load", "happened"]]`    | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
-| `forms`   | `{ "queue": "partitions" }` | How a widget that has several forms is drawn                                                            |
+| Key       | Default                                          | What it sets                                                                                            |
+| --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `map`     | `true`                                           | Whether the cluster map is there. Without it, the list takes the whole width                            |
+| `widgets` | `[["load", "happened"]]`                         | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
+| `forms`   | `{ "queue": "partitions", "plans": "timeline" }` | How a widget that has several forms is drawn                                                            |
 
 | Widget     | What it is                                                                                                                                                                       | Places |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | `load`     | "Load and power"                                                                                                                                                                 | 2      |
 | `happened` | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room                                   | 1      |
 | `queue`    | "Slurm queue": how many jobs wait, and why. Only on a site with the Slurm pack. A viewer has the totals alone, and so does a site without [slurmrestd](../install/slurmrestd.md) | 1      |
+| `plans`    | "Maintenances": those planned in the next 7 days. A viewer reads their kind and their nodes, and not their reason                                                                | 1      |
 
-One widget has several forms. The first is the default:
+Two widgets have several forms. The first is the default:
 
-| Widget  | In `forms`   | What it shows                                                                          |
-| ------- | ------------ | -------------------------------------------------------------------------------------- |
-| `queue` | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest      |
-|         | `reasons`    | A row for each reason to wait: how many jobs, and for how long the oldest one has been |
+| Widget  | In `forms`   | What it shows                                                                                |
+| ------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `queue` | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest            |
+|         | `reasons`    | A row for each reason to wait: how many jobs, and for how long the oldest one has been       |
+| `plans` | `timeline`   | The next 7 days side by side, with a bar for each maintenance, 5 at most, and a line for now |
+|         | `list`       | When each one starts, for how long, what it is and who does it, 4 at most                    |
 
 A site that shows the queue by reason, on a line of its own:
 

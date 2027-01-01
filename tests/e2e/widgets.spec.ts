@@ -87,3 +87,27 @@ test('a page without widgets has its ten rows, and a fault is said', async ({ pa
     )
   ).toBeVisible();
 });
+
+for (const [form, theme] of [
+  ['timeline', 'deep-blue'],
+  ['timeline', 'light'],
+  ['list', 'deep-blue'],
+  ['list', 'light'],
+]) {
+  test(`the maintenances, as a ${form} in ${theme}, fit and open a plan`, async ({ page }) => {
+    await page.addInitScript((theme) => {
+      localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+    }, theme);
+    await openWith(page, { widgets: [['plans', 'queue']], forms: { plans: form } });
+    const plans = card(page, 'Maintenances');
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(plans.getByRole('listitem')).toHaveCount(3);
+      expect(await scrollWidths(page, width)).toEqual([]);
+      expect(await axeViolations(page)).toEqual([]);
+    }
+    await plans.getByRole('link', { name: /^rack r02 firmware/ }).click();
+    await expect(page).toHaveURL(/\/operations\?tab=planned&plan=/);
+    await expect(page.getByRole('dialog')).toContainText('rack r02 firmware');
+  });
+}

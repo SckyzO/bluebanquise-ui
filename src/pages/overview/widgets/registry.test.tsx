@@ -35,20 +35,26 @@ describe('the registry', () => {
   const none = without('operation', 'slurm');
   const LOKI: readonly OptionalTool[] = ['loki'];
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
-    ['a site with it all', {}, LOKI, 'operator', ['load', 'happened', 'queue']],
-    ['no Loki', {}, [], 'operator', ['load', 'happened', 'queue']],
+    ['a site with it all', {}, LOKI, 'operator', ['load', 'happened', 'queue', 'plans']],
+    ['no Loki', {}, [], 'operator', ['load', 'happened', 'queue', 'plans']],
     [
       'no Loki, and Slurm alone',
       without('operation'),
       [],
       'operator',
-      ['load', 'happened', 'queue'],
+      ['load', 'happened', 'queue', 'plans'],
     ],
-    ['no Loki, and Operation alone', without('slurm'), [], 'operator', ['load', 'happened']],
-    ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened']],
-    ['none of the three', none, [], 'operator', ['load']],
-    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue']],
-    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load']],
+    [
+      'no Loki, and Operation alone',
+      without('slurm'),
+      [],
+      'operator',
+      ['load', 'happened', 'plans'],
+    ],
+    ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened', 'plans']],
+    ['none of the three', none, [], 'operator', ['load', 'plans']],
+    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans']],
+    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans']],
   ])('offers what the site and the role have: %s', (_, over, tools, role, offered) => {
     const Now = nowWrapper(fakeSource(makeSnapshot(over)).source, role);
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -58,5 +64,14 @@ describe('the registry', () => {
     );
     const site = renderHook(useWidgetSite, { wrapper }).result.current;
     expect(IDS.filter((id) => WIDGETS[id].isOffered(site))).toEqual(offered);
+  });
+
+  it('offers the maintenances where the source has them, whatever the role', () => {
+    const { source } = fakeSource(makeSnapshot());
+    for (const plans of [true, false]) {
+      const wrapper = nowWrapper({ ...source, can: { ...source.can, plans } }, 'viewer');
+      const site = renderHook(useWidgetSite, { wrapper }).result.current;
+      expect(WIDGETS.plans.isOffered(site)).toBe(plans);
+    }
   });
 });

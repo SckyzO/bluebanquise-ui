@@ -240,10 +240,15 @@ function CustomLinks({ links }: { links: CustomLink[] }) {
   );
 }
 
+function formName(id: keyof WidgetForms, forms: WidgetForms): string {
+  const names: Readonly<Record<string, string>> = WIDGET_INFO[id].forms;
+  return names[forms[id]]!;
+}
+
 const Forms = ({ forms }: { forms: WidgetForms }) => (
   <ul aria-label={OVERVIEW.forms}>
     {widgetsWithForms.map((id) => (
-      <li key={id}>{`${WIDGET_INFO[id].title}: ${WIDGET_INFO[id].forms[forms[id]]}`}</li>
+      <li key={id}>{`${WIDGET_INFO[id].title}: ${formName(id, forms)}`}</li>
     ))}
   </ul>
 );

@@ -18,6 +18,11 @@ export const WIDGET_INFO = {
     places: 1,
     forms: { partitions: 'Partitions', reasons: 'Reasons' },
   },
+  plans: {
+    title: 'Maintenances',
+    places: 1,
+    forms: { timeline: 'Timeline', list: 'List' },
+  },
 } as const satisfies Record<string, Info>;
 
 export type WidgetId = keyof typeof WIDGET_INFO;

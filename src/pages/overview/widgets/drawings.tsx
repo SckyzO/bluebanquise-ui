@@ -113,3 +113,20 @@ export function QueueDrawing() {
     </Frame>
   );
 }
+
+const PLANS = [
+  { x: 8, width: 7, color: 'fill-violet-500' },
+  { x: 18, width: 9, color: 'fill-brand-500' },
+  { x: 32, width: 8, color: 'fill-amber-500' },
+];
+
+export const PlansDrawing = () => (
+  <Frame>
+    {[5, 15, 25, 35].map((x) => (
+      <path key={x} d={`M${x} 5V27`} stroke="currentColor" strokeWidth="0.6" opacity="0.3" />
+    ))}
+    {PLANS.map(({ x, width, color }, i) => (
+      <rect key={x} x={x} y={7 + i * 7} width={width} height="4" rx="1" className={color} />
+    ))}
+  </Frame>
+);

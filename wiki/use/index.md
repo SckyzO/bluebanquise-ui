@@ -104,6 +104,8 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 The drawer only offers the widgets that your site and your role have. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
 
+"Maintenances" has those planned in the next 7 days, on a week or in a list. Click one to open it in Operations. A red one was not started, and waits for somebody.
+
 #### The look of the tiles
 
 | Look          | What a tile has                                                                          |

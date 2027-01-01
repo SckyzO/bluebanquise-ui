@@ -1,0 +1,177 @@
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Role } from '../../../app/role';
+import { ConfigContext, DEFAULT_CONFIG } from '../../../config';
+import type { Plan, ReadState } from '../../../data/model';
+import { HOUR, NOW, makeBoard, makeHosts, makeSnapshot } from '../../operations/fixtures/ops';
+import { makePlan } from '../../operations/fixtures/plans';
+import { BOARD_UNREAD, fakeSource, nowWrapper } from '../../operations/fixtures/source';
+import { OverviewChoicesProvider } from '../overviewChoices';
+import { PlansCard } from './PlansCard';
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => void vi.useRealTimers());
+
+// NOW is Friday 11 December 2026, 09:00 UTC.
+const DAY = 24 * HOUR;
+const MIDNIGHT = NOW - 9 * HOUR;
+const SATURDAY = MIDNIGHT + DAY + 8 * HOUR;
+const names = (set: string) => makeHosts(set).map((h) => h.name);
+
+type Form = 'timeline' | 'list';
+function open(
+  plans: Plan[],
+  form: Form = 'timeline',
+  { role = 'operator', board }: { role?: Role; board?: ReadState } = {}
+) {
+  const snapshot = makeSnapshot({ board: makeBoard({ plans }) });
+  const reads = board === undefined ? snapshot.reads : { ...snapshot.reads, board };
+  const overview = { ...DEFAULT_CONFIG.overview, forms: { queue: 'partitions', plans: form } };
+  const config = { ...DEFAULT_CONFIG, overview } as typeof DEFAULT_CONFIG;
+  return render(
+    <ConfigContext value={{ config, warning: null }}>
+      <OverviewChoicesProvider>
+        <PlansCard />
+      </OverviewChoicesProvider>
+    </ConfigContext>,
+    { wrapper: nowWrapper(fakeSource({ ...snapshot, reads }).source, role) }
+  );
+}
+const card = () => screen.getByRole('region', { name: 'Maintenances' });
+const rows = () =>
+  within(screen.getByRole('list', { name: 'Maintenances' })).getAllByRole('listitem');
+const texts = () => rows().map((row) => row.textContent);
+const link = (name: string | RegExp) => within(card()).getByRole('link', { name });
+const PLANNED = '/operations?tab=planned';
+const many = (n: number) =>
+  Array.from({ length: n }, (_, i) => makePlan(`p-${i + 1}`, SATURDAY + i * HOUR));
+
+describe.each<Form>(['timeline', 'list'])('the planned maintenances, as a %s', (form) => {
+  const max = form === 'timeline' ? 5 : 4;
+
+  it('say how many there are, and how many nodes they take, each node once', () => {
+    open(
+      [
+        makePlan('p-1', SATURDAY, { hosts: names('c[1-4]') }),
+        makePlan('p-2', SATURDAY + DAY, { hosts: names('c[3-6]') }),
+      ],
+      form
+    );
+    expect(card()).toHaveTextContent('2 in the next 7 days, 6 nodes');
+    expect(link('Planned')).toHaveAttribute('href', PLANNED);
+  });
+
+  it('open the panel of a plan', () => {
+    open([makePlan('p-7', SATURDAY)], form);
+    expect(link(/^Fan swap/)).toHaveAttribute('href', `${PLANNED}&plan=p-7`);
+  });
+
+  it('are cut, and a link says how many more', () => {
+    const { unmount } = open(many(max), form);
+    expect(rows()).toHaveLength(max);
+    expect(screen.queryByText(/more$/)).toBeNull();
+    unmount();
+    open(many(15), form);
+    expect(rows()).toHaveLength(max);
+    expect(link(`${15 - max} more`)).toHaveAttribute('href', PLANNED);
+  });
+
+  it('keep the order in which two at the same hour were made', () => {
+    const at = (id: string) => makePlan(id, SATURDAY, { reason: id });
+    open([at('p-10'), at('p-9')], form);
+    expect(
+      within(card())
+        .getAllByText(/^p-/)
+        .map((el) => el.textContent?.slice(0, 4))
+    ).toEqual([expect.stringContaining('p-9'), 'p-10']);
+  });
+
+  it('say that one was not started', () => {
+    open([makePlan('p-1', NOW - 9 * DAY, { state: 'waiting' })], form);
+    expect(rows()[0]).toHaveTextContent(/Not started/);
+  });
+
+  it('tell a viewer the kind and the nodes, and no reason', () => {
+    open([makePlan('p-1', SATURDAY, { reason: null, hosts: names('c[1-4]') })], form, {
+      role: 'viewer',
+    });
+    expect(link(/^Maintenance on c\[1-4\]/)).toBeVisible();
+    // The name has the kind: it is not said twice.
+    const said = rows()[0]!.textContent! + (link(/^Maint/).getAttribute('aria-label') ?? '');
+    expect(said).not.toMatch(/maintenance.*, maintenance/i);
+  });
+
+  it('tell the kind of each one to who does not see its color', () => {
+    open([makePlan('p-1', SATURDAY, { kind: 'update' })], form);
+    const said = link(/^Fan swap/).getAttribute('aria-label') ?? rows()[0]!.textContent;
+    expect(said).toMatch(/update/i);
+  });
+
+  it('say that nothing is planned, and not before the store has answered', () => {
+    const { unmount } = open([], form);
+    expect(screen.getByText('Nothing planned in 7 days')).toBeVisible();
+    expect(card()).toHaveTextContent('The next 7 days');
+    unmount();
+    open([], form, { board: BOARD_UNREAD });
+    expect(screen.queryByText('Nothing planned in 7 days')).toBeNull();
+    expect(screen.getByText('No data yet')).toBeVisible();
+  });
+});
+
+describe('the list', () => {
+  it('has when, for how long, what, how many nodes and who', () => {
+    open(
+      [
+        makePlan('p-1', NOW - 11 * HOUR, { endsAt: NOW + 9 * DAY, state: 'running' }),
+        makePlan('p-2', SATURDAY, { kind: 'update', hosts: names('c[1-4]'), assignee: 'alice' }),
+      ],
+      'list'
+    );
+    expect(texts()).toEqual([
+      '10 Dec 22:00 UTCfor 9 d 11 hFan swapMaintenance, Running, 1 node, jdoe',
+      'Sat 08:00 UTCfor 4 hFan swapUpdate, 4 nodes, alice',
+    ]);
+  });
+});
+
+describe('the timeline', () => {
+  const foot = (plans: Plan[]) => {
+    const { unmount } = open(plans);
+    const text = within(card()).getByText(/^(Next|Running|Not started): .* by /).textContent;
+    unmount();
+    return text;
+  };
+  const next = makePlan('p-3', SATURDAY, { kind: 'update', assignee: 'alice' });
+  const running = makePlan('p-2', NOW - HOUR, { state: 'running' });
+  const waiting = makePlan('p-1', NOW - DAY, { state: 'waiting' });
+
+  it('says what comes next, or what runs, and first what was not started', () => {
+    expect(foot([next])).toBe('Next: Sat 08:00 UTC, update by alice');
+    expect(foot([running, next])).toBe('Running: maintenance by jdoe, until 12:00 UTC');
+    expect(foot([running, next, waiting])).toBe(
+      'Not started: maintenance by jdoe, due 10 Dec 09:00 UTC'
+    );
+  });
+
+  it('counts a plan of the eighth day, and gives its date when it is alone', () => {
+    const eighth = makePlan('p-9', MIDNIGHT + 7 * DAY + 8 * HOUR);
+    const { unmount } = open([next, eighth]);
+    expect(card()).toHaveTextContent('2 in the next 7 days');
+    expect(rows()).toHaveLength(1);
+    expect(link('1 more')).toHaveAttribute('href', PLANNED);
+    unmount();
+    open([eighth]);
+    expect(screen.queryByRole('list', { name: 'Maintenances' })).toBeNull();
+    expect(card()).toHaveTextContent('Next: 18 Dec 08:00 UTC, maintenance by jdoe');
+    expect(screen.queryByText(/more$/)).toBeNull();
+  });
+
+  it('says when and for how long to who does not see the bars', () => {
+    open([makePlan('p-1', SATURDAY, { hosts: names('c[1-4]') })]);
+    expect(link('Fan swap, 4 nodes, Sat 08:00 UTC for 4 h, maintenance')).toBeVisible();
+  });
+});

@@ -3,31 +3,10 @@ import type { Host, Plan } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { HOUR, NOW, makeHost } from './fixtures/ops';
+import { makePlan } from './fixtures/plans';
 import { eventTitle, heldGroups, nodeCount, planIntent, planName, upcomingPlans } from './planned';
 
 const DAY = 24 * HOUR;
-
-/** A plan by hand: a maintenance on c001, scheduled from `startsAt` for 4 hours. */
-function makePlan(id: string, startsAt: number, over: Partial<Plan> = {}): Plan {
-  return {
-    id,
-    kind: 'maintenance',
-    hosts: ['c001'],
-    reason: 'Fan swap',
-    drainAt: startsAt,
-    startsAt,
-    endsAt: startsAt + 4 * HOUR,
-    assignee: 'jdoe',
-    by: 'jdoe',
-    at: NOW - DAY,
-    state: 'scheduled',
-    held: [],
-    drained: null,
-    maintained: [],
-    failed: [],
-    ...over,
-  };
-}
 
 describe('upcomingPlans', () => {
   it('keeps the running plans and those that start within 7 days, by start', () => {

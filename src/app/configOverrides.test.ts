@@ -286,7 +286,7 @@ describe('config overrides', () => {
         needsRows: 5 as const,
         map: false,
         widgets: [['happened'], ['load']] as const,
-        forms: { queue: 'reasons' as const },
+        forms: { queue: 'reasons' as const, plans: 'list' as const },
       },
     };
 

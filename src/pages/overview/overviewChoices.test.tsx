@@ -11,13 +11,13 @@ const STARTS = {
   ...({ look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 'auto' } as const),
   map: true,
   widgets: [['load', 'happened']],
-  forms: { queue: 'partitions' },
+  forms: { queue: 'partitions', plans: 'timeline' },
 } as const;
 const OTHERS = {
   ...({ look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const),
   map: false,
   widgets: [['happened'], ['load']],
-  forms: { queue: 'reasons' },
+  forms: { queue: 'reasons', plans: 'list' },
 } as const;
 
 /** The choices on a site whose config.json says `over`. */
@@ -43,7 +43,7 @@ describe('the choices of the Overview', () => {
       needsRows: 5,
       map: false,
       widgets: [['happened'], ['load']],
-      forms: { queue: 'reasons' },
+      forms: { queue: 'reasons', plans: 'list' },
     } as const;
     expect(open(site).result.current).toMatchObject({ ...OTHERS, isKept: false });
   });
@@ -67,7 +67,8 @@ describe('the choices of the Overview', () => {
     { needsRows: 5 },
     { map: false },
     { widgets: [] },
-    { forms: { queue: 'reasons' } },
+    { forms: { queue: 'reasons', plans: 'timeline' } },
+    { forms: { queue: 'partitions', plans: 'list' } },
   ] as const)('are kept one by one: %j', (one) => {
     const { result } = open();
     act(() => result.current.set(one));
@@ -144,19 +145,19 @@ describe('the choices of the Overview', () => {
     act(() => result.current.set({ forms: { queue: 'reasons' } }));
     act(() => result.current.set({ widgets: [] }));
     act(() => result.current.set({ widgets: [['load'], ['queue']] }));
-    expect(result.current.forms).toEqual({ queue: 'reasons' });
+    expect(result.current.forms).toEqual({ queue: 'reasons', plans: 'timeline' });
   });
 
   it('have the form of the site again once the site changes it, or for one not known', () => {
     const { result, unmount } = open();
     act(() => result.current.set({ forms: { queue: 'reasons' } }));
     unmount();
-    expect(open().result.current.forms).toEqual({ queue: 'reasons' });
+    expect(open().result.current.forms).toEqual({ queue: 'reasons', plans: 'timeline' });
     localStorage.setItem('bbui.overview.form.queue', '{"layout":"pie","site":"partitions"}');
     expect(open().result.current).toMatchObject({ forms: STARTS.forms, isKept: false });
     localStorage.setItem('bbui.overview.form.queue', '{"layout":"partitions","site":"reasons"}');
     expect(open().result.current).toMatchObject({ forms: STARTS.forms, isKept: false });
-    expect(open({ forms: { queue: 'reasons' } }).result.current).toMatchObject({
+    expect(open({ forms: { queue: 'reasons', plans: 'timeline' } }).result.current).toMatchObject({
       forms: { queue: 'partitions' },
       isKept: true,
     });
