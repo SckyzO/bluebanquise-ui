@@ -8,7 +8,7 @@ const FIRST = 6;
 const NONE = 'None';
 
 /** The partitions a job asks for: slurmrestd writes those of a pending one in one text, "cpu,gpu". */
-const partitionsOf = (job: SlurmJob): string[] => [
+export const partitionsOf = (job: SlurmJob): string[] => [
   ...new Set(
     job.partition
       .split(',')
@@ -32,8 +32,10 @@ function countBy(
 export const waitingIn = (pending: readonly SlurmJob[]): ReadonlyMap<string, number> =>
   countBy(pending, partitionsOf);
 
+export const reasonOfJob = (job: SlurmJob): string => job.reason || NONE;
+
 const NAMES = {
-  reason: (job: SlurmJob) => [job.reason || NONE],
+  reason: (job: SlurmJob) => [reasonOfJob(job)],
   partition: partitionsOf,
   user: (job: SlurmJob) => [job.user],
 };

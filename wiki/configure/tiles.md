@@ -113,10 +113,10 @@ The first line of the Overview has "What needs someone", with the cluster map be
 
 One widget has several forms. The first is the default:
 
-| Widget  | In `forms`   | What it shows                                                                          |
-| ------- | ------------ | -------------------------------------------------------------------------------------- |
-| `queue` | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest      |
-|         | `reasons`    | A row for each reason to wait: how many jobs, and for how long the oldest one has been |
+| Widget  | In `forms`   | What it shows                                                                                |
+| ------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `queue` | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest            |
+|         | `reasons`    | A row for each reason to wait: how many jobs wait for it, and how long the oldest has waited |
 
 A site that shows the queue by reason, on a line of its own:
 

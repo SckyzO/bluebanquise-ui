@@ -85,8 +85,8 @@ export const HappenedDrawing = () => (
   </Frame>
 );
 
+/** The colors of its card, which say no state. */
 export function QueueDrawing() {
-  const tone = useTone();
   return (
     <Frame>
       {[0, 1, 2].map((i) => (
@@ -106,7 +106,7 @@ export function QueueDrawing() {
             width={7 - i}
             height="3"
             rx="1"
-            style={{ fill: tone('warn') }}
+            className="fill-amber-500"
           />
         </g>
       ))}

@@ -6,7 +6,10 @@ interface Info {
   title: string;
   /** How many of the four places of a line it takes. */
   places: 1 | 2;
-  /** The ways to draw it, by name, for one that has several. The first is the default. */
+  /**
+   * The ways to draw it, by name, for one that has several. The first is the default: another one
+   * in its place changes the page of every site that has written nothing.
+   */
   forms?: Readonly<Record<string, string>>;
 }
 
