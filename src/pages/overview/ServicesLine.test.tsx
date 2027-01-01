@@ -347,7 +347,7 @@ describe('the last 24 hours in the window', () => {
     for (const name of ['Operation', 'Slurm', 'Loki']) {
       expect(serviceRow(name)).toHaveTextContent(new RegExp(`${UNMEASURED}$`));
     }
-    expect(servicesWindow()).toHaveTextContent(/24 hours agonow$/);
+    expect(servicesWindow()).toHaveTextContent(/24 hours agonowOn mg1, by Supervision/);
   });
 
   it('says that nothing measures a service whose job has no series', async () => {
