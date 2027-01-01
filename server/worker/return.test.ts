@@ -254,6 +254,42 @@ describe('the return of a plan, as the simulator plays it', () => {
     expect(server.plan).toMatchObject({ state, returning: false });
     expect(server.entries.length).toBeGreaterThan(1);
   });
+
+  it.each<[string, string, Way, Partial<PlanInput>, Act]>([
+    [
+      'c002: its checks did not pass',
+      'a check that fails',
+      'end',
+      {},
+      (world) => void (host(world, 'c002').faults = FAULT),
+    ],
+    [
+      'c003: its checks did not pass',
+      'a latched error',
+      'end now',
+      {},
+      (world) => void (host(world, 'c003').sup.latched = true),
+    ],
+    [
+      'c004: Supervision has drained it again',
+      'another drain',
+      'end',
+      { kind: 'drain' },
+      drainedAgain('c004'),
+    ],
+    [
+      'c004: Supervision has drained it again',
+      'another drain, on a cancel',
+      'cancel',
+      {},
+      drainedAgain('c004'),
+    ],
+  ])('says why a node stays out, %s (%s)', async (why, _, way, input, during) => {
+    const { server, simulator } = await both(NODES, input, way, { during });
+    expect(server).toEqual(simulator);
+    const { action, text } = server.entries.find((entry) => entry.action === 'held')!;
+    expect([action, text]).toEqual(['held', `${SIGNED}. Failed on ${why}.`]);
+  });
 });
 
 describe('the steps of a return', () => {
@@ -343,17 +379,60 @@ describe('the steps of a return', () => {
     expect((await back()).at(-1)![2]).toBe(SIGNED + said);
   });
 
-  it('a silent pack at the end makes no end late, nor does a restart', async () => {
+  it.each<['supervision' | 'slurm', Partial<PlanInput>]>([
+    ['supervision', {}],
+    ['slurm', {}],
+    ['slurm', { kind: 'drain' }],
+  ])(
+    'an end that waits for %s is late, with %j, and a restart forgets nothing',
+    async (pack, input) => {
+      const id = await cluster.plan(NODES, { ...SHORT, ...input });
+      await cluster.run(9 * MINUTE);
+      const speak = cluster.played.silence(pack);
+      await cluster.run(11 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'running', returning: true });
+      await cluster.restart();
+      await cluster.run(9 * MINUTE + 50 * SECOND);
+      speak();
+      await cluster.run(20 * SECOND);
+      await cluster.restart();
+      await cluster.run(3 * MINUTE);
+      expect(await cluster.row(id)).toMatchObject({ state: 'ended' });
+      expect((await back()).at(-1)![2]).toBe(`${SIGNED}. The end ran 20 minutes late.`);
+    }
+  );
+
+  it('an end that began in time is not late, however long a probe and a pack then take', async () => {
     const id = await cluster.plan(NODES, SHORT);
     await cluster.run(9 * MINUTE);
+    probeJob('c002', () => {
+      const isOver = cluster.site.at >= SHORT.endsAt + 5 * MINUTE;
+      return { ended: isOver ? cluster.site.at / 1000 : null };
+    });
+    await cluster.run(2 * MINUTE);
     const speak = cluster.played.silence('supervision');
-    await cluster.run(30 * MINUTE);
-    const row = await cluster.row(id);
-    expect(row).toMatchObject({ state: 'running', returning: true, step: { name: 'probe' } });
-    expect(row.returningAt).toBe(SHORT.endsAt);
+    await cluster.run(10 * MINUTE);
     await cluster.restart();
     speak();
-    await cluster.run(2 * MINUTE);
+    cluster.site.intercept = () => {};
+    await cluster.run(3 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'ended', returningAt: SHORT.endsAt });
+    expect((await back()).at(-1)![2]).toBe(SIGNED);
+  });
+
+  it('nor is it when its nodes are probed again, after a long wait for their end of maintenance', async () => {
+    const id = await cluster.plan(NODES, SHORT);
+    cluster.site.intercept = ({ method }) => (method === 'DELETE' ? noAnswer() : undefined);
+    await cluster.run(12 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ step: { name: 'stop' } });
+    const speak = cluster.played.silence('supervision');
+    await cluster.run(20 * MINUTE);
+    speak();
+    cluster.site.intercept = ({ method }) => (method === 'POST' ? noAnswer() : undefined);
+    await cluster.run(3 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ step: { name: 'probe' } });
+    cluster.site.intercept = () => {};
+    await cluster.run(4 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'ended', returningAt: SHORT.endsAt });
     expect((await back()).at(-1)![2]).toBe(SIGNED);
   });
@@ -884,7 +963,7 @@ describe('a return after a restart', () => {
     expect((await back()).at(-1)).toEqual([
       'held',
       'c[001-002]',
-      `${SIGNED}. Failed on c002: the node is locked.`,
+      `${SIGNED}. Failed on c001: its checks did not pass. Failed on c002: the node is locked.`,
     ]);
   });
 });

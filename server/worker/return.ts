@@ -8,6 +8,8 @@ import {
   countBackFrom,
   failMute,
   finished,
+  hasBegun,
+  isHeard,
   isOver,
   lastEntry,
   markEnded,
@@ -25,6 +27,7 @@ import {
   type BackRun,
   type BackUnder,
   type Idle,
+  type Out,
 } from './back';
 import type { Calls, Recheck, Written } from './calls';
 import type { Lease } from './lease';
@@ -36,7 +39,7 @@ import { CALLS_MS, isDue, type Steps } from './steps';
 import { adoptJobs, explain, fail } from './under';
 
 /** A step to open, or the nodes that are not back once there is none left. */
-type Next = { name: Back; step: BackUnder; send: Send } | { name: null; out: string[] };
+type Next = { name: Back; step: BackUnder; send: Send } | { name: null; out: Out };
 /** Makes the first calls of a step, and gives the silence that it waits for, null for none. */
 type Send = (run: BackRun) => Promise<Silent | null>;
 
@@ -72,6 +75,13 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
       await rows.savePlan(opened);
       await rows.moveRevision();
       return opened;
+    });
+
+  /** The packs answer at last, at `at`: the end begins there, and its last entry says how late. */
+  const beginAt = (plan: PlanRow, at: number): Promise<void> =>
+    lease.asLeader(async (rows) => {
+      const row = await steps.rowOf(rows, plan.id, plan.step);
+      if (row !== null) await rows.savePlan({ ...row, returningAt: at });
     });
 
   /** The step that is open in the row, as this server knows it, or picked up from another one. */
@@ -288,7 +298,7 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     const hosts = [...new Set([...plan.maintained, ...plan.drained])].filter(
       (host) => !step.failed.has(host)
     );
-    if (hosts.length === 0) return { name: null, out: [] };
+    if (hosts.length === 0) return { name: null, out: new Map() };
     // With nothing drained, the return changes nothing in Slurm.
     const nodes = await look(run, plan.drained.length > 0 ? 'resume' : 'stop', hosts, reader);
     if ('silent' in nodes) return nodes;
@@ -334,14 +344,16 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
       let said = '';
       if ('silent' in ahead || ahead.name !== null) {
         const opened = 'silent' in ahead ? null : { name: ahead.name, at };
-        saved = movedOn(row, step, opened);
+        // The first step that opens: the packs may have kept the end waiting until now.
+        const isFirst = opened !== null && run.name === null && !hasBegun(row);
+        saved = movedOn(isFirst ? { ...row, returningAt: at } : row, step, opened);
         await rows.savePlan(saved);
         const failed = [...step.failed.keys()].filter((host) => !failedBefore.has(host)).length;
         if (failed > 0) said = `, ${failed} failed`;
       } else {
         saved = finished(row, step, ahead.out);
         await rows.savePlan(saved);
-        const entry = lastEntry(saved, step, at);
+        const entry = lastEntry(saved, step, ahead.out, at);
         if (entry !== null) await rows.addEntry(entry);
         await rows.freePlans(row.id, at);
         const { state, held } = saved;
@@ -364,7 +376,12 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     if (row === null) return;
     await steps.look(row, async () => {
       let run: BackRun | Idle | null = runOf(row, now() + CALLS_MS);
-      let silence = run.name === null ? null : await goOn(run, reader);
+      let silence: Silent | null = null;
+      if (run.name !== null) {
+        const at = now();
+        silence = await goOn(run, reader);
+        if (!hasBegun(row) && isHeard(run.step)) await beginAt(row, at);
+      }
       while (run !== null && isOver(run.step) && !stop.aborted) {
         const moved = await moveOn(run, reader);
         silence = moved.silence;

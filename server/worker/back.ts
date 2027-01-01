@@ -11,6 +11,7 @@ import {
   planEvent,
   signed,
   toResume,
+  whyOut,
 } from '../../src/store/plans';
 import type { HostWork, PlanRow, StepName } from '../db/repository';
 import { CHANGED, type Run } from './calls';
@@ -312,21 +313,40 @@ export function backEntry(row: PlanRow, { name, step }: BackRun, at: number) {
   };
 }
 
+/** The nodes that are not back once the return has run, and why, null when nothing says it. */
+export type Out = ReadonlyMap<string, string | null>;
+
 /** The plan's nodes that are not back, from what the packs say once the return has run. */
-export const notBack = (plan: PlanRow, { nodeOf }: Pick<Nodes, 'nodeOf'>): string[] => [
-  ...plan.maintained.filter((host) => inPlanMaintenance(nodeOf(host), plan)),
-  ...outAgain(plan, nodeOf),
-  ...toResume(plan, nodeOf),
-];
+export const notBack = (plan: PlanRow, { nodeOf }: Pick<Nodes, 'nodeOf'>): Out =>
+  new Map(
+    [
+      ...plan.maintained.filter((host) => inPlanMaintenance(nodeOf(host), plan)),
+      ...outAgain(plan, nodeOf),
+      ...toResume(plan, nodeOf),
+    ].map((host) => [host, whyOut(nodeOf(host), plan)])
+  );
 
 /** The row of the plan once its return has run. `out`: its nodes that are not back. */
-export function finished(row: PlanRow, step: BackUnder, out: string[]): PlanRow {
+export function finished(row: PlanRow, step: BackUnder, out: Out): PlanRow {
   const last = { ...movedOn(row, step, null), returning: false, work: new Map<string, HostWork>() };
   // What its drain or its start failed on was never out: a cancelled plan does not hold it.
   return row.state === 'cancelled'
-    ? { ...last, held: inPlanOrder(row, [...out, ...step.failed.keys()]) }
-    : { ...last, ...finishOf(last, out) };
+    ? { ...last, held: inPlanOrder(row, [...out.keys(), ...step.failed.keys()]) }
+    : { ...last, ...finishOf(last, [...out.keys()]) };
 }
+
+/**
+ * Whether the end has begun: a pack has taken a call of the return, or said what becomes of a node. The
+ * first step opens at `returningAt`, and a probe opens before anything is asked.
+ */
+export function hasBegun({ step, work, returningAt }: PlanRow): boolean {
+  if (step !== null && (step.name !== 'probe' || step.at !== returningAt)) return true;
+  return [...work.values()].some(({ job, note }) => job !== null || note !== null);
+}
+
+/** Whether the first probes of a return, which knew nothing of any node, have had an answer. */
+export const isHeard = ({ jobs, failed, marks }: BackUnder): boolean =>
+  jobs.size + failed.size + marks.size > 0;
 
 /** " The end ran 74 minutes late.", or nothing when it ran within a tick of its time. */
 function lateness({ returningAt, endsAt }: PlanRow): string {
@@ -341,8 +361,10 @@ function lateness({ returningAt, endsAt }: PlanRow): string {
  * The last entry of the plan, as the simulator writes it. A plan that was cancelled has its entry
  * already: it has another one only for the nodes that stay out.
  */
-export function lastEntry(row: PlanRow, step: BackUnder, at: number) {
-  const noteOf = (room = 0) => entryText(noted(row, new Map(), byReason(row, step.failed)), room);
+export function lastEntry(row: PlanRow, step: BackUnder, out: Out, at: number) {
+  const whys = new Map([...out].flatMap(([host, why]) => (why === null ? [] : [[host, why]])));
+  const failures = byReason(row, new Map([...whys, ...step.failed]));
+  const noteOf = (room = 0) => entryText(noted(row, new Map(), failures), room);
   if (row.state === 'cancelled') {
     const { held } = row;
     return held.length === 0 ? null : planEvent(row, held, 'held', noteOf(), PLAN_USER, at);

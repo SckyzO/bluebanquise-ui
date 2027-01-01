@@ -179,7 +179,7 @@ The `text` of a note may hold line breaks. If your script writes one line for ea
 | `End maintenance`   | `bbui`              | `hosts` passed their checks and are out of maintenance                                                                                                                                                |
 | `Resume`            | `bbui`              | `hosts` are back in Slurm                                                                                                                                                                             |
 | `ended`             | `bbui`              | All the nodes are back. `text` says how late the end ran, if it did                                                                                                                                   |
-| `held`              | `bbui`              | The plan is over, and `hosts` are the nodes to look at                                                                                                                                                |
+| `held`              | `bbui`              | The plan is over, and `hosts` are the nodes to look at. `text` says why, but for a node whose reason is in the entry of its drain or of its start                                                     |
 
 After the reason, `text` gives the nodes that were `Already drained`, `Already in maintenance`, `Already down`, `Already back in service`, `Already resumed` or `Already rebooting`, and those that the step `Failed on`. If this makes the text too long, a long set of nodes is given as a count, `250 nodes`. The probes have no entry.
 

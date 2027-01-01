@@ -36,6 +36,7 @@ import {
   toEndMaintenance,
   toResume,
   waitsForNodes,
+  whyOut,
   type Failures,
   type PlanNode,
   type PlanStep,
@@ -266,7 +267,7 @@ function runReturn(w: World, plan: SimPlan, failures: Failures): void {
  * A node a person brought back, drained again or put in maintenance since is theirs: it counts as
  * back. A node it drained that Supervision drained again since, out of maintenance, failed: it has
  * not come back. Both entries carry the drain time, when the nodes went out. Gives the nodes that
- * did not come back.
+ * did not come back, and files under `failures` why, for those that no call failed on.
  */
 function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const text = signed(plan);
@@ -281,8 +282,13 @@ function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const back = toResume(plan, nodeOf);
   const resumed = sendToSlurm(w, back, (names) => resume(w, names, PLAN_USER), failures).took;
   if (resumed.length > 0) record(w, plan, RESUME, resumed, text, PLAN_USER, { outSince });
-  const failing = outAgain(plan, nodeOf);
-  return [...inMaintenance.filter((name) => !stopped.has(name)), ...failing, ...failedOn(failures)];
+  const failed = new Set(failedOn(failures));
+  const stay = [...inMaintenance.filter((name) => !stopped.has(name)), ...outAgain(plan, nodeOf)];
+  for (const name of stay) {
+    const why = failed.has(name) ? null : whyOut(nodeOf(name), plan);
+    if (why !== null) fileUnder(failures, why, [name]);
+  }
+  return [...stay, ...failed];
 }
 
 // The finish of its end: the return, then the plan ends, or is held with the nodes that did not
