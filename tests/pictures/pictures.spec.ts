@@ -91,6 +91,42 @@ const todo = (page: Page) =>
     .filter({ has: page.getByRole('heading', { name: 'Back to production' }) });
 const issue = (page: Page) => page.getByRole('dialog', { name: /^Slurm: drained/ });
 
+/** The open panel or dialog of that name. */
+const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
+/** A dialog without the page behind it: its first child is the backdrop. */
+const box = (modal: Locator) => modal.locator('xpath=./*[2]');
+const drainForm = (page: Page) => page.getByRole('region', { name: 'Drain or resume' });
+const button = (within: Page | Locator, name: string | RegExp) =>
+  within.getByRole('button', { name });
+const field = (within: Locator, name: string | RegExp) => within.getByRole('textbox', { name });
+
+/** Opens a menu of the page, or of the panel over it, and picks one of its items. */
+async function pick(page: Page, within: Page | Locator, menu: RegExp, item: RegExp) {
+  await button(within, menu).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Hosts, with every host of `nodes` selected. */
+async function selectHosts(page: Page, nodes: string) {
+  await page.goto(`/hosts?nodes=${nodes}`);
+  await page.getByRole('checkbox', { name: 'Select all rows' }).locator('xpath=..').click();
+  await expect(page.locator('[data-selection-bar]')).toBeVisible();
+}
+const selection = (page: Page) => page.locator('[data-selection-bar]');
+
+/** "Add a probe", on that kind of probe. */
+async function openAddProbe(page: Page, kind: string) {
+  await page.goto('/hosts?tab=groups');
+  await button(page, 'Add a probe').click();
+  await dialog(page, 'Add a probe').getByText(kind, { exact: true }).click();
+}
+/** The probe goes on every compute node. */
+async function onCompute(panel: Locator) {
+  const groups = panel.getByRole('combobox', { name: 'Groups' });
+  await groups.fill('fn_compute');
+  await groups.press('Enter');
+}
+
 const VIEWS: Record<string, View> = {
   'readme/overview': {
     open: at('/'),
@@ -283,6 +319,256 @@ const VIEWS: Record<string, View> = {
       page.getByText('Out of production: 2 to fix', { exact: true }),
       director(page).getByText('Supervision probe fails, on_fail drains g042'),
       director(page).getByRole('button', { name: 'Next step' }),
+    ],
+  },
+  // The pages of wiki/use/, one for each task.
+  'shots/task-take': {
+    window: { width: 1440, height: 860 },
+    open: at('/operations?issue=c145'),
+    part: (page) => page.getByRole('dialog'),
+    shows: (page) => [button(page.getByRole('dialog'), 'Take it')],
+  },
+  'shots/task-take-over': {
+    open: async (page) => {
+      await page.goto('/operations?issue=c098');
+      await button(issue(page), 'Take over…').click();
+    },
+    part: (page) => box(page.getByRole('alertdialog')),
+    shows: (page) => [button(page.getByRole('alertdialog'), 'Take over')],
+  },
+  'shots/task-actions-menu': {
+    window: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.goto('/hosts/c017');
+      await button(page, /^Actions/).click();
+    },
+    shows: (page) => [
+      h1(page, 'c017'),
+      page.getByRole('menuitem', { name: /^Acknowledge error…/ }),
+      page.getByRole('menuitem', { name: /^Drain…|^Resume…/ }),
+    ],
+  },
+  'shots/task-select': {
+    window: { width: 1440, height: 900 },
+    open: (page) => selectHosts(page, 'c[001-020]'),
+    shows: (page) => [
+      h1(page, 'Hosts'),
+      selection(page).getByText('20 selected'),
+      button(selection(page), 'Probe now'),
+    ],
+  },
+  'shots/task-many': {
+    open: async (page) => {
+      await selectHosts(page, 'c[001-020]');
+      await pick(page, selection(page), /^Actions/, /^Drain…/);
+      await field(page.getByRole('dialog'), /^Reason/).fill('switch replacement');
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [
+      field(page.getByRole('dialog'), 'Type 19 to confirm'),
+      button(page.getByRole('dialog'), 'Drain 19 nodes'),
+    ],
+  },
+  'shots/task-result': {
+    open: async (page) => {
+      await selectHosts(page, 'c[328-331]');
+      await pick(page, selection(page), /^Power/, /^Network \(PXE\)/);
+      const asks = page.getByRole('dialog');
+      await field(asks, /^Reason/).fill('reinstall');
+      await button(asks, /^Next boot: network/).click();
+      await freeze(page, MINUTE);
+      await expect(button(asks, /^Retry/).first()).toBeVisible();
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [button(page.getByRole('dialog'), 'Retry c330')],
+  },
+  'shots/task-take-out': {
+    open: async (page) => {
+      await page.goto('/hosts/c004');
+      await pick(page, page, /^Actions/, /^Take out of production…/);
+      await field(page.getByRole('dialog'), /^Reason/).fill('DIMM swap');
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [
+      page.getByRole('dialog').getByRole('list', { name: 'Impact' }),
+      button(page.getByRole('dialog'), 'Take out'),
+    ],
+  },
+  'shots/task-back': {
+    window: { width: 1440, height: 1100 },
+    open: at('/hosts/c017'),
+    part: todo,
+    shows: (page) => [
+      todo(page).getByText('Resume in Slurm', { exact: true }),
+      button(todo(page), 'Run the remaining steps'),
+    ],
+  },
+  'shots/task-run': {
+    open: async (page) => {
+      await page.goto('/hosts/c211');
+      await button(todo(page), 'Run the remaining steps').click();
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [button(page.getByRole('dialog'), /^Run \d steps?$/)],
+  },
+  'shots/task-drain-form': {
+    window: { width: 1440, height: 1100 },
+    open: async (page) => {
+      await page.goto('/slurm');
+      await field(page.getByRole('main'), 'Nodes').fill('c[001-004]');
+      await field(page.getByRole('main'), /^Reason/).fill('disk swap');
+    },
+    part: drainForm,
+    shows: (page) => [
+      drainForm(page).getByRole('button', { name: 'Drain', exact: true }),
+      drainForm(page).getByRole('button', { name: 'Resume', exact: true }),
+    ],
+  },
+  'shots/task-power-menu': {
+    window: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.goto('/hosts/c004');
+      await button(page, 'Power').click();
+    },
+    shows: (page) => [
+      h1(page, 'c004'),
+      page.getByRole('menuitem', { name: /^Power off…/ }),
+      page.getByRole('menuitem', { name: /^BIOS setup…/ }),
+    ],
+  },
+  'shots/task-power-off': {
+    open: async (page) => {
+      await page.goto('/hosts/c004');
+      await pick(page, page, /^Power$/, /^Power off…/);
+      await field(page.getByRole('dialog'), /^Reason/).fill('DIMM swap');
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [page.getByRole('dialog').getByRole('list', { name: 'Impact' })],
+  },
+  'shots/task-plan': {
+    open: async (page) => {
+      await page.goto('/operations?tab=planned');
+      await button(page, 'Plan a maintenance').click();
+      const plan = dialog(page, 'Plan a maintenance');
+      await plan.getByLabel('Nodes').fill('c[065-068]');
+      await plan.getByLabel(/^Reason/).fill('BIOS 2.4');
+    },
+    part: (page) => box(dialog(page, 'Plan a maintenance')),
+    shows: (page) => [button(dialog(page, 'Plan a maintenance'), 'Plan maintenance')],
+  },
+  'shots/task-planned': {
+    window: { width: 1440, height: 900 },
+    open: at('/operations?tab=planned'),
+    shows: (page) => [
+      page.getByRole('tab', { name: /^Planned/ }),
+      button(page, 'Plan a maintenance'),
+    ],
+  },
+  'shots/task-silence': {
+    open: async (page) => {
+      await page.goto('/hosts/c145');
+      await pick(page, page, /^Actions/, /^Silence…/);
+      await field(page.getByRole('dialog'), /^Comment/).fill('Fan ordered, here on Monday');
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [
+      page.getByRole('dialog').getByRole('group', { name: 'Scope' }),
+      button(page.getByRole('dialog'), 'Create silence'),
+    ],
+  },
+  'shots/task-alert': {
+    window: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.goto('/alerts');
+      await button(page.getByRole('main'), /^BlueBanquiseHostError on c145/).click();
+    },
+    shows: (page) => [button(page.getByRole('dialog'), /^Silence host 2 h/)],
+  },
+  'shots/task-logs': {
+    window: { width: 1440, height: 1100 },
+    open: at('/logs?unit=slurmd'),
+    shows: (page) => [
+      h1(page, 'Logs'),
+      page.getByRole('log', { name: 'Host logs' }).getByText('INFO', { exact: true }).last(),
+    ],
+  },
+  'shots/task-log-line': {
+    window: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.goto('/logs?host=c017');
+      await page.getByRole('log', { name: 'Host logs' }).getByRole('button').last().click();
+    },
+    shows: (page) => [dialog(page, 'Log line')],
+  },
+  'shots/task-test-probe': {
+    window: { width: 1440, height: 800 },
+    open: async (page) => {
+      await page.goto('/hosts/c017/probes');
+      await button(page, 'Test a probe').click();
+      await button(page.getByRole('dialog'), 'Run').click();
+      await freeze(page, 10 * SECOND);
+      await expect(button(page.getByRole('dialog'), 'Run again')).toBeEnabled();
+    },
+    part: (page) => page.getByRole('dialog'),
+    shows: (page) => [
+      page.getByRole('dialog').getByText(/exit code 2/),
+      button(page.getByRole('dialog'), 'Add it to a group…'),
+    ],
+  },
+  'shots/task-probe-pack': {
+    window: { width: 2560, height: 1000 },
+    open: async (page) => {
+      await openAddProbe(page, 'Probe of the pack');
+      const panel = dialog(page, 'Add a probe');
+      await panel.getByRole('combobox', { name: 'Probe' }).fill('Filesystem mounted');
+      await panel.getByRole('option', { name: 'Filesystem mounted' }).click();
+      await field(panel, 'Arguments').fill('/scratch 10.20.5.1@o2ib:/scratch');
+      await onCompute(panel);
+      await field(panel, /^On these hosts/).focus();
+      await button(panel, 'Try it').click();
+      await freeze(page, 10 * SECOND);
+      await field(panel, 'Type 384 to see the lines').fill('384');
+    },
+    part: (page) => dialog(page, 'Add a probe'),
+    shows: (page) => [
+      dialog(page, 'Add a probe').getByText(/^1 of 4 fails\./),
+      button(dialog(page, 'Add a probe'), 'Copy the lines'),
+    ],
+  },
+  'shots/task-probe-query': {
+    window: { width: 2560, height: 1000 },
+    open: async (page) => {
+      await openAddProbe(page, 'Prometheus query');
+      const panel = dialog(page, 'Add a probe');
+      await button(panel, 'GPU memory temperature').click();
+      await field(panel, 'Threshold').fill('80');
+      const groups = panel.getByRole('combobox', { name: 'Groups' });
+      await groups.fill('fn_gpu');
+      await groups.press('Enter');
+      await field(panel, 'Threshold').focus();
+    },
+    part: (page) => dialog(page, 'Add a probe'),
+    shows: (page) => [dialog(page, 'Add a probe').getByText(/^No host would fail/)],
+  },
+  'shots/task-logbook': {
+    open: async (page) => {
+      await page.goto('/hosts/c017');
+      await button(todo(page), 'Logbook entry…').click();
+      const entry = page.getByRole('dialog');
+      await field(entry, /^What was done/).fill('Changed DIMM A3');
+      await field(entry, /^Part/).fill('32 GB DDR5');
+      await field(entry, /^Serial/).fill('S4N0X1234');
+      await field(entry, /^Ticket/).fill('RMA-8841');
+    },
+    part: (page) => box(page.getByRole('dialog')),
+    shows: (page) => [button(page.getByRole('dialog'), 'Add entry')],
+  },
+  'shots/task-journal': {
+    window: { width: 1440, height: 900 },
+    open: at('/operations?tab=journal'),
+    shows: (page) => [
+      field(page.getByRole('main'), 'Search the journal'),
+      page.getByRole('table', { name: 'Journal' }).getByRole('row').nth(3),
     ],
   },
 };

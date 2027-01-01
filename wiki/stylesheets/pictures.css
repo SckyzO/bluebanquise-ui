@@ -22,3 +22,102 @@
   max-width: 420px;
   aspect-ratio: auto 840 / 1062;
 }
+
+/* The pictures of the task pages: a window of 1440x900, or a part of one. */
+.md-typeset img[src*='/shots/task-'][src*='#only-'] {
+  aspect-ratio: auto 1440 / 900;
+}
+/* A dialog, a panel or a form alone is never larger than on the screen. */
+.md-typeset
+  img:is([src*='/shots/task-back-light.'], [src*='/shots/task-back-dark.'])[src*='#only-'] {
+  aspect-ratio: auto 2194 / 694;
+}
+.md-typeset
+  img:is([src*='/shots/task-logs-light.'], [src*='/shots/task-logs-dark.'])[src*='#only-'] {
+  aspect-ratio: auto 1440 / 1100;
+}
+.md-typeset
+  img:is(
+    [src*='/shots/task-probe-pack-light.'],
+    [src*='/shots/task-probe-pack-dark.']
+  )[src*='#only-'] {
+  aspect-ratio: auto 2560 / 2000;
+}
+.md-typeset
+  img:is(
+    [src*='/shots/task-probe-query-light.'],
+    [src*='/shots/task-probe-query-dark.']
+  )[src*='#only-'] {
+  aspect-ratio: auto 2560 / 2000;
+}
+.md-typeset
+  img:is(
+    [src*='/shots/task-test-probe-light.'],
+    [src*='/shots/task-test-probe-dark.']
+  )[src*='#only-'] {
+  max-width: 720px;
+  aspect-ratio: auto 1440 / 1600;
+}
+.md-typeset
+  img:is([src*='/shots/task-take-light.'], [src*='/shots/task-take-dark.'])[src*='#only-'] {
+  max-width: 720px;
+  aspect-ratio: auto 1440 / 1720;
+}
+.md-typeset
+  img:is(
+    [src*='/shots/task-take-over-light.'],
+    [src*='/shots/task-take-over-dark.']
+  )[src*='#only-'] {
+  max-width: 512px;
+  aspect-ratio: auto 1024 / 324;
+}
+.md-typeset
+  img:is([src*='/shots/task-take-out-light.'], [src*='/shots/task-take-out-dark.'])[src*='#only-'] {
+  max-width: 512px;
+  aspect-ratio: auto 1024 / 760;
+}
+.md-typeset
+  img:is([src*='/shots/task-many-light.'], [src*='/shots/task-many-dark.'])[src*='#only-'] {
+  max-width: 512px;
+  aspect-ratio: auto 1024 / 1040;
+}
+.md-typeset
+  img:is([src*='/shots/task-result-light.'], [src*='/shots/task-result-dark.'])[src*='#only-'] {
+  max-width: 512px;
+  aspect-ratio: auto 1024 / 836;
+}
+.md-typeset
+  img:is(
+    [src*='/shots/task-power-off-light.'],
+    [src*='/shots/task-power-off-dark.']
+  )[src*='#only-'] {
+  max-width: 512px;
+  aspect-ratio: auto 1024 / 712;
+}
+.md-typeset
+  img:is([src*='/shots/task-silence-light.'], [src*='/shots/task-silence-dark.'])[src*='#only-'] {
+  max-width: 512px;
+  aspect-ratio: auto 1024 / 1324;
+}
+.md-typeset img:is([src*='/shots/task-run-light.'], [src*='/shots/task-run-dark.'])[src*='#only-'] {
+  max-width: 448px;
+  aspect-ratio: auto 896 / 720;
+}
+.md-typeset
+  img:is([src*='/shots/task-logbook-light.'], [src*='/shots/task-logbook-dark.'])[src*='#only-'] {
+  max-width: 448px;
+  aspect-ratio: auto 896 / 944;
+}
+.md-typeset
+  img:is([src*='/shots/task-plan-light.'], [src*='/shots/task-plan-dark.'])[src*='#only-'] {
+  max-width: 448px;
+  aspect-ratio: auto 896 / 1500;
+}
+.md-typeset
+  img:is(
+    [src*='/shots/task-drain-form-light.'],
+    [src*='/shots/task-drain-form-dark.']
+  )[src*='#only-'] {
+  max-width: 355px;
+  aspect-ratio: auto 710 / 966;
+}
