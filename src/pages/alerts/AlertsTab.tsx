@@ -14,10 +14,18 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { useConfig } from '../../config';
 import { ALERTS_GROUP_BY } from '../../data/alertRules';
-import type { Snapshot } from '../../data/model';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
-import { useSnapshot, useSource } from '../../data/source';
+import {
+  selectAlerts,
+  selectHosts,
+  selectNow,
+  selectReads,
+  selectSilences,
+  selectUnreached,
+  useSnapshot,
+  useSource,
+} from '../../data/source';
 import { AlertDetail } from './AlertDetail';
 import { AlertFilters } from './AlertFilters';
 import { AlertGroups } from './AlertGroups';
@@ -31,13 +39,6 @@ import { Silences } from './Silences';
 import { unanswered, unknownLabel } from './unanswered';
 import { Unreached } from './Unreached';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
-
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectSilences = (s: Snapshot) => s.silences;
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
-const selectUnreached = (s: Snapshot) => s.unreached;
 
 /**
  * The alerts with their filters, the silences and the routing. The filters and the open alert live in

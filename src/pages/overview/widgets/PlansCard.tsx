@@ -14,7 +14,7 @@ import { countText } from '../../../data/clusterSize';
 import type { Plan, Snapshot } from '../../../data/model';
 import { STORE_NAME, waitingForStore } from '../../../data/noData';
 import { isQuiet } from '../../../data/outages';
-import { useSnapshot } from '../../../data/source';
+import { selectNow, selectReads, useSnapshot } from '../../../data/source';
 import { noFreshDataSince } from '../../operations/missing';
 import {
   PLAN_KIND_LABELS,
@@ -31,8 +31,6 @@ import { AllOf, More } from './links';
 import { planWeek, type PlanBar } from './planWeek';
 
 const selectBoard = (s: Snapshot) => s.board;
-const selectReads = (s: Snapshot) => s.reads;
-const selectNow = (s: Snapshot) => s.now;
 
 const TITLE = WIDGET_INFO.plans.title;
 const PLANNED_HREF = '/operations?tab=planned';

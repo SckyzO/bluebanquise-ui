@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Needs } from '../../app/Needs';
 import type { InventoryFact } from '../../data/inventoryFacts';
-import type { ReadState, SlurmJob, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import type { ReadState, SlurmJob } from '../../data/model';
+import { selectNow, useSnapshot } from '../../data/source';
 import type { GpuPresence } from './gpus';
 import { GpusCard } from './GpusCard';
 import { IdentityCard } from './IdentityCard';
@@ -14,8 +14,6 @@ import { MetricTiles } from './MetricTiles';
 import type { HostInput } from './production';
 import { ProbesSummary } from './ProbesSummary';
 import type { HostSection } from './sections';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /**
  * Where each card of the block goes from 117.5rem, with the GPUs card. The grid would fill in DOM

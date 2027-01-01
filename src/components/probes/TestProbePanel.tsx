@@ -4,10 +4,10 @@ import { AlertBanner, Button, Drawer, RelativeTime } from '@sckyzo/cosmos-react'
 import { Play } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import type { ProbeScript } from '../../data/checks';
-import type { HostDetail, Snapshot } from '../../data/model';
+import type { HostDetail } from '../../data/model';
 import { hostArgsError } from '../../data/probeLines';
 import { runsOverSsh } from '../../data/rules';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import { CopyBlock } from './CopyBlock';
 import { MonoNames } from './InventoryLines';
 import { PackProbeFields } from './PackProbeFields';
@@ -59,7 +59,6 @@ function noteOf(probe: string, own: Own | undefined, isKnown: boolean): string |
     : `${group} sets ${args} on this host.`;
 }
 
-const selectNow = (s: Snapshot) => s.now;
 const MINUTE_MS = 60_000;
 
 /** Step 2: what the last run gave, and with which arguments once the form says others. */

@@ -2,8 +2,8 @@ import { Button, Modal, ProgressBar } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
-import type { ActionJob, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import type { ActionJob } from '../../data/model';
+import { selectActions, selectNow, useSnapshot } from '../../data/source';
 import { breakable } from '../breakable';
 import { actionTitle, journalLead, type DialogKey } from './actionText';
 import { callName, notSentText } from './guards';
@@ -33,9 +33,6 @@ const STATE_WORD: Record<RowState, string> = {
   running: 'Not done yet',
   waiting: 'Not done yet',
 };
-
-const selectActions = (s: Snapshot) => s.actions;
-const selectNow = (s: Snapshot) => s.now;
 
 /** What a node reads when its job ended with no result for it: failed, so the result can end. */
 const NO_RESULT = 'The job ended with no result for this node.';

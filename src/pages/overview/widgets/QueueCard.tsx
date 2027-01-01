@@ -13,10 +13,9 @@ import { WIDGET_INFO } from '../../../components/widgetLines';
 import { formatDuration } from '../../../data/age';
 import { countText } from '../../../data/clusterSize';
 import { knownJobs } from '../../../data/jobsOnHosts';
-import type { Snapshot } from '../../../data/model';
 import { SLURMRESTD } from '../../../data/noData';
 import { heldError, readRefreshError } from '../../../data/refreshError';
-import { useSnapshot } from '../../../data/source';
+import { selectJobCounts, selectNow, selectReads, useSnapshot } from '../../../data/source';
 import { noFreshDataSince } from '../../operations/missing';
 import { selectCountsState } from '../../slurm/selectors';
 import { useOverviewChoices } from '../overviewChoices';
@@ -39,13 +38,9 @@ const knownReason = (name: string) => (Object.hasOwn(REASONS, name) ? REASONS[na
 const colorOf = (name: string) =>
   `${knownReason(name)?.color ?? 'bg-gray-400'} forced-color-adjust-none`;
 
-const selectCounts = (s: Snapshot) => s.jobCounts;
-const selectReads = (s: Snapshot) => s.reads;
-const selectNow = (s: Snapshot) => s.now;
-
 /** From the text of Slurm's summary, which every role reads: the jobs themselves are an operator's. */
 function Totals({ hasJobs }: { hasJobs: boolean }) {
-  const counts = useSnapshot(selectCounts);
+  const counts = useSnapshot(selectJobCounts);
   const { waiting, notRead, oldSince } = useSnapshot(selectCountsState);
   const { slurmSummary } = useSnapshot(selectReads);
   const now = useSnapshot(selectNow);

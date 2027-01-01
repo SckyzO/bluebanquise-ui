@@ -2,11 +2,8 @@ import { Menu } from '@sckyzo/cosmos-react';
 import { Ellipsis, Trash2 } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { formatWhen, useTimeZone } from '../app/time';
-import type { Snapshot } from '../data/model';
-import { useSnapshot } from '../data/source';
+import { selectNow, useSnapshot } from '../data/source';
 import type { RemovableEntry } from './useRemoveText';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** The "…" at the end of an entry's line, and its menu. */
 export function RemoveTextMenu({

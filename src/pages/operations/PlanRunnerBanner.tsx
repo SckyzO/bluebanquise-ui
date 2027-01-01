@@ -1,11 +1,8 @@
 import { AlertBanner } from '@sckyzo/cosmos-react';
 import { formatWhen, useTimeZone } from '../../app/time';
-import type { Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import { isIdle } from './planned';
 import { usePlanRunner } from './usePlanRunner';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** Above the calendar while BBUI runs no plan, with why. */
 export function PlanRunnerBanner() {

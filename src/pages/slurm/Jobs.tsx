@@ -7,12 +7,9 @@ import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import { useWindow } from '../../components/table/widths';
 import { countText } from '../../data/clusterSize';
 import { knownJobs } from '../../data/jobsOnHosts';
-import type { SlurmJob, Snapshot } from '../../data/model';
+import type { SlurmJob } from '../../data/model';
 import { SLURMRESTD } from '../../data/noData';
-import { useSnapshot } from '../../data/source';
-
-const selectRead = (s: Snapshot) => s.reads.jobs;
-const selectNow = (s: Snapshot) => s.now;
+import { selectJobsRead, selectNow, useSnapshot } from '../../data/source';
 
 type View = 'running' | 'pending';
 const OPTIONS = [
@@ -29,7 +26,7 @@ const idOf = (j: SlurmJob) => j.id;
 
 export function Jobs() {
   const jobs = useSnapshot(knownJobs);
-  const read = useSnapshot(selectRead);
+  const read = useSnapshot(selectJobsRead);
   const now = useSnapshot(selectNow);
   const [view, setView] = useState<View>('running');
   const { roomy } = useWindow();

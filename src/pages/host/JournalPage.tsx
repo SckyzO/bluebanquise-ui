@@ -14,20 +14,18 @@ import {
   onlySupervisionEvents,
   type JournalFilter,
 } from '../../data/hostJournal';
-import type { ActionJob, Snapshot } from '../../data/model';
+import type { ActionJob } from '../../data/model';
 import { noDataText, reasonOf, STORE_NAME, waitingForRecord } from '../../data/noData';
 import { isInstalled } from '../../data/packs';
 import type { HostInput } from '../../data/production';
 import { heldError, readRefreshError } from '../../data/refreshError';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectReads, useSnapshot, useSource } from '../../data/source';
 import type { OpenLogbook } from './HostActionDialogs';
 import { HostJobs } from './HostJobs';
 import { JournalAdd } from './JournalAdd';
 import { JournalLines } from './JournalLines';
 import { SECTION_LABELS } from './sections';
 import { useAudit } from './useAudit';
-
-const selectReads = (s: Snapshot) => s.reads;
 
 const FILTERS: { value: JournalFilter; label: string }[] = [
   { value: 'all', label: 'All' },

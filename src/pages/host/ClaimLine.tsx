@@ -3,13 +3,10 @@ import { ArrowRightLeft, Check, Hand } from 'lucide-react';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
-import type { HostClaim, Snapshot } from '../../data/model';
+import type { HostClaim } from '../../data/model';
 import { waitingForStore } from '../../data/noData';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectNow, selectReads, useSnapshot, useSource } from '../../data/source';
 import { DemoBadge } from '../../components/DemoBadge';
-
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
 
 /**
  * "I'm on it", under the header's meta: who handles the host. It shows only while `active`: the

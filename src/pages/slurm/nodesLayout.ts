@@ -2,8 +2,7 @@
 import { NODES_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { MAPS_RANGES, useConfig, type Config } from '../../config';
 import { sizeClass } from '../../data/clusterSize';
-import type { Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import { selectInventorySize, useSnapshot } from '../../data/source';
 
 export type NodesView = 'table' | 'tiles' | 'map';
 
@@ -28,13 +27,10 @@ export function startNodes(
   return nodesLayout === 'auto' && sizeClass(hosts, maps) === 'small' ? 'table' : 'map';
 }
 
-// null before the inventory has answered.
-const selectSize = (s: Snapshot) => (s.reads.inventory.asOf === null ? null : s.inventory.length);
-
 /** The view shown and those to choose from; the map, which waits, before the inventory answers. */
 export function useNodesView() {
   const { slurm, maps } = useConfig();
-  const hosts = useSnapshot(selectSize);
+  const hosts = useSnapshot(selectInventorySize);
   const offered: NodesView[] = hosts === null ? ['map'] : offeredNodes(hosts);
   const [view, setView] = useKeptChoice<NodesView>({
     key: NODES_CHOICE_KEY,

@@ -6,12 +6,10 @@ import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { Layer } from '../../components/mapLayers';
 import { markIcon } from '../../components/markIcon';
 import { lookOf } from '../../components/nodeMapStyle';
-import type { SlurmJob, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import type { SlurmJob } from '../../data/model';
+import { selectNow, useSnapshot } from '../../data/source';
 import type { HostInput } from '../../data/production';
 import { systemStates, type SystemId } from '../../data/systemStates';
-
-const selectNow = (s: Snapshot) => s.now;
 
 const SYSTEMS: readonly { id: SystemId; label: string; icon: ElementType; layer: Layer }[] = [
   { id: 'supervision', label: 'Supervision', icon: Shield, layer: 'sup' },

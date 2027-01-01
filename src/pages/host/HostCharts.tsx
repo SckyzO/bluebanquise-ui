@@ -1,13 +1,10 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
-import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
-import { useSnapshot } from '../../data/source';
+import { selectReads, useSnapshot } from '../../data/source';
 import { Metrics } from './Metrics';
-
-const selectReads = (s: Snapshot) => s.reads;
 
 /**
  * The host page, whatever its section, until the host list says whether there is such a host: the
