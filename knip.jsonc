@@ -1,0 +1,42 @@
+// make dead-code: what nothing uses, in files, exports and dependencies.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // What starts outside of any import. A "!" marks what is more than a test: knip --production --files
+  // reads those alone, and so finds a file that only its test uses. It also finds the unused files of
+  // src/, which the run with the tests cannot: src/colorTokens.test.ts reads every one of them.
+  "entry": [
+    "src/main.tsx!",
+    "lab/site/control/{main.js,control.css}!",
+    "lab/render/main.ts!",
+    "lab/packs/{ask,report}.ts!",
+    "tests/speed/{site,run}.ts!",
+    "tests/docs/docs.mjs!",
+    // zensical.toml loads them.
+    "wiki/javascripts/{keyboard,width}.js!",
+    "wiki/stylesheets/{home,logo,look,pictures,tables}.css!",
+    "playwright.config.ts",
+    "{tests/pictures,tests/screens,lab/tests}/playwright.config.ts",
+    "{tests/e2e,tests/pictures,tests/screens,lab/tests/browser}/*.spec.ts",
+  ],
+  "project": [
+    "**/*.{ts,tsx,js,mjs,css}!",
+    // What the tests share, left out of knip --production.
+    "!{tests,lab/tests,server/testing}/**!",
+    "!**/fixtures/**!",
+    "!{server/db,lab/site/http}/testing.ts!",
+    "!src/test-*!",
+    "!src/store/contract.ts!",
+    // The build's.
+    "!vite.*.ts!",
+  ],
+  // Its configs stop without the address that make gives them: they are entries above.
+  "playwright": false,
+  "vite": {
+    "config": ["vite.config.ts", "vite.{server,lab}.config.ts", "tests/speed/vite.config.ts"],
+  },
+  "vitest": {
+    "config": ["vite.config.ts", "server/db/pg/vitest.config.ts", "lab/tests/vitest*.config.ts"],
+  },
+  // util-linux, in the dev image (server/terminal.test.ts).
+  "ignoreBinaries": ["script"],
+}
