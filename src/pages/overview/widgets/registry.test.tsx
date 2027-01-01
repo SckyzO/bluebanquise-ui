@@ -6,8 +6,8 @@ import type { Role } from '../../../app/role';
 import { ToolsContext } from '../../../app/site';
 import { WIDGET_INFO, type WidgetId } from '../../../components/widgetLines';
 import { DEFAULT_OVERVIEW } from '../../../config';
-import type { Snapshot } from '../../../data/model';
-import { NOW, makeSnapshot } from '../../operations/fixtures/ops';
+import type { PackId, Snapshot } from '../../../data/model';
+import { NOW, makeHost, makeSnapshot } from '../../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../../operations/fixtures/source';
 import { WIDGETS } from './registry';
 import { useWidgetSite } from './useWidgetSite';
@@ -15,7 +15,7 @@ import { useWidgetSite } from './useWidgetSite';
 const IDS = Object.keys(WIDGET_INFO) as WidgetId[];
 
 /** A site without these packs. */
-function without(...packs: ('operation' | 'slurm')[]): Partial<Snapshot> {
+function without(...packs: PackId[]): Partial<Snapshot> {
   const { sources } = makeSnapshot();
   const failure = {
     ...{ kind: 'absent', message: 'HTTP 404', since: NOW, count: 2 },
@@ -33,28 +33,30 @@ describe('the registry', () => {
   });
 
   const none = without('operation', 'slurm');
+  const noPack = without('supervision', 'operation', 'slurm');
+  const RACKS = { hosts: [makeHost('c1'), makeHost('c2', { rack: 'r01' })] };
+  const UNREAD = { reads: { ...makeSnapshot().reads, inventory: { asOf: null, failure: null } } };
   const LOKI: readonly OptionalTool[] = ['loki'];
+  const BASE: WidgetId[] = ['load', 'happened'];
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
-    ['a site with it all', {}, LOKI, 'operator', ['load', 'happened', 'queue', 'plans']],
-    ['no Loki', {}, [], 'operator', ['load', 'happened', 'queue', 'plans']],
+    ['a site with it all', {}, LOKI, 'operator', [...BASE, 'queue', 'plans', 'mine']],
+    ['no Loki', {}, [], 'operator', [...BASE, 'queue', 'plans', 'mine']],
     [
       'no Loki, and Slurm alone',
       without('operation'),
       [],
       'operator',
-      ['load', 'happened', 'queue', 'plans'],
+      [...BASE, 'queue', 'plans', 'mine'],
     ],
-    [
-      'no Loki, and Operation alone',
-      without('slurm'),
-      [],
-      'operator',
-      ['load', 'happened', 'plans'],
-    ],
-    ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened', 'plans']],
-    ['none of the three', none, [], 'operator', ['load', 'plans']],
+    ['no Loki, and Operation alone', without('slurm'), [], 'operator', [...BASE, 'plans', 'mine']],
+    ['no Operation, no Slurm', none, LOKI, 'operator', [...BASE, 'plans', 'mine']],
+    ['none of the three', none, [], 'operator', ['load', 'plans', 'mine']],
     ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans']],
     ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans']],
+    ['racks', RACKS, LOKI, 'operator', [...BASE, 'queue', 'plans', 'mine', 'racks', 'mine-racks']],
+    ['racks, a viewer', RACKS, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks']],
+    ['racks, and no pack', { ...RACKS, ...noPack }, LOKI, 'operator', [...BASE, 'plans', 'mine']],
+    ['hosts not read yet', UNREAD, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks']],
   ])('offers what the site and the role have: %s', (_, over, tools, role, offered) => {
     const Now = nowWrapper(fakeSource(makeSnapshot(over)).source, role);
     const wrapper = ({ children }: { children: ReactNode }) => (

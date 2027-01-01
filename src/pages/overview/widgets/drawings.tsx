@@ -85,8 +85,8 @@ export const HappenedDrawing = () => (
   </Frame>
 );
 
+/** The colors of its card, which say no state. */
 export function QueueDrawing() {
-  const tone = useTone();
   return (
     <Frame>
       {[0, 1, 2].map((i) => (
@@ -106,7 +106,7 @@ export function QueueDrawing() {
             width={7 - i}
             height="3"
             rx="1"
-            style={{ fill: tone('warn') }}
+            className="fill-amber-500"
           />
         </g>
       ))}
@@ -128,5 +128,53 @@ export const PlansDrawing = () => (
     {PLANS.map(({ x, width, color }, i) => (
       <rect key={x} x={x} y={7 + i * 7} width={width} height="4" rx="1" className={color} />
     ))}
+  </Frame>
+);
+
+const Bar = ({ x, y, width, fill }: { x: number; y: number; width: number; fill: string }) => (
+  <rect x={x} y={y} width={width} height="3" rx="1" style={{ fill }} />
+);
+
+function MyLines({ count }: { count: number }) {
+  const tone = useTone();
+  return Array.from({ length: count }, (_, i) => (
+    <g key={i}>
+      <Bar x={5} y={6.5 + i * 8} width={9} fill={tone(i === 0 ? 'bad' : 'warn')} />
+      <Words x={17} y={7 + i * 8} width={26 - i * 5} />
+    </g>
+  ));
+}
+
+function RackLines({ from = 0 }: { from?: number }) {
+  const tone = useTone();
+  return Array.from({ length: 3 - from }, (_, i) => {
+    const bad = 14 - i * 4;
+    const y = 6.5 + (from + i) * 8;
+    return (
+      <g key={i}>
+        <Words x={5} y={y + 0.5} width={6} />
+        <Bar x={14} y={y} width={bad} fill={tone('bad')} />
+        <Bar x={15 + bad} y={y} width={29 - bad} fill={tone('good')} />
+      </g>
+    );
+  });
+}
+
+export const MyNodesDrawing = () => (
+  <Frame>
+    <MyLines count={3} />
+  </Frame>
+);
+
+export const RacksDrawing = () => (
+  <Frame>
+    <RackLines />
+  </Frame>
+);
+
+export const MyNodesAndRacksDrawing = () => (
+  <Frame>
+    <MyLines count={1} />
+    <RackLines from={1} />
   </Frame>
 );

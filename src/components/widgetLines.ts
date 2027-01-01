@@ -6,7 +6,10 @@ interface Info {
   title: string;
   /** How many of the four places of a line it takes. */
   places: 1 | 2;
-  /** The ways to draw it, by name, for one that has several. The first is the default. */
+  /**
+   * The ways to draw it, by name, for one that has several. The first is the default: another one
+   * in its place changes the page of every site that has written nothing.
+   */
   forms?: Readonly<Record<string, string>>;
 }
 
@@ -23,6 +26,9 @@ export const WIDGET_INFO = {
     places: 1,
     forms: { timeline: 'Timeline', list: 'List' },
   },
+  mine: { title: 'My nodes', places: 1 },
+  racks: { title: 'Racks to look at', places: 1 },
+  'mine-racks': { title: 'My nodes and racks', places: 1 },
 } as const satisfies Record<string, Info>;
 
 export type WidgetId = keyof typeof WIDGET_INFO;
