@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { boxes, openAtSize } from './helpers';
 
 // What the unit tests cannot say: where the focus goes in a real browser, whose dialog trap and
 // blur events differ from jsdom's.
@@ -174,4 +175,41 @@ test("a sidebar link puts the focus on the new page's h1", async ({ page }) => {
   await page.getByRole('link', { name: 'Hosts', exact: true }).first().click();
   await expect(page).toHaveURL(/\/hosts$/);
   await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeFocused();
+});
+
+test('a picked tile has one ring, and only the focus ring while the keyboard is on it', async ({
+  page,
+}) => {
+  await openAtSize(page, 'Small', '/slurm');
+  await page.getByRole('radio', { name: 'Tiles' }).click();
+  const tile = page.getByRole('region', { name: 'Nodes', exact: true }).getByRole('button', {
+    pressed: false,
+  });
+  const name = await tile.first().getAttribute('aria-label');
+  const picked = page.getByRole('button', { name: name!, exact: true });
+  const rings = () =>
+    picked.evaluate((el) => {
+      const { boxShadow, outlineStyle, outlineWidth } = getComputedStyle(el);
+      // Tailwind writes the rings that are not there too, with no color and no size.
+      const isDrawn = boxShadow.split(/,(?![^(]*\))/).some((ring) => / 2px(?: inset)?$/.test(ring));
+      return { picked: isDrawn, focus: outlineStyle === 'solid' && outlineWidth === '2px' };
+    });
+  await picked.click();
+  await expect(picked).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(rings).toEqual({ picked: true, focus: false });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(picked).toBeFocused();
+  await expect.poll(rings).toEqual({ picked: false, focus: true });
+});
+
+test('the focus ring of the first name of What happened is whole', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  const list = page.getByRole('region', { name: 'What happened, scrollable' });
+  const first = list.getByRole('link').first();
+  await first.focus();
+  const [region, link] = await boxes(page, list, first);
+  // The ring is 2 px wide, 2 px away: the region cuts what goes past its edge.
+  expect(link.y - region.y).toBeGreaterThanOrEqual(4);
 });
