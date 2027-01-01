@@ -9,10 +9,12 @@ import {
   LoadDrawing,
   MyNodesAndRacksDrawing,
   MyNodesDrawing,
+  PlansDrawing,
   QueueDrawing,
   RacksDrawing,
 } from './drawings';
 import { MyNodesAndRacksCard, MyNodesCard, RacksCard } from './nodesAndRacks';
+import { PlansCard } from './PlansCard';
 import { QueueCard } from './QueueCard';
 import type { WidgetSite } from './useWidgetSite';
 
@@ -46,6 +48,12 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: QueueCard,
     words: 'Why jobs wait',
     Drawing: QueueDrawing,
+  },
+  plans: {
+    isOffered: (site) => site.hasPlans,
+    Body: PlansCard,
+    words: 'The next 7 days',
+    Drawing: PlansDrawing,
   },
   mine: {
     // A viewer takes no node.

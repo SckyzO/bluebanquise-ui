@@ -21,6 +21,11 @@ export const WIDGET_INFO = {
     places: 1,
     forms: { partitions: 'Partitions', reasons: 'Reasons' },
   },
+  plans: {
+    title: 'Maintenances',
+    places: 1,
+    forms: { timeline: 'Timeline', list: 'List' },
+  },
   mine: { title: 'My nodes', places: 1 },
   racks: { title: 'Racks to look at', places: 1 },
   'mine-racks': { title: 'My nodes and racks', places: 1 },

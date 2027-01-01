@@ -91,7 +91,7 @@ const frames = () =>
     ]);
 const FIRST_LINE = ['Line 1, always first', 'What needs someone', 'Cluster map'];
 /** What an operator may add to the page at the start: no host here has a rack. */
-const OFF = ['Slurm queue', 'My nodes'];
+const OFF = ['Slurm queue', 'Maintenances', 'My nodes'];
 /** And a viewer, who takes no node. */
 const OFF_VIEWER = OFF.filter((title) => title !== 'My nodes');
 
@@ -364,7 +364,7 @@ describe('the drawer', () => {
   it('has nothing more to add once all is on the page', () => {
     open();
     for (const name of OFF) click(`Add ${name}`);
-    expect(onPage()).toBe('map | load happened | queue mine');
+    expect(onPage()).toBe('map | load happened | queue plans mine');
     expect(frames().at(-1)).toEqual(['Line 3', ...OFF]);
   });
 

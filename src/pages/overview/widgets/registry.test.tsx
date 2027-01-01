@@ -39,18 +39,24 @@ describe('the registry', () => {
   const LOKI: readonly OptionalTool[] = ['loki'];
   const BASE: WidgetId[] = ['load', 'happened'];
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
-    ['a site with it all', {}, LOKI, 'operator', [...BASE, 'queue', 'mine']],
-    ['no Loki', {}, [], 'operator', [...BASE, 'queue', 'mine']],
-    ['no Loki, and Slurm alone', without('operation'), [], 'operator', [...BASE, 'queue', 'mine']],
-    ['no Loki, and Operation alone', without('slurm'), [], 'operator', [...BASE, 'mine']],
-    ['no Operation, no Slurm', none, LOKI, 'operator', [...BASE, 'mine']],
-    ['none of the three', none, [], 'operator', ['load', 'mine']],
-    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue']],
-    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load']],
-    ['racks', RACKS, LOKI, 'operator', [...BASE, 'queue', 'mine', 'racks', 'mine-racks']],
-    ['racks, a viewer', RACKS, LOKI, 'viewer', ['load', 'queue', 'racks']],
-    ['racks, and no pack', { ...RACKS, ...noPack }, LOKI, 'operator', [...BASE, 'mine']],
-    ['hosts not read yet', UNREAD, LOKI, 'viewer', ['load', 'queue', 'racks']],
+    ['a site with it all', {}, LOKI, 'operator', [...BASE, 'queue', 'plans', 'mine']],
+    ['no Loki', {}, [], 'operator', [...BASE, 'queue', 'plans', 'mine']],
+    [
+      'no Loki, and Slurm alone',
+      without('operation'),
+      [],
+      'operator',
+      [...BASE, 'queue', 'plans', 'mine'],
+    ],
+    ['no Loki, and Operation alone', without('slurm'), [], 'operator', [...BASE, 'plans', 'mine']],
+    ['no Operation, no Slurm', none, LOKI, 'operator', [...BASE, 'plans', 'mine']],
+    ['none of the three', none, [], 'operator', ['load', 'plans', 'mine']],
+    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans']],
+    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans']],
+    ['racks', RACKS, LOKI, 'operator', [...BASE, 'queue', 'plans', 'mine', 'racks', 'mine-racks']],
+    ['racks, a viewer', RACKS, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks']],
+    ['racks, and no pack', { ...RACKS, ...noPack }, LOKI, 'operator', [...BASE, 'plans', 'mine']],
+    ['hosts not read yet', UNREAD, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks']],
   ])('offers what the site and the role have: %s', (_, over, tools, role, offered) => {
     const Now = nowWrapper(fakeSource(makeSnapshot(over)).source, role);
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -60,5 +66,14 @@ describe('the registry', () => {
     );
     const site = renderHook(useWidgetSite, { wrapper }).result.current;
     expect(IDS.filter((id) => WIDGETS[id].isOffered(site))).toEqual(offered);
+  });
+
+  it('offers the maintenances where the source has them, whatever the role', () => {
+    const { source } = fakeSource(makeSnapshot());
+    for (const plans of [true, false]) {
+      const wrapper = nowWrapper({ ...source, can: { ...source.can, plans } }, 'viewer');
+      const site = renderHook(useWidgetSite, { wrapper }).result.current;
+      expect(WIDGETS.plans.isOffered(site)).toBe(plans);
+    }
   });
 });

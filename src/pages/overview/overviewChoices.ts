@@ -99,7 +99,10 @@ function useChoices(site: OverviewConfig): OverviewChoices {
   const [needsRows, setNeedsRows] = useChoice('needsRows', starts.needsRows, ROWS);
   const [map, setMap] = useChoice('map', starts.map, BOOLEANS);
   const [written, setWidgets] = useChoice<string>('widgets', starts.widgets, isLines);
-  const forms = { queue: useForm('queue', site.forms) };
+  const forms = {
+    queue: useForm('queue', site.forms),
+    plans: useForm('plans', site.forms),
+  };
   const widgets = useMemo(() => linesIn(written) ?? [], [written]);
   return {
     look,
@@ -108,7 +111,7 @@ function useChoices(site: OverviewConfig): OverviewChoices {
     needsRows: needsRowsOf(needsRows),
     map: map === 'true',
     widgets,
-    forms: { queue: forms.queue.form },
+    forms: { queue: forms.queue.form, plans: forms.plans.form },
     set: (next) => {
       if (next.look !== undefined) setLook(next.look);
       if (next.cpuGpuTile !== undefined) setCpuGpuTile(`${next.cpuGpuTile}`);
