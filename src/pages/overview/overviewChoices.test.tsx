@@ -7,7 +7,7 @@ import { isCompact, OverviewChoicesProvider, useOverviewChoices } from './overvi
 
 beforeEach(() => localStorage.clear());
 
-const STARTS = { look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 10 };
+const STARTS = { look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 'auto' } as const;
 const OTHERS = { look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const;
 
 /** The choices on a site whose config.json says `over`. */
@@ -57,7 +57,7 @@ describe('the choices of the Overview', () => {
     act(() => result.current.set(one));
     expect(result.current).toMatchObject({ ...STARTS, ...one, isKept: true });
     expect(kept()).toHaveLength(1);
-    act(() => result.current.set(STARTS as typeof OTHERS));
+    act(() => result.current.set(STARTS));
     expect(result.current.isKept).toBe(false);
     expect(kept()).toEqual([]);
   });
@@ -75,6 +75,22 @@ describe('the choices of the Overview', () => {
     const later = open({ needsRows: 10 }).result;
     act(() => later.current.set({ needsRows: 5 }));
     expect(open({ needsRows: 5 }).result.current).toMatchObject({ needsRows: 5, isKept: true });
+  });
+
+  it('drop the 5 chosen when the site had 10, now that it follows the window', () => {
+    localStorage.setItem(OVERVIEW_CHOICE_KEYS.needsRows, '{"layout":"5","site":"10"}');
+    expect(open().result.current).toMatchObject({ needsRows: 'auto', isKept: false });
+    expect(open({ needsRows: 10 }).result.current).toMatchObject({ needsRows: 5, isKept: true });
+  });
+
+  it('follow the window on a site that gives a number', () => {
+    const { result, unmount } = open({ needsRows: 10 });
+    act(() => result.current.set({ needsRows: 'auto' }));
+    unmount();
+    expect(open({ needsRows: 10 }).result.current).toMatchObject({
+      needsRows: 'auto',
+      isKept: true,
+    });
   });
 
   it('are those of the site for a look that this version does not have', () => {

@@ -217,7 +217,7 @@ describe('the settings of a live site', () => {
       ['Charts in the tiles', 'Bars'],
       ['CPU and GPU tile', 'Yes'],
       ['Colored tiles', 'All'],
-      ['Rows in What needs someone', '10'],
+      ['Rows in What needs someone', 'Auto'],
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],

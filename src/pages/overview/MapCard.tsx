@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
 import { MapModes } from '../../components/maps/MapModes';
 import { MapView } from '../../components/maps/MapView';
-import { useMapMode, useModeSub } from '../../components/maps/useMapMode';
+import { useModeSub, type useMapMode } from '../../components/maps/useMapMode';
 import type { Snapshot } from '../../data/model';
 import { hasOperation, hasSlurm, hasSupervision, leftOutText } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
@@ -21,7 +21,7 @@ const SUBTITLES: Record<Layer, string> = {
   alerts: 'Firing alerts from Alertmanager, by host',
 };
 
-export function MapCard() {
+export function MapCard({ modes, mode, setMode }: ReturnType<typeof useMapMode>) {
   const [picked, setLayer] = useState<Layer>('fed');
   const id = useId();
   // A layer made of a pack is there only where the pack is.
@@ -36,7 +36,6 @@ export function MapCard() {
   }));
   const leftOut = useSnapshot(selectLeftOut);
   const layer = installed[picked] === false ? 'fed' : picked;
-  const { modes, mode, setMode } = useMapMode('overview');
   const sub = useModeSub(mode);
   // A region named by its title, as a Panel is, and as tall as its cell.
   return (
