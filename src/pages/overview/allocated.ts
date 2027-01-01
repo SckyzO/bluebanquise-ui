@@ -11,11 +11,13 @@ import {
 } from 'react';
 import { useRun } from '../../app/directorContext';
 import { LoginRefusedContext } from '../../app/role';
-import type { KpiKey } from '../../config';
+import { useWindow } from '../../components/table/widths';
+import { useConfig, type KpiKey } from '../../config';
 import { KPI_METRIC } from '../../data/kpiMetric';
 import { hasSlurm } from '../../data/packs';
 import { useSnapshot, useSource } from '../../data/source';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import { hasCpuGpuTile, useOverviewChoices } from './overviewChoices';
 import { LIVE, tileOf, useCurve, type Pause, type Tile } from './useTile';
 
 /** One metric: `card` follows the range and the pause of the card, `now` neither. */
@@ -79,11 +81,14 @@ function useAllocatedOf(
 
 const AllocatedContext = createContext<AllocatedData | null>(null);
 
-/** Without Slurm it asks nothing. */
+/** It asks nothing without Slurm, nor while neither the tile nor the card is on the page. */
 export function AllocatedProvider({ children }: { children?: ReactNode }) {
   const source = useSource();
   const run = useRun();
-  const asked = useSnapshot(hasSlurm);
+  const { phone } = useWindow();
+  const hasTile = hasCpuGpuTile(useOverviewChoices(), phone);
+  const hasCard = useConfig().overview.widgets.some((line) => line.includes('load'));
+  const asked = useSnapshot(hasSlurm) && (hasTile || hasCard);
   const [stop, setStop] = useState<Stop | null>(null);
   const liveCpu = useLive('cpuAllocated', asked);
   const liveGpu = useLive('gpuAllocated', asked);

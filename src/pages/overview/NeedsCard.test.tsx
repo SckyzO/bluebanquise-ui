@@ -3,9 +3,9 @@ import { createElement, useLayoutEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
-import type { Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import type { MapMode } from '../../components/maps/modes';
-import { ConfigContext, DEFAULT_CONFIG } from '../../config';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -365,6 +365,62 @@ describe('NeedsCard', () => {
       mapHeight = 530;
       fireEvent.click(screen.getByRole('button', { name: 'Racks' }));
       expect(bodyRows()).toHaveLength(9);
+    });
+
+    it('settles again when the map or the lines of widgets change', () => {
+      mapHeight = 430;
+      const page = (over: Partial<Config['overview']>) => (
+        <ConfigContext
+          value={{
+            config: { ...DEFAULT_CONFIG, overview: { ...DEFAULT_CONFIG.overview, ...over } },
+            warning: null,
+          }}
+        >
+          <div style={{ overflowY: 'auto' }} data-testid="page">
+            <OverviewChoicesProvider>
+              <NowDataProvider>
+                <NeedsCard mapMode="marks" />
+              </NowDataProvider>
+            </OverviewChoicesProvider>
+          </div>
+        </ConfigContext>
+      );
+      const { rerender } = render(page({}), {
+        wrapper: nowWrapper(fakeSource(makeSnapshot(causes(12))).source),
+      });
+      expect(bodyRows()).toHaveLength(7);
+      // Without the map, only the list sets the height of its line.
+      mapHeight = 0;
+      windowHeight = 1150;
+      rerender(page({ map: false }));
+      expect(bodyRows()).toHaveLength(8);
+      windowHeight = 1250;
+      rerender(page({ map: false, widgets: [] }));
+      expect(bodyRows()).toHaveLength(10);
+    });
+
+    it('settles again for another role, which may not have every line of widgets', () => {
+      const source = fakeSource(makeSnapshot(causes(12))).source;
+      const page = (role: Role) => (
+        <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
+          <div style={{ overflowY: 'auto' }} data-testid="page">
+            <OverviewChoicesProvider>
+              <NowDataProvider>
+                <NeedsCard mapMode="marks" />
+              </NowDataProvider>
+            </OverviewChoicesProvider>
+          </div>
+        </RoleContext>
+      );
+      const { rerender } = render(page('operator'), { wrapper: nowWrapper(source) });
+      expect(bodyRows()).toHaveLength(7);
+      // "What happened" goes: as much room as a higher window gives.
+      windowHeight = 1250;
+      rerender(page('viewer'));
+      expect(bodyRows()).toHaveLength(10);
+      windowHeight = 1100;
+      rerender(page('operator'));
+      expect(bodyRows()).toHaveLength(7);
     });
 
     it('waits for what sets its own height once it is on the page, as the map in Dots', () => {
