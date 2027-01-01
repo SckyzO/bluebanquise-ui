@@ -117,7 +117,7 @@ export function DemoLogin({
                 <button
                   type="button"
                   onClick={() => fillIn(user)}
-                  className="flex h-7 w-full items-center justify-between rounded-sm text-[13px]"
+                  className="focus-visible:focus-indicator flex h-7 w-full cursor-pointer items-center justify-between rounded-sm text-[13px]"
                 >
                   <span className="text-brand-600 dark:text-brand-400 font-mono">{user}</span>{' '}
                   <Badge>{role}</Badge>

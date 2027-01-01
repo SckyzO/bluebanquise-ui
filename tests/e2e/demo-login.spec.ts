@@ -46,6 +46,17 @@ test('a keyboard alone logs in, after a wrong password, on the page of the addre
   await expect(page).toHaveURL(/\/hosts\/c017$/);
 });
 
+test('the names take the focus ring of the other buttons', async ({ page }) => {
+  await withLogin(page);
+  await page.goto('/');
+  await expect(nameField(page)).toBeFocused();
+  for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab');
+  const jdoe = page.getByRole('button', { name: /^jdoe / });
+  await expect(jdoe).toBeFocused();
+  await expect(jdoe).toHaveCSS('outline-style', 'solid');
+  await expect(jdoe).toHaveCSS('outline-width', '2px');
+});
+
 test('Log out gives the page to the next one, who stays after a reload, in this tab alone', async ({
   page,
 }) => {
