@@ -318,19 +318,17 @@ function RackList({
   const shown = racks.slice(0, max);
   return (
     <>
+      {/* One grid for all the racks: every bar ends where the longest text starts. */}
       <ul
         {...label}
-        className="flex flex-col gap-2.5 text-sm"
+        className="grid grid-cols-[min(var(--name),40%)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 text-sm"
         style={nameColumn(
           shown.map((r) => r.rack),
           3.5
         )}
       >
         {shown.map((rack) => (
-          <li
-            key={rack.rack}
-            className="grid grid-cols-[min(var(--name),40%)_minmax(0,1fr)_auto] items-center gap-3"
-          >
+          <li key={rack.rack} className="col-span-full grid grid-cols-subgrid items-center">
             <Link
               href={listOf(fold(rack.hosts)) ?? RACKS_HREF}
               className="truncate font-mono text-[13px]"
@@ -338,7 +336,7 @@ function RackList({
               {rack.rack}
             </Link>
             <RackBar okLast counts={rack.counts} />
-            <span className="text-xs text-(--color-text-secondary) tabular-nums">
+            <span className="text-right text-xs text-(--color-text-secondary) tabular-nums">
               {statesOf(rack)}
             </span>
           </li>
