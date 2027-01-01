@@ -144,14 +144,14 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
   // What the feed judges the services by, with a stopped Prometheus asked in vain at every tick.
   function siteOf(
-    { sources, reads }: Pick<Snapshot, 'sources' | 'reads'>,
+    { sources, reads, bbui }: Pick<Snapshot, 'sources' | 'reads' | 'bbui'>,
     now: number
-  ): Pick<Snapshot, 'sources' | 'reads'> {
-    if (silent === null) return { sources, reads };
+  ): Pick<Snapshot, 'sources' | 'reads' | 'bbui'> {
+    if (silent === null) return { sources, reads, bbui };
     const { failure } = silent;
     const count = failure.count + Math.floor((now - failure.since) / TICK_MS);
     const pending: ReadState = { asOf: failure.since, failure: { ...failure, count } };
-    return { sources, reads: { ...reads, pending } };
+    return { sources, reads: { ...reads, pending }, bbui };
   }
   function snapshotOf(w: World): Snapshot {
     const wire = serialize(w, w.now);
@@ -195,14 +195,15 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     const read: ReadState = { asOf: world.now, failure: null };
     const { byName } = world.site;
     // The packs answer as they did in the last snapshot: the demo stops Prometheus alone.
-    const { sources, reads: last } = built;
+    const { sources, reads: last, bbui } = built;
     const reads = { ...last, alerts: read, operationJobs: read, slurmJobs: read, pending: read };
-    const site = siteOf({ sources, reads }, world.now);
+    const site = siteOf({ sources, reads, bbui }, world.now);
     feed.note(
       {
         now: world.now,
         sources,
         reads,
+        bbui,
         alerts: [
           // The rules and the hosts of `fromWire`: a moment nobody reads has the hosts of one read.
           ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, byName),

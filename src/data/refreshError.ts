@@ -13,11 +13,12 @@ export function refreshErrorOf(...answers: Pick<RangeAnswer, 'series' | 'error'>
 }
 
 /**
- * Why what stays on screen is old: null while the read works, and before its first answer. For a
- * read of one host, whose silence no banner says.
+ * Why what stays on screen is old: null while the read works, before its first answer, and while
+ * BBUI, which failed, has not asked the source again. For a read of one host, whose silence no
+ * banner says.
  */
 export function heldError({ asOf, failure }: ReadState, source: string): string | null {
-  if (asOf === null || !holds(failure)) return null;
+  if (asOf === null || !holds(failure) || failure.unsure) return null;
   return refusalText(failure, source) ?? failure.message;
 }
 

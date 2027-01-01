@@ -47,8 +47,8 @@ const REFUSALS: Record<RefusalKind, FailureKind> = {
   conflict: 'down',
 };
 
-const unreadable = () =>
-  new ReadError('unreadable', `${STORE_NAME} answered something BBUI cannot read.`);
+const unreadable = (bbui?: { ofBbui: boolean }) =>
+  new ReadError('unreadable', `${STORE_NAME} answered something BBUI cannot read.`, bbui);
 
 /**
  * The failure of a read, in the kinds of `Http.json`. A refused login, a read given up and a fault
@@ -73,7 +73,9 @@ function boardFailureOf(error: unknown): unknown {
   const failure = failureOf(error);
   if (!(failure instanceof ReadError)) return failure;
   const isSilence = failure.kind === 'down' && !(error instanceof StoreError);
-  return isSilence ? failure : new ReadError('unreadable', failure.message);
+  if (isSilence) return failure;
+  const { message, ofBbui, bbuiError } = failure;
+  return new ReadError('unreadable', message, { ofBbui, bbuiError });
 }
 
 /** `make` of an answer that has this list; an `unreadable` failure when it is not the wire's. */
@@ -130,14 +132,23 @@ export function createLiveStore({
   actions: StoreActions;
 } {
   const reads = createStoreHttp(async (path, init) => {
+    let answer: Awaited<ReturnType<typeof http.send>>;
     try {
-      return await http.send(path, init, READ_TIMEOUT_MS);
+      answer = await http.send(path, init, READ_TIMEOUT_MS);
     } catch (error) {
       // `send` has a plain error for no answer, and only for that.
       const isSilence = error instanceof Error && error.name === 'Error';
       if (!isSilence || init.signal?.aborted) throw error;
-      throw new ReadError('down', error.message);
+      throw new ReadError('down', error.message, { ofBbui: true });
     }
+    const { status, ofBbui } = answer;
+    if (ofBbui !== undefined) {
+      const { said } = ofBbui;
+      const message = said ?? `${STORE_NAME} answered HTTP ${status}.`;
+      const bbui = { ofBbui: true, bbuiError: said !== null };
+      throw status < 300 ? unreadable(bbui) : new ReadError(kindOf(status), message, bbui);
+    }
+    return answer;
   });
   const writes = createStoreHttp((path, init) => http.writes.send(path, init, WRITE_TIMEOUT_MS));
   // No reader asks for these: Log out cuts them as it does a read.

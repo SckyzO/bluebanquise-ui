@@ -34,7 +34,8 @@ function Mark({ state }: { state: ServiceState }) {
 }
 
 /** The state that the word has the mark of, and the word. */
-function wordOf(services: Service[]): { state: ServiceState; word: string } {
+function wordOf(services: Service[], isBbuiOut: boolean): { state: ServiceState; word: string } {
+  if (isBbuiOut) return { state: 'waiting', word: 'Services not known' };
   const has = (state: ServiceState) => services.some((service) => service.state === state);
   const all = services.length;
   const well = services.filter(({ state }) => state === 'ok').length;
@@ -49,6 +50,8 @@ function wordOf(services: Service[]): { state: ServiceState; word: string } {
 function ageOf({ state, since }: Service, now: number): string {
   if (since === null) return state === 'down' ? 'down' : 'no data yet';
   const age = shortAge(since, now);
+  // One that is waiting has answered before: nobody knows of it since.
+  if (state === 'waiting') return `OK ${age} ago`;
   return state === 'ok' ? `${age} ago` : `${state}, ${age}`;
 }
 
@@ -67,7 +70,8 @@ export function ServicesLine() {
   const snapshot = useSnapshot(selectSnapshot);
   if (refused || blocked !== null) return null;
   const services = servicesOf(snapshot, reader);
-  const { state, word } = wordOf(services);
+  const { bbui } = snapshot;
+  const { state, word } = wordOf(services, bbui !== null);
   const absent = SOURCE_NAMES.flatMap(({ id, name }) => {
     const why = absenceOf(id, snapshot, reader);
     return why === null ? [] : [{ id, name, why }];
@@ -84,6 +88,12 @@ export function ServicesLine() {
         width="w-[min(440px,calc(100vw-2rem))]"
         padding="p-4"
       >
+        {bbui !== null && (
+          <p className="mb-2.5 text-xs text-(--color-text-secondary)">
+            BBUI {bbui.onlyErrors ? 'gives only errors' : 'does not answer'}, so it cannot say how
+            they are.
+          </p>
+        )}
         <ul aria-label="Services" className="flex flex-col gap-0.5 text-sm">
           {services.map((service) => {
             const isWell = service.state === 'ok' || service.state === 'waiting';

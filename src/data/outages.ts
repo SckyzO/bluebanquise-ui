@@ -47,8 +47,16 @@ const LOST_ANYWAY: ReadonlySet<OutageId> = new Set(['prometheus', 'loki']);
 export const lostOf = (id: OutageId, answered: boolean): string =>
   answered || LOST_ANYWAY.has(id) ? LOST[id] : 'No data from it yet.';
 
+/**
+ * Whether a failure counts: not while BBUI, which failed, answers again and has not asked the tool
+ * since.
+ */
+const counts = (failure: ReadFailure | null): failure is ReadFailure =>
+  holds(failure) && !failure.unsure;
+
 /** A refusal or a wrong question is an answer: the tool is there. */
-export const isQuiet = (failure: ReadFailure): boolean => holds(failure) && isSilence(failure.kind);
+export const isQuiet = (failure: ReadFailure): boolean =>
+  counts(failure) && isSilence(failure.kind);
 
 /** What is read of each service: the read that its text comes from, then the others. */
 export const SERVICE_READS: Record<SourceId, readonly [ReadId, ...ReadId[]]> = {
@@ -73,15 +81,19 @@ function outageOf(
   // One read that is refused does not hide the silence of another.
   const quiet = failures.filter(isQuiet);
   const own = quiet.length > 0 ? quiet : failures;
-  const refusal = own.find((f) => f.refusedLogin || !isSilence(f.kind));
-  const told = refusal ?? own[0]!;
+  // An error of BBUI is one of them: it did answer. The silence of the tool itself counts more.
+  const refusal =
+    own.find((f) => f.refusedLogin || !isSilence(f.kind)) ??
+    (own.every((f) => f.bbuiError) ? own[0] : undefined);
+  const told = refusal ?? own.find((f) => !f.bbuiError)!;
   const times = reads.flatMap(({ asOf, failure }) =>
     asOf !== null && failure !== null && own.includes(failure) ? [asOf] : []
   );
   return {
     id,
     name,
-    since: Math.min(...own.map((f) => f.since)),
+    // Its own silence when it is known apart from that of BBUI.
+    since: Math.min(...own.map((f) => f.toolSince ?? f.since)),
     lastAnswer: times.length === 0 ? null : Math.min(...times),
     answered: reads[0]!.asOf !== null,
     why: refusalText(told, name) ?? told.message,
@@ -93,7 +105,7 @@ function outageOf(
 /** The Slurm pack that answers, and cannot read Slurm: its text says why. */
 function notReadOutage(s: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
   const { slurm } = s.sources;
-  if (!isSlurmNotRead(slurm.text)) return null;
+  if (!isSlurmNotRead(slurm.text) || s.reads.slurmSummary.failure?.unsure) return null;
   // One that has never read it dates its empty summary from the question: that is no data.
   const answered = s.reads.slurmSummary.asOf !== null;
   return {
@@ -120,7 +132,7 @@ export function outagesOf(s: Pick<Snapshot, 'sources' | 'reads'>): Outage[] {
   const service = ({ id, name }: { id: SourceId; name: string }) => {
     if (isPack(id) && !isInstalled(sources[id])) return null;
     const own = SERVICE_READS[id].map((read) => reads[read]);
-    const failures = own.map((read) => read.failure).filter(holds);
+    const failures = own.map((read) => read.failure).filter(counts);
     return outageOf({ id, name }, own, failures) ?? (id === 'slurm' ? notReadOutage(s) : null);
   };
   const other = (id: 'inventory' | 'jobs' | 'board', name: string) => {

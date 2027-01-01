@@ -22,6 +22,7 @@ import type {
   SupervisionHosts,
 } from '../../data/wire';
 import { rulesAnswer } from '../../sim/rules';
+import { createBbuiWatch } from '../bbui';
 import { browserClock, createServerClock, type Clock } from '../clock';
 import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
@@ -298,6 +299,8 @@ export function liveSite(
   let blocked: Blockage | null = null;
   const sessionListeners = new Set<() => void>();
   let login: () => Promise<LoginState> = () => Promise.resolve('accepted');
+  let asking: Promise<LoginState> | null = null;
+  let ask = () => {};
   const session: Session = {
     get: () => me,
     refused: () => refused,
@@ -314,7 +317,18 @@ export function liveSite(
       blocked = blockageOf(sentence, seconds);
       for (const listener of sessionListeners) listener();
     },
-    check: () => login(),
+    // One question at a time, as the session.
+    check() {
+      if (asking === null) {
+        const mine = new Promise<LoginState>((resolve) => (ask = () => void login().then(resolve)));
+        ask();
+        asking = mine.finally(() => (asking = null));
+      }
+      return asking;
+    },
+    askAgain() {
+      if (asking !== null) ask();
+    },
   };
 
   let isHidden = false;
@@ -328,12 +342,14 @@ export function liveSite(
   };
 
   const time = createServerClock(clock);
+  const bbui = createBbuiWatch({ clock, now: time.now });
   const basePath = '/webui/bbui/';
   const http = createHttp({
     fetch: fetch as unknown as typeof globalThis.fetch,
     clock,
     basePath,
     heard: time.heard,
+    bbui,
     login: session,
   });
   const live = createLiveSource({
@@ -341,6 +357,7 @@ export function liveSite(
     config,
     session,
     http: { ...http, writes: createWrites({ send: http.send, clock }) },
+    bbui,
     clock,
     now: time.now,
     hidden,

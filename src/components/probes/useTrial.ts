@@ -62,9 +62,11 @@ function failureOf(e: unknown): Answer {
   }
   if (!(e instanceof ReadError) || e.kind !== 'down') return { ...nothing('failed'), message };
   const why = 'The query may be too heavy, or Prometheus may be down.';
+  // When BBUI gave no answer, nobody knows of the query nor of Prometheus.
+  const isOfTool = e.late && !e.ofBbui;
   return {
     ...nothing('silent'),
-    message: e.late ? `${message.replace(/\.$/, '')}. ${why}` : message,
+    message: isOfTool ? `${message.replace(/\.$/, '')}. ${why}` : message,
   };
 }
 

@@ -205,6 +205,7 @@ describe('noHostDataText', () => {
     expect(says(null)).toBe('No data yet from Supervision');
     expect(says({ ...down, count: 1 })).toBe('No data yet from Supervision');
     expect(says(down)).toBe('Supervision does not answer.');
+    expect(says({ ...down, unsure: true })).toBe('No data yet from Supervision');
     expect(says({ ...down, kind: 'refused' })).toBe('Your account cannot read Supervision.');
   });
 

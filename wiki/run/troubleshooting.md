@@ -52,6 +52,8 @@ More than 200 logins are waiting, most often because a script tries passwords. B
 
 ## BBUI does not answer
 
+- With `BBUI has not answered for 5 minutes.` in a red banner, the open page cannot reach BBUI any more. Check your network, then that the container runs, then [its state](watch.md). The page shows what it read before and goes on by itself once BBUI is back. Nothing can be saved until then. A note or a claim sent just before the cut may have been saved all the same: check it once BBUI is back.
+- With `BBUI has given only errors for 5 minutes.`, BBUI answers each question with an error. Its log has the reason.
 - With `Trying again every 5 seconds.`, the page cannot reach BBUI. Check that the container runs, then [its state](watch.md).
 - With `Reload the page to try again.`, reload: BBUI was most likely upgraded while the page was open.
 
@@ -74,6 +76,8 @@ A red banner names the source that is silent, or `has given no answer BBUI can r
 - `slurmrestd refused BBUI's request (401)`: its token is wrong or has expired. [Renew it](../install/slurmrestd.md).
 - `Can not use slurmrestd's token file …`: the end of the line says what is wrong with the file.
 
+`BBUI had an internal error.` in this banner is a fault of BBUI for one of its questions, while it answers the others: its log has the reason too.
+
 The browser asks the packs itself, so that log does not say why a pack is silent. Open the pack's own page, with the same account. `Slurm refused a login that BBUI accepts.` means that this pack does not accept the account.
 
 ## … gives old data, 9 minutes old.
@@ -84,7 +88,7 @@ The pack answers, and what it gives has not changed for more than three of its r
 
 ## Not on the map: Slurm (unavailable).
 
-The pack is silent, and BBUI gives the state of the hosts without it. A node that only Slurm had drained then looks fine.
+The pack is silent, and BBUI gives the state of the hosts without it. A node that only Slurm had drained then looks fine. `(BBUI does not answer)` in place of `(unavailable)` means that [BBUI is what is silent](#bbui-does-not-answer), and not the pack.
 
 ## Claims do not end by themselves
 

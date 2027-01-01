@@ -384,14 +384,22 @@ describe('createPoller', () => {
     expect(failure()).not.toHaveProperty('toolSince');
     read.mockImplementation(lost);
     await pass(10 * PERIOD);
-    // The banner counts them all the same.
     expect(failure()).toMatchObject({ since: START, count: 12, toolSince: null });
+    // Silent before and after: its own outage goes on.
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ toolSince: START });
+    expect(failure()).not.toHaveProperty('unsure');
+    // After a longer time, nobody knows of the tool in between: from its first silence since.
+    read.mockImplementation(lost);
+    await pass(20 * PERIOD);
     read.mockImplementation(() => down());
     await pass(PERIOD);
     const first = Date.now();
-    expect(failure()).toMatchObject({ toolSince: null });
+    expect(failure()).toMatchObject({ toolSince: null, unsure: true });
     await pass(3 * PERIOD);
-    expect(failure()).toMatchObject({ since: START, count: 16, toolSince: first });
+    expect(failure()).toMatchObject({ since: START, count: 37, toolSince: first });
+    expect(failure()).not.toHaveProperty('unsure');
     // A refusal is an answer of the tool, and so is an answer.
     read.mockImplementation(() => Promise.reject(new ReadError('refused', 'No')));
     await pass(PERIOD);
@@ -403,6 +411,91 @@ describe('createPoller', () => {
     read.mockImplementation(() => down());
     await pass(2 * PERIOD);
     expect(failure()).not.toHaveProperty('toolSince');
+  });
+
+  it('is not sure of a tool that BBUI failed for, once it is back, until the tool is asked', async () => {
+    const lost = () => Promise.reject(new ReadError('down', 'BBUI is lost', { ofBbui: true }));
+    const { read, poller } = setup(lost);
+    const failure = () => poller.part().failure;
+    poller.doubt();
+    expect(poller.part()).toBe(NO_PART);
+    poller.start();
+    await pass(2 * PERIOD);
+    expect(failure()).not.toHaveProperty('unsure');
+    expect(poller.isLost()).toBe(true);
+    poller.doubt();
+    expect(failure()).toMatchObject({ count: 3, unsure: true });
+    expect(poller.isLost()).toBe(false);
+    // BBUI fails once more: one failure says nothing yet, whatever came before.
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 1, unsure: true });
+    // Twice, for this one alone: that is known.
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 2 });
+    expect(failure()).not.toHaveProperty('unsure');
+    // A silence of the tool is its own.
+    read.mockImplementation(() => down());
+    await pass(3 * PERIOD);
+    poller.doubt();
+    expect(failure()).not.toHaveProperty('unsure');
+  });
+
+  it('doubts of a tool until a read of it leaves, or answers', async () => {
+    const lost = () => Promise.reject(new ReadError('down', 'BBUI is lost', { ofBbui: true }));
+    const { read, poller } = setup(lost);
+    const failure = () => poller.part().failure;
+    poller.start();
+    await pass(2 * PERIOD);
+    poller.doubt();
+    // Not sent, while another read of the pack has it left alone: nobody asked the tool.
+    read.mockImplementationOnce(() =>
+      Promise.reject(new ReadError('down', 'left alone', { waitMs: PERIOD, unasked: true }))
+    );
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ unsure: true });
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 1, unsure: true });
+    poller.doubt();
+    read.mockImplementationOnce(() => Promise.resolve('a'));
+    await pass(PERIOD);
+    expect(failure()).toBeNull();
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 1, toolSince: null });
+    expect(failure()).not.toHaveProperty('unsure');
+  });
+
+  it('says that a failure is an error of BBUI', async () => {
+    const fault = { ofBbui: true, bbuiError: true };
+    const { read, poller } = setup(() =>
+      Promise.reject(new ReadError('unreadable', 'BBUI had an internal error', fault))
+    );
+    poller.start();
+    await pass(0);
+    expect(poller.part().failure).toMatchObject({ bbuiError: true });
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    expect(poller.part().failure).not.toHaveProperty('bbuiError');
+  });
+
+  it('asks again at once in place of the question under way, but not during a wait', async () => {
+    const { read, poller } = setup(slow(HOUR));
+    poller.retry();
+    expect(read).not.toHaveBeenCalled();
+    poller.start();
+    await pass(PERIOD);
+    read.mockImplementation(() => Promise.resolve('b'));
+    poller.retry();
+    expect(read.mock.calls[0]![0].aborted).toBe(true);
+    await pass(0);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(poller.part()).toMatchObject({ data: 'b', failure: null });
+    await pass(1);
+    poller.retry();
+    expect(read).toHaveBeenCalledTimes(3);
+    read.mockImplementation(() => down('No login', REFUSED_WAIT_MS));
+    await pass(PERIOD);
+    poller.retry();
+    expect(read).toHaveBeenCalledTimes(4);
   });
 
   it('counts the silence of the tool itself only when it was asked', async () => {

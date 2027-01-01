@@ -1,5 +1,6 @@
 // The reads and the session together: who asks what when a login is refused.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SECURITY_HEADERS } from '../../server/http/headers';
 import { openSession } from '../app/session';
 import { browserClock } from './clock';
 import { createHttp, HUNG_WAIT_MS, READ_TIMEOUT_MS } from './http';
@@ -52,6 +53,7 @@ async function site() {
     clock: browserClock,
     basePath: '/webui/bbui/',
     heard: vi.fn(),
+    bbui: { answered: vi.fn(), failed: vi.fn(), onReturn: vi.fn() },
     login: session,
   });
   const poll = (url: string, periodMs: number) => {
@@ -160,6 +162,9 @@ describe('the reads of a login', () => {
   it('leave a federator that hangs alone for 2 minutes, as its login window may be open', async () => {
     const { answers, asked, poll } = await site();
     answers[HOSTS] = hang;
+    // BBUI answers meanwhile.
+    answers[ALERTS] = () => new Response('[]', { headers: SECURITY_HEADERS });
+    poll(ALERTS, RELAY_PERIOD);
     const hosts = poll(HOSTS, RELAY_PERIOD);
     const times = () => asked.filter((url) => url === HOSTS).length;
     await pass(READ_TIMEOUT_MS);

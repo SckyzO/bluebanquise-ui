@@ -66,11 +66,20 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
   });
   let blocked = false;
   const block = vi.fn(() => void (blocked = true));
+  const returns = new Set<() => void>();
+  const bbui = {
+    answered: vi.fn(),
+    failed: vi.fn(),
+    onReturn: (listener: () => void) => void returns.add(listener),
+    /** BBUI answers again, after an outage. */
+    comeBack: () => returns.forEach((listener) => listener()),
+  };
   const http = createHttp({
     fetch: fetch as typeof fetch & typeof globalThis.fetch,
     clock: browserClock,
     basePath,
     heard,
+    bbui,
     login: { refused: () => over, refuse, blocked: () => (blocked ? {} : null), block, check },
   });
   const read = (
@@ -81,7 +90,7 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
   const unblock = () => void (blocked = false);
   const send = (path: string, init: Partial<Parameters<Send>[1]> = {}) =>
     http.send(path, { method: 'GET', headers: {}, ...init }, SEND_LIMIT_MS);
-  return { http, read, send, fetch, signals, heard, refuse, check, block, unblock };
+  return { http, read, send, fetch, signals, heard, bbui, refuse, check, block, unblock };
 }
 
 /** What a read rejects with, or what it gives. */
@@ -153,7 +162,13 @@ describe('an answer', () => {
     ['a text', () => json('bad matcher', 502)],
     ['null', () => json(null, 502)],
   ])('of status 502 with %s gives its status as the message', async (_, answer) => {
-    const { read } = setup(answer);
+    const { read } = setup(() => {
+      const response = answer();
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+        response.headers.set(name, value);
+      }
+      return response;
+    });
     await expect(read(ALERTS)).rejects.toMatchObject({
       kind: 'down',
       message: 'Prometheus answered HTTP 502.',
@@ -227,7 +242,7 @@ describe('an answer', () => {
     const { read } = setup(() => Promise.reject(new TypeError('Failed to fetch')));
     await expect(read(ALERTS)).rejects.toMatchObject({
       kind: 'down',
-      message: 'Prometheus does not answer.',
+      message: 'BBUI does not answer.',
     });
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -239,6 +254,11 @@ describe('a failure', () => {
     new Response(body, { status, headers: { 'Content-Security-Policy': "default-src 'self'" } });
   const said = (error: string, status: number) => bbui(JSON.stringify({ error }), status);
   const cut = () => Promise.reject(new TypeError('Failed to fetch'));
+  /** The headers of BBUI, and a body that the network cuts. */
+  const broken = () =>
+    new Response(new ReadableStream({ start: (out) => out.error(new TypeError('cut')) }), {
+      headers: SECURITY_HEADERS,
+    });
   /** What the relay answers when the tool gives nothing it can pass on. */
   const relayed = (...of: Parameters<typeof failed> extends [unknown, ...infer R] ? R : never) => {
     const { status, body } = failed('prometheus', ...of);
@@ -263,6 +283,24 @@ describe('a failure', () => {
     ['the network, on the way to a pack', HOSTS, cut, true],
   ])('is of %s', async (_, url, answer, ofBbui) => {
     expect(await outcome(setup(answer).read(url))).toMatchObject({ kind: 'down', ofBbui });
+  });
+
+  it.each<[string, Answer, string]>([
+    [
+      'the tool, whose own words say it',
+      () => relayed(502, NO_ANSWER),
+      'Prometheus does not answer',
+    ],
+    [
+      'the tool, by a page of its own',
+      () => bbui('<h1>Starting</h1>', 503),
+      'Prometheus answered HTTP 503.',
+    ],
+    ['the tool, whose body breaks off', broken, 'Prometheus does not answer.'],
+    ['BBUI, out of reach', cut, 'BBUI does not answer.'],
+    ['BBUI, whose proxy answers', page, 'BBUI does not answer.'],
+  ])('names what is silent: %s', async (_, answer, message) => {
+    expect(await outcome(setup(answer).read(ALERTS))).toMatchObject({ message });
   });
 
   it('to read a good answer is of BBUI when it is a page that is not from it', async () => {
@@ -307,6 +345,165 @@ describe('a failure', () => {
     expect(await alone).toMatchObject({ ofBbui: true });
     expect(await pack).toMatchObject({ ofBbui: false });
   });
+
+  it.each([
+    ['of BBUI when BBUI has answered nothing since soon after it left', 5_000, 0, true],
+    ['of the pack when BBUI still answered 20 s before', 15_000, 0, false],
+    ['of the pack after a sleep, when nobody asked BBUI', 5_000, 3_600_000, false],
+  ])('for want of an answer in time is %s', async (_, answeredMs, sleptMs, ofBbui) => {
+    let answer: Answer = hang;
+    const { read } = setup((signal) => answer(signal));
+    const pack = outcome(read(HOSTS));
+    await pass(answeredMs);
+    answer = () => bbui('[]', 200);
+    await read(ALERTS);
+    // The timers stop while the machine sleeps, and the clock does not.
+    vi.setSystemTime(Date.now() + sleptMs);
+    await pass(READ_TIMEOUT_MS - answeredMs);
+    expect(await pack).toMatchObject({ ofBbui, waitMs: ofBbui ? undefined : HUNG_WAIT_MS });
+  });
+
+  it('is an error of BBUI only when BBUI itself says so', async () => {
+    const fault = setup(() => said('BBUI had an internal error', 500)).read(ALERTS);
+    expect(await outcome(fault)).toMatchObject({
+      kind: 'unreadable',
+      message: 'BBUI had an internal error',
+      ofBbui: true,
+      bbuiError: true,
+    });
+    for (const answer of [page, cut, () => relayed(502, NO_ANSWER)]) {
+      expect(await outcome(setup(answer).read(ALERTS))).toMatchObject({ bbuiError: false });
+    }
+  });
+
+  describe('tells whether BBUI answers:', () => {
+    const BOARD = 'board';
+    type Ask = (site: ReturnType<typeof setup>) => Promise<unknown>;
+    const relay: Ask = ({ read }) => outcome(read(ALERTS));
+    const store: Ask = ({ send }) => outcome(send(BOARD));
+    const pack: Ask = ({ read }) => outcome(read(HOSTS));
+    const fault = () => said('BBUI had an internal error', 500);
+
+    it.each<[string, Ask, Answer]>([
+      ['a good answer', relay, () => bbui('[]', 200)],
+      ['a tool that is stopped', relay, () => relayed(502, NO_ANSWER)],
+      ['a refusal', relay, () => said('Forbidden', 403)],
+      ['a login refused', relay, () => said('Log in', 401)],
+      ['a good answer of the store', store, () => bbui('{}', 200)],
+      ['a store that is stopped', store, () => said("BBUI's database does not answer.", 503)],
+      // From a write, which the server answers: a tool behind it is what fails.
+      [
+        'a list that it cannot read',
+        store,
+        () => said("BBUI cannot read the cluster's host list. Try again later.", 503),
+      ],
+      // Apache leaves out most headers of a 304.
+      ['a board that has not changed', store, () => new Response(null, { status: 304 })],
+      [
+        'a plan that it does not run',
+        store,
+        () => said('BBUI runs no plan here: its service account is not set.', 503),
+      ],
+      ['a good login', pack, page],
+    ])('yes for %s', async (_, ask, answer) => {
+      const site = setup(answer);
+      await ask(site);
+      expect(site.bbui.answered).toHaveBeenCalledOnce();
+      expect(site.bbui.failed).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Ask, Answer, boolean]>([
+      ['its proxy', relay, page, false],
+      ['a page that is not from it', relay, () => new Response('<title>Welcome</title>'), false],
+      ['no network', relay, cut, false],
+      ['its own error', relay, fault, true],
+      ['its proxy, for the store', store, page, false],
+      ['no network, for the store', store, cut, false],
+      ['its own error, for the store', store, fault, true],
+    ])('no for %s', async (_, ask, answer, isError) => {
+      const site = setup(answer);
+      const leftAt = Date.now();
+      await ask(site);
+      expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, isError);
+      expect(site.bbui.answered).not.toHaveBeenCalled();
+    });
+
+    it('with what it said, for the store', async () => {
+      const ofBbui = async (answer: Answer) =>
+        ((await store(setup(answer))) as { ofBbui?: unknown }).ofBbui;
+      expect(await ofBbui(page)).toEqual({ said: null });
+      expect(await ofBbui(fault)).toEqual({ said: 'BBUI had an internal error' });
+      expect(await ofBbui(() => bbui('BBUI is starting\n', 503))).toEqual({
+        said: 'BBUI is starting',
+      });
+      expect(await ofBbui(() => bbui('{}', 200))).toBeUndefined();
+    });
+
+    it('no when nothing comes in time, from when the question left', async () => {
+      for (const ask of [relay, store]) {
+        const site = setup(hang);
+        const leftAt = Date.now();
+        const end = ask(site);
+        await pass(READ_TIMEOUT_MS);
+        await end;
+        expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, false);
+      }
+    });
+
+    it('no when the network to a pack is cut, whose login it had just accepted', async () => {
+      const site = setup(cut);
+      await pack(site);
+      expect(site.bbui.failed).toHaveBeenCalledOnce();
+    });
+
+    it('once for a login that it accepted a moment before', async () => {
+      const site = setup(page);
+      await pack(site);
+      await pack(site);
+      expect(site.bbui.answered).toHaveBeenCalledOnce();
+    });
+
+    it('no once for a login that it cannot check, which does not say why', async () => {
+      const site = setup(page, 'unknown');
+      const leftAt = Date.now();
+      await pack(site);
+      await pack(site);
+      expect(site.bbui.answered).not.toHaveBeenCalled();
+      expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, null);
+    });
+
+    it('and asks for the login again at its return, in place of one it could not check', async () => {
+      const site = setup(() => json([]), 'unknown');
+      await pack(site);
+      site.check.mockResolvedValue('accepted');
+      expect(await pack(site)).toMatchObject({ ofBbui: true });
+      site.bbui.comeBack();
+      expect(await pack(site)).toEqual([]);
+      // A good one holds.
+      site.bbui.comeBack();
+      await pack(site);
+      expect(site.check).toHaveBeenCalledTimes(2);
+    });
+
+    it('nothing for a login that it does not check for now', async () => {
+      const site = setup(page, 'unknown');
+      site.check.mockImplementation(() => {
+        site.block();
+        return Promise.resolve('unknown' as const);
+      });
+      await pack(site);
+      expect(site.bbui.failed).not.toHaveBeenCalled();
+    });
+
+    it('nothing for a read that is given up', async () => {
+      const site = setup(hang);
+      const stop = new AbortController();
+      const end = outcome(site.read(ALERTS, stop.signal));
+      stop.abort();
+      await end;
+      expect(site.bbui.failed).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('the time limit', () => {
@@ -319,10 +516,7 @@ describe('the time limit', () => {
     const late = setup(slow(READ_TIMEOUT_MS, () => json(['a'])));
     const given = outcome(late.read(ALERTS));
     await pass(READ_TIMEOUT_MS);
-    expect(await given).toMatchObject({
-      kind: 'down',
-      message: 'Prometheus took more than 35 seconds.',
-    });
+    expect(await given).toMatchObject({ kind: 'down', message: 'BBUI took more than 35 seconds.' });
     expect(late.signals[0]!.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -342,13 +536,24 @@ describe('the time limit', () => {
   });
 
   it.each<[string, string, Answer, number | undefined]>([
-    ['a pack before its headers, as its login window may be open', HOSTS, hang, HUNG_WAIT_MS],
+    ['a pack before its headers, when BBUI gives nothing either', HOSTS, hang, undefined],
     ['a pack during its body', HOSTS, endless, undefined],
     ['the relay before its headers', ALERTS, hang, undefined],
   ])('gives the wait of %s', async (_, url, answer, waitMs) => {
     const given = outcome(setup(answer).read(url));
     await pass(READ_TIMEOUT_MS);
     expect(await given).toMatchObject({ kind: 'down', waitMs });
+  });
+
+  it('gives the wait of a pack that hangs alone, as its login window may be open', async () => {
+    let answer: Answer = hang;
+    const { read } = setup((signal) => answer(signal));
+    const given = outcome(read(HOSTS));
+    await pass(20_000);
+    answer = () => new Response('[]', { headers: SECURITY_HEADERS });
+    await read(ALERTS);
+    await pass(READ_TIMEOUT_MS);
+    expect(await given).toMatchObject({ kind: 'down', waitMs: HUNG_WAIT_MS });
   });
 
   it('starts after the login is checked', async () => {

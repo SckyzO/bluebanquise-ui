@@ -71,6 +71,7 @@ const snap = (
   return {
     now,
     reads,
+    bbui: null,
     sources: SOURCES,
     alerts,
     actions: extra.actions ?? [],
@@ -1196,6 +1197,93 @@ describe('createFeed caps', () => {
   });
 });
 
+describe('createFeed on BBUI itself', () => {
+  const MIN = 60;
+  type Of = Pick<Snapshot, 'bbui'> & { reads?: Snapshot['reads'] };
+  function page() {
+    const feed = createFeed(CAPS);
+    let before = new Set<string>();
+    return (t: number, over: Partial<Of> = {}) => {
+      const seen = feed.observe({ ...snap(t, []), ...over });
+      const lines = seen.notifications.filter((n) => !before.has(n.id));
+      before = new Set(seen.notifications.map((n) => n.id));
+      return lines;
+    };
+  }
+  /** Silent since `since`, and asked for the last time at `failedAt`, in seconds from the start. */
+  const out = (since: number, failedAt: number, onlyErrors = false): Of => ({
+    bbui: { since: T0 + since * 1000, failedAt: T0 + failedAt * 1000, onlyErrors },
+  });
+  const wordsOf = (lines: ReturnType<ReturnType<typeof page>>) =>
+    lines.map((n) => [n.title, n.body]);
+
+  it('says once that it does not answer, then that it answers again and after how long', () => {
+    const at = page();
+    at(0);
+    expect(at(15, out(0, 15))).toEqual([
+      {
+        id: expect.any(String),
+        ts: T0 + 15_000,
+        kind: 'bbui',
+        tone: 'err',
+        title: 'BBUI does not answer',
+        body: 'The page shows what it read before.',
+        job: null,
+        service: null,
+        count: 0,
+        href: null,
+      },
+    ]);
+    expect(at(5 * MIN - 5, out(0, 5 * MIN - 5))).toEqual([]);
+    expect(at(5 * MIN)).toEqual([
+      expect.objectContaining({
+        kind: 'bbui',
+        tone: 'ok',
+        title: 'BBUI answers again',
+        body: 'After 5 minutes without an answer.',
+        service: null,
+        href: null,
+      }),
+    ]);
+    expect(at(6 * MIN)).toEqual([]);
+  });
+
+  it('says when it answers with errors alone', () => {
+    const at = page();
+    at(0);
+    expect(wordsOf(at(15, out(0, 15, true)))).toEqual([
+      ['BBUI gives only errors', 'The page shows what it read before.'],
+    ]);
+    at(5 * MIN - 5, out(0, 5 * MIN - 5, true));
+    expect(wordsOf(at(5 * MIN))).toEqual([['BBUI answers again', 'After 5 minutes of errors.']]);
+  });
+
+  it('does not count the time when nobody asked', () => {
+    const at = page();
+    at(0);
+    at(15, out(0, 2 * MIN));
+    expect(wordsOf(at(60 * MIN))).toEqual([
+      ['BBUI answers again', 'After at least 2 minutes without an answer.'],
+    ]);
+  });
+
+  it('says nothing of one that has given no data yet, nor of its return', () => {
+    const at = page();
+    const reads = readsAt(null);
+    at(0, { reads });
+    expect(at(15, { ...out(0, 15), reads })).toEqual([]);
+    expect(at(30, { reads })).toEqual([]);
+    expect(at(45)).toEqual([]);
+  });
+
+  it('is for a viewer too', () => {
+    const at = page();
+    at(0);
+    const [line] = at(15, out(0, 15));
+    expect(forViewer(line!)).toBe(line);
+  });
+});
+
 describe('createFeed on the services', () => {
   const MIN = 60;
   /** A read that gives nothing since `since`, in seconds from the start, for the `count`th time. */
@@ -1523,7 +1611,7 @@ describe('createFeed on the services', () => {
     const feed = createFeed(CAPS);
     const s = snap(0, []);
     feed.observe(s);
-    const site = { sources: SOURCES, reads: { ...s.reads, pending: fails(0) } };
+    const site = { sources: SOURCES, reads: { ...s.reads, pending: fails(0) }, bbui: null };
     feed.note(snap(1, downs(1)), site);
     const { notifications, reads } = feed.observe(snap(5, downs(1)), site);
     expect(notifications.map((n) => n.title)).toEqual([

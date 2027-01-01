@@ -565,6 +565,11 @@ describe('the read', () => {
     open({ ...answered(DEMO_RULES), failure: failure({ count: 1 }) });
     expect(screen.queryByText(/^Could not refresh/)).toBeNull();
   });
+
+  it('says nothing either while BBUI, which failed, has not asked Prometheus again', () => {
+    open({ ...answered(DEMO_RULES), failure: failure({ unsure: true }) });
+    expect(screen.queryByText(/^Could not refresh/)).toBeNull();
+  });
 });
 
 describe('on a phone', () => {

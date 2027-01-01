@@ -58,6 +58,7 @@ function live(
     blocked: () => null,
     block: () => {},
     check: () => Promise.resolve('accepted'),
+    askAgain: () => {},
   };
   const opened = router(path);
   // No source has answered yet.
@@ -68,6 +69,7 @@ function live(
     config: LIVE_DEFAULTS,
     session,
     http: { json, send, writes: createWrites({ send, clock: browserClock }) },
+    bbui: { outage: () => null, mayBeOut: () => false, onReturn: () => {} },
     clock: browserClock,
     now: browserClock.now,
     hidden: { now: () => false, subscribe: () => () => {} },
@@ -148,6 +150,7 @@ describe('the Shell and the store', () => {
       blocked: () => null,
       block: () => {},
       check: () => Promise.resolve('accepted'),
+      askAgain: () => {},
     };
     render(
       <DataSourceProvider source={source}>

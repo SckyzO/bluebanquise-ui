@@ -124,6 +124,51 @@ describe('troublesOf', () => {
     ]);
   });
 
+  describe('of BBUI itself', () => {
+    const lost = failed(5 * MINUTE, { toolSince: null });
+    const s = (onlyErrors: boolean) => ({
+      ...site({ pending: lost, alerts: lost, board: lost }, { operation: HOUR }),
+      bbui: { since: NOW - 5 * MINUTE, failedAt: NOW, onlyErrors },
+    });
+
+    it('are one line alone, with no service named', () => {
+      expect(troublesOf(s(false), OPERATOR)).toEqual({
+        intent: 'danger',
+        lines: [
+          {
+            key: 'bbui',
+            what: 'BBUI has not answered',
+            age: ' for 5 minutes.',
+            rest: 'The page shows what it read before, and nothing can be saved.',
+          },
+        ],
+        others: null,
+      });
+    });
+
+    it('say when it answers with errors alone', () => {
+      expect(troublesOf(s(true), OPERATOR)!.lines).toMatchObject([
+        {
+          what: 'BBUI has given only errors',
+          age: ' for 5 minutes.',
+          rest: 'The page shows what it read before, and nothing can be saved.',
+        },
+      ]);
+    });
+
+    it('are its error and what it costs, when one read alone gets it', () => {
+      const fault = {
+        kind: 'unreadable' as const,
+        message: 'BBUI had an internal error',
+        toolSince: null,
+        bbuiError: true as const,
+      };
+      expect(said({ alerts: failed(2 * MINUTE, fault) })).toEqual([
+        'BBUI had an internal error. No new data for 2 minutes. The alerts and the silences may have changed since.',
+      ]);
+    });
+  });
+
   it('has three lines, and one line for four', () => {
     const three = { pending: failed(MINUTE), audit: failed(HOUR), alerts: failed(SECOND) };
     expect(said(three)).toHaveLength(3);

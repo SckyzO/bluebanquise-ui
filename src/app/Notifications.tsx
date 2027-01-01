@@ -116,17 +116,21 @@ export function Notifications() {
             </>
           ),
         duration: TOAST_MS,
-        action: {
-          label: labelOf(n),
-          onClick: (event) => {
-            // The toast gives the focus back to what had it when its button loses it: here, before the
-            // detail or the result opens, or it would take the focus out of it.
-            event.currentTarget.blur();
-            // Nothing had it, and nothing takes it when the list, or the Overview, is the page already.
-            if (n.count > 1 || n.service !== null) focusIfLost();
-            follow(n, false);
-          },
-        },
+        // Nothing to open for BBUI itself.
+        action:
+          n.kind === 'bbui'
+            ? undefined
+            : {
+                label: labelOf(n),
+                onClick: (event) => {
+                  // The toast gives the focus back to what had it when its button loses it: here, before the
+                  // detail or the result opens, or it would take the focus out of it.
+                  event.currentTarget.blur();
+                  // Nothing had it, and nothing takes it when the list, or the Overview, is the page already.
+                  if (n.count > 1 || n.service !== null) focusIfLost();
+                  follow(n, false);
+                },
+              },
       });
       // Three show at once at most.
       toasts.current = [...toasts.current, id].slice(-3);

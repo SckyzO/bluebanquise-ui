@@ -49,6 +49,8 @@ Each service has its line, up to three. With more, one line has all the names. A
 
 The [bell](#what-an-action-did) has a line too when a service stops answering, and another when it answers again. Old data and a refusal have the banner alone.
 
+When BBUI itself does not answer, as while it restarts or your network is cut, nobody knows how the services are. One line says so, and names none of them: "BBUI has not answered for 5 minutes. The page shows what it read before, and nothing can be saved." At the top of the Overview, "6 services OK" becomes "Services not known", in gray. Click it to see when each one last answered. Once BBUI is back, the page reads everything again by itself, and says "Checking the services" until each has answered.
+
 [Troubleshooting](../run/troubleshooting.md#has-not-answered-for-5-minutes) says where to look.
 
 ### The colors of the tiles
@@ -150,7 +152,7 @@ Some actions end with no result for any node, for example when the pack restarte
 The bell also says when a service stops answering, such as "Prometheus does not answer", and what you miss. When it answers again, a second line says how long it did not. The button "See services" opens the Overview. The open page is what watches the services:
 
 - With BBUI closed, an outage leaves no line. A service that is already down when you open the page has the banner alone, until it has answered once.
-- When BBUI itself does not answer, as while it restarts or your network is cut, the banner names every service, and the bell says nothing: it cannot tell how they are.
+- When BBUI itself does not answer, the bell says "BBUI does not answer", then "BBUI answers again" and after how long. It says nothing of the services meanwhile: [nobody knows how they are](#when-a-service-does-not-answer). These two lines have no button, as there is nothing more to open.
 - "After at least 10 minutes without an answer" means that BBUI could not tell for a while, for example because the tab was hidden or your computer slept.
 - These lines make no sound and no browser notification, which stay for the alerts.
 - A viewer has them too, except for Loki, which they do not read.

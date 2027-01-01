@@ -582,7 +582,7 @@ describe('the questions of a page, all at once', () => {
     expect(asked.filter((url) => url === ALERTS)).toHaveLength(3);
   });
 
-  const LATE = 'Prometheus took more than 35 seconds.';
+  const LATE = 'BBUI took more than 35 seconds.';
 
   it('end together at the first time limit when Prometheus hangs', async () => {
     const { queries, ended } = await sixCharts(hang);

@@ -1,6 +1,7 @@
 import type { Blockage } from './blockage';
 import type { Config } from '../config';
 import { createLiveSource } from '../live';
+import { createBbuiWatch } from '../live/bbui';
 import { browserClock, createServerClock } from '../live/clock';
 import { createHttp } from '../live/http';
 import { createWrites, type HttpWithWrites } from '../live/writes';
@@ -24,8 +25,16 @@ export async function startLive(
   const { fetch, end } = createLastingFetch(globalThis.fetch);
   const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);
+  const bbui = createBbuiWatch({ clock: browserClock, now: time.now });
   const httpThrough = (sender: typeof globalThis.fetch) =>
-    createHttp({ fetch: sender, clock: browserClock, basePath, heard: time.heard, login: session });
+    createHttp({
+      fetch: sender,
+      clock: browserClock,
+      basePath,
+      heard: time.heard,
+      bbui,
+      login: session,
+    });
   // Not the lasting one, which would cut them with the reads.
   const { send } = httpThrough(globalThis.fetch);
   const writes = createWrites({ send, clock: browserClock });
@@ -48,6 +57,7 @@ export async function startLive(
       config: await config(),
       session,
       http,
+      bbui,
       clock: browserClock,
       now: time.now,
       hidden: hiddenTab,

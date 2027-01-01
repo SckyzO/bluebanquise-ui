@@ -6,6 +6,7 @@ import { DataSourceProvider, type DataSource } from '../data/source';
 import error422 from '../live/fixtures/error-422.json';
 import {
   ALERTS,
+  cut,
   down,
   HOSTS,
   json,
@@ -16,6 +17,7 @@ import {
   SILENCES,
   type Answer,
 } from '../live/fixtures/site';
+import { BOARD } from '../live/fixtures/store';
 import { AllocatedProvider } from '../pages/overview/allocated';
 import { LoadCard } from '../pages/overview/LoadCard';
 import { serviceRow, servicesWord } from '../pages/overview/fixtures/services';
@@ -27,6 +29,7 @@ import type { Session } from './session';
 import { SourceBanner } from './SourceBanner';
 
 const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 const pass = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -148,6 +151,30 @@ describe('the banner of the sources', () => {
     await pass(10 * SECOND);
     expect(within(banner()).getByRole('alert')).toBe(said);
     expect(said).toHaveTextContent(/^Prometheus has not answered$/);
+  });
+
+  it('announces that BBUI itself does not answer once, and blames nothing else', async () => {
+    const { answers, login } = await opened();
+    const before = { ...answers };
+    for (const url of [...Object.keys(answers), BOARD]) answers[url] = cut;
+    login(() => Promise.resolve('unknown'));
+    for (let s = 0; s < 30 && banner().childElementCount === 0; s++) await pass(SECOND);
+    const said = within(banner()).getByRole('alert');
+    expect(said).toHaveTextContent(/^BBUI has not answered$/);
+    await pass(5 * MINUTE);
+    expect(banner()).toHaveTextContent(
+      /^BBUI has not answered for 5 minutes\. The page shows what it read before, and nothing can be saved\.$/
+    );
+    expect(within(banner()).getByRole('alert')).toBe(said);
+    expect(servicesWord()).toHaveTextContent('Services not known');
+    delete answers[BOARD];
+    Object.assign(answers, before);
+    login(() => Promise.resolve('accepted'));
+    for (let s = 0; s < 60; s++) {
+      await pass(SECOND);
+      if (!banner().textContent.startsWith('BBUI')) expect(banner()).toBeEmptyDOMElement();
+    }
+    expect(banner()).toBeEmptyDOMElement();
   });
 
   it('says that the login is refused and nothing else, and the site is asked nothing more', async () => {

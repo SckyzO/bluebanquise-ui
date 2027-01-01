@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeSnapshot, NOW } from '../pages/operations/fixtures/ops';
-import type { ReadFailure } from './model';
-import { isSlurmKnown } from './packs';
+import type { ReadFailure, ReadState, Snapshot } from './model';
+import { isSlurmKnown, leftOutText } from './packs';
 
 describe('isSlurmKnown', () => {
   /** A Slurm that has never answered, for `failure`. */
@@ -27,5 +27,43 @@ describe('isSlurmKnown', () => {
       refusedLogin: false,
     };
     expect(isSlurmKnown(silent(absent))).toBe(true);
+  });
+});
+
+describe('leftOutText', () => {
+  const failure: ReadFailure = {
+    kind: 'down',
+    message: 'It does not answer.',
+    since: NOW - 300_000,
+    count: 9,
+    refusedLogin: false,
+  };
+  const { reads } = makeSnapshot();
+  const silent = { asOf: NOW - 300_000, failure };
+  const left = (bbui: Snapshot['bbui']) =>
+    leftOutText(
+      makeSnapshot({ reads: { ...reads, operationSummary: silent, slurmSummary: silent }, bbui })
+    );
+
+  it('names the packs that the states do without', () => {
+    expect(leftOutText(makeSnapshot())).toBeNull();
+    expect(left(null)).toBe('Operation and Slurm (unavailable).');
+  });
+
+  it('says that BBUI is what fails', () => {
+    const bbui = { since: NOW - 300_000, failedAt: NOW, onlyErrors: false };
+    expect(left(bbui)).toBe('Operation and Slurm (BBUI does not answer).');
+    expect(left({ ...bbui, onlyErrors: true })).toBe(
+      'Operation and Slurm (BBUI gives only errors).'
+    );
+  });
+
+  it('gives no reason while BBUI answers again and has not asked each of them', () => {
+    const unsure = { ...silent, failure: { ...failure, unsure: true as const } };
+    const text = (operationSummary: ReadState, slurmSummary: ReadState) =>
+      leftOutText(makeSnapshot({ reads: { ...reads, operationSummary, slurmSummary } }));
+    expect(text(unsure, unsure)).toBe('Operation and Slurm.');
+    expect(text(silent, unsure)).toBe('Operation and Slurm.');
+    expect(text(silent, silent)).toBe('Operation and Slurm (unavailable).');
   });
 });

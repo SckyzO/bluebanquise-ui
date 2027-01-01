@@ -1,7 +1,7 @@
 // The words of the banner over every page: which services are not well, and what it costs.
 import { durationWords } from './age';
 import { joinNames } from './joinNames';
-import type { Snapshot } from './model';
+import type { BbuiOutage, Snapshot } from './model';
 import { lostOf, outagesOf, type Outage } from './outages';
 import { sentence } from './sentence';
 import { servicesOf, type Reader, type Service } from './services';
@@ -93,8 +93,23 @@ function othersOf(services: Service[]): string | null {
   return well === 1 ? 'The other one answers' : `The ${well} others answer`;
 }
 
+/** The words for a BBUI that gives nothing itself. */
+export const bbuiSilence = ({ onlyErrors }: BbuiOutage) =>
+  `BBUI has ${onlyErrors ? 'given only errors' : 'not answered'}`;
+
+/** The one line while it lasts: nothing is known of the services then. */
+const bbuiLine = (bbui: BbuiOutage, now: number): TroubleLine => ({
+  key: 'bbui',
+  what: bbuiSilence(bbui),
+  age: ageOf([bbui.since], now),
+  rest: 'The page shows what it read before, and nothing can be saved.',
+});
+
 /** What is not well; null while everything answers with fresh data, or has not answered yet. */
 export function troublesOf(s: Snapshot, reader: Reader): Troubles | null {
+  if (s.bbui !== null) {
+    return { intent: 'danger', lines: [bbuiLine(s.bbui, s.now)], others: null };
+  }
   const services = servicesOf(s, reader);
   const down = outagesOf(s);
   const old = services.filter(({ state }) => state === 'old');

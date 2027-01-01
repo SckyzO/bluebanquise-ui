@@ -433,6 +433,7 @@ describe('fromWire', () => {
         ruleAlerts: [],
         auditCut: false,
         unreached: [],
+        bbui: null,
         silences: [],
         jobs: { running: [], pending: [] },
         jobCounts: null,

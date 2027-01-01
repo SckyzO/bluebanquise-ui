@@ -21,6 +21,14 @@ export type Poller<T> = {
   reread(): Promise<void>;
   /** Drops the part: what was read before says nothing any more. A wait goes on. */
   forget(): void;
+  /** As for `Tally`. */
+  isLost(): boolean;
+  /** As for `Tally`. */
+  doubt(): void;
+  /**
+   * Reads now, as `refresh`, and in place of the read in flight: it left while BBUI did not answer.
+   */
+  retry(): void;
 };
 
 /** How long after a failure a read is tried again, when its period is longer. */
@@ -29,7 +37,7 @@ export const RETRY_MS = 30_000;
  * A question that leaves later than that after the last answer says nothing of the time between:
  * nobody asked. The 5 s are for the timers that come late.
  */
-const NEXT_MS = RETRY_MS + 5_000;
+export const NEXT_MS = RETRY_MS + 5_000;
 /**
  * A question that ends later than that after it was due, or after it left, was not out all that
  * time: the tab was hidden, or the machine slept. In minutes, since a hidden tab can slow the
@@ -54,9 +62,17 @@ export type Tally<T> = {
    * null.
    */
   failed(error: unknown, at: { leftAt: number; dueAt: number }): number | null;
+  /** Whether its last failure was of BBUI itself, and nothing else is known of the tool. */
+  isLost(): boolean;
+  /**
+   * BBUI answers again: when it was what failed, nothing is known of the tool until it is asked.
+   */
+  doubt(): void;
   /** Drops the part: what was read before says nothing any more. */
   forget(): void;
 };
+
+const UNSURE = { unsure: true } as const;
 
 /** The last answer of a read and its failures in a row, dated and counted, whoever repeats it. */
 export function createTally<T>({
@@ -80,11 +96,15 @@ export function createTally<T>({
    * one that was not sent, while another read of its pack has the pack left alone.
    */
   let own = 0;
+  /** Whether BBUI itself was what failed, once since the last answer. */
+  let lost = false;
+  /** Whether BBUI has answered again since, and this read has not been asked after it. */
+  let isDoubted = false;
   /**
-   * The row of the tool alone, once BBUI was what failed: its silences since. null when BBUI was
-   * not, since the last answer.
+   * The silences in a row of the tool itself: when the last one was, on the browser's clock, and
+   * whether BBUI has failed since. null for none.
    */
-  let ofTool: { since: number; count: number } | null = null;
+  let tool: { since: number; count: number; failedAt: number; isCut: boolean } | null = null;
   /** Since when a 404 waits for a second one; null when none does. */
   let absentSince: number | null = null;
 
@@ -103,21 +123,27 @@ export function createTally<T>({
     return at !== null && left >= at && left - at <= NEXT_MS ? at : left;
   }
 
-  /** What a failure says of the tool alone, after one of BBUI. */
+  /** Counts a failure of the tool itself: `asked` is as for the row of all. */
   function toolFailed(
     { kind, unasked, ofBbui }: ReadError,
     tries: number,
     leftAt: number,
     asked: boolean
   ) {
-    if (ofBbui) ofTool = { since: 0, count: 0 };
-    // A refusal is an answer: the tool is there.
-    else if (!isSilence(kind)) ofTool = null;
-    else if (ofTool !== null && !unasked) {
+    if (ofBbui) {
+      lost = true;
+      if (tool !== null) tool.isCut = true;
+    } else if (!isSilence(kind)) {
+      // A refusal is an answer: the tool is there.
+      tool = null;
+      lost = false;
+    } else if (!unasked) {
+      const at = clock.now();
+      const before = tool?.isCut && at - tool.failedAt > GAP_MS ? null : tool;
       // As the row of all: dated anew after a time when nobody asked, and counted if it held.
-      const count = asked || ofTool.count > 1 ? ofTool.count : 0;
-      const since = asked && count > 0 ? ofTool.since : silentSince(leftAt);
-      ofTool = { since, count: count + tries };
+      const count = before !== null && (asked || before.count > 1) ? before.count : 0;
+      const since = asked && count > 0 ? before!.since : silentSince(leftAt);
+      tool = { since, count: count + tries, failedAt: at, isCut: false };
     }
   }
 
@@ -149,8 +175,13 @@ export function createTally<T>({
       return null;
     }
     // A tool that refused for an hour and goes silent has been silent for one read.
+    const isFirst = isDoubted && !unasked;
+    // One of BBUI again says nothing yet: those of before are over.
+    const isAnew = isFirst && read.ofBbui;
     const row =
-      part.failure !== null && rowOf(part.failure.kind) === rowOf(kind) ? part.failure : null;
+      !isAnew && part.failure !== null && rowOf(part.failure.kind) === rowOf(kind)
+        ? part.failure
+        : null;
     // After a time when nobody asked, a row is dated anew. One that held still does: the banner of
     // an outage must not go away when the reader comes back to the tab.
     const { since, count } =
@@ -165,10 +196,21 @@ export function createTally<T>({
     if (!unasked) own += isSilence(kind) ? tries : 2;
     toolFailed(read, tries, leftAt, asked);
     const failure = { kind, message, since, count: count + tries, refusedLogin };
-    const unsent = holds(failure) && own < 2 && { unasked: true };
-    const alone = ofTool !== null && { toolSince: ofTool.count > 1 ? ofTool.since : null };
-    part = { ...part, failure: { ...failure, ...unsent, ...alone } };
+    const unsent = holds(failure) && own < 2 && { unasked: true as const };
+    const toolSince = !read.ofBbui && tool !== null && tool.count > 1 ? tool.since : null;
+    const isUnsure = toolSince === null && (!read.ofBbui || isDoubted);
+    const alone = lost && { toolSince, ...(isUnsure && UNSURE) };
+    if (isFirst) isDoubted = false;
+    const fault = read.bbuiError && { bbuiError: true as const };
+    part = { ...part, failure: { ...failure, ...unsent, ...alone, ...fault } };
     return waitMs ?? null;
+  }
+
+  /** What was known of the tool itself is over. */
+  function forgetTool() {
+    tool = null;
+    lost = false;
+    isDoubted = false;
   }
 
   return {
@@ -176,14 +218,21 @@ export function createTally<T>({
     answered(data) {
       part = { data, at: now(), failure: null };
       own = 0;
-      ofTool = null;
+      forgetTool();
       absentSince = null;
     },
     failed,
+    isLost: () => part.failure?.toolSince === null && !part.failure.unsure,
+    doubt() {
+      const { failure } = part;
+      if (failure?.toolSince !== null) return;
+      isDoubted = true;
+      part = { ...part, failure: { ...failure, ...UNSURE } };
+    },
     forget() {
       part = NO_PART;
       own = 0;
-      ofTool = null;
+      forgetTool();
       absentSince = null;
     },
   };
@@ -303,5 +352,13 @@ export function createPoller<T>({
       });
     },
     forget: tally.forget,
+    isLost: tally.isLost,
+    doubt: tally.doubt,
+    retry() {
+      if (state !== 'running' || (reading === null && heldMs() > 0)) return;
+      cancelNext();
+      reading?.abort();
+      void run();
+    },
   };
 }

@@ -242,7 +242,7 @@ BBUI gives the reason in `error`:
 | 413        | The body is over 1 MiB                                                                                                     |
 | 415        | `Content-Type: application/json` is missing                                                                                |
 | 429        | Too many [failed logins](../run/logins.md#the-limit-of-failed-logins) from this address. Wait the seconds of `Retry-After` |
-| 500        | `Internal error`: a fault in BBUI, whose log says more                                                                     |
+| 500        | `BBUI had an internal error`: its log says more                                                                            |
 | 503        | BBUI cannot answer now, see below                                                                                          |
 | 502 or 504 | The web server got no answer from BBUI, or not in time                                                                     |
 

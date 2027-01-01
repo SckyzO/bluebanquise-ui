@@ -180,7 +180,11 @@ describe.each(READS)('%s, a read that fails', (_, read) => {
 
   it.each<[string, Answer, string]>([
     ['another status', { status: 503, body: { error: 'Later.' } }, 'Later.'],
-    ['a fault of BBUI', { status: 500, body: { error: 'Internal error' } }, 'Internal error'],
+    [
+      'a fault of BBUI',
+      { status: 500, body: { error: 'BBUI had an internal error' } },
+      'BBUI had an internal error',
+    ],
     ['a login page', { status: 401, text: 'Authentication required\n' }, 'BBUI answered 401'],
     ["a proxy's 404", { status: 404, text: '<html>' }, 'BBUI answered 404'],
     ['no sentence', { status: 403, body: null }, 'BBUI answered 403'],
@@ -229,7 +233,11 @@ describe.each(WRITES)('%s, a write that fails', (_, write) => {
   it.each<[string, Answer, string]>([
     ['a 503 that says so', { status: 503, body: { error: 'Hm.', unconfirmed: true } }, 'Hm.'],
     ['a 400 that says so', { status: 400, body: { error: 'Hm.', unconfirmed: true } }, 'Hm.'],
-    ['a fault of BBUI', { status: 500, body: { error: 'Internal error' } }, 'Internal error'],
+    [
+      'a fault of BBUI',
+      { status: 500, body: { error: 'BBUI had an internal error' } },
+      'BBUI had an internal error',
+    ],
     ['a 500 with a page', { status: 500, text: page }, 'BBUI answered 500'],
     ...[401, 405, 418, 502, 504].map((status): [string, Answer, string] => [
       `a ${status} in JSON`,

@@ -20,7 +20,7 @@ import {
 } from '../data/normalize';
 import { createKeep } from '../data/normalize/keep';
 import { addressesOf } from '../data/normalize/federator';
-import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
+import { holds, isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
 import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
 import { isSilent } from '../data/packs';
@@ -29,6 +29,7 @@ import { ReadError } from '../data/readError';
 import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import { asOperator } from './asOperator';
+import type { BbuiWatch } from './bbui';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
 import { createGate, type Gate } from './gate';
@@ -167,6 +168,7 @@ export function createLiveSource({
   config,
   session,
   http,
+  bbui,
   clock,
   now,
   hidden,
@@ -178,6 +180,8 @@ export function createLiveSource({
   config: Config;
   session: Session;
   http: HttpWithWrites;
+  /** Whether BBUI itself answers, as `http` tells it. */
+  bbui: Pick<BbuiWatch, 'outage' | 'mayBeOut' | 'onReturn'>;
   /** The browser's own: it holds the waits. */
   clock: Clock;
   /** The site's time: it dates the snapshot and the answers. */
@@ -460,7 +464,7 @@ export function createLiveSource({
   const keepInWire = createKeep(share);
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
-    const part = hosts.part();
+    const part = shown(hosts);
     if (part.data === null) return part;
     const answer = part.data;
     const { data } = gpus.part();
@@ -475,37 +479,66 @@ export function createLiveSource({
 
   const feed = createFeed(FEED_CAPS);
   const arrivals = createArrivals(rules);
+  /** The reads whose failure the pages were last told of, or told that nobody knows. */
+  const told = new Map<Poller<unknown>, 'known' | 'unsure'>();
+  /**
+   * A read as the pages see it. A failure of BBUI itself does not count until BBUI answers another
+   * read, or is said to be silent: for a few seconds, it would blame the service. What the pages
+   * were told before stays.
+   */
+  function shown<T>(poller: Poller<T>, part = poller.part()): Part<T> {
+    const { failure } = part;
+    if (failure?.unsure) told.set(poller, 'unsure');
+    else if (!holds(failure)) told.delete(poller);
+    else if (!poller.isLost() || !bbui.mayBeOut()) told.set(poller, 'known');
+    else if (told.get(poller) !== 'known') {
+      const early = told.has(poller) ? { unsure: true as const } : { count: 1 };
+      return { ...part, failure: { ...failure, ...early } };
+    }
+    return part;
+  }
+
   function build(): Snapshot {
     const at = now();
     const inventory = inventoryPart();
     const { data: list } = inventory;
     const known = keep('known', [list], () => list && new Map(list.map((h) => [h.name, h])));
-    const prometheus = prometheusAlerts.part();
+    const prometheus = shown(prometheusAlerts);
     const { pending, unreached } = arrivals(prometheus, alerts.part(), known, at);
-    const board = store.board.part();
+    const board = shown(store.board);
     const parts = {
       ...NO_PARTS,
       inventory,
-      summaries: given,
-      supervisionHosts: supervisionHosts.part(),
-      slurmHosts: slurmHosts.part(),
+      summaries: {
+        supervision: shown(summaries.supervision, given.supervision),
+        operation: shown(summaries.operation, given.operation),
+        slurm: shown(summaries.slurm, given.slurm),
+      },
+      supervisionHosts: shown(supervisionHosts),
+      slurmHosts: shown(slurmHosts),
       packJobs: {
         ...NO_PARTS.packJobs,
-        operation: jobsOf(operationJobs.part()),
-        slurm: jobsOf(slurmJobs.part()),
+        operation: jobsOf(shown(operationJobs)),
+        slurm: jobsOf(shown(slurmJobs)),
       },
-      alerts: alerts.part(),
-      silences: silences.part(),
+      alerts: shown(alerts),
+      silences: shown(silences),
       pending,
-      audit: audit.part(),
-      jobs: batchJobs.part(),
+      audit: shown(audit),
+      jobs: shown(batchJobs),
       board: stateOf(board),
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepInWire);
-    return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
+    return feed.observe({
+      ...read,
+      bbui: bbui.outage(),
+      ruleAlerts,
+      unreached,
+      board: board.data ?? NO_BOARD,
+    });
   }
 
   let snapshot = build();
@@ -690,6 +723,29 @@ export function createLiveSource({
     consoles.refresh();
     void readRecords();
   }
+
+  /**
+   * BBUI answers again: what failed meanwhile was not of the services, which are all asked anew. So
+   * are the questions in flight, which left while it did not answer and can take their whole time.
+   */
+  function bbuiReturned() {
+    session.askAgain();
+    // `given` may keep what was before a hiccup.
+    const same = PACKS.filter((pack) => given[pack] === summaries[pack].part());
+    for (const poller of pollers) poller.doubt();
+    for (const pack of same) given[pack] = summaries[pack].part();
+    changed = true;
+    // Once the answer that tells it has come to its own read.
+    clock.after(0, () => {
+      if (over.signal.aborted || halt === null) return;
+      beginRound();
+      for (const poller of pollers) poller.retry();
+      hostReads.refresh();
+      consoles.refresh();
+      void readRecords();
+    });
+  }
+  bbui.onReturn(bbuiReturned);
 
   function tick() {
     // Here and not when the last listener leaves: React lets go of a source and takes it again at

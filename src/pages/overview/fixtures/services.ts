@@ -1,7 +1,7 @@
 // Test helpers: the word of the services, and the window that it opens.
 import { fireEvent, screen, within } from '@testing-library/react';
 
-const WORD = /services? OK$|^Checking the services$/;
+const WORD = /services? OK$|^Checking the services$|^Services not known$/;
 export const servicesWord = () => screen.getByRole('button', { name: WORD });
 /** The window, opened by a click when it is not. */
 export function servicesWindow(): HTMLElement {
