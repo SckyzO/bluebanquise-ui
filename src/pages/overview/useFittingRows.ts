@@ -17,20 +17,34 @@ export function fittingRows(past: readonly number[], most: number): number {
   return most - (fits === -1 ? past.indexOf(Math.min(...past)) : fits);
 }
 
-const isAwaited = ({ asOf, failure }: ReadState) => asOf === null && !holds(failure);
+/** How much of the first data is there: `some` once what is missing may not come soon. */
+export type FirstData = 'none' | 'some' | 'all';
+const IN_ORDER: readonly FirstData[] = ['none', 'some', 'all'];
+
+function dataOf({ asOf, failure }: ReadState): FirstData {
+  // A pack that the site does not have has said all it will.
+  if (asOf !== null || failure?.kind === 'absent') return 'all';
+  return holds(failure) ? 'some' : 'none';
+}
 
 /**
- * Whether all that sets the heights of the page has answered once, or will not soon: the host list,
- * the alerts, the store and the packs, with the hosts of two of them.
+ * Whether all that sets the heights of the page has answered once: the host list, the alerts, the
+ * store and the packs, with the hosts of two of them for a role that reads them (`canRead`).
  */
-export function hasFirstData({ reads }: Pick<Snapshot, 'reads'>): boolean {
-  if ([reads.inventory, reads.alerts, reads.board].some(isAwaited)) return false;
-  return (['supervision', 'operation', 'slurm'] as const).every((pack) => {
-    const summary = reads[`${pack}Summary`];
-    if (isAwaited(summary)) return false;
-    // The list of hosts is asked for once the summary has answered.
-    return pack === 'operation' || summary.asOf === null || !isAwaited(reads[`${pack}Hosts`]);
-  });
+export function firstDataOf({ reads }: Pick<Snapshot, 'reads'>, canRead: boolean): FirstData {
+  const needed = [
+    reads.inventory,
+    reads.alerts,
+    reads.board,
+    reads.supervisionSummary,
+    reads.operationSummary,
+    reads.slurmSummary,
+  ];
+  // The list of hosts of a pack is asked for once its summary has answered.
+  if (canRead && reads.supervisionSummary.asOf !== null) needed.push(reads.supervisionHosts);
+  if (canRead && reads.slurmSummary.asOf !== null) needed.push(reads.slurmHosts);
+  const parts = needed.map(dataOf);
+  return IN_ORDER.find((data) => parts.includes(data))!;
 }
 
 /** What scrolls around an element. */
@@ -53,11 +67,47 @@ function onResize(listener: () => void) {
   return () => window.removeEventListener('resize', listener);
 }
 
+/** The choices of Customize that change the height of a line, as Cosmos sets them on the page. */
+const LINE_ATTRIBUTES = ['data-text-size', 'data-density', 'data-font'];
+/** How long the page keeps one width before it counts: the sidebar folds in many steps. */
+const STILL_MS = 150;
+
+/** A number that changes when something other than the window has changed the heights of the page. */
+function useLayoutTurn(inList: RefObject<Element | null>): number {
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    const again = () => setTurn((n) => n + 1);
+    const lines = new MutationObserver(again);
+    lines.observe(document.documentElement, { attributeFilter: LINE_ATTRIBUTES });
+
+    const page = inList.current && scrollerOf(inList.current);
+    if (!(page instanceof HTMLElement)) return () => lines.disconnect();
+    let width = page.offsetWidth;
+    let timer: number | undefined;
+    const widths = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      if (page.offsetWidth === width) return;
+      timer = window.setTimeout(() => {
+        width = page.offsetWidth;
+        again();
+      }, STILL_MS);
+    });
+    widths.observe(page);
+    return () => {
+      lines.disconnect();
+      widths.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [inList]);
+  return turn;
+}
+
 /**
  * The most rows that the list may have, `most` at most. It is settled before the page is painted:
  * the list is drawn with each number in turn, from the most, and measured. Then again when the
- * window or `settledFor` changes, and never because a row came or went. Until the fonts are there,
- * a row is a little lower: they settle it again too, the first time the page opens.
+ * window, its layout or `settledFor` changes, and when the first data is there. Never because a row
+ * came or went: while `isMeasured`, the list keeps the room of the rows that it does not have.
+ * Until the fonts are there, a row is a little lower: they settle it again too.
  *
  * @param isOn Whether the number follows the window: `most` otherwise.
  * @param inList An element of the list's card.
@@ -66,6 +116,7 @@ export function useFittingRows({
   isOn,
   most,
   isSplit,
+  firstData,
   settledFor,
   inList,
 }: {
@@ -73,12 +124,18 @@ export function useFittingRows({
   most: number;
   /** Whether the map is beside the list: the whole page can then fit. */
   isSplit: boolean;
+  firstData: FirstData;
   settledFor: string;
   inList: RefObject<Element | null>;
-}): number {
+}): { rows: number; isMeasured: boolean } {
   const size = useSyncExternalStore(onResize, windowSize);
-  const [hasFonts, setHasFonts] = useState(false);
-  const key = [isOn, most, isSplit, size, hasFonts, settledFor].join(' ');
+  const turn = useLayoutTurn(inList);
+  const [fonts, setFonts] = useState(0);
+  // A source that stops later takes nothing back.
+  const [data, setData] = useState(firstData);
+  if (IN_ORDER.indexOf(firstData) > IN_ORDER.indexOf(data)) setData(firstData);
+
+  const key = [isOn, most, isSplit, size, turn, fonts, data, settledFor].join(' ');
   const start = { key, rows: most, past: [] as number[], isSettled: !isOn };
   const [held, setHeld] = useState(start);
   let now = held;
@@ -94,25 +151,26 @@ export function useFittingRows({
       const list = inList.current?.closest('section');
       const page = list && scrollerOf(list);
       if (!page) return;
-      const all = [...past, pastWindow(list, page, isSplit)];
-      const isLast = all.at(-1)! <= 0 || rows === LEAST;
+      const px = pastWindow(list, page, isSplit);
+      const all = [...past, px];
+      const isLast = px <= 0 || rows === LEAST;
       const next = isLast ? fittingRows(all, most) : rows - 1;
       setHeld({ key, rows: next, past: all, isSettled: isLast });
     };
     measure();
   }, [isSettled, key, rows, past, most, isSplit, inList]);
 
-  // After the first measure, which is what asks for them. jsdom has no fonts.
+  // After each measure, since what it draws is what asks for a font. jsdom has none.
   useEffect(() => {
     if (!('fonts' in document) || document.fonts.status === 'loaded') return;
     let isGone = false;
     void document.fonts.ready.then(() => {
-      if (!isGone) setHasFonts(true);
+      if (!isGone) setFonts((n) => n + 1);
     });
     return () => {
       isGone = true;
     };
-  }, []);
+  }, [key]);
 
-  return rows;
+  return { rows, isMeasured: !isSettled };
 }

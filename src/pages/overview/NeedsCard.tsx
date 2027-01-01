@@ -1,7 +1,7 @@
 // What needs someone: the first rows of Now, one line each, and what no row says, in links under
 // them. Its actions, its filters and its details are in Operations, where a click on a row leads.
 import { Link, type ColumnDef } from '@sckyzo/cosmos-react';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
@@ -22,12 +22,16 @@ import type { Row } from '../operations/stages';
 import { countOf, hrefOf, needsLinks, needsRows } from './needs';
 import { useNowData } from './nowData';
 import { useOverviewChoices } from './overviewChoices';
-import { hasFirstData, useFittingRows } from './useFittingRows';
+import { firstDataOf, useFittingRows } from './useFittingRows';
 
 const ROWS_MAX = 10;
 const PHONE_ROWS_MAX = 6;
 
 const TITLE = 'What needs someone';
+
+/** The height of `--rows` rows of one line, with the head of the table: paddings, text and border. */
+const ROOM =
+  'min-h-[calc(2*var(--spacing-cell-head)+1.34*var(--text-xs)+1px+var(--rows)*(2*var(--spacing-cell-body)+1.6*var(--text-sm)+1px))]';
 
 export function NeedsCard() {
   const { canRead } = useRole();
@@ -46,12 +50,13 @@ export function NeedsCard() {
   const { needsRows: chosen, look, cpuGpuTile } = useOverviewChoices();
   const most = Math.min(onPhone ? PHONE_ROWS_MAX : ROWS_MAX, chosen === 'auto' ? ROWS_MAX : chosen);
   const title = useRef<HTMLHeadingElement>(null);
-  const max = useFittingRows({
+  const { rows: max, isMeasured } = useFittingRows({
     // The tiles of a phone fill its window: the list is always past it.
     isOn: chosen === 'auto' && !onPhone,
     most,
     isSplit: split,
-    settledFor: `${look} ${cpuGpuTile} ${hasFirstData(snapshot)}`,
+    firstData: firstDataOf(snapshot, canRead),
+    settledFor: `${look} ${cpuGpuTile}`,
     inList: title,
   });
   const rows = useMemo(() => all.slice(0, max), [all, max]);
@@ -125,24 +130,29 @@ export function NeedsCard() {
         </Link>
       }
     >
-      <AppTable
-        place="card"
-        aria-label={TITLE}
-        rows={rows}
-        columns={columns}
-        phone={phone}
-        rowKey={rowKeyOf}
-        onRowClick={open}
-        // My rows have an edge; their Stage cell says it in words.
-        rowIntent={(row) => (row.who.mine ? 'brand' : undefined)}
-        pagination={false}
-        emptyTitle={
-          waiting === null ? 'Nothing needs anyone' : missingTitle(waiting, now, timeZone)
-        }
-        emptyDescription={
-          waiting !== null && waiting.since === null ? noDataText(waiting) : undefined
-        }
-      />
+      <div
+        className={isMeasured ? ROOM : undefined}
+        style={isMeasured ? ({ '--rows': max } as CSSProperties) : undefined}
+      >
+        <AppTable
+          place="card"
+          aria-label={TITLE}
+          rows={rows}
+          columns={columns}
+          phone={phone}
+          rowKey={rowKeyOf}
+          onRowClick={open}
+          // My rows have an edge; their Stage cell says it in words.
+          rowIntent={(row) => (row.who.mine ? 'brand' : undefined)}
+          pagination={false}
+          emptyTitle={
+            waiting === null ? 'Nothing needs anyone' : missingTitle(waiting, now, timeZone)
+          }
+          emptyDescription={
+            waiting !== null && waiting.since === null ? noDataText(waiting) : undefined
+          }
+        />
+      </div>
       {(all.length > rows.length || links.length > 0) && (
         // At the end of the card, which the map beside it can make taller than its rows.
         <ul className="mt-auto flex flex-col gap-x-5 gap-y-2 px-4 py-3 sm:flex-row sm:flex-wrap">

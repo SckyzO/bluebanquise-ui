@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FailureKind, ReadId, ReadState } from '../../data/model';
 import { makeSnapshot, NOW } from '../operations/fixtures/ops';
-import { fittingRows, hasFirstData } from './useFittingRows';
+import { firstDataOf, fittingRows } from './useFittingRows';
 
 describe('fittingRows', () => {
   it.each([
@@ -17,7 +17,7 @@ describe('fittingRows', () => {
   });
 });
 
-describe('hasFirstData', () => {
+describe('firstDataOf', () => {
   const NONE: ReadState = { asOf: null, failure: null };
   const failed = (kind: FailureKind, count: number): ReadState => ({
     asOf: null,
@@ -28,8 +28,8 @@ describe('hasFirstData', () => {
     return { ...s, reads: { ...s.reads, ...reads } };
   };
 
-  it('is there once all that sets the heights has answered', () => {
-    expect(hasFirstData(withReads({}))).toBe(true);
+  it('is all there once all that sets the heights has answered', () => {
+    expect(firstDataOf(withReads({}), true)).toBe('all');
   });
 
   it.each([
@@ -42,16 +42,27 @@ describe('hasFirstData', () => {
     'slurmSummary',
     'slurmHosts',
   ] as const)('waits for %s', (read) => {
-    expect(hasFirstData(withReads({ [read]: NONE }))).toBe(false);
+    expect(firstDataOf(withReads({ [read]: NONE }), true)).toBe('none');
+  });
+
+  it('does not wait for the lists of the packs, which a viewer does not read', () => {
+    const s = withReads({ supervisionHosts: NONE, slurmHosts: NONE });
+    expect(firstDataOf(s, false)).toBe('all');
   });
 
   it.each([
-    ['down', 2, true],
-    ['down', 1, false],
-    ['absent', 1, true],
-  ] as const)('with a pack that is %s, asked %i times, says %s', (kind, count, isThere) => {
+    ['down', 2, 'some'],
+    ['down', 1, 'none'],
+    // Not a pack of this site: nothing of it will come.
+    ['absent', 1, 'all'],
+  ] as const)('with a pack that is %s, asked %i times, says %s', (kind, count, said) => {
     // The list of its hosts is then not asked for.
     const s = withReads({ slurmSummary: failed(kind, count), slurmHosts: NONE });
-    expect(hasFirstData(s)).toBe(isThere);
+    expect(firstDataOf(s, true)).toBe(said);
+  });
+
+  it('waits for a source that may answer, though another does not', () => {
+    const s = withReads({ alerts: failed('down', 2), inventory: NONE });
+    expect(firstDataOf(s, true)).toBe('none');
   });
 });

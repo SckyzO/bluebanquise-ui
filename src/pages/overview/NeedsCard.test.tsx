@@ -62,7 +62,7 @@ const renderOf = (over: Partial<Snapshot>, role?: Role) =>
 
 /** `n` nodes, each with an alert of its own name: as many rows. */
 function causes(n: number): { hosts: Host[]; alerts: Alert[] } {
-  const hosts = makeHosts(`c[001-${String(n).padStart(3, '0')}]`);
+  const hosts = n === 0 ? [] : makeHosts(`c[001-${String(n).padStart(3, '0')}]`);
   const alerts = hosts.map(({ name }, i) =>
     makeAlert({ name: `Alert${i}`, host: name, since: NOW - (n - i) * MINUTE })
   );
@@ -201,7 +201,15 @@ describe('NeedsCard', () => {
     let measured: number[];
 
     const listed = () => document.querySelectorAll('tbody tr').length;
-    const listBottom = () => ABOVE + listed() * ROW + BELOW;
+    /** The rows that the list keeps room for while it is measured. */
+    const kept = () =>
+      Number(
+        document
+          .querySelector<HTMLElement>('[style*="--rows"]')
+          ?.style.getPropertyValue('--rows') ?? 0
+      );
+    const listBottom = () => ABOVE + Math.max(listed(), kept()) * ROW + BELOW;
+    const scroller = () => document.querySelector<HTMLElement>('[data-testid="page"]')!;
 
     beforeEach(() => {
       windowHeight = 1100;
@@ -218,14 +226,19 @@ describe('NeedsCard', () => {
       ) {
         const isList = this.tagName === 'SECTION';
         if (isList) measured.push(listed());
-        return new DOMRect(0, 0, 1000, isList ? listBottom() : windowHeight);
+        return new DOMRect(
+          0,
+          isList ? -scroller().scrollTop : 0,
+          1000,
+          isList ? listBottom() : windowHeight
+        );
       });
     });
     afterEach(() => vi.restoreAllMocks());
 
-    const openPage = (source: DataSource) =>
+    const openPage = (source: DataSource, role: Role = 'operator') =>
       render(
-        <div style={{ overflowY: 'auto' }}>
+        <div style={{ overflowY: 'auto' }} data-testid="page">
           <OverviewChoicesProvider>
             <NowDataProvider>
               <NeedsCard />
@@ -233,7 +246,7 @@ describe('NeedsCard', () => {
             {createElement(Rows)}
           </OverviewChoicesProvider>
         </div>,
-        { wrapper: nowWrapper(source, 'operator') }
+        { wrapper: nowWrapper(source, role) }
       );
     /** Picks a number of rows, as the Display button does. */
     function Rows() {
@@ -309,47 +322,165 @@ describe('NeedsCard', () => {
       expect(bodyRows()).toHaveLength(9);
     });
 
-    it('does not measure again because a row came or went', () => {
-      const { source, publish } = fakeSource(makeSnapshot(causes(7)));
-      openPage(source);
+    it('ends in the window in one column, on a page already scrolled', () => {
+      setWindowWidth(1440);
+      windowHeight = 1000;
+      open();
+      scroller().scrollTop = 200;
+      resize(800);
       expect(bodyRows()).toHaveLength(7);
+    });
+
+    it.each([0, 3])('with %i rows at first, keeps room for the ones to come', (n) => {
+      const { source, publish } = fakeSource(makeSnapshot(causes(n)));
+      openPage(source);
       const before = measured.length;
       act(() => publish(makeSnapshot(causes(12))));
-      expect(bodyRows()).toHaveLength(10);
+      expect(bodyRows()).toHaveLength(7);
       act(() => publish(makeSnapshot(causes(3))));
       expect(bodyRows()).toHaveLength(3);
       expect(measured).toHaveLength(before);
+      expect(kept()).toBe(0);
     });
 
-    it('measures again once, when the first data is there', () => {
-      const first = makeSnapshot({});
-      const { source, publish } = fakeSource({
-        ...first,
-        reads: { ...first.reads, alerts: { asOf: null, failure: null } },
+    describe('while the first data comes', () => {
+      const NONE: ReadState = { asOf: null, failure: null };
+      const SILENT: ReadState = {
+        asOf: null,
+        failure: { kind: 'down', message: '', since: NOW, count: 2, refusedLogin: false },
+      };
+      const withReads = (n: number, reads: Partial<Snapshot['reads']>) => {
+        const s = makeSnapshot(causes(n));
+        return { ...s, reads: { ...s.reads, ...reads } };
+      };
+
+      it('measures again once, when it is there', () => {
+        const { source, publish } = fakeSource(withReads(0, { alerts: NONE }));
+        openPage(source);
+        // What has come since is higher: the tiles, and the banner of an outage.
+        windowHeight = 1050;
+        act(() => publish(makeSnapshot(causes(12))));
+        expect(bodyRows()).toHaveLength(6);
+        windowHeight = 1100;
+        act(() => publish(makeSnapshot(causes(11))));
+        expect(bodyRows()).toHaveLength(6);
       });
-      openPage(source);
-      act(() => publish(makeSnapshot(causes(12))));
-      expect(bodyRows()).toHaveLength(7);
-      const before = measured.length;
-      act(() => publish(makeSnapshot(causes(11))));
-      expect(measured).toHaveLength(before);
+
+      it('does it for a viewer too, who does not read the lists of the packs', () => {
+        const lists = { supervisionHosts: NONE, slurmHosts: NONE };
+        const { source, publish } = fakeSource(withReads(0, { ...lists, alerts: NONE }));
+        openPage(source, 'viewer');
+        windowHeight = 1050;
+        act(() => publish(withReads(12, lists)));
+        expect(bodyRows()).toHaveLength(6);
+      });
+
+      it('measures once more when a source that was silent at first answers', () => {
+        const silent = { supervisionSummary: SILENT, supervisionHosts: NONE };
+        const { source, publish } = fakeSource(withReads(12, silent));
+        openPage(source);
+        expect(bodyRows()).toHaveLength(7);
+        windowHeight = 1050;
+        // Its summary first: the page is not full yet.
+        act(() => publish(withReads(12, { supervisionHosts: NONE })));
+        expect(bodyRows()).toHaveLength(7);
+        act(() => publish(makeSnapshot(causes(12))));
+        expect(bodyRows()).toHaveLength(6);
+        // Another outage changes nothing.
+        windowHeight = 1100;
+        act(() => publish(withReads(12, { supervisionSummary: SILENT })));
+        act(() => publish(makeSnapshot(causes(12))));
+        expect(bodyRows()).toHaveLength(6);
+      });
     });
 
-    it('measures again when the fonts of the page have come', async () => {
-      let come = () => {};
-      const ready = new Promise<void>((resolve) => (come = resolve));
-      const fonts = { status: 'loading', ready };
-      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
-      onTestFinished(() => void Reflect.deleteProperty(document, 'fonts'));
+    it.each(['data-text-size', 'data-density', 'data-font'])(
+      'measures again when Customize changes %s',
+      async (attribute) => {
+        open();
+        onTestFinished(() => document.documentElement.removeAttribute(attribute));
+        windowHeight = 1050;
+        await act(async () => document.documentElement.setAttribute(attribute, 'x'));
+        expect(bodyRows()).toHaveLength(6);
+      }
+    );
+
+    it('measures again once the sidebar has folded, and not at each step of it', () => {
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
+      let width = 2000;
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => width);
+      const observers: (() => void)[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            observers.push(callback);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+      onTestFinished(() => void vi.unstubAllGlobals());
+      const step = (px: number) => {
+        width = px;
+        act(() => observers.forEach((observer) => observer()));
+        act(() => vi.advanceTimersByTime(16));
+      };
       open();
-      expect(bodyRows()).toHaveLength(7);
-      // Their lines are higher.
+      step(2000);
+      act(() => vi.advanceTimersByTime(1000));
       windowHeight = 1050;
-      await act(async () => {
-        come();
-        await ready;
-      });
+      for (const px of [2050, 2100, 2190]) step(px);
+      expect(bodyRows()).toHaveLength(7);
+      act(() => vi.advanceTimersByTime(1000));
       expect(bodyRows()).toHaveLength(6);
+    });
+
+    describe('with fonts that come late', () => {
+      let come: () => void;
+      const fonts = { status: 'loading', ready: Promise.resolve() };
+      const load = () => {
+        fonts.status = 'loading';
+        fonts.ready = new Promise<void>((resolve) => (come = resolve));
+      };
+      const loaded = () =>
+        act(async () => {
+          fonts.status = 'loaded';
+          come();
+          await fonts.ready;
+        });
+      beforeEach(() => {
+        load();
+        Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+      });
+      afterEach(() => void Reflect.deleteProperty(document, 'fonts'));
+
+      it('measures again when they are there', async () => {
+        open();
+        expect(bodyRows()).toHaveLength(7);
+        // Their lines are higher.
+        windowHeight = 1050;
+        await loaded();
+        expect(bodyRows()).toHaveLength(6);
+      });
+
+      it('does it again for a font that only the first rows ask for', async () => {
+        const first = makeSnapshot(causes(0));
+        const { source, publish } = fakeSource({
+          ...first,
+          reads: { ...first.reads, alerts: { asOf: null, failure: null } },
+        });
+        openPage(source);
+        await loaded();
+        load();
+        act(() => publish(makeSnapshot(causes(12))));
+        expect(bodyRows()).toHaveLength(7);
+        windowHeight = 1050;
+        await loaded();
+        expect(bodyRows()).toHaveLength(6);
+      });
     });
   });
 

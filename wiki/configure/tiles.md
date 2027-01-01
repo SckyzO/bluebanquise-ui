@@ -79,8 +79,8 @@ Four more keys of `overview` say how the Overview looks for whoever has not chan
 
 With `auto`, the list has from 5 to 10 rows:
 
-- On a wide screen, where the map is beside the list, as many as it takes for the whole page to fit in the window. When it cannot fit, as many as the map leaves room for.
-- On a narrower one, as many as it takes for the list to end in the window.
+- On a wide screen, where the map is beside the list, the most rows with which the whole page fits in the window. When it cannot fit, as many as the map leaves room for.
+- On a narrower one, the most rows with which the list ends in the window.
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
 
