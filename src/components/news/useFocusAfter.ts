@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * The props of what holds the news: once it goes with the focus in it, because its news was seen or
- * is over, `give` has to find another place for the focus.
+ * The props of what holds the news. `canHold`: it has a link or a button. Once it has none left and
+ * the focus was in it, because its news was seen or is over, `give` has to find another place.
  */
-export function useFocusAfter(isShown: boolean, give: () => void) {
+export function useFocusAfter(canHold: boolean, give: () => void) {
   const hasFocus = useRef(false);
   useEffect(() => {
-    if (isShown || !hasFocus.current) return;
+    if (canHold || !hasFocus.current) return;
     hasFocus.current = false;
     give();
-  }, [isShown, give]);
+  }, [canHold, give]);
   return {
     onFocus: () => void (hasFocus.current = true),
     onBlur: () => void (hasFocus.current = false),

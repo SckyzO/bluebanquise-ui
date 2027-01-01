@@ -26,7 +26,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const onShown = vi.fn();
+const onHeight = vi.fn();
+/** jsdom lays nothing out: the height of the banner. */
+let height = 46;
+const isBanner = (el: HTMLElement) => el.getAttribute('aria-label') === 'What is new';
+beforeEach(() => {
+  height = 46;
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return isBanner(this) ? height : 0;
+  });
+});
+afterEach(() => vi.restoreAllMocks());
 
 function Page({ place }: { place: NewsPlace }) {
   const now = useOperations('today', 'cause');
@@ -36,7 +48,7 @@ function Page({ place }: { place: NewsPlace }) {
       <main>
         <h1>Cluster overview</h1>
         <NewsCounter now={now} />
-        <NewsBanner now={now} onShown={onShown} />
+        <NewsBanner now={now} onHeight={onHeight} />
       </main>
     </PreferencesContext>
   );
@@ -118,18 +130,42 @@ describe('NewsBanner', () => {
 
   it('closes on its cross, which ends the visit, and comes back with what is new after', async () => {
     const { publish, markRead } = renderBanner(newsOf(2));
-    expect(onShown).toHaveBeenLastCalledWith(true);
+    expect(onHeight).toHaveBeenLastCalledWith(46);
     cross().focus();
     await act(async () => void fireEvent.click(cross()));
     expect(markRead).toHaveBeenCalledExactlyOnceWith('jdoe');
     const seen = { me: { user: 'jdoe', lastVisit: NOW } };
     publish(newsOf(2, seen));
     expect(query()).toBeNull();
-    expect(onShown).toHaveBeenLastCalledWith(false);
+    expect(onHeight).toHaveBeenLastCalledWith(0);
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     const alerts = [makeAlert({ name: 'NodeDown', host: 'c001', since: NOW + MINUTE })];
     publish(newsOf(1, seen, { alerts, now: NOW + 2 * MINUTE }));
     expect(banner()).toHaveTextContent('New since 09:00 UTC: c001 Node down.');
+  });
+
+  it('says its height again when its text takes another line', () => {
+    const { publish } = renderBanner(newsOf(1));
+    expect(onHeight).toHaveBeenLastCalledWith(46);
+    height = 66;
+    publish(newsOf(7, OTHERS));
+    expect(onHeight).toHaveBeenLastCalledWith(66);
+  });
+
+  it('gives the focus to the title when a source is silent once all is seen, and only then', async () => {
+    const slurmSummary = { asOf: NOW - HOUR, failure: down() };
+    const { publish } = renderBanner(withReads(newsOf(2), { slurmSummary }));
+    cross().focus();
+    await act(async () => void fireEvent.click(cross()));
+    const seen = newsOf(2, { me: { user: 'jdoe', lastVisit: NOW } });
+    publish(withReads(seen, { slurmSummary }));
+    expect(banner()).toHaveTextContent('What is new is not known');
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title).toHaveFocus();
+    title.blur();
+    publish(seen);
+    expect(query()).toBeNull();
+    expect(document.body).toHaveFocus();
   });
 
   it('says that the news is not known, with no cross, and keeps what it can count', () => {

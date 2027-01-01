@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BatchContext, type Batches } from '../actions/useBatches';
 import { Notifications } from '../../app/Notifications';
@@ -46,7 +47,14 @@ const BATCHES: Batches = {
   counts: () => false,
 };
 
-const Count = () => <p>{useNowData().items.length} issues</p>;
+function Count() {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <button onClick={() => setIsOpen(true)}>
+      {useNowData().items.length} issues{isOpen && ', open'}
+    </button>
+  );
+}
 
 function Site({ place, overview }: { place: NewsPlace; overview: boolean }) {
   const preferences = { ...DEFAULT_PREFERENCES, times: 'utc' as const, news: place };
@@ -161,6 +169,48 @@ describe('the news in the bell', () => {
     expect(query()).toBeNull();
     expect(trigger()).not.toHaveTextContent(/\d/);
     expect(panel()).toHaveFocus();
+  });
+
+  it('keeps the focus in the panel when a source is silent once all is seen', async () => {
+    const slurmSummary = { asOf: NOW - MINUTE, failure: down() };
+    const { publish } = renderBell(withReads(newsOf(2), { slurmSummary }));
+    fireEvent.click(trigger());
+    const button = within(part()).getByRole('button', { name: 'Mark as seen' });
+    button.focus();
+    await act(async () => void fireEvent.click(button));
+    const seen = newsOf(2, { me: { user: 'jdoe', lastVisit: NOW } });
+    publish(withReads(seen, { slurmSummary }));
+    expect(part()).toHaveTextContent('What is new is not known');
+    expect(panel()).toHaveFocus();
+  });
+
+  it('beats for a notification not read yet, and not for the news', () => {
+    renderBell(newsOf(3, {}, { notifications: [alert] }));
+    const beats = () => trigger().querySelector('.animate-ping') !== null;
+    expect(beats()).toBe(true);
+    fireEvent.click(trigger());
+    expect(trigger()).toHaveTextContent('3');
+    expect(beats()).toBe(false);
+    fireEvent.click(trigger());
+    expect(beats()).toBe(false);
+  });
+
+  it('makes the panel higher only for the news', () => {
+    const { publish } = renderBell(newsOf(3));
+    fireEvent.click(trigger());
+    const isHigher = () => panel().querySelector('[class*="38rem"]') !== null;
+    expect(isHigher()).toBe(true);
+    publish(newsOf(0));
+    expect(isHigher()).toBe(false);
+  });
+
+  it('draws nothing anew on the Overview when the choice changes', () => {
+    const { choose } = renderBell(newsOf(3), { overview: true });
+    fireEvent.click(screen.getByRole('button', { name: '3 issues' }));
+    for (const place of ['counter', 'bell'] as const) {
+      choose(place);
+      expect(screen.getByRole('button', { name: '3 issues, open' })).toBeInTheDocument();
+    }
   });
 
   it('has nothing when nothing is new', () => {

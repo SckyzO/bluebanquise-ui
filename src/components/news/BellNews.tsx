@@ -18,7 +18,7 @@ export function BellNews({ news, close }: { news: News | null; close: () => void
   const toPanel = useCallback(() => {
     if (focusIsLost()) place.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
   }, []);
-  const focus = useFocusAfter(news !== null, toPanel);
+  const focus = useFocusAfter(news !== null && news.unknown === null, toPanel);
   return (
     <div ref={place} className="border-(--color-border)! empty:hidden" {...focus}>
       {news !== null && (

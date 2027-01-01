@@ -27,8 +27,8 @@ const selectHostCount = (s: Snapshot) =>
 
 // Under the provider, which the page is not.
 const Counter = () => <NewsCounter now={useNowData()} />;
-const Banner = ({ onShown }: { onShown: (isShown: boolean) => void }) => (
-  <NewsBanner now={useNowData()} onShown={onShown} />
+const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
+  <NewsBanner now={useNowData()} onHeight={onHeight} />
 );
 
 export function Overview() {
@@ -37,7 +37,7 @@ export function Overview() {
   const { split, phone } = useWindow();
   const hostCount = useSnapshot(selectHostCount);
   const map = useMapMode('overview');
-  const [hasNewsBanner, setHasNewsBanner] = useState(false);
+  const [newsHeight, setNewsHeight] = useState(0);
   // Two cards side by side share a height, whatever each holds.
   const columns = split ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
   const title = (
@@ -74,10 +74,10 @@ export function Overview() {
               </div>
             )}
             <SourceBanner />
-            <Banner onShown={setHasNewsBanner} />
+            <Banner onHeight={setNewsHeight} />
             <Kpis />
             <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
-              <NeedsCard mapMode={map.mode} hasNewsBanner={hasNewsBanner} />
+              <NeedsCard mapMode={map.mode} newsHeight={newsHeight} />
               <MapCard {...map} />
             </div>
             <div className={`grid gap-x-6 gap-y-5 ${hasHappened ? columns : 'grid-cols-1'}`}>

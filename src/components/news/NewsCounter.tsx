@@ -122,8 +122,9 @@ function Counter({ news }: { news: News }) {
 
 /**
  * How much is new since the visit, in the `badge` of the page's header; a click gives the list.
- * Nothing while nothing is new, or when the reader chose another place in Profile. As high as the title, so that the page does not move when it comes:
- * on a phone, "News not known" is its triangle alone.
+ * Nothing shows while nothing is new, nor when the news has another place, chosen in Profile. As
+ * high as the title, so that the page does not move when it comes: on a phone, "News not known" is
+ * its triangle alone.
  */
 export function NewsCounter({ now }: { now: NowData }) {
   const news = useNews('counter', now);

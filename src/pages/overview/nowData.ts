@@ -3,7 +3,7 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { selectSnapshot, useSnapshot } from '../../data/source';
-import { useNowOf, useOperations, type NowData } from '../operations/useOperations';
+import { useNowOf, type NowData } from '../operations/useOperations';
 
 const NowDataContext = createContext<NowData | null>(null);
 
@@ -29,13 +29,14 @@ export function SharedNowProvider({ children }: { children?: ReactNode }) {
 /** What the bell reads, or null when the news shows elsewhere. */
 export const useSharedNow = () => useContext(NowDataContext);
 
-function OwnNow({ children }: { children?: ReactNode }) {
-  return createElement(NowDataContext, { value: useOperations(...VIEW) }, children);
-}
-
-/** For the Overview: the issues of 10,000 hosts are not made twice when the bell has them. */
+/**
+ * For the Overview: the issues of 10,000 hosts are not made twice when the bell has them. Its tree
+ * is the same either way, for a choice made in another tab.
+ */
 export function NowDataProvider({ children }: { children?: ReactNode }) {
-  return useSharedNow() === null ? createElement(OwnNow, null, children) : children;
+  const shared = useSharedNow();
+  const own = useNowOf(useSnapshot(shared === null ? selectSnapshot : selectNone), ...VIEW);
+  return createElement(NowDataContext, { value: shared ?? own }, children);
 }
 
 export function useNowData(): NowData {

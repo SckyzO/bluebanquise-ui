@@ -162,13 +162,17 @@ export function Notifications() {
         <NotificationsPanel.Trigger
           ref={trigger}
           count={(open ? 0 : unread.length) + (news?.total ?? 0)}
+          // Not for the news, which may wait there all day.
+          ping={!open && unread.length > 0}
         />
         <NotificationsPanel.Content>
           <NotificationsPanel.Header
             title="Notifications"
             onMarkAllRead={() => setFresh(new Set())}
           />
-          <NotificationsPanel.List maxHeight="max-h-[min(38rem,calc(100dvh-9rem))]">
+          <NotificationsPanel.List
+            maxHeight={news === null ? undefined : 'max-h-[min(38rem,calc(100dvh-9rem))]'}
+          >
             <BellNews news={news} close={() => setOpen(false)} />
             {notifications.length === 0 ? (
               // Before the first answer of Alertmanager, an empty bell must not read as "all is well".
