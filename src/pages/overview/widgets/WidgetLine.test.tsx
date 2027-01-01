@@ -12,7 +12,10 @@ const mounted = vi.hoisted(() => vi.fn<(id: string) => void>());
 // Stand-ins, since the page has two widgets: a large one and four small ones, `d` for operators.
 vi.mock('../../../components/widgetLines', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../components/widgetLines')>()),
-  WIDGET_PLACES: { large: 2, a: 1, b: 1, c: 1, d: 1 },
+  WIDGET_INFO: {
+    large: { places: 2 },
+    ...{ a: { places: 1 }, b: { places: 1 }, c: { places: 1 }, d: { places: 1 } },
+  },
 }));
 vi.mock('./registry', () => {
   const widget = (id: string, isOffered: (site: { canRead: boolean }) => boolean = () => true) => {

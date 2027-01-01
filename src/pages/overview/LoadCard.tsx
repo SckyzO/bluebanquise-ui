@@ -9,6 +9,7 @@ import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { useTimeAxis } from '../../components/timeAxis';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
+import { WIDGET_INFO } from '../../components/widgetLines';
 import { alignSeries } from '../../data/alignSeries';
 import { hasSlurm } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
@@ -222,7 +223,7 @@ export function LoadCard() {
   const { pause, onPaused } = useAllocated();
   return (
     <Panel
-      title="Load and power"
+      title={WIDGET_INFO.load.title}
       sub="From Prometheus"
       action={<TimeRangeControls paused={pause.paused} onPaused={onPaused} />}
       wrap

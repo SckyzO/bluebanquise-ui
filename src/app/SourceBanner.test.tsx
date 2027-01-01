@@ -20,6 +20,7 @@ import {
 import { BOARD } from '../live/fixtures/store';
 import { AllocatedProvider } from '../pages/overview/allocated';
 import { LoadCard } from '../pages/overview/LoadCard';
+import { OverviewChoicesProvider } from '../pages/overview/overviewChoices';
 import { serviceRow, servicesWord } from '../pages/overview/fixtures/services';
 import { ServicesLine } from '../pages/overview/ServicesLine';
 import { createSimulatorSource } from '../sim';
@@ -53,9 +54,11 @@ function mount(source: DataSource, session: Session | null) {
               <SourceBanner />
             </div>
             <ServicesLine />
-            <AllocatedProvider>
-              <LoadCard />
-            </AllocatedProvider>
+            <OverviewChoicesProvider>
+              <AllocatedProvider>
+                <LoadCard />
+              </AllocatedProvider>
+            </OverviewChoicesProvider>
           </MemoryRouter>
         </RoleProvider>
       </DataSourceProvider>

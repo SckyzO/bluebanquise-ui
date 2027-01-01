@@ -62,6 +62,7 @@ function renderTiles({
   kpis = {},
   links = DEFAULT_CONFIG.links,
   logs = DEFAULT_CONFIG.logs,
+  overview = {},
 }: {
   url?: string;
   source?: Simulator;
@@ -69,8 +70,13 @@ function renderTiles({
   kpis?: Partial<Record<KpiKey, string>>;
   links?: Config['links'];
   logs?: Config['logs'];
+  overview?: Partial<Config['overview']>;
 } = {}) {
-  const config = { ...DEFAULT_CONFIG, links, logs, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
+  const config = {
+    ...{ ...DEFAULT_CONFIG, links, logs },
+    kpis: { ...DEFAULT_CONFIG.kpis, ...kpis },
+    overview: { ...DEFAULT_CONFIG.overview, ...overview },
+  };
   const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
@@ -269,6 +275,32 @@ describe('Overview', () => {
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
     );
     expect(inPage).toEqual(parts);
+  });
+
+  const regions = () =>
+    [...document.querySelectorAll('section')].map(
+      (el) => document.getElementById(el.getAttribute('aria-labelledby')!)!.textContent
+    );
+
+  it.each([
+    [{}, ['What needs someone', 'Cluster map', 'Load and power', 'What happened']],
+    [{ map: false }, ['What needs someone', 'Load and power', 'What happened']],
+    [
+      { widgets: [['happened'], ['load']] as const },
+      ['What needs someone', 'Cluster map', 'What happened', 'Load and power'],
+    ],
+    [{ widgets: [['load']] as const }, ['What needs someone', 'Cluster map', 'Load and power']],
+    [{ map: false, widgets: [] }, ['What needs someone']],
+  ])('has the map and the lines that the site gives: %j', (overview, names) => {
+    renderTiles({ overview });
+    expect(regions()).toEqual(names);
+  });
+
+  it.each([2560, 1920, 1440])('gives the list the whole width without the map, at %i px', (px) => {
+    setWindowWidth(px);
+    renderTiles({ overview: { map: false } });
+    expect(needs().closest('.grid')).toHaveClass('grid-cols-1');
+    expect(within(needs()).getByRole('columnheader', { name: 'Last update' })).toBeVisible();
   });
 
   it('has the button beside the title on a phone, and the services under', () => {

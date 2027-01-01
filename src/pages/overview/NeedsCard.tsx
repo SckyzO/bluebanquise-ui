@@ -14,6 +14,7 @@ import { countText } from '../../data/clusterSize';
 import { noDataText } from '../../data/noData';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { useSizeClass } from '../../data/useSizeClass';
+import { useConfig } from '../../config';
 import { cardLines } from '../operations/cardLines';
 import { Age, LastUpdateCell, Nodes, StageCell, What, Who } from '../operations/itemCells';
 import { NODES_COLUMN_WIDEST } from '../operations/itemText';
@@ -46,7 +47,9 @@ export function NeedsCard({ mapMode, newsHeight = 0 }: { mapMode: MapMode; newsH
   const snapshot = useSnapshot(selectSnapshot);
   const ops = useNowData();
   const { phone: onPhone, roomy, split, spacious } = useWindow();
-  const hasUpdate = split ? spacious : roomy;
+  const { map, widgets } = useConfig().overview;
+  // Without the map, the list has the whole width.
+  const hasUpdate = split && map ? spacious : roomy;
   const { now } = snapshot;
 
   const large = useSizeClass() === 'large';
@@ -61,7 +64,7 @@ export function NeedsCard({ mapMode, newsHeight = 0 }: { mapMode: MapMode; newsH
     most,
     isSplit: split,
     firstData: firstDataOf(snapshot, canRead),
-    settledFor: `${look} ${cpuGpuTile} ${mapMode} ${newsHeight}`,
+    settledFor: `${look} ${cpuGpuTile} ${map} ${mapMode} ${JSON.stringify(widgets)} ${newsHeight}`,
     inList: title,
   });
   const rows = useMemo(() => all.slice(0, max), [all, max]);

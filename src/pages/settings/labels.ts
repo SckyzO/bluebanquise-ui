@@ -65,6 +65,8 @@ export const OVERVIEW: Record<keyof OverviewConfig, string> = {
   cpuGpuTile: 'CPU and GPU tile',
   tilesColor: 'Colored tiles',
   needsRows: 'Rows in What needs someone',
+  map: 'Cluster map on the Overview',
+  widgets: 'Widgets of the Overview',
 };
 
 export const LOOK_LABELS: Record<TilesLook, string> = {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import type { Role } from '../../app/role';
 import type { MapMode } from '../../components/maps/modes';
-import { ConfigContext, DEFAULT_CONFIG } from '../../config';
+import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -365,6 +365,38 @@ describe('NeedsCard', () => {
       mapHeight = 530;
       fireEvent.click(screen.getByRole('button', { name: 'Racks' }));
       expect(bodyRows()).toHaveLength(9);
+    });
+
+    it('settles again when the map or the lines of widgets change', () => {
+      mapHeight = 430;
+      const page = (over: Partial<Config['overview']>) => (
+        <ConfigContext
+          value={{
+            config: { ...DEFAULT_CONFIG, overview: { ...DEFAULT_CONFIG.overview, ...over } },
+            warning: null,
+          }}
+        >
+          <div style={{ overflowY: 'auto' }} data-testid="page">
+            <OverviewChoicesProvider>
+              <NowDataProvider>
+                <NeedsCard mapMode="marks" />
+              </NowDataProvider>
+            </OverviewChoicesProvider>
+          </div>
+        </ConfigContext>
+      );
+      const { rerender } = render(page({}), {
+        wrapper: nowWrapper(fakeSource(makeSnapshot(causes(12))).source),
+      });
+      expect(bodyRows()).toHaveLength(7);
+      // Without the map, only the list sets the height of its line.
+      mapHeight = 0;
+      windowHeight = 1150;
+      rerender(page({ map: false }));
+      expect(bodyRows()).toHaveLength(8);
+      windowHeight = 1250;
+      rerender(page({ map: false, widgets: [] }));
+      expect(bodyRows()).toHaveLength(10);
     });
 
     it('waits for what sets its own height once it is on the page, as the map in Dots', () => {
