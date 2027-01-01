@@ -1,0 +1,68 @@
+// The parts of the Overview in small, for the drawer that chooses them.
+import type { ReactNode } from 'react';
+import { TONE_COLOR } from '../tileParts';
+
+const LINES = [0, 1, 2, 3];
+
+const Frame = ({ children }: { children: ReactNode }) => (
+  <svg
+    viewBox="0 0 49 32"
+    aria-hidden="true"
+    className="h-9 w-14 shrink-0 rounded-sm border border-gray-200 bg-gray-50 forced-color-adjust-none dark:border-gray-700 dark:bg-gray-900"
+  >
+    {children}
+  </svg>
+);
+
+/** A word or two. */
+const Words = ({ x, y, width }: { x: number; y: number; width: number }) => (
+  <rect x={x} y={y} width={width} height="2" rx="1" fill="currentColor" opacity="0.4" />
+);
+
+export const NeedsDrawing = () => (
+  <Frame>
+    {LINES.map((i) => (
+      <g key={i}>
+        <circle cx="7" cy={7 + i * 6} r="1.6" fill={i < 2 ? TONE_COLOR.bad : TONE_COLOR.warn} />
+        <Words x={12} y={6 + i * 6} width={30 - i * 3} />
+      </g>
+    ))}
+  </Frame>
+);
+
+const MAP_COLUMNS = 8;
+export const MapDrawing = () => (
+  <Frame>
+    {Array.from({ length: 4 * MAP_COLUMNS }, (_, i) => (
+      <rect
+        key={i}
+        x={5 + (i % MAP_COLUMNS) * 5}
+        y={6 + Math.floor(i / MAP_COLUMNS) * 5.4}
+        width="3.4"
+        height="3.4"
+        rx="0.8"
+        fill={i === 11 ? TONE_COLOR.bad : i === 20 ? TONE_COLOR.warn : TONE_COLOR.good}
+      />
+    ))}
+  </Frame>
+);
+
+export const LoadDrawing = () => (
+  <Frame>
+    <g fill="none" strokeWidth="1.8">
+      <path d="M5 22 12 15l7 3 8-9 8 5 9-6" className="stroke-brand-500" />
+      <path d="M5 26 14 23l10 1 10-4 10 1" style={{ stroke: TONE_COLOR.good }} />
+    </g>
+  </Frame>
+);
+
+export const HappenedDrawing = () => (
+  <Frame>
+    {LINES.map((i) => (
+      <g key={i}>
+        <Words x={5} y={6 + i * 6} width={6} />
+        <Words x={14} y={6 + i * 6} width={26 - (i % 2) * 7} />
+      </g>
+    ))}
+  </Frame>
+);

@@ -11,13 +11,15 @@ import { useSnapshot } from '../data/source';
 import { useConfig } from '../config';
 import { AllocatedProvider } from './overview/allocated';
 import { DisplayButton } from './overview/DisplayButton';
+import { DisplayDrawer } from './overview/DisplayDrawer';
 import { Kpis } from './overview/Kpis';
 import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
 import { NowDataProvider, useNowData } from './overview/nowData';
-import { OverviewChoicesProvider } from './overview/overviewChoices';
+import { OverviewChoicesProvider, useOverviewChoices } from './overview/overviewChoices';
 import { ServicesLine } from './overview/ServicesLine';
-import { WidgetLine } from './overview/widgets/WidgetLine';
+import { placeOf } from './overview/widgets/registry';
+import { WidgetLines } from './overview/widgets/WidgetLines';
 
 // null before the inventory has answered.
 const selectHostCount = (s: Snapshot) =>
@@ -29,14 +31,30 @@ const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
   <NewsBanner now={useNowData()} onHeight={onHeight} />
 );
 
-export function Overview() {
-  const { clusterName, overview } = useConfig();
-  const { split, phone } = useWindow();
-  const hostCount = useSnapshot(selectHostCount);
+/** The list with the map beside it, or alone without it, then the widgets. */
+function Cards({ newsHeight }: { newsHeight: number }) {
+  const { map: hasMap, widgets } = useOverviewChoices();
+  const { split } = useWindow();
   const map = useMapMode('overview');
-  const [newsHeight, setNewsHeight] = useState(0);
   // Two cards side by side share a height, whatever each holds.
-  const columns = split && overview.map ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
+  const columns = split && hasMap ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
+  return (
+    <>
+      <div id={placeOf('map')} className={`grid scroll-my-5 gap-x-6 gap-y-5 ${columns}`}>
+        <NeedsCard mapMode={map.mode} newsHeight={newsHeight} />
+        {hasMap && <MapCard {...map} />}
+      </div>
+      <WidgetLines lines={widgets} />
+    </>
+  );
+}
+
+export function Overview() {
+  const { clusterName } = useConfig();
+  const { phone } = useWindow();
+  const hostCount = useSnapshot(selectHostCount);
+  const [newsHeight, setNewsHeight] = useState(0);
+  const [isChoosing, setIsChoosing] = useState(false);
   const title = (
     <PageHeader
       as="h1"
@@ -46,6 +64,9 @@ export function Overview() {
       }
       badge={<Counter />}
     />
+  );
+  const display = (
+    <DisplayButton isOpen={isChoosing} onClick={() => setIsChoosing((was) => !was)} />
   );
   return (
     <OverviewChoicesProvider>
@@ -57,7 +78,7 @@ export function Overview() {
               <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-4">
                   {title}
-                  <DisplayButton />
+                  {display}
                 </div>
                 <ServicesLine />
               </div>
@@ -67,20 +88,15 @@ export function Overview() {
                   {title}
                   <ServicesLine />
                 </div>
-                <DisplayButton />
+                {display}
               </div>
             )}
             <SourceBanner />
             <Banner onHeight={setNewsHeight} />
             <Kpis />
-            <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
-              <NeedsCard mapMode={map.mode} newsHeight={newsHeight} />
-              {overview.map && <MapCard {...map} />}
-            </div>
-            {overview.widgets.map((ids) => (
-              <WidgetLine key={ids.join(' ')} ids={ids} />
-            ))}
+            <Cards newsHeight={newsHeight} />
           </div>
+          {isChoosing && <DisplayDrawer onClose={() => setIsChoosing(false)} />}
         </AllocatedProvider>
       </NowDataProvider>
     </OverviewChoicesProvider>

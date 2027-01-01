@@ -1,38 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, readLines } from './widgetLines';
+import {
+  addWidget,
+  arrange,
+  moveLine,
+  moveWidget,
+  readLines,
+  shownLines,
+  takeOff,
+  withOthers,
+  type Step,
+} from './widgetLines';
 
-const [own, beside] = [true, false];
+const small = { places: 1 } as const;
+const INFO = { large: { places: 2 }, a: small, b: small, c: small, d: small, e: small } as const;
+type Id = keyof typeof INFO;
+/** "large a | b" */
+const parse = (text: string): Id[][] =>
+  text === '' ? [] : text.split(' | ').map((line) => line.split(' ') as Id[]);
+const print = (lines: readonly (readonly Id[])[]) =>
+  lines.map((line) => line.join(' ')).join(' | ');
 
 describe('arrange', () => {
-  // Places of the widgets, places of a row, then the columns and who has a row of its own.
-  it.each<[number[], 1 | 2 | 4, number[], boolean[]]>([
-    [[1], 4, [1], [own]],
-    [[2], 4, [1], [own]],
-    [[1, 1], 4, [1, 1], [beside, beside]],
-    [[2, 1], 4, [3, 2], [beside, beside]],
-    [[1, 2], 4, [2, 3], [beside, beside]],
-    [[1, 1, 1], 4, [1, 1, 1], [beside, beside, beside]],
-    [[2, 1, 1], 4, [2, 1, 1], [beside, beside, beside]],
-    [[1, 1, 1, 1], 4, [1, 1, 1, 1], [beside, beside, beside, beside]],
+  // Places of the widgets, places of a row, then the share of its row that each widget takes.
+  it.each<[number[], 1 | 2 | 4, string[]]>([
+    [[1], 4, ['1/1']],
+    [[2], 4, ['2/2']],
+    [[1, 1], 4, ['1/2', '1/2']],
+    [[2, 1], 4, ['3/5', '2/5']],
+    [[1, 2], 4, ['2/5', '3/5']],
+    [[1, 1, 1], 4, ['1/3', '1/3', '1/3']],
+    [[2, 1, 1], 4, ['2/4', '1/4', '1/4']],
+    [[1, 1, 1, 1], 4, ['1/4', '1/4', '1/4', '1/4']],
 
-    [[1], 2, [1], [own]],
-    [[2, 1], 2, [1], [own, own]],
-    [[1, 1], 2, [1, 1], [beside, beside]],
-    [[1, 1, 1], 2, [1, 1], [beside, beside, own]],
-    [[2, 1, 1], 2, [1, 1], [own, beside, beside]],
-    [[1, 2, 1], 2, [1], [own, own, own]],
-    [[1, 1, 1, 1], 2, [1, 1], [beside, beside, beside, beside]],
+    [[1], 2, ['1/1']],
+    [[2, 1], 2, ['2/2', '1/1']],
+    [[1, 1], 2, ['1/2', '1/2']],
+    [[1, 1, 1], 2, ['1/2', '1/2', '1/1']],
+    [[2, 1, 1], 2, ['2/2', '1/2', '1/2']],
+    [[1, 2, 1], 2, ['1/1', '2/2', '1/1']],
+    [[1, 1, 1, 1], 2, ['1/2', '1/2', '1/2', '1/2']],
 
-    [[2, 1], 1, [1], [own, own]],
-    [[1, 1, 1, 1], 1, [1], [own, own, own, own]],
-  ])('puts %j on rows of %i', (line, perRow, columns, isAlone) => {
-    expect(arrange(line, perRow)).toEqual({ columns, isAlone });
+    [[2, 1], 1, ['2/2', '1/1']],
+    [[1, 1, 1, 1], 1, ['1/1', '1/1', '1/1', '1/1']],
+  ])('puts %j on rows of %i', (line, perRow, shares) => {
+    const cells = arrange(line, perRow);
+    expect(cells.map(({ share, of }) => `${share}/${of}`)).toEqual(shares);
+    // Alone on its row, a widget has the whole of it.
+    for (const { share, of, inRow } of cells) expect(inRow === 1).toBe(share === of);
   });
 });
 
 describe('readLines', () => {
-  const small = { places: 1 } as const;
-  const INFO = { large: { places: 2 }, a: small, b: small, c: small, d: small } as const;
   const read = (written: unknown) => readLines(written, INFO);
 
   it.each([
@@ -82,5 +100,126 @@ describe('readLines', () => {
     [[['a', 'a', 'b', 'c', 'd']], [['a', 'b', 'c', 'd']], ['"a" is there twice']],
   ])('of %j keeps %j, and says why', (written, lines, faults) => {
     expect(read(written)).toEqual({ lines, faults });
+  });
+});
+
+describe('a step of a widget', () => {
+  it.each<[string, Id, Step, string]>([
+    // In its line, it changes place with the next one.
+    ['a b c', 'a', 1, 'b a c'],
+    ['a b c', 'c', -1, 'a c b'],
+    // At the end of its line, it goes on a line of its own, right after, or right before.
+    ['a b | c', 'b', 1, 'a | b | c'],
+    ['c | a b', 'a', -1, 'c | a | b'],
+    ['large a', 'a', 1, 'large | a'],
+    ['a b', 'a', -1, 'a | b'],
+    // Alone, it joins the next line, at its near end.
+    ['a | b c', 'a', 1, 'a b c'],
+    ['b c | a', 'a', -1, 'b c a'],
+    ['a | large', 'a', 1, 'a large'],
+    ['a b | large', 'large', -1, 'a b large'],
+    // Without room there, it passes that line.
+    ['a | b c d e', 'a', 1, 'b c d e | a'],
+    ['b c d e | a', 'a', -1, 'a | b c d e'],
+    ['a b c | large', 'large', -1, 'large | a b c'],
+    ['large | a b c | d', 'large', 1, 'a b c | large | d'],
+    // With nowhere to go, it stays.
+    ['a | b', 'a', -1, 'a | b'],
+    ['a | b', 'b', 1, 'a | b'],
+    ['a', 'a', 1, 'a'],
+  ])('of %j, %s by %i, gives %j', (from, id, by, to) => {
+    expect(print(moveWidget(parse(from), id, by, INFO))).toBe(to);
+  });
+
+  it('gives the same lines back with nowhere to go, and other ones with each step', () => {
+    for (const text of ['a | b', 'large a | b c d', 'a b c d | e', 'large']) {
+      const lines = parse(text);
+      for (const id of lines.flat()) {
+        for (const by of [-1, 1] as const) {
+          const next = moveWidget(lines, id, by, INFO);
+          expect(next === lines).toBe(print(next) === text);
+        }
+      }
+    }
+  });
+
+  it('goes back with the opposite one, from every page of two lines', () => {
+    const pages = [
+      ...['a', 'a b', 'a b c', 'large', 'large a', 'a large b', 'large a b', 'a b c d'],
+      ...['a | b', 'a b | c', 'a | b c d e', 'large | a b c', 'large a | b c', 'a b c | large d'],
+      ...['a b | large', 'large a b | c d e', 'a b c d | large e'],
+    ];
+    for (const page of pages) {
+      for (const id of parse(page).flat()) {
+        for (const by of [-1, 1] as const) {
+          const there = moveWidget(parse(page), id, by, INFO);
+          if (print(there) === page) continue;
+          const back = moveWidget(there, id, by === 1 ? -1 : 1, INFO);
+          expect(print(back), `${id} by ${by} on ${page}`).toBe(page);
+        }
+      }
+    }
+  });
+
+  it('leaves every widget once, on lines that have the room', () => {
+    let lines = parse('large a | b c d e') as ReturnType<typeof moveWidget<Id>>;
+    for (const id of ['a', 'b', 'large', 'e', 'c', 'large', 'd'] as const) {
+      for (const by of [1, 1, -1, 1, 1, 1, -1, -1, -1, -1, -1] as const) {
+        lines = moveWidget(lines, id, by, INFO);
+        expect(lines.flat().sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'large']);
+        expect(readLines(lines, INFO)).toEqual({ lines, faults: [] });
+      }
+    }
+  });
+});
+
+it('moves a whole line, and not past an end', () => {
+  const lines = parse('a b | large | c');
+  expect(print(moveLine(lines, 0, 1))).toBe('large | a b | c');
+  expect(print(moveLine(lines, 2, -1))).toBe('a b | c | large');
+  expect(moveLine(lines, 0, -1)).toBe(lines);
+  expect(moveLine(lines, 2, 1)).toBe(lines);
+});
+
+it.each<[string, Id, string]>([
+  ['', 'a', 'a'],
+  ['a', 'b', 'a b'],
+  ['a b c', 'd', 'a b c d'],
+  ['a b c d', 'e', 'a b c d | e'],
+  ['a b c', 'large', 'a b c | large'],
+  ['a b', 'large', 'a b large'],
+  // The line of a large widget is never squeezed by an addition.
+  ['large', 'a', 'large | a'],
+  ['large a', 'b', 'large a | b'],
+  ['large a | b', 'c', 'large a | b c'],
+])('adds to %j the widget %s: %j', (from, id, to) => {
+  expect(print(addWidget(parse(from), id, INFO))).toBe(to);
+});
+
+it('takes a widget off, and the line that it leaves empty', () => {
+  expect(print(takeOff(parse('large a | b'), 'a'))).toBe('large | b');
+  expect(print(takeOff(parse('large a | b'), 'b'))).toBe('large a');
+});
+
+describe('the widgets that are not offered', () => {
+  const offered = (...ids: Id[]) => {
+    const set = new Set<Id>(ids);
+    return (id: Id) => set.has(id);
+  };
+
+  it('are on no line, nor is a line of them alone', () => {
+    expect(print(shownLines(parse('large a | b | c d'), offered('large', 'd')))).toBe('large | d');
+  });
+
+  it('go after the others, on as many lines as they need', () => {
+    const lines = parse('a large b | c d | e');
+    const is = offered('c');
+    expect(print(withOthers(parse('c'), lines, is, INFO))).toBe('c | a large b | d e');
+    expect(print(withOthers([], lines, is, INFO))).toBe('a large b | d e');
+  });
+
+  it('add nothing when there is none', () => {
+    const lines = parse('a b');
+    expect(print(withOthers(parse('b a'), lines, () => true, INFO))).toBe('b a');
   });
 });

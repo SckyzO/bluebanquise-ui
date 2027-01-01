@@ -17,12 +17,14 @@ export const MAP_CHOICE_KEYS = {
   slurm: 'bbui.map.slurm',
 } as const;
 
-/** How the first row of the Overview looks, one key for each choice. */
+/** What "Display" changes on the Overview, one key for each choice. */
 export const OVERVIEW_CHOICE_KEYS = {
   look: 'bbui.overview.look',
   cpuGpuTile: 'bbui.overview.cpuGpuTile',
   tilesColor: 'bbui.overview.tilesColor',
   needsRows: 'bbui.overview.needsRows',
+  map: 'bbui.overview.map',
+  widgets: 'bbui.overview.widgets',
 } as const;
 
 /** What `tilesColor` replaces: no longer read, and still removed with the others. */
@@ -76,7 +78,8 @@ export function dropChoice(key: string): void {
 
 /**
  * The view of a page: the one chosen if it is `offered`, or else `start`. Choosing `start` keeps
- * nothing, so that the view follows it again. A choice not offered stays for when it is.
+ * nothing, so that the view follows it again. A choice not offered stays for when it is. A choice
+ * that is no list of views, such as an order, comes with its own check.
  */
 export function useKeptChoice<T extends string>({
   key,
@@ -86,7 +89,7 @@ export function useKeptChoice<T extends string>({
 }: {
   key: string;
   site: string;
-  offered: readonly T[];
+  offered: readonly T[] | ((choice: string) => choice is T);
   start: T;
 }): [T, (next: T) => void] {
   // Held here too: the view changes even when the storage keeps nothing.
@@ -102,5 +105,10 @@ export function useKeptChoice<T extends string>({
     else keepChoice(key, next, site);
     setHeld({ key, site, choice: next === start ? null : next });
   };
-  return [offered.find((view) => view === kept.choice) ?? start, choose];
+  const { choice } = kept;
+  const isOffered =
+    typeof offered === 'function'
+      ? offered
+      : (view: string): view is T => offered.some((one) => one === view);
+  return [choice !== null && isOffered(choice) ? choice : start, choose];
 }
