@@ -178,3 +178,33 @@ export const MyNodesAndRacksDrawing = () => (
     <RackLines from={1} />
   </Frame>
 );
+
+export function StorageDrawing() {
+  const tone = useTone();
+  return (
+    <Frame>
+      {[35, 26, 17].map((width, i) => (
+        <g key={width}>
+          <rect
+            x="5"
+            y={7 + i * 8}
+            width="39"
+            height="3"
+            rx="1"
+            fill="currentColor"
+            opacity="0.18"
+          />
+          <rect
+            x="5"
+            y={7 + i * 8}
+            width={width}
+            height="3"
+            rx="1"
+            className={i === 0 ? undefined : 'fill-brand-500'}
+            style={i === 0 ? { fill: tone('bad') } : undefined}
+          />
+        </g>
+      ))}
+    </Frame>
+  );
+}

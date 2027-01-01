@@ -47,6 +47,8 @@ const config = {
     clusterPower: 'site_power',
     jobsRunning: 'site_running',
     jobsPending: 'site_pending',
+    storageUsed: 'site_used',
+    storageFree: 'site_free',
   },
 };
 const rules = config.hosts;
@@ -88,6 +90,70 @@ async function setup(first: Record<string, Answer> = {}) {
   };
   return { ...site, queries, answering };
 }
+
+describe('the storage', () => {
+  const END = 1_798_005_931_400;
+  const LAST = 1_798_005_931;
+  const mounted = (mountpoint: string, more: object) => ({
+    metric: { mountpoint, ...more },
+  });
+
+  it('asks the expression as it is written, a point an hour for 7 days, the last one now', async () => {
+    const { source, answering, queries } = await setup();
+    const login = (instance: string, now: string) => ({
+      ...mounted('/scratch', { instance }),
+      values: [
+        [LAST - 3600, '0.5'],
+        [LAST, now],
+      ],
+    });
+    const result = [login('login1', '0.90'), login('login2', '0.91')];
+    answering(RANGE, () => json({ status: 'success', data: { resultType: 'matrix', result } }));
+    const use = await source.queryStorageUsed({ end: END });
+    expect(queries).toEqual([
+      { query: 'site_used', start: `${LAST - 7 * 86_400}`, end: `${LAST}`, step: '3600' },
+    ]);
+    expect(use).toEqual({
+      end: LAST * 1000,
+      fileSystems: [
+        {
+          mountpoint: '/scratch',
+          points: [
+            { t: (LAST - 3600) * 1000, v: 0.5 },
+            { t: LAST * 1000, v: 0.91 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('asks the bytes left now', async () => {
+    const { source, answering, queries } = await setup();
+    const result = [
+      { ...mounted('/scratch', { instance: 'login1' }), value: [LAST, '2e12'] },
+      { ...mounted('/scratch', { instance: 'login2' }), value: [LAST, '1e12'] },
+      { ...mounted('/home', {}), value: [LAST, 'NaN'] },
+    ];
+    answering(QUERY, () => json({ status: 'success', data: { resultType: 'vector', result } }));
+    expect([...(await source.queryStorageFree({ end: END }))]).toEqual([['/scratch', 1e12]]);
+    expect(queries).toEqual([{ query: 'site_free', time: '1798005931.4' }]);
+  });
+
+  it('fails with the words of Prometheus, and for an answer of another kind', async () => {
+    const { source, answering } = await setup();
+    answering(RANGE, () => json(error422, 422));
+    await expect(source.queryStorageUsed({ end: END })).rejects.toThrow(error422.error);
+    answering(QUERY, () => json(NONE));
+    await expect(source.queryStorageFree({ end: END })).rejects.toThrow();
+  });
+
+  it('asks nothing on a site without the expressions', async () => {
+    const site = liveSite(LIVE_DEFAULTS);
+    await expect(site.source.queryStorageUsed({ end: END })).rejects.toThrow(/storageUsed is not/);
+    await expect(site.source.queryStorageFree({ end: END })).rejects.toThrow(/storageFree is not/);
+    expect(site.asked).not.toContain(RANGE);
+  });
+});
 
 describe('queryRange', () => {
   it('asks the points of the steps after the start, up to the end, by the host rules', async () => {

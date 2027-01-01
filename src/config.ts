@@ -51,6 +51,24 @@ export const DEFAULT_KPI_EXPRESSIONS: Record<KpiKey, string> = {
   jobsPending: 'sum(slurm_jobs_pending)',
 };
 
+export const KPI_KEYS = Object.keys(DEFAULT_KPI_EXPRESSIONS) as KpiKey[];
+
+const FILE_SYSTEMS = 'fstype=~"lustre|nfs4?"';
+
+/** The PromQL of the file systems, which a site without one does not show. */
+export type StorageExpressions = {
+  /** The share used of each one, from 0 to 1, by `mountpoint`. */
+  storageUsed: string | null;
+  /** The bytes left of each one, by `mountpoint`. */
+  storageFree: string | null;
+};
+
+// For the demo alone: which file systems count is the site's to say.
+const DEMO_STORAGE: StorageExpressions = {
+  storageUsed: `max by (mountpoint) (1 - node_filesystem_avail_bytes{${FILE_SYSTEMS}} / node_filesystem_size_bytes{${FILE_SYSTEMS}})`,
+  storageFree: `min by (mountpoint) (node_filesystem_avail_bytes{${FILE_SYSTEMS}})`,
+};
+
 export const KPI_EXPRESSION_MAX_LENGTH = 1000;
 
 // The thresholds of the Operations page.
@@ -215,7 +233,7 @@ export type Config = {
     rackPrefix: string[];
     islandPrefix: string[];
   };
-  kpis: Record<KpiKey, string>;
+  kpis: Record<KpiKey, string> & StorageExpressions;
   // Which alert says that a host is down, and which ones BBUI leaves out (null: none). Text in
   // config.json, parsed here. `clusterWide` names the alerts that are about no host, and `groupBy`
   // says how the Alerts page starts.
@@ -256,7 +274,7 @@ export const DEFAULT_CONFIG: Config = {
     verdictColor: 'risk',
     ...DEFAULT_HOST_RULES,
   },
-  kpis: DEFAULT_KPI_EXPRESSIONS,
+  kpis: { ...DEFAULT_KPI_EXPRESSIONS, ...DEMO_STORAGE },
   alerts: DEFAULT_ALERTS,
   logs: {
     selector: [{ name: 'job', op: '=', value: 'syslog' }],
@@ -277,6 +295,7 @@ export const LIVE_DEFAULTS: Config = {
   links: { grafana: null, explore: null, alertmanager: null, prometheus: null, thanos: null },
   logs: { ...DEFAULT_CONFIG.logs, datasource: null },
   overview: DEFAULT_OVERVIEW,
+  kpis: { ...DEFAULT_KPI_EXPRESSIONS, storageUsed: null, storageFree: null },
 };
 
 export const ConfigContext = createContext<LoadedConfig>({
@@ -331,6 +350,8 @@ const toBoolean = (value: unknown): boolean | null => {
   if (value === true || value === 'true') return true;
   return value === false || value === 'false' ? false : null;
 };
+
+const isBlank = (value: unknown) => typeof value === 'string' && value.trim() === '';
 
 // An expression: a string, trimmed, non-empty and at most 1000 characters. Null otherwise.
 export const toExpression = (value: unknown): string | null => {
@@ -482,13 +503,25 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   }
   const kpis = { ...base.kpis };
   if (isRecord(rawKpis)) {
-    for (const key of Object.keys(kpis) as KpiKey[]) {
+    for (const key of KPI_KEYS) {
       if (rawKpis[key] === undefined) continue;
       const expression = toExpression(rawKpis[key]);
       if (expression !== null) kpis[key] = expression;
       else {
         problems.push(
           `kpis.${key} must be a non-empty string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`
+        );
+      }
+    }
+    for (const key of ['storageUsed', 'storageFree'] as const) {
+      const written = rawKpis[key];
+      if (written === undefined) continue;
+      const expression = toExpression(written);
+      // An empty one says that the site has none.
+      if (expression !== null || written === null || isBlank(written)) kpis[key] = expression;
+      else {
+        problems.push(
+          `kpis.${key} must be a string of at most ${KPI_EXPRESSION_MAX_LENGTH} characters, or null`
         );
       }
     }

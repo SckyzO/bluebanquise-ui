@@ -29,6 +29,11 @@ export const WIDGET_INFO = {
   mine: { title: 'My nodes', places: 1 },
   racks: { title: 'Racks to look at', places: 1 },
   'mine-racks': { title: 'My nodes and racks', places: 1 },
+  storage: {
+    title: 'Storage',
+    places: 1,
+    forms: { bars: 'Bars', curves: 'Curves' },
+  },
 } as const satisfies Record<string, Info>;
 
 export type WidgetId = keyof typeof WIDGET_INFO;

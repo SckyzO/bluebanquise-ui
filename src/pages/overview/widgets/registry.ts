@@ -12,10 +12,12 @@ import {
   PlansDrawing,
   QueueDrawing,
   RacksDrawing,
+  StorageDrawing,
 } from './drawings';
 import { MyNodesAndRacksCard, MyNodesCard, RacksCard } from './nodesAndRacks';
 import { PlansCard } from './PlansCard';
 import { QueueCard } from './QueueCard';
+import { StorageCard } from './StorageCard';
 import type { WidgetSite } from './useWidgetSite';
 
 export interface Widget {
@@ -73,6 +75,13 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: MyNodesAndRacksCard,
     words: 'The two in one, shorter',
     Drawing: MyNodesAndRacksDrawing,
+  },
+  storage: {
+    // Without its expression, it says which setting to write.
+    isOffered: () => true,
+    Body: StorageCard,
+    words: 'Space used',
+    Drawing: StorageDrawing,
   },
 };
 

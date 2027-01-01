@@ -111,3 +111,25 @@ for (const [form, theme] of [
     await expect(page.getByRole('dialog')).toContainText('rack r02 firmware');
   });
 }
+
+for (const [form, theme] of [
+  ['bars', 'deep-blue'],
+  ['bars', 'light'],
+  ['curves', 'deep-blue'],
+  ['curves', 'light'],
+]) {
+  test(`the storage, as ${form} in ${theme}, fits`, async ({ page }) => {
+    await page.addInitScript((theme) => {
+      localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+    }, theme);
+    await openWith(page, { widgets: [['storage', 'plans']], forms: { storage: form } });
+    const storage = card(page, 'Storage');
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(storage.getByRole('listitem')).toHaveCount(4);
+      await expect(storage.getByRole('listitem').first()).toContainText('/scratch');
+      expect(await scrollWidths(page, width)).toEqual([]);
+      expect(await axeViolations(page)).toEqual([]);
+    }
+  });
+}

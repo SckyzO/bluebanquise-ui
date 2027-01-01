@@ -48,6 +48,40 @@ PromQL has double quotes, and so does JSON: write each one as `\"`, and each bac
 
 The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". Those of the jobs show only in Settings. The demo draws its own data whatever the expression. When it is not the default, it marks it "Simulated", but for the jobs.
 
+## Storage
+
+The widget "Storage" of the Overview shows how full your file systems are. Only you know which ones count, so a live site has no default: until you write `storageUsed`, the widget says "Not configured" and asks Prometheus nothing.
+
+| Key           | What it gives                                                                          |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `storageUsed` | The share used of each file system, from 0 to 1                                        |
+| `storageFree` | The bytes left of each one. Without it, the widget does not say how much space is left |
+
+Each is a PromQL expression of 1 to 1000 characters that gives a series for each file system, named by its label `mountpoint`. An empty text or `null` is the same as no expression. node_exporter on a login node is the simplest source:
+
+```json
+{
+  "kpis": {
+    "storageUsed": "max by (mountpoint) (1 - node_filesystem_avail_bytes{fstype=~\"lustre|nfs4?\"} / node_filesystem_size_bytes{fstype=~\"lustre|nfs4?\"})",
+    "storageFree": "min by (mountpoint) (node_filesystem_avail_bytes{fstype=~\"lustre|nfs4?\"})"
+  },
+  "overview": {
+    "widgets": [["load", "happened"], ["storage"]]
+  }
+}
+```
+
+- **Several series for one mountpoint**, such as one for each login node, count as one file system. BBUI keeps the fullest, and the least space left. Keep `max by (mountpoint)` and `min by (mountpoint)` in your expressions all the same: without them, when every node mounts the same file system, Prometheus sends 7 days of values for each node every 5 minutes.
+- **A series without the label** shows as "no mountpoint".
+- **A bar** turns orange from 80 % and red from 90 %. A quota that is passed shows above 100 %.
+- **"Full in about 9 days"** follows the slope of the last 7 days. It is there when the file system fills, has at least a day of values, and would be full in less than 6 months. These words are red from 90 %, and when it would be full within 7 days, even below 90 %.
+- **"No value since 08:00"** is a file system that Prometheus no longer measures, with the time of the last of its hourly values, which stays, in gray. One that had no number at all in 7 days, such as one of size 0, is not there.
+- **Over four file systems**, the widget says how many it leaves out, and whether one of them is from 80 %, is full within 7 days or has no value.
+
+BBUI asks for the last 7 days, a point an hour, every 5 minutes while the widget is on the page. When Prometheus refuses the expression or does not answer, the widget says so with its answer. When the expression gives percentages, such as 91, the widget says "Not a share from 0 to 1" and draws nothing: divide it by 100.
+
+The demo draws its own file systems whatever the expression. Settings of a live site shows both, and the demo has no field for them.
+
 ## When the Overview turns red
 
 | Key              | Default | Range         | What it sets                                                                                                                                  |
@@ -99,11 +133,11 @@ In the demo, an admin can try other values in Settings, Pages.
 
 The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Display" button](../use/index.md#the-display-button):
 
-| Key       | Default                                          | What it sets                                                                                            |
-| --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `map`     | `true`                                           | Whether the cluster map is there. Without it, the list takes the whole width                            |
-| `widgets` | `[["load", "happened"]]`                         | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
-| `forms`   | `{ "queue": "partitions", "plans": "timeline" }` | How a widget that has several forms is drawn                                                            |
+| Key       | Default                                                             | What it sets                                                                                            |
+| --------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `map`     | `true`                                                              | Whether the cluster map is there. Without it, the list takes the whole width                            |
+| `widgets` | `[["load", "happened"]]`                                            | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
+| `forms`   | `{ "queue": "partitions", "plans": "timeline", "storage": "bars" }` | How a widget that has several forms is drawn                                                            |
 
 | Widget       | What it is                                                                                                                                                                                                              | Places |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
@@ -114,15 +148,18 @@ The first line of the Overview has "What needs someone", with the cluster map be
 | `mine`       | "My nodes": the nodes that the reader took, and the maintenances that they started, in five lines. A viewer does not have it                                                                                            | 1      |
 | `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                                                                                             | 1      |
 | `mine-racks` | "My nodes and racks": two lines of the first and three of the second. It needs what both need                                                                                                                           | 1      |
+| `storage`    | "Storage": how full the file systems are, the four fullest. Until you write [its expression](#storage), it says "Not configured"                                                                                        | 1      |
 
-Two widgets have several forms. The first is the default:
+Three widgets have several forms. The first is the default:
 
-| Widget  | In `forms`   | What it shows                                                                                |
-| ------- | ------------ | -------------------------------------------------------------------------------------------- |
-| `queue` | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest            |
-|         | `reasons`    | A row for each reason to wait: how many jobs wait for it, and how long the oldest has waited |
-| `plans` | `timeline`   | The next 7 days side by side, with a bar for each maintenance, 5 at most, and a line for now |
-|         | `list`       | When each one starts, for how long, what it is and who does it, 4 at most                    |
+| Widget    | In `forms`   | What it shows                                                                                |
+| --------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `queue`   | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest            |
+|           | `reasons`    | A row for each reason to wait: how many jobs wait for it, and how long the oldest has waited |
+| `plans`   | `timeline`   | The next 7 days side by side, with a bar for each maintenance, 5 at most, and a line for now |
+|           | `list`       | When each one starts, for how long, what it is and who does it, 4 at most                    |
+| `storage` | `bars`       | A bar for each file system, with the space left and when it would be full                    |
+|           | `curves`     | The space used of each one over the last 7 days                                              |
 
 A site that shows the queue by reason, on a line of its own:
 

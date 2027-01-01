@@ -33,6 +33,7 @@ import type { PlanInput } from './plans';
 import type { GpuMetric, GpuRangeQuery, RangeMetric, RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
 import type { JobsDay } from './servicesDay';
+import type { StorageFree, StorageUse } from './storage';
 import type { RuleLine } from './thresholds';
 import type { ProbeQuery, TrialNow, TrialPast } from './trial';
 import type { BbuiLogbookPost } from './wire';
@@ -309,6 +310,14 @@ export interface DataSource {
    * of Prometheus when it refuses.
    */
   queryServicesDay(q: { jobs: string[]; end: number } & Abandonable): Promise<JobsDay>;
+  /**
+   * How full the file systems of the site were over the 7 days before `end`, a point an hour: one
+   * `query_range` with the site's `kpis.storageUsed`. Rejects with the message of Prometheus when it
+   * refuses, and on a site without this expression.
+   */
+  queryStorageUsed(q: { end: number } & Abandonable): Promise<StorageUse>;
+  /** The bytes left of each at `end`: one `query` with the site's `kpis.storageFree`. As above. */
+  queryStorageFree(q: { end: number } & Abandonable): Promise<StorageFree>;
   /**
    * What a probe on `query` would read at `end` on each of `hosts`: one `GET /api/v1/query`, with the
    * query as it was typed. Rejects with a `TrialRefused` when it does not give one value for each

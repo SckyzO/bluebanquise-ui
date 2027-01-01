@@ -18,7 +18,13 @@ import { fromFederator } from './federator';
 import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { createKeep, type Keep } from './keep';
-import { fromAlertsDay, fromPromRange, fromServicesDay } from './metrics';
+import {
+  fromAlertsDay,
+  fromPromRange,
+  fromServicesDay,
+  fromStorageFree,
+  fromStorageUsed,
+} from './metrics';
 import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
@@ -44,6 +50,8 @@ import {
 
 export {
   fromAlertsDay,
+  fromStorageFree,
+  fromStorageUsed,
   fromAmAlerts,
   fromBbuiBoard,
   fromBbuiHost,
