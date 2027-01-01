@@ -98,7 +98,7 @@ With Mixed, point at a column or a mark to read what it counts:
 
 The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
 
-The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
+The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. When the map is higher than the list, fewer rows would not help: in a window of 2560x1270, the page with Mixed is 3 px too high. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
 
 ### The map
 
