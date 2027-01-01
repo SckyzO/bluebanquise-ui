@@ -15,6 +15,7 @@ import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
 import { KeyboardSection } from './profile/KeyboardSection';
 import { LeaveGuard } from './settings/LeaveGuard';
+import { NewsSection } from './profile/NewsSection';
 import { NodeMapStyleSection } from './profile/NodeMapStyleSection';
 import { NotificationsSection } from './profile/NotificationsSection';
 import { SavedFiltersSection } from './profile/SavedFiltersSection';
@@ -64,6 +65,7 @@ export function Profile() {
               <AppearanceTab />
             </Tabs.Panel>
             <Tabs.Panel value="preferences" className="flex flex-col gap-6">
+              <NewsSection id="news" title="New since your visit" />
               <TimeSection id="time" title="Time" />
               <NotificationsSection id="notifications" title="Notifications" />
               <KeyboardSection id="keyboard" title="Keyboard" />

@@ -34,8 +34,11 @@ const TITLE = 'What needs someone';
 const ROOM =
   'min-h-[calc(2*var(--spacing-cell-head)+1.34*var(--text-xs)+1px+var(--rows)*(2*var(--spacing-cell-body)+1.6*var(--text-sm)+1px))]';
 
-/** `mapMode`: the view of the map beside the list, each of its own height. */
-export function NeedsCard({ mapMode }: { mapMode: MapMode }) {
+/**
+ * `mapMode`: the view of the map beside the list, each of its own height. `newsHeight`: the
+ * height of the banner of the news above, which leaves less room.
+ */
+export function NeedsCard({ mapMode, newsHeight = 0 }: { mapMode: MapMode; newsHeight?: number }) {
   const { canRead } = useRole();
   const { can } = useSource();
   const timeZone = useTimeZone();
@@ -58,7 +61,7 @@ export function NeedsCard({ mapMode }: { mapMode: MapMode }) {
     most,
     isSplit: split,
     firstData: firstDataOf(snapshot, canRead),
-    settledFor: `${look} ${cpuGpuTile} ${mapMode}`,
+    settledFor: `${look} ${cpuGpuTile} ${mapMode} ${newsHeight}`,
     inList: title,
   });
   const rows = useMemo(() => all.slice(0, max), [all, max]);

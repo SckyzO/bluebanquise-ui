@@ -1,6 +1,8 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
+import { useState } from 'react';
 import { SourceBanner } from '../app/SourceBanner';
 import { useMapMode } from '../components/maps/useMapMode';
+import { NewsBanner } from '../components/news/NewsBanner';
 import { NewsCounter } from '../components/news/NewsCounter';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
@@ -24,7 +26,10 @@ const selectHostCount = (s: Snapshot) =>
   s.reads.inventory.asOf === null ? null : s.inventory.length;
 
 // Under the provider, which the page is not.
-const News = () => <NewsCounter now={useNowData()} />;
+const Counter = () => <NewsCounter now={useNowData()} />;
+const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
+  <NewsBanner now={useNowData()} onHeight={onHeight} />
+);
 
 export function Overview() {
   const { clusterName } = useConfig();
@@ -32,6 +37,7 @@ export function Overview() {
   const { split, phone } = useWindow();
   const hostCount = useSnapshot(selectHostCount);
   const map = useMapMode('overview');
+  const [newsHeight, setNewsHeight] = useState(0);
   // Two cards side by side share a height, whatever each holds.
   const columns = split ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'grid-cols-1';
   const title = (
@@ -41,7 +47,7 @@ export function Overview() {
       description={
         hostCount === null ? clusterName : `${clusterName}, ${countText(hostCount)} hosts`
       }
-      badge={<News />}
+      badge={<Counter />}
     />
   );
   return (
@@ -68,9 +74,10 @@ export function Overview() {
               </div>
             )}
             <SourceBanner />
+            <Banner onHeight={setNewsHeight} />
             <Kpis />
             <div className={`grid gap-x-6 gap-y-5 ${columns}`}>
-              <NeedsCard mapMode={map.mode} />
+              <NeedsCard mapMode={map.mode} newsHeight={newsHeight} />
               <MapCard {...map} />
             </div>
             <div className={`grid gap-x-6 gap-y-5 ${hasHappened ? columns : 'grid-cols-1'}`}>

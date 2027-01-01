@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { DemoBadge } from '../components/DemoBadge';
+import { NewsBanner } from '../components/news/NewsBanner';
 import { NewsCounter } from '../components/news/NewsCounter';
 import { NoteDialog } from '../components/NoteDialog';
 import { OperatorButton } from '../components/OperatorButton';
@@ -97,6 +98,7 @@ export function Operations() {
           </>
         }
       />
+      <NewsBanner now={ops} />
       <Tabs value={tab} onChange={(next) => setTab(tabOf(next, can))}>
         <Tabs.List>
           <Tabs.Trigger value="now" badge={badge}>

@@ -1,5 +1,7 @@
 // What is new since the visit, for every place that says it.
 import { useContext, useMemo, useRef } from 'react';
+import type { NewsPlace } from '../../app/preferences';
+import { usePreferences } from '../../app/preferencesContext';
 import { LoginBlockedContext, LoginRefusedContext, useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { useReader } from '../../app/useReader';
@@ -26,11 +28,13 @@ import { sayFailure } from '../useStoreWrite';
 export interface News extends HandoverText {
   /** All its counts together. 0 only with `unknown`. */
   total: number;
+  /** It starts at the last visit, and not 24 hours ago. */
+  fromVisit: boolean;
   /** The new issues, the newest first. */
   issues: NewIssue[];
   /**
-   * With nothing to count, which source is missing, "Slurm has not answered for 12 min.": that
-   * nothing is new would be false.
+   * With nothing to count, which source is missing, "What is new is not known: Slurm has not
+   * answered for 12 min.": that nothing is new would be false.
    */
   unknown: string | null;
   /** Moves the visit to now, which empties the news everywhere. Whether it went through. */
@@ -69,36 +73,41 @@ function missingOf(s: Snapshot, reader: Reader, timeZone: string | undefined): s
     : `${noFreshDataSince(old.name, old.since, s.now, timeZone)}.`;
 }
 
+const selectNone = () => null;
+
 /**
  * What is new since the last "Mark as seen", or in the last 24 hours with none. Null while there is
  * nothing to say: nothing is new, or the store, which has the last visit, has not answered yet.
+ * Null too in every `place` but the one chosen in Profile, where nothing is read nor counted.
  *
  * "Mark as seen" is a personal marker, not an action on the cluster, so a viewer may use it and it
  * does not go through `useStoreWrite`. One mark at a time: a second click gets the answer of the
  * first. A toast says why one failed.
  */
-export function useNews({ items, board }: NowData): News | null {
+export function useNews(place: NewsPlace, now: NowData | null): News | null {
+  const isHere = usePreferences().preferences.news === place && now !== null;
   const { store, can } = useSource();
   const { user, canRead } = useRole();
   const reader = useReader();
   const refused = useContext(LoginRefusedContext);
   const blocked = useContext(LoginBlockedContext);
   const timeZone = useTimeZone();
-  const snapshot = useSnapshot(selectSnapshot);
-  const handover = useMemo(() => handoverOf(items, board, snapshot), [items, board, snapshot]);
-  const issues = useMemo(
-    () => newIssuesOf(items, handover.since, canRead),
-    [items, handover.since, canRead]
-  );
+  const snapshot = useSnapshot(isHere ? selectSnapshot : selectNone);
+  const read = useMemo(() => {
+    if (!isHere || snapshot === null) return null;
+    const handover = handoverOf(now.items, now.board, snapshot);
+    return { handover, issues: newIssuesOf(now.items, handover.since, canRead) };
+  }, [isHere, now, snapshot, canRead]);
   const underWay = useRef<Promise<boolean> | null>(null);
 
-  if (waitingForStore(snapshot.reads) !== null) return null;
+  if (read === null || snapshot === null || waitingForStore(snapshot.reads) !== null) return null;
+  const { handover, issues } = read;
   const text = handoverText(handover, canRead, snapshot.now, timeZone, can);
   const total = text.counts.reduce((sum, { count }) => sum + count, 0);
   // Every read fails then, and no source is at fault: the banner says why.
   const isLoginFault = refused || blocked !== null;
-  const unknown = total === 0 && !isLoginFault ? missingOf(snapshot, reader, timeZone) : null;
-  if (total === 0 && unknown === null) return null;
+  const missing = total === 0 && !isLoginFault ? missingOf(snapshot, reader, timeZone) : null;
+  if (total === 0 && missing === null) return null;
 
   const mark = async () => {
     try {
@@ -115,8 +124,9 @@ export function useNews({ items, board }: NowData): News | null {
   return {
     ...text,
     total,
+    fromVisit: handover.fromVisit,
     issues,
-    unknown,
+    unknown: missing && `What is new is not known: ${missing}`,
     markSeen: () => (underWay.current ??= mark()),
   };
 }

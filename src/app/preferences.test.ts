@@ -62,6 +62,7 @@ describe('preferences', () => {
       charts,
       savedFilters,
       whatHappened: 'actions',
+      news: 'banner',
       nodeMapStyle: null,
     });
     expect(loadPreferences()).toEqual({
@@ -72,6 +73,7 @@ describe('preferences', () => {
       charts,
       savedFilters,
       whatHappened: 'actions',
+      news: 'banner',
       nodeMapStyle: null,
     });
   });
@@ -240,6 +242,18 @@ describe('preferences', () => {
       expect(loadPreferences().whatHappened).toBe('all');
     }
     expect(DEFAULT_PREFERENCES.whatHappened).toBe('all');
+  });
+
+  it('reads where the news shows, and anything else as the counter', () => {
+    for (const news of ['counter', 'banner', 'bell'] as const) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, news }));
+      expect(loadPreferences().news).toBe(news);
+    }
+    for (const bad of ['top', '', null, true, 1, ['bell'], {}, undefined]) {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, times: 'utc', news: bad }));
+      expect(loadPreferences()).toMatchObject({ news: 'counter', times: 'utc' });
+    }
+    expect(DEFAULT_PREFERENCES.news).toBe('counter');
   });
 
   it('drops the row count of the old Recent actions, and keeps the rest', () => {

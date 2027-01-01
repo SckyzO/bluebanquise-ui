@@ -31,6 +31,10 @@ export interface ChartsPrefs {
 export const WHAT_HAPPENED = ['all', 'actions'] as const;
 export type WhatHappened = (typeof WHAT_HAPPENED)[number];
 
+/** Where the Overview and Operations say what is new since the visit: one place at a time. */
+export const NEWS_PLACES = ['counter', 'banner', 'bell'] as const;
+export type NewsPlace = (typeof NEWS_PLACES)[number];
+
 // Later slices join this record one by one; `version` stays 1 while a missing field only means
 // "use its default".
 export interface Preferences {
@@ -42,6 +46,7 @@ export interface Preferences {
   /** Filters of Alerts, Hosts and Logs saved under a name: 50 per page at most. */
   savedFilters: readonly SavedFilter[];
   whatHappened: WhatHappened;
+  news: NewsPlace;
   /** A personal node map style; null follows the site's. */
   nodeMapStyle: NodeMapStyle | null;
 }
@@ -55,6 +60,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   charts: Object.freeze({ defaultRange: DEFAULT_RANGE }),
   savedFilters: Object.freeze<SavedFilter[]>([]),
   whatHappened: 'all',
+  news: 'counter',
   nodeMapStyle: null,
 });
 
@@ -147,6 +153,7 @@ export function loadPreferences(): Preferences {
     whatHappened:
       WHAT_HAPPENED.find((only) => only === stored.whatHappened) ??
       DEFAULT_PREFERENCES.whatHappened,
+    news: NEWS_PLACES.find((place) => place === stored.news) ?? DEFAULT_PREFERENCES.news,
     nodeMapStyle: loadNodeMapStyle(stored.nodeMapStyle),
   };
 }

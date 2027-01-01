@@ -36,34 +36,41 @@ interface Watching {
 }
 const WATCH: Watching = { watch: true };
 
+type NowOptions = [
+  kind: StagesInput['window']['kind'],
+  groupby: StagesInput['groupby'],
+  watching: Watching,
+];
+
 /**
  * The details of the hosts that `isRead` picks, a function of the module. Read once per snapshot,
- * as `useHostDetail` does.
+ * as `useHostDetail` does. None without a snapshot.
  */
 function useDetails(
+  snapshot: Snapshot | null,
   isRead: (h: Host) => boolean,
   depth: 'maintenance' | 'error',
   { watch }: Watching
 ): ReadonlyMap<string, HostDetail> {
   const source = useSource();
-  const snapshot = useSnapshot(selectSnapshot);
+  const hosts = snapshot?.hosts;
   // One string: a snapshot with the same hosts asks for nothing again.
   const names = useMemo(
     () =>
-      watch === false
+      watch === false || hosts === undefined
         ? ''
-        : snapshot.hosts
+        : hosts
             .filter((h) => isRead(h) && (watch === true || watch.has(h.name)))
             .map((h) => h.name)
             .join(' '),
-    [snapshot.hosts, isRead, watch]
+    [hosts, isRead, watch]
   );
   useEffect(() => {
     if (names !== '') return source.watchHosts(names.split(' '), depth);
   }, [source, names, depth]);
   return useMemo(() => {
     const details = new Map<string, HostDetail>();
-    for (const host of snapshot.hosts) {
+    for (const host of snapshot?.hosts ?? []) {
       if (!isRead(host)) continue;
       const detail = source.hostDetail(host.name);
       if (detail?.status === 'ready') details.set(host.name, detail);
@@ -77,14 +84,15 @@ function useDetails(
  * and their steps back.
  */
 export const useMaintenanceDetails = (watching = WATCH) =>
-  useDetails(inMaintenance, 'maintenance', watching);
+  useDetails(useSnapshot(selectSnapshot), inMaintenance, 'maintenance', watching);
 
 /** Whether Supervision says now that a check of the host fails, or did until an acknowledge. */
 const isInError = (h: Host) =>
   h.packs.supervision === 'error' && (h.latched || h.failed.length > 0);
 
 /** The details of the hosts in error: their events, which say when their checks failed. */
-export const useErrorDetails = (watching = WATCH) => useDetails(isInError, 'error', watching);
+export const useErrorDetails = (watching = WATCH) =>
+  useDetails(useSnapshot(selectSnapshot), isInError, 'error', watching);
 
 /** A source whose data Now leaves out: since when it has none, null when it never gave any. */
 export interface StalePack {
@@ -202,10 +210,19 @@ export function useOperations(
   groupby: StagesInput['groupby'],
   watching = WATCH
 ): NowData {
+  return useNowOf(useSnapshot(selectSnapshot), kind, groupby, watching);
+}
+
+/** `useOperations` of a snapshot. Of none, it makes nothing and gives null. */
+export function useNowOf(snapshot: Snapshot, ...rest: NowOptions): NowData;
+export function useNowOf(snapshot: Snapshot | null, ...rest: NowOptions): NowData | null;
+export function useNowOf(
+  snapshot: Snapshot | null,
+  ...[kind, groupby, watching]: NowOptions
+): NowData | null {
   const { can } = useSource();
-  const snapshot = useSnapshot(selectSnapshot);
-  const details = useMaintenanceDetails(watching);
-  const inError = useErrorDetails(watching);
+  const details = useDetails(snapshot, inMaintenance, 'maintenance', watching);
+  const inError = useDetails(snapshot, isInError, 'error', watching);
   const {
     operations: config,
     alerts: { hostDown },
@@ -214,6 +231,7 @@ export function useOperations(
   const { canRead } = useRole();
   const timeZone = useTimeZone();
   return useMemo(() => {
+    if (snapshot === null) return null;
     const { board, now } = snapshot;
     const read = new Map([...details, ...inError]);
     const items = itemsOf(snapshot, board, read, config, hostDown);

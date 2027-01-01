@@ -1,53 +1,28 @@
 import { Button, Link, Popover } from '@sckyzo/cosmos-react';
-import {
-  Check,
-  CircleAlert,
-  NotebookPen,
-  TriangleAlert,
-  Undo2,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Check, TriangleAlert } from 'lucide-react';
+import { useId, useState } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { formatDuration } from '../../data/age';
 import { countText } from '../../data/clusterSize';
-import { fold } from '../../data/nodeset';
 import { selectSnapshot, useSnapshot } from '../../data/source';
-import type { HandoverCount, NewIssue } from '../../pages/operations/handover';
+import type { NewIssue } from '../../pages/operations/handover';
 import type { NowData } from '../../pages/operations/useOperations';
 import { Cut } from '../table/cells';
-import { isLongSet } from '../table/pageOf';
+import { Count, IssueLink, Mark } from './newsParts';
+import { moreText, SINCE_VISIT } from './newsText';
+import { useFocusAfter } from './useFocusAfter';
 import { useNews, type News } from './useNews';
 
 const ISSUES_MAX = 6;
-/** The longest set of nodes that its column has room for. */
-const SET_MAX = 12;
-const SINCE_VISIT = '/operations?since=visit';
-
-const MARKS: Record<Exclude<HandoverCount['key'], 'issues'>, { icon: LucideIcon; ink: string }> = {
-  returned: { icon: Undo2, ink: 'text-green-600 dark:text-green-400' },
-  notes: { icon: NotebookPen, ink: 'text-blue-600 dark:text-blue-400' },
-  maintenances: { icon: Wrench, ink: 'text-blue-600 dark:text-blue-400' },
-};
 
 function Issue({ issue, now, close }: { issue: NewIssue; now: number; close: () => void }) {
-  const { hosts, title, at } = issue;
-  const set = fold(hosts);
   return (
     <li className="grid grid-cols-[1rem_6rem_minmax(0,1fr)_auto] items-center gap-2">
-      <CircleAlert aria-hidden className="size-4 text-red-600 dark:text-red-400" />
-      <Link
-        href={`/operations?issue=${encodeURIComponent(hosts[0]!)}`}
-        onClick={close}
-        title={set}
-        className="truncate font-mono text-[13px]"
-      >
-        {isLongSet(hosts, set, SET_MAX) ? `${countText(hosts.length)} nodes` : set}
-      </Link>
-      <Cut text={title} />
+      <Mark of="issues" />
+      <IssueLink issue={issue} onFollow={close} />
+      <Cut text={issue.title} />
       <span className="text-xs text-(--color-text-secondary) tabular-nums">
-        {formatDuration(now - at)}
+        {formatDuration(now - issue.at)}
       </span>
     </li>
   );
@@ -71,29 +46,20 @@ function List({ news, close }: { news: News; close: () => void }) {
             {more > 0 && (
               <p className="mt-1.5 ps-6 text-sm">
                 <Link href={SINCE_VISIT} onClick={close}>
-                  {countText(more)} more {more === 1 ? 'issue' : 'issues'}
+                  {moreText(more)}
                 </Link>
               </p>
             )}
           </div>
         )}
-        {news.counts.map(({ key, count, words, href }) => {
-          if (key === 'issues') return null;
-          const { icon: Icon, ink } = MARKS[key];
-          const text = `${countText(count)} ${words}`;
-          return (
-            <p key={key} className="flex items-center gap-2 text-sm">
-              <Icon aria-hidden className={`size-4 ${ink}`} />
-              {href === null ? (
-                text
-              ) : (
-                <Link href={href} onClick={close}>
-                  {text}
-                </Link>
-              )}
+        {news.counts
+          .filter(({ key }) => key !== 'issues')
+          .map((count) => (
+            <p key={count.key} className="flex items-center gap-2 text-sm">
+              <Mark of={count.key} />
+              <Count count={count} onFollow={close} />
             </p>
-          );
-        })}
+          ))}
       </div>
       <p className="border-t border-(--color-border) px-4 py-2.5 text-xs">
         <Link href={SINCE_VISIT} onClick={close}>
@@ -147,7 +113,7 @@ function Counter({ news }: { news: News }) {
         {news.unknown === null ? (
           <List news={news} close={close} />
         ) : (
-          <p className="px-4 py-3 text-sm">What is new is not known: {news.unknown}</p>
+          <p className="px-4 py-3 text-sm">{news.unknown}</p>
         )}
       </Popover.Content>
     </Popover>
@@ -156,26 +122,16 @@ function Counter({ news }: { news: News }) {
 
 /**
  * How much is new since the visit, in the `badge` of the page's header; a click gives the list.
- * Nothing while nothing is new. As high as the title, so that the page does not move when it comes:
- * on a phone, "News not known" is its triangle alone.
+ * Nothing shows while nothing is new, nor when the news has another place, chosen in Profile. As
+ * high as the title, so that the page does not move when it comes: on a phone, "News not known" is
+ * its triangle alone.
  */
 export function NewsCounter({ now }: { now: NowData }) {
-  const news = useNews(now);
-  const isShown = news !== null;
-  const hasFocus = useRef(false);
-  // The counter, or its window, had the focus and went with it: its news was seen, or is over.
-  useEffect(() => {
-    if (isShown || !hasFocus.current) return;
-    hasFocus.current = false;
-    focusIfLost();
-  }, [isShown]);
+  const news = useNews('counter', now);
+  const focus = useFocusAfter(news !== null, focusIfLost);
   if (news === null) return null;
   return (
-    <div
-      className="contents"
-      onFocus={() => void (hasFocus.current = true)}
-      onBlur={() => void (hasFocus.current = false)}
-    >
+    <div className="contents" {...focus}>
       <Counter news={news} />
     </div>
   );

@@ -30,6 +30,7 @@ import { useContext, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config, type CustomLink } from '../config';
+import { SharedNowProvider } from '../pages/overview/nowData';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
 import { useAvatar } from './avatar';
 import { DEFAULT_APPEARANCE } from './appearance';
@@ -164,150 +165,152 @@ export function Shell() {
   // The batches of a power change wrap the pages and the palette: a page change stops none.
   return (
     <BatchRunner>
-      <CosmosShell
-        container={container}
-        sidebarCollapsed={sidebar === 'collapsed' || sidebar === 'hover'}
-        onCollapsedChange={(collapsed) =>
-          setAppearance({ ...appearance, sidebar: collapsed ? 'collapsed' : 'expanded' })
-        }
-        collapseControl={sidebar === 'compact' ? 'sidebar' : 'topbar'}
-        topbar={
-          <Topbar
-            className="max-sm:px-3"
-            pageTitle={title}
-            center={
-              <div className="mx-auto w-full max-w-md">
-                <CommandPaletteTrigger
-                  labels={{ placeholder: 'Search pages and hosts' }}
-                  onClick={() => setPaletteOpen(true)}
-                />
-              </div>
-            }
-            endActions={
-              <>
-                {director !== null && (
-                  <DirectorBadge
-                    ref={directorBadge}
-                    shown={directorShown}
-                    onToggle={toggleDirector}
+      <SharedNowProvider>
+        <CosmosShell
+          container={container}
+          sidebarCollapsed={sidebar === 'collapsed' || sidebar === 'hover'}
+          onCollapsedChange={(collapsed) =>
+            setAppearance({ ...appearance, sidebar: collapsed ? 'collapsed' : 'expanded' })
+          }
+          collapseControl={sidebar === 'compact' ? 'sidebar' : 'topbar'}
+          topbar={
+            <Topbar
+              className="max-sm:px-3"
+              pageTitle={title}
+              center={
+                <div className="mx-auto w-full max-w-md">
+                  <CommandPaletteTrigger
+                    labels={{ placeholder: 'Search pages and hosts' }}
+                    onClick={() => setPaletteOpen(true)}
                   />
-                )}
-                <IconButton
-                  variant="outline"
-                  size="lg"
-                  aria-label="Customize"
-                  onClick={() => setCustomizerOpen(true)}
-                >
-                  <SlidersHorizontal aria-hidden />
-                </IconButton>
-                <Notifications />
-                <AlertNotifier />
-                <UserMenu>
-                  <UserMenu.Trigger name={user} avatarSrc={avatar ?? undefined} hideName />
-                  <UserMenu.Content width="w-72">
-                    <UserMenu.Header name={user} badge={<Badge size="sm">{role}</Badge>} />
-                    <UserMenu.Items>
-                      {setRole === null ? (
-                        <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
-                          Signed in as {user} ({role})
-                          <p className="mt-1 text-xs text-(--color-text-muted)">
-                            Log out also logs you out of the packs.
-                          </p>
-                        </div>
-                      ) : (
-                        ROLES.map(({ role: option, label, hint, icon }) => (
-                          <UserMenu.Item
-                            key={option}
-                            icon={icon}
-                            aria-current={option === role}
-                            onClick={() => setRole(option)}
-                          >
-                            {label}: {hint}
-                          </UserMenu.Item>
-                        ))
-                      )}
-                      <UserMenu.Separator />
-                      <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
-                        Profile
-                      </UserMenu.Item>
-                      {logOut !== null && (
-                        <UserMenu.Item icon={LogOut} onClick={() => void logOut()}>
-                          Log out
+                </div>
+              }
+              endActions={
+                <>
+                  {director !== null && (
+                    <DirectorBadge
+                      ref={directorBadge}
+                      shown={directorShown}
+                      onToggle={toggleDirector}
+                    />
+                  )}
+                  <IconButton
+                    variant="outline"
+                    size="lg"
+                    aria-label="Customize"
+                    onClick={() => setCustomizerOpen(true)}
+                  >
+                    <SlidersHorizontal aria-hidden />
+                  </IconButton>
+                  <Notifications />
+                  <AlertNotifier />
+                  <UserMenu>
+                    <UserMenu.Trigger name={user} avatarSrc={avatar ?? undefined} hideName />
+                    <UserMenu.Content width="w-72">
+                      <UserMenu.Header name={user} badge={<Badge size="sm">{role}</Badge>} />
+                      <UserMenu.Items>
+                        {setRole === null ? (
+                          <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
+                            Signed in as {user} ({role})
+                            <p className="mt-1 text-xs text-(--color-text-muted)">
+                              Log out also logs you out of the packs.
+                            </p>
+                          </div>
+                        ) : (
+                          ROLES.map(({ role: option, label, hint, icon }) => (
+                            <UserMenu.Item
+                              key={option}
+                              icon={icon}
+                              aria-current={option === role}
+                              onClick={() => setRole(option)}
+                            >
+                              {label}: {hint}
+                            </UserMenu.Item>
+                          ))
+                        )}
+                        <UserMenu.Separator />
+                        <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
+                          Profile
                         </UserMenu.Item>
-                      )}
-                    </UserMenu.Items>
-                  </UserMenu.Content>
-                </UserMenu>
-              </>
-            }
-          />
-        }
-        sidebar={
-          <Sidebar
-            variant={sidebar === 'compact' ? 'compact' : 'default'}
-            expandOnHover={sidebar === 'hover' ? 'overlay' : false}
-            footer={
-              access('/settings') === 'open' ? (
-                <Sidebar.Item
-                  icon={Settings}
-                  label="Settings"
-                  href="/settings"
-                  active={isActive('/settings', pathname)}
-                />
-              ) : undefined
-            }
-          >
-            <Sidebar.Brand
-              logo={<Logo />}
-              logoStyle="none"
-              title="BlueBanquise UI"
-              subtitle={config.clusterName}
-              href="/"
+                        {logOut !== null && (
+                          <UserMenu.Item icon={LogOut} onClick={() => void logOut()}>
+                            Log out
+                          </UserMenu.Item>
+                        )}
+                      </UserMenu.Items>
+                    </UserMenu.Content>
+                  </UserMenu>
+                </>
+              }
             />
-            <Sidebar.Section label="Monitoring">
-              {PAGES.filter(({ to }) => access(to) === 'open').map(({ label, to, icon }) => (
-                <Sidebar.Item
-                  key={to}
-                  icon={icon}
-                  label={label}
-                  href={to}
-                  active={isActive(to, pathname)}
-                />
-              ))}
-            </Sidebar.Section>
-            <WatchList
-              compact={sidebar === 'compact'}
-              rail={sidebar === 'collapsed' || sidebar === 'hover'}
-            />
-            {tools.length + customLinks.length > 0 && (
-              <Sidebar.Section label="Tools">
-                {tools.map(({ label, icon, url }) => (
+          }
+          sidebar={
+            <Sidebar
+              variant={sidebar === 'compact' ? 'compact' : 'default'}
+              expandOnHover={sidebar === 'hover' ? 'overlay' : false}
+              footer={
+                access('/settings') === 'open' ? (
                   <Sidebar.Item
-                    key={label}
+                    icon={Settings}
+                    label="Settings"
+                    href="/settings"
+                    active={isActive('/settings', pathname)}
+                  />
+                ) : undefined
+              }
+            >
+              <Sidebar.Brand
+                logo={<Logo />}
+                logoStyle="none"
+                title="BlueBanquise UI"
+                subtitle={config.clusterName}
+                href="/"
+              />
+              <Sidebar.Section label="Monitoring">
+                {PAGES.filter(({ to }) => access(to) === 'open').map(({ label, to, icon }) => (
+                  <Sidebar.Item
+                    key={to}
                     icon={icon}
                     label={label}
-                    onClick={() => openLink(label, url)}
+                    href={to}
+                    active={isActive(to, pathname)}
                   />
                 ))}
-                {customLinks.map((custom, index) => (
-                  <CustomLinkItem key={`custom-${index}`} link={custom} />
-                ))}
               </Sidebar.Section>
-            )}
-          </Sidebar>
-        }
-      >
-        <PageContainer width="full" className={FILLED}>
-          <ConfigBanner />
-          <SaidContext value={said}>
-            {/* The Overview has it under its title. */}
-            {pathname !== '/' && <SourceBanner className="mb-4" />}
-            <CustomizerContext value={customizer}>
-              <Outlet />
-            </CustomizerContext>
-          </SaidContext>
-        </PageContainer>
-      </CosmosShell>
+              <WatchList
+                compact={sidebar === 'compact'}
+                rail={sidebar === 'collapsed' || sidebar === 'hover'}
+              />
+              {tools.length + customLinks.length > 0 && (
+                <Sidebar.Section label="Tools">
+                  {tools.map(({ label, icon, url }) => (
+                    <Sidebar.Item
+                      key={label}
+                      icon={icon}
+                      label={label}
+                      onClick={() => openLink(label, url)}
+                    />
+                  ))}
+                  {customLinks.map((custom, index) => (
+                    <CustomLinkItem key={`custom-${index}`} link={custom} />
+                  ))}
+                </Sidebar.Section>
+              )}
+            </Sidebar>
+          }
+        >
+          <PageContainer width="full" className={FILLED}>
+            <ConfigBanner />
+            <SaidContext value={said}>
+              {/* The Overview has it under its title. */}
+              {pathname !== '/' && <SourceBanner className="mb-4" />}
+              <CustomizerContext value={customizer}>
+                <Outlet />
+              </CustomizerContext>
+            </SaidContext>
+          </PageContainer>
+        </CosmosShell>
+      </SharedNowProvider>
       <Customizer
         open={customizerOpen}
         onClose={() => setCustomizerOpen(false)}

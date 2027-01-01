@@ -206,6 +206,27 @@ for (const viewport of VIEWPORTS) {
         expect(await axeViolations(page)).toEqual([]);
       });
 
+      for (const [news, what] of [
+        ['banner', 'the banner of what is new'],
+        ['bell', 'what is new in the bell'],
+      ] as const) {
+        test(`axe finds nothing on ${what} in the ${theme} theme`, async ({ page }) => {
+          await page.addInitScript(
+            ([theme, news]) => {
+              localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+              localStorage.setItem('bbui.preferences', JSON.stringify({ version: 1, news }));
+            },
+            [theme, news] as const
+          );
+          await page.goto('/');
+          if (news === 'bell') await page.getByRole('button', { name: /^Notifications/ }).click();
+          const place = page.getByRole('region', { name: /^(What is new|Since your visit)$/ });
+          await expect(place).toContainText('login3');
+          await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
       test(`axe finds nothing on the services with one down in the ${theme} theme`, async ({
         page,
       }) => {
