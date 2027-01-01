@@ -75,7 +75,7 @@ export const RackTile = memo(function RackTile({
         aria-label={words}
         aria-pressed={pressed}
         tabIndex={stop ? 0 : -1}
-        className="focus-visible:focus-indicator aria-pressed:ring-brand-500 block w-full cursor-pointer rounded aria-pressed:ring-2 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid"
+        className="focus-visible:focus-indicator aria-pressed:ring-brand-500 block w-full cursor-pointer rounded not-focus-visible:aria-pressed:ring-2 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid"
         onFocus={show}
         onBlur={hide}
       >

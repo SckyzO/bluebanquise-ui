@@ -23,6 +23,14 @@ afterEach(async ({ signal }) => {
 // A desktop wide enough for every column, unless a test says otherwise.
 beforeEach(() => setWindowWidth(1920));
 
+// The tests load no stylesheet, and Cosmos's Clipboard hides one of its two labels with this class:
+// without it, a query by name would read both. A test that runs in Node has no document.
+if (typeof document !== 'undefined') {
+  const invisible = document.createElement('style');
+  invisible.textContent = '.invisible { visibility: hidden; }';
+  document.head.append(invisible);
+}
+
 // jsdom has no ResizeObserver; Cosmos floating panels (menus, popovers) need one.
 globalThis.ResizeObserver ??= class {
   observe() {}

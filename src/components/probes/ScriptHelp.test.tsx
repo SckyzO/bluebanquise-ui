@@ -143,9 +143,10 @@ it('says so when the browser refuses the copy, until the name changes', async ()
   writeText.mockRejectedValue(new Error('denied'));
   await renderScript();
   await press(button('Copy the script'));
-  expect(screen.getByRole('alert')).toHaveTextContent('Select the lines and copy them.');
+  const refusal = 'The browser refused the copy. Select the lines and copy them.';
+  expect(screen.getByText(refusal)).toHaveAttribute('role', 'alert');
   type('check_other');
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText(refusal)).toBeNull();
 });
 
 it('gives nothing to copy before the scripts of the site have come', async () => {

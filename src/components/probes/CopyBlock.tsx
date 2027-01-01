@@ -1,5 +1,4 @@
-import { CodeBlock } from '@sckyzo/cosmos-react';
-import { CopyButton } from '../CopyButton';
+import { Clipboard, CodeBlock } from '@sckyzo/cosmos-react';
 
 /** Lines to copy, under the name of their file; `copy` is what its button gives, null for none. */
 export function CopyBlock({
@@ -30,13 +29,15 @@ export function CopyBlock({
         className={`[&>div:first-child]:min-h-10 [&>div:first-child]:font-mono ${copy === null ? '' : '[&>div:first-child]:pe-24'}`}
       />
       {copy !== null && (
-        <CopyButton
-          text={copy}
-          label="Copy"
-          variant="secondary"
-          size="xs"
+        <Clipboard
+          variant="button"
+          buttonVariant="secondary"
+          buttonSize="xs"
+          value={copy}
+          labels={{ copy: 'Copy', copied: 'Copied', failed: 'Failed' }}
           className="absolute inset-e-2 top-1.5"
-          onCopy={onCopy}
+          onCopy={() => onCopy(true)}
+          onError={() => onCopy(false)}
         />
       )}
     </div>
