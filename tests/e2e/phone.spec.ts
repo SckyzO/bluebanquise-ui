@@ -234,7 +234,20 @@ test.describe('on a touch screen', () => {
     const word = page.getByRole('button', { name: '6 services OK' });
     await word.tap();
     const panel = page.getByRole('dialog', { name: 'Services' });
-    await expect(panel.getByRole('listitem')).toHaveCount(6);
+    const services = panel.getByRole('list', { name: 'Services', exact: true });
+    await expect(services.getByRole('listitem')).toHaveCount(6);
+    const onHost = panel.getByRole('list', { name: 'On mg1, by Supervision' });
+    await expect(onHost.getByRole('listitem')).toHaveText([/^sshd/, /^httpd/, /^slurmctld/]);
+    const marks = panel.getByRole('img', { name: 'Up for the last 24 hours' });
+    await expect(marks).toHaveCount(3);
+    // Under the name, as wide as the line.
+    const [name, first] = await boxes(
+      page,
+      services.getByText('Supervision', { exact: true }),
+      marks.first()
+    );
+    expect(first!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+    expect(first!.width).toBeGreaterThan(250);
     const [box] = await boxes(page, panel);
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(WIDTH);

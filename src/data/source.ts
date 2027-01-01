@@ -32,6 +32,7 @@ import type { Part } from './normalize/parts';
 import type { PlanInput } from './plans';
 import type { GpuMetric, GpuRangeQuery, RangeMetric, RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
+import type { JobsDay } from './servicesDay';
 import type { RuleLine } from './thresholds';
 import type { ProbeQuery, TrialNow, TrialPast } from './trial';
 import type { BbuiLogbookPost } from './wire';
@@ -213,11 +214,15 @@ export interface DataSource {
   /** `loading` until the host list has answered, then null for a host it does not have. */
   hostDetail(name: string): HostRead;
   /**
-   * Reads these hosts until the returned function is called: all of each for its page, what Now
-   * says of those in maintenance, or the events of those in error. A viewer's call reads
-   * nothing but, for a page, what BBUI's store keeps of the host, which comes without its texts.
+   * Reads these hosts until the returned function is called: all of each for its page, the checks of
+   * those whose services the Overview lists, what Now says of those in maintenance, or the events of
+   * those in error. A viewer's call reads nothing but, for a page, what BBUI's store keeps of the
+   * host, which comes without its texts.
    */
-  watchHosts(names: readonly string[], depth: 'page' | 'maintenance' | 'error'): () => void;
+  watchHosts(
+    names: readonly string[],
+    depth: 'page' | 'services' | 'maintenance' | 'error'
+  ): () => void;
   /**
    * Follows a host's console until the returned function is called: `onChange` gets what there is
    * of the log so far after each answer, with the same `lines` when it brought no text, and after
@@ -298,6 +303,12 @@ export interface DataSource {
    * `query_range` on Prometheus's own ALERTS. Rejects with its message when it refuses.
    */
   queryAlertsDay(q: { end: number } & Abandonable): Promise<AlertsHour[]>;
+  /**
+   * Whether each of these scrape jobs was up in the 48 half hours before `end`: one `query_range`
+   * for them all. A job with no series in that time is not in the answer. Rejects with the message
+   * of Prometheus when it refuses.
+   */
+  queryServicesDay(q: { jobs: string[]; end: number } & Abandonable): Promise<JobsDay>;
   /**
    * What a probe on `query` would read at `end` on each of `hosts`: one `GET /api/v1/query`, with the
    * query as it was typed. Rejects with a `TrialRefused` when it does not give one value for each

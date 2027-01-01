@@ -375,6 +375,38 @@ describe('fromSupervisionHost', () => {
     });
   });
 
+  it('keeps what the pass asked and printed of the services, not what the configuration asks since', () => {
+    const args = 'sshd,slurmctld';
+    const since = fromSupervisionConfig(
+      wireConfig({ probes: { ssh_check_services: set(`${args},slurmdbd`) } })
+    );
+    const read = detail();
+    const notRun = { ...read, probes: { ...read.probes!, probes: {} } };
+    expect(fromSupervisionHost(notRun, since)).not.toHaveProperty('services');
+    const result = { args, exit_code: 0, error: false, duration: 1, stdout: 'Up', stderr: '' };
+    const servicesOf = (over: Partial<typeof result>) => {
+      const ssh_check_services = { ...result, ...over };
+      return fromSupervisionHost(
+        { ...read, probes: { ...read.probes!, probes: { ssh_check_services } } },
+        since
+      ).services;
+    };
+    expect(servicesOf({})).toEqual({ args, ok: true, output: 'Up\n' });
+    // A warning before the answer hides nothing.
+    expect(servicesOf({ error: true, exit_code: 2, stderr: 'locale' })).toEqual({
+      args,
+      ok: false,
+      output: 'Up\nlocale',
+    });
+    expect(servicesOf({ exit_code: 3 })?.ok).toBeNull();
+  });
+
+  it('has no last pass when its time is no time', () => {
+    const read = detail();
+    const summary = { ...read.summary, last_probe: 'soon' };
+    expect(fromSupervisionHost({ ...read, summary }, null).lastProbe).toBeNull();
+  });
+
   it('gives the configuration it read', () => {
     expect(fromSupervisionHost(detail(), config).config).toBe(config);
   });

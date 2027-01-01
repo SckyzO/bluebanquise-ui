@@ -10,7 +10,10 @@ export function servicesWindow(): HTMLElement {
   fireEvent.click(servicesWord());
   return screen.getByRole('dialog', { name: 'Services' });
 }
-export const serviceRows = () => within(servicesWindow()).getAllByRole('listitem');
+const servicesList = () => within(servicesWindow()).getByRole('list', { name: 'Services' });
+export const serviceRows = () => within(servicesList()).getAllByRole('listitem');
 /** The line of a service, by its name. */
 export const serviceRow = (name: string): HTMLElement =>
   serviceRows().find((row) => within(row).queryByText(name, { exact: true }) !== null)!;
+/** The marks of its last 24 hours. */
+export const serviceMarks = (name: string) => within(serviceRow(name)).getByRole('img');

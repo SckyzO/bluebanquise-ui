@@ -314,6 +314,14 @@ describe('NodeMapStyleEditor', () => {
     ).toBeInTheDocument();
   });
 
+  it('calls it a diamond with another style, as the map draws it there', () => {
+    renderEditor({ preset: 'colorblind', states: {} });
+    layer('Federated');
+    expect(
+      screen.getByText(/^The small diamond of an error under maintenance/)
+    ).toBeInTheDocument();
+  });
+
   it('draws the preview of the layer it edits', () => {
     renderEditor();
     expect(screen.getByRole('heading', { name: 'Preview' })).toBeInTheDocument();

@@ -79,6 +79,26 @@ test.describe('an operator', () => {
     }).toPass({ timeout: 45_000 });
   });
 
+  test('sees the services of the management node, read while their window is open', async ({
+    page,
+  }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+    const ofNode = () => asked.filter((path) => path.endsWith('/supervision/api/hosts/mg1'));
+    await page.goto('');
+    const word = page.getByRole('button', { name: '6 services OK', exact: true });
+    await expect(word).toBeVisible({ timeout: 20_000 });
+    expect(ofNode()).toEqual([]);
+    await word.click();
+    const list = page.getByRole('list', { name: 'On mg1, by Supervision' });
+    await expect(list.getByRole('listitem')).toHaveText([
+      'sshd runs',
+      'httpd runs',
+      'slurmctld runs',
+    ]);
+    expect(ofNode()).not.toEqual([]);
+  });
+
   test('sees the partitions of Slurm and why its nodes are out', async ({ page }) => {
     const nodes = await slurmNodes();
     const partitions = [...new Set(nodes.flatMap((n) => n.partitions))];
@@ -270,6 +290,7 @@ test.describe('a viewer', () => {
     await expect(services.getByRole('listitem').filter({ hasText: 'Loki' })).toContainText(
       'For operators only'
     );
+    await expect(services).not.toContainText('by Supervision');
     await page.keyboard.press('Escape');
     await expect(services).toHaveCount(0);
     await nav(page, 'Hosts');

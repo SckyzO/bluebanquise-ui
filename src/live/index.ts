@@ -811,6 +811,7 @@ export function createLiveSource({
 
   const mayOperate = () => session.get().role !== 'viewer';
   let operates = mayOperate();
+  let { user } = session.get();
   let blocked = false;
   /** Aborted when the login is refused, and for as long as it is a viewer's. */
   let operator = new AbortController();
@@ -829,7 +830,13 @@ export function createLiveSource({
     // Each read has failed since, and waits for its own time: a source would seem quiet until then.
     if (blocked && session.blocked() === null) readAll();
     blocked = session.blocked() !== null;
-    if (mayOperate() === operates) return;
+    const isOther = session.get().user !== user;
+    ({ user } = session.get());
+    if (mayOperate() === operates) {
+      // The board says who reads it: whose claims are "Mine", and since which visit.
+      if (isOther) void store.board.reread();
+      return;
+    }
     operates = !operates;
     if (operates) {
       operator = new AbortController();

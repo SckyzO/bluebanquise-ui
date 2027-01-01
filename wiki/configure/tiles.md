@@ -4,7 +4,7 @@ icon: lucide/layout-grid
 
 # Tiles and Operations thresholds
 
-Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, and when the Operations page groups or flags a problem:
+Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, where the history of the services comes from, which hosts have their services listed, and when the Operations page groups or flags a problem:
 
 ```json
 {
@@ -148,14 +148,66 @@ When you change the map, the lines or the form of a widget, the choice that a pe
 
 A widget that is on no line asks nothing of any source. Without "Load and power" and without the tile of the CPUs and the GPUs, BBUI does not ask Prometheus for their numbers on the Overview.
 
+## The history of the services
+
+The window of "6 services OK" shows [the last 24 hours of each service](../use/index.md#the-last-24-hours-of-the-services). BBUI reads them in Prometheus, from the metric `up` of a scrape job for each service. `serviceJobs`, in `overview`, names these jobs:
+
+| Key            | Default                    | What to add to Prometheus                                                                             |
+| -------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `supervision`  | `bluebanquise_supervision` | A job for the exporter of the Supervision pack, in `prometheus_exporters_to_scrape` of your inventory |
+| `alertmanager` | `alertmanager`             | A job for Alertmanager, on port 9093 by default                                                       |
+| `prometheus`   | `prometheus_master`        | Nothing: the role of BlueBanquise makes this job                                                      |
+| `loki`         | `null`                     | A job for Loki, on port 3100 by default, and its name here                                            |
+
+For example, on a site that also measures Loki, and where the job of Prometheus has another name:
+
+```json
+{
+  "overview": {
+    "serviceJobs": {
+      "prometheus": "prometheus",
+      "loki": "loki"
+    }
+  }
+}
+```
+
+With `null`, or a job that Prometheus does not have, the line says "No history: nothing measures it". Operation and Slurm have no key, since nothing measures them.
+
+The job of Supervision reads its exporter, which listens on `127.0.0.1:9810` by default. For a Prometheus on another host, give the exporter another address with `bluebanquise_supervision_exporter_bind`. Its marks say that the exporter was up, not that the pages of the pack answered.
+
+The half hours before the first measure of Prometheus stay gray, even on its own line: a new Prometheus does not look as if it had been down.
+
+On a live site, Settings shows these names. The demo knows the default names alone: with others, its services have no history.
+
+## The services of the management nodes
+
+Under its 24 hours, the window of "6 services OK" can list the system services of a few hosts, such as `slurmctld`, `httpd` and `sshd` on the management nodes. Name these hosts with `serviceHosts`, in `overview`:
+
+```json
+{
+  "overview": {
+    "serviceHosts": "mg[1-2]"
+  }
+}
+```
+
+It is a node set of 4 hosts at most. Its default is `null`: the window has no such line.
+
+BBUI takes the services from the check `ssh_check_services` of the Supervision pack. The inventory says which ones it looks at, with a list such as `sshd,httpd,slurmctld` in `bluebanquise_supervision_checks`. Write this list without a space. For a host without this check, the window says "No check of the services on mg2".
+
+Only operators and admins have the line, since a viewer may not read the checks of a host. BBUI reads these hosts every 30 seconds while the window is open, and not at all once it is closed. What it shows is what the last pass of Supervision found.
+
+On a live site, Settings shows the hosts. The demo lists the services of `mg1`.
+
 ## Operations thresholds
 
 | Key                | Default | Range      | What it sets                                                                                                                                                                                                                                                         |
 | ------------------ | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `stormWindowMin`   | `5`     | 1 to 60    | Nodes with the same cause are grouped within this many minutes of the first one. The window does not slide. A rack has a window of its own, so it is named whatever fell just before. Racks that start to fall within this many minutes of the first one share a row |
 | `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which the rack has a row of its own, under its name. A rack of one node never counts as whole                                                                                                                                 |
-| `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which an item turns amber                                                                                                                                                                                                                    |
-| `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which an item turns red                                                                                                                                                                                                                      |
+| `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which the dot of an item turns amber                                                                                                                                                                                                         |
+| `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which the dot of an item turns red, or the color of an error in [the style of the map](look.md#node-map-style)                                                                                                                               |
 | `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an item that somebody took is flagged                                                                                                                                                                                          |
 
 Write whole numbers, such as `10` or `"10"`.

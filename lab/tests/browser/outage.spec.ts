@@ -29,6 +29,24 @@ const notified = async (page: Page) =>
 const ofServices = (page: Page) =>
   linesOf(page, / (does|do) not answer$| answers? again$|^After .* without an answer\.$/);
 
+/** The marks of the last 24 hours in the window of the services, each in words. */
+async function marksOf(page: Page): Promise<Record<string, string>> {
+  await page.getByRole('button', { name: /services OK$/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Services' });
+  await expect(panel.getByRole('img')).toHaveCount(3);
+  const lines = await panel.getByRole('listitem').all();
+  const all: Record<string, string> = {};
+  for (const line of lines) {
+    const marks = line.getByRole('img');
+    if ((await marks.count()) === 0) continue;
+    const name = (await line.innerText()).split('\n')[0]!;
+    all[name] = (await marks.getAttribute('aria-label'))!;
+  }
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  return all;
+}
+
 const nav = (page: Page, name: string) =>
   page.locator('aside').getByRole('link', { name, exact: true }).click();
 
@@ -75,6 +93,10 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await fire([{ labels: { alertname: DURING, host: 'c018' }, summary: 'Fired by a test' }]);
   // The next read, within 10 s, then the 4 s for which the alerts of a name are gathered.
   await expect(page.getByText(`${DURING} firing`).first()).toBeVisible({ timeout: 20_000 });
+  // Prometheus is as young as the lab: most half hours are not known.
+  const before = await marksOf(page);
+  const young = expect.stringMatching(/not known in \d+/);
+  expect(before).toEqual({ Supervision: young, Alertmanager: young, Prometheus: young });
   outage.say('ready');
 
   await outage.stopped();
@@ -90,6 +112,11 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await expect(allocated).toContainText(BOTH);
   // Not of what fired before the page opened.
   expect(await told()).toEqual([DURING]);
+  // The window keeps the marks it had, and the last one of Prometheus follows the present.
+  expect(await marksOf(page)).toEqual({
+    ...before,
+    Prometheus: expect.stringMatching(/^Down in \d+ of the last 48 half hours/),
+  });
   await expectHostsInTheirFrame(page);
   await expect(banner).toBeVisible();
   outage.say('seen');

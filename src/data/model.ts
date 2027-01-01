@@ -1,5 +1,6 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
+import type { HostCheck } from './hostServices';
 import type { LogLevel } from './logLevels';
 import type { JournalChip } from './journalKinds';
 import type { PlanKind } from './plans';
@@ -538,6 +539,11 @@ export interface HostDetail {
      * last pass, in that order, without it.
      */
     probes: ProbeResult[];
+    /**
+     * What the last pass said of the system services, with the arguments it had then: `probes` has
+     * those of `config`, which may be newer. Absent when it did not run their check.
+     */
+    services?: HostCheck;
     /** null when the site does not give it. */
     config: ProbeConfig | null;
     /** null when the host is not in maintenance. */
@@ -745,12 +751,23 @@ export type BbuiOutage = {
   onlyErrors: boolean;
 };
 
+/** The checks of a host that fail in Supervision's list, and whether its pass is the older one. */
+export interface OtherPass {
+  failed: string[];
+  isOlder: boolean;
+}
+
 /** Everything a screen reads, one new object per tick. */
 export interface Snapshot {
   now: number;
   /** Only on a live site, where the page reads through BBUI. null while it answers. */
   bbui: BbuiOutage | null;
   hosts: Host[];
+  /**
+   * By name, the hosts that Supervision's list tells of another pass than its summary does. Not in
+   * `hosts`, which would be new at every pass though nothing changes.
+   */
+  otherPasses: ReadonlyMap<string, OtherPass>;
   /** What the inventory says of each of these hosts, in the same order. */
   inventory: readonly InventoryHost[];
   /**

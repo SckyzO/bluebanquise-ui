@@ -35,9 +35,9 @@ Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a
 
 ## Operator
 
-An operator opens every page but Settings. They can take an issue, write notes and logbook entries, prepare the lines of a new probe with "Add a probe", try a Prometheus query there before it becomes one, and get a script to start from for a probe of their own. They plan the maintenances that BBUI runs.
+An operator opens every page but Settings. They can [take an issue](take-an-issue.md), [write notes and logbook entries](notes-and-logbook.md), prepare the lines of a new probe with "Add a probe", try a Prometheus query there before it becomes one, and get a script to start from for a probe of their own. They [plan the maintenances](plan-a-maintenance.md) that BBUI runs.
 
-In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances, silences alerts and tests one probe alone, which changes nothing on the host. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
+In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances, silences alerts and tests one probe alone, which changes nothing on the host. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node." [How to act on hosts](act-on-hosts.md) has the details.
 
 ## Admin
 

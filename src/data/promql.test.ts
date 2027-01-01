@@ -13,6 +13,7 @@ import {
   hostSeriesQuery,
   encodedLength,
   nameLots,
+  servicesDayQuery,
   trialFailedQuery,
   trialPastQuery,
 } from './promql';
@@ -231,6 +232,20 @@ describe('alertsDayQuery', () => {
   it('counts them all when it ignores none', () => {
     expect(alertsDayQuery(null)).toBe(
       `count by (severity) (present_over_time(ALERTS{alertstate="firing"}[1h]))${RAN}`
+    );
+  });
+});
+
+describe('servicesDayQuery', () => {
+  it('asks for every job at once, each by its worst sample of the half hour', () => {
+    expect(servicesDayQuery(['alertmanager', 'prometheus_master'])).toBe(
+      'min by (job) (min_over_time(up{job=~"alertmanager|prometheus_master"}[30m]))'
+    );
+  });
+
+  it('takes each name as it is written, in a regex and in a string', () => {
+    expect(servicesDayQuery(['loki.main', 'a"b', 'c\\d', 'x|y'])).toBe(
+      String.raw`min by (job) (min_over_time(up{job=~"loki\\.main|a\"b|c\\\\d|x\\|y"}[30m]))`
     );
   });
 });
