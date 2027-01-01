@@ -31,6 +31,7 @@ Apart from the planned maintenances, BBUI still does not act on the cluster: its
 - In Operations, a whole rack that fails has a row of its own.
 - A page shows its data about a second sooner. On a site of 10,000 hosts, a page left open uses less than half the processor it did.
 - In the charts of the GPUs, click a name in the legend to hide its curve. The header of a table stays at the top of the page.
+- With the keyboard, the ring around what has the focus stands apart from it, so it shows on a colored button too. On a phone, the open tab is in view as the page opens.
 - The [documentation site](https://sckyzo.github.io/bluebanquise-ui/) now describes the last release.
 
 ### Fixed
