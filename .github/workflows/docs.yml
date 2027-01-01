@@ -1,18 +1,19 @@
 name: Docs
 
-# The wiki, on https://sckyzo.github.io/bluebanquise-ui/, after each merge. A pull request builds the
-# same site in wiki.yml, and publishes nothing.
+# The wiki, on https://sckyzo.github.io/bluebanquise-ui/, with each release: the site describes the
+# last version, not main. wiki.yml builds the same site for a pull request and after a merge, and
+# publishes nothing.
 on:
   push:
-    branches: [main]
-  # By hand, to try a failed publication again. The github-pages environment accepts main alone.
+    tags: ['v*']
+  # By hand, to try a failed publication again: on the tag, since main is ahead of the last version.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One at a time, and never cut in the middle: a merge that comes meanwhile waits for its turn. When
-# several wait, only the last one runs, with what the others merged.
+# One at a time, and never cut in the middle: a tag that comes meanwhile waits for its turn. When
+# several wait, only the last one runs.
 concurrency:
   group: docs
   cancel-in-progress: false
@@ -26,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The pictures are not in git: they are taken from the demo of this commit.
+      # The pictures are not in git: they are taken from the demo of this version.
       - run: make build-image install docs-pictures docs
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

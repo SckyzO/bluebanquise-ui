@@ -24,7 +24,7 @@ concurrency:
 
 # Every job builds what it tests: nothing is passed from one job to another. The toolchain runs
 # in the dev image, as the runner's user, exactly like `make` does on a workstation. The wiki
-# is built elsewhere: by wiki.yml on a pull request, by docs.yml after the merge.
+# is built elsewhere: by wiki.yml, and by docs.yml at a release.
 jobs:
   # make check in four jobs side by side: its unit tests take most of its time. A new step of
   # check-steps (Makefile) goes in the first one: tests/make/ci-steps.sh fails when one is missing.
