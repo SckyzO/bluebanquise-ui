@@ -1,30 +1,18 @@
-import {
-  act,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OptionalTool } from '../../app/mode';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
-import type { Role } from '../../app/role';
 import { ToolsContext } from '../../app/site';
 import type { ActionJob, ClusterEvent, ReadFailure, ReadState, Snapshot } from '../../data/model';
-import { setWindowWidth } from '../../test-window';
 import { HOUR, MINUTE, NOW, errorEvent, makeSnapshot } from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../operations/fixtures/source';
 import { HappenedCard } from './HappenedCard';
-import { useHasHappened } from './useHasHappened';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   localStorage.clear();
-  setWindowWidth(2560);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -58,10 +46,10 @@ const error = errorEvent('c017', NOW - MINUTE, ['ping']);
 const LOKI: readonly OptionalTool[] = ['loki'];
 function draw(
   over: Partial<Snapshot>,
-  { tools = LOKI, role = 'operator' }: { tools?: readonly OptionalTool[]; role?: Role } = {}
+  { tools = LOKI, isBeside = true }: { tools?: readonly OptionalTool[]; isBeside?: boolean } = {}
 ) {
   const fake = fakeSource(makeSnapshot(over));
-  const Now = nowWrapper(fake.source, role);
+  const Now = nowWrapper(fake.source);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Now>
       <PreferencesProvider>
@@ -69,7 +57,7 @@ function draw(
       </PreferencesProvider>
     </Now>
   );
-  return { ...fake, wrapper, ...render(<HappenedCard />, { wrapper }) };
+  return { ...fake, ...render(<HappenedCard isBeside={isBeside} />, { wrapper }) };
 }
 
 const card = () => screen.getByRole('region', { name: 'What happened' });
@@ -222,30 +210,13 @@ describe('HappenedCard', () => {
     });
   });
 
-  it.each([
-    [2560, 1],
-    [1440, 0],
-  ])('at %i px, beside the charts or not, has %i region that scrolls', (px, count) => {
-    setWindowWidth(px);
+  it('scrolls in the height of its row beside another card, and grows with the page alone', () => {
+    const scrolls = () => screen.queryByRole('region', { name: 'What happened, scrollable' });
     draw({ events: [error] });
-    expect(screen.queryAllByRole('region', { name: 'What happened, scrollable' })).toHaveLength(
-      count
-    );
-  });
-});
-
-describe('useHasHappened', () => {
-  const none = without('operation', 'slurm');
-  it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, boolean]>([
-    ['a site with it all', {}, LOKI, 'operator', true],
-    ['no Loki', {}, [], 'operator', true],
-    ['no Loki, and Slurm alone', without('operation'), [], 'operator', true],
-    ['no Operation, no Slurm', none, LOKI, 'operator', true],
-    ['none of the three', none, [], 'operator', false],
-    ['a viewer', {}, LOKI, 'viewer', false],
-  ])('%s', (_, over, tools, role, has) => {
-    const { wrapper, unmount } = draw(over, { tools, role });
-    unmount();
-    expect(renderHook(useHasHappened, { wrapper }).result.current).toBe(has);
+    expect(scrolls()).toBeInTheDocument();
+    cleanup();
+    draw({ events: [error] }, { isBeside: false });
+    expect(scrolls()).toBeNull();
+    expect(rows()).toHaveLength(1);
   });
 });

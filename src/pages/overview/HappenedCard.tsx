@@ -12,7 +12,6 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { ScrollRegion } from '../../components/ScrollRegion';
-import { useWindow } from '../../components/table/widths';
 import { PACK_NAMES } from '../../data/actionNames';
 import { happened } from '../../data/happened';
 import { joinNames } from '../../data/joinNames';
@@ -64,13 +63,12 @@ function waitingFor({ reads }: Snapshot, loki: boolean, listing: readonly Listin
   return sentences.size === 0 ? null : [...sentences].join(' ');
 }
 
-/** Only for who `useHasHappened`. */
-export function HappenedCard() {
+/** `isBeside`: another card shares its row and sets the height, in which its list scrolls. */
+export function HappenedCard({ isBeside }: { isBeside: boolean }) {
   const snapshot = useSnapshot(selectSnapshot);
   const loki = useHasTool('loki');
   const operation = useSnapshot(hasOperation);
   const slurm = useSnapshot(hasSlurm);
-  const { split } = useWindow();
   const { preferences, setPreference } = usePreferences();
   const { events, actions, now } = snapshot;
   const listing: Listing[] = [
@@ -122,34 +120,38 @@ export function HappenedCard() {
     );
   return (
     <>
-      <Panel
-        title={TITLE}
-        sub={back?.text ?? `Actions of the ${packs}. The events need Loki.`}
-        heading={heading}
-        action={
-          picks && (
-            <SegmentedControl
-              aria-label="What to list"
-              size="sm"
-              options={OPTIONS}
-              value={only}
-              onChange={(picked) => setPreference('whatHappened', picked)}
-            />
-          )
-        }
-        wrap
-        fill
-        flush
-      >
-        <Card.Body className="flex min-h-0 flex-1 flex-col">
-          {/* Beside the charts it scrolls in their height; alone on its line it grows with the page. */}
-          {split ? <ScrollRegion label={`${TITLE}, scrollable`}>{list}</ScrollRegion> : list}
-          <RefreshError
-            error={loki ? readRefreshError(snapshot.reads.audit, 'Loki') : null}
-            className="mt-3"
-          />
-        </Card.Body>
-      </Panel>
+      <div className="relative h-full">
+        {/* Out of the flow beside another card, so that the list never makes the row taller. */}
+        <div className={isBeside ? 'absolute inset-0' : undefined}>
+          <Panel
+            title={TITLE}
+            sub={back?.text ?? `Actions of the ${packs}. The events need Loki.`}
+            heading={heading}
+            action={
+              picks && (
+                <SegmentedControl
+                  aria-label="What to list"
+                  size="sm"
+                  options={OPTIONS}
+                  value={only}
+                  onChange={(picked) => setPreference('whatHappened', picked)}
+                />
+              )
+            }
+            wrap
+            fill
+            flush
+          >
+            <Card.Body className="flex min-h-0 flex-1 flex-col">
+              {isBeside ? <ScrollRegion label={`${TITLE}, scrollable`}>{list}</ScrollRegion> : list}
+              <RefreshError
+                error={loki ? readRefreshError(snapshot.reads.audit, 'Loki') : null}
+                className="mt-3"
+              />
+            </Card.Body>
+          </Panel>
+        </div>
+      </div>
       {shown !== null && <JobResultDialog job={shown} returnFocus={opener} onClose={close} />}
     </>
   );

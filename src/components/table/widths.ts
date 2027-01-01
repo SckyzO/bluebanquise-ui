@@ -69,6 +69,9 @@ export function useWindow(): {
   };
 }
 
+/** Room for two small cards side by side: where `roomy` starts, and never on a phone. */
+export const usePaired = () => useSyncExternalStore(ROOMY.subscribe, ROOMY.onScreen);
+
 /** Whether the list of Hosts scrolls in a frame of its own (hosts/frame.ts): Tailwind's `lg`. */
 export const useFramed = () => useSyncExternalStore(FRAMED.subscribe, FRAMED.onScreen);
 
