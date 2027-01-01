@@ -2,7 +2,7 @@
 
 What each version changes for the people who run BlueBanquise UI (BBUI) and for those who use it. [Upgrade and go back](https://sckyzo.github.io/bluebanquise-ui/run/upgrade/) has the commands.
 
-## 0.4.0 (2027-01-01)
+## 0.4.0 (2027-01-02)
 
 On a real site, BBUI now does some of the work: it ends the claims, and it runs the maintenances you plan. The Overview is new.
 
@@ -33,6 +33,8 @@ Apart from the planned maintenances, BBUI still does not act on the cluster: its
 - A page shows its data about a second sooner. On a site of 10,000 hosts, a page left open uses less than half the processor it did.
 - In the charts of the GPUs, click a name in the legend to hide its curve. The header of a table stays at the top of the page.
 - With the keyboard, the ring around what has the focus stands apart from it, so it shows on a colored button too. On a phone, the open tab is in view as the page opens.
+- In the dark themes, the number on a tab that is not open is easier to read.
+- When a source is missing from the cluster map, the line under its title says so with a warning sign.
 - The [documentation site](https://sckyzo.github.io/bluebanquise-ui/) now describes the last release.
 
 ### Fixed
