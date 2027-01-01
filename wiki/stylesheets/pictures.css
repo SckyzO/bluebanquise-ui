@@ -23,6 +23,11 @@
   aspect-ratio: auto 1040 / 2880;
 }
 
+/* Four widgets, without the rest of the page. */
+.md-typeset img[src*='/shots/widgets-'][src*='#only-'] {
+  aspect-ratio: auto 2288 / 1226;
+}
+
 /* The pictures of the task pages: a window of 1440x900, or a part of one. */
 .md-typeset img[src*='/shots/task-'][src*='#only-'] {
   aspect-ratio: auto 1440 / 900;

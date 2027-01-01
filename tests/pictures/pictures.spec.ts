@@ -127,6 +127,10 @@ async function onCompute(panel: Locator) {
   await groups.press('Enter');
 }
 
+const ADDED_WIDGETS = ['Slurm queue', 'Maintenances', 'My nodes and racks', 'Storage'];
+const widget = (page: Page, title: string) =>
+  page.getByRole('region', { name: title, exact: true });
+
 const VIEWS: Record<string, View> = {
   'readme/overview': {
     open: at('/'),
@@ -199,6 +203,29 @@ const VIEWS: Record<string, View> = {
         panel.getByRole('button', { name: "Back to the site's choice" }),
       ];
     },
+  },
+  'shots/widgets': {
+    // Two widgets a row, as large as on a laptop, and the whole page in the window.
+    window: { width: 1440, height: 2400 },
+    open: async (page) => {
+      await page.goto('/');
+      await expect(firstNeed(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Display', exact: true }).click();
+      const panel = page.getByRole('dialog', { name: 'Display' });
+      for (const title of ADDED_WIDGETS) {
+        await panel.getByRole('button', { name: `Add ${title}`, exact: true }).click();
+      }
+      await panel.getByRole('button', { name: 'Done', exact: true }).click();
+      await expect(panel).toHaveCount(0);
+    },
+    part: (page) => ADDED_WIDGETS.map((title) => widget(page, title)),
+    shows: (page) => [
+      ...ADDED_WIDGETS.map((title) => widget(page, title)),
+      widget(page, 'Slurm queue').getByRole('table'),
+      widget(page, 'Maintenances').getByRole('list', { name: 'Maintenances' }),
+      widget(page, 'My nodes and racks').getByRole('list', { name: 'My nodes' }),
+      widget(page, 'Storage').getByRole('list', { name: 'Storage' }),
+    ],
   },
   'shots/map': {
     open: async (page) => {
