@@ -10,10 +10,9 @@ import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { knownFacts } from '../../data/inventoryFacts';
-import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForStore } from '../../data/noData';
 import { MAINTENANCE_MAX } from '../../data/production';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectHosts, selectNow, selectReads, useSnapshot, useSource } from '../../data/source';
 import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
@@ -43,10 +42,6 @@ const GROUP_OPTIONS: { value: NowFilters['groupby']; label: string }[] = [
 
 const NOTHING =
   'No node is in error, drained, down or in maintenance, and no alert fires on a host.';
-
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
-const selectHosts = (s: Snapshot) => s.hosts;
 
 /** The Now tab, on the data the page read for it. */
 export function NowTab({ ops }: { ops: NowData }) {

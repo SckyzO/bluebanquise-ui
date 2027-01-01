@@ -25,7 +25,7 @@ import type { Host, Snapshot } from '../data/model';
 import { HOST_LIST, noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
 import { statesKnown } from '../data/packs';
-import { useSnapshot, useSource } from '../data/source';
+import { selectHosts, selectSilences, selectSources, useSnapshot, useSource } from '../data/source';
 import { unitsOf, type Unit } from '../data/units';
 import { parseNodeset } from '../data/validate';
 import { focusPageHeading } from './focus';
@@ -35,9 +35,6 @@ import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
 import { useRole } from './role';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectSources = (s: Snapshot) => s.sources;
-const selectSilences = (s: Snapshot) => s.silences;
 const selectInventoryRead = (s: Snapshot) => s.reads.inventory;
 // Hosts and racks listed for what is typed: enough to pick from, few enough to read.
 const HOST_LIMIT = 8;

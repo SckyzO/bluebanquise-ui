@@ -21,10 +21,9 @@ import { useConfig } from '../config';
 import { LOG_LEVELS } from '../data/logLevels';
 import { hostsOfIn, logQueries } from '../data/logql';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
-import type { Snapshot } from '../data/model';
 import { waitingForHosts } from '../data/noData';
 import { isQuiet } from '../data/outages';
-import { useSnapshot } from '../data/source';
+import { selectHosts, selectNow, selectReads, useSnapshot } from '../data/source';
 import { compare } from '../data/units';
 import { LogDetail } from './logs/LogDetail';
 import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
@@ -37,10 +36,6 @@ import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/line
 import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
 import { formatClock, useTimeZone, zoneSuffix } from '../app/time';
-
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
 
 /** How long the text fields wait for the typing to stop before they ask the source again. */
 const TYPING_DELAY_MS = 300;

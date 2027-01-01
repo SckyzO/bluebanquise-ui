@@ -37,9 +37,8 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { menuLabel } from '../../components/actionAsks';
 import { checkShort, notCheckedText } from '../../data/checks';
-import type { Snapshot } from '../../data/model';
 import { staleText } from '../../data/production';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
 import {
   nextStep,
@@ -98,8 +97,6 @@ const STATE_WORDS: Record<ProductionStep['state'], string> = {
   unknown: 'unknown',
   failed: 'failed',
 };
-
-const selectNow = (s: Snapshot) => s.now;
 
 /**
  * Notes which step's button held the focus as it left the page. `ref(id)` is the ref of a step's

@@ -43,7 +43,7 @@ import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
 import { readRefreshError } from '../../data/refreshError';
 import { alertOf } from '../../data/signals';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
 import { itemOfHost } from './issues';
@@ -58,8 +58,6 @@ import { TakeOverDialog } from './TakeOverDialog';
 import { Thread } from './Thread';
 import type { BackRow, Item } from './types';
 import type { NowData } from './useOperations';
-
-const selectSnapshot = (s: Snapshot) => s;
 
 // Muting an alert for the team, or ending a silence, is not taking the problem: they claim nothing.
 // Nor does Add note, whose dialog sends no action.

@@ -1,11 +1,10 @@
 import { AlertBanner, Button } from '@sckyzo/cosmos-react';
 import { focusPageHeading } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
-import type { LogLine, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import type { LogLine } from '../../data/model';
+import { selectNow, useSnapshot } from '../../data/source';
 
 const MINUTE_MS = 60_000;
-const selectNow = (s: Snapshot) => s.now;
 
 /**
  * Over a view of logs, oldest first: when lines of an outage of Loki may not be in it, and a button

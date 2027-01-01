@@ -10,8 +10,7 @@ import { NoteDialog } from '../components/NoteDialog';
 import { OperatorButton } from '../components/OperatorButton';
 import { useConfig } from '../config';
 import { countText } from '../data/clusterSize';
-import type { Snapshot } from '../data/model';
-import { useSnapshot, useSource } from '../data/source';
+import { selectSnapshot, useSnapshot, useSource } from '../data/source';
 import { JournalTab } from './operations/JournalTab';
 import { NowTab } from './operations/NowTab';
 import { nowParams, tabOf, withTab, type OperationsTab } from './operations/params';
@@ -19,8 +18,6 @@ import { PlanDialog } from './operations/PlanDialog';
 import { upcomingPlans } from './operations/planned';
 import { PlannedTab } from './operations/PlannedTab';
 import { useOperations } from './operations/useOperations';
-
-const selectSnapshot = (s: Snapshot) => s;
 
 export function Operations() {
   const { clusterName } = useConfig();

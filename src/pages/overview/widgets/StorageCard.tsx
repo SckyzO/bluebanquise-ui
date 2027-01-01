@@ -11,8 +11,7 @@ import { RefreshError } from '../../../components/RefreshError';
 import { axisCategories } from '../../../components/timeAxis';
 import { WIDGET_INFO } from '../../../components/widgetLines';
 import { useConfig } from '../../../config';
-import type { Snapshot } from '../../../data/model';
-import { useSnapshot } from '../../../data/source';
+import { selectNow, useSnapshot } from '../../../data/source';
 import {
   fileSystemStates,
   fillLevel,
@@ -35,8 +34,6 @@ const TITLE = WIDGET_INFO.storage.title;
 const SHOWN_MAX = 4;
 const SOFT = 'text-(--color-text-secondary)';
 const RED = 'text-red-600 dark:text-red-400';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** The color of a bar or of a curve; gray for a file system that says nothing now. */
 function useInk() {
