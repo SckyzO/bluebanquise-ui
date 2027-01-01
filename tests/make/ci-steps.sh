@@ -106,15 +106,15 @@ left=$(missing .github/workflows/ci.yml)
 
 # The Markdown of every pull request, whatever else it changes, and of main, and the wiki of a release.
 wiki=.github/workflows/wiki.yml
-left=$(left_out "$wiki" 'format-check test-docs docs-pictures docs')
+left=$(left_out "$wiki" 'format-check test-docs docs-pictures docs docs-demo')
 [ -z "$left" ] || fail "wiki.yml does not check all of the Markdown. Missing, or there without counting: $left"
 [ "$(events "$wiki")" = "on:
   pull_request:
     branches: [main]
   push:
     branches: [main]" ] || fail "wiki.yml does not run for every pull request and after every merge"
-left=$(left_out .github/workflows/docs.yml 'docs-pictures docs')
-[ -z "$left" ] || fail "docs.yml does not build the wiki. Missing, or there without counting: $left"
+left=$(left_out .github/workflows/docs.yml 'docs-pictures docs docs-demo')
+[ -z "$left" ] || fail "docs.yml does not build the wiki and the demo. Missing, or there without counting: $left"
 [ "$(events .github/workflows/docs.yml)" = "on:
   push:
     tags: ['v*']

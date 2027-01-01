@@ -4,9 +4,21 @@ icon: lucide/monitor
 
 # The screens
 
-This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
+This page says what each screen shows. The pictures come from the [demo](demo.md): click one to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
 
-The pages of a live site cannot send actions yet. A live site lacks some buttons of these pictures. The Planned tab of Operations and the link to the next plan on the Overview are there when BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). See [what works on a live site](../install/live-site.md).
+To do something, go straight to its page:
+
+- [Take an issue](take-an-issue.md)
+- [Write a note or a repair](notes-and-logbook.md)
+- [Act on one host, or on many](act-on-hosts.md)
+- [Take a node out and bring it back](out-and-back.md)
+- [Turn a host on or off](power.md)
+- [Plan a maintenance](plan-a-maintenance.md)
+- [Silence an alert](silence-an-alert.md)
+- [Search the logs](search-the-logs.md)
+- [Add a probe](add-a-probe.md)
+
+The pages of a live site cannot send actions yet. A live site lacks some buttons of these pictures. The Planned tab of Operations, and on the Overview the link to the next plan and "Maintenances", are there when BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). See [what works on a live site](../install/live-site.md).
 
 ## Overview
 
@@ -31,7 +43,7 @@ A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile 
 
 The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
-"Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now.
+"Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. A site without Slurm has the power alone. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now.
 
 For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone. A live site has the alerts since you opened the page, and [not the errors of Supervision yet](../install/live-site.md).
 
@@ -108,10 +120,43 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 ### The "Display" button
 
-"Display", at the top right, changes how the tiles look, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's choice" forgets them all. When your site changes [its own choice](../configure/tiles.md#how-the-first-row-starts), yours on that point goes too.
+"Display", at the top right, opens a drawer where you choose what is on the Overview and how it looks, for you alone. Each choice applies at once, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
 
-[![The panel of the Display button, with the five looks of the tiles, their colors and two more options](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
-[![The panel of the Display button, with the five looks of the tiles, their colors and two more options](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+[![The drawer of the Display button: the lines of widgets with their arrows, then the looks of the tiles](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
+[![The drawer of the Display button: the lines of widgets with their arrows, then the looks of the tiles](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+
+#### The widgets
+
+"What needs someone" is always on the first line. The cluster map beside it can be hidden: the list then takes the whole width. Under them, each line holds one to four widgets, and "Load and power" counts for two.
+
+| To                | Do this                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Move a widget     | Press its arrows. It changes place with the one beside it, then goes on a line of its own, then joins the next line. It passes a line that has no room |
+| Move a whole line | Press the arrows beside its name                                                                                                                       |
+| Take a widget off | Press its cross. It goes under "Not on the page"                                                                                                       |
+| Put a widget back | Press "Add". It goes at the end of the last line, or on a new one when there is no room or when "Load and power" is there                              |
+| Change its form   | Press one of the names under its title, on a widget that has several forms                                                                             |
+| Undo everything   | Press "Back to the site's choice", which also gives back the look of the page                                                                          |
+
+These widgets are not on the page until you or your site put them there:
+
+| Widget          | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Slurm queue     | How many jobs wait, and why. "Partitions" has a row for each partition with a job, five at most: the jobs that run, those that wait, a bar of the reasons, and how long the oldest has waited. A job submitted to two partitions counts in both. "Reasons" has a row for each reason, four at most, with a few words on the common ones. The other reasons show as Slurm gives them, in gray. A viewer has the two totals alone, and so does a site without slurmrestd. |
+| Maintenances    | Those that run and those planned in the next 7 days, on a week or in a list. Click one to open it in Operations, where you [plan them](plan-a-maintenance.md). A red one was not started, and waits for somebody. The list also says the kind of each one, such as "Update", and when one is late: "Due since 08:00", or "was due to end 08:00" for one that still runs. The week says it under the days, when it shows every maintenance                               |
+| My nodes        | The lines of [Operations](#operations) that you took, and the nodes of a maintenance that you started and that nobody took: their state, the cause, and how old it is or how many nodes are ready to go back. A name opens its line in Operations. A node that you took and that Operations no longer lists has a line too                                                                                                                                              |
+| Rack health     | The racks with a node not OK. Those with the most nodes in error come first, then those with the largest share of nodes not OK. The bar starts with what is wrong, and a name opens the rack's nodes in Hosts                                                                                                                                                                                                                                                           |
+| Nodes and racks | Both in one widget, with fewer lines                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Storage         | The four fullest file systems, as bars or as curves over 7 days, once your site has written [its expression](../configure/tiles.md#storage). With the bars, "full in about 9 days" follows the pace of the last 7 days: a purge or a large copy changes it                                                                                                                                                                                                              |
+
+Here are four of them in the demo:
+
+[![Four widgets of the Overview: the Slurm queue by partition, the maintenances on a week, nodes and racks, and the storage](../images/shots/widgets-light.png#only-light)](../images/shots/widgets-light.png)
+[![Four widgets of the Overview: the Slurm queue by partition, the maintenances on a week, nodes and racks, and the storage](../images/shots/widgets-dark.png#only-dark)](../images/shots/widgets-dark.png)
+
+The drawer only offers the widgets that your site and your role have. "Storage" is always there: until your site has written its expression, it says which setting is missing. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
+
+#### The look of the tiles
 
 | Look          | What a tile has                                                                          |
 | ------------- | ---------------------------------------------------------------------------------------- |
@@ -121,9 +166,9 @@ The bars, the rings and the charts take the colors of the style too, even when y
 | Bars compact  | The bar beside the number, in a lower tile                                               |
 | Rings compact | A small ring beside the number, in a lower tile                                          |
 
-The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both.
+The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both, while it is on the page.
 
-Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its panel does not offer the looks.
+Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its drawer does not offer the looks.
 
 With Mixed, point at a column or a mark to read what it counts:
 
@@ -136,7 +181,7 @@ With Mixed, point at a column or a mark to read what it counts:
 
 The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
 
-The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. When the map is higher than the list, fewer rows would not help: in a window of 2560x1270, the page with Mixed is 3 px too high. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
+The drawer has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. When the map is higher than the list, fewer rows would not help, and the page can be a little higher than the window. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
 
 ### The map
 
@@ -197,7 +242,7 @@ The bell keeps its last 40 lines, until you load the page again. On a live site,
 
 ## Operations
 
-What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it, or "Take over…" when somebody already is. A rack that falls has its own row, apart from the nodes that fail elsewhere for the same cause. A set of nodes too long for its cell gives how many nodes it has and in how many racks: click the number of nodes to list them in Hosts. The Journal tab keeps what the team did and wrote, for operators.
+What needs someone, and who is on it. Click a row to open its panel, where you can [take the issue](take-an-issue.md). A rack that falls has its own row, apart from the nodes that fail elsewhere for the same cause. A set of nodes too long for its cell gives how many nodes it has and in how many racks: click the number of nodes to list them in Hosts. The Journal tab keeps what the team did and wrote, for operators.
 
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
 [![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)
@@ -245,9 +290,9 @@ Above 1,000 hosts, unless your site [says otherwise](../configure/look.md#the-ma
 
 ### Planned maintenances
 
-"Plan a maintenance" asks which nodes, why, and from when to when. BBUI drains the nodes 4 hours before the start, so that their jobs can end: "Drain from" changes that. It puts them in maintenance at the start. At the end, it checks them and brings them back. No page has to be open. The Planned tab has the plans in a calendar, or as a list of the next 7 days on a phone. Click a plan to see its nodes and what it did so far. When their names are too long to read, its panel gives how many nodes there are and in how many racks: point at the number to read every name. Until it starts, you can cancel it. While it runs, "End now…" checks the nodes at once: those that pass go back to production, and the others stay in maintenance. After a "Drain only", which has no maintenance, they all go back at once.
+The Planned tab has the plans in a calendar, or as a list of the next 7 days on a phone. [Plan a maintenance](plan-a-maintenance.md) says how to make one, follow it, cancel it or end it.
 
-A plan that is over can be Held: some nodes were not back, or a step failed on them. Its panel sorts them by how they are now, such as "Still out of production" or "Refused by Slurm".
+Click a plan to see its nodes and what it did so far. When their names are too long to read, the panel gives how many nodes there are and in how many racks: point at the number to read every name. A plan that is over can be Held: some nodes were not back, or a step failed on them. Its panel sorts them by how they are now, such as "Still out of production" or "Refused by Slurm".
 
 When BBUI cannot run the plans, a red banner in Planned says so, with the reason. [Troubleshooting](../run/troubleshooting.md) says what to do.
 
@@ -262,7 +307,7 @@ If nobody does either, BBUI cancels the plan at its end.
 
 ## Hosts
 
-Every host, with its state and the reason when it is not OK. Search, filter by state, or type a set such as `c[001-032]` in the Nodes field and press `Enter`. Operators can select several hosts and act on them together.
+Every host, with its state and the reason when it is not OK. Search, filter by state, or type a set such as `c[001-032]` in the Nodes field and press `Enter`. Operators can select several hosts and [act on them together](act-on-hosts.md#choose-several-hosts).
 
 [![The list of hosts, with the state of each one and the reason](../images/shots/hosts-light.png#only-light)](../images/shots/hosts-light.png)
 [![The list of hosts, with the state of each one and the reason](../images/shots/hosts-dark.png#only-dark)](../images/shots/hosts-dark.png)
@@ -276,21 +321,13 @@ The Groups tab, for [operators](roles.md), has a line per group that sets someth
 
 The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, unless your site [says otherwise](../configure/look.md), it counts them by state instead: click "Error" to list the hosts in error.
 
-An operator can prepare a new probe for Supervision with "Add a probe", at the top of the Groups tab, or of the list of hosts on a site without that tab. It can be a script of the pack, or a Prometheus query compared with a threshold, such as the memory temperature of the GPUs above 95. BBUI tries a query on the hosts you choose as you write it. It says which ones would fail now and whether Slurm would drain them, and draws the last 7 days. Then it gives the lines to copy into the inventory: BBUI adds nothing itself.
-
-In the demo, "Add a probe" also tries a script of the pack, once, on the hosts you name, 16 at most. Nothing runs until you press "Try it". A table gives the result, the time and the output for each host, and BBUI says which ones the probe would stop once added, and how many hosts were not tried. The trial itself stops nothing: no error, no drain. When every host you tried fails and the probe goes on more than 16 hosts, BBUI asks you to type their number before it gives the lines. A real site cannot try a script yet: BBUI then says how to do it by hand.
-
-"Your own script" helps to write a probe that the pack does not have. Give it a name: one that starts with `ssh_` runs on the host, any other on the management host. BBUI then gives a script to start from, which you change to check what you want, and the command that installs it on the management host. BBUI never sends nor runs the script. Once it is installed, choose it in "Probe of the pack" to get its lines. If your Supervision does not list its scripts, as today's packs do not, type its name there.
-
-On a live site, a query has 30 seconds to answer. After that, it may be too heavy, or Prometheus may be down: BBUI cannot tell which. It still gives the lines where Supervision has a probe on a Prometheus query ([today's packs do not](../install/live-site.md#what-depends-on-your-site)), and above 16 hosts it asks you to type their number first.
-
-The last 7 days are a second question, heavier than the first, so it can fail when the first one works. What BBUI shows for now stays, and it says that it could not read the last 7 days, and why.
+"Add a probe", at the top of the Groups tab, or of the list of hosts on a site without that tab, helps an operator to [prepare a new probe](add-a-probe.md) for Supervision.
 
 ## A host's page
 
-Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).
+Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists [the steps left](out-and-back.md#bring-it-back). For [operators](roles.md).
 
-In the demo, "Test a probe", on the Probes tab, runs one probe once on the host, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it: the last pass and its errors stay as they were. "Add it to a group…" then prepares the lines for the inventory. On a real site, the button is "Add a probe".
+On the Probes tab, the demo can [test a probe](add-a-probe.md#try-a-probe-on-one-host) on this host.
 
 On the GPUs tab, each chart has a curve per GPU. Click a GPU in the legend of a chart to hide its curve there, and click it again to bring it back.
 
@@ -301,7 +338,7 @@ On the GPUs tab, each chart has a curve per GPU. Click a GPU in the legend of a 
 
 The partitions, the nodes out of production with their reason, and the jobs, running and pending. For [operators](roles.md).
 
-"Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the "Drain or resume" form. In Racks, Bars and Dots, a click on a rack adds its nodes. A second click takes them out.
+"Node map" has [the views of the map](#the-map) but for Hosts, by Slurm state. If you may act, a click on a node adds it to the ["Drain or resume" form](out-and-back.md#drain-or-resume-from-the-slurm-page). In Racks, Bars and Dots, a click on a rack adds its nodes. A second click takes them out.
 
 Up to 200 hosts, the switch at the top of the page chooses how it shows the nodes. Up to 60 hosts it starts with Table, above with Map. [Your site can choose](../configure/look.md#the-nodes-of-a-small-cluster), and so can you.
 
@@ -330,7 +367,7 @@ The alerts, grouped by name, and the silences. Click an alert to see its details
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-light.png#only-light)](../images/shots/alerts-light.png)
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-dark.png#only-dark)](../images/shots/alerts-dark.png)
 
-A group of more than 10 alerts starts closed. Its line says the racks where most nodes have the alert, then how many other hosts have it. Once it is open, each of these racks has one line, and the other alerts are in a table. "Silence rack r202 2 h" opens the silence of [an operator](roles.md) on the nodes of the rack that its line names, those that have the alert: you can change its length, and it asks for a comment. A node of the rack that gets the alert later is not silenced.
+A group of more than 10 alerts starts closed. Its line says the racks where most nodes have the alert, then how many other hosts have it. Once it is open, each of these racks has one line, and the other alerts are in a table. "Silence rack r202 2 h" opens [the silence](silence-an-alert.md) of [an operator](roles.md) on the nodes of the rack that its line names, those that have the alert: you can change its length, and it asks for a comment. A node of the rack that gets the alert later is not silenced.
 
 [![The alert NodeDown on a cluster of 10,000 hosts, open: a line for the whole rack, then a table of the other alerts](../images/shots/alerts-storm-light.png#only-light)](../images/shots/alerts-storm-light.png)
 [![The alert NodeDown on a cluster of 10,000 hosts, open: a line for the whole rack, then a table of the other alerts](../images/shots/alerts-storm-dark.png#only-dark)](../images/shots/alerts-storm-dark.png)
@@ -345,7 +382,7 @@ The logs of every host, filtered by host, group, rack, unit, level or text. The 
 - **error**, **warning** and **info** are the levels. With the three on, the page also has the lines whose level BBUI does not know. Turn one off, and they go too.
 - **Line contains** looks for exactly this text, in capitals or not. It is not a regular expression.
 
-The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-time-range). To read older ones, narrow the filters. Click a line to read it whole. The "+" button beside its host then keeps the lines of that host.
+[Search the logs](search-the-logs.md) says how to find a line, read it whole and share your search.
 
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)](../images/shots/logs-light.png)
 [![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)](../images/shots/logs-dark.png)

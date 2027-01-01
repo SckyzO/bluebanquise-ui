@@ -6,8 +6,8 @@ import type { Role } from '../../../app/role';
 import { ToolsContext } from '../../../app/site';
 import { WIDGET_INFO, type WidgetId } from '../../../components/widgetLines';
 import { DEFAULT_OVERVIEW } from '../../../config';
-import type { Snapshot } from '../../../data/model';
-import { NOW, makeSnapshot } from '../../operations/fixtures/ops';
+import type { PackId, Snapshot } from '../../../data/model';
+import { NOW, makeHost, makeSnapshot } from '../../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../../operations/fixtures/source';
 import { WIDGETS } from './registry';
 import { useWidgetSite } from './useWidgetSite';
@@ -15,7 +15,7 @@ import { useWidgetSite } from './useWidgetSite';
 const IDS = Object.keys(WIDGET_INFO) as WidgetId[];
 
 /** A site without these packs. */
-function without(...packs: ('operation' | 'slurm')[]): Partial<Snapshot> {
+function without(...packs: PackId[]): Partial<Snapshot> {
   const { sources } = makeSnapshot();
   const failure = {
     ...{ kind: 'absent', message: 'HTTP 404', since: NOW, count: 2 },
@@ -33,15 +33,48 @@ describe('the registry', () => {
   });
 
   const none = without('operation', 'slurm');
+  const noPack = without('supervision', 'operation', 'slurm');
+  const RACKS = { hosts: [makeHost('c1'), makeHost('c2', { rack: 'r01' })] };
+  const UNREAD = { reads: { ...makeSnapshot().reads, inventory: { asOf: null, failure: null } } };
   const LOKI: readonly OptionalTool[] = ['loki'];
+  const BASE: WidgetId[] = ['load', 'happened'];
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
-    ['a site with it all', {}, LOKI, 'operator', ['load', 'happened']],
-    ['no Loki', {}, [], 'operator', ['load', 'happened']],
-    ['no Loki, and Slurm alone', without('operation'), [], 'operator', ['load', 'happened']],
-    ['no Loki, and Operation alone', without('slurm'), [], 'operator', ['load', 'happened']],
-    ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened']],
-    ['none of the three', none, [], 'operator', ['load']],
-    ['a viewer', {}, LOKI, 'viewer', ['load']],
+    ['a site with it all', {}, LOKI, 'operator', [...BASE, 'queue', 'plans', 'mine', 'storage']],
+    ['no Loki', {}, [], 'operator', [...BASE, 'queue', 'plans', 'mine', 'storage']],
+    [
+      'no Loki, and Slurm alone',
+      without('operation'),
+      [],
+      'operator',
+      [...BASE, 'queue', 'plans', 'mine', 'storage'],
+    ],
+    [
+      'no Loki, and Operation alone',
+      without('slurm'),
+      [],
+      'operator',
+      [...BASE, 'plans', 'mine', 'storage'],
+    ],
+    ['no Operation, no Slurm', none, LOKI, 'operator', [...BASE, 'plans', 'mine', 'storage']],
+    ['none of the three', none, [], 'operator', ['load', 'plans', 'mine', 'storage']],
+    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans', 'storage']],
+    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans', 'storage']],
+    [
+      'racks',
+      RACKS,
+      LOKI,
+      'operator',
+      [...BASE, 'queue', 'plans', 'mine', 'racks', 'mine-racks', 'storage'],
+    ],
+    ['racks, a viewer', RACKS, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks', 'storage']],
+    [
+      'racks, and no pack',
+      { ...RACKS, ...noPack },
+      LOKI,
+      'operator',
+      [...BASE, 'plans', 'mine', 'storage'],
+    ],
+    ['hosts not read yet', UNREAD, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks', 'storage']],
   ])('offers what the site and the role have: %s', (_, over, tools, role, offered) => {
     const Now = nowWrapper(fakeSource(makeSnapshot(over)).source, role);
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -51,5 +84,14 @@ describe('the registry', () => {
     );
     const site = renderHook(useWidgetSite, { wrapper }).result.current;
     expect(IDS.filter((id) => WIDGETS[id].isOffered(site))).toEqual(offered);
+  });
+
+  it('offers the maintenances where the source has them, whatever the role', () => {
+    const { source } = fakeSource(makeSnapshot());
+    for (const plans of [true, false]) {
+      const wrapper = nowWrapper({ ...source, can: { ...source.can, plans } }, 'viewer');
+      const site = renderHook(useWidgetSite, { wrapper }).result.current;
+      expect(WIDGETS.plans.isOffered(site)).toBe(plans);
+    }
   });
 });

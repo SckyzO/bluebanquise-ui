@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PromQueryRangeResponse } from '../wire';
-import { fromAlertsDay, fromPromRange, fromServicesDay } from './metrics';
+import {
+  fromAlertsDay,
+  fromPromRange,
+  fromServicesDay,
+  fromStorageFree,
+  fromStorageUsed,
+} from './metrics';
 
 // The example of the Prometheus HTTP API documentation (GET /api/v1/query_range), with a NaN, a
 // +Inf and a sample out of order added to the second series.
@@ -139,5 +145,50 @@ describe('fromServicesDay', () => {
 
   it('has no job for an answer without a series', () => {
     expect(day([]).up.size).toBe(0);
+  });
+});
+
+describe('the storage', () => {
+  it('has no file system for a size of 0, and keeps one that has no value now', () => {
+    const matrix = (mountpoint: string, values: [number, string][]) => ({
+      metric: { mountpoint },
+      values,
+    });
+    const use = fromStorageUsed(
+      {
+        status: 'success',
+        data: {
+          resultType: 'matrix',
+          result: [
+            matrix('/empty', [
+              [3600, 'NaN'],
+              [7200, 'NaN'],
+            ]),
+            matrix('/gone', [
+              [3600, '0.4'],
+              [7200, 'NaN'],
+            ]),
+            { metric: {}, values: [[7200, '0.2']] },
+          ],
+        },
+      },
+      7_200_000
+    );
+    expect(use).toEqual({
+      end: 7_200_000,
+      fileSystems: [
+        { mountpoint: '/gone', points: [{ t: 3_600_000, v: 0.4 }] },
+        { mountpoint: '', points: [{ t: 7_200_000, v: 0.2 }] },
+      ],
+    });
+  });
+
+  it('leaves out a number of bytes that is none', () => {
+    const result = ['-5', 'NaN', '+Inf', '0'].map((v, i) => ({
+      metric: { mountpoint: `/${i}` },
+      value: [7200, v] as [number, string],
+    }));
+    const free = fromStorageFree({ status: 'success', data: { resultType: 'vector', result } });
+    expect([...free]).toEqual([['/3', 0]]);
   });
 });

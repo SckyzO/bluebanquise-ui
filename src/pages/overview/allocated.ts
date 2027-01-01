@@ -12,7 +12,7 @@ import {
 import { useRun } from '../../app/directorContext';
 import { LoginRefusedContext } from '../../app/role';
 import { useWindow } from '../../components/table/widths';
-import { useConfig, type KpiKey } from '../../config';
+import type { KpiKey } from '../../config';
 import { KPI_METRIC } from '../../data/kpiMetric';
 import { hasSlurm } from '../../data/packs';
 import { useSnapshot, useSource } from '../../data/source';
@@ -86,8 +86,9 @@ export function AllocatedProvider({ children }: { children?: ReactNode }) {
   const source = useSource();
   const run = useRun();
   const { phone } = useWindow();
-  const hasTile = hasCpuGpuTile(useOverviewChoices(), phone);
-  const hasCard = useConfig().overview.widgets.some((line) => line.includes('load'));
+  const choices = useOverviewChoices();
+  const hasTile = hasCpuGpuTile(choices, phone);
+  const hasCard = choices.widgets.some((line) => line.includes('load'));
   const asked = useSnapshot(hasSlurm) && (hasTile || hasCard);
   const [stop, setStop] = useState<Stop | null>(null);
   const liveCpu = useLive('cpuAllocated', asked);

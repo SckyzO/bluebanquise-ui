@@ -30,7 +30,7 @@ Then choose what you have:
 
 Here, one host of four fails. Repair it before you add the probe, or Supervision drains it on its first pass.
 
-Above 16 hosts, you may have to type their number before you see the lines.
+When the probe goes on more than 16 hosts, BBUI asks you to type their number before it gives the lines if you tried nothing, or if every host that you tried fails.
 
 ## A Prometheus query
 
@@ -42,6 +42,8 @@ Above 16 hosts, you may have to type their number before you see the lines.
 
 [![A query on the memory temperature of the GPUs: no host would fail now, nor over the last 7 days](../images/shots/task-probe-query-light.png#only-light)](../images/shots/task-probe-query-light.png)
 [![A query on the memory temperature of the GPUs: no host would fail now, nor over the last 7 days](../images/shots/task-probe-query-dark.png#only-dark)](../images/shots/task-probe-query-dark.png)
+
+On a live site, a query has 30 seconds to answer. After that, it may be too heavy, or Prometheus may be down: BBUI cannot tell which. Above 16 hosts, it then asks you to type their number before it gives the lines, as it does when more than 16 would fail. The last 7 days are a second, heavier question, which can fail when the first one works. The result for now stays.
 
 If a good host would fail, your threshold is too low or too high. [Today's packs](../install/live-site.md#what-depends-on-your-site) have no probe on a query: on a site that runs them, you can try one, but there are no lines to copy.
 
@@ -66,7 +68,7 @@ To go back, remove the lines and apply the role again. A host that the probe sto
 
 ## Try a probe on one host
 
-In the demo, the Probes tab of a host has "Test a probe". It runs one probe once, with the arguments you want, and shows what it answers. The host keeps no trace of it. When it works as you want, "Add it to a group…" opens the form with the same probe.
+In the demo, the Probes tab of a host has "Test a probe". It runs one probe once, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it. When it works as you want, "Add it to a group…" opens the form with the same probe. On a live site, the button is "Add a probe".
 
 [![One probe run once on c017: it fails, with the line of the kernel that it found](../images/shots/task-test-probe-light.png#only-light)](../images/shots/task-test-probe-light.png)
 [![One probe run once on c017: it fails, with the line of the kernel that it found](../images/shots/task-test-probe-dark.png#only-dark)](../images/shots/task-test-probe-dark.png)

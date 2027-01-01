@@ -217,6 +217,9 @@ describe('the result of a job', () => {
     expect(inDialog().getByText('Copied', { selector: '[role=status] *' })).toBeInTheDocument();
     Reflect.deleteProperty(navigator, 'clipboard');
     await act(async () => void fireEvent.click(button('Copy the 37')));
-    expect(inDialog().getByRole('alert')).toHaveTextContent('The browser refused the copy.');
+    expect(inDialog().getByText(/^The browser refused the copy\./)).toHaveAttribute(
+      'role',
+      'alert'
+    );
   });
 });

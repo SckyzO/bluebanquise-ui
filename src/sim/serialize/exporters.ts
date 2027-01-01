@@ -7,6 +7,7 @@ import { GPU_BUS_IDS, GPU_MEMORY_BYTES, GPU_MODEL } from '../gpus';
 import { gpuSample, gpuTotals, hostSample, loadRatio } from '../metrics';
 import { hostRuns } from '../power';
 import { slurmState } from '../slurm';
+import { storageAt } from '../storage';
 import { supervisionState } from '../supervision';
 import { host, type SimHost, type World } from '../world';
 import { hostSeen } from './proposed';
@@ -89,6 +90,20 @@ export function nodeExporterMetrics(w: World, name: string): string | null {
       }
     }
   }
+  // The shared file systems, which a login node mounts, and the disk of the node itself.
+  const disks =
+    h.group.id !== 'fn_login'
+      ? []
+      : [...storageAt(w, t), { mountpoint: '/', fstype: 'xfs', size: 480 * GIB, free: 400 * GIB }];
+  const ofDisks = (get: (disk: (typeof disks)[number]) => number): Sample[] =>
+    disks.map((disk) => [
+      {
+        device: disk.fstype === 'xfs' ? '/dev/sda2' : `storage:${disk.mountpoint}`,
+        fstype: disk.fstype,
+        mountpoint: disk.mountpoint,
+      },
+      Math.round(get(disk)),
+    ]);
   return text([
     family('node_load1', '1m load average.', 'gauge', one(load)),
     family('node_load5', '5m load average.', 'gauge', one(meanLoad(5))),
@@ -116,6 +131,18 @@ export function nodeExporterMetrics(w: World, name: string): string | null {
       one(Math.floor(h.upAt / 1000))
     ),
     family('node_cpu_seconds_total', 'Seconds the CPUs spent in each mode.', 'counter', cpu),
+    family(
+      'node_filesystem_size_bytes',
+      'Filesystem size in bytes.',
+      'gauge',
+      ofDisks((disk) => disk.size)
+    ),
+    family(
+      'node_filesystem_avail_bytes',
+      'Filesystem space available to non-root users in bytes.',
+      'gauge',
+      ofDisks((disk) => disk.free)
+    ),
   ]);
 }
 

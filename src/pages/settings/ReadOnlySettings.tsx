@@ -15,7 +15,12 @@ import {
   sameLook,
   type NodeMapStyle,
 } from '../../components/nodeMapStyle';
-import { WIDGET_INFO, type WidgetLines } from '../../components/widgetLines';
+import {
+  WIDGET_INFO,
+  widgetsWithForms,
+  type WidgetForms,
+  type WidgetLines,
+} from '../../components/widgetLines';
 import { useConfig, type CustomLink } from '../../config';
 import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
@@ -106,6 +111,9 @@ export function ReadOnlySettings() {
             <DescriptionList.Item label={OVERVIEW.widgets}>
               <Widgets lines={overview.widgets} />
             </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.forms}>
+              <Forms forms={overview.forms} />
+            </DescriptionList.Item>
             {/* `Layout` alone would read as the partitions' here. */}
             <DescriptionList.Item label="Cluster map layout">
               {labelOf(MAP_LAYOUT_OPTIONS, maps.layout)}
@@ -178,6 +186,8 @@ export function ReadOnlySettings() {
             {TILES.map(({ key, label }) => (
               <Written key={key} label={label} text={kpis[key]} />
             ))}
+            <Written label="Storage used" text={kpis.storageUsed} none="Not set" />
+            <Written label="Storage free" text={kpis.storageFree} none="Not set" />
           </ValuesCard>
           <ConfigFileCard holds="The values in use here, in the shape of the deployed file" />
         </div>
@@ -240,6 +250,19 @@ function CustomLinks({ links }: { links: CustomLink[] }) {
     </ul>
   );
 }
+
+function formName(id: keyof WidgetForms, forms: WidgetForms): string {
+  const names: Readonly<Record<string, string>> = WIDGET_INFO[id].forms;
+  return names[forms[id]]!;
+}
+
+const Forms = ({ forms }: { forms: WidgetForms }) => (
+  <ul aria-label={OVERVIEW.forms}>
+    {widgetsWithForms.map((id) => (
+      <li key={id}>{`${WIDGET_INFO[id].title}: ${formName(id, forms)}`}</li>
+    ))}
+  </ul>
+);
 
 /** The lines of widgets by number: the first line of the page is the list and the map. */
 function Widgets({ lines }: { lines: WidgetLines }) {

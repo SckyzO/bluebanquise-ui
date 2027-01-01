@@ -20,6 +20,7 @@ The `..._URL` variables of the tools are the links that people click. The `..._A
 | Variable                          | What it sets                                                                                                                                                                                             | Demo default                     | Live default                                                                                             |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `BBUI_MODE`                       | `demo` or `live`                                                                                                                                                                                         | `demo`                           | set it to `live`                                                                                         |
+| `BBUI_DEMO_LOGIN`                 | `yes` opens [the demo on a login page](../use/demo.md#open-it-on-a-login-page), `no` opens it at once                                                                                                    | `no`                             | `no`: `yes` [stops BBUI](#values-that-stop-bbui)                                                         |
 | `BBUI_LISTEN`                     | The address and port BBUI listens on, `<host>:<port>`. The default takes every address, in plain HTTP. With the network of the host and a proxy on the same machine, use `127.0.0.1:8099`                | `0.0.0.0:8080`                   | `0.0.0.0:8080`                                                                                           |
 | `BBUI_BASE_PATH`                  | The path BBUI is served under, such as `/webui/bbui/`, for a proxy that keeps the prefix                                                                                                                 | `/`                              | `/`                                                                                                      |
 | `BBUI_CLUSTER_NAME`               | The cluster's name, in the sidebar and on the Overview                                                                                                                                                   | `atlas`                          | `Cluster`                                                                                                |
@@ -55,6 +56,7 @@ The variables from `BBUI_CLUSTER_NAME` to `BBUI_NODE_MAP_PRESET` go through the 
 A wrong value among those that go through the template shows [a banner in the page](index.md#when-a-value-is-wrong). A wrong value of the others stops BBUI at the start, with exit status 1 and a line that names the variable:
 
 - `BBUI_MODE` is neither `demo` nor `live`.
+- `BBUI_DEMO_LOGIN` is neither `yes` nor `no`, or is `yes` with `BBUI_MODE=live`. A live site has the login of [its own accounts](../run/logins.md).
 - `BBUI_LISTEN` is not `<host>:<port>`, with a port from 1 to 65535. Write an IPv6 address in brackets: `[::1]:8080`.
 - `BBUI_BASE_PATH` is not a plain path. Each part takes letters, digits, `.`, `_`, `~` and `-`.
 - `BBUI_TRUSTED_PROXY` is not a list of IP addresses or ranges, or lacks the loopback address when BBUI listens on it.
@@ -62,4 +64,4 @@ A wrong value among those that go through the template shows [a banner in the pa
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`.
 - `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address has neither of the two forms of the table. In a password, write `%` as `%25`, `@` as `%40`, `/` as `%2F`, `?` as `%3F` and `#` as `%23`.
 
-In the demo, BBUI checks the first three alone. For what else can stop a start, see [Troubleshooting](../run/troubleshooting.md).
+In the demo, BBUI checks the first four alone. For what else can stop a start, see [Troubleshooting](../run/troubleshooting.md).

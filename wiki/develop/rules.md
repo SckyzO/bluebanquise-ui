@@ -99,7 +99,7 @@ The federated state is the first of these that a pack gives: maintenance, error,
 
 - A pack with nothing to say about a host does not count.
 - A host that no pack knows is unknown.
-- An error under a maintenance is flagged, a latched one too. The map draws it as a red dot.
+- An error under a maintenance is flagged, a latched one too. The map draws it as a red dot, or as a small diamond outside the default style.
 - A pack that does not answer is left out, and the map names it. Supervision is the exception: its hosts turn gray with the age of its data.
 
 **Code:** `fedState` and `hasHiddenError` in `src/data/rules.ts`, `isLeftOut` in `src/data/packs.ts`.
@@ -116,7 +116,7 @@ The Slurm tile of a host's page says "Draining" while jobs still run on the node
 
 ## A drained node that stops answering stays Drained
 
-It shows "not responding", with who drained it, why and when. The pack's state for it is error, so the federated state is error too, or a maintenance with the red dot.
+It shows "not responding", with who drained it, why and when. The pack's state for it is error, so the federated state is error too, or a maintenance with the mark of an error.
 
 Slurm 23.11 and later add ` : Not responding` to the reason, and write the time of the loss over the time of the drain. BBUI removes the text, and takes the time from the drain in the jobs of the Slurm pack. With no such job, as for a viewer or a drain sent by hand, it shows no time.
 

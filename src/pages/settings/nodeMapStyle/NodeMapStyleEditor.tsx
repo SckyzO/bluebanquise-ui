@@ -303,8 +303,7 @@ export function NodeMapStyleEditor({
             )}
             {layer === 'fed' && (
               <p className="text-sm text-(--color-text-muted)">
-                The red dot of an error under maintenance stays as it is: it sits on top of any
-                state.
+                {`The ${value.preset === 'bluebanquise' ? 'red dot' : 'small diamond'} of an error under maintenance stays as it is: it sits on top of any state.`}
               </p>
             )}
           </div>

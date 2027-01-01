@@ -6,7 +6,13 @@ import { writeFixtureDist } from '../testing/site';
 import { loadSite, SiteError } from './site';
 
 const demo = (basePath: string) =>
-  ({ basePath, mode: 'demo', tools: ['loki', 'slurmrestd'], plans: true }) as const;
+  ({
+    basePath,
+    mode: 'demo',
+    tools: ['loki', 'slurmrestd'],
+    plans: true,
+    demoLogin: false,
+  }) as const;
 
 let dir: string;
 beforeEach(() => {
@@ -51,7 +57,7 @@ describe('loadSite', () => {
   it('tells the page its mode and the optional tools of the site', () => {
     writeFixtureDist(dir);
     const page = (mode: 'demo' | 'live', tools: ('loki' | 'slurmrestd')[], plans = false) =>
-      loadSite(dir, { basePath: '/', mode, tools, plans }).index.body.toString();
+      loadSite(dir, { basePath: '/', mode, tools, plans, demoLogin: false }).index.body.toString();
     const live = page('live', ['loki']);
     expect(live).toContain('<meta name="bbui-mode" content="live" />');
     expect(live).toContain('<meta name="bbui-tools" content="loki" />');
@@ -63,7 +69,20 @@ describe('loadSite', () => {
     expect(both).toContain('<meta name="bbui-tools" content="loki slurmrestd" />');
   });
 
-  it.each(['bbui-base-path', 'bbui-mode', 'bbui-tools', 'bbui-plans'])(
+  it.each([
+    [true, 'yes'],
+    [false, 'no'],
+  ])('tells the page whether the demo has its login page: %s', (demoLogin, content) => {
+    writeFixtureDist(dir);
+    // Neither value can come from the build.
+    const index = join(dir, 'index.html');
+    const html = readFileSync(index, 'utf8');
+    writeFileSync(index, html.replace('login" content="no"', 'login" content=""'));
+    const page = loadSite(dir, { ...demo('/'), demoLogin }).index.body.toString();
+    expect(page).toContain(`<meta name="bbui-demo-login" content="${content}" />`);
+  });
+
+  it.each(['bbui-base-path', 'bbui-mode', 'bbui-tools', 'bbui-plans', 'bbui-demo-login'])(
     'refuses a page without the %s meta',
     (name) => {
       writeFixtureDist(dir);

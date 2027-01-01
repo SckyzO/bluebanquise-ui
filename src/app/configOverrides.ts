@@ -4,6 +4,7 @@ import {
   validateConfig,
   type Config,
   type CustomLink,
+  KPI_KEYS,
   type KpiKey,
   type MapsConfig,
   type OperationsConfig,
@@ -105,7 +106,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   const customLinks =
     valid.customLinks.length === merged.customLinks.length ? valid.customLinks : config.customLinks;
   const kpis = { ...valid.kpis };
-  for (const key of Object.keys(kpis) as KpiKey[]) {
+  for (const key of KPI_KEYS) {
     if (toExpression(merged.kpis[key]) === null) kpis[key] = config.kpis[key];
   }
   const operations = { ...valid.operations };

@@ -18,6 +18,7 @@ import {
 import {
   CUSTOM_LINK_NAME_MAX,
   KPI_EXPRESSION_MAX_LENGTH,
+  KPI_KEYS,
   isCustomLinkName,
   isHttpUrl,
   toExpression,
@@ -230,7 +231,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
     values[linkField(key)] = config.links[key] ?? '';
   }
-  for (const key of Object.keys(config.kpis) as KpiKey[]) {
+  for (const key of KPI_KEYS) {
     values[kpiField(key)] = config.kpis[key];
   }
   for (const key of Object.keys(config.operations) as (keyof OperationsConfig)[]) {

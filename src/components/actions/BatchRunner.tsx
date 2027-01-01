@@ -38,6 +38,8 @@ import {
 const ROLE_CHANGED = 'the role changed';
 // What it says of the hosts that somebody left unsent.
 const STOPPED = 'stopped';
+// What it says of the hosts that a Log out left unsent.
+const LOGGED_OUT = 'logged out';
 
 // The toast that stays counts this batch: it has none of its own.
 const COUNTED = () => null;
@@ -74,7 +76,9 @@ interface Sending {
   tell(): void;
   stop(): void;
   resume(): void;
-  /** Sends nothing more and says nothing: the page or the cluster goes. */
+  /** Sends nothing more, and the journal says so: who sent it logs out. */
+  leave(): void;
+  /** Sends nothing more and says nothing: the cluster goes. */
   drop(): void;
 }
 
@@ -119,6 +123,9 @@ type Step = { job: string } | { refused: string | null };
  * maintenance goes to the nodes it took, through the role gate, and writes nothing; not sent, it is
  * said as a batch is, "Start maintenance not sent".
  *
+ * A Log out of the demo takes the Shell away and leaves the cluster: what is left is not sent, and the
+ * same entries say so to the next one to log in.
+ *
  * When the demo's Director replaces the cluster (a reset, a step back, another size), what is left
  * goes with the old one, with no toast and no entry: nobody refused anything.
  */
@@ -150,7 +157,29 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     setSent(new Map());
     setWatching(false);
   }
-  // Nothing goes once the Shell is gone, nor to another cluster.
+  // Writes that these hosts of an action were never sent, and why: its entry, written with its first
+  // call, named them.
+  const recordNotSent = useCallback(
+    (name: string, hosts: string[], why: string, by: string) => {
+      const entry = { hosts, action: notSentName(name), text: why };
+      warnNotJournaled(refusalOf(() => source.store.recordAction(entry, by)));
+    },
+    [source]
+  );
+
+  // Before the effect below, which empties both lists. It runs when the Shell goes, not when the
+  // cluster does.
+  useEffect(() => {
+    const pending = sendings.current;
+    const awaited = draining.current;
+    return () => {
+      for (const sending of [...pending.values()]) sending.leave();
+      for (const { hosts, by } of awaited.values()) {
+        recordNotSent(REASON_ASKS.maintStart.name, hosts, LOGGED_OUT, by);
+      }
+    };
+  }, [recordNotSent]);
+  // Nothing goes to another cluster.
   useEffect(() => {
     const pending = sendings.current;
     const awaited = draining.current;
@@ -192,16 +221,6 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       return { refused: refusal.message ?? null };
     },
     [run]
-  );
-
-  // Writes that these hosts of an action were never sent, and why: its entry, written with its first
-  // call, named them.
-  const recordNotSent = useCallback(
-    (name: string, hosts: string[], why: string, by: string) => {
-      const entry = { hosts, action: notSentName(name), text: why };
-      warnNotJournaled(refusalOf(() => source.store.recordAction(entry, by)));
-    },
-    [source]
   );
 
   // Shows the toast of a power change unless its result opens at once, as it does when the first batch
@@ -433,12 +452,14 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         else if (next > before) tell();
       };
 
-      const stop = () => {
+      const leaveRest = (why: string) => {
         if (done) return;
-        leaveUnsent(next, count, NOT_SENT_STOPPED, STOPPED);
+        leaveUnsent(next, count, NOT_SENT_STOPPED, why);
         change(() => ({ asking: false }));
         over();
       };
+      const stop = () => leaveRest(STOPPED);
+      const leave = () => leaveRest(LOGGED_OUT);
       const resume = () => {
         if (done || !asking) return;
         asking = false;
@@ -453,7 +474,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       };
 
       setSent((all) => new Map(all).set(first, action));
-      sendings.current.set(first, { wake, tell, stop, resume, drop });
+      sendings.current.set(first, { wake, tell, stop, resume, leave, drop });
       setWatching(true);
       tellSoon(first);
       wake();

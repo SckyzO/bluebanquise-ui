@@ -112,6 +112,7 @@ BBUI faces a stand-in: one process that plays the packs and the tools from the s
 ```bash
 make docs-pictures   # the pictures, taken from the demo
 make docs            # the site, in dist-wiki/
+make docs-demo       # the demo beside it, in dist-wiki/demo/
 make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
 ```
 
@@ -129,6 +130,11 @@ icon: lucide/server
 
 `make docs` fails on a broken link, a missing picture, a page with no icon or a request to another site, and when a change of the theme undoes what `overrides/` does. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki and to its pictures from the rest of the repository, the table of variables, the menu, the JSON examples, the files and the `make` targets that the Markdown has as code, the tests that `wiki/develop/rules.md` names, the 120 lines of the README, and that the Markdown extensions of `zensical.toml` were compared with the version of Zensical in the `Makefile`.
 
+`make docs-demo` adds the [demo online](../use/demo.md#start-it) to the site. It takes the page and the `config.json` from the server of the image, started with `BBUI_DEMO_LOGIN=yes`, then logs in to the demo in a browser, in front of a server that answers as GitHub Pages does. If a test fails, no demo stays. Two things differ from the image:
+
+- GitHub Pages has one page for every address it does not know, `overrides/404.html`. For an address of the demo, such as `demo/hosts/c017`, that page opens the demo, and `tests/pages/address.js` puts the address back. The browser still gets a 404 first, so a preview of such a link shows nothing of its page.
+- GitHub Pages sends none of the server's security headers. The page holds the content policy and the referrer policy itself. What only a header can do is lost: another site can show the demo in a frame.
+
 In a list, indent a block by 4 spaces. With less, the numbers start again at 1, and no check says so.
 
 ## The CI
@@ -142,9 +148,9 @@ GitHub runs these on each pull request to `main` that changes more than Markdown
 
 A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add the file to the `paths` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
 
-On every pull request, Markdown alone included, and after every merge, it also runs the format check, `make test-docs`, `make docs-pictures`, then `make docs`.
+On every pull request, Markdown alone included, and after every merge, it also runs the format check, `make test-docs`, `make docs-pictures`, `make docs`, then `make docs-demo`.
 
-A merge does not publish this wiki: a [release](#releases) does. The site describes the last version, and `main` may be ahead of it.
+A merge does not publish this wiki or the demo online: a [release](#releases) does. The site describes the last version, and `main` may be ahead of it.
 
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 
@@ -175,7 +181,7 @@ I make the releases. A version takes one pull request, `chore(release): 0.3.0` f
 
     The tag builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
 
-    It also publishes this wiki, about five minutes later. If that fails, run it again on the tag, not on `main`:
+    It also publishes this wiki and the demo online, about five minutes later. If that fails, run it again on the tag, not on `main`:
 
     ```bash
     gh workflow run docs.yml --ref v0.3.0

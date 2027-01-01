@@ -1,14 +1,24 @@
 import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
+import { CHOICE_KEYS, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import { ConfigContext, DEFAULT_CONFIG, type OverviewConfig } from '../../config';
 import { isCompact, OverviewChoicesProvider, useOverviewChoices } from './overviewChoices';
 
 beforeEach(() => localStorage.clear());
 
-const STARTS = { look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 'auto' } as const;
-const OTHERS = { look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const;
+const STARTS = {
+  ...({ look: 'bars', cpuGpuTile: true, tilesColor: 'all', needsRows: 'auto' } as const),
+  map: true,
+  widgets: [['load', 'happened']],
+  forms: { queue: 'partitions', plans: 'timeline', storage: 'bars' },
+} as const;
+const OTHERS = {
+  ...({ look: 'rings', cpuGpuTile: false, tilesColor: 'alerts', needsRows: 5 } as const),
+  map: false,
+  widgets: [['happened'], ['load']],
+  forms: { queue: 'reasons', plans: 'list', storage: 'curves' },
+} as const;
 
 /** The choices on a site whose config.json says `over`. */
 function open(over: Partial<OverviewConfig> = {}) {
@@ -21,7 +31,7 @@ function open(over: Partial<OverviewConfig> = {}) {
     ),
   });
 }
-const kept = () => Object.values(OVERVIEW_CHOICE_KEYS).filter((key) => localStorage.getItem(key));
+const kept = () => CHOICE_KEYS.filter((key) => localStorage.getItem(key));
 
 describe('the choices of the Overview', () => {
   it('start with those of the site', () => {
@@ -31,6 +41,9 @@ describe('the choices of the Overview', () => {
       cpuGpuTile: false,
       tilesColor: 'alerts',
       needsRows: 5,
+      map: false,
+      widgets: [['happened'], ['load']],
+      forms: { queue: 'reasons', plans: 'list', storage: 'curves' },
     } as const;
     expect(open(site).result.current).toMatchObject({ ...OTHERS, isKept: false });
   });
@@ -52,6 +65,11 @@ describe('the choices of the Overview', () => {
     { cpuGpuTile: false },
     { tilesColor: 'none' },
     { needsRows: 5 },
+    { map: false },
+    { widgets: [] },
+    { forms: { queue: 'reasons', plans: 'timeline', storage: 'bars' } },
+    { forms: { queue: 'partitions', plans: 'list', storage: 'bars' } },
+    { forms: { queue: 'partitions', plans: 'timeline', storage: 'curves' } },
   ] as const)('are kept one by one: %j', (one) => {
     const { result } = open();
     act(() => result.current.set(one));
@@ -96,6 +114,60 @@ describe('the choices of the Overview', () => {
   it('are those of the site for a look that this version does not have', () => {
     localStorage.setItem(OVERVIEW_CHOICE_KEYS.look, '{"layout":"donut","site":"bars"}');
     expect(open().result.current).toMatchObject({ look: 'bars', isKept: false });
+  });
+
+  it('have the lines of the site again once the site changes them', () => {
+    const { result, unmount } = open();
+    act(() => result.current.set({ widgets: [['happened']] }));
+    unmount();
+    const site = open({ widgets: [['load'], ['happened']] }).result.current;
+    expect(site).toMatchObject({ widgets: [['load'], ['happened']], isKept: false });
+  });
+
+  it.each(['[["load"', '"load"', '["load"]', '{}'])(
+    'have the lines of the site when those kept are broken: %s',
+    (layout) => {
+      const site = JSON.stringify(DEFAULT_CONFIG.overview.widgets);
+      localStorage.setItem(OVERVIEW_CHOICE_KEYS.widgets, JSON.stringify({ layout, site }));
+      expect(open().result.current).toMatchObject(STARTS);
+      expect(open().result.current.isKept).toBe(false);
+    }
+  );
+
+  it('keep the lines without a widget that this version does not have', () => {
+    const site = JSON.stringify(DEFAULT_CONFIG.overview.widgets);
+    const layout = '[["gone","happened"],["load"]]';
+    localStorage.setItem(OVERVIEW_CHOICE_KEYS.widgets, JSON.stringify({ layout, site }));
+    expect(open().result.current.widgets).toEqual([['happened'], ['load']]);
+  });
+
+  it('keep the form of a widget that is taken off, for when it is back', () => {
+    const { result } = open({ widgets: [['queue']] });
+    act(() => result.current.set({ forms: { queue: 'reasons' } }));
+    act(() => result.current.set({ widgets: [] }));
+    act(() => result.current.set({ widgets: [['load'], ['queue']] }));
+    expect(result.current.forms).toEqual({ queue: 'reasons', plans: 'timeline', storage: 'bars' });
+  });
+
+  it('have the form of the site again once the site changes it, or for one not known', () => {
+    const { result, unmount } = open();
+    act(() => result.current.set({ forms: { queue: 'reasons' } }));
+    unmount();
+    expect(open().result.current.forms).toEqual({
+      queue: 'reasons',
+      plans: 'timeline',
+      storage: 'bars',
+    });
+    localStorage.setItem('bbui.overview.form.queue', '{"layout":"pie","site":"partitions"}');
+    expect(open().result.current).toMatchObject({ forms: STARTS.forms, isKept: false });
+    localStorage.setItem('bbui.overview.form.queue', '{"layout":"partitions","site":"reasons"}');
+    expect(open().result.current).toMatchObject({ forms: STARTS.forms, isKept: false });
+    expect(
+      open({ forms: { queue: 'reasons', plans: 'timeline', storage: 'bars' } }).result.current
+    ).toMatchObject({
+      forms: { queue: 'partitions' },
+      isKept: true,
+    });
   });
 
   it('leave the color chosen under the key of before', () => {

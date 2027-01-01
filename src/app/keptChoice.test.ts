@@ -95,6 +95,11 @@ it('names the key of each view', () => {
     'bbui.overview.cpuGpuTile',
     'bbui.overview.tilesColor',
     'bbui.overview.needsRows',
+    'bbui.overview.map',
+    'bbui.overview.widgets',
+    'bbui.overview.form.queue',
+    'bbui.overview.form.plans',
+    'bbui.overview.form.storage',
     // No longer read, and removed with the others.
     'bbui.overview.alertsRed',
     'bbui.slurm.outOfProduction',

@@ -28,6 +28,7 @@ async function start(basePath: string): Promise<void> {
     mode: 'demo',
     tools: ['loki', 'slurmrestd'],
     plans: true,
+    demoLogin: false,
   });
   const config = makeAsset(Buffer.from('{"clusterName":"zephyr"}'), 'application/json');
   server = createServer(createHandler({ site, config, basePath, metrics: createMetrics() }));

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Sourced beside tests/teardown.sh by the scripts that take pictures of the runtime image
-# (tests/screens/screens.sh, tests/pictures/pictures.sh), and by the one that measures it
-# (tests/speed/speed.sh): starts the image and runs Playwright in front of it, on the script's
-# private network, $network. The script names its containers after $run_id and removes them, and
-# says what goes wrong under its own name.
+# (tests/screens/screens.sh, tests/pictures/pictures.sh), by the one that measures it
+# (tests/speed/speed.sh), and by the one that puts the demo beside the wiki (tests/pages/demo.sh):
+# starts the image and runs Playwright in front of it, on the script's private network, $network. The
+# script names its containers after $run_id and removes them, and says what goes wrong under its own
+# name.
 script=$(basename "$0" .sh)
 
 # The Playwright image of make test-e2e, from its one pin.
@@ -33,8 +34,8 @@ results_folder() { # variable, default
   fi
 }
 
-start() { # name, image
-  docker run -d --name "$1" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "$2" > /dev/null
+start() { # name, image, docker run arguments...
+  docker run -d --name "$1" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "${@:3}" "$2" > /dev/null
   for _ in $(seq 1 30); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = healthy ] && return 0
     sleep 1

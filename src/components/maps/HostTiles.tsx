@@ -25,7 +25,7 @@ import { inSentence, WAITING } from './unitLook';
 import { useLayerMarks } from './useRackLines';
 
 const TILE =
-  'focus-visible:focus-indicator hover:border-brand-500 block h-full w-full cursor-pointer rounded-lg border border-gray-200 px-2.5 py-1.5 text-left aria-pressed:ring-2 dark:border-gray-700 aria-pressed:ring-brand-500 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid';
+  'focus-visible:focus-indicator hover:border-brand-500 block h-full w-full cursor-pointer rounded-lg border border-gray-200 px-2.5 py-1.5 text-left not-focus-visible:aria-pressed:ring-2 dark:border-gray-700 aria-pressed:ring-brand-500 forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid';
 
 // Drawn again only for what it shows.
 const HostTile = memo(function HostTile({

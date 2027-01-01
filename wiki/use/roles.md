@@ -26,7 +26,7 @@ The rows marked "demo" do not exist on a live site yet: there, no page probes, d
 
 A viewer sees how the cluster is doing, without the notes and the reasons people wrote in Operations and on the hosts:
 
-- **Overview** has the tiles, the list of what needs someone, without the notes and reasons, the map, the load and the power, but not "What happened".
+- **Overview** has the tiles, the list of what needs someone, without the notes and reasons, the map, the load and the power, but not "What happened". "Slurm queue" gives a viewer its totals alone, "Maintenances" gives no reason, and "My nodes" is not there.
 - **Operations** says what needs someone and who is on it, without the notes and reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as seen" works. Planned has the plans, their nodes and their times, without the reasons.
 - **Hosts** has the list and the racks. There are no boxes to select hosts, no Groups tab and no "Add a probe".
 - **Alerts** has the alerts, the silences and the rules, without the buttons to silence. A silence says what it covers and until when, not who made it nor why. The same goes for a silence in Operations.
@@ -45,5 +45,5 @@ An admin also opens Settings and can [remove the text](../run/remove-a-secret.md
 
 ## Where the role comes from
 
-- **In the demo**, you are `jdoe`, an operator. Change the role in the user menu, at the top right, to see what each one sees. A reload makes you an operator again.
+- **In the demo**, you are `jdoe`, an operator. Change the role in the user menu, at the top right, to see what each one sees. A reload makes you an operator again. When the demo opens [on a login page](demo.md#open-it-on-a-login-page), the role is the one of the account: log out, then log in as someone else.
 - **On a live site**, the role is the one of [your account](../run/logins.md), and you cannot change it in BBUI. Settings is read only. A viewer does not see who started a maintenance, nor when.

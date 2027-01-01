@@ -12,7 +12,7 @@ See which hosts of your cluster are in trouble, why, and who is already on it.
 
 <div class="bbui-actions" markdown>
 
-[Try the demo](use/demo.md)
+[Try it online](https://sckyzo.github.io/bluebanquise-ui/demo/)
 [Install it](install/requirements.md)
 
 </div>

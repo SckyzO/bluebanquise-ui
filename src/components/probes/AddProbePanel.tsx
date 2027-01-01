@@ -2,7 +2,7 @@
 // it, says where it goes, reads which hosts it would stop, and copies the lines into the site's
 // inventory. For a script of their own, it gives one to start from. BBUI writes nothing itself, so
 // what was typed is lost when the panel closes.
-import { AlertBanner, Button, Drawer, SegmentedControl } from '@sckyzo/cosmos-react';
+import { AlertBanner, Button, Clipboard, Drawer, SegmentedControl } from '@sckyzo/cosmos-react';
 import { Play } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
@@ -15,7 +15,6 @@ import { scriptNameError, scriptSkeleton } from '../../data/probeScript';
 import { siteGroups } from '../../data/probeTargets';
 import { useSnapshot, useSource } from '../../data/source';
 import { verdictOf } from '../../data/trial';
-import { CopyButton } from '../CopyButton';
 import { TypedCount } from '../TypedCount';
 import {
   acceptsGroup,
@@ -412,11 +411,15 @@ export function AddProbePanel({
           Close
         </Button>
         {isScript ? (
-          <CopyButton
-            text={skeleton === null ? '' : `${skeleton}\n`}
-            label="Copy the script"
+          <Clipboard
+            variant="button"
+            buttonVariant="primary"
+            size="md"
+            value={skeleton === null ? '' : `${skeleton}\n`}
+            labels={{ copy: 'Copy the script', copied: 'Copied', failed: 'Failed' }}
             disabled={skeleton === null}
-            onCopy={onCopy}
+            onCopy={() => onCopy(true)}
+            onError={() => onCopy(false)}
           />
         ) : (
           <>
@@ -425,8 +428,11 @@ export function AddProbePanel({
                 {run === null ? 'Try it' : 'Try again'}
               </Button>
             )}
-            <CopyButton
-              text={
+            <Clipboard
+              variant="button"
+              buttonVariant="secondary"
+              size="md"
+              value={
                 probe.entry === null
                   ? ''
                   : wholeBlock(
@@ -434,22 +440,26 @@ export function AddProbePanel({
                       chosen.map((c) => c.name)
                     )
               }
-              label="Copy the whole block"
-              variant="secondary"
+              labels={{ copy: 'Copy the whole block', copied: 'Copied', failed: 'Failed' }}
               disabled={!ready}
-              onCopy={(done) =>
+              onCopy={() => onCopy(true)}
+              onError={() =>
                 // That one block is not on the page: there is nothing to select.
-                !done && several
+                several
                   ? copied('The browser refused the copy. Copy each block instead.')
-                  : onCopy(done)
+                  : onCopy(false)
               }
             />
             {!several && (
-              <CopyButton
-                text={pieces[0]?.copy ?? ''}
-                label="Copy the lines"
+              <Clipboard
+                variant="button"
+                buttonVariant="primary"
+                size="md"
+                value={pieces[0]?.copy ?? ''}
+                labels={{ copy: 'Copy the lines', copied: 'Copied', failed: 'Failed' }}
                 disabled={!ready}
-                onCopy={onCopy}
+                onCopy={() => onCopy(true)}
+                onError={() => onCopy(false)}
               />
             )}
           </>

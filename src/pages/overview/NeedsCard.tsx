@@ -14,7 +14,6 @@ import { countText } from '../../data/clusterSize';
 import { noDataText } from '../../data/noData';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { useSizeClass } from '../../data/useSizeClass';
-import { useConfig } from '../../config';
 import { cardLines } from '../operations/cardLines';
 import { Age, LastUpdateCell, Nodes, StageCell, What, Who } from '../operations/itemCells';
 import { NODES_COLUMN_WIDEST } from '../operations/itemText';
@@ -47,7 +46,7 @@ export function NeedsCard({ mapMode, newsHeight = 0 }: { mapMode: MapMode; newsH
   const snapshot = useSnapshot(selectSnapshot);
   const ops = useNowData();
   const { phone: onPhone, roomy, split, spacious } = useWindow();
-  const { map, widgets } = useConfig().overview;
+  const { needsRows: chosen, look, cpuGpuTile, map, widgets } = useOverviewChoices();
   // Without the map, the list has the whole width.
   const hasUpdate = split && map ? spacious : roomy;
   const { now } = snapshot;
@@ -55,7 +54,6 @@ export function NeedsCard({ mapMode, newsHeight = 0 }: { mapMode: MapMode; newsH
   const large = useSizeClass() === 'large';
   const all = useMemo(() => needsRows(ops.stages, large), [ops.stages, large]);
   const count = countOf(all, ops.details);
-  const { needsRows: chosen, look, cpuGpuTile } = useOverviewChoices();
   const most = Math.min(onPhone ? PHONE_ROWS_MAX : ROWS_MAX, chosen === 'auto' ? ROWS_MAX : chosen);
   const title = useRef<HTMLHeadingElement>(null);
   const { rows: max, isMeasured } = useFittingRows({

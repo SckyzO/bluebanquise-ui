@@ -196,13 +196,15 @@ describe('loadConfig', () => {
   });
 
   describe('kpis', () => {
-    it('are the five default expressions when the key is absent, with no warning', async () => {
+    it('are the default expressions when the key is absent, with no warning', async () => {
       expect(DEFAULT_CONFIG.kpis).toEqual({
         cpuAllocated: 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
         gpuAllocated: 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
         clusterPower: 'sum(ipmi_dcmi_power_consumption_watts)',
         jobsRunning: 'sum(slurm_jobs_running)',
         jobsPending: 'sum(slurm_jobs_pending)',
+        storageUsed: expect.stringMatching(/^max by \(mountpoint\)/) as string,
+        storageFree: expect.stringMatching(/^min by \(mountpoint\)/) as string,
       });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       const { config, warning } = await loadConfig();
@@ -234,6 +236,29 @@ describe('loadConfig', () => {
         expect(warning).toMatch(/kpis\.gpuAllocated/);
       }
     );
+
+    it('have no storage on a live site until it writes one, and none for null or an empty text', async () => {
+      expect(LIVE_DEFAULTS.kpis).toMatchObject({ storageUsed: null, storageFree: null });
+      const { config, warning } = validateConfig(
+        { kpis: { storageUsed: ' site_used ', storageFree: 'site_free' } },
+        LIVE_DEFAULTS
+      );
+      expect(config.kpis).toMatchObject({ storageUsed: 'site_used', storageFree: 'site_free' });
+      expect(warning).toBeNull();
+      for (const none of [null, '', '  ']) {
+        const read = validateConfig({ kpis: { storageUsed: none } });
+        expect(read.config.kpis.storageUsed).toBeNull();
+        expect(read.warning).toBeNull();
+      }
+    });
+
+    it.each([7, 'x'.repeat(1001)])('a storage expression of %j is a fault', (bad) => {
+      const { config, warning } = validateConfig({ kpis: { storageFree: bad } }, LIVE_DEFAULTS);
+      expect(config.kpis.storageFree).toBeNull();
+      expect(warning).toMatch(
+        /kpis\.storageFree must be a string of at most 1000 characters, or null/
+      );
+    });
 
     it('keeps an expression of 1000 characters', async () => {
       respond(JSON.stringify({ kpis: { cpuAllocated: 'x'.repeat(1000) } }));
@@ -392,6 +417,7 @@ describe('loadConfig', () => {
         serviceHosts: 'mg1',
         map: true,
         widgets: [['load', 'happened']],
+        forms: { queue: 'partitions', plans: 'timeline', storage: 'bars' },
       });
       for (const mode of ['demo', 'live'] as const) {
         // The name of a host is of the demo's cluster.
@@ -468,6 +494,12 @@ describe('loadConfig', () => {
       [{ widgets: [['happened', 'load']] }, { widgets: [['happened', 'load']] }],
       [{ widgets: [['happened'], ['load']] }, { widgets: [['happened'], ['load']] }],
       [{ widgets: [] }, { widgets: [] }],
+      [{ widgets: [['load'], ['queue']] }, { widgets: [['load'], ['queue']] }],
+      [{ forms: {} }, {}],
+      [
+        { forms: { queue: 'reasons' } },
+        { forms: { queue: 'reasons', plans: 'timeline', storage: 'bars' } },
+      ],
     ] as [object, object][])('starts the page from %j', async (overview, expected) => {
       expect(await load(overview)).toEqual({
         ...DEFAULT_CONFIG.overview,
@@ -495,6 +527,10 @@ describe('loadConfig', () => {
       ...['load', null, ['load'], [['load', 1]]].map((widgets) => [
         { widgets },
         'widgets must be a list of lines, each a list of names, such as [["load"], ["happened"]]',
+      ]),
+      ...['reasons', ['queue'], 3, null].map((forms) => [
+        { forms },
+        'forms must be an object, such as {"queue": "reasons"}',
       ]),
     ] as [object, string][])('refuses %j', async (overview, problem) => {
       expect(await load({ ...overview, downRedPercent: 10 })).toEqual({
@@ -586,6 +622,24 @@ describe('loadConfig', () => {
       expect(await load({ widgets, map: 1, maps: {} })).toMatchObject({
         widgets: [['load'], ['happened']],
         warning: `${invalid('overview.map must be true or false')} It also has ${faults} It also has unknown keys (overview.maps): they are ignored.`,
+      });
+    });
+
+    it('gives its first form to a widget whose form is at fault, and says so', async () => {
+      const forms = { queue: 'pie', load: 'bars' };
+      const faults = '"queue" is partitions or reasons, not "pie"; "load" has one form';
+      for (const mode of ['demo', 'live'] as const) {
+        expect(await load({ forms }, mode)).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          serviceHosts: mode === 'demo' ? 'mg1' : null,
+          warning: `config.json has faults in overview.forms (${faults}): the rest stays.`,
+        });
+      }
+      // Said once, with those of the lines.
+      expect(await load({ widgets: [['disk', 'queue']], forms, form: {} })).toEqual({
+        ...DEFAULT_CONFIG.overview,
+        widgets: [['queue']],
+        warning: `config.json has faults in overview.widgets ("disk" is not a widget) and overview.forms (${faults}): the rest stays. It also has unknown keys (overview.form): they are ignored.`,
       });
     });
 
