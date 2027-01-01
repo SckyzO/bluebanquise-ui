@@ -45,6 +45,15 @@ const rowOf = async (text: RegExp | string) =>
   (await screen.findByText(text)).closest('tr') as HTMLElement;
 
 describe('JournalTab, removing a text', () => {
+  // The Journal shows the last 90 days, and two tests write on 11 December 2026. Only Date is faked:
+  // the source's own timers still run.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 11, 9) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const NOTE = 'its password is Winter26!';
   const MORE = { name: /^More on/ };
 
