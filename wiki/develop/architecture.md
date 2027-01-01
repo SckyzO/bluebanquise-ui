@@ -79,6 +79,19 @@ BBUI chooses the view, a site can set where it starts, and each person can take 
 
 Dots, the view with a dot per node, is on trial. It draws on a canvas, which neither the keyboard nor a screen reader can read, so the counts by state and the buttons of the whole racks above it are in words. The counts of each island are in the picture alone: Racks and Bars give them to a screen reader. To remove it, take out `Dots.tsx`, `dotColors.ts` and their tests in `src/components/maps/`, then `dots` from `MapMode` in `modes.ts` and from `MAP_LAYOUTS` in `src/config.ts`: TypeScript names the other places in the code. It does not name the message of `maps.layout` in `src/config.ts`, the browser tests (`sizes.spec.ts`, `axe.spec.ts`) nor the wiki: search them for `dots`. A site that still asks for it then gets `auto`, and the banner names the key.
 
+## The widgets of the Overview
+
+Under "What needs someone" and the map, the Overview is made of lines of widgets. The page knows none of them by name: it draws the lines, and a registry says what each widget is. A line has four places. From 1880 px of window it is one row, from 1400 px it has two places a row, and under that, one widget a row.
+
+To add a widget:
+
+1. Give it an id and its number of places, one or two, in `src/components/widgetLines.ts`. That file imports nothing: the configuration may read it, and the cards read the configuration.
+2. Write its card in `src/pages/overview/widgets/`. It fills the height of its row. `isBeside` tells it that another widget shares that row, for a list that has to scroll there.
+3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. A need that no widget had yet is one more field in `useWidgetSite.ts`.
+4. To show it, put its id on a line of `WIDGET_LINES`, in the file of the first step.
+
+TypeScript names an entry that is missing, and nothing names a widget that is on no line. Such a widget is not mounted, so it must ask for its data itself, in its card.
+
 ## A relay that only reads
 
 The browser reaches Alertmanager, Prometheus, Loki and slurmrestd through BBUI's server. The relay takes `GET` only, for the paths listed in `server/relay/paths.ts`, each with the role it needs. Anything else is a 404 or a 405, and never reaches the tool.
