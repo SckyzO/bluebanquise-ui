@@ -5,9 +5,9 @@
 # matrix, fails here, and so does a job or a part that is there without counting (skipped, or its
 # failure dropped). A pull request that changes only Markdown leaves ci.yml out: its filter must skip
 # nothing else, and no Markdown file that a test reads. wiki.yml checks the Markdown of every pull
-# request and of main, docs.yml builds and publishes the wiki of each release. SHARD=<n>/<count> runs one part of
-# `make test` or of `make test-e2e-image`, and `make check` always runs every unit test. Reads files
-# and `make -n`: nothing is run, docker is not needed.
+# request and of main, docs.yml builds and publishes the wiki of each release. SHARD=<n>/<count> runs
+# one part of `make test` or of `make test-e2e-image`, and `make check` always runs every unit test.
+# Reads files and `make -n`: nothing is run, docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
