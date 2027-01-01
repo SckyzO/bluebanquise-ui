@@ -18,7 +18,7 @@ import {
   type WholeInput,
 } from '../../data/fixtures/hosts';
 import type { ProbeResult } from '../../data/model';
-import { productionSteps, type HostInput, type ProductionStep } from './production';
+import { productionSteps, type HostInput, type ProductionStep } from '../../data/production';
 import { TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
 

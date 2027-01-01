@@ -15,14 +15,12 @@ import {
 import { useRunAction } from '../../components/useRunAction';
 import type { Snapshot } from '../../data/model';
 import { TAKE_OUT_OF_PRODUCTION } from '../../data/actionNames';
+import { productionOf, type HostDetailInput, type Production } from '../../data/production';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import {
   TAKE_OUT_STEPS,
   nextRunMove,
-  productionOf,
   stoppedAt,
-  type PackInput,
-  type Production,
   type Run,
   type RunStep,
   type RunStepId,
@@ -260,7 +258,7 @@ function createRunner() {
  * refusal stops the run with the pack's message. An ended run's message stays until the next run,
  * or until the production state or the number of steps done changes.
  */
-export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): StepRun {
+export function useStepRun(input: HostDetailInput, backSteps: readonly RunStep[]): StepRun {
   const runAction = useRunAction();
   const { user } = useRole();
   const snapshot = useSnapshot(selectSnapshot);

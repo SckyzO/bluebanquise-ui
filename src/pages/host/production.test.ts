@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionJob, Host, LogbookEntry } from '../../data/model';
 import { hostFixture, storeUnread, type WholeInput } from '../../data/fixtures/hosts';
+import { productionSteps, type HostInput, type ProductionStep } from '../../data/production';
 import {
   nextRunMove,
   RUN_JOB_LIMIT_MS,
@@ -8,12 +9,9 @@ import {
   TAKE_OUT_STEPS,
   type Run,
   type RunStep,
-  productionSteps,
   runBlockedReason,
   stepsDone,
   stoppedAt,
-  type HostInput,
-  type ProductionStep,
 } from './production';
 
 type BentEntry = Omit<LogbookEntry, 'id' | 'removed'>;

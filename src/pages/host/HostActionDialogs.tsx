@@ -13,15 +13,10 @@ import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail } from '../../data/model';
 import { selectNow, useSnapshot, useSource, type Need } from '../../data/source';
 import { joinNames } from '../../data/joinNames';
+import type { Production, ProductionRecord, ProductionStep } from '../../data/production';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax, onOneLine } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
-import {
-  stepName,
-  type Production,
-  type ProductionRecord,
-  type ProductionStep,
-  type RunStepId,
-} from './production';
+import { stepName, type RunStepId } from './production';
 
 /** The page's own dialogs: the run back to production, a logbook entry, taking over a claim. */
 type PageDialog = 'logbook' | 'run' | 'takeOver';

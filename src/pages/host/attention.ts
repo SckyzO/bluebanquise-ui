@@ -1,7 +1,6 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import { checkShort } from '../../data/checks';
 import type { Alert, Maintenance, PackId, ProbeResult } from '../../data/model';
-import { worstFirst } from '../../data/systemStates';
 import {
   dataAt,
   inMaintenance,
@@ -12,7 +11,8 @@ import {
   slurmReasonParts,
   type HostInput,
   type LastData,
-} from './production';
+} from '../../data/production';
+import { worstFirst } from '../../data/systemStates';
 
 const ALERT_ROWS = 3;
 

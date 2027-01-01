@@ -15,7 +15,7 @@ import type { Host, SlurmState } from '../../data/model';
 import { slurmPackState } from '../../data/rules';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
-import { productionOf, productionSteps, type HostInput } from './production';
+import { productionOf, productionSteps, type HostInput } from '../../data/production';
 import { TodoCard } from './TodoCard';
 
 const MIN = 60_000;

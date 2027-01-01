@@ -6,28 +6,6 @@ import type { ActionJob } from '../../data/model';
 import { joinNames } from '../../data/joinNames';
 import { noFreshData, staleName, type ProductionStep, type StepId } from '../../data/production';
 
-// The rules live in `src/data/production.ts`; the host page's importers keep reading them here.
-export {
-  dataAt,
-  inMaintenance,
-  isStale,
-  latchedAt,
-  maintenanceTail,
-  noFreshData,
-  productionOf,
-  productionSteps,
-  saysDraining,
-  slurmReasonParts,
-  toHandle,
-  type HostDetailInput as PackInput,
-  type HostInput,
-  type LastData,
-  type Production,
-  type ProductionRecord,
-  type ProductionStep,
-  type StepId,
-} from '../../data/production';
-
 export function stepsDone(steps: ProductionStep[]): number {
   return steps.filter((s) => s.state === 'done').length;
 }
