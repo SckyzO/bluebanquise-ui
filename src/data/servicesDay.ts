@@ -35,6 +35,13 @@ export type HalfHour = 'up' | 'down' | 'unknown';
 export const jobOf = (id: SourceId, jobs: ServiceJobs): string | null =>
   id === 'operation' || id === 'slurm' ? null : jobs[id];
 
+/** How many half hours went by since an answer. */
+const lateBy = ({ end }: JobsDay, now: number) =>
+  Math.max(0, Math.round((now - end) / HALF_HOUR_MS));
+
+/** Whether nothing of an answer is of the last 24 hours any more. */
+export const isOver = (day: JobsDay, now: number): boolean => lateBy(day, now) >= HALF_HOURS;
+
 /**
  * The half hours of a service up to `now`, the oldest first; null when nothing measures it. `day` may
  * be an answer of some time ago, kept while Prometheus is silent: what is not in it is known only of
@@ -43,13 +50,14 @@ export const jobOf = (id: SourceId, jobs: ServiceJobs): string | null =>
 export function halfHoursOf(
   { id, state, since }: Pick<Service, 'id' | 'state' | 'since'>,
   jobs: ServiceJobs,
-  { end, up }: JobsDay,
+  day: JobsDay,
   now: number
 ): HalfHour[] | null {
+  const { up } = day;
   const job = jobOf(id, jobs);
   const own = job === null ? undefined : up.get(job);
-  const late = Math.max(0, Math.round((now - end) / HALF_HOUR_MS));
-  if (own === undefined || late >= HALF_HOURS) return null;
+  if (own === undefined || isOver(day, now)) return null;
+  const late = lateBy(day, now);
   const all = [...up.values()];
   const isEmpty = (i: number) => all.every((marks) => marks[i] === null);
   // Before the first sample, Prometheus may not have been there yet, or keeps less than a day.

@@ -4,6 +4,7 @@ import {
   DEFAULT_SERVICE_JOBS,
   halfHoursOf,
   halfHoursText,
+  isOver,
   HALF_HOUR_MS,
   HALF_HOURS,
   type HalfHour,
@@ -113,6 +114,8 @@ describe('the half hours of a service', () => {
     const kept = answer({ [PROMETHEUS]: day() });
     const later = NOW + HALF_HOURS * HALF_HOUR_MS;
     expect(marks(service('prometheus', 'down', NOW), kept, later)).toBeNull();
+    expect(isOver(kept, later)).toBe(true);
+    expect(isOver(kept, NOW + HALF_HOUR_MS)).toBe(false);
   });
 });
 
