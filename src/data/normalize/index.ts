@@ -153,6 +153,22 @@ function errorsOf(
 }
 
 /**
+ * What the list says of a host when its pass is not the one of the summary: they are read one after the
+ * other, and a pass may run in between. Under a maintenance, the summary does not date its pass.
+ */
+function otherPassOf(
+  summary: SummaryV1['hosts'][string] | undefined,
+  listed: SupervisionHosts['hosts'][number] | undefined
+): Host['otherPass'] {
+  if (summary?.state !== 'ok' && summary?.state !== 'error') return undefined;
+  if (!listed || listed.last_probe === null) return undefined;
+  // The summary counts in seconds.
+  const listedAt = Math.floor(Date.parse(listed.last_probe) / 1000);
+  if (Number.isNaN(listedAt) || listedAt === summary.as_of) return undefined;
+  return { failed: listed.failed, isOlder: listedAt < summary.as_of };
+}
+
+/**
  * Whether Supervision's last pass on a host could check none of its probes: it calls the host
  * unknown, on data that is not old at `at`.
  */
@@ -200,6 +216,7 @@ function hostsOf(
     const packs = { ...unprobed, ...states.get(h.name) };
     const inList = probed.get(h.name);
     const { failed, latched } = errorsOf(supervision.data?.hosts[h.name], inList);
+    const otherPass = otherPassOf(supervision.data?.hosts[h.name], inList);
     const counted = Object.entries(packs).filter(([pack]) => !leftOut.includes(pack as PackId));
     const values = counted.map(([, state]) => state);
     const fed = fedState(values);
@@ -218,6 +235,7 @@ function hostsOf(
       latched,
       failed,
       notChecked: inList?.not_checked ?? [],
+      ...(otherPass && { otherPass }),
       noneChecked: isNoneChecked(supervision.data, inList, judgedAt?.get('supervision') ?? now),
       neverProbed: isNeverProbed(supervision.data?.hosts[h.name]?.text),
       power: powerOf(operation.data?.hosts[h.name]?.text),

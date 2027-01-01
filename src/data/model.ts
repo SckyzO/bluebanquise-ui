@@ -135,6 +135,11 @@ export interface Host {
    */
   notChecked: string[];
   /**
+   * Set while Supervision's list is of another pass than its summary, which `failed` comes from: the
+   * checks that fail in the list, and whether its pass is the older one.
+   */
+  otherPass?: { failed: string[]; isOlder: boolean };
+  /**
    * Supervision has fresh data of the host and still calls it unknown: its last pass could check no
    * probe. `packs` alone would read as old data.
    */

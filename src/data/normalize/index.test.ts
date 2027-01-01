@@ -828,6 +828,20 @@ describe('fromWire', () => {
         expect(hostWith(unknown, []).noneChecked).toBe(false);
         expect(hostWith(unknown, undefined).noneChecked).toBe(false);
       });
+
+      it('leave the list of another pass than the summary to say so', () => {
+        const ok = ['ok', 'ok'] as [SummaryV1['cluster']['state'], string];
+        const listedAt = (ms: number) =>
+          hostWith(ok, [], { last_probe: new Date(T * 1000 + ms).toISOString() }).otherPass;
+        expect(listedAt(0)).toBeUndefined();
+        // The summary has no fraction of a second.
+        expect(listedAt(999)).toBeUndefined();
+        expect(listedAt(1000)).toEqual({ failed: [], isOlder: false });
+        expect(listedAt(-1)).toEqual({ failed: [], isOlder: true });
+        expect(hostWith(ok, [], { last_probe: null }).otherPass).toBeUndefined();
+        // Of a host in maintenance, the summary gives the time of its answer, not of its pass.
+        expect(hostWith(['maintenance', 'maintenance'], []).otherPass).toBeUndefined();
+      });
     });
 
     it('a Slurm that has not read its nodes yet has not answered', () => {

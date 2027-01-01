@@ -8,7 +8,7 @@ import {
   NOW,
 } from '../pages/operations/fixtures/ops';
 import type { Host, Snapshot } from './model';
-import { endedKeys } from './signals';
+import { endedKeys, untimedKeys } from './signals';
 
 describe('endedKeys', () => {
   const DMESG = 'check:ssh_check_dmesg_errors';
@@ -83,9 +83,23 @@ describe('endedKeys', () => {
       // Read before the check was seen to fail: the error may have latched since.
       expect(isOver(cause, beside, readAt(NOW - HOUR))).toBe(false);
       expect(isOver(cause, beside, readAt(NOW - HOUR + 1))).toBe(true);
-      // With nothing that fails, the summary says it by itself.
-      expect(isOver(cause, {}, readAt(null))).toBe(true);
     }
+    // With nothing that fails, the summary says by itself that nothing is latched, and not whether the
+    // check was run.
+    expect(isOver('check:latched', {}, readAt(null))).toBe(true);
+    expect(isOver(DMESG, {}, readAt(null))).toBe(false);
+  });
+
+  it('a check goes on while the list may not be of the pass that the summary tells', () => {
+    const older = { failed: ['ssh_check_dmesg_errors'], isOlder: true };
+    // The pass since may not have checked it: the list of that one says.
+    expect(isOver(DMESG, { otherPass: older })).toBe(false);
+    expect(isOver(DMESG, { otherPass: { failed: [], isOlder: true } })).toBe(false);
+    // It failed again since the summary.
+    expect(isOver(DMESG, { otherPass: { ...older, isOlder: false } })).toBe(false);
+    expect(isOver(DMESG, { otherPass: { failed: ['ssh'], isOlder: false } })).toBe(false);
+    // The newer pass has run it, and it passes there too.
+    expect(isOver(DMESG, { otherPass: { failed: ['check_bmc'], isOlder: false } })).toBe(true);
   });
 
   it('a drain or a down ends when the node is back in Slurm, whatever its reason became', () => {
@@ -105,5 +119,39 @@ describe('endedKeys', () => {
 
   it('is not said of a host that the inventory has no more', () => {
     expect(isOver(DMESG, {}, { hosts: [makeHost('c002')] })).toBe(false);
+  });
+});
+
+describe('untimedKeys', () => {
+  const keysOf = (host: Partial<Host>, held: string[], more: Partial<Snapshot> = {}) => {
+    const error = { supervision: 'error', operation: 'ok', slurm: 'ok' } as Host['packs'];
+    const firstSeen = Object.fromEntries(held.map((cause) => [`c001|${cause}`, NOW - HOUR]));
+    return untimedKeys(
+      makeSnapshot({
+        hosts: [makeHost('c001', { packs: error, ...host })],
+        board: makeBoard({ firstSeen }),
+        ...more,
+      })
+    );
+  };
+  const BMC = 'check:check_bmc';
+  const SERVICES = 'check:ssh_check_services';
+  const failed = ['check_bmc', 'ssh_check_services', 'ssh_check_fs_usage'];
+
+  it('has the first check that fails, and the others whose time is kept already', () => {
+    expect(keysOf({ failed }, [])).toEqual([`c001|${BMC}`]);
+    expect(keysOf({ failed }, [SERVICES])).toEqual([`c001|${BMC}`, `c001|${SERVICES}`]);
+    // Once it passes, nothing keeps it.
+    expect(keysOf({ failed: ['check_bmc'] }, [SERVICES])).toEqual([`c001|${BMC}`]);
+  });
+
+  it('keeps the time of the others when the first has its own', () => {
+    const events = [errorEvent('c001', NOW - 2 * HOUR, ['check_bmc'])];
+    expect(keysOf({ failed }, [BMC, SERVICES], { events })).toEqual([`c001|${SERVICES}`]);
+  });
+
+  it('keeps none of a pack with no fresh data', () => {
+    const packs = { supervision: 'unknown', operation: 'ok', slurm: 'ok' } as Host['packs'];
+    expect(keysOf({ failed, packs }, [BMC, SERVICES])).toEqual([]);
   });
 });

@@ -318,7 +318,9 @@ export function signalsOf(h: Host, r: Reads): Found[] {
 
 /**
  * The `<host>|<cause>` keys of the signals with no time of their own, sorted: what the UI sends
- * the store for their first-seen times.
+ * the store for their first-seen times. And those that the board has of the other checks that fail on
+ * a host: one of them gives the signal its name once the first is repaired, and the store drops a key
+ * that nobody sends for a day.
  */
 export function untimedKeys(snapshot: WithKeys): string[] {
   // A maintenance gets its time with its detail, not from the store: never sent, so the details
@@ -327,9 +329,14 @@ export function untimedKeys(snapshot: WithKeys): string[] {
   const r = readsOf(snapshot, new Map(), () => false);
   const keys: string[] = [];
   for (const h of snapshot.hosts) {
-    for (const s of signalsOf(h, r)) {
+    const signals = signalsOf(h, r);
+    for (const s of signals) {
       if (s.at === null && s.maintenance === undefined) keys.push(`${h.name}|${s.cause}`);
     }
+    const first = `${CHECK}${h.failed.at(0)}`;
+    if (h.failed.length < 2 || !signals.some(({ cause }) => cause === first)) continue;
+    const others = h.failed.slice(1).map((check) => `${h.name}|${CHECK}${check}`);
+    keys.push(...others.filter((key) => r.firstSeen.has(key)));
   }
   return keys.sort();
 }
@@ -337,14 +344,24 @@ export function untimedKeys(snapshot: WithKeys): string[] {
 // The check a pass runs first: when it fails, the others that go over SSH are not run.
 const GATE = 'ssh';
 
-/** Whether Supervision says that the failure of `cause` is over: the check was run, and passed. */
-function isCheckOver(h: Host, cause: string, errors: readonly SupervisionError[]): boolean {
+/**
+ * Whether Supervision says that the failure of `cause` is over: the check was run, and passed. Only the
+ * list, `isListed` once it is read, says that a check was not run, of its own pass.
+ */
+function isCheckOver(
+  h: Host,
+  cause: string,
+  errors: readonly SupervisionError[],
+  isListed: boolean
+): boolean {
   const state = h.packs.supervision;
   // Under a maintenance, the checks that fail are not always read.
   if ((state !== 'ok' && state !== 'error') || h.neverProbed) return false;
   if (cause === LATCHED) return !h.latched;
+  if (!isListed || h.otherPass?.isOlder) return false;
   const id = cause.slice(CHECK.length);
-  if (h.failed.includes(id) || h.failed.includes(GATE) || h.notChecked.includes(id)) return false;
+  const failed = [...h.failed, ...(h.otherPass?.failed ?? [])];
+  if (failed.includes(id) || failed.includes(GATE) || h.notChecked.includes(id)) return false;
   // One that passes again may be what latched the error: that one waits for an acknowledge.
   return !h.latched || (errors.length > 0 && latchedOn(id, errors) === undefined);
 }
@@ -380,7 +397,7 @@ export function endedKeys(snapshot: WithKeys): EndedKey[] {
     if (pack === 'supervision' && h.failed.length > 0 && seen >= listed) continue;
     const over =
       pack === 'supervision'
-        ? isCheckOver(h, cause, r.errors.get(h.name) ?? [])
+        ? isCheckOver(h, cause, r.errors.get(h.name) ?? [], reads.supervisionHosts.asOf !== null)
         : h.slurm !== null && !slurmOut(h);
     if (over) ended.push({ key, at });
   }
