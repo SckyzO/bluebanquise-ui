@@ -1052,7 +1052,7 @@ describe.each([
 });
 
 describe('the page of a host before the host list answers', () => {
-  it('has the name, the range and the four charts, whatever the section', async () => {
+  it('has the name, the range and the four charts, whatever the section', OUTAGE, async () => {
     await openLive('/hosts/c017/logs', { [HOSTS]: down });
     await pass(40 * SECOND);
     expect(heading()).toHaveTextContent('c017');

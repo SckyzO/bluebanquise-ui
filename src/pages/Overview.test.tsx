@@ -9,7 +9,7 @@ import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../app/keptChoice';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { newsCounter } from '../components/news/fixtures/news';
 import { ConfigContext, DEFAULT_CONFIG, type Config, type KpiKey } from '../config';
-import type { Series, Snapshot } from '../data/model';
+import type { ReadFailure, Series, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { fromPromRange } from '../data/normalize';
 import type { PromQueryRangeResponse } from '../data/wire';
@@ -713,6 +713,37 @@ describe('the cluster map, by the size of the cluster', () => {
       .getAllByRole('radio')
       .map((radio) => radio.textContent);
   const show = (view: string) => fireEvent.click(map().getByRole('radio', { name: view }));
+
+  it('warns of a pack left out in the place of that line, and still says what a click opens', () => {
+    const failure: ReadFailure = {
+      kind: 'down',
+      message: 'Slurm does not answer.',
+      since: Date.now(),
+      count: 2,
+      refusedLogin: false,
+    };
+    renderOverview(
+      'operator',
+      reshaped(createSimulatorSource(), (s) => ({
+        ...s,
+        reads: { ...s.reads, slurmSummary: { ...s.reads.slurmSummary, failure } },
+      }))
+    );
+    const line = () =>
+      map()
+        .getByText(/^Not on the map: /)
+        .closest('p')!;
+    const WARNING = 'Not on the map: Slurm (unavailable).';
+    expect(line().textContent?.trim()).toBe(WARNING);
+    expect(line().querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    for (const [view, click] of [
+      ['Racks', 'A click on a tile opens its nodes'],
+      ['Bars', 'A click on a whole rack opens its nodes'],
+    ] as const) {
+      show(view);
+      expect(line()).toHaveTextContent(`${WARNING} ${click}`);
+    }
+  });
 
   it('keeps its marks and its line at 488 hosts, and says what each other view shows', () => {
     renderOverview();

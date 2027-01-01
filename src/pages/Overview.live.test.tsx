@@ -1052,6 +1052,8 @@ describe.each(BOTH)('the general state without a pack that does not answer, as %
         expect(said(COMPUTE)).toBe(`${COMPUTE}${compute}`);
         expect(said(INFRASTRUCTURE)).toBe(INFRASTRUCTURE_SAID);
         expect(map()).toHaveTextContent('Not on the map: Slurm (unavailable).');
+        // In the place of the line under the title: one more would push the page past the window.
+        expect(map()).not.toHaveTextContent('the most important state given by the packs');
       }
       layer('slurm');
       expect(host('c018')).toHaveAccessibleName('c018, Unknown or old data');
@@ -1061,6 +1063,7 @@ describe.each(BOTH)('the general state without a pack that does not answer, as %
       await pass(31 * SECOND);
       expect(host('c018')).toHaveAccessibleName('c018, Maintenance');
       expect(map()).not.toHaveTextContent('Not on the map');
+      expect(map()).toHaveTextContent('the most important state given by the packs');
     },
     OUTAGE_TIMEOUT
   );
