@@ -34,11 +34,13 @@ const SILENT = 'BBUI could not try this query: Prometheus does not answer.';
  * takes 3 to 4 s on a GitHub runner, and went over the default 5 s once.
  */
 const FIVE_MINUTES = { timeout: 30_000 };
+/** A few days into a year, so that the last 7 days are of two months. */
+const NOW = Date.UTC(2027, 0, 3, 10);
 const PAST: TrialPast = { points: [[Date.UTC(2026, 11, 20), 50]], failed: new Map() };
 
 Element.prototype.scrollTo ??= () => {};
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: NOW });
   charts.last = null;
 });
 afterEach(() => vi.useRealTimers());
@@ -124,7 +126,10 @@ describe('a probe on a query', () => {
     });
     expect(chart().series[0]!.data).toHaveLength(336);
     expect(chart().xTicks.map(chart().formatXTick)).toEqual([
-      ...Array(chart().xTicks.length - 1).fill(expect.stringMatching(/^\d+ Dec$/)),
+      '28 Dec',
+      '30 Dec',
+      '01 Jan',
+      '03 Jan',
       'now',
     ]);
     expect(panel()).toHaveTextContent(
@@ -463,7 +468,7 @@ describe('a probe on a query', () => {
     }));
     highLoad();
     await pass(1000);
-    expect(panel()).toHaveTextContent(/The highest of the 384 hosts, since \d+ Dec\. No pass/);
+    expect(panel()).toHaveTextContent('The highest of the 384 hosts, since 02 Jan. No pass');
     expect(chart().min).toBe(-5);
   });
 
