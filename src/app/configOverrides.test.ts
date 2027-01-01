@@ -290,6 +290,7 @@ describe('config overrides', () => {
           prometheus: 'prom',
           loki: 'loki',
         },
+        serviceHosts: 'adm[1-2]',
       },
     };
 
