@@ -85,12 +85,19 @@ Under "What needs someone" and the map, the Overview is made of lines of widgets
 
 To add a widget:
 
-1. Give it an id, a title and its number of places, one or two, in `WIDGET_INFO` of `src/components/widgetLines.ts`. The id is then a name that `config.json` may have. That file imports nothing: the configuration reads it, and the cards read the configuration.
+1. Give it an id, a title and its number of places, one or two, in `WIDGET_INFO` of `src/components/widgetLines.ts`. The id is then a name that `config.json` may have. That file imports nothing: the configuration reads it, and the cards read the configuration. A widget that can be drawn in several ways has its `forms` there too, the default first. TypeScript then asks for that form in `src/config.ts` and in `overviewChoices.ts`.
 2. Write its card in `src/pages/overview/widgets/`. It fills the height of its row. `isBeside` tells it that another widget shares that row, for a list that has to scroll there.
-3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, its words and its small drawing for the drawer, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. A need that no widget had yet is one more field in `useWidgetSite.ts`.
+3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, its words and its small drawing for the drawer, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. One that only lacks a setting is offered, and its card names the setting. A need that no widget had yet is one more field in `useWidgetSite.ts`.
 4. Say what it is in [the widgets that a site may name](../configure/tiles.md#the-map-and-the-widgets). To show it on a site that has written nothing, put its id on a line of `DEFAULT_OVERVIEW.widgets`, in `src/config.ts`.
 
 TypeScript names an entry that is missing, and the drawer offers a widget that is on no line. Such a widget is not mounted, so it must ask for its data itself, in its card.
+
+Four choices hold for every widget:
+
+- **The title, the banner of an outage, the tiles and "What needs someone" are not widgets.** Nobody can hide them or move them: without them, the page could look calm on a bad day.
+- **A choice lasts until the site changes its own value.** The lines are one choice, the map another, and so is each form. The browser keeps them (`src/app/keptChoice.ts`).
+- **A widget that is not offered now is not lost.** The reader has another role, or a pack went away. The drawer does not show it, and keeps it after the others when a line changes (`withOthers`). It comes back with what it needs.
+- **Arrows, and no drag and drop.** They work the same with a mouse, a finger and a keyboard, and a screen reader says the new place.
 
 ## A relay that only reads
 
