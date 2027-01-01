@@ -29,6 +29,8 @@ export function DisplayChoice<T extends string>({
       </div>
       <SegmentedControl
         size="sm"
+        // As wide as its words, not as the drawer, on a phone.
+        className="self-start sm:self-auto"
         aria-labelledby={name}
         aria-describedby={help}
         options={options}

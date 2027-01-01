@@ -23,8 +23,14 @@ export async function startLive(
   onFailure: (blocked?: Blockage) => void
 ): Promise<Started> {
   const { fetch, end } = createLastingFetch(globalThis.fetch);
-  const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);
+  // The first answer of BBUI sets the time: the questions that follow it all at once carry it.
+  const fetchMe: typeof globalThis.fetch = async (...args) => {
+    const response = await fetch(...args);
+    time.heard(response.headers.get('date'));
+    return response;
+  };
+  const session = await openSession({ basePath, fetch: fetchMe, onFailure, hidden: hiddenTab });
   const bbui = createBbuiWatch({ clock: browserClock, now: time.now });
   const httpThrough = (sender: typeof globalThis.fetch) =>
     createHttp({
