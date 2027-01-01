@@ -37,6 +37,8 @@ function checkOf(read: HostRead): HostCheck | WhyNone {
   }
   const check = supervision.probes.find(({ id }) => id === SERVICES_CHECK);
   if (check === undefined) return supervision.lastProbe === null ? 'unknown' : 'none';
+  // An inventory may give the check no service to look at.
+  if (check.args.trim() === '') return 'none';
   // What it said before it went silent is not how they are now.
   return holds(failure) ? { ...check, ok: null, output: '' } : check;
 }

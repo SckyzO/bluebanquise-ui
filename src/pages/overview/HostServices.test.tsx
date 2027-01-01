@@ -151,6 +151,12 @@ describe('a host that gives no services', () => {
     expect(list()).toBeNull();
   });
 
+  it('has no list when its check names no service', () => {
+    mount(withHosts({ mg1: checked({ ...WELL, args: '' }) }));
+    expect(says('No check of the services on mg1')).toBeVisible();
+    expect(list()).toBeNull();
+  });
+
   it('is being read until Supervision has answered, or failed', () => {
     const { unmount } = mount(withHosts({ mg1: unread({ asOf: null, failure: null }) }));
     expect(says('Reading the services of mg1')).toBeVisible();
