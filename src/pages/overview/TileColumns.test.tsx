@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import type { Column } from './mixed';
 import { TileColumns } from './TileColumns';
 
@@ -19,6 +20,26 @@ it('draws the columns on one scale, 40 px high', () => {
 it('draws each at its full height, for shares', () => {
   const { container } = render(<TileColumns columns={[column('a', 10), column('b', 5)]} whole />);
   expect(drawn(container)).toEqual(['39px', '39px']);
+});
+
+it('takes the colors of the style, a maintenance with its stripes', () => {
+  const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset: 'contrast' as const, states: {} } };
+  const parts: Column['parts'] = [
+    { label: 'Nobody', value: 1, tone: 'bad', shape: 'diamond' },
+    { label: 'Maint.', value: 1, tone: 'free', shape: 'hatched' },
+  ];
+  const { container } = render(
+    <ConfigContext value={{ config, warning: null }}>
+      <TileColumns columns={[{ title: 'a', parts }]} />
+    </ConfigContext>
+  );
+  const [bad, maintenance] = [...container.querySelector('[data-column]')!.children].map(
+    (part) => (part as HTMLElement).style
+  );
+  expect(bad!.backgroundColor).toContain('red');
+  expect(bad!.backgroundImage).toBe('');
+  expect(maintenance!.backgroundColor).toContain('gray');
+  expect(maintenance!.backgroundImage).toContain('gradient');
 });
 
 it('has the number over a column and its label under it', () => {

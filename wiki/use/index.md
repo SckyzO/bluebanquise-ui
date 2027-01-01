@@ -68,7 +68,19 @@ Four tiles take the color of their state. The counts under the number say the sa
 
 A tile whose number may be wrong is not filled. When Alertmanager or Prometheus stops answering, "Firing alerts" is never green. "Issues, nobody on it" stays orange when there is at least one, since a missing source can only add some.
 
-You can keep the color for "Firing alerts" alone, or have none, with [the "Display" button](#the-display-button). With [a style of the node map](../configure/look.md#node-map-style) other than BlueBanquise, the tiles are never filled.
+You can keep the color for "Firing alerts" alone, or have none, with [the "Display" button](#the-display-button).
+
+#### The tiles in the other styles
+
+The tiles follow [the style of the node map](../configure/look.md#node-map-style): yours, when you chose one in Profile, or your site's. With a style other than BlueBanquise, a shape beside the name, or beside the number where the name has no room for it, also tells the state: a diamond for critical, a triangle for a warning, a check when all is well.
+
+| Style           | Critical                         | Warning    | All is well |
+| --------------- | -------------------------------- | ---------- | ----------- |
+| Colorblind-safe | Dark orange, with a thick border | Yellow     | Blue        |
+| High contrast   | Red, with a thick border         | Orange     | Not filled  |
+| Shapes only     | Not filled                       | Not filled | Not filled  |
+
+The bars, the rings and the charts take the colors of the style too, even when you chose no color for the tiles. The CPUs and the GPUs keep their two colors, which say no state. With High contrast, what is fine is gray. With Shapes only, every state is, and the worst one stands out the most from the tile.
 
 ### The "Display" button
 

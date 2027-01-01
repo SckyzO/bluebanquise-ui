@@ -29,6 +29,22 @@ const keep = (page: Page, look: Look, needsRows?: 5 | 10) =>
     [look, needsRows] as const
   );
 
+/** The reader's own style of the node map, which the tiles follow. */
+const keepStyle = (page: Page, preset: 'colorblind' | 'contrast' | 'shapes') =>
+  page.addInitScript(
+    (preset) =>
+      localStorage.setItem(
+        'bbui.preferences',
+        JSON.stringify({ version: 1, nodeMapStyle: { preset, states: {} } })
+      ),
+    preset
+  );
+/** The shape beside the name of each tile, in words. */
+const shapesOf = (page: Page) =>
+  row(page).evaluate((el) =>
+    [...el.querySelectorAll('[data-state-shape]')].map((shape) => shape.getAttribute('aria-label'))
+  );
+
 const listRows = (page: Page) =>
   page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr');
 
@@ -254,6 +270,70 @@ test.describe('with as many rows as the window holds', () => {
   });
 });
 
+test('the shape of a state is clear of the arrow and of the name, in the tile', async ({
+  page,
+}) => {
+  await keepStyle(page, 'colorblind');
+  await keep(page, 'bars-compact');
+  await page.goto('/');
+  for (const size of [...WINDOWS, { width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await drawn(page, 'bars-compact');
+    await expect
+      .poll(() => shapesOf(page), `${size.width} px`)
+      .toEqual(['Warning', 'Critical', 'Critical', 'Warning']);
+    await expect
+      .poll(
+        () =>
+          row(page).evaluate((el) =>
+            [...el.children].flatMap((tile) => {
+              const shape = tile.querySelector('[data-state-shape]')?.getBoundingClientRect();
+              if (shape === undefined) return [];
+              const others = [tile.querySelector('button svg'), tile.querySelector('.uppercase')];
+              return others.flatMap((other) => {
+                const box = other?.getBoundingClientRect();
+                const apart =
+                  box === undefined ||
+                  box.right <= shape.left ||
+                  box.left >= shape.right ||
+                  box.bottom <= shape.top ||
+                  box.top >= shape.bottom;
+                return apart ? [] : [tile.textContent];
+              });
+            })
+          ),
+        `${size.width} px`
+      )
+      .toEqual([]);
+    expect(await outside(page)).toEqual([]);
+  }
+});
+
+test('the numbers of the row are on one line with the shapes', async ({ page }) => {
+  await keepStyle(page, 'contrast');
+  await page.goto('/');
+  for (const size of [...WINDOWS, { width: 1880, height: 1000 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await drawn(page, 'bars');
+    await expect
+      .poll(
+        () =>
+          row(page).evaluate(
+            (el) =>
+              new Set(
+                [...el.children].map((tile) => {
+                  const number = tile.querySelector('.text-3xl')!.getBoundingClientRect();
+                  return Math.round(number.top - tile.getBoundingClientRect().top);
+                })
+              ).size
+          ),
+        `${size.width} px`
+      )
+      .toBe(1);
+    expect(await outside(page)).toEqual([]);
+  }
+});
+
 test('the keyboard alone opens the panel, picks a look and turns an option', async ({ page }) => {
   await page.goto('/');
   await button(page).focus();
@@ -335,6 +415,22 @@ test.describe('axe', () => {
             await expect
               .poll(async () => [...new Set(await fills(page))].filter((c) => c !== null).sort())
               .toEqual(colors);
+            expect(await axeViolations(page)).toEqual([]);
+          });
+        }
+      }
+
+      for (const preset of ['colorblind', 'contrast', 'shapes'] as const) {
+        for (const width of [1440, 390]) {
+          test(`finds nothing on the tiles with ${preset} at ${width} px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await keepStyle(page, preset);
+            // It has a tile of each state.
+            await openAtSize(page, 'Small');
+            await drawn(page, 'bars');
+            await expect
+              .poll(async () => [...new Set(await shapesOf(page))].sort())
+              .toEqual(['Critical', 'OK', 'Warning']);
             expect(await axeViolations(page)).toEqual([]);
           });
         }

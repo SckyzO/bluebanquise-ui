@@ -12,8 +12,8 @@ export type StateTone = Exclude<Tone, 'cpu' | 'gpu'>;
 export type Shape = 'square' | 'hatched' | 'diamond' | 'circle' | 'hollow';
 
 /**
- * The states have the colors of the node map in its default style, whatever style the site gives
- * its map; the CPUs and the GPUs, which are no state, the first two colors of Cosmos's charts.
+ * The states have the colors of the node map in its default style, and `tileStyle.ts` those of the
+ * others; the CPUs and the GPUs, which are no state, the first two colors of Cosmos's charts.
  */
 export const TONE_COLOR: Record<Tone, string> = {
   good: 'var(--color-green-500)',

@@ -1,34 +1,36 @@
 import type { TilesLook } from '../../config';
 import { isCompact } from './overviewChoices';
-import { TONE_COLOR } from './tileParts';
-
-const { good, free, warn } = TONE_COLOR;
+import { toneColor } from './tileStyle';
+import { useTilePreset } from './useTilePreset';
 
 /** The parts of the small bar and of the small ring: where each starts and its share. */
 const PARTS = [
-  { color: good, from: 0, share: 0.6 },
-  { color: free, from: 0.64, share: 0.18 },
-  { color: warn, from: 0.86, share: 0.14 },
-];
+  { tone: 'good', from: 0, share: 0.6 },
+  { tone: 'free', from: 0.64, share: 0.18 },
+  { tone: 'warn', from: 0.86, share: 0.14 },
+] as const;
 
-const Bar = ({ x, y, width }: { x: number; y: number; width: number }) =>
-  PARTS.map(({ color, from, share }) => (
+function Bar({ x, y, width }: { x: number; y: number; width: number }) {
+  const preset = useTilePreset();
+  return PARTS.map(({ tone, from, share }) => (
     <rect
-      key={color}
+      key={tone}
       x={x + from * width}
       y={y}
       width={share * width}
       height="4"
       rx="1"
-      style={{ fill: color }}
+      style={{ fill: toneColor(preset, tone) }}
     />
   ));
+}
 
 function Ring({ x, radius, width }: { x: number; radius: number; width: number }) {
+  const preset = useTilePreset();
   const length = 2 * Math.PI * radius;
-  return PARTS.map(({ color, from, share }) => (
+  return PARTS.map(({ tone, from, share }) => (
     <circle
-      key={color}
+      key={tone}
       cx={x}
       cy="20"
       r={radius}
@@ -37,7 +39,7 @@ function Ring({ x, radius, width }: { x: number; radius: number; width: number }
       strokeDasharray={`${share * 0.8 * length} ${length}`}
       strokeDashoffset={-from * length}
       transform={`rotate(-90 ${x} 20)`}
-      style={{ stroke: color }}
+      style={{ stroke: toneColor(preset, tone) }}
     />
   ));
 }
@@ -52,6 +54,9 @@ const NUMBER_Y: Record<TilesLook, number> = {
 
 /** A tile in small: a block for its number, and its chart. A compact one is lower. */
 export function LookThumb({ look }: { look: TilesLook }) {
+  const preset = useTilePreset();
+  const good = toneColor(preset, 'good');
+  const free = toneColor(preset, 'free');
   const [top, height] = isCompact(look) ? [8, 24] : [1, 38];
   return (
     <svg

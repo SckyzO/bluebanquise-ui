@@ -1,6 +1,7 @@
 import { countText } from '../../data/clusterSize';
 import type { Column } from './mixed';
-import { TONE_COLOR } from './tileParts';
+import { partLook, STRIPES } from './tileStyle';
+import { useTilePreset } from './useTilePreset';
 
 const HEIGHT = 40;
 /** The number over a column. */
@@ -37,6 +38,7 @@ export function TileColumns({
   labels?: readonly string[];
   gap?: number;
 }) {
+  const preset = useTilePreset();
   const totals = columns.map((c) => c?.parts.reduce((sum, part) => sum + part.value, 0) ?? 0);
   const top = Math.max(1, ...totals);
   const room = HEIGHT - (labels === undefined ? 0 : NUMBER);
@@ -67,18 +69,22 @@ export function TileColumns({
                 className="flex flex-col-reverse gap-px overflow-hidden rounded-t-[2px] forced-color-adjust-none"
                 style={{ height: (whole ? 1 : totals[i]! / top) * (room - 1) }}
               >
-                {column.parts.map(({ label, value, tone }) => (
-                  <span
-                    key={label}
-                    // One node of a rack of 72 still shows.
-                    style={{
-                      flexGrow: value,
-                      flexBasis: 0,
-                      minHeight: '2px',
-                      backgroundColor: TONE_COLOR[tone],
-                    }}
-                  />
-                ))}
+                {column.parts.map((part) => {
+                  const { color, hatched } = partLook(preset, part);
+                  return (
+                    <span
+                      key={part.label}
+                      // One node of a rack of 72 still shows.
+                      style={{
+                        flexGrow: part.value,
+                        flexBasis: 0,
+                        minHeight: '2px',
+                        backgroundColor: color,
+                        backgroundImage: hatched ? STRIPES : undefined,
+                      }}
+                    />
+                  );
+                })}
               </span>
             )}
           </span>

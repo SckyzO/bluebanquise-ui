@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
+import type { PresetId } from '../../components/nodeMapStyle';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { setWindowWidth } from '../../test-window';
 import { makeSnapshot } from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../operations/fixtures/source';
@@ -49,11 +51,14 @@ function Page() {
     </>
   );
 }
-function open(role: Role = 'operator') {
+function open(role: Role = 'operator', preset: PresetId = 'bluebanquise') {
+  const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset, states: {} } };
   const page = render(
-    <OverviewChoicesProvider>
-      <Page />
-    </OverviewChoicesProvider>,
+    <ConfigContext value={{ config, warning: null }}>
+      <OverviewChoicesProvider>
+        <Page />
+      </OverviewChoicesProvider>
+    </ConfigContext>,
     { wrapper: nowWrapper(fakeSource(makeSnapshot()).source, role) }
   );
   button().focus();
@@ -101,6 +106,21 @@ const next = () => {
 };
 
 describe('the look of the page', () => {
+  it.each([
+    ['colorblind', 'Orange, yellow or blue, by their state'],
+    ['contrast', 'Red or orange, by their state'],
+    ['shapes', 'A shape, by their state'],
+  ] as const)('says how the tiles tell their state with %s', (preset, words) => {
+    open('operator', preset);
+    expect(colors()).toHaveAccessibleDescription(words);
+    for (const name of LOOKS) {
+      const drawing = look(name).closest('label, [role=radio]')!.querySelector('svg')!;
+      expect(drawing.innerHTML).toMatch(/--color-blue-500|--tile-gray-fine/);
+    }
+    // The drawings of the widgets too.
+    expect(panel().innerHTML).not.toContain('--color-green-');
+  });
+
   it('offers the looks, the arrow keys in the order of the cards', () => {
     open();
     expect(look('Bars')).toBeChecked();
