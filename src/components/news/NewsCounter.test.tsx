@@ -261,6 +261,17 @@ describe('NewsCounter', () => {
       expect(newsWindow()).not.toHaveTextContent('Alertmanager');
     });
 
+    it('does not blame the host list that BBUI, back again, has not asked yet', () => {
+      const since = NOW - 12 * MINUTE;
+      const lost = (more: Partial<ReadFailure>) => ({
+        inventory: { asOf: since, failure: down({ since, toolSince: null, ...more }) },
+      });
+      const { publish } = renderNews(withReads(newsOf(0), lost({ unsure: true })));
+      expect(queryCounter()).toBeNull();
+      publish(withReads(newsOf(0), lost({})));
+      expect(newsCounter()).toHaveTextContent('News not known');
+    });
+
     it('waits for one that has not answered yet, until its reads fail', () => {
       const none = newsOf(0);
       const { publish } = renderNews(withReads(none, { alerts: BOARD_UNREAD }));

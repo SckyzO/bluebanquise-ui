@@ -51,12 +51,20 @@ export const leftOutPacks = ({ sources, reads }: Snapshot): string[] =>
     (p) => PACK_NAMES[p]
   );
 
-/** The same, as a sentence ends with them; null for none. */
+/**
+ * The same, as a sentence ends with them; null for none. No reason is given while BBUI, which
+ * failed, answers again and has not asked each of them: nobody knows yet.
+ */
 export function leftOutText(s: Snapshot): string | null {
   const names = leftOutPacks(s);
   if (names.length === 0) return null;
-  const bbui = s.bbui?.onlyErrors ? 'BBUI gives only errors' : 'BBUI does not answer';
-  return `${joinNames(names)} (${s.bbui === null ? 'unavailable' : bbui}).`;
+  const isUnsure = SUMMARY_READS.some(
+    ({ key, source }) => names.includes(source) && s.reads[key].failure?.unsure
+  );
+  let why = isUnsure ? '' : ' (unavailable)';
+  if (s.bbui !== null)
+    why = s.bbui.onlyErrors ? ' (BBUI gives only errors)' : ' (BBUI does not answer)';
+  return `${joinNames(names)}${why}.`;
 }
 
 /**

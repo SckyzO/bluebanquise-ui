@@ -477,6 +477,9 @@ describe('the logs page', () => {
     expect(status()).toHaveTextContent('Stopped, there may be new lines since.');
     c.feed([line(2)]);
     expect(status()).toHaveTextContent('Stopped, at least 1 new line since.');
+    // BBUI, which failed, is back, and has not asked Loki yet.
+    c.actionsFail({ ...down, count: 2, toolSince: null, unsure: true });
+    expect(status()).toHaveTextContent('Stopped, at least 1 new line since.');
     c.actionsFail(null);
     expect(status()).toHaveTextContent('Stopped, 1 new line since.');
   });

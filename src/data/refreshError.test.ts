@@ -22,4 +22,10 @@ describe('the reason a read that stays on screen is old', () => {
     expect(heldError(read('down'), 'Supervision')).toBe('The tool does not answer.');
     expect(readRefreshError(read('down'), 'Supervision')).toBeNull();
   });
+
+  it('is not known while BBUI, which failed, has not asked the source again', () => {
+    const { asOf, failure } = read('down');
+    const unsure = { asOf, failure: { ...failure!, unsure: true as const } };
+    for (const of of [heldError, readRefreshError]) expect(of(unsure, 'Supervision')).toBeNull();
+  });
 });

@@ -119,7 +119,7 @@ function bell(
         }}
       >
         <RoleContext value={roleValue({ user: 'jdoe', role: as }, can, () => {})}>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={['/hosts']}>
             <BatchContext value={batches(counted)}>
               <Notifications />
             </BatchContext>
@@ -275,7 +275,7 @@ describe('the notifications bell', () => {
       fireEvent.click(trigger());
       expect(screen.getByText('BBUI answers again')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /BBUI does not answer/ }));
-      expect(where()).toBe('/');
+      expect(where()).toBe('/hosts');
     }
   );
 

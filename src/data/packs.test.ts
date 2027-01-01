@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeSnapshot, NOW } from '../pages/operations/fixtures/ops';
-import type { ReadFailure, Snapshot } from './model';
+import type { ReadFailure, ReadState, Snapshot } from './model';
 import { isSlurmKnown, leftOutText } from './packs';
 
 describe('isSlurmKnown', () => {
@@ -56,5 +56,14 @@ describe('leftOutText', () => {
     expect(left({ ...bbui, onlyErrors: true })).toBe(
       'Operation and Slurm (BBUI gives only errors).'
     );
+  });
+
+  it('gives no reason while BBUI answers again and has not asked each of them', () => {
+    const unsure = { ...silent, failure: { ...failure, unsure: true as const } };
+    const text = (operationSummary: ReadState, slurmSummary: ReadState) =>
+      leftOutText(makeSnapshot({ reads: { ...reads, operationSummary, slurmSummary } }));
+    expect(text(unsure, unsure)).toBe('Operation and Slurm.');
+    expect(text(silent, unsure)).toBe('Operation and Slurm.');
+    expect(text(silent, silent)).toBe('Operation and Slurm (unavailable).');
   });
 });

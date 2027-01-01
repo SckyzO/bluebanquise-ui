@@ -11,8 +11,10 @@ import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { hostEvents } from '../data/hostEvents';
 import { noDataText } from '../data/noData';
 import { outagesOf } from '../data/outages';
+import { leftOutText } from '../data/packs';
 import { GPU_INVENTORY } from '../data/promql';
 import type { HostRead, PackId, Snapshot } from '../data/model';
+import { readRefreshError } from '../data/refreshError';
 import { servicesOf } from '../data/services';
 import { troublesOf } from '../data/troubles';
 import type { AmAlertV2 } from '../data/wire';
@@ -908,6 +910,13 @@ describe('the lines of the services in the bell', () => {
     ];
 
     const READER = { canRead: true, hasLoki: false };
+    /** All that the pages say against a service: the banner, the cards and the cluster map. */
+    const blameOf = (s: Snapshot) =>
+      [
+        ...(troublesOf(s, READER)?.lines.map(({ what }) => what) ?? []),
+        ...Object.values(s.reads).map((read) => readRefreshError(read, 'It')),
+        leftOutText(s)?.includes('unavailable') ? leftOutText(s) : null,
+      ].filter((one) => one !== null);
     const bell = (site: Pick<Site, 'snapshot'>) =>
       site.snapshot().notifications.map((n) => [n.title, n.body]);
     const BBUI_DOWN = ['BBUI does not answer', 'The page shows what it read before.'];
@@ -933,7 +942,7 @@ describe('the lines of the services in the bell', () => {
       await pass(5 * MINUTE);
       // No service is called down for what BBUI did not answer.
       const since = snapshots.slice(from).filter((s) => s.bbui === null);
-      expect(since.map((s) => troublesOf(s, READER)).filter((one) => one !== null)).toEqual([]);
+      expect(since.flatMap(blameOf)).toEqual([]);
       expect(snapshot().bbui).toBeNull();
       expect(troublesOf(snapshot(), READER)).toBeNull();
       expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
@@ -961,7 +970,7 @@ describe('the lines of the services in the bell', () => {
       await pass(2 * MINUTE);
       const back = snapshots.slice(snapshots.map((s) => s.bbui !== null).lastIndexOf(true) + 1);
       expect(back.length).toBeGreaterThan(10);
-      expect(back.map((s) => troublesOf(s, READER)).filter((one) => one !== null)).toEqual([]);
+      expect(back.flatMap(blameOf)).toEqual([]);
       const isWaiting = (s: Snapshot) =>
         servicesOf(s, READER).some(({ state }) => state === 'waiting');
       expect(back.filter(isWaiting).length).toBeLessThan(5);

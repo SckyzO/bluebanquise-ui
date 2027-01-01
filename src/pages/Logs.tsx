@@ -137,7 +137,7 @@ export function Logs() {
   }
   // The banner says when Loki goes silent, before the lines have failed.
   const { failure } = reads.audit;
-  const isSilent = failure !== null && isQuiet(failure);
+  const isSilent = failure !== null && (failure.unsure || isQuiet(failure));
   // While paused the source may have left lines out, or not answer: the count may then be too low.
   const isSure = !over && stale === null && !isSilent;
   const newLines = `${fresh} new line${fresh === 1 ? '' : 's'} since`;

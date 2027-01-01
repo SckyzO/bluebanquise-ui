@@ -61,7 +61,8 @@ function missingOf(s: Snapshot, reader: Reader, timeZone: string | undefined): s
   }
   // The banner leaves this one to the pages.
   const { inventory } = s.reads;
-  if (holds(inventory.failure)) return noDataText({ read: inventory, source: HOST_LIST });
+  if (holds(inventory.failure) && !inventory.failure.unsure)
+    return noDataText({ read: inventory, source: HOST_LIST });
   const old = servicesOf(s, reader).find(({ id, state }) => state === 'old' && NEWS_FROM.has(id));
   return old === undefined || old.since === null
     ? null
