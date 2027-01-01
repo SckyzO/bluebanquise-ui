@@ -19,7 +19,8 @@ const leaves = (
 /**
  * Asks before the admin leaves with unsaved changes: a page or tab change goes through the
  * router's blocker (the palette, the `g` keys and the Director navigate through it), a reload or
- * a closed tab through the browser's own prompt, and a role switch through the role provider.
+ * a closed tab through the browser's own prompt, and a role switch or a
+ * Log out of the demo through the role provider.
  * "Keep editing" stays, "Discard" drops the draft and goes on.
  */
 export function LeaveGuard({
@@ -44,7 +45,7 @@ export function LeaveGuard({
   // "Keep editing" gives the focus back to what had it (the field the palette was opened from,
   // another tab). When nothing has it, the selected tab takes it, as the page heading would. A
   // passive cleanup runs after the dialog's own return.
-  const blocked = blocker.state === 'blocked' || roleSwitch.pending !== null;
+  const blocked = blocker.state === 'blocked' || roleSwitch.pending;
   const keep = useRef(false);
   useEffect(() => {
     if (!blocked) return;

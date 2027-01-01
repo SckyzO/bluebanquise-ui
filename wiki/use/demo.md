@@ -24,6 +24,29 @@ On your machine, the demo opens at once. You are `jdoe`, an operator, and the us
 
 The demo sends actions, which the pages of a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
 
+## Open it on a login page
+
+To see the cluster as several people do, start the demo with `BBUI_DEMO_LOGIN=yes`:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 \
+  -e BBUI_DEMO_LOGIN=yes \
+  ghcr.io/sckyzo/bluebanquise-ui:latest
+```
+
+It then asks who you are. The password of everyone is `demo`, and the page says so: click a name to fill it in.
+
+| User name  | Role     |
+| ---------- | -------- |
+| `jdoe`     | operator |
+| `alice`    | operator |
+| `mlefevre` | admin    |
+| `guest`    | viewer   |
+
+"Log out", in the user menu, comes back to this page, and the cluster goes on: log in as `alice` to see what `jdoe` has just done. What `jdoe` had not sent yet, such as the last batches of a power reset, is not sent, and the Journal says so. A reload keeps you logged in, in this tab alone, and puts the cluster back as it was.
+
+This page protects nothing. Everything runs in the browser of each visitor, who has a cluster of their own.
+
 ## Play a scenario
 
 The Director is the panel at the bottom right. It makes things happen on the cluster, one step at a time. Without `?director=1` in the address, choose "Simulated cluster" in the top bar ("Demo" on a phone), or press `Shift` + `D`. The same again hides it: the page and the scenario stay where they are.

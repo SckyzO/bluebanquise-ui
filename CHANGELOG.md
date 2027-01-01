@@ -21,6 +21,7 @@ On a real site, BBUI now does some of the work: it ends the claims, and it runs 
 - **The tiles follow the style of the node map.** With a style other than BlueBanquise, they take its colors, and a shape tells the state too. The stages and the ages of Operations take its colors as well.
 - **Choose what the Overview shows.** ["Display"](https://sckyzo.github.io/bluebanquise-ui/use/#the-display-button) opens a drawer where each person adds, removes and moves the widgets, and hides the map. [`overview.map` and `overview.widgets`](https://sckyzo.github.io/bluebanquise-ui/configure/tiles/#the-map-and-the-widgets) set what your site starts with.
 - **Six more widgets for the Overview:** the Slurm queue, the planned maintenances, your nodes, the health of your racks, these two in one, and [how full your file systems are](https://sckyzo.github.io/bluebanquise-ui/configure/tiles/#storage), once you have written the Prometheus expression for it. None is on the page until you or your site [put it there](https://sckyzo.github.io/bluebanquise-ui/use/#the-widgets). Some have two forms, which [`overview.forms`](https://sckyzo.github.io/bluebanquise-ui/configure/tiles/#the-map-and-the-widgets) sets for your site.
+- **A login page for the demo.** With `BBUI_DEMO_LOGIN=yes`, the demo asks who you are, and you [change role by changing account](https://sckyzo.github.io/bluebanquise-ui/use/demo/#open-it-on-a-login-page). It is off by default, and a real site does not have it.
 - **A guide for each task** in the documentation, with pictures: [take an issue](https://sckyzo.github.io/bluebanquise-ui/use/take-an-issue/), plan a maintenance, search the logs, add a probe, and more.
 
 Apart from the planned maintenances, BBUI still does not act on the cluster: its pages send no probe, drain or power command on a real site. See [what works on a live site](https://sckyzo.github.io/bluebanquise-ui/install/live-site/).
@@ -31,6 +32,7 @@ Apart from the planned maintenances, BBUI still does not act on the cluster: its
 - In Operations, a whole rack that fails has a row of its own.
 - A page shows its data about a second sooner. On a site of 10,000 hosts, a page left open uses less than half the processor it did.
 - In the charts of the GPUs, click a name in the legend to hide its curve. The header of a table stays at the top of the page.
+- With the keyboard, the ring around what has the focus stands apart from it, so it shows on a colored button too. On a phone, the open tab is in view as the page opens.
 - The [documentation site](https://sckyzo.github.io/bluebanquise-ui/) now describes the last release.
 
 ### Fixed

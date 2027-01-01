@@ -6,7 +6,7 @@ import type { Asset, Site } from './site';
 
 type Deps = { site: Site; config: Asset; basePath: string; metrics: Metrics };
 
-/** The demo's handler: the pages, with no login. */
+/** The demo's handler: the pages, for anyone. The login page of the demo is the browser's alone. */
 export function createHandler({ site, config, basePath, metrics }: Deps): RequestListener {
   const front = createFront({ basePath, metrics });
   const pages = createPages({ site, config, metrics, assets: 'public' });

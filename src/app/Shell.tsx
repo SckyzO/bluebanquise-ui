@@ -209,14 +209,15 @@ export function Shell() {
                     <UserMenu.Content width="w-72">
                       <UserMenu.Header name={user} badge={<Badge size="sm">{role}</Badge>} />
                       <UserMenu.Items>
-                        {setRole === null ? (
+                        {setRole === null && director === null && (
                           <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
                             Signed in as {user} ({role})
                             <p className="mt-1 text-xs text-(--color-text-muted)">
                               Log out also logs you out of the packs.
                             </p>
                           </div>
-                        ) : (
+                        )}
+                        {setRole !== null &&
                           ROLES.map(({ role: option, label, hint, icon }) => (
                             <UserMenu.Item
                               key={option}
@@ -226,9 +227,8 @@ export function Shell() {
                             >
                               {label}: {hint}
                             </UserMenu.Item>
-                          ))
-                        )}
-                        <UserMenu.Separator />
+                          ))}
+                        {(setRole !== null || director === null) && <UserMenu.Separator />}
                         <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
                           Profile
                         </UserMenu.Item>

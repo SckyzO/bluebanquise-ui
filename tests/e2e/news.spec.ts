@@ -107,6 +107,9 @@ test('the banner leads to what is new, and its cross empties both pages', async 
 });
 
 test('the list of the Overview takes back the room of the banner that closes', async ({ page }) => {
+  // The time of the visit takes more room in the banner when it was the day before: in the evening it
+  // would be on one line.
+  await page.clock.setFixedTime(new Date('2026-12-11T09:00:00Z'));
   await keep(page, 'Banner');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');

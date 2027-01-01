@@ -12,11 +12,13 @@ export function ScrollRegion({ label, children }: { label: string; children: Rea
       role="region"
       aria-label={label}
       tabIndex={scrolls ? 0 : undefined}
-      className="min-h-0 flex-1 overflow-y-auto"
+      className="-mx-1 -mt-1 min-h-0 flex-1 scroll-pb-1 overflow-y-auto"
     >
       {/* The content's own box, so the observer sees it grow as well as the region resize. A
-          flow root keeps the trailing negative margin of Cosmos's lists inside it. */}
-      <div className="flow-root">{children}</div>
+          flow root keeps the trailing negative margin of Cosmos's lists inside it. Its padding, which
+          the region's margin takes back, is the room of the focus ring of what touches its edge; at
+          the bottom, the region scrolls that much further. */}
+      <div className="flow-root px-1 pt-1">{children}</div>
     </div>
   );
 }

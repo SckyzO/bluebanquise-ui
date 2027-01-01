@@ -47,6 +47,8 @@ type Page = {
   tools: readonly ('loki' | 'slurmrestd')[];
   /** Whether the server runs the planned maintenances. */
   plans: boolean;
+  /** Whether the demo opens on its login page. */
+  demoLogin: boolean;
 };
 
 /** Writes a value of the server's own, never a request's: it is not escaped. */
@@ -60,11 +62,12 @@ function setMeta(html: string, name: string, content: string): string {
   return html.replace(meta, (_, open: string, close: string) => `${open}${content}${close}`);
 }
 
-function rewriteIndex(html: string, { basePath, mode, tools, plans }: Page): string {
+function rewriteIndex(html: string, { basePath, mode, tools, plans, demoLogin }: Page): string {
   let page = setMeta(html, 'bbui-base-path', basePath);
   page = setMeta(page, 'bbui-mode', mode);
   page = setMeta(page, 'bbui-tools', tools.join(' '));
   page = setMeta(page, 'bbui-plans', plans ? 'yes' : 'no');
+  page = setMeta(page, 'bbui-demo-login', demoLogin ? 'yes' : 'no');
   if (!/(?:src|href)="\.\/assets\//.test(page)) {
     throw new SiteError('dist/index.html has no ./assets/ reference: build it with base "./"');
   }

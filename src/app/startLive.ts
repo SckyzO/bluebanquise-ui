@@ -66,6 +66,7 @@ export async function startLive(
     }),
     director: null,
     session,
+    gate: null,
     logOut,
     tools,
   };

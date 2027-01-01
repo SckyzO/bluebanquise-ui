@@ -45,5 +45,5 @@ An admin also opens Settings and can [remove the text](../run/remove-a-secret.md
 
 ## Where the role comes from
 
-- **In the demo**, you are `jdoe`, an operator. Change the role in the user menu, at the top right, to see what each one sees. A reload makes you an operator again.
+- **In the demo**, you are `jdoe`, an operator. Change the role in the user menu, at the top right, to see what each one sees. A reload makes you an operator again. When the demo opens [on a login page](demo.md#open-it-on-a-login-page), the role is the one of the account: log out, then log in as someone else.
 - **On a live site**, the role is the one of [your account](../run/logins.md), and you cannot change it in BBUI. Settings is read only. A viewer does not see who started a maintenance, nor when.
