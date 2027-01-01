@@ -412,6 +412,7 @@ describe('fromWire', () => {
       expect(rest).toEqual({
         now: NOW,
         hosts: [],
+        otherPasses: new Map(),
         inventory: [],
         reads: {
           inventory: never,
@@ -787,6 +788,28 @@ describe('fromWire', () => {
       });
     });
 
+    it('the list of Supervision may be of another pass than its summary', () => {
+      type State = SummaryV1['cluster']['state'];
+      const passesOf = (last_probe: string | null, state: State = 'ok') => {
+        const a = { ...contractHost(state, state), as_of: T };
+        const supervision = { data: pack('supervision', { a }), at: NOW, failure: null };
+        const [first] = wire.supervisionHosts.hosts;
+        const hosts = [{ ...first, state, failed: ['ssh'], last_probe }];
+        const list = { data: { ...wire.supervisionHosts, hosts }, at: NOW, failure: null };
+        const summaries = { ...whole().summaries, supervision };
+        return Object.fromEntries(snap({ summaries, supervisionHosts: list }).otherPasses);
+      };
+      const after = (ms: number) => new Date(T * 1000 + ms).toISOString();
+      expect(passesOf(after(0))).toEqual({});
+      // The summary has no fraction of a second.
+      expect(passesOf(after(999))).toEqual({});
+      expect(passesOf(after(1000))).toEqual({ a: { failed: ['ssh'], isOlder: false } });
+      expect(passesOf(after(-1))).toEqual({ a: { failed: ['ssh'], isOlder: true } });
+      expect(passesOf(null)).toEqual({});
+      // Of a host in maintenance, the summary gives the time of its answer, not of its pass.
+      expect(passesOf(after(-1), 'maintenance')).toEqual({});
+    });
+
     describe('the probes of a host that were not checked', () => {
       const TEMPERATURE = 'check_prometheus@node_temperature';
       /** Host a, as the summary has it at `asOf` and as the list does. */
@@ -827,20 +850,6 @@ describe('fromWire', () => {
         expect(hostWith(unknown, [TEMPERATURE], { last_probe: null }).noneChecked).toBe(false);
         expect(hostWith(unknown, []).noneChecked).toBe(false);
         expect(hostWith(unknown, undefined).noneChecked).toBe(false);
-      });
-
-      it('leave the list of another pass than the summary to say so', () => {
-        const ok = ['ok', 'ok'] as [SummaryV1['cluster']['state'], string];
-        const listedAt = (ms: number) =>
-          hostWith(ok, [], { last_probe: new Date(T * 1000 + ms).toISOString() }).otherPass;
-        expect(listedAt(0)).toBeUndefined();
-        // The summary has no fraction of a second.
-        expect(listedAt(999)).toBeUndefined();
-        expect(listedAt(1000)).toEqual({ failed: [], isOlder: false });
-        expect(listedAt(-1)).toEqual({ failed: [], isOlder: true });
-        expect(hostWith(ok, [], { last_probe: null }).otherPass).toBeUndefined();
-        // Of a host in maintenance, the summary gives the time of its answer, not of its pass.
-        expect(hostWith(['maintenance', 'maintenance'], []).otherPass).toBeUndefined();
       });
     });
 

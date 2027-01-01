@@ -135,11 +135,6 @@ export interface Host {
    */
   notChecked: string[];
   /**
-   * Set while Supervision's list is of another pass than its summary, which `failed` comes from: the
-   * checks that fail in the list, and whether its pass is the older one.
-   */
-  otherPass?: { failed: string[]; isOlder: boolean };
-  /**
    * Supervision has fresh data of the host and still calls it unknown: its last pass could check no
    * probe. `packs` alone would read as old data.
    */
@@ -750,12 +745,23 @@ export type BbuiOutage = {
   onlyErrors: boolean;
 };
 
+/** The checks of a host that fail in Supervision's list, and whether its pass is the older one. */
+export interface OtherPass {
+  failed: string[];
+  isOlder: boolean;
+}
+
 /** Everything a screen reads, one new object per tick. */
 export interface Snapshot {
   now: number;
   /** Only on a live site, where the page reads through BBUI. null while it answers. */
   bbui: BbuiOutage | null;
   hosts: Host[];
+  /**
+   * By name, the hosts that Supervision's list tells of another pass than its summary does. Not in
+   * `hosts`, which would be new at every pass though nothing changes.
+   */
+  otherPasses: ReadonlyMap<string, OtherPass>;
   /** What the inventory says of each of these hosts, in the same order. */
   inventory: readonly InventoryHost[];
   /**

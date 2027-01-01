@@ -1,7 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import type { ActionJob, Host, PackId, SourceTile, Snapshot } from '../model';
+import type { ActionJob, Host, OtherPass, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError, isStale } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
@@ -153,19 +153,23 @@ function errorsOf(
 }
 
 /**
- * What the list says of a host when its pass is not the one of the summary: they are read one after the
- * other, and a pass may run in between. Under a maintenance, the summary does not date its pass.
+ * The hosts whose pass in the list is not the one of the summary: the two are read one after the other,
+ * and a pass may run in between. Under a maintenance, the summary does not date its pass.
  */
-function otherPassOf(
-  summary: SummaryV1['hosts'][string] | undefined,
-  listed: SupervisionHosts['hosts'][number] | undefined
-): Host['otherPass'] {
-  if (summary?.state !== 'ok' && summary?.state !== 'error') return undefined;
-  if (!listed || listed.last_probe === null) return undefined;
-  // The summary counts in seconds.
-  const listedAt = Math.floor(Date.parse(listed.last_probe) / 1000);
-  if (Number.isNaN(listedAt) || listedAt === summary.as_of) return undefined;
-  return { failed: listed.failed, isOlder: listedAt < summary.as_of };
+function otherPassesOf(
+  summary: SummaryV1 | null,
+  list: SupervisionHosts | null
+): Snapshot['otherPasses'] {
+  const passes = new Map<string, OtherPass>();
+  for (const { host, last_probe, failed } of list?.hosts ?? []) {
+    const said = summary?.hosts[host];
+    if ((said?.state !== 'ok' && said?.state !== 'error') || last_probe === null) continue;
+    // The summary counts in seconds.
+    const listedAt = Math.floor(Date.parse(last_probe) / 1000);
+    if (Number.isNaN(listedAt) || listedAt === said.as_of) continue;
+    passes.set(host, { failed, isOlder: listedAt < said.as_of });
+  }
+  return passes;
 }
 
 /**
@@ -216,7 +220,6 @@ function hostsOf(
     const packs = { ...unprobed, ...states.get(h.name) };
     const inList = probed.get(h.name);
     const { failed, latched } = errorsOf(supervision.data?.hosts[h.name], inList);
-    const otherPass = otherPassOf(supervision.data?.hosts[h.name], inList);
     const counted = Object.entries(packs).filter(([pack]) => !leftOut.includes(pack as PackId));
     const values = counted.map(([, state]) => state);
     const fed = fedState(values);
@@ -235,7 +238,6 @@ function hostsOf(
       latched,
       failed,
       notChecked: inList?.not_checked ?? [],
-      ...(otherPass && { otherPass }),
       noneChecked: isNoneChecked(supervision.data, inList, judgedAt?.get('supervision') ?? now),
       neverProbed: isNeverProbed(supervision.data?.hosts[h.name]?.text),
       power: powerOf(operation.data?.hosts[h.name]?.text),
@@ -315,6 +317,9 @@ export function fromWire(
   return {
     now,
     hosts,
+    otherPasses: keep('other passes', [supervision.data, parts.supervisionHosts.data], () =>
+      otherPassesOf(supervision.data, parts.supervisionHosts.data)
+    ),
     inventory: inventory ?? NO_HOSTS,
     sources: {
       supervision: packTile(supervision, [parts.supervisionHosts], judgedAt?.get('supervision')),

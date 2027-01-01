@@ -3,7 +3,7 @@
 // and the worker alike.
 import { checkLabel, checkTitle, checksOfError } from './checks';
 import { hostEvents } from './hostEvents';
-import type { Alert, Board, ClusterEvent, Host, HostDetail, Snapshot } from './model';
+import type { Alert, Board, ClusterEvent, Host, HostDetail, OtherPass, Snapshot } from './model';
 import { inMaintenance, isStale, slurmOut, slurmReasonParts } from './production';
 import type { EndedKey } from '../store/firstSeen';
 
@@ -318,9 +318,9 @@ export function signalsOf(h: Host, r: Reads): Found[] {
 
 /**
  * The `<host>|<cause>` keys of the signals with no time of their own, sorted: what the UI sends
- * the store for their first-seen times. And those that the board has of the other checks that fail on
- * a host: one of them gives the signal its name once the first is repaired, and the store drops a key
- * that nobody sends for a day.
+ * the store for their first-seen times. It also sends the keys that the board holds for the other
+ * checks that fail on a host: one of them names the signal once the first is repaired, and the store
+ * drops a key that nobody sends for a day.
  */
 export function untimedKeys(snapshot: WithKeys): string[] {
   // A maintenance gets its time with its detail, not from the store: never sent, so the details
@@ -345,22 +345,23 @@ export function untimedKeys(snapshot: WithKeys): string[] {
 const GATE = 'ssh';
 
 /**
- * Whether Supervision says that the failure of `cause` is over: the check was run, and passed. Only the
- * list, `isListed` once it is read, says that a check was not run, of its own pass.
+ * Whether Supervision says that the failure of `cause` is over: the check was run, and passed. Only its
+ * list says which checks its pass did not run, and `other` is that pass when it is not the summary's.
  */
 function isCheckOver(
   h: Host,
   cause: string,
   errors: readonly SupervisionError[],
-  isListed: boolean
+  isListRead: boolean,
+  other: OtherPass | undefined
 ): boolean {
   const state = h.packs.supervision;
   // Under a maintenance, the checks that fail are not always read.
   if ((state !== 'ok' && state !== 'error') || h.neverProbed) return false;
   if (cause === LATCHED) return !h.latched;
-  if (!isListed || h.otherPass?.isOlder) return false;
+  if (!isListRead || other?.isOlder) return false;
   const id = cause.slice(CHECK.length);
-  const failed = [...h.failed, ...(h.otherPass?.failed ?? [])];
+  const failed = [...h.failed, ...(other?.failed ?? [])];
   if (failed.includes(id) || failed.includes(GATE) || h.notChecked.includes(id)) return false;
   // One that passes again may be what latched the error: that one waits for an acknowledge.
   return !h.latched || (errors.length > 0 && latchedOn(id, errors) === undefined);
@@ -376,11 +377,12 @@ function isCheckOver(
  * left out, as another page may have seen it fail after this one read the pack.
  */
 export function endedKeys(snapshot: WithKeys): EndedKey[] {
-  const { board, sources, reads, now } = snapshot;
+  const { board, sources, reads, otherPasses, now } = snapshot;
   // Most often there is none, and this runs at every snapshot.
   if (board.firstSeen.size === 0) return [];
   const hosts = new Map(snapshot.hosts.map((h) => [h.name, h]));
   const r = readsOf(snapshot, new Map(), () => false);
+  const isListRead = reads.supervisionHosts.asOf !== null;
   const ended: EndedKey[] = [];
   for (const [key, seen] of board.firstSeen) {
     const bar = key.indexOf('|');
@@ -397,7 +399,7 @@ export function endedKeys(snapshot: WithKeys): EndedKey[] {
     if (pack === 'supervision' && h.failed.length > 0 && seen >= listed) continue;
     const over =
       pack === 'supervision'
-        ? isCheckOver(h, cause, r.errors.get(h.name) ?? [], reads.supervisionHosts.asOf !== null)
+        ? isCheckOver(h, cause, r.errors.get(h.name) ?? [], isListRead, otherPasses.get(h.name))
         : h.slurm !== null && !slurmOut(h);
     if (over) ended.push({ key, at });
   }

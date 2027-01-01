@@ -91,15 +91,17 @@ describe('endedKeys', () => {
   });
 
   it('a check goes on while the list may not be of the pass that the summary tells', () => {
-    const older = { failed: ['ssh_check_dmesg_errors'], isOlder: true };
+    const inList = (failed: string[], isOlder: boolean) => ({
+      otherPasses: new Map([['c001', { failed, isOlder }]]),
+    });
     // The pass since may not have checked it: the list of that one says.
-    expect(isOver(DMESG, { otherPass: older })).toBe(false);
-    expect(isOver(DMESG, { otherPass: { failed: [], isOlder: true } })).toBe(false);
+    expect(isOver(DMESG, {}, inList(['ssh_check_dmesg_errors'], true))).toBe(false);
+    expect(isOver(DMESG, {}, inList([], true))).toBe(false);
     // It failed again since the summary.
-    expect(isOver(DMESG, { otherPass: { ...older, isOlder: false } })).toBe(false);
-    expect(isOver(DMESG, { otherPass: { failed: ['ssh'], isOlder: false } })).toBe(false);
+    expect(isOver(DMESG, {}, inList(['ssh_check_dmesg_errors'], false))).toBe(false);
+    expect(isOver(DMESG, {}, inList(['ssh'], false))).toBe(false);
     // The newer pass has run it, and it passes there too.
-    expect(isOver(DMESG, { otherPass: { failed: ['check_bmc'], isOlder: false } })).toBe(true);
+    expect(isOver(DMESG, {}, inList(['check_bmc'], false))).toBe(true);
   });
 
   it('a drain or a down ends when the node is back in Slurm, whatever its reason became', () => {
