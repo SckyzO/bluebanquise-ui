@@ -347,7 +347,7 @@ describe('the steps of a return', () => {
     expect(await back()).toHaveLength(3);
   });
 
-  it('says how late the end ran, when that is more than a tick', async () => {
+  it('says how late the end ran, when that is more than two ticks', async () => {
     const id = await cluster.plan(NODES, SHORT);
     await cluster.run(9 * MINUTE);
     cluster.site.at += 75 * MINUTE;
