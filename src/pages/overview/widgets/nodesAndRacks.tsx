@@ -106,7 +106,8 @@ function useMine() {
       return detail !== undefined && !isNotRead(detail);
     });
     if (row.stage === 'maintenance' && areRead && isSure && hosts.length === row.hosts.length) {
-      return `${row.ready} of ${hosts.length} ready`;
+      if (hosts.length > 1) return `${row.ready} of ${hosts.length} ready`;
+      if (row.ready === 1) return 'ready';
     }
     const age = isUnread(row, details) ? null : ageOf(row, now);
     return age === null ? null : formatDuration(age);

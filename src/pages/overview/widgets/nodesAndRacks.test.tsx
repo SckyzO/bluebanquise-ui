@@ -225,6 +225,13 @@ describe('my nodes', () => {
       ]);
     });
 
+    it('have their age for a node alone, which is ready or not', () => {
+      const { source, answer } = site(makeBoard({ claims: [claim('jdoe', 'c4')] }));
+      mount(source, MyNodesCard);
+      answer('c1', 'c2', 'c3', 'c4');
+      expect(texts('My nodes')).toContain('c4MaintenanceFan2 h');
+    });
+
     it('stay mine when another person took a part of what I started', () => {
       const { source, answer } = site(makeBoard({ claims: [claim('alice', 'c3')] }));
       mount(source, MyNodesCard);

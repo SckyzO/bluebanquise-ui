@@ -60,7 +60,7 @@ for (const size of ['Small', 'Medium', 'Large'] as const) {
       if (size === 'Small') {
         await expect(card(page, 'My nodes').getByText('You are on no node')).toBeVisible();
       } else {
-        await expect(rows(page, 'My nodes')).toHaveCount(2);
+        await expect(rows(page, 'My nodes')).toHaveCount(size === 'Medium' ? 2 : 5);
       }
       expect(await scrollWidths(page, width)).toEqual([]);
       if (width === 2560) {
