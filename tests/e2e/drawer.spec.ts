@@ -84,11 +84,11 @@ test('the page stays in use behind it, and a rack opens above it', async ({ page
   await open(page);
   const map = card(page, 'Cluster map');
   await map.getByRole('radio', { name: 'Racks', exact: true }).click();
-  await map.getByRole('button', { name: /^r00\b/ }).click();
-  const rack = page.getByRole('dialog', { name: 'Rack r00' });
+  await map.getByRole('button', { name: /^r01\b/ }).click();
+  const rack = page.getByRole('dialog', { name: 'Rack r01' });
   await expect(rack).toBeVisible();
   // What is on top at the middle of its title is the panel of the rack.
-  const title = rack.getByRole('heading', { name: 'Rack r00' });
+  const title = rack.getByRole('heading', { name: 'Rack r01' });
   expect(
     await title.evaluate((el) => {
       const { x, y, width, height } = el.getBoundingClientRect();
