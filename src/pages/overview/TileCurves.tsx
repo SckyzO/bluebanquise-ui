@@ -1,5 +1,7 @@
 import type { Series } from '../../data/model';
-import { TONE_COLOR, type Tone } from './tileParts';
+import type { Tone } from './tileParts';
+import { toneColor } from './tileStyle';
+import { useTilePreset } from './useTilePreset';
 
 type Point = Series['points'][number];
 
@@ -33,6 +35,7 @@ export function TileCurves({
   start: number;
   end: number;
 }) {
+  const preset = useTilePreset();
   const most = Math.max(1, ...lines.flatMap(({ points }) => points.map((point) => point.v)));
   const x = (t: number) => ((t - start) / (end - start)) * WIDTH;
   const y = (v: number) => HEIGHT - (v / most) * (HEIGHT - TOP);
@@ -56,7 +59,7 @@ export function TileCurves({
               <g key={`${tone}${first}`}>
                 <path
                   d={`${line}L${last.toFixed(1)} ${HEIGHT}L${first.toFixed(1)} ${HEIGHT}Z`}
-                  style={{ fill: TONE_COLOR[tone], opacity: 0.14 }}
+                  style={{ fill: toneColor(preset, tone), opacity: 0.14 }}
                 />
                 <path
                   d={line}
@@ -64,7 +67,7 @@ export function TileCurves({
                   strokeWidth="2"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
-                  style={{ stroke: TONE_COLOR[tone] }}
+                  style={{ stroke: toneColor(preset, tone) }}
                 />
               </g>
             );
@@ -82,7 +85,7 @@ export function TileCurves({
               style={{
                 left: `min(${x(last.t) / (WIDTH / 100)}%, 100% - 2px)`,
                 top: y(last.v),
-                backgroundColor: TONE_COLOR[tone],
+                backgroundColor: toneColor(preset, tone),
               }}
             />
           )

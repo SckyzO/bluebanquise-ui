@@ -86,7 +86,7 @@ When you change a value, the choice that a person had made for it goes, and they
 
 [What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Issues, nobody on it" an orange one.
 
-The tiles are filled only with the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another one, `tilesColor` changes nothing.
+Those are the colors of the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another preset, `tilesColor` still says which tiles tell their state, and the preset says how: [other colors, a shape, or both](../use/index.md#the-tiles-in-the-other-styles).
 
 While Prometheus does not answer, "Firing alerts" and "Issues, nobody on it" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
 

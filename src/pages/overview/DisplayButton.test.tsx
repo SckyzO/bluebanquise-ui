@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it } from 'vitest';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import { setWindowWidth } from '../../test-window';
+import type { PresetId } from '../../components/nodeMapStyle';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { DisplayButton } from './DisplayButton';
 import { OverviewChoicesProvider } from './overviewChoices';
 
@@ -49,6 +51,24 @@ const next = () => {
 };
 
 describe('DisplayButton', () => {
+  it.each([
+    ['colorblind', 'Orange, yellow or blue, by their state'],
+    ['contrast', 'Red or orange, by their state'],
+    ['shapes', 'A shape, by their state'],
+  ] as const)('says how the tiles tell their state with %s', (preset: PresetId, words) => {
+    const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset, states: {} } };
+    render(
+      <ConfigContext value={{ config, warning: null }}>
+        <OverviewChoicesProvider>
+          <DisplayButton />
+        </OverviewChoicesProvider>
+      </ConfigContext>
+    );
+    fireEvent.click(button());
+    expect(colors()).toHaveAccessibleDescription(words);
+    expect(look('Bars').closest('label, [role=radio]')!.innerHTML).not.toMatch(/--color-green-/);
+  });
+
   it('offers the looks, the arrow keys in the order of the cards', () => {
     open();
     expect(look('Bars')).toBeChecked();

@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { PresetId } from '../../components/nodeMapStyle';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { TileBar, TileMeter } from './TileBar';
 import type { TilePart } from './tileParts';
 
@@ -45,6 +47,47 @@ describe('TileBar', () => {
       </a>
     );
     expect(screen.getByRole('link')).toHaveAccessibleName('Working 447, Down 1');
+  });
+});
+
+describe('in another style of the node map', () => {
+  const PARTS: TilePart[] = [
+    { label: 'Nobody', value: 5, tone: 'bad', shape: 'diamond' },
+    { label: 'Taken', value: 3, tone: 'warn', shape: 'square' },
+    { label: 'Maint.', value: 2, tone: 'free', shape: 'hatched' },
+  ];
+  const drawn = (preset: PresetId) => {
+    const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset, states: {} } };
+    const { container } = render(
+      <ConfigContext value={{ config, warning: null }}>
+        <TileBar parts={PARTS} legend />
+      </ConfigContext>
+    );
+    return [...track(container).children] as HTMLElement[];
+  };
+
+  it('takes its colors, and tells a maintenance from the rest by its stripes', () => {
+    const bar = drawn('colorblind');
+    expect(bar.map((part) => part.style.backgroundColor)).toEqual([
+      'var(--color-category-orange)',
+      'var(--color-amber-500)',
+      'var(--color-amber-500)',
+    ]);
+    expect(bar.map((part) => part.style.backgroundImage.includes('gradient'))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it('has the color of a part in the mark of its word', () => {
+    const bar = drawn('shapes');
+    const mark = screen.getByText('Nobody').previousElementSibling as HTMLElement;
+    expect(mark.style.getPropertyValue('--node-grid-info')).toBe(bar[0]!.style.backgroundColor);
+  });
+
+  it('has no stripes with BlueBanquise', () => {
+    for (const part of drawn('bluebanquise')) expect(part.style.backgroundImage).toBe('');
   });
 });
 

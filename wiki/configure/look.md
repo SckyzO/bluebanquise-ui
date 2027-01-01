@@ -30,6 +30,8 @@ The style gives each state its color, fill and shape on the maps, in their legen
 - `contrast`: gray for what is fine, color for what needs a look.
 - `shapes`: everything in gray. The fill and the shape carry the state.
 
+The four tiles of the Overview that have a state follow the preset too, in their fill, their charts and a shape beside their name: see [the tiles in the other styles](../use/index.md#the-tiles-in-the-other-styles). They do not follow the single states below: a tile sums up several of them.
+
 To change single states, write them under `nodeMapStyle.states`, by layer and then by state:
 
 | Layer                      | States                                                                 |

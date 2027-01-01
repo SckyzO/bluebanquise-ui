@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { PresetId } from '../../components/nodeMapStyle';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { ringSpans, type TilePart } from './tileParts';
 import { NestedRings, TileRing } from './TileRing';
 
@@ -46,6 +48,30 @@ describe('TileRing', () => {
     expect(arcs(container)[1]!.style.stroke).toContain('red');
     expect(container.querySelector('svg')).toHaveAttribute('width', '88');
     expect(screen.queryByText('Working')).toBeNull();
+  });
+
+  it('has stripes on a maintenance in another style, and over its arc alone', () => {
+    const parts: TilePart[] = [
+      { label: 'Taken', value: 3, tone: 'warn', shape: 'square' },
+      { label: 'Maint.', value: 2, tone: 'free', shape: 'hatched' },
+    ];
+    const stripes = (preset: PresetId) => {
+      const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset, states: {} } };
+      const { container } = render(
+        <ConfigContext value={{ config, warning: null }}>
+          <TileRing parts={parts} size={88} />
+        </ConfigContext>
+      );
+      return [...container.querySelectorAll('[data-stripes]')];
+    };
+    expect(stripes('bluebanquise')).toHaveLength(0);
+    const [drawn, ...others] = stripes('colorblind');
+    expect(others).toHaveLength(0);
+    const dashes = drawn!.getAttribute('stroke-dasharray')!.split(' ').map(Number);
+    // Its first stripe is where its arc starts, and the last ends before the ring does.
+    const [taken] = ringSpans([3, 2]);
+    expect((dashes[1]! / dashes.at(-1)!) * 360).toBeCloseTo(taken! + 5);
+    expect(dashes.slice(0, -1).reduce((sum, dash) => sum + dash, 0)).toBeLessThan(dashes.at(-1)!);
   });
 
   it('is gray with no part', () => {

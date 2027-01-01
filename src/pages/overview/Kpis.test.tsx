@@ -4,7 +4,8 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext, type PreferencesContextValue } from '../../app/preferencesContext';
 import type { Role } from '../../app/role';
-import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
+import { validateNodeMapStyle, type PresetId } from '../../components/nodeMapStyle';
+import { ConfigContext, DEFAULT_CONFIG, TILES_LOOKS, type Config } from '../../config';
 import type { Alert, Host, InventoryHost, ReadState, Snapshot } from '../../data/model';
 import { expand } from '../../data/nodeset';
 import type { DataSource } from '../../data/source';
@@ -99,7 +100,7 @@ const tone = (label: string) =>
 /** The color that fills a tile: its label takes it too, where a border alone leaves it gray. */
 const fill = (label: string) => {
   const name = tile(label).querySelector('.uppercase')!;
-  return /\btext-(red|amber|green)-/.exec(name.className)?.[1] ?? null;
+  return /\btext-(red|amber|green|blue)-/.exec(name.className)?.[1] ?? null;
 };
 const fills = () => labels().map((label) => fill(label!));
 const arrows = () => screen.queryAllByRole('button', { name: /^Numbers of / });
@@ -616,32 +617,149 @@ describe('the color of the tiles', () => {
     expect(LABELS.map(tone)).toEqual(['amber', alerts, 'red', null, null, null]);
   });
 
-  it.each(['colorblind', 'contrast', 'shapes'] as const)(
-    'is that of before with the %s style of the map, of the site or of a person',
-    (preset) => {
-      const nodeMapStyle = { preset, states: {} };
-      const site = renderKpis(seeded(), 'operator', { ...DEFAULT_CONFIG, nodeMapStyle });
-      expect(fills()).toEqual([null, null, null, null, null, null]);
-      expect(LABELS.map(tone)).toEqual(['amber', null, 'red', null, null, null]);
-      site.unmount();
-      const preferences = { ...DEFAULT_PREFERENCES, nodeMapStyle };
-      render(
-        <PreferencesContext
-          value={{ preferences, appearance: DEFAULT_APPEARANCE } as PreferencesContextValue}
-        >
-          <OverviewChoicesProvider>
-            <NowDataProvider>
-              <AllocatedProvider>
-                <Kpis />
-              </AllocatedProvider>
-            </NowDataProvider>
-          </OverviewChoicesProvider>
-        </PreferencesContext>,
-        { wrapper: nowWrapper(seeded(), 'operator') }
+  describe('in the other styles of the node map', () => {
+    const styled = (preset: PresetId, over: Partial<Config['overview']> = {}): Config => ({
+      ...siteOf(over),
+      nodeMapStyle: { preset, states: {} },
+    });
+    /** The shape beside each name, in words; null without one. */
+    const shapes = () =>
+      tiles().map(
+        (cell) => cell.querySelector('[data-state-shape]')?.getAttribute('aria-label') ?? null
       );
-      expect(fills()).toEqual([null, null, null, null, null, null]);
-    }
-  );
+    const isOrange = (label: string) =>
+      tile(label).querySelector('[class*="--color-red-500:var(--color-orange-500)"]') !== null;
+    const isThick = (label: string) => tile(label).querySelector('[class*="inset-ring"]') !== null;
+    const TOLD = ['Warning', 'Critical', 'Critical', 'Warning', null, null];
+    const CALM = ['OK', 'OK', 'OK', 'OK', null, null];
+    const NONE = [null, null, null, null, null, null];
+
+    it.each([
+      ['colorblind', ['amber', 'red', 'red', 'amber', null, null]],
+      ['contrast', ['amber', 'red', 'red', 'amber', null, null]],
+      ['shapes', NONE],
+    ] as const)('follows %s, with a shape beside the name', (preset, filled) => {
+      renderKpis(seeded(), 'operator', styled(preset));
+      expect(fills()).toEqual(filled);
+      expect(shapes()).toEqual(TOLD);
+      for (const label of [ALERTS, INFRASTRUCTURE]) {
+        // The red of Cosmos is there a dark orange, on that tile alone.
+        expect(isOrange(label)).toBe(preset === 'colorblind');
+        expect(isThick(label)).toBe(preset !== 'shapes');
+      }
+      expect(isOrange(ISSUES)).toBe(false);
+      expect(isThick(ISSUES)).toBe(false);
+    });
+
+    it.each([
+      ['colorblind', 'blue'],
+      ['contrast', null],
+      ['shapes', null],
+    ] as const)('is, with %s, %s where nothing is wrong', (preset, color) => {
+      renderKpis(sourceOf({ hosts: SITE }), 'operator', styled(preset));
+      expect(fills().slice(0, 4)).toEqual([color, color, color, color]);
+      expect(shapes().slice(0, 4)).toEqual(CALM.slice(0, 4));
+    });
+
+    it('has no shape with BlueBanquise', () => {
+      renderKpis();
+      expect(shapes()).toEqual(NONE);
+    });
+
+    it('has neither a fill nor a shape without a sure number', () => {
+      const lost = { hosts: SITE, alerts: [critical], reads: reads({ alerts: failed(2) }) };
+      renderKpis(sourceOf(lost), 'operator', styled('colorblind'));
+      expect(fill(ALERTS)).toBeNull();
+      expect(shapes()[1]).toBeNull();
+    });
+
+    it.each([
+      ['colorblind', 'alerts', ['amber', 'red', 'red', null, null, null]],
+      ['colorblind', 'none', ['amber', null, 'red', null, null, null]],
+      ['contrast', 'alerts', ['amber', 'red', 'red', null, null, null]],
+      ['contrast', 'none', ['amber', null, 'red', null, null, null]],
+      ['shapes', 'alerts', NONE],
+      ['shapes', 'none', NONE],
+    ] as const)('with %s and %s, leaves the others as they were', (preset, tilesColor, tones) => {
+      renderKpis(seeded(), 'operator', styled(preset, { tilesColor }));
+      const alone = tilesColor === 'alerts' ? 'Critical' : null;
+      expect(shapes()).toEqual([null, alone, null, null, null, null]);
+      const isFilled = alone !== null && preset !== 'shapes';
+      expect(fills()).toEqual([null, isFilled ? 'red' : null, null, null, null, null]);
+      expect(LABELS.map(tone)).toEqual(tones);
+      expect(isOrange(INFRASTRUCTURE)).toBe(preset === 'colorblind');
+      expect(isThick(INFRASTRUCTURE)).toBe(false);
+    });
+
+    it.each([
+      ['colorblind', 'amber'],
+      ['contrast', 'amber'],
+      ['shapes', null],
+    ] as const)('with %s, has "Stale" in %s and no shape', (preset, color) => {
+      const sources = slurmTile({ asOf: NOW - HOUR });
+      renderKpis(sourceOf({ hosts: SITE, sources }), 'operator', styled(preset));
+      expect(number(COMPUTE)).toHaveTextContent('Stale');
+      expect(tone(COMPUTE)).toBe(color);
+      expect(shapes()[3]).toBeNull();
+    });
+
+    it('does not follow a state edited in the map', () => {
+      const nodeMapStyle = validateNodeMapStyle({
+        preset: 'bluebanquise',
+        states: { federated: { error: { intent: 'pink' } } },
+      }).style;
+      renderKpis(seeded(), 'operator', { ...DEFAULT_CONFIG, nodeMapStyle });
+      expect(fills()).toEqual(['amber', 'red', 'red', 'amber', null, null]);
+      expect(shapes()).toEqual(NONE);
+    });
+
+    it('is of the style of the reader before that of the site, and changes at once', () => {
+      const view = (preset: PresetId | null) => {
+        const nodeMapStyle = preset === null ? null : { preset, states: {} };
+        const preferences = { ...DEFAULT_PREFERENCES, nodeMapStyle };
+        return (
+          <ConfigContext value={{ config: styled('shapes'), warning: null }}>
+            <PreferencesContext
+              value={{ preferences, appearance: DEFAULT_APPEARANCE } as PreferencesContextValue}
+            >
+              <OverviewChoicesProvider>
+                <NowDataProvider>
+                  <AllocatedProvider>
+                    <Kpis />
+                  </AllocatedProvider>
+                </NowDataProvider>
+              </OverviewChoicesProvider>
+            </PreferencesContext>
+          </ConfigContext>
+        );
+      };
+      const { rerender } = render(view('colorblind'), {
+        wrapper: nowWrapper(seeded(), 'operator'),
+      });
+      expect(isOrange(ALERTS)).toBe(true);
+      rerender(view('bluebanquise'));
+      expect(shapes()).toEqual(NONE);
+      expect(fill(ALERTS)).toBe('red');
+      rerender(view(null));
+      expect(fill(ALERTS)).toBeNull();
+      expect(shapes()).toEqual(TOLD);
+    });
+
+    it('says the shape once to a screen reader', () => {
+      renderKpis(seeded(), 'operator', styled('shapes'));
+      const link = within(tile(ALERTS)).getByRole('link');
+      expect(link).toHaveAccessibleName(/^Firing alerts ?Critical ?9/);
+      expect(within(tile(ALERTS)).getAllByRole('img', { name: 'Critical' })).toHaveLength(1);
+    });
+
+    it.each(TILES_LOOKS)('has the colors of Colorblind-safe in the chart of %s', (tilesLook) => {
+      renderKpis(seeded(), 'operator', styled('colorblind', { tilesLook }));
+      expect(shapes().slice(0, 4)).toEqual(TOLD.slice(0, 4));
+      const chart = tile(COMPUTE).querySelector('[data-track], [data-columns]')!;
+      expect(chart.innerHTML).toContain('--color-blue-500');
+      expect(chart.innerHTML).not.toMatch(/--color-(green|red)-/);
+    });
+  });
 
   it('is that of a node down, and not of a drained one', () => {
     const drained = renderKpis(sourceOf({ hosts: bend({ c001: { slurm: 'drain' } }) }));
