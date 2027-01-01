@@ -14,17 +14,18 @@ import { countText } from '../../../data/clusterSize';
 import type { Plan, Snapshot } from '../../../data/model';
 import { STORE_NAME, waitingForStore } from '../../../data/noData';
 import { isQuiet } from '../../../data/outages';
-import { readRefreshError } from '../../../data/refreshError';
 import { useSnapshot } from '../../../data/source';
 import { noFreshDataSince } from '../../operations/missing';
 import {
   PLAN_KIND_LABELS,
   PLAN_STATE_LABELS,
   dueAt,
+  isIdle,
   nodeCount,
   planName,
   upcomingPlans,
 } from '../../operations/planned';
+import { usePlanRunner } from '../../operations/usePlanRunner';
 import { useOverviewChoices } from '../overviewChoices';
 import { AllOf, More } from './links';
 import { planWeek, type PlanBar } from './planWeek';
@@ -67,6 +68,18 @@ function Details({ plan }: { plan: Plan }) {
   );
 }
 
+const isWaiting = (plan: Plan) => plan.state === 'waiting';
+
+/** The first `max` in their order, but one that was not started is never left out for another. */
+function firstOf<T>(items: readonly T[], max: number, planOf: (item: T) => Plan): T[] {
+  const ranked = [
+    ...items.filter((item) => isWaiting(planOf(item))),
+    ...items.filter((item) => !isWaiting(planOf(item))),
+  ];
+  const kept = new Set(ranked.slice(0, max));
+  return items.filter((item) => kept.has(item));
+}
+
 interface Times {
   now: number;
   timeZone: string | undefined;
@@ -80,7 +93,7 @@ function List({ plans, now, timeZone }: { plans: readonly Plan[] } & Times) {
         aria-label={TITLE}
         className="grid grid-cols-[3px_minmax(6.5rem,max-content)_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm"
       >
-        {plans.slice(0, LIST_MAX).map((plan) => (
+        {firstOf(plans, LIST_MAX, (plan) => plan).map((plan) => (
           <li key={plan.id} className="col-span-3 grid grid-cols-subgrid">
             <span className={`rounded-full ${inkOf(plan)}`} />
             <span className="tabular-nums">
@@ -149,7 +162,7 @@ function Bar({ bar, now, timeZone }: { bar: PlanBar } & Times) {
       >
         <Link
           to={hrefOf(plan)}
-          title={name}
+          title={said}
           aria-label={said}
           className={`truncate underline-offset-2 hover:underline ${
             side === 'on' ? 'rounded-sm bg-(--color-bg-elevated) px-1.5 py-0.5' : ''
@@ -162,19 +175,24 @@ function Bar({ bar, now, timeZone }: { bar: PlanBar } & Times) {
   );
 }
 
-/** What was not started, which waits for somebody, or what runs, or what comes next. */
+/** What was not started, which waits for somebody, or what runs or is late, or what comes next. */
 function nextText(plans: readonly Plan[], { now, timeZone }: Times): string {
-  const plan = plans.find((p) => p.state === 'waiting') ?? plans[0]!;
+  const plan = plans.find(isWaiting) ?? plans[0]!;
   const what = `${PLAN_KIND_LABELS[plan.kind].toLowerCase()} by ${plan.assignee}`;
   const when = (t: number) => formatWithinWeek(t, now, timeZone);
-  if (plan.state === 'waiting') return `Not started: ${what}, due ${when(dueAt(plan))}`;
-  if (plan.state === 'running') return `Running: ${what}, until ${when(plan.endsAt)}`;
+  if (isWaiting(plan)) return `Not started: ${what}, due ${when(dueAt(plan))}`;
+  if (plan.state === 'running') {
+    const end = plan.endsAt <= now ? 'was due to end' : 'until';
+    return `Running: ${what}, ${end} ${when(plan.endsAt)}`;
+  }
+  if (plan.startsAt <= now) return `Due since ${when(plan.startsAt)}: ${what}`;
   return `Next: ${when(plan.startsAt)}, ${what}`;
 }
 
 function Timeline({ plans, ...times }: { plans: readonly Plan[] } & Times) {
   const { days, now, bars } = planWeek(plans, times.now, times.timeZone);
-  const drawn = bars.slice(0, BARS_MAX);
+  const drawn = firstOf(bars, BARS_MAX, (bar) => bar.plan);
+  const isHidden = plans.some((p) => isWaiting(p) && !drawn.some((bar) => bar.plan === p));
   // Without a bar, all there is starts later: the line under the week says the first one.
   const left = plans.length - Math.max(1, drawn.length);
   return (
@@ -207,8 +225,10 @@ function Timeline({ plans, ...times }: { plans: readonly Plan[] } & Times) {
           )}
         </div>
       </div>
-      {(left === 0 || drawn.length === 0) && (
-        <p className="mt-2.5 text-xs text-(--color-text-secondary)">{nextText(plans, times)}</p>
+      {(left === 0 || drawn.length === 0 || isHidden) && (
+        <p className="mt-2.5 text-xs wrap-anywhere text-(--color-text-secondary)">
+          {nextText(plans, times)}
+        </p>
       )}
       {left > 0 && <More href={PLANNED_HREF}>{countText(left)} more</More>}
     </>
@@ -223,17 +243,18 @@ function usePlans() {
   // After another login, the board is the one of who was there before until the store has answered:
   // it may hold reasons that this reader does not get.
   const isMine = board.me.user === user;
-  const isSilent = read.failure !== null && isQuiet(read.failure);
+  const { failure } = read;
+  const isSilent = failure !== null && (failure.unsure || isQuiet(failure));
   return {
     plans: isMine ? board.plans : [],
     unanswered: isMine ? waitingForStore({ board: read }) : { read, source: STORE_NAME },
     silentSince: isSilent ? read.asOf : null,
-    refusal: readRefreshError(read, STORE_NAME),
   };
 }
 
 export function PlansCard() {
-  const { plans: all, unanswered, silentSince, refusal } = usePlans();
+  const { plans: all, unanswered, silentSince } = usePlans();
+  const runner = usePlanRunner();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { forms } = useOverviewChoices();
@@ -252,13 +273,18 @@ export function PlansCard() {
           {silence !== null && (
             <p className="mt-2.5 text-xs text-(--color-text-secondary)">{silence}.</p>
           )}
-          <RefreshError error={refusal} className="mt-2.5" />
+          {runner !== null && isIdle(runner) && (
+            <RefreshError
+              what="BBUI does not run the plans at the moment"
+              error={runner.fault?.why ?? 'No BBUI server is at work on them.'}
+              className="mt-2.5"
+            />
+          )}
         </>
       );
     }
     // None in an old answer is not none now.
     if (silence !== null) return <EmptyState compact icon={Hourglass} title={silence} />;
-    if (refusal !== null) return <NoDataYet waiting={refusal} />;
     return <EmptyState compact icon={CalendarCheck} title="Nothing planned in 7 days" />;
   };
 

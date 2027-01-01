@@ -55,7 +55,9 @@ export function planWeek(
       .filter((plan) => at(plan.startsAt) < 1)
       .map((plan) => {
         const left = Math.max(0, at(plan.startsAt));
-        const right = Math.min(1, Math.max(left, at(plan.endsAt)));
+        // One that still runs past its end is not over.
+        const end = plan.state === 'running' ? Math.max(plan.endsAt, now) : plan.endsAt;
+        const right = Math.min(1, Math.max(left, at(end)));
         return { plan, left, width: right - left, side: sideOf(left, 1 - right) };
       }),
   };

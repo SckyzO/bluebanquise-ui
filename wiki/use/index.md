@@ -6,7 +6,7 @@ icon: lucide/monitor
 
 This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
 
-The pages of a live site cannot send actions yet. A live site lacks some buttons of these pictures. The Planned tab of Operations and the link to the next plan on the Overview are there when BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). See [what works on a live site](../install/live-site.md).
+The pages of a live site cannot send actions yet. A live site lacks some buttons of these pictures. The Planned tab of Operations, and on the Overview the link to the next plan and "Maintenances", are there when BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). See [what works on a live site](../install/live-site.md).
 
 ## Overview
 

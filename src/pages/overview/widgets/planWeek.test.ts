@@ -37,6 +37,12 @@ describe('the week of the plans', () => {
     expect(bar!.left).toBeCloseTo(6 / 7, 9);
   });
 
+  it('draws one that still runs past its end up to now', () => {
+    const late = makePlan('p-1', NOW - 30 * HOUR, { state: 'running', endsAt: NOW - 26 * HOUR });
+    const { bars, now } = week([late]);
+    expect(bars[0]!.left + bars[0]!.width).toBeCloseTo(now, 9);
+  });
+
   it('has no room for a plan that starts after its last day', () => {
     expect(barOf(MIDNIGHT + 7 * DAY - 1, MIDNIGHT + 8 * DAY).bars).toHaveLength(1);
     expect(barOf(MIDNIGHT + 7 * DAY, MIDNIGHT + 8 * DAY).bars).toEqual([]);

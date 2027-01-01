@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../../app/role';
 import { ConfigContext, DEFAULT_CONFIG } from '../../../config';
-import type { Plan, ReadFailure, ReadState } from '../../../data/model';
+import type { Plan, PlanRunner, ReadFailure, ReadState } from '../../../data/model';
 import { HOUR, NOW, makeBoard, makeHosts, makeSnapshot } from '../../operations/fixtures/ops';
 import { makePlan } from '../../operations/fixtures/plans';
 import { BOARD_UNREAD, fakeSource, nowWrapper } from '../../operations/fixtures/source';
@@ -31,22 +31,27 @@ const DOWN: ReadFailure = {
 };
 
 type Form = 'timeline' | 'list';
-function open(
-  plans: Plan[],
-  form: Form = 'timeline',
-  { role = 'operator', board, user }: { role?: Role; board?: ReadState; user?: string } = {}
-) {
+interface Site {
+  role?: Role;
+  board?: ReadState;
+  user?: string;
+  runner?: PlanRunner;
+}
+function open(plans: Plan[], form: Form = 'timeline', site: Site = {}) {
+  const { role = 'operator', board, user, runner } = site;
   const snapshot = makeSnapshot({ board: makeBoard({ plans }) });
   const reads = board === undefined ? snapshot.reads : { ...snapshot.reads, board };
   const overview = { ...DEFAULT_CONFIG.overview, forms: { queue: 'partitions', plans: form } };
   const config = { ...DEFAULT_CONFIG, overview } as typeof DEFAULT_CONFIG;
+  const { source } = fakeSource({ ...snapshot, reads });
+  if (runner !== undefined) source.queryPlanRunner = () => Promise.resolve(runner);
   return render(
     <ConfigContext value={{ config, warning: null }}>
       <OverviewChoicesProvider>
         <PlansCard />
       </OverviewChoicesProvider>
     </ConfigContext>,
-    { wrapper: nowWrapper(fakeSource({ ...snapshot, reads }).source, role, '/', user) }
+    { wrapper: nowWrapper(source, role, '/', user) }
   );
 }
 const card = () => screen.getByRole('region', { name: 'Maintenances' });
@@ -147,11 +152,35 @@ describe.each<Form>(['timeline', 'list'])('the planned maintenances, as a %s', (
     expect(screen.queryByText(/no fresh data/)).toBeNull();
   });
 
-  it('say why the account cannot read them any more', () => {
-    const failure: ReadFailure = { ...DOWN, kind: 'refused', count: 1 };
-    open([], form, { board: { asOf: NOW - HOUR, failure } });
+  it.each<[string, Partial<ReadFailure>]>([
+    ['answers what makes no sense', { kind: 'unreadable' }],
+    ['has not been asked again since BBUI failed', { unsure: true }],
+  ])('do not say it either when the store %s', (_, over) => {
+    open([], form, { board: { asOf: NOW - HOUR, failure: { ...DOWN, ...over } } });
     expect(screen.queryByText('Nothing planned in 7 days')).toBeNull();
-    expect(card()).toHaveTextContent("Your account cannot read BBUI's store.");
+    expect(screen.getByText(/^BBUI's store has no fresh data since/)).toBeVisible();
+  });
+
+  it.each<[string, PlanRunner]>([
+    ['No BBUI server is at work on them.', { running: false, fault: null }],
+    [
+      'Supervision refuses bbui.',
+      { running: true, fault: { why: 'Supervision refuses bbui.', since: NOW } },
+    ],
+  ])('say that BBUI does not run them: %s', async (why, runner) => {
+    open([makePlan('p-1', SATURDAY)], form, { runner });
+    expect(
+      await screen.findByText(`BBUI does not run the plans at the moment: ${why}`)
+    ).toBeVisible();
+  });
+
+  it('show the one that was not started before those that start earlier', () => {
+    const late = makePlan('p-99', SATURDAY + 3 * DAY, { state: 'waiting', reason: 'PDU' });
+    open([...many(6), late], form);
+    expect(rows()).toHaveLength(max);
+    expect(rows().at(-1)).toHaveTextContent(/Not started/);
+    expect(link(/PDU/)).toBeVisible();
+    expect(link(`${7 - max} more`)).toBeVisible();
   });
 
   it('do not show those of who was logged in before', () => {
@@ -181,7 +210,9 @@ describe('the list', () => {
 describe('the timeline', () => {
   const foot = (plans: Plan[]) => {
     const { unmount } = open(plans);
-    const text = within(card()).getByText(/^(Next|Running|Not started): .* by /).textContent;
+    const text = within(card()).getByText(
+      /^(Next|Running|Not started|Due since .*): .* ?by /
+    ).textContent;
     unmount();
     return text;
   };
@@ -195,6 +226,23 @@ describe('the timeline', () => {
     expect(foot([running, next, waiting])).toBe(
       'Not started: maintenance by jdoe, due 10 Dec 09:00 UTC'
     );
+  });
+
+  it('says when one is late, to start or to end', () => {
+    const late = makePlan('p-4', NOW - HOUR);
+    expect(foot([late, next])).toBe('Due since 08:00 UTC: maintenance by jdoe');
+    const long = makePlan('p-5', NOW - DAY, { state: 'running', endsAt: NOW - 21 * HOUR });
+    expect(foot([long, next])).toBe(
+      'Running: maintenance by jdoe, was due to end 10 Dec 12:00 UTC'
+    );
+  });
+
+  it('says one that was not started and that has no room in the week', () => {
+    const far = makePlan('p-5', NOW + 9 * DAY, { state: 'waiting', drainAt: NOW - HOUR });
+    open([next, far]);
+    expect(rows()).toHaveLength(1);
+    expect(card()).toHaveTextContent('Not started: maintenance by jdoe, due 08:00 UTC');
+    expect(link('1 more')).toBeVisible();
   });
 
   it('counts a plan of the eighth day, and gives its date when it is alone', () => {
