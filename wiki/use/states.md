@@ -21,7 +21,7 @@ BBUI makes one state from the three. The map calls it "Federated".
 
 ## Maintenance comes before Error
 
-A host with both shows as Maintenance, with a red dot on the map: "Error under maintenance".
+A host with both shows as Maintenance, with a red dot on the map: "Error under maintenance". With another [style of the map](../configure/look.md#node-map-style) than BlueBanquise, the dot is a small diamond with an outline.
 
 If Operation or Slurm stops answering, the map says "Not on the map" with its name.
 
