@@ -105,7 +105,8 @@ const CHOICES: { place: NewsPlace; label: string; words: string; drawing: ReactN
   },
 ];
 
-const CHOSEN = 'border-brand-500 bg-brand-500/8';
+// Lighter in a light theme, where the gray words need the contrast.
+const CHOSEN = 'border-brand-500 bg-brand-500/5 dark:bg-brand-500/8';
 const OTHER =
   'border-gray-200 hover:border-gray-400 dark:border-gray-700 dark:hover:border-gray-500';
 
