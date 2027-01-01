@@ -401,6 +401,12 @@ describe('fromSupervisionHost', () => {
     expect(servicesOf({ exit_code: 3 })?.ok).toBeNull();
   });
 
+  it('has no last pass when its time is no time', () => {
+    const read = detail();
+    const summary = { ...read.summary, last_probe: 'soon' };
+    expect(fromSupervisionHost({ ...read, summary }, null).lastProbe).toBeNull();
+  });
+
   it('gives the configuration it read', () => {
     expect(fromSupervisionHost(detail(), config).config).toBe(config);
   });

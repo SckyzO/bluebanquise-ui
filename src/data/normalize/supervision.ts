@@ -199,7 +199,7 @@ export function fromSupervisionHost(
         output: `${services.stdout}\n${services.stderr}`,
       },
     }),
-    lastProbe: detail.summary.last_probe === null ? null : Date.parse(detail.summary.last_probe),
+    lastProbe: timeOf(detail.summary.last_probe),
     latched: detail.summary.latched,
     probes: checks.map(({ id, args }) => {
       const label = checkLabel(id);

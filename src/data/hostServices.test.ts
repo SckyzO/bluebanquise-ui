@@ -29,20 +29,21 @@ describe('the services of the hosts', () => {
     ]);
   });
 
-  it('are not known past a space, where the script of the pack stops reading', () => {
+  it('are up only where the pass names them, when it names one', () => {
     const passed = (args: string, ...lines: string[]) =>
       servicesOfHosts(new Map([['mg1', check(args, true, lines.join('\n'))]])).map(
         ({ name, state }) => `${name} ${state}`
       );
-    const lost = ['slurmctld up', 'httpd unknown', 'sshd unknown'];
-    expect(passed('slurmctld, httpd,sshd')).toEqual(lost);
-    expect(passed('slurmctld, httpd,sshd', OK('slurmctld'))).toEqual(lost);
-    // In quotes, they are one word.
-    expect(passed("'slurmctld, sshd'")).toEqual(['slurmctld up', 'sshd up']);
-    expect(passed('"slurmctld, sshd"', OK('slurmctld'), OK('sshd'))).toEqual([
-      'slurmctld up',
-      'sshd up',
-    ]);
+    const half = ['sshd up', 'slurmd unknown'];
+    for (const args of ['sshd, slurmd', '"sshd, slurmd"', "'sshd, slurmd'"]) {
+      expect(passed(args, 'Checking services: sshd,', OK('sshd'))).toEqual(half);
+      // One that printed nothing: a list is written without a space.
+      expect(passed(args)).toEqual(half);
+    }
+    for (const args of ['sshd,slurmd', '"sshd,slurmd"']) {
+      expect(passed(args, OK('sshd'), OK('slurmd'))).toEqual(['sshd up', 'slurmd up']);
+      expect(passed(args)).toEqual(['sshd up', 'slurmd up']);
+    }
   });
 
   it('are down with the hosts where they do not run', () => {

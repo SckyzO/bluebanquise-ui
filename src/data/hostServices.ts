@@ -18,22 +18,15 @@ export type HostService = {
 /** The lines that the script of the pack prints, one for each service. */
 const FOUND = /^(OK|CRITICAL): Service '(.+)' is (?:NOT )?running$/gm;
 
-/** The first word of the arguments, in quotes or not: the script of the pack reads no other. */
-const FIRST_WORD = /^\s*(?:"([^"]*)"|'([^']*)'|(\S*))/;
-
-const namesIn = (list: string) =>
-  list
-    .replaceAll(/["']/g, '')
-    .split(',')
-    .flatMap((name) => name.trim() || []);
+const namesIn = (list: string) => list.split(',').flatMap((name) => name.trim() || []);
 
 /** Whether each service of a check runs; null for one that it does not tell. */
 function foundBy({ args, ok, output }: HostCheck): [name: string, isUp: boolean | null][] {
   const said = new Map([...output.matchAll(FOUND)].map(([, word, name]) => [name!, word === 'OK']));
-  const [, double, single, bare] = FIRST_WORD.exec(args)!;
-  // One that passed has found all those that it looked at.
-  const passed = new Set(ok === true ? namesIn(double ?? single ?? bare ?? '') : []);
-  return namesIn(args).map((name) => [name, said.get(name) ?? (passed.has(name) || null)]);
+  const list = args.replaceAll(/["']/g, '').trim();
+  // Without a line on any, one that passed has found those of its list, which has no space.
+  const passed = new Set(ok === true && said.size === 0 ? namesIn(list.split(/\s/)[0]!) : []);
+  return namesIn(list).map((name) => [name, said.get(name) ?? (passed.has(name) || null)]);
 }
 
 /** The services that the checks of these hosts look at, each once, in the order of the checks. */

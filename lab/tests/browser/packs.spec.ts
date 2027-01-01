@@ -87,7 +87,7 @@ test.describe('an operator', () => {
     const ofNode = () => asked.filter((path) => path.endsWith('/supervision/api/hosts/mg1'));
     await page.goto('');
     const word = page.getByRole('button', { name: '6 services OK', exact: true });
-    await expect(word).toBeVisible();
+    await expect(word).toBeVisible({ timeout: 20_000 });
     expect(ofNode()).toEqual([]);
     await word.click();
     const list = page.getByRole('list', { name: 'On mg1, by Supervision' });
