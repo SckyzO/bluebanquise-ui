@@ -78,7 +78,7 @@ function Details({ plan, ...times }: { plan: Plan } & Times) {
       {kind !== null && (
         <span className="sr-only">{state === '' ? kind : kind.toLowerCase()}, </span>
       )}
-      {nodeCount(plan.hosts.length)}, {plan.assignee}
+      <span className="whitespace-nowrap">{nodeCount(plan.hosts.length)}</span>, {plan.assignee}
     </>
   );
 }
