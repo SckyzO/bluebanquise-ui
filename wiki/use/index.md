@@ -103,11 +103,11 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 These widgets are not on the page until you or your site put them there:
 
-| Widget             | What it shows                                                                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| My nodes           | The lines of [Operations](#operations) that you took or have in maintenance: their state, the cause, and how old it is or how many nodes are ready to go back. A name opens its line in Operations            |
-| Racks to look at   | The racks with a node not OK. Those with the most nodes in error come first, then those with the largest share of nodes not OK. The bar starts with what is wrong, and a name opens the rack's nodes in Hosts |
-| My nodes and racks | Both in one widget, with fewer lines                                                                                                                                                                          |
+| Widget             | What it shows                                                                                                                                                                                                                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| My nodes           | The lines of [Operations](#operations) that you took, and the maintenances that you started and nobody took: their state, the cause, and how old it is or how many nodes are ready to go back. A name opens its line in Operations. A node that you took and that Operations no longer lists has a line too |
+| Racks to look at   | The racks with a node not OK. Those with the most nodes in error come first, then those with the largest share of nodes not OK. The bar starts with what is wrong, and a name opens the rack's nodes in Hosts                                                                                               |
+| My nodes and racks | Both in one widget, with fewer lines                                                                                                                                                                                                                                                                        |
 
 The drawer only offers the widgets that your site and your role have. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
 

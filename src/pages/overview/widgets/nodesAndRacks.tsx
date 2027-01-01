@@ -1,20 +1,26 @@
 // The nodes that the reader is on, and the racks with a node not OK: a card each, and one with both.
 import { EmptyState, Link } from '@sckyzo/cosmos-react';
 import { CircleCheck, Hourglass } from 'lucide-react';
-import { useId, useMemo, type CSSProperties } from 'react';
+import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { useRole } from '../../../app/role';
 import { useTimeZone } from '../../../app/time';
 import { NoDataYet } from '../../../components/NoDataYet';
 import { Panel } from '../../../components/Panel';
-import { Cut } from '../../../components/table/cells';
+import { Cut, Nothing } from '../../../components/table/cells';
 import { isLongSet, listOf } from '../../../components/table/pageOf';
 import { WIDGET_INFO } from '../../../components/widgetLines';
 import { formatDuration } from '../../../data/age';
 import { countText } from '../../../data/clusterSize';
 import type { Snapshot } from '../../../data/model';
 import { fold } from '../../../data/nodeset';
-import { noDataText, waitingForStore } from '../../../data/noData';
-import { waitingForStates } from '../../../data/packs';
+import { noDataText, waitingForStore, type Unanswered } from '../../../data/noData';
+import {
+  isInstalled,
+  leftOutText,
+  PACKS,
+  SUMMARY_READS,
+  waitingForStates,
+} from '../../../data/packs';
 import { selectSnapshot, useSnapshot } from '../../../data/source';
 import { RackBar } from '../../hosts/RackBar';
 import { rackRows, type RackRow } from '../../hosts/rackRows';
@@ -24,9 +30,9 @@ import { missingTitle } from '../../operations/missing';
 import { nodeCount } from '../../operations/planned';
 import { rowKeyOf } from '../../operations/rowFocus';
 import { titleOf } from '../../operations/rows';
-import { CARD_SET_MAX, isNotRead, type Row } from '../../operations/stages';
-import { useMaintenanceDetails, type NowData } from '../../operations/useOperations';
-import { hrefOf } from '../needs';
+import { CARD_SET_MAX, type Row } from '../../operations/stages';
+import { useMaintenanceDetails } from '../../operations/useOperations';
+import { hrefOf, isUnread } from '../needs';
 import { useNowData } from '../nowData';
 import { AllOf, More } from './links';
 
@@ -47,89 +53,148 @@ const nameColumn = (names: readonly string[], least: number) =>
 
 // ─── My nodes ───
 
-/** "c[211-212]", or "19 nodes" when the set is too long for the card. */
-function nodesOf({ hosts }: Row): string {
+/** A line of the card: its nodes, where they lead, what they have and since when. */
+interface Line {
+  key: string;
+  /** "c[211-212]", or "19 nodes" when the set is too long for the card. */
+  nodes: string;
+  href: string;
+  chip: ReactNode;
+  what: string;
+  /** "7 h", or "1 of 2 ready"; null when nobody knows. */
+  fact: string | null;
+}
+
+function nodesOf(hosts: string[]): string {
   const set = fold(hosts);
   return isLongSet(hosts, set, CARD_SET_MAX) ? nodeCount(hosts.length) : set;
 }
 
-/** "7 h", or "1 of 2 ready" for a maintenance that is read; null when nobody knows. */
-function factOf(row: Row, details: NowData['details'], now: number): string | null {
-  const isRead = row.hosts.every((name) => {
-    const detail = details.get(name);
-    return detail !== undefined && !isNotRead(detail);
-  });
-  if (row.stage === 'maintenance' && isRead) return `${row.ready} of ${row.hosts.length} ready`;
-  const age = ageOf(row, now);
-  return age === null ? null : formatDuration(age);
-}
+/** Whether `ready` counts each node: not while the store has not given the record of one. */
+const isCounted = ({ lastUpdate }: Row) => lastUpdate !== null && lastUpdate.kind !== 'unknown';
 
-/** Reads these nodes in maintenance. One string: the same ones are not asked for again. */
-function useReadOf(names: string) {
-  const watching = useMemo(
-    () => ({ watch: names === '' ? false : new Set(names.split(' ')) }),
-    [names]
-  );
-  useMaintenanceDetails(watching);
-}
-
-/** The rows of Now that are the reader's. Their maintenances are read for as long as this shows. */
-function MyNodes({ max, label }: { max: number; label: ListLabel }) {
+/**
+ * The rows of Now on nodes that the reader took, or whose maintenance they started and nobody took.
+ * `isPartial`: some maintenances are not read, so one of theirs may be missing.
+ */
+function useMine() {
   const { canRead } = useRole();
+  const now = useSnapshot(selectNow);
+  const { stages, details, board } = useNowData();
+  // All of them, as Now does: only the detail of a maintenance says who started it.
+  useMaintenanceDetails();
+  const me = board.me.user;
+  const mine = stages.rows.filter(({ who }) => who.mine || who.startedBy === me);
+  const isPartial = stages.rows.some((row) => isUnread(row, details));
+
+  const lineOf = (row: Row): Line => {
+    // Those not read share a row, whoever has them: the reader's alone are sure.
+    const unread = isUnread(row, details);
+    const hosts = unread
+      ? row.who.holders.filter((h) => h.mine).flatMap((h) => h.hosts)
+      : row.hosts;
+    const age = unread ? null : ageOf(row, now);
+    return {
+      key: rowKeyOf(row),
+      nodes: nodesOf(hosts),
+      href: hrefOf(row, details),
+      chip: row.item === null ? null : <ChipBadge chip={row.item.chip} />,
+      what: titleOf(row, canRead),
+      // Another node of the same maintenance may not be read.
+      fact:
+        row.stage === 'maintenance' && !isPartial && isCounted(row)
+          ? `${row.ready} of ${hosts.length} ready`
+          : age === null
+            ? null
+            : formatDuration(age),
+    };
+  };
+
+  // A claim lives longer than its row, and a node in an unknown state has none.
+  const listed = new Set(mine.flatMap((row) => row.hosts));
+  const others = [...board.claimByHost].filter(([name, { by }]) => by === me && !listed.has(name));
+  const names = others.map(([name]) => name);
+  const unlisted: Line | null =
+    names.length === 0
+      ? null
+      : {
+          key: 'unlisted',
+          nodes: nodesOf(names),
+          href: listOf(fold(names)) ?? '/hosts',
+          chip: null,
+          what: 'Taken, not in Operations now',
+          fact: formatDuration(now - Math.min(...others.map(([, { since }]) => since))),
+        };
+  return { rows: mine, lineOf, unlisted, isPartial };
+}
+
+/** Its maintenances are read for as long as this shows. */
+function MyNodes({ max, label }: { max: number; label: ListLabel }) {
   const timeZone = useTimeZone();
   const now = useSnapshot(selectNow);
-  const board = useSnapshot(selectSnapshot).reads;
-  const { stages, details, waiting: awaited } = useNowData();
-  const mine = stages.rows.filter((row) => row.who.mine);
-  const held = mine.filter((row) => row.stage === 'maintenance').flatMap((row) => row.hosts);
-  useReadOf(held.join(' '));
+  const reads = useSnapshot(selectSnapshot).reads;
+  const { waiting: awaited } = useNowData();
+  const { rows, lineOf, unlisted, isPartial } = useMine();
 
-  if (mine.length === 0) {
-    const store = waitingForStore(board);
+  if (rows.length === 0) {
+    const store = waitingForStore(reads);
     const waiting = store !== null ? { ...store, since: null } : (awaited.taken ?? null);
-    return waiting === null ? (
-      <EmptyState compact icon={CircleCheck} title="You are on no node" />
-    ) : (
-      <EmptyState
-        compact
-        icon={Hourglass}
-        title={missingTitle(waiting, now, timeZone)}
-        description={waiting.since === null ? noDataText(waiting) : undefined}
-      />
-    );
+    if (waiting !== null) {
+      return (
+        <EmptyState
+          compact
+          icon={Hourglass}
+          title={missingTitle(waiting, now, timeZone)}
+          description={waiting.since === null ? noDataText(waiting) : undefined}
+        />
+      );
+    }
+    if (unlisted === null) {
+      return isPartial ? (
+        <EmptyState
+          compact
+          icon={Hourglass}
+          title="You took no node"
+          description="Who started some of the maintenances is not known."
+        />
+      ) : (
+        <EmptyState compact icon={CircleCheck} title="You are on no node" />
+      );
+    }
   }
-  const shown = mine.slice(0, max);
+  const lines = rows.slice(0, max).map(lineOf);
+  if (unlisted !== null) lines.push(unlisted);
   return (
     <>
       <ul
         {...label}
         className="flex flex-col gap-2.5 text-sm"
-        style={nameColumn(shown.map(nodesOf), 6.5)}
+        style={nameColumn(
+          lines.map(({ nodes }) => nodes),
+          6.5
+        )}
       >
-        {shown.map((row) => (
+        {lines.map(({ key, nodes, href, chip, what, fact }) => (
           // On a phone, what it has goes under its name.
-          <li
-            key={rowKeyOf(row)}
-            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:flex-nowrap"
-          >
+          <li key={key} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:flex-nowrap">
             <Link
-              href={hrefOf(row, details)}
-              className="w-(--name) shrink-0 truncate font-mono text-[13px]"
+              href={href}
+              className="w-(--name) max-w-[60%] shrink-0 truncate font-mono text-[13px]"
             >
-              {nodesOf(row)}
+              {nodes}
             </Link>
             <span className="order-last flex min-w-0 basis-full items-center gap-2.5 sm:order-none sm:flex-1 sm:basis-auto">
-              {row.item !== null && <ChipBadge chip={row.item.chip} />}
-              <Cut text={titleOf(row, canRead)} className="min-w-0 flex-1" />
+              {chip}
+              <Cut text={what} className="min-w-0 flex-1" />
             </span>
             <span className="ml-auto shrink-0 text-xs text-(--color-text-secondary) tabular-nums">
-              {factOf(row, details, now)}
+              {fact ?? <Nothing word="unknown" />}
             </span>
           </li>
         ))}
       </ul>
-      {mine.length > max && (
-        <More href="/operations">{countText(mine.length - max)} more in Operations</More>
+      {rows.length > max && (
+        <More href="/operations">{countText(rows.length - max)} more in Operations</More>
       )}
     </>
   );
@@ -140,7 +205,8 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
 /** The racks with a node not OK: the most nodes in error first, then the largest share not OK. */
 function useRacks() {
   const hosts = useSnapshot(selectHosts);
-  const waiting = waitingForStates(useSnapshot(selectSnapshot));
+  const snapshot = useSnapshot(selectSnapshot);
+  const waiting = waitingForStates(snapshot);
   const racks = useMemo(
     () =>
       rackRows(hosts)
@@ -148,7 +214,20 @@ function useRacks() {
         .sort((a, b) => (b.counts.error ?? 0) - (a.counts.error ?? 0)),
     [hosts]
   );
-  return { racks: waiting === null ? racks : [], waiting };
+  return {
+    racks: waiting === null ? racks : [],
+    waiting,
+    /** The packs without which the states are given: a rack may be missing, or not OK at all. */
+    leftOut: waiting === null ? leftOutText(snapshot) : null,
+    unheard: waitingForPack(snapshot),
+  };
+}
+/** The first pack of the site that has never answered; null when each one has. */
+function waitingForPack({ sources, reads }: Snapshot): Unanswered | null {
+  const pack = SUMMARY_READS.find(
+    ({ key }, i) => isInstalled(sources[PACKS[i]!]) && reads[key].asOf === null
+  );
+  return pack === undefined ? null : { read: reads[pack.key], source: pack.source };
 }
 type Racks = ReturnType<typeof useRacks>;
 
@@ -170,7 +249,7 @@ function statesOf({ counts, hosts }: RackRow): string {
 }
 
 function RackList({
-  racks: { racks, waiting },
+  racks: { racks, waiting, leftOut, unheard },
   max,
   label,
 }: {
@@ -180,10 +259,20 @@ function RackList({
 }) {
   // A site with no pack is not offered this card.
   if (waiting !== null && waiting !== 'noPack') return <NoDataYet waiting={waiting} />;
-  if (racks.length === 0) return <EmptyState compact icon={CircleCheck} title="Every rack is OK" />;
+  const without = leftOut === null ? undefined : `State without ${leftOut}`;
+  if (racks.length === 0) {
+    if (without !== undefined) {
+      return (
+        <EmptyState compact icon={Hourglass} title="No rack to look at" description={without} />
+      );
+    }
+    if (unheard !== null) return <NoDataYet waiting={unheard} />;
+    return <EmptyState compact icon={CircleCheck} title="Every rack is OK" />;
+  }
   const shown = racks.slice(0, max);
   return (
     <>
+      {without !== undefined && <p className="mb-2.5 text-sm">{without}</p>}
       <ul
         {...label}
         className="flex flex-col gap-2.5 text-sm"

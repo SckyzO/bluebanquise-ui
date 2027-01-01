@@ -55,8 +55,12 @@ for (const size of ['Small', 'Medium', 'Large'] as const) {
       await page.setViewportSize({ width, height: 1270 });
       await openAtSize(page, size);
       for (const title of TITLES) await expect(card(page, title)).toBeVisible();
-      for (const title of TITLES.slice(0, 2)) {
-        expect(await rows(page, title).count()).toBeLessThanOrEqual(5);
+      // The one rack of the small cluster; five of the others.
+      await expect(rows(page, 'Racks to look at')).toHaveCount(size === 'Small' ? 1 : 5);
+      if (size === 'Small') {
+        await expect(card(page, 'My nodes').getByText('You are on no node')).toBeVisible();
+      } else {
+        await expect(rows(page, 'My nodes')).toHaveCount(2);
       }
       expect(await scrollWidths(page, width)).toEqual([]);
       if (width === 2560) {

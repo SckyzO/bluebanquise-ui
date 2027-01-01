@@ -109,7 +109,7 @@ The first line of the Overview has "What needs someone", with the cluster map be
 | `load`       | "Load and power"                                                                                                                               | 2      |
 | `happened`   | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room | 1      |
 | `mine`       | "My nodes": what the reader took or has in maintenance, in five lines. A viewer does not have it                                               | 1      |
-| `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site whose nodes have racks in the inventory                        | 1      |
+| `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                    | 1      |
 | `mine-racks` | "My nodes and racks": two lines of the first and three of the second. It needs what both need                                                  | 1      |
 
 A line has four places, and its widgets share its width by their places. "Load and power" beside one other widget takes three fifths of it, in line with the map. From 1400 to 1880 px of window, a row has two places, so "Load and power" is alone on its own. On a narrower window, each widget has a row. The order never changes.

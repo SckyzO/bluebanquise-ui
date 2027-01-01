@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../../app/role';
@@ -102,42 +102,90 @@ describe('my nodes', () => {
     expect(screen.getByText('No data yet from Alertmanager')).toBeVisible();
   });
 
+  it('say a claim on a node that Operations does not list', () => {
+    const hosts = [makeHost('c1'), makeHost('c2', { fed: 'unknown' }), makeHost('c3')];
+    const alerts = [makeAlert({ name: 'Hot', host: 'c1', since: NOW - HOUR })];
+    const board = makeBoard({ claims: [claim('jdoe', 'c1', 'c2'), claim('alice', 'c3')] });
+    const { unmount } = mountOf({ hosts, alerts, board }, MyNodesCard);
+    expect(texts('My nodes')).toEqual(['c1WarningHot1 h', 'c2Taken, not in Operations now1 min']);
+    expect(link('c2')).toHaveAttribute('href', '/hosts?nodes=c2');
+    unmount();
+    mountOf({ hosts, board }, MyNodesCard);
+    expect(screen.queryByText('You are on no node')).toBeNull();
+    expect(texts('My nodes')).toEqual(['c[1-2]Taken, not in Operations now1 min']);
+  });
+
   describe('in maintenance', () => {
     const hosts = makeHosts('c[1-4]', {
       fed: 'maintenance',
       packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' },
     });
     const since = NOW - 2 * HOUR;
-    /** c[1-3] for one reason, the last one taken by another person, and c4 for another. */
+    /** c[1-3] for one reason, started by me, and c4 for another by alice. */
     const detailOf = (name: string): HostRead =>
       maintenanceDetail(
         hosts.find((h) => h.name === name)!,
         {
           since,
-          by: 'jdoe',
+          by: name === 'c4' ? 'alice' : 'jdoe',
           reason: name === 'c4' ? 'Fan' : 'DIMM swap',
         }
       );
-    const board = makeBoard({ claims: [claim('jdoe', 'c1', 'c2'), claim('alice', 'c3', 'c4')] });
-    const site = (details: (name: string) => HostRead) =>
-      fakeSource(makeSnapshot({ hosts, board }), details);
+    const taken = makeBoard({ claims: [claim('jdoe', 'c1', 'c2'), claim('alice', 'c3')] });
+    /** A site whose details come one by one, as on a live site. */
+    const site = (board: Snapshot['board']) => {
+      const read = new Set<string>();
+      const snapshot = makeSnapshot({ hosts, board });
+      const fake = fakeSource(snapshot, (name) => (read.has(name) ? detailOf(name) : null));
+      const answer = (...names: string[]) => {
+        for (const name of names) read.add(name);
+        act(() => fake.publish({ ...snapshot }));
+      };
+      return { ...fake, answer };
+    };
 
-    it('are read while the card shows, those of my rows alone', () => {
-      const { source, watchHosts, unwatch } = site(detailOf);
+    it('are read while the card shows, and asked for once', () => {
+      const { source, watchHosts, unwatch, answer } = site(taken);
       const { unmount } = mount(source, MyNodesCard);
-      expect(watchHosts.mock.calls).toEqual([[['c1', 'c2', 'c3'], 'maintenance']]);
+      answer('c1');
+      answer('c2');
+      expect(watchHosts.mock.calls).toEqual([[['c1', 'c2', 'c3', 'c4'], 'maintenance']]);
       unmount();
       expect(unwatch).toHaveBeenCalledTimes(1);
     });
 
-    it('say how many are ready once they are read, and their age before', () => {
-      const { unmount } = mount(site(detailOf).source, MyNodesCard);
+    it('have the nodes of nobody else before they are read, and no count until all are', () => {
+      const { source, answer } = site(taken);
+      mount(source, MyNodesCard);
+      // Nobody knows yet who started which, nor since when.
+      expect(texts('My nodes')).toEqual(['c[1-2]MaintenanceIn maintenance—unknown']);
+      answer('c1', 'c2');
+      expect(texts('My nodes')).toEqual(['c[1-2]MaintenanceDIMM swap2 h']);
+      answer('c3', 'c4');
       expect(texts('My nodes')).toEqual([
         expect.stringMatching(/^c\[1-3\]MaintenanceDIMM swap\d of 3 ready$/),
       ]);
-      unmount();
-      mount(site(() => null).source, MyNodesCard);
-      expect(rows('My nodes')[0]).not.toHaveTextContent('ready');
+    });
+
+    it('are not counted while the store has not given the record of one', () => {
+      const unread = { asOf: null, failure: null };
+      const { source } = fakeSource(makeSnapshot({ hosts, board: taken }), (name) => {
+        const detail = detailOf(name);
+        if (detail?.status !== 'ready' || name !== 'c3') return detail;
+        return { ...detail, reads: { ...detail.reads, store: unread } };
+      });
+      mount(source, MyNodesCard);
+      expect(texts('My nodes')).toEqual(['c[1-3]MaintenanceDIMM swap2 h']);
+    });
+
+    it('are mine when I started them and nobody took them', () => {
+      const { source, answer } = site(makeBoard());
+      mount(source, MyNodesCard);
+      expect(screen.queryByText('You are on no node')).toBeNull();
+      expect(screen.getByText('You took no node')).toBeVisible();
+      expect(screen.getByText('Who started some of the maintenances is not known.')).toBeVisible();
+      answer('c1', 'c2', 'c3', 'c4');
+      expect(texts('My nodes')).toEqual([expect.stringMatching(/^c\[1-3\]MaintenanceDIMM swap/)]);
     });
   });
 });
@@ -193,6 +241,37 @@ describe('the racks to look at', () => {
     mountOf({ hosts, reads: { ...reads, supervisionSummary } }, RacksCard);
     expect(screen.queryByText('Every rack is OK')).toBeNull();
     expect(screen.getByText('No data yet')).toBeVisible();
+  });
+
+  describe('without a pack', () => {
+    const { reads, sources } = makeSnapshot();
+    const slurmSummary = { asOf: NOW - HOUR, failure: DOWN };
+
+    it('say which one is left out, and never that every rack is OK', () => {
+      const { unmount } = mountOf(
+        { hosts: rack('r01', 4), reads: { ...reads, slurmSummary } },
+        RacksCard
+      );
+      expect(screen.queryByText('Every rack is OK')).toBeNull();
+      expect(screen.getByText('No rack to look at')).toBeVisible();
+      expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
+      unmount();
+      mountOf({ hosts: rack('r01', 4, 'error'), reads: { ...reads, slurmSummary } }, RacksCard);
+      expect(rows('Racks to look at')).toHaveLength(1);
+      expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
+    });
+
+    it('wait for the first answer of each pack of the site before they say that all is OK', () => {
+      const unread = { ...reads, slurmSummary: { asOf: null, failure: null } };
+      const { unmount } = mountOf({ hosts: rack('r01', 4), reads: unread }, RacksCard);
+      expect(screen.queryByText('Every rack is OK')).toBeNull();
+      expect(screen.getByText('No data yet')).toBeVisible();
+      unmount();
+      const absent: ReadFailure = { ...DOWN, kind: 'absent' };
+      const slurm = { ...sources.slurm, asOf: 0, failure: absent };
+      mountOf({ hosts: rack('r01', 4), reads: unread, sources: { ...sources, slurm } }, RacksCard);
+      expect(screen.getByText('Every rack is OK')).toBeVisible();
+    });
   });
 });
 
