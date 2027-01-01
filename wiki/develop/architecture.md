@@ -81,7 +81,7 @@ Dots, the view with a dot per node, is on trial. It draws on a canvas, which nei
 
 ## The widgets of the Overview
 
-Under "What needs someone" and the map, the Overview is made of lines of widgets. The page knows none of them by name: it draws the lines, and a registry says what each widget is. The lines come from `useOverviewChoices`: those of the site, or those that the reader arranged in the drawer of "Display". All the widgets are in one box that wraps, so a card that goes to another line is not mounted again and keeps what it holds. A line has four places. From 1880 px of window it is one row, from 1400 px it has two places a row, and under that, one widget a row.
+Under "What needs someone" and the map, the Overview is made of lines of widgets. The page knows none of them by name: it draws the lines, and a registry says what each widget is. The lines come from `useOverviewChoices`: those of the site, or those that the reader arranged in the drawer of "Display". All the widgets are in one box that wraps, so a card that goes to another line is not mounted again: it asks nothing more and its charts stay. A line has four places. From 1880 px of window it is one row, from 1400 px it has two places a row, and under that, one widget a row.
 
 To add a widget:
 

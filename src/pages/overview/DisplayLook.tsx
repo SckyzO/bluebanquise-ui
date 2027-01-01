@@ -24,7 +24,7 @@ const LOOKS = TILES_LOOKS.map((look) => ({
 
 /** How the tiles and the list look. */
 export function DisplayLook() {
-  const { look, cpuGpuTile, set } = useOverviewChoices();
+  const { look, cpuGpuTile, widgets, set } = useOverviewChoices();
   const title = useId();
   // The look changes nothing on a phone.
   const { phone } = useWindow();
@@ -48,7 +48,13 @@ export function DisplayLook() {
       <TilesColorChoice />
       <Toggle
         label="CPU and GPU tile"
-        description={noAllocated ? 'Not in a compact look' : 'Load and power has both numbers too'}
+        description={
+          noAllocated
+            ? 'Not in a compact look'
+            : widgets.some((line) => line.includes('load'))
+              ? 'Load and power has both numbers too'
+              : undefined
+        }
         disabled={noAllocated}
         checked={cpuGpuTile && !noAllocated}
         onChange={(next) => set({ cpuGpuTile: next })}

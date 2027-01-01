@@ -2,6 +2,7 @@ import { act, render, renderHook } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
+import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../../config';
 import type { Snapshot } from '../../data/model';
 import type { RangeMetric } from '../../data/range';
@@ -296,6 +297,22 @@ describe('the CPUs and the GPUs allocated', () => {
       expect(new Set(asked().map((q) => q.metric))).toEqual(
         new Set(isAsked ? ['cpuAllocRatio', 'gpuAllocRatio'] : [])
       );
+    }
+  );
+
+  it.each([
+    ['[["happened"]]', 0],
+    ['[["happened"],["load"]]', 2],
+  ])(
+    'without the tile, follow the lines of the reader and not those of the site: %s',
+    async (lines, n) => {
+      const { cpuGpuTile, widgets } = DEFAULT_CONFIG.overview;
+      keepChoice(OVERVIEW_CHOICE_KEYS.cpuGpuTile, 'false', `${cpuGpuTile}`);
+      keepChoice(OVERVIEW_CHOICE_KEYS.widgets, lines, JSON.stringify(widgets));
+      const { site, asked } = siteOf();
+      mount(site);
+      await pass(60 * SECOND);
+      expect(new Set(asked().map((q) => q.metric)).size).toBe(n);
     }
   );
 });

@@ -1,7 +1,7 @@
 // What "Display" opens: the lines of widgets, and the look of the page. Each choice applies at once.
 import { Button, Drawer, IconButton, Toggle } from '@sckyzo/cosmos-react';
 import { ArrowDown, ArrowUp, Lock, Plus, X } from 'lucide-react';
-import { useId, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useId, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useWindow } from '../../components/table/widths';
 import {
@@ -121,13 +121,22 @@ const WidgetRow = ({ id, children }: { id: WidgetId; children: ReactNode }) => (
   </Row>
 );
 
-export function DisplayDrawer({ onClose }: { onClose: () => void }) {
+/** `returnFocus`: the button that opens it, which is another one once the window is that of a phone. */
+export function DisplayDrawer({
+  onClose,
+  returnFocus,
+}: {
+  onClose: () => void;
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}) {
   const { map, widgets, set, isKept, forget } = useOverviewChoices();
   const { phone } = useWindow();
   const site = useWidgetSite();
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [said, setSaid] = useState('');
+  // Numbered, so that a screen reader hears the same words again.
+  const [said, setSaid] = useState({ words: '', n: 0 });
+  const say = (words: string) => setSaid(({ n }) => ({ words, n: n + 1 }));
 
   const isOffered = (id: WidgetId) => WIDGETS[id].isOffered(site);
   const lines = shownLines(widgets, isOffered);
@@ -138,7 +147,7 @@ export function DisplayDrawer({ onClose }: { onClose: () => void }) {
   const put = (next: WidgetLines, words: string, focus: Action[], goTo: WidgetId | undefined) => {
     flushSync(() => {
       set({ widgets: withOthers(next, widgets, isOffered, WIDGET_INFO) });
-      setSaid(words);
+      say(words);
     });
     const buttons = [...body.current!.querySelectorAll<HTMLButtonElement>('[data-action]')];
     for (const action of focus) {
@@ -214,6 +223,7 @@ export function DisplayDrawer({ onClose }: { onClose: () => void }) {
       withBackdrop={phone}
       width={phone ? 'w-full' : 'w-[32.5rem]'}
       initialFocus="title"
+      returnFocus={returnFocus}
     >
       <Drawer.Header
         titleRef={title}
@@ -222,7 +232,7 @@ export function DisplayDrawer({ onClose }: { onClose: () => void }) {
       />
       <Drawer.Body>
         <p role="status" className="sr-only">
-          {said}
+          <span key={said.n}>{said.words}</span>
         </p>
         <div ref={body} className="flex flex-col gap-3">
           <h3 className="text-sm font-semibold">Widgets</h3>
@@ -295,7 +305,7 @@ export function DisplayDrawer({ onClose }: { onClose: () => void }) {
           disabled={!isKept}
           onClick={() => {
             forget();
-            setSaid("Back to the site's choice");
+            say("Back to the site's choice");
             // It is off after its own click, which would leave the focus nowhere.
             title.current?.focus();
           }}
