@@ -18,7 +18,7 @@ const failed = (args: string, ...lines: string[]) =>
 describe('the services of the hosts', () => {
   it('are all up where the check passed, each once, in the order of the checks', () => {
     const hosts = new Map([
-      ['mg1', check('slurmctld, httpd,sshd', true)],
+      ['mg1', check('slurmctld,httpd,sshd', true)],
       ['mg2', check('sshd,slurmdbd', true)],
     ]);
     expect(servicesOfHosts(hosts)).toEqual([
@@ -26,6 +26,22 @@ describe('the services of the hosts', () => {
       { name: 'httpd', state: 'up', down: [] },
       { name: 'sshd', state: 'up', down: [] },
       { name: 'slurmdbd', state: 'up', down: [] },
+    ]);
+  });
+
+  it('are not known past a space, where the script of the pack stops reading', () => {
+    const passed = (args: string, ...lines: string[]) =>
+      servicesOfHosts(new Map([['mg1', check(args, true, lines.join('\n'))]])).map(
+        ({ name, state }) => `${name} ${state}`
+      );
+    const lost = ['slurmctld up', 'httpd unknown', 'sshd unknown'];
+    expect(passed('slurmctld, httpd,sshd')).toEqual(lost);
+    expect(passed('slurmctld, httpd,sshd', OK('slurmctld'))).toEqual(lost);
+    // In quotes, they are one word.
+    expect(passed("'slurmctld, sshd'")).toEqual(['slurmctld up', 'sshd up']);
+    expect(passed('"slurmctld, sshd"', OK('slurmctld'), OK('sshd'))).toEqual([
+      'slurmctld up',
+      'sshd up',
     ]);
   });
 

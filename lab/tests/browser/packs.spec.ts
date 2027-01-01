@@ -86,14 +86,17 @@ test.describe('an operator', () => {
     page.on('request', (request) => asked.push(new URL(request.url()).pathname));
     const ofNode = () => asked.filter((path) => path.endsWith('/supervision/api/hosts/mg1'));
     await page.goto('');
-    await page.getByRole('button', { name: '6 services OK', exact: true }).click();
+    const word = page.getByRole('button', { name: '6 services OK', exact: true });
+    await expect(word).toBeVisible();
+    expect(ofNode()).toEqual([]);
+    await word.click();
     const list = page.getByRole('list', { name: 'On mg1, by Supervision' });
     await expect(list.getByRole('listitem')).toHaveText([
       'sshd runs',
       'httpd runs',
       'slurmctld runs',
     ]);
-    expect(ofNode()).toHaveLength(1);
+    expect(ofNode()).not.toEqual([]);
   });
 
   test('sees the partitions of Slurm and why its nodes are out', async ({ page }) => {

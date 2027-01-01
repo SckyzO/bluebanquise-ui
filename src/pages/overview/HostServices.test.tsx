@@ -51,13 +51,12 @@ type Change = (from: HostDetail) => HostRead;
 const supervisionOf =
   (change: (from: NonNullable<HostDetail['supervision']>) => HostDetail['supervision']): Change =>
   (from) => ({ ...from, supervision: change(from.supervision!) });
-/** One whose check of the services says this; null for one that has no such check. */
+/** One whose last pass says this of the services; null for a host that has no such check. */
 const checked = (check: HostCheck | null): Change =>
-  supervisionOf((from) => ({
+  supervisionOf(({ services: _, ...from }) => ({
     ...from,
-    probes: from.probes.flatMap((probe) =>
-      probe.id !== SERVICES_CHECK ? probe : check === null ? [] : { ...probe, ...check }
-    ),
+    probes: from.probes.filter(({ id }) => check !== null || id !== SERVICES_CHECK),
+    ...(check !== null && { services: check }),
   }));
 const unread =
   (supervision: ReadState): Change =>
@@ -123,6 +122,42 @@ describe('the services of the hosts that the site names', () => {
     expect(texts()).toEqual(['slurmctld not known', 'httpd not known', 'sshd not known']);
   });
 
+  const MINUTE = 60_000;
+  const UNKNOWN = ['slurmctld not known', 'httpd not known', 'sshd not known'];
+  /** A host well at its last pass, so many minutes ago. */
+  const probed =
+    (ago: number, maintenance: number | null = null): Change =>
+    (from) => {
+      const { now } = createSimulatorSource().getSnapshot();
+      const since = maintenance === null ? null : now - maintenance * MINUTE;
+      const read = checked(WELL)(from) as HostDetail;
+      return supervisionOf((supervision) => ({
+        ...supervision,
+        lastProbe: now - ago * MINUTE,
+        maintenance: since === null ? null : { since, by: 'akim', reason: 'disk' },
+      }))(read);
+    };
+
+  it('are not known on a host that Supervision has not probed for long', () => {
+    mount(withHosts({ mg1: probed(24 * 60) }));
+    expect(servicesWord()).toHaveTextContent('6 services OK');
+    expect(texts()).toEqual(UNKNOWN);
+  });
+
+  it('are not known in a maintenance, where no pass runs, until somebody runs one', () => {
+    const { unmount } = mount(withHosts({ mg1: probed(5, 2) }));
+    expect(texts()).toEqual(UNKNOWN);
+    unmount();
+    mount(withHosts({ mg1: probed(2, 5) }));
+    expect(texts()).toEqual(['slurmctld runs', 'httpd runs', 'sshd runs']);
+  });
+
+  it('are not known when the last pass did not run the check', () => {
+    const notRun = supervisionOf(({ services: _, ...from }) => from);
+    mount(withHosts({ mg1: notRun }));
+    expect(texts()).toEqual(['sshd not known', 'httpd not known', 'slurmctld not known']);
+  });
+
   it('are not known while the data of Supervision is old', () => {
     const source = withHosts({ mg1: checked(WELL) });
     const from = source.getSnapshot();
@@ -168,10 +203,27 @@ describe('a host that gives no services', () => {
     expect(says('The services of mg1 are not known')).toBeVisible();
   });
 
+  it.each([
+    ['Supervision', { supervisionSummary: { asOf: null, failure: FAILURE } }],
+    ['the host list', { inventory: { asOf: null, failure: FAILURE } }],
+  ])('is not awaited while %s does not answer', (_, reads) => {
+    // Nothing is asked of a host then, so no read of its own fails.
+    const source = withHosts({ mg1: unread({ asOf: null, failure: null }) });
+    const from = source.getSnapshot();
+    const down = { ...from, reads: { ...from.reads, ...reads } };
+    mount({ ...source, getSnapshot: () => down });
+    expect(says('The services of mg1 are not known')).toBeVisible();
+  });
+
   it('is not known when it was never probed', () => {
     mount(
       withHosts({
-        mg1: supervisionOf((from) => ({ ...from, lastProbe: null, config: null, probes: [] })),
+        mg1: supervisionOf(({ services: _, ...from }) => ({
+          ...from,
+          lastProbe: null,
+          config: null,
+          probes: [],
+        })),
       })
     );
     expect(says('The services of mg1 are not known')).toBeVisible();

@@ -140,9 +140,9 @@ Under its 24 hours, the window of "6 services OK" can list the system services o
 
 It is a node set of 4 hosts at most. Its default is `null`: the window has no such line.
 
-BBUI takes the services from the check `ssh_check_services` of the Supervision pack. The inventory says which ones it looks at, with a list such as `sshd,httpd,slurmctld` in `bluebanquise_supervision_checks`. For a host without this check, the window says "No check of the services on mg2".
+BBUI takes the services from the check `ssh_check_services` of the Supervision pack. The inventory says which ones it looks at, with a list such as `sshd,httpd,slurmctld` in `bluebanquise_supervision_checks`. Write this list without a space: the script of the pack does not check what comes after one, and the window says "not known" for it. For a host without this check, the window says "No check of the services on mg2".
 
-Only operators and admins have the line, since a viewer may not read the checks of a host. BBUI reads these hosts every 30 seconds while the window is open, and not at all once it is closed. What it shows is as old as the last pass of Supervision.
+Only operators and admins have the line, since a viewer may not read the checks of a host. BBUI reads these hosts every 30 seconds while the window is open, and not at all once it is closed. What it shows is what the last pass of Supervision found.
 
 On a live site, Settings shows the hosts. The demo lists the services of `mg1`.
 

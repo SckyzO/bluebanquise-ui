@@ -241,7 +241,11 @@ test.describe('on a touch screen', () => {
     const marks = panel.getByRole('img', { name: 'Up for the last 24 hours' });
     await expect(marks).toHaveCount(3);
     // Under the name, as wide as the line.
-    const [name, first] = await boxes(page, panel.getByText('Supervision'), marks.first());
+    const [name, first] = await boxes(
+      page,
+      services.getByText('Supervision', { exact: true }),
+      marks.first()
+    );
     expect(first!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
     expect(first!.width).toBeGreaterThan(250);
     const [box] = await boxes(page, panel);

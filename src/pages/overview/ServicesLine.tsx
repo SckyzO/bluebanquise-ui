@@ -62,7 +62,9 @@ function Services() {
           day={day}
           error={error}
         />
-        {hosts.length > 0 && <HostServices hosts={hosts} isFresh={supervision?.state === 'ok'} />}
+        {hosts.length > 0 && (
+          <HostServices hosts={hosts} snapshot={snapshot} supervision={supervision?.state} />
+        )}
       </Popover.Content>
     </Popover>
   );

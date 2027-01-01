@@ -6,8 +6,10 @@ import {
   type HostCheck,
   type HostService,
 } from '../../data/hostServices';
-import type { HostRead } from '../../data/model';
+import type { HostDetail, HostRead, Snapshot } from '../../data/model';
 import { holds } from '../../data/normalize/parts';
+import { isStale } from '../../data/rules';
+import type { ServiceState } from '../../data/services';
 import { useSource } from '../../data/source';
 import { STATE_INK } from './servicesState';
 
@@ -25,7 +27,21 @@ const WHY_NONE = {
 };
 type WhyNone = keyof typeof WHY_NONE;
 
-function checkOf(read: HostRead): HostCheck | WhyNone {
+/** Whether the last pass says how the host is now. None runs in a maintenance, but by hand. */
+function isOld(
+  { lastProbe, maintenance }: NonNullable<HostDetail['supervision']>,
+  { sources, now }: Snapshot
+): boolean {
+  const { refresh, judgedAt } = sources.supervision;
+  if (lastProbe === null || refresh === null) return true;
+  if (maintenance !== null && (maintenance.since === null || lastProbe < maintenance.since)) {
+    return true;
+  }
+  return isStale(lastProbe, refresh, judgedAt ?? now);
+}
+
+/** `isFresh`: whether Supervision answers, with fresh data. */
+function checkOf(read: HostRead, snapshot: Snapshot, isFresh: boolean): HostCheck | WhyNone {
   if (read === null) return 'none';
   if (read.status === 'loading') return 'reading';
   const { supervision, reads } = read;
@@ -35,12 +51,13 @@ function checkOf(read: HostRead): HostCheck | WhyNone {
     if (asOf !== null || failure?.kind === 'absent') return 'none';
     return holds(failure) ? 'unknown' : 'reading';
   }
-  const check = supervision.probes.find(({ id }) => id === SERVICES_CHECK);
-  if (check === undefined) return supervision.lastProbe === null ? 'unknown' : 'none';
+  const { services, probes, lastProbe } = supervision;
+  const check = services ?? probes.find(({ id }) => id === SERVICES_CHECK);
+  if (check === undefined) return lastProbe === null ? 'unknown' : 'none';
   // An inventory may give the check no service to look at.
   if (check.args.trim() === '') return 'none';
-  // What it said before it went silent is not how they are now.
-  return holds(failure) ? { ...check, ok: null, output: '' } : check;
+  const isKnown = services !== undefined && isFresh && !holds(failure);
+  return isKnown && !isOld(supervision, snapshot) ? check : { ...check, ok: null, output: '' };
 }
 
 /**
@@ -49,11 +66,13 @@ function checkOf(read: HostRead): HostCheck | WhyNone {
  */
 export function HostServices({
   hosts,
-  isFresh,
+  snapshot,
+  supervision,
 }: {
   hosts: string[];
-  /** Whether Supervision answers, with fresh data. */
-  isFresh: boolean;
+  snapshot: Snapshot;
+  /** Whether Supervision answers; undefined on a site without it. */
+  supervision: ServiceState | undefined;
 }) {
   const source = useSource();
   const title = useId();
@@ -61,12 +80,18 @@ export function HostServices({
   const names = hosts.join(' ');
   useEffect(() => source.watchHosts(names.split(' '), 'services'), [source, names]);
 
+  // No host is asked before the pack and the host list have answered.
+  const isSilent =
+    snapshot.bbui !== null ||
+    supervision === undefined ||
+    supervision === 'down' ||
+    holds(snapshot.reads.inventory.failure);
   const checks = new Map<string, HostCheck>();
   const without: Record<WhyNone, string[]> = { reading: [], unknown: [], none: [] };
   for (const host of hosts) {
-    const check = checkOf(source.hostDetail(host));
-    if (typeof check === 'string') without[check].push(host);
-    else checks.set(host, isFresh ? check : { ...check, ok: null, output: '' });
+    const check = checkOf(source.hostDetail(host), snapshot, supervision === 'ok');
+    if (typeof check !== 'string') checks.set(host, check);
+    else without[check === 'reading' && isSilent ? 'unknown' : check].push(host);
   }
   return (
     <div className="mt-3 flex flex-col gap-1.5 border-t border-(--color-border) pt-3 text-xs">
