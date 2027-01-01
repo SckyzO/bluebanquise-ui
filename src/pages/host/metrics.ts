@@ -71,7 +71,7 @@ export type Limit = {
 };
 
 /** The names of the thresholds in a chart's tooltip. */
-export const LIMIT_NAMES = { warning: 'Warning', critical: 'Critical' };
+const LIMIT_NAMES = { warning: 'Warning', critical: 'Critical' };
 
 /** The thresholds of a metric's chart, the warning first; none while they are not known. */
 export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | null): Limit[] {
@@ -84,6 +84,15 @@ export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | 
     return at === undefined ? [] : [{ level, intent, at, text: `${level} ${at} ${metric.unit}` }];
   });
 }
+
+/** The thresholds as the dashed lines of a chart. */
+export const limitLines = (limits: Limit[]) =>
+  limits.map(({ level, at, intent }) => ({
+    value: at,
+    name: LIMIT_NAMES[level],
+    intent,
+    dashed: true,
+  }));
 
 /**
  * `format`, but for a threshold's own value, written with its decimals as the legend writes it: a
