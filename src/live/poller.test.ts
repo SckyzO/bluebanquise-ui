@@ -422,8 +422,10 @@ describe('createPoller', () => {
     poller.start();
     await pass(2 * PERIOD);
     expect(failure()).not.toHaveProperty('unsure');
+    expect(poller.isLost()).toBe(true);
     poller.doubt();
     expect(failure()).toMatchObject({ count: 3, unsure: true });
+    expect(poller.isLost()).toBe(false);
     // BBUI fails once more: one failure says nothing yet, whatever came before.
     await pass(PERIOD);
     expect(failure()).toMatchObject({ count: 1, unsure: true });
@@ -435,6 +437,30 @@ describe('createPoller', () => {
     read.mockImplementation(() => down());
     await pass(3 * PERIOD);
     poller.doubt();
+    expect(failure()).not.toHaveProperty('unsure');
+  });
+
+  it('doubts of a tool until a read of it leaves, or answers', async () => {
+    const lost = () => Promise.reject(new ReadError('down', 'BBUI is lost', { ofBbui: true }));
+    const { read, poller } = setup(lost);
+    const failure = () => poller.part().failure;
+    poller.start();
+    await pass(2 * PERIOD);
+    poller.doubt();
+    // Not sent, while another read of the pack has it left alone: nobody asked the tool.
+    read.mockImplementationOnce(() =>
+      Promise.reject(new ReadError('down', 'left alone', { waitMs: PERIOD, unasked: true }))
+    );
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ unsure: true });
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 1, unsure: true });
+    poller.doubt();
+    read.mockImplementationOnce(() => Promise.resolve('a'));
+    await pass(PERIOD);
+    expect(failure()).toBeNull();
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 1, toolSince: null });
     expect(failure()).not.toHaveProperty('unsure');
   });
 

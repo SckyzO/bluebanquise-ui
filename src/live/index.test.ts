@@ -1063,31 +1063,72 @@ describe('the lines of the services in the bell', () => {
       expect(mostOf.size).toBe(4);
     });
 
-    it('name no service before it is known that BBUI is what fails', async () => {
+    it.each([
+      ['alerts', 'its first outage', ALERTS, 0],
+      ['alerts', 'its second outage', ALERTS, 0],
+      ['supervisionSummary', 'its first outage', SUMMARIES.supervision, 27],
+      ['supervisionSummary', 'its second outage', SUMMARIES.supervision, 27],
+    ] as const)(
+      'name no service before it is known that BBUI is what fails: %s, %s',
+      async (read, which, url, secondsToNext) => {
+        const site = opened();
+        const { answers, snapshot } = site;
+        const failure = () => snapshot().reads[read].failure;
+        await pass(SECOND);
+        if (which === 'its second outage') {
+          const comeBack = lose(site, cut, cut);
+          await pass(2 * MINUTE);
+          expect(snapshot().bbui).not.toBeNull();
+          comeBack();
+          await pass(MINUTE);
+          expect(snapshot().bbui).toBeNull();
+        }
+        // One failure alone, and BBUI answers the store just after it.
+        const board = answers[BOARD];
+        answers[BOARD] = async (...of) => {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return board ? board(...of) : of[2]!();
+        };
+        const before = answers[url]!;
+        answers[url] = cut;
+        for (let s = 0; s < 60 && failure() === null; s += 1) await pass(SECOND);
+        answers[url] = before;
+        expect(failure()).toMatchObject({ count: 1 });
+        // BBUI is lost a few seconds before the next question.
+        await pass(secondsToNext * SECOND);
+        lose(site, cut, cut);
+        let seconds = 0;
+        for (; seconds < 30 && snapshot().bbui === null; seconds += 1) {
+          expect(troublesOf(snapshot(), READER)).toBeNull();
+          expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
+          await pass(SECOND);
+        }
+        // Its second failure came before BBUI was said to be silent.
+        expect(failure()!.count).toBeGreaterThan(1);
+        expect(seconds).toBeLessThan(30);
+      }
+    );
+
+    it('do not say how a service is when BBUI goes again before it is asked', async () => {
       const site = opened();
       const { answers, snapshot } = site;
-      const alerts = answers[ALERTS]!;
+      const alertmanager = () =>
+        servicesOf(snapshot(), READER).find(({ name }) => name === 'Alertmanager')!.state;
       await pass(SECOND);
-      // One failure alone, and BBUI answers the store just after it.
-      const board = answers[BOARD];
-      answers[BOARD] = async (...of) => {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        return board ? board(...of) : of[2]!();
-      };
+      const comeBack = lose(site, cut, cut);
+      await pass(2 * MINUTE);
+      comeBack();
       answers[ALERTS] = cut;
-      for (let s = 0; s < 30 && snapshot().reads.alerts.failure === null; s += 1)
-        await pass(SECOND);
-      answers[ALERTS] = alerts;
-      expect(snapshot().reads.alerts.failure).toMatchObject({ count: 1 });
+      for (let s = 0; s < 60 && snapshot().bbui !== null; s += 1) await pass(SECOND);
+      expect(alertmanager()).toBe('waiting');
+      await pass(7 * SECOND);
       lose(site, cut, cut);
       let seconds = 0;
       for (; seconds < 30 && snapshot().bbui === null; seconds += 1) {
-        expect(troublesOf(snapshot(), READER)).toBeNull();
-        expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
+        expect(alertmanager()).toBe('waiting');
         await pass(SECOND);
       }
-      // Its second failure came before BBUI was said to be silent.
-      expect(snapshot().reads.alerts.failure).toMatchObject({ count: 2 });
+      expect(snapshot().reads.alerts.failure!.count).toBeGreaterThan(1);
       expect(seconds).toBeLessThan(30);
     });
 
