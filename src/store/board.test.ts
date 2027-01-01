@@ -282,6 +282,10 @@ describe('the board', () => {
       expect(titles(cleaned, older, note)).toEqual(['PSU swapped']);
       expect(titles(cleaned, note)).toEqual(['fan noisy']);
       expect(titles(cleaned)).toEqual(['probes green']);
+      // Written in the same millisecond as the return.
+      expect(
+        titles(entry('l-1', { kind: 'logbook', text: 'fan changed', at: NOW - HOUR }))
+      ).toEqual(['fan changed']);
     });
 
     it('nothing is new since the last visit but what was', () => {
@@ -297,6 +301,31 @@ describe('the board', () => {
     expect(boardFrom(null, NOW)).toBe(NOW - 7 * DAY);
     expect(boardFrom(NOW - HOUR, NOW)).toBe(NOW - 7 * DAY);
     expect(boardFrom(NOW - 10 * DAY, NOW)).toBe(NOW - 10 * DAY);
+  });
+
+  it('reads what was written before the nodes went out no more often for many returns than for one', () => {
+    let reads = 0;
+    // A long-past visit: the board is given both. The search for a title may end on the first one, an
+    // action, which titles nothing.
+    const first = did('j-2', 'c1', 'Power reset', 'weeks ago', 30 * DAY);
+    const old = new Proxy(entry('n-1', { text: 'months ago', at: NOW - 90 * DAY }), {
+      get(target, key, receiver) {
+        reads += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    const readsWith = (returns: number) => {
+      reads = 0;
+      const entries = Array.from({ length: returns }, (_, i) =>
+        did(`j-${returns + 2 - i}`, 'c1', 'Resume', 'back', (i + 1) * MIN, NOW - 6 * HOUR)
+      );
+      const lastVisit = new Map([['jdoe', NOW - 100 * DAY]]);
+      const s = store({ entries: [...entries, first, old], lastVisit });
+      const { back } = buildBoard(s, JDOE, TODAY, NOW);
+      expect(back.map((e) => e.title)).toEqual(entries.map(() => 'back'));
+      return reads;
+    };
+    expect(readsWith(50)).toBe(readsWith(1));
   });
 
   it('needs the entries written since the oldest time out of its returns, for their titles', () => {
