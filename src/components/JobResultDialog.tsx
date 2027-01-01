@@ -1,4 +1,12 @@
-import { AlertBanner, Badge, Button, Modal, NodeStateBar, Tag } from '@sckyzo/cosmos-react';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Clipboard,
+  Modal,
+  NodeStateBar,
+  Tag,
+} from '@sckyzo/cosmos-react';
 import { Check } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useMatch, useNavigate } from 'react-router';
@@ -10,7 +18,6 @@ import type { ActionJob, Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
 import { breakable } from './breakable';
-import { CopyButton } from './CopyButton';
 import { ShortJobId } from './JobId';
 import { Moment } from './table/cells';
 import { pageOf } from './table/pageOf';
@@ -58,6 +65,7 @@ function Nodes({
   const { canRead } = useRole();
   // The last copy, and whether the browser did it; `n` tells it from the one before, to say it again.
   const [copy, setCopy] = useState<{ n: number; done: boolean } | null>(null);
+  const onCopy = (done: boolean) => setCopy((last) => ({ n: (last?.n ?? 0) + 1, done }));
   const many = hosts.length > 1;
   return (
     <div
@@ -104,12 +112,14 @@ function Nodes({
       {(many || open !== null) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {many && (
-            <CopyButton
-              text={fold(hosts)}
-              label={`Copy the ${hosts.length}`}
-              variant="secondary"
-              size="xs"
-              onCopy={(done) => setCopy((last) => ({ n: (last?.n ?? 0) + 1, done }))}
+            <Clipboard
+              variant="button"
+              buttonVariant="secondary"
+              buttonSize="xs"
+              value={fold(hosts)}
+              labels={{ copy: `Copy the ${hosts.length}`, copied: 'Copied', failed: 'Failed' }}
+              onCopy={() => onCopy(true)}
+              onError={() => onCopy(false)}
             />
           )}
           {open !== null && (
