@@ -203,10 +203,10 @@ describe('the Profile page', () => {
     expect(screen.getByTestId('navtype')).toHaveTextContent('REPLACE');
   });
 
-  it('the Preferences tab holds Time, Notifications and Keyboard, in that order', () => {
+  it('the Preferences tab holds where the news shows, Time, Notifications and Keyboard, in that order', () => {
     show('admin', '/profile?tab=preferences');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Time', 'Notifications', 'Keyboard']);
+    expect(headings).toEqual(['New since your visit', 'Time', 'Notifications', 'Keyboard']);
   });
 
   it('writes a description of two sentences with its periods, and a phrase without', () => {
@@ -957,6 +957,7 @@ describe('the Browser data tab', () => {
           { id: '1', page: 'alerts', name: 'Disk', search: 'state=firing&q=disk', createdAt: 1 },
         ],
         whatHappened: 'actions',
+        news: 'banner',
         nodeMapStyle: { preset: 'colorblind', states: { power: { on: { intent: 'violet' } } } },
       })
     );
@@ -987,12 +988,20 @@ describe('the Browser data tab', () => {
     );
     const stored = JSON.parse(localStorage.getItem('bbui.preferences')!);
     expect(stored.whatHappened).toBe('all');
+    expect(stored.news).toBe('counter');
     expect(stored.nodeMapStyle).toBeNull();
     expect(stored.charts).toEqual(DEFAULT_PREFERENCES.charts);
     expect(localStorage.getItem('bbui.appearance')).toBe(DEFAULTS);
     expect(screen.getByTestId('saved')).toHaveTextContent('["Disk"]');
     expect(localStorage.getItem(AVATAR_KEY)).toBe('data:image/png;base64,OLD');
     expect(toast.success).toHaveBeenCalledWith('Preferences back to their defaults');
+  });
+
+  it('says that the place of the news goes back too', () => {
+    show('admin', PATH);
+    expect(screen.getByText(/^Times, notifications, /)).toHaveTextContent(
+      'what the Overview lists, where the news shows, appearance and node map style go back'
+    );
   });
 
   it('Reset with an unsaved own style drops the draft and its dot', () => {
@@ -1050,6 +1059,7 @@ describe('the Browser data tab', () => {
     fireEvent.click(within(ask('Clear the browser data?')).getByRole('button', { name: 'Clear' }));
     expect(localStorage.getItem('bbui.notified')).toBeNull();
     for (const key of CHOICE_KEYS) expect(localStorage.getItem(key)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('bbui.preferences')!).news).toBe('banner');
     expect(localStorage.getItem('bbui.config')).toBe('{"x":1}');
     expect(localStorage.getItem('bbui.sources')).toBe('{"y":1}');
     expect(toast.success).toHaveBeenCalledWith('Browser data cleared');

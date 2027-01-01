@@ -14,7 +14,7 @@ What needs someone comes first. At the top right, "6 services OK" says that Blue
 
 When a service does not answer, or gives old data, it says "5 of 6 services OK". [A banner](#when-a-service-does-not-answer) under the title then says which one, and what you miss.
 
-Beside the title, a counter such as "10 new" says how much is [new since your last visit](#what-is-new-since-your-visit). Under it come the tiles:
+Beside the title, a counter such as "10 new" says how much is [new since your last visit](#what-is-new-since-your-visit). You can have it [in a banner or in the bell](#choose-where-the-news-shows) instead. Under it come the tiles:
 
 - **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
 - **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
@@ -141,7 +141,7 @@ A click on a tile opens the rack at the side: its nodes, what is wrong on them, 
 
 ## What an action did
 
-The bell, at the top right, lists the alerts that fire. For [operators](roles.md), it also lists the actions that ended, whoever sent them. The line of an action says how many nodes failed.
+The bell, at the top right, lists the alerts that fire. For [operators](roles.md), it also lists the actions that ended, whoever sent them. The line of an action says how many nodes failed. You can also have [what is new since your visit](#choose-where-the-news-shows) at the top of it.
 
 A new line also shows for ten seconds at the bottom right, with a button. For an alert, the line and the button open its detail on the Alerts page, or the list when several alerts came together. The detail of an alert that has ended since says so.
 
@@ -185,6 +185,8 @@ The Journal shows the last 90 days, the longest period that it offers. Search a 
 Click it for the list: the six newest issues, then how many more there are, and a link for each of the other counts. "All of it in Operations" opens the Now tab with "New" on the issues that began since your visit.
 
 **Your visit ends when you click "Mark as seen"**, and only then. To open a page or to close BBUI ends nothing, so the news stays until you say that you have seen it. The counter then goes from both pages, for you alone. If you have never clicked it, the list has the last 24 hours.
+
+The news can also be in a banner or in the bell: [choose its place](#choose-where-the-news-shows).
 
 An orange "News not known" means that nothing new came, but that a source has no fresh data: there may be something new that BBUI cannot see. Click it to read which one. On a phone, it is an orange triangle alone.
 
@@ -314,10 +316,20 @@ The page shows the newest 400 lines of [the time range](shortcuts.md#choose-the-
 
 ## Profile
 
-Your own preferences: theme, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
+Your own preferences: theme, where the news shows, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
 
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
+
+### Choose where the news shows
+
+The Overview and Operations say [what is new since your visit](#what-is-new-since-your-visit). "New since your visit", in Preferences, has three cards, each with a drawing of the page. The choice holds for both pages.
+
+- **Counter**, the one you start with: a number beside the title. Click it for the list. It takes no room on the page.
+- **Banner**: a line under the title, with the three newest issues by name and how many others there are. The cross does what "Mark as seen" does: the line goes, and comes back when there is more. It adds a line to the page, so the list of the Overview may have fewer rows, or the page may go past your window.
+- **Bell**: at the top of the notifications, on every page, with the three newest issues by name. The number on the bell counts the news with the notifications. When you open the bell, the notifications are read. The news stays in the number until you click "Mark as seen".
+
+With nothing new, nothing shows. When a source gives no fresh data, the banner turns orange and says which one, and so does the bell, with no number for it.
 
 ### Be told of a new alert
 

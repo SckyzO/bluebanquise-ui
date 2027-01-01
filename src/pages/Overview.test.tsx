@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
-import { newsCounter } from '../components/news/fixtures';
+import { newsCounter } from '../components/news/fixtures/news';
 import { ConfigContext, DEFAULT_CONFIG, type Config, type KpiKey } from '../config';
 import type { Series, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';

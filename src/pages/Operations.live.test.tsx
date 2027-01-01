@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
-import { newsWindow } from '../components/news/fixtures';
+import { newsWindow } from '../components/news/fixtures/news';
 import { LIVE_DEFAULTS } from '../config';
 import { parseMatchers } from '../data/matchers';
 import type { SlurmHosts, SupervisionHostDetail } from '../data/wire';

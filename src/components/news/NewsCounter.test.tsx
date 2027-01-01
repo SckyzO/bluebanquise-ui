@@ -6,22 +6,23 @@ import { LoginBlockedContext, LoginRefusedContext, type Role } from '../../app/r
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { ReadFailure, Snapshot } from '../../data/model';
 import type { DataSource } from '../../data/source';
-import { makeReturn } from '../../pages/operations/fixtures/back';
-import {
-  HOUR,
-  MINUTE,
-  NOW,
-  makeAlert,
-  makeBoard,
-  makeHosts,
-  makeSnapshot,
-  type BoardParts,
-} from '../../pages/operations/fixtures/ops';
+import { HOUR, MINUTE, NOW, makeAlert, makeHosts } from '../../pages/operations/fixtures/ops';
 import { BOARD_UNREAD, fakeSource, nowWrapper } from '../../pages/operations/fixtures/source';
 import { useOperations } from '../../pages/operations/useOperations';
 import { Unconfirmed } from '../../store/errors';
 import { heldAnswer } from '../../test-answer';
-import { newsCounter, newsWindow, queryCounter, queryNews } from './fixtures';
+import {
+  AFTER,
+  OTHERS,
+  down,
+  newsCounter,
+  newsOf,
+  newsWindow,
+  queryCounter,
+  queryNews,
+  withOldSlurm,
+  withReads,
+} from './fixtures/news';
 import { NewsCounter } from './NewsCounter';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -37,30 +38,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
 });
-
-const VISIT = NOW - 16 * HOUR;
-const AFTER = encodeURIComponent(new Date(VISIT + 1).toISOString());
-
-/** `issues` alerts since the visit, a minute apart, each on a host of its own: c001 has the newest. */
-function newsOf(issues: number, board: BoardParts = {}, over: Partial<Snapshot> = {}): Snapshot {
-  const names = Array.from({ length: issues }, (_, i) => `c${String(i + 1).padStart(3, '0')}`);
-  return makeSnapshot({
-    hosts: [...makeHosts('n[001-040]'), ...names.flatMap((name) => makeHosts(name))],
-    alerts: names.map((host, i) =>
-      makeAlert({ name: `Alert${i + 1}`, host, since: NOW - (i + 1) * MINUTE })
-    ),
-    board: makeBoard({ me: { user: 'jdoe', lastVisit: VISIT }, ...board }),
-    ...over,
-  });
-}
-/** What others did since the visit: 2 returns, 3 notes, 1 maintenance. */
-const OTHERS: BoardParts = {
-  back: [
-    makeReturn({ id: 'j-1', hosts: ['n001'], at: NOW - HOUR }),
-    makeReturn({ id: 'j-2', hosts: ['n002'], at: NOW - 2 * HOUR }),
-  ],
-  sinceLastVisit: { notes: 3, maintenances: 1 },
-};
 
 function Page() {
   return (
@@ -107,26 +84,6 @@ const mark = () => {
   const button = markButton();
   return act(async () => void fireEvent.click(button));
 };
-
-const down = (over: Partial<ReadFailure> = {}): ReadFailure => ({
-  kind: 'down',
-  message: 'It does not answer.',
-  since: NOW - MINUTE,
-  count: 2,
-  refusedLogin: false,
-  ...over,
-});
-const withReads = (snapshot: Snapshot, reads: Partial<Snapshot['reads']>): Snapshot => ({
-  ...snapshot,
-  reads: { ...snapshot.reads, ...reads },
-});
-const withOldSlurm = (snapshot: Snapshot): Snapshot => ({
-  ...snapshot,
-  sources: {
-    ...snapshot.sources,
-    slurm: { ...snapshot.sources.slurm, asOf: NOW - HOUR },
-  },
-});
 
 describe('NewsCounter', () => {
   it('shows nothing when nothing is new', () => {

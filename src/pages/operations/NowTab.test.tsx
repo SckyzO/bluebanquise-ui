@@ -12,7 +12,7 @@ import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
 import { setWindowWidth } from '../../test-window';
-import { newsCounter, queryCounter } from '../../components/news/fixtures';
+import { newsCounter, queryCounter } from '../../components/news/fixtures/news';
 import { Operations } from '../Operations';
 import {
   MINUTE,

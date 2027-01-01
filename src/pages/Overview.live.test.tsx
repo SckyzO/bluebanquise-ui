@@ -4,7 +4,7 @@ import { MAP_CHOICE_KEYS } from '../app/keptChoice';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
 import type { Role } from '../app/role';
 import { mapsSiteKey } from '../components/maps/modes';
-import { newsCounter, newsWindow, queryCounter } from '../components/news/fixtures';
+import { newsCounter, newsWindow, queryCounter } from '../components/news/fixtures/news';
 import { LIVE_DEFAULTS } from '../config';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';

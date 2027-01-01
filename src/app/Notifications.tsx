@@ -3,12 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ActionJob, Notification, Snapshot } from '../data/model';
 import { useBatches } from '../components/actions/useBatches';
+import { BellNews } from '../components/news/BellNews';
+import { useNews } from '../components/news/useNews';
 import { JobId } from '../components/JobId';
 import { JobResultDialog } from '../components/JobResultDialog';
 import { forViewer } from '../data/feed';
 import { noDataText } from '../data/noData';
 import { shortSets } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
+import { useSharedNow } from '../pages/overview/nowData';
 import { focusIfLost } from './focus';
 import { useRun } from './directorContext';
 import { useRole } from './role';
@@ -43,7 +46,8 @@ function labelOf({ job, service, count }: Notification): string {
  * replayed were said the first time: they are read, and have no toast. Nor has a job that ended well
  * while the toast of its power change counts the batches (`Batches.counts`). A line, like the button of a
  * toast, opens the alert, the Overview for a service, or the result of a finished job. `forViewer`
- * says what a viewer gets.
+ * says what a viewer gets. When the reader chose the bell for it in Profile, what is new since the
+ * visit is at the top, and in the count until it is marked as seen.
  */
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
@@ -71,6 +75,7 @@ export function Notifications() {
     },
     [navigate]
   );
+  const news = useNews('bell', useSharedNow());
   const { counts } = useBatches();
   const run = useRun();
   const [readRun, setReadRun] = useState(run);
@@ -154,13 +159,17 @@ export function Notifications() {
           }
         }}
       >
-        <NotificationsPanel.Trigger ref={trigger} count={open ? 0 : unread.length} />
+        <NotificationsPanel.Trigger
+          ref={trigger}
+          count={(open ? 0 : unread.length) + (news?.total ?? 0)}
+        />
         <NotificationsPanel.Content>
           <NotificationsPanel.Header
             title="Notifications"
             onMarkAllRead={() => setFresh(new Set())}
           />
-          <NotificationsPanel.List>
+          <NotificationsPanel.List maxHeight="max-h-[min(38rem,calc(100dvh-9rem))]">
+            <BellNews news={news} close={() => setOpen(false)} />
             {notifications.length === 0 ? (
               // Before the first answer of Alertmanager, an empty bell must not read as "all is well".
               <NotificationsPanel.Empty

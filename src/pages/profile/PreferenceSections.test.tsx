@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { RoleContext, roleValue } from '../../app/role';
@@ -6,6 +6,7 @@ import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { KeyboardSection } from './KeyboardSection';
+import { NewsSection } from './NewsSection';
 import { NotificationsSection } from './NotificationsSection';
 
 beforeEach(() => localStorage.clear());
@@ -41,5 +42,60 @@ describe('the preference sections', () => {
     );
     expect(screen.queryByRole('list', { name: 'Most used' })).toBeNull();
     expect(screen.queryByText('Most used')).toBeNull();
+  });
+
+  describe('New since your visit', () => {
+    const show = () =>
+      render(
+        <PreferencesProvider>
+          <NewsSection id="news" title="New since your visit" />
+        </PreferencesProvider>
+      );
+    const card = (name: string) => screen.getByRole('radio', { name });
+    const stored = () => JSON.parse(localStorage.getItem('bbui.preferences')!).news;
+
+    it('has three cards, each with its words and a drawing that no screen reader hears', () => {
+      show();
+      const group = screen.getByRole('radiogroup', { name: 'New since your visit' });
+      expect(
+        within(group)
+          .getAllByRole('radio')
+          .map((radio) => [radio.getAttribute('value'), (radio as HTMLInputElement).checked])
+      ).toEqual([
+        ['counter', true],
+        ['banner', false],
+        ['bell', false],
+      ]);
+      expect(card('Counter')).toHaveAccessibleDescription(
+        'A number beside the title. Click it for the list. It takes no room on the page.'
+      );
+      expect(card('Banner')).toHaveAccessibleDescription(
+        'A line across the page, with the newest by name. You close it, and it comes back when there is more.'
+      );
+      expect(card('Bell')).toHaveAccessibleDescription(
+        'At the top of the notifications, on every page. The bell has the number, and you open it for the names.'
+      );
+      const drawings = group.querySelectorAll('svg');
+      expect(drawings).toHaveLength(3);
+      for (const drawing of drawings) expect(drawing).toHaveAttribute('aria-hidden', 'true');
+      expect(
+        screen.getByText(
+          'Where Overview and Operations say what is new. With nothing new, nothing shows.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('keeps the card chosen by a click anywhere on it', () => {
+      const { container, unmount } = show();
+      fireEvent.click(
+        container.querySelectorAll('svg')[container.querySelectorAll('svg').length - 1]!
+      );
+      expect(card('Bell')).toBeChecked();
+      expect(card('Counter')).not.toBeChecked();
+      expect(stored()).toBe('bell');
+      unmount();
+      show();
+      expect(card('Bell')).toBeChecked();
+    });
   });
 });
