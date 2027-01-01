@@ -2005,10 +2005,10 @@ describe('a Prometheus that is stopped', () => {
     director.select('gpu');
     vi.advanceTimersByTime(60_000);
     director.next();
-    vi.advanceTimersByTime(3600_000);
+    vi.advanceTimersByTime(10 * 60_000);
     director.next();
     director.previous();
-    // The hour is not played again: the stop is that much later.
+    // These ten minutes are not played again: the stop is that much later.
     expect(since()).toBeGreaterThan(NOW + 60_000);
     director.reset();
     expect(since()).toBeUndefined();
