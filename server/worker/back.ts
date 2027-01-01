@@ -313,8 +313,8 @@ export function backEntry(row: PlanRow, { name, step }: BackRun, at: number) {
   };
 }
 
-/** The nodes that are not back once the return has run, and why, null when nothing says it. */
-export type Out = ReadonlyMap<string, string | null>;
+/** The nodes that are not back once the return has run, and why. */
+export type Out = ReadonlyMap<string, string>;
 
 /** The plan's nodes that are not back, from what the packs say once the return has run. */
 export const notBack = (plan: PlanRow, { nodeOf }: Pick<Nodes, 'nodeOf'>): Out =>
@@ -336,22 +336,12 @@ export function finished(row: PlanRow, step: BackUnder, out: Out): PlanRow {
 }
 
 /**
- * Whether the end has begun: a pack has taken a call of the return, or said what becomes of a node. The
- * first step opens at `returningAt`, and a probe opens before anything is asked.
+ * " The end ran 74 minutes late.", or nothing when it ran within two ticks of its time: one may begin
+ * just before it, and take a while.
  */
-export function hasBegun({ step, work, returningAt }: PlanRow): boolean {
-  if (step !== null && (step.name !== 'probe' || step.at !== returningAt)) return true;
-  return [...work.values()].some(({ job, note }) => job !== null || note !== null);
-}
-
-/** Whether the first probes of a return, which knew nothing of any node, have had an answer. */
-export const isHeard = ({ jobs, failed, marks }: BackUnder): boolean =>
-  jobs.size + failed.size + marks.size > 0;
-
-/** " The end ran 74 minutes late.", or nothing when it ran within a tick of its time. */
 function lateness({ returningAt, endsAt }: PlanRow): string {
   const late = returningAt === null ? 0 : returningAt - endsAt;
-  if (late <= TICK_MS) return '';
+  if (late <= 2 * TICK_MS) return '';
   const [count, unit] =
     late < 60_000 ? [Math.round(late / 1000), 'second'] : [Math.round(late / 60_000), 'minute'];
   return ` The end ran ${count} ${unit}${count === 1 ? '' : 's'} late.`;
@@ -362,8 +352,7 @@ function lateness({ returningAt, endsAt }: PlanRow): string {
  * already: it has another one only for the nodes that stay out.
  */
 export function lastEntry(row: PlanRow, step: BackUnder, out: Out, at: number) {
-  const whys = new Map([...out].flatMap(([host, why]) => (why === null ? [] : [[host, why]])));
-  const failures = byReason(row, new Map([...whys, ...step.failed]));
+  const failures = byReason(row, new Map([...out, ...step.failed]));
   const noteOf = (room = 0) => entryText(noted(row, new Map(), failures), room);
   if (row.state === 'cancelled') {
     const { held } = row;

@@ -257,7 +257,7 @@ function runReturn(w: World, plan: SimPlan, failures: Failures): void {
   plan.held = inPlanOrder(plan, bringBack(w, plan, failures));
   // Its own entry has said that it was cancelled: only the nodes that stay out are news.
   if (plan.held.length === 0) return;
-  record(w, plan, 'held', plan.held, noted(plan, new Map(), failures), PLAN_USER);
+  record(w, plan, 'held', plan.held, lastText(plan, failures), PLAN_USER);
 }
 
 /**
@@ -285,10 +285,17 @@ function bringBack(w: World, plan: SimPlan, failures: Failures): string[] {
   const failed = new Set(failedOn(failures));
   const stay = [...inMaintenance.filter((name) => !stopped.has(name)), ...outAgain(plan, nodeOf)];
   for (const name of stay) {
-    const why = failed.has(name) ? null : whyOut(nodeOf(name), plan);
-    if (why !== null) fileUnder(failures, why, [name]);
+    if (!failed.has(name)) fileUnder(failures, whyOut(nodeOf(name), plan), [name]);
   }
   return [...stay, ...failed];
+}
+
+// The text of the last entry: the reasons in the order of their first nodes in the plan.
+function lastText(plan: SimPlan, failures: Failures): string {
+  const place = new Map(plan.hosts.map((name, i) => [name, i]));
+  const first = (names: string[]) => Math.min(...names.map((name) => place.get(name)!));
+  const sorted = [...failures].sort(([, a], [, b]) => first(a) - first(b));
+  return noted(plan, new Map(), new Map(sorted));
 }
 
 // The finish of its end: the return, then the plan ends, or is held with the nodes that did not
@@ -298,7 +305,7 @@ function finish(w: World, plan: SimPlan, failures: Failures): void {
   plan.held = held;
   plan.state = state;
   const hosts = plan.state === 'held' ? plan.held : plan.hosts;
-  record(w, plan, plan.state, hosts, noted(plan, new Map(), failures), PLAN_USER);
+  record(w, plan, plan.state, hosts, lastText(plan, failures), PLAN_USER);
 }
 
 // Whether the drain or the start that is due waits for another plan to give back a node they share.

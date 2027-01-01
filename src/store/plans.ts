@@ -458,12 +458,12 @@ export function outAgain(plan: StorePlan, nodeOf: (name: string) => PlanNode): s
 }
 
 /**
- * Why a node is not back once the return has run, though no step failed on it; null when it is back.
- * Still in the maintenance of the plan, it has not passed its checks.
+ * Why a node is not back once the return has run, when no call for it failed. Still in the maintenance
+ * of the plan, it has not passed its checks.
  */
-export function whyOut(node: PlanNode, plan: StorePlan): string | null {
+export function whyOut(node: PlanNode, plan: StorePlan): string {
   if (inPlanMaintenance(node, plan)) return 'its checks did not pass';
-  if (!isOutAgain(node)) return null;
+  if (!isOutAgain(node)) return 'it is still drained';
   return node.refused ? 'Slurm refuses it' : 'Supervision has drained it again';
 }
 
