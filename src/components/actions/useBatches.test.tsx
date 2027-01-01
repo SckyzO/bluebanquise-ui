@@ -269,12 +269,43 @@ describe('useBatches', () => {
     ]);
   });
 
-  it('the batches left stop when the runner goes', () => {
-    const { power, send, unmount } = mount('admin');
+  it('the batches left stop when the runner goes, as a Log out does, and the journal says so', () => {
+    const { power, recordAction, batchesFor, send, unmount } = mount('admin');
     send('powerReset', names(101), 'cooling check');
     unmount();
     play(3 * BATCH_GAP_MS);
     expect(power).toHaveBeenCalledTimes(1);
+    expect(recordAction).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      {
+        hosts: batchesFor('powerReset', names(101)).slice(1).flat(),
+        action: 'Power reset not sent',
+        text: 'logged out',
+      },
+      'jdoe'
+    );
+  });
+
+  it('a take-out whose drain still runs when the runner goes: maintenance is not sent, and the journal says so', () => {
+    const { source, maintStart, recordAction, send, unmount } = mount('admin');
+    source.subscribe(() => {});
+    send('takeOut', names(2), 'cooling check');
+    unmount();
+    play(3 * BATCH_GAP_MS);
+    expect(maintStart).not.toHaveBeenCalled();
+    expect(recordAction).toHaveBeenCalledTimes(2);
+    expect(recordAction).toHaveBeenLastCalledWith(
+      { hosts: names(2), action: 'Start maintenance not sent', text: 'logged out' },
+      'jdoe'
+    );
+  });
+
+  it('a runner that goes with nothing left to send writes nothing more', () => {
+    const { recordAction, send, unmount } = mount('admin');
+    send('powerReset', names(51), 'cooling check');
+    play(BATCH_GAP_MS);
+    unmount();
+    expect(recordAction).toHaveBeenCalledTimes(1);
   });
 
   describe('the Director replaces the cluster', () => {

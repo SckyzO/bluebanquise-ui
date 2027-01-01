@@ -9,7 +9,7 @@ export type RoleValue = {
   /** Who is logged in: the demo's own user, the login on a live site. */
   user: string;
   role: Role;
-  /** null on a live site, where the role is not the reader's to switch. */
+  /** null where the role goes with the login: on a live site, and in a demo with its login page. */
   setRole: ((role: Role) => void) | null;
   /** The operator level: the hosts' details, the logs, the jobs, the free text. */
   canRead: boolean;
@@ -53,7 +53,7 @@ export function useRole(): RoleValue {
   return value;
 }
 
-/** Whether a live site no longer accepts the login; never in the demo, which has none. */
+/** Whether a live site no longer accepts the login; never in the demo, whose server checks none. */
 export const LoginRefusedContext = createContext(false);
 
 /** Set while BBUI checks no login from this address (`Session.blocked`). */
@@ -61,22 +61,24 @@ export const LoginBlockedContext = createContext<Blockage | null>(null);
 
 type RoleGuardValue = {
   setDirty: (dirty: boolean) => void;
-  pending: Role | null;
+  /** Whether a switch of role, or a Log out of the demo, waits for an answer. */
+  pending: boolean;
   proceed: () => void;
   cancel: () => void;
 };
 
 export const RoleGuardContext = createContext<RoleGuardValue | null>(null);
 
-const NO_GUARD = { pending: null, proceed: () => {}, cancel: () => {} };
+const NO_GUARD = { pending: false, proceed: () => {}, cancel: () => {} };
 
 /**
  * Registers the one page guard (the Settings page's) with the role provider: while `dirty`,
- * a switch to another role is held in `pending` instead of applied. `proceed` applies it,
- * `cancel` drops it. Without a provider (a test that supplies a bare RoleContext) nothing is held.
+ * a switch to another role and a Log out of the demo are held instead of applied: `pending` says
+ * so. `proceed` applies what is held, `cancel` drops it. Without a provider (a test that supplies a
+ * bare RoleContext) nothing is held.
  */
 export function useRoleSwitchGuard(dirty: boolean): {
-  pending: Role | null;
+  pending: boolean;
   proceed: () => void;
   cancel: () => void;
 } {

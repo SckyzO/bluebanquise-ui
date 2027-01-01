@@ -32,6 +32,7 @@ import {
   readSettings,
   SettingsError,
   type Address,
+  type DemoSettings,
   type LiveSettings,
 } from './settings';
 import { createInventory, createSlurmNodes } from './store/inventory';
@@ -260,18 +261,24 @@ async function atMost(ms: number, work: Promise<void>): Promise<void> {
   }
 }
 
-async function serveDemo(address: Address, dist: string, config: Asset, io: Io): Promise<void> {
-  const { basePath } = address;
+async function serveDemo(
+  settings: DemoSettings,
+  dist: string,
+  config: Asset,
+  io: Io
+): Promise<void> {
+  const { basePath, login } = settings;
   // The simulator plays every tool.
   const site = loadSite(dist, {
     basePath,
     mode: 'demo',
     tools: ['loki', 'slurmrestd'],
     plans: true,
+    demoLogin: login,
   });
   const handler = createHandler({ site, config, basePath, metrics: createMetrics() });
-  const running = await startServer(address, handler);
-  io.out(`bbui: serving the demo ${where(address, running)}`);
+  const running = await startServer(settings, handler);
+  io.out(`bbui: serving the demo ${where(settings, running)}`);
   await io.waitForStop();
   await running.stop();
 }
@@ -286,7 +293,7 @@ async function serveLive(
   const { basePath, tools } = settings;
   const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
   const plans = settings.service !== null;
-  const site = loadSite(dist, { basePath, mode: 'live', tools: optional, plans });
+  const site = loadSite(dist, { basePath, mode: 'live', tools: optional, plans, demoLogin: false });
   const metrics = createMetrics();
   let handler = createStartingHandler({ metrics });
   // Before the database opens: a second BBUI, whose port is taken, must not migrate the first one's.
@@ -368,7 +375,7 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   const rendered = renderTemplate(template, configEnv(settings.mode, env));
   const config = makeAsset(Buffer.from(rendered), 'application/json');
   if (live) await serveLive(live.settings, live.users, paths.dist, config, io);
-  else await serveDemo(settings, paths.dist, config, io);
+  else if (settings.mode === 'demo') await serveDemo(settings, paths.dist, config, io);
   return 0;
 }
 

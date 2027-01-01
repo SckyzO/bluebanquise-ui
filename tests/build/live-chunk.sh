@@ -10,6 +10,8 @@
 #
 # A live site reads all that its pages show, so no file of dist/assets says "Not connected yet"
 # either, the words of a page whose source had no code.
+#
+# The login page of the demo, known by its words, is in startDemo-….js alone too.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -88,6 +90,12 @@ done
 loaded=$(closure $eager "$live")
 if grep -qxF "$demo" <<< "$loaded"; then
   echo "FAIL: dist/assets/$demo, the demo, is loaded on a live site" >&2
+  status=1
+fi
+
+login='The password of everyone is'
+if [ "$(grep -rlF "$login" dist/assets)" != "dist/assets/$demo" ]; then
+  echo "FAIL: \"$login\", of the demo's login page, must be in dist/assets/$demo and in no other file" >&2
   status=1
 fi
 
