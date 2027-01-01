@@ -72,7 +72,11 @@ grep -q "screens\.sh v1\.2\.3 $expected\$" <<< "$out" || fail "SCREENS_BASE=v1.2
 out=$(mk docs-pictures 2>&1) || true
 grep -q "^tests/e2e-lock\.sh tests/pictures/pictures\.sh $expected\$" <<< "$out" || fail "docs-pictures does not use a tag of $expected" "$out"
 
-# 8. Two paths, two tags (the Makefile's directory is the path).
+# 8. docs-demo too (the script adds -pages).
+out=$(mk docs-demo 2>&1) || true
+grep -q "^tests/e2e-lock\.sh tests/pages/demo\.sh $expected\$" <<< "$out" || fail "docs-demo does not use a tag of $expected" "$out"
+
+# 9. Two paths, two tags (the Makefile's directory is the path).
 [ "$(tag_for /a/worktree)" != "$(tag_for /b/worktree)" ] || fail "two paths gave one tag" ""
 copy=$(mktemp -d)
 trap 'rm -rf "$copy"' EXIT
@@ -82,5 +86,5 @@ other=$(tag_for "$(cd "$copy" && pwd -P)")
 grep -q "e2e-image.sh $other\$" <<< "$out" || fail "another directory does not get its own tag $other" "$out"
 grep -q "e2e-image.sh $expected\$" <<< "$out" && fail "another directory got this worktree's tag" "$out"
 
-[ "$status" -eq 0 ] && echo "ok: test-e2e-image, test-image, test-screens and docs-pictures have tags per worktree, run and image keep latest"
+[ "$status" -eq 0 ] && echo "ok: test-e2e-image, test-image, test-screens, docs-pictures and docs-demo have tags per worktree, run and image keep latest"
 exit "$status"

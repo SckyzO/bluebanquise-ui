@@ -8,7 +8,9 @@ The demo runs on a simulated cluster, in your browser: 488 hosts, or [20, or 10,
 
 ## Start it
 
-You need Docker:
+[Try it online](https://sckyzo.github.io/bluebanquise-ui/demo/), with nothing to install. It opens on [a login page](#open-it-on-a-login-page): click a name, then "Log in". It is the demo of the last release, and the cluster is your own: nobody else sees what you do.
+
+To run it on your machine, you need Docker:
 
 ```bash
 docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 ghcr.io/sckyzo/bluebanquise-ui:latest
@@ -18,11 +20,13 @@ Then open <http://localhost:8080/?director=1>. To build the image yourself, see 
 
 To stop the demo, press `Ctrl` + `C` in the terminal.
 
-You are `jdoe`, an operator. The user menu, at the top right, switches to another [role](roles.md). The demo sends actions, which the pages of a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
+On your machine, the demo opens at once. You are `jdoe`, an operator, and the user menu, at the top right, switches to another [role](roles.md).
+
+The demo sends actions, which the pages of a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
 
 ## Open it on a login page
 
-To see the cluster as several people do, start the demo with `BBUI_DEMO_LOGIN=yes`:
+The demo online opens on a login page, to see the cluster as several people do. To have it on your machine, start the demo with `BBUI_DEMO_LOGIN=yes`:
 
 ```bash
 docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 \
