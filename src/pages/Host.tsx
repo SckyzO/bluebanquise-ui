@@ -20,7 +20,16 @@ import { hostEvents } from '../data/hostEvents';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
 import { isInstalled } from '../data/packs';
-import { useHostDetail, useSnapshot, useSource } from '../data/source';
+import { productionOf, productionSteps } from '../data/production';
+import {
+  selectNow,
+  selectReads,
+  selectSilences,
+  selectSources,
+  useHostDetail,
+  useSnapshot,
+  useSource,
+} from '../data/source';
 import { useGpuNow } from '../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
 import { verdictOf } from '../data/verdict';
@@ -37,7 +46,7 @@ import { gpusInTrouble, gpuTempThreshold, hostHasGpus, type GpuPresence } from '
 import { createJobsOn } from './host/jobsOn';
 import { NextLine } from './host/NextLine';
 import { TodoCard } from './host/TodoCard';
-import { productionOf, productionSteps, runStepsOf } from './host/production';
+import { runStepsOf } from './host/production';
 import { SectionLinks } from './host/SectionLinks';
 import { SystemTiles } from './host/SystemTiles';
 import {
@@ -51,10 +60,6 @@ import type { HostOutlet } from './host/SectionPage';
 import { UnknownHost } from './host/UnknownHost';
 import { useStepRun } from './host/useStepRun';
 
-const selectNow = (s: Snapshot) => s.now;
-const selectSources = (s: Snapshot) => s.sources;
-const selectReads = (s: Snapshot) => s.reads;
-const selectSilences = (s: Snapshot) => s.silences;
 const selectEvents = (s: Snapshot) => s.events;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {

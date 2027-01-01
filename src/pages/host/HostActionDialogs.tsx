@@ -10,18 +10,13 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
-import type { HostDetail, Snapshot } from '../../data/model';
-import { useSnapshot, useSource, type Need } from '../../data/source';
+import type { HostDetail } from '../../data/model';
+import { selectNow, useSnapshot, useSource, type Need } from '../../data/source';
 import { joinNames } from '../../data/joinNames';
+import type { Production, ProductionRecord, ProductionStep } from '../../data/production';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax, onOneLine } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
-import {
-  stepName,
-  type Production,
-  type ProductionRecord,
-  type ProductionStep,
-  type RunStepId,
-} from './production';
+import { stepName, type RunStepId } from './production';
 
 /** The page's own dialogs: the run back to production, a logbook entry, taking over a claim. */
 type PageDialog = 'logbook' | 'run' | 'takeOver';
@@ -56,8 +51,6 @@ export type DialogRequest =
       onAdded?: () => void;
     }
   | ({ kind: 'item' } & NodeActionRequest);
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** What the source must do for what a dialog sends; null for a write to BBUI's store. */
 function needOfRequest(request: DialogRequest): Need | null {

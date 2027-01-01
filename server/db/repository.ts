@@ -37,7 +37,10 @@ export type StepName = 'drain' | 'start' | 'probe' | 'stop' | 'resume';
 
 /** A plan with the worker's own state. Its lists of hosts all come in the plan's order. */
 export type PlanRow = StorePlan & {
-  /** When its return opened, null before. Kept once the plan is over: its last entry says how late. */
+  /**
+   * When the packs first answered its return, or when it was cancelled; null before. Kept once the plan
+   * is over: its last entry says how late its end began.
+   */
   returningAt: number | null;
   /** When its drain step closed, null before: a start is late from there, or from its own time. */
   drainEnded: number | null;

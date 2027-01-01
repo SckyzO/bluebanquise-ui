@@ -13,16 +13,12 @@ import { useMemo } from 'react';
 import { useHasTool } from '../../app/site';
 import { countText } from '../../data/clusterSize';
 import { knownJobs } from '../../data/jobsOnHosts';
-import type { Snapshot } from '../../data/model';
 import { noDataText, SLURMRESTD } from '../../data/noData';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, selectJobsRead, useSnapshot } from '../../data/source';
 import { MetricKpi } from '../overview/MetricKpi';
 import { useTile } from '../overview/useTile';
 import { selectNodesState, STALE } from './selectors';
 import { countSlurm } from './stats';
-
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectJobsRead = (s: Snapshot) => s.reads.jobs;
 
 function JobsKpi() {
   const jobs = useSnapshot(knownJobs);

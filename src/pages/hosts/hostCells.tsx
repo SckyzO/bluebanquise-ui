@@ -2,10 +2,7 @@
 import { Link } from 'react-router';
 import { Cut, Duration, Nothing } from '../../components/table/cells';
 import { formatDuration } from '../../data/age';
-import type { Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
-
-const selectNow = (s: Snapshot) => s.now;
+import { selectNow, useSnapshot } from '../../data/source';
 
 // The first two read the clock themselves: a tick draws them again and leaves the columns as they
 // are, or the table would search, filter and sort every host each second.

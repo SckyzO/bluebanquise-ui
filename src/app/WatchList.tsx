@@ -2,9 +2,9 @@ import { Badge, Sidebar, toast } from '@sckyzo/cosmos-react';
 import { CircleHelp, CircleX, Hourglass, List, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { countText } from '../data/clusterSize';
-import type { Host, Snapshot } from '../data/model';
+import type { Host } from '../data/model';
 import { hasNoPack, statesKnown } from '../data/packs';
-import { useSnapshot } from '../data/source';
+import { selectHosts, useSnapshot } from '../data/source';
 import { useSizeClass } from '../data/useSizeClass';
 import type { PackState } from '../data/wire';
 import { useRole } from './role';
@@ -19,8 +19,6 @@ const LOOKS: Record<WatchedState, { icon: LucideIcon; label: string; short: stri
   unknown: { icon: CircleHelp, label: 'Unknown', short: 'Unknown' },
   maintenance: { icon: Wrench, label: 'Maintenance', short: 'Maint.' },
 };
-
-const selectHosts = (s: Snapshot) => s.hosts;
 
 // What another pack says of a host while the packs are waited for: unknown is then no news.
 const SAID_MEANWHILE = new Set<PackState>(['error', 'maintenance']);

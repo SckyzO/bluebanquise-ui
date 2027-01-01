@@ -1,8 +1,7 @@
 import { StaleBadge } from '@sckyzo/cosmos-react';
 import { useTimeZone } from '../../app/time';
 import { STALE_LABELS } from '../../components/staleLabels';
-import type { Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import { noFreshDataSince } from './missing';
 import { NOW_SOURCE_NAMES, type StalePack } from './useOperations';
 
@@ -32,8 +31,6 @@ function noticeOf({ pack, since, why }: StalePack, now: number, timeZone: string
   // Its last alerts stay, where the last state of a host does not.
   return pack === 'alertmanager' ? `${lead}.` : `${lead}: ${LEFT_OUT_SINCE[pack]}`;
 }
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** Above Now's table: a sentence and a stale badge for each source with no fresh data. */
 export function StaleNotices({ stale }: { stale: StalePack[] }) {

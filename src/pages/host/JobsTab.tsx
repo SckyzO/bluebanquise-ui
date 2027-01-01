@@ -5,14 +5,13 @@ import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import { useWindow } from '../../components/table/widths';
-import type { ReadState, SlurmJob, Snapshot } from '../../data/model';
+import type { ReadState, SlurmJob } from '../../data/model';
 import { SLURMRESTD } from '../../data/noData';
+import type { HostDetailInput } from '../../data/production';
 import { readRefreshError } from '../../data/refreshError';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import { NoJobs } from './JobsCard';
-import type { PackInput } from './production';
 
-const selectNow = (s: Snapshot) => s.now;
 const idOf = (j: SlurmJob) => j.id;
 
 /** The Slurm jobs running on the host, newest start first; when none, the Jobs card's words. */
@@ -21,7 +20,7 @@ export function JobsTab({
   jobs,
   read,
 }: {
-  input: PackInput;
+  input: HostDetailInput;
   jobs: SlurmJob[];
   /** The read that gives `jobs`. */
   read: ReadState;

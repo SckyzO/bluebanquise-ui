@@ -8,7 +8,7 @@ import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
-import { useSnapshot, useSource } from '../data/source';
+import { selectAlerts, useSnapshot, useSource } from '../data/source';
 import { AlertsTab } from './alerts/AlertsTab';
 import { ALERT_FILTER_KEYS } from './alerts/filterParams';
 import { RulesTab } from './alerts/RulesTab';
@@ -22,7 +22,6 @@ const TAB_PARAMS = {
   [RULES_TAB]: RULES_KEYS,
 };
 
-const selectAlerts = (s: Snapshot) => s.alerts;
 const selectAnswered = (s: Snapshot) => s.reads.alerts.asOf !== null;
 
 const notRead = () => () => {};

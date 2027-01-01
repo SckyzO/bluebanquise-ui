@@ -15,7 +15,7 @@ import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
 import { inMaintenance, MAINTENANCE_MAX } from '../../data/production';
 import { isStale } from '../../data/rules';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
 import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
@@ -23,8 +23,6 @@ import type { Missing } from './missing';
 import { hasBack } from './params';
 import { isNotRead, stagesOf, type Stages, type StagesInput } from './stages';
 import type { Item, Stage } from './types';
-
-const selectSnapshot = (s: Snapshot) => s;
 
 /**
  * Whether the hosts in maintenance and those in error are read, two requests and one each on a live

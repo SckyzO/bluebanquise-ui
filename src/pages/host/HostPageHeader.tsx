@@ -18,13 +18,13 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
 import { useConfig } from '../../config';
 import type { InventoryHost } from '../../data/model';
-import { holdsClaim } from '../../data/production';
+import { holdsClaim, type HostInput, toHandle } from '../../data/production';
 import type { Verdict } from '../../data/verdict';
 import { ClaimLine } from './ClaimLine';
 import type { OpenDialog } from './HostActionDialogs';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { hostQuery } from '../../data/logql';
-import { stillRunning, toHandle, type HostInput } from './production';
+import { stillRunning } from './production';
 
 /** The verdict's icon: its words say the same, colour is never the only cue. */
 const VERDICT_ICONS = {

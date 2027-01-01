@@ -11,6 +11,7 @@ import {
   planEvent,
   signed,
   toResume,
+  whyOut,
 } from '../../src/store/plans';
 import type { HostWork, PlanRow, StepName } from '../db/repository';
 import { CHANGED, type Run } from './calls';
@@ -312,26 +313,35 @@ export function backEntry(row: PlanRow, { name, step }: BackRun, at: number) {
   };
 }
 
+/** The nodes that are not back once the return has run, and why. */
+export type Out = ReadonlyMap<string, string>;
+
 /** The plan's nodes that are not back, from what the packs say once the return has run. */
-export const notBack = (plan: PlanRow, { nodeOf }: Pick<Nodes, 'nodeOf'>): string[] => [
-  ...plan.maintained.filter((host) => inPlanMaintenance(nodeOf(host), plan)),
-  ...outAgain(plan, nodeOf),
-  ...toResume(plan, nodeOf),
-];
+export const notBack = (plan: PlanRow, { nodeOf }: Pick<Nodes, 'nodeOf'>): Out =>
+  new Map(
+    [
+      ...plan.maintained.filter((host) => inPlanMaintenance(nodeOf(host), plan)),
+      ...outAgain(plan, nodeOf),
+      ...toResume(plan, nodeOf),
+    ].map((host) => [host, whyOut(nodeOf(host), plan)])
+  );
 
 /** The row of the plan once its return has run. `out`: its nodes that are not back. */
-export function finished(row: PlanRow, step: BackUnder, out: string[]): PlanRow {
+export function finished(row: PlanRow, step: BackUnder, out: Out): PlanRow {
   const last = { ...movedOn(row, step, null), returning: false, work: new Map<string, HostWork>() };
   // What its drain or its start failed on was never out: a cancelled plan does not hold it.
   return row.state === 'cancelled'
-    ? { ...last, held: inPlanOrder(row, [...out, ...step.failed.keys()]) }
-    : { ...last, ...finishOf(last, out) };
+    ? { ...last, held: inPlanOrder(row, [...out.keys(), ...step.failed.keys()]) }
+    : { ...last, ...finishOf(last, [...out.keys()]) };
 }
 
-/** " The end ran 74 minutes late.", or nothing when it ran within a tick of its time. */
+/**
+ * " The end ran 74 minutes late.", or nothing when it ran within two ticks of its time: one may begin
+ * just before it, and take a while.
+ */
 function lateness({ returningAt, endsAt }: PlanRow): string {
   const late = returningAt === null ? 0 : returningAt - endsAt;
-  if (late <= TICK_MS) return '';
+  if (late <= 2 * TICK_MS) return '';
   const [count, unit] =
     late < 60_000 ? [Math.round(late / 1000), 'second'] : [Math.round(late / 60_000), 'minute'];
   return ` The end ran ${count} ${unit}${count === 1 ? '' : 's'} late.`;
@@ -341,8 +351,9 @@ function lateness({ returningAt, endsAt }: PlanRow): string {
  * The last entry of the plan, as the simulator writes it. A plan that was cancelled has its entry
  * already: it has another one only for the nodes that stay out.
  */
-export function lastEntry(row: PlanRow, step: BackUnder, at: number) {
-  const noteOf = (room = 0) => entryText(noted(row, new Map(), byReason(row, step.failed)), room);
+export function lastEntry(row: PlanRow, step: BackUnder, out: Out, at: number) {
+  const failures = byReason(row, new Map([...out, ...step.failed]));
+  const noteOf = (room = 0) => entryText(noted(row, new Map(), failures), room);
   if (row.state === 'cancelled') {
     const { held } = row;
     return held.length === 0 ? null : planEvent(row, held, 'held', noteOf(), PLAN_USER, at);

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { focusableHeading, focusIfLost, focusIsLost, pageHeading } from '../../app/focus';
 import { ALERTS_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
-import { withParams } from '../../app/withParams';
+import { withChanges, withParams } from '../../app/withParams';
 import { backToOpener } from '../../components/actions/backToOpener';
 import { menuItems } from '../../components/actions/menuItems';
 import {
@@ -14,10 +14,18 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { useConfig } from '../../config';
 import { ALERTS_GROUP_BY } from '../../data/alertRules';
-import type { Snapshot } from '../../data/model';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
-import { useSnapshot, useSource } from '../../data/source';
+import {
+  selectAlerts,
+  selectHosts,
+  selectNow,
+  selectReads,
+  selectSilences,
+  selectUnreached,
+  useSnapshot,
+  useSource,
+} from '../../data/source';
 import { AlertDetail } from './AlertDetail';
 import { AlertFilters } from './AlertFilters';
 import { AlertGroups } from './AlertGroups';
@@ -31,13 +39,6 @@ import { Silences } from './Silences';
 import { unanswered, unknownLabel } from './unanswered';
 import { Unreached } from './Unreached';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
-
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectSilences = (s: Snapshot) => s.silences;
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
-const selectUnreached = (s: Snapshot) => s.unreached;
 
 /**
  * The alerts with their filters, the silences and the routing. The filters and the open alert live in
@@ -79,12 +80,7 @@ export function AlertsTab() {
   // Sets or clears ?alert=; the other parameters stay as they are.
   const setAlert = useCallback(
     (fp: string | null, options: { replace: boolean; state?: unknown }) =>
-      setParams((current) => {
-        const next = new URLSearchParams(current);
-        if (fp === null) next.delete('alert');
-        else next.set('alert', fp);
-        return next;
-      }, options),
+      setParams((current) => withChanges(current, { alert: fp }), options),
     [setParams]
   );
   // From the list: one new entry, marked. Back from the drawer then returns to the list.

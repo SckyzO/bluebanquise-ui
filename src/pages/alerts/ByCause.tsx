@@ -9,7 +9,7 @@ import { countText } from '../../data/clusterSize';
 import type { Host, Snapshot } from '../../data/model';
 import { waitingForHosts, type Unanswered } from '../../data/noData';
 import { alertOf } from '../../data/signals';
-import { useSnapshot } from '../../data/source';
+import { selectReads, useSnapshot } from '../../data/source';
 import { Nodes } from '../operations/itemCells';
 import { titleOf } from '../operations/rows';
 import { StaleNotices } from '../operations/StaleNotices';
@@ -18,8 +18,6 @@ import { AlertRows, GroupRows, type RowsProps } from './AlertRows';
 import { AlertSections, type ListProps, type Section } from './AlertSections';
 import { causesOf, namesText } from './causes';
 import { groupLines, OPEN_MAX } from './groupLines';
-
-const selectReads = (s: Snapshot) => s.reads;
 
 // The longest set that the line of a cause says whole, in mono characters.
 const SET_MAX = 24;

@@ -5,8 +5,8 @@ import { LoginRefusedContext } from '../../app/role';
 import type { Snapshot } from '../../data/model';
 import { refreshErrorOf } from '../../data/refreshError';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
-import { levelOf, ruleAlertsKnown, ruleNote } from '../../data/thresholds';
-import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import { ruleAlertsKnown, ruleNote } from '../../data/thresholds';
+import type { RangeAnswer } from '../../data/useRangeQuery';
 import { rulesParams } from '../../app/rulesTab';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -23,13 +23,13 @@ import {
   axisFloor,
   bands,
   formatWithLimits,
-  LIMIT_NAMES,
-  limitsOf,
+  limitLines,
   METRICS,
   rangeStats,
   type Metric,
 } from './metrics';
-import { useAtPause, useThresholds, type HostThresholds } from './useThresholds';
+import { useMetricCharts, useMetricValue } from './useMetric';
+import { useAtPause, type HostThresholds } from './useThresholds';
 
 const DAY_MS = 86_400_000;
 
@@ -112,21 +112,15 @@ function MetricCard({
   const { rangeMs } = useTimeRange();
   const timeZone = useTimeZone();
   const refused = useContext(LoginRefusedContext);
-  // The value is the newest sample, whatever the range: a long range steps over the last minutes.
-  const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
+  const value = useMetricValue(metric, host, chart, paused);
+  const { current, last, answer, thresholds, limits, level, intent } = value;
   const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
   const data = useMemo(() => points.map((p) => p.v), [points]);
   const times = useMemo(() => points.map((p) => p.t), [points]);
   const { categories, xTicks, formatXTick } = useTimeAxis(times, rangeMs);
-  const last = current.series?.points.at(-1)?.v;
   const source = useSource();
   // Held here and not by the text, which goes away while a new range is asked.
   const held = useAtPause(source.getSnapshot, paused);
-  const answer = useThresholds(host, metric.key, chart, rangeMs, paused);
-  const thresholds = answer?.state === 'known' ? answer.thresholds : null;
-  const limits = limitsOf(metric, thresholds);
-  const level = thresholds && levelOf(thresholds, last);
-  const intent = limits.find((l) => l.level === level)?.intent;
   const stats = rangeStats(data);
   // The value answered with no point: a host that has just died still has the curve of its past.
   const silent = current.series !== null && last === undefined;
@@ -230,12 +224,7 @@ function MetricCard({
                 )}
                 xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
                 // No label: the legend names the lines, which can be too close for two.
-                referenceLines={limits.map(({ level, at, intent }) => ({
-                  value: at,
-                  name: LIMIT_NAMES[level],
-                  intent,
-                  dashed: true,
-                }))}
+                referenceLines={limitLines(limits)}
                 referenceLinesInTooltip
                 referenceBands={bands(metric, data, {
                   warning: thresholds?.warning?.at ?? null,
@@ -253,19 +242,14 @@ function MetricCard({
 
 export function Metrics({ host, paused }: { host: string; paused: boolean }) {
   const { links } = useConfig();
-  const { range, rangeMs } = useTimeRange();
-  // One query per series: a fixed set, so the hooks are written out.
-  const cpu = useRangeQuery('cpu', host, rangeMs, paused);
-  const memory = useRangeQuery('memory', host, rangeMs, paused);
-  const temperature = useRangeQuery('temperature', host, rangeMs, paused);
-  const powerW = useRangeQuery('powerW', host, rangeMs, paused);
-  const answers = { cpu, memory, temperature, powerW };
+  const { range } = useTimeRange();
+  const charts = useMetricCharts(host, paused);
   const phrase = rangePhrase(range);
   return (
     <Panel
       title="Metrics"
       sub={`Prometheus, ${phrase} · min, average and max over the range`}
-      help={<HistoryNote start={cpu.start} since={cpu.since} />}
+      help={<HistoryNote start={charts.cpu.start} since={charts.cpu.since} />}
       action={<ExternalLinkButton label="Open in Grafana" url={grafanaUrl(links, host)} />}
     >
       {/* Two charts a row from 56 rem of the section's width (rem is 16 px): under it, a chart is
@@ -277,7 +261,7 @@ export function Metrics({ host, paused }: { host: string; paused: boolean }) {
               key={metric.key}
               metric={metric}
               host={host}
-              chart={answers[metric.key]}
+              chart={charts[metric.key]}
               paused={paused}
               phrase={phrase}
             />

@@ -5,12 +5,10 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { countText } from '../../data/clusterSize';
 import { knownJobs } from '../../data/jobsOnHosts';
-import type { SlurmJob, Snapshot } from '../../data/model';
+import type { SlurmJob } from '../../data/model';
 import { SLURMRESTD } from '../../data/noData';
-import { useSnapshot } from '../../data/source';
+import { selectJobsRead, useSnapshot } from '../../data/source';
 import { waitingBy } from './waiting';
-
-const selectRead = (s: Snapshot) => s.reads.jobs;
 
 const LINES = [
   ['reason', 'By reason'],
@@ -58,7 +56,7 @@ function Line({
 /** Why the pending jobs wait, for a site with slurmrestd: too many to read one by one. */
 export function WhyWaiting() {
   const jobs = useSnapshot(knownJobs);
-  const read = useSnapshot(selectRead);
+  const read = useSnapshot(selectJobsRead);
   const title = 'Why jobs wait';
   if (jobs === null) {
     return (

@@ -3,10 +3,11 @@
 # must run every step of check-steps, every part of the unit and of the end-to-end tests, the checks of
 # the image, and the database tests. A step added to the Makefile alone, or a part taken out of a
 # matrix, fails here, and so does a job or a part that is there without counting (skipped, or its
-# failure dropped). A pull request that changes only Markdown leaves ci.yml out: its filter must skip
-# nothing else, and no Markdown file that a test reads. wiki.yml checks the Markdown of every pull
-# request and of main, docs.yml builds and publishes the wiki of each release. SHARD=<n>/<count> runs
-# one part of `make test` or of `make test-e2e-image`, and `make check` always runs every unit test.
+# failure dropped). The browser tests that fail must leave their traces. A pull request that
+# changes only Markdown leaves ci.yml out: its filter must skip nothing else, and no Markdown file that
+# a test reads. wiki.yml checks the Markdown of every pull request and of main, docs.yml builds and
+# publishes the wiki of each release. SHARD=<n>/<count> runs one part of `make test` or of
+# `make test-e2e-image`, and `make check` always runs every unit test.
 # Reads files and `make -n`: nothing is run, docker is not needed.
 set -euo pipefail
 
@@ -29,11 +30,13 @@ if [ -z "$steps" ] || [ "$(grep -c '^check-steps:' Makefile)" -ne 1 ]; then
 fi
 
 # Which of <steps> <workflow> leaves out, and what it runs without counting it, one line each: a job or
-# a part that is skipped, or whose failure is dropped.
+# a part that is skipped, or whose failure is dropped. The upload of what a failed run leaves is the one
+# step that may wait for a failure.
 left_out() { # <workflow> <steps>
   local step made
   made=$(sed -nE 's/^ *- run: make (.*)$/ \1 /p' "$1")
-  grep -E '^ *(- )?(if|continue-on-error|exclude|include):|- run: .*[|&;]' "$1" || true
+  sed -E '/^ *- if: failure\(\)$/ { N; /\n *uses: actions\/upload-artifact@/d }' "$1" |
+    grep -E '^ *(- )?(if|continue-on-error|exclude|include):|- run: .*[|&;]' || true
   for step in $2; do
     grep -qF " $step " <<< "$made" || echo "the step $step"
   done
@@ -82,6 +85,18 @@ missing() { # <workflow>
   skipped "$1"
   parts test shard 'the unit tests' "$1"
   parts test-e2e-image part 'the end-to-end tests' "$1"
+  untraced "$1"
+}
+
+# The lines of the job <name> of <workflow>.
+job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
+
+# The upload of the traces, when it is not in the job of the browser tests, after them.
+untraced() { # <workflow>
+  local after
+  after=$(job e2e-image "$1" | sed -n '/- run: make .* test-e2e-image /,$p')
+  grep -qE '^ *uses: actions/upload-artifact@' <<< "$(grep -A1 -E '^ *- if: failure\(\)$' <<< "$after")" &&
+    grep -qE '^ *path: test-results/$' <<< "$after" || echo "the traces of the browser tests that fail"
 }
 
 # What <workflow> leaves out of a target that runs whole, or once for each part of its job's matrix.
@@ -124,7 +139,6 @@ left=$(left_out .github/workflows/docs.yml 'docs-pictures docs docs-demo')
 # has uploaded, so it goes after it, with the rights that GitHub Pages asks for.
 unpublished() { # <workflow>
   local build deploy
-  job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
   build=$(job build "$1")
   deploy=$(job deploy "$1")
   grep -qE '^ *- uses: actions/upload-pages-artifact@' <<< "$build" || echo "the upload of the site"
@@ -157,6 +171,15 @@ for n in 1 2 3 4; do
 done
 sees 'the parts of the end-to-end tests' 's,test-e2e-image SHARD=.*,,'
 sees 'if: false' 's/^  unit:$/&\n    if: false/'
+sees 'if: failure()' 's/^  unit:$/&\n    if: failure()/'
+sees 'if: failure()' 's/^( *)- (run: make .* test-e2e-image .*)/\1- if: failure()\n\1  \2/'
+sees 'the traces of the browser tests' '/^ *- if: failure\(\)$/d'
+sees 'the traces of the browser tests' '/uses: actions\/upload-artifact@/d'
+sees 'the traces of the browser tests' 's,path: test-results/$,path: dist/,'
+# In another job, then before the tests.
+upload='      - if: failure()\n        uses: actions/upload-artifact@0\n        with:\n          path: test-results/'
+sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days:/d; s,^ *- run: make .* test-pg\$,&\n$upload,"
+sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days:/d; s,^ *- run: make .* test-e2e-image .*,$upload\n&,"
 sees 'continue-on-error: true' 's/^  unit:$/&\n    continue-on-error: true/'
 sees 'exclude: ' 's,^( *)shard: .*,&\n\1exclude: [{ shard: 3/3 }],'
 sees '|| true' 's,- run: make .* test SHARD=.*,& || true,'

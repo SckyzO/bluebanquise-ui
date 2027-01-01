@@ -719,7 +719,7 @@ describe('the planner', () => {
         [START_MAINTENANCE, 'c[033-036]', `${SIGNED}. Already drained, left as it was: c034.`],
         ['End maintenance', 'c[033,035-036]', SIGNED],
         ['Resume', 'c[033,035-036]', SIGNED],
-        ['held', 'c034', SIGNED],
+        ['held', 'c034', `${SIGNED}. Failed on c034: Supervision has drained it again.`],
       ]);
     },
     PLAN_TIMEOUT

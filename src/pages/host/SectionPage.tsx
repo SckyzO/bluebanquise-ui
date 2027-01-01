@@ -9,8 +9,9 @@ import { RefreshError } from '../../components/RefreshError';
 import { PACK_NAMES } from '../../data/actionNames';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { ActionJob, ReadState, SlurmJob, Snapshot } from '../../data/model';
+import type { HostInput } from '../../data/production';
 import { heldError } from '../../data/refreshError';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, useSnapshot } from '../../data/source';
 import { useConsole } from '../../data/useConsole';
 import { Gpus } from './Gpus';
 import type { GpuPresence } from './gpus';
@@ -22,10 +23,7 @@ import { JournalPage } from './JournalPage';
 import { Metrics } from './Metrics';
 import { OverviewTab } from './OverviewTab';
 import { Probes } from './Probes';
-import type { HostInput } from './production';
 import type { HostSection } from './sections';
-
-const selectHosts = (s: Snapshot) => s.hosts;
 
 /** What the host page's layout gives its section: the data it holds once, for every section. */
 export type HostOutlet = {

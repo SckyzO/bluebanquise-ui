@@ -8,12 +8,12 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { withChanges } from '../../app/withParams';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { knownFacts } from '../../data/inventoryFacts';
-import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForStore } from '../../data/noData';
 import { MAINTENANCE_MAX } from '../../data/production';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectHosts, selectNow, selectReads, useSnapshot, useSource } from '../../data/source';
 import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
@@ -44,10 +44,6 @@ const GROUP_OPTIONS: { value: NowFilters['groupby']; label: string }[] = [
 const NOTHING =
   'No node is in error, drained, down or in maintenance, and no alert fires on a host.';
 
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
-const selectHosts = (s: Snapshot) => s.hosts;
-
 /** The Now tab, on the data the page read for it. */
 export function NowTab({ ops }: { ops: NowData }) {
   // Operators and admins read the free text; a viewer, states and names.
@@ -66,17 +62,7 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   // A default leaves the address: `null` or '' removes the parameter.
   const change = (changes: Partial<Record<NowKey, string | null>>) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === null || value === '') next.delete(key);
-          else next.set(key, value);
-        }
-        return next;
-      },
-      { replace: true }
-    );
+    setParams((current) => withChanges(current, changes), { replace: true });
   const setWho = (who: string) => change({ who: who === 'all' ? null : who });
   // With no rack in the inventory, a link to Group by rack splits no row: it is the default.
   const groupOptions = GROUP_OPTIONS.filter((o) => o.value !== 'rack' || known.has('rack'));

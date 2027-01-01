@@ -10,9 +10,9 @@ import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
 import { useWindow } from '../../components/table/widths';
-import type { HostDetail, Snapshot } from '../../data/model';
+import type { HostDetail } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import { cardLines } from './cardLines';
 import { Age, LastUpdateCell, Nodes, StageCell, What, Who } from './itemCells';
 import { NODES_COLUMN, NODES_COLUMN_WIDEST, ageOf, factsOf } from './itemText';
@@ -35,8 +35,6 @@ const ACTION_LABELS: Record<NonNullable<Row['action']>, string> = {
   takeOver: 'Take over…',
   finish: 'Finish',
 };
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** The time a row's Last update shows; null for a step or a count, which have none. */
 function updateAt(row: Row): number | null {

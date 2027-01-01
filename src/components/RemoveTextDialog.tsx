@@ -3,17 +3,14 @@ import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } fr
 import { focusIsLost } from '../app/focus';
 import { useRole } from '../app/role';
 import { useTimeZone } from '../app/time';
-import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
-import { useSnapshot, useSource } from '../data/source';
+import { selectNow, useSnapshot, useSource } from '../data/source';
 import { STORE_TEXT_MAX, validateReason } from '../data/validate';
 import { StoreError } from '../store/errors';
 import { alreadyRemovedBy } from '../store/removal';
 import { breakable } from './breakable';
 import type { RemovableEntry } from './useRemoveText';
 import { useFormWrite } from './useStoreWrite';
-
-const selectNow = (s: Snapshot) => s.now;
 
 const BOX = 'rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm';
 

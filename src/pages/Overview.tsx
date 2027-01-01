@@ -6,8 +6,7 @@ import { NewsBanner } from '../components/news/NewsBanner';
 import { NewsCounter } from '../components/news/NewsCounter';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
-import type { Snapshot } from '../data/model';
-import { useSnapshot } from '../data/source';
+import { selectInventorySize, useSnapshot } from '../data/source';
 import { useConfig } from '../config';
 import { AllocatedProvider } from './overview/allocated';
 import { DisplayButton } from './overview/DisplayButton';
@@ -20,10 +19,6 @@ import { OverviewChoicesProvider, useOverviewChoices } from './overview/overview
 import { ServicesLine } from './overview/ServicesLine';
 import { placeOf } from './overview/widgets/registry';
 import { WidgetLines } from './overview/widgets/WidgetLines';
-
-// null before the inventory has answered.
-const selectHostCount = (s: Snapshot) =>
-  s.reads.inventory.asOf === null ? null : s.inventory.length;
 
 // Under the provider, which the page is not.
 const Counter = () => <NewsCounter now={useNowData()} />;
@@ -52,7 +47,7 @@ function Cards({ newsHeight }: { newsHeight: number }) {
 export function Overview() {
   const { clusterName } = useConfig();
   const { phone } = useWindow();
-  const hostCount = useSnapshot(selectHostCount);
+  const hostCount = useSnapshot(selectInventorySize);
   const [newsHeight, setNewsHeight] = useState(0);
   const [isChoosing, setIsChoosing] = useState(false);
   const button = useRef<HTMLButtonElement>(null);

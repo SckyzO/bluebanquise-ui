@@ -19,11 +19,10 @@ import { useRole } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
 import { useFormWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
-import type { Snapshot } from '../../data/model';
 import { countedNames } from '../../data/nodeset';
 import { isSlurmKnown } from '../../data/packs';
 import { drainFrom, planConflict, type PlanInput, type PlanKind } from '../../data/plans';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectHosts, selectNow, selectPlans, useSnapshot, useSource } from '../../data/source';
 import {
   DRAIN_LEADS_H,
   HOUR,
@@ -36,10 +35,6 @@ import {
 } from '../../data/validate';
 import { PLAN_KIND_LABELS } from './planned';
 import { conflictError, nodesLine, openingWhen, pickerDay, timeOf, whenOf } from './planForm';
-
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectPlans = (s: Snapshot) => s.board.plans;
-const selectNow = (s: Snapshot) => s.now;
 
 /** The drain's default lead, in hours, so running jobs can end. */
 const DEFAULT_LEAD_H = 4;

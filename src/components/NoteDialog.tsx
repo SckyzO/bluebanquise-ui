@@ -10,17 +10,14 @@ import {
 } from 'react';
 import { focusIfLost } from '../app/focus';
 import { useRole } from '../app/role';
-import type { Snapshot } from '../data/model';
 import { countedNames, fold } from '../data/nodeset';
-import { useSnapshot, useSource } from '../data/source';
+import { selectHosts, useSnapshot, useSource } from '../data/source';
 import { parseNodeset, validateNote } from '../data/validate';
 import { NOTE_ASK } from './actionAsks';
 import { nodesText } from './actions/actionText';
 import { breakable } from './breakable';
 import { ScrollRegion } from './ScrollRegion';
 import { useFormWrite } from './useStoreWrite';
-
-const selectHosts = (s: Snapshot) => s.hosts;
 
 /**
  * The keys of a comment, as Cosmos's `CommentComposer` has them with `submitOnEnter`: Enter sends

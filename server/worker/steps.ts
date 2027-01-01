@@ -14,6 +14,9 @@ import { isTakeOut, workOf, type TakeOut } from './under';
 /** The longest that the calls of one plan last in a tick, ms: the other plans and the claims wait. */
 export const CALLS_MS = 60_000;
 
+/** When a return begins that the packs answer in this tick, ms: when the tick took up the plan. */
+export const beganAt = ({ until }: Pick<Run, 'until'>): number => until - CALLS_MS;
+
 export const moveOf = (row: PlanRow, at: number) => nextMove(row, at, readyAt(row));
 
 /** Whether `name` is due in the plan at `at`, and not too late. */
@@ -195,10 +198,23 @@ export function createSteps({ lease, repository, now, audit, log, stop }: Deps) 
       return row !== undefined && isSame ? row : null;
     },
 
-    /** Writes what became of these hosts, for the server that takes over. */
-    async keep({ plan, step }: Run, hosts: readonly string[]): Promise<void> {
+    /**
+     * Writes what became of these hosts, for the server that takes over. With the first answer of a
+     * return goes the time it began: a server that stops between two writes would lose it.
+     */
+    async keep(run: Run, hosts: readonly string[]): Promise<void> {
+      const { plan, step } = run;
       const work = workOf(step, hosts);
-      if (work.size > 0) await lease.asLeader((rows) => rows.setWork(plan.id, work));
+      if (work.size === 0) return;
+      const isAnswer = [...work.values()].some(({ job, note }) => job !== null || note !== null);
+      const begins = plan.returning && plan.returningAt === null && isAnswer;
+      await lease.asLeader(async (rows) => {
+        await rows.setWork(plan.id, work);
+        if (!begins) return;
+        const row = await rows.plan(plan.id);
+        if (row?.returningAt === null) await rows.savePlan({ ...row, returningAt: beganAt(run) });
+      });
+      if (begins) run.plan = { ...plan, returningAt: beganAt(run) };
     },
 
     /** Whether the step still wants its calls. A return is never too late, and nobody cancels it. */

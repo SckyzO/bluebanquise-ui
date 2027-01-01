@@ -421,6 +421,23 @@ export function useSnapshot<T>(select: (s: Snapshot) => T): T {
 /** The whole snapshot, for `useSnapshot`: the component renders again at each change of it. */
 export const selectSnapshot = (s: Snapshot) => s;
 
+// The parts of the snapshot that several files read, for `useSnapshot`.
+export const selectNow = (s: Snapshot) => s.now;
+export const selectHosts = (s: Snapshot) => s.hosts;
+export const selectReads = (s: Snapshot) => s.reads;
+export const selectJobsRead = (s: Snapshot) => s.reads.jobs;
+export const selectSources = (s: Snapshot) => s.sources;
+export const selectAlerts = (s: Snapshot) => s.alerts;
+export const selectRuleAlerts = (s: Snapshot) => s.ruleAlerts;
+export const selectSilences = (s: Snapshot) => s.silences;
+export const selectUnreached = (s: Snapshot) => s.unreached;
+export const selectActions = (s: Snapshot) => s.actions;
+export const selectJobCounts = (s: Snapshot) => s.jobCounts;
+export const selectPlans = (s: Snapshot) => s.board.plans;
+/** How many hosts the inventory lists; null before it has answered. */
+export const selectInventorySize = (s: Snapshot) =>
+  s.reads.inventory.asOf === null ? null : s.inventory.length;
+
 /**
  * The detail of a host, read again after each change of the snapshot: the source builds the series
  * on each call, so the page asks once per snapshot, not once per render.

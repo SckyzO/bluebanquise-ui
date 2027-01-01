@@ -13,7 +13,7 @@ import { packVerdict, untriedOf } from '../../data/packTrial';
 import { takeBackText, wholeBlock } from '../../data/probeLines';
 import { scriptNameError, scriptSkeleton } from '../../data/probeScript';
 import { siteGroups } from '../../data/probeTargets';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectHosts, selectReads, useSnapshot, useSource } from '../../data/source';
 import { verdictOf } from '../../data/trial';
 import { TypedCount } from '../TypedCount';
 import {
@@ -44,8 +44,6 @@ import { useProbeTests } from './useProbeTests';
 import { useTrial } from './useTrial';
 import { WhereFields, type PendingGroup } from './WhereFields';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectReads = (s: Snapshot) => s.reads;
 // A site without the pack may still have Slurm, and an on_fail that calls scontrol by itself.
 const selectSlurmKnown = (s: Snapshot) => s.reads.slurmSummary.asOf !== null;
 

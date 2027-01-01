@@ -8,13 +8,11 @@ import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
 import { holds } from '../../data/normalize/parts';
 import { hasSlurm } from '../../data/packs';
-import { useSnapshot } from '../../data/source';
+import { selectInventorySize, useSnapshot } from '../../data/source';
 import { SLICE_SIZE } from '../../data/units';
 import { mapsSiteKey, offeredModes, startMode, type MapMode } from './modes';
 import { zonesOf } from './zones';
 
-// null before the inventory has answered.
-const selectSize = (s: Snapshot) => (s.reads.inventory.asOf === null ? null : s.inventory.length);
 const selectRacks = (s: Snapshot) => knownFacts(s.inventory).has('rack');
 const selectIslands = (s: Snapshot) => s.inventory.some((h) => h.island !== null);
 
@@ -33,7 +31,7 @@ const selectSlurmAwaited = (s: Snapshot) => {
  */
 export function useMapMode(place: keyof typeof MAP_CHOICE_KEYS, groups?: string[]) {
   const { maps } = useConfig();
-  const hosts = useSnapshot(selectSize);
+  const hosts = useSnapshot(selectInventorySize);
   const hasRacks = useSnapshot(selectRacks);
   const selectLines = useCallback(
     (s: Snapshot) => zonesOf(s.hosts, groups).zones.length > 0,

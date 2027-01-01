@@ -1,9 +1,10 @@
 // The next step under the section links: out of production, the step to do next and how far the
 // way back has gone, with a link to the card that holds the steps. While a run has a view, its line
 // takes the place of all that. The page puts it under the row, on every section the card is not on.
+import type { ProductionStep } from '../../data/production';
 import { Badge, StepMark } from '@sckyzo/cosmos-react';
 import { RunLine } from './RunLine';
-import { nextStep, stepsDone, type ProductionStep } from './production';
+import { nextStep, stepsDone } from './production';
 import { StepProgress } from './StepProgress';
 import { STEP_TITLES } from './stepWords';
 import { SectionLink } from './SectionLink';

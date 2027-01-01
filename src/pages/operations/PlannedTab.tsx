@@ -15,10 +15,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatWhen, pickerDay, useTimeZone, zoneSuffix } from '../../app/time';
+import { withChanges } from '../../app/withParams';
 import { breakable } from '../../components/breakable';
-import type { Plan, Snapshot } from '../../data/model';
+import type { Plan } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { selectNow, selectPlans, useSnapshot } from '../../data/source';
 import { dayKey, momentOf, mondayOf } from './calendar';
 import { plannedParams } from './params';
 import { NotStarted } from './NotStarted';
@@ -37,9 +38,6 @@ import {
 } from './planned';
 import { PlanPanel } from './PlanPanel';
 import { PlanRunnerBanner } from './PlanRunnerBanner';
-
-const selectPlans = (s: Snapshot) => s.board.plans;
-const selectNow = (s: Snapshot) => s.now;
 
 /** Whether two days, `YYYY-MM-DD`, are in the same month. */
 const sameMonth = (a: string, b: string) => a.slice(0, 7) === b.slice(0, 7);
@@ -77,15 +75,7 @@ export function PlannedTab() {
 
   // A default leaves the address: null removes the parameter. The other parameters stay.
   const change = (key: 'week' | 'plan', value: string | null) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value === null) next.delete(key);
-        else next.set(key, value);
-        return next;
-      },
-      { replace: true }
-    );
+    setParams((current) => withChanges(current, { [key]: value }), { replace: true });
 
   const today = dayKey(now, timeZone);
   // The Monday of the week shown: the URL's week snapped to its Monday, or the current week.

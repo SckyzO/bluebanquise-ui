@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { useHasTool } from '../../app/site';
 import { formatDayTime, formatWhen, useTimeZone } from '../../app/time';
+import { withChanges } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
 import { Moment, Person, SetInText } from '../../components/table/cells';
@@ -22,7 +23,7 @@ import { useRemoveText } from '../../components/useRemoveText';
 import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { fold, readNodeset } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, useSnapshot } from '../../data/source';
 import { DEFAULT_PERIOD, PERIODS, PERIOD_KEYS, journalParams } from './params';
 import { EntryWords } from './EntryWords';
 import { removable } from './removable';
@@ -47,7 +48,6 @@ const FILTER_KEYS = ['jq', 'kind', 'period', 'node', 'group', 'by', 'since'] as 
 // The snapshot's clock to the minute: the window slides, but the table does not ask again at
 // every tick.
 const selectMinute = (s: Snapshot) => Math.floor(s.now / MINUTE) * MINUTE;
-const selectHosts = (s: Snapshot) => s.hosts;
 
 /** The Journal tab: what was done through BBUI, searchable. Operators only, as the store answers. */
 export function JournalTab() {
@@ -77,17 +77,7 @@ function JournalBody() {
   const hosts = useSnapshot(selectHosts);
 
   const change = (changes: Partial<Record<(typeof FILTER_KEYS)[number], string | null>>) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === null || value === '') next.delete(key);
-          else next.set(key, value);
-        }
-        return next;
-      },
-      { replace: true }
-    );
+    setParams((current) => withChanges(current, changes), { replace: true });
 
   const groups = useMemo(() => [...new Set(hosts.map((h) => h.group))].sort(), [hosts]);
   // A group the inventory does not have opens the default view, as an unknown kind or period does.

@@ -14,15 +14,13 @@ import { focusIfLost } from '../app/focus';
 import { useRole } from '../app/role';
 import { PACK_NAMES, actionName } from '../data/actionNames';
 import { doneHosts, failedHosts, failuresOf, hasNoResult, tallyOf } from '../data/jobResult';
-import type { ActionJob, Snapshot } from '../data/model';
+import type { ActionJob } from '../data/model';
 import { fold } from '../data/nodeset';
-import { useSnapshot } from '../data/source';
+import { selectNow, useSnapshot } from '../data/source';
 import { breakable } from './breakable';
 import { ShortJobId } from './JobId';
 import { Moment } from './table/cells';
 import { pageOf } from './table/pageOf';
-
-const selectNow = (s: Snapshot) => s.now;
 
 const nodes = (n: number) => (n === 1 ? '1 node' : `${n} nodes`);
 

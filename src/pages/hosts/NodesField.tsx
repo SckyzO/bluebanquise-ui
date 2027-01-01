@@ -2,12 +2,11 @@ import { Input } from '@sckyzo/cosmos-react';
 import { useId, useMemo, useState } from 'react';
 import type { Snapshot } from '../../data/model';
 import { namesText, readNodeset } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, useSnapshot } from '../../data/source';
 import { GoneNote } from './GoneNote';
 import { inInventory, parseNodesParam } from './hostRows';
 import { andList, goneText, linkText, shorten } from './nodesText';
 
-const selectHosts = (s: Snapshot) => s.hosts;
 const selectListRead = (s: Snapshot) => s.reads.inventory.asOf !== null;
 
 /** Why the list cannot be filtered on this set. `known` is null before the host list is read. */
