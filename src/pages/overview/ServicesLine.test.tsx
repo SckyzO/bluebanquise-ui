@@ -42,7 +42,8 @@ const mount = (
 // The simulator with some sources replaced, and some reads.
 function withSources(
   change: (from: Snapshot) => Partial<Snapshot['sources']>,
-  reads: Partial<Snapshot['reads']> = {}
+  reads: Partial<Snapshot['reads']> = {},
+  bbui: (now: number) => Snapshot['bbui'] = () => null
 ): DataSource {
   const source = createSimulatorSource();
   let last: { from: Snapshot; to: Snapshot } | null = null;
@@ -52,7 +53,8 @@ function withSources(
       const from = source.getSnapshot();
       if (last?.from !== from) {
         const sources = { ...from.sources, ...change(from) };
-        last = { from, to: { ...from, sources, reads: { ...from.reads, ...reads } } };
+        const to = { ...from, sources, reads: { ...from.reads, ...reads }, bbui: bbui(from.now) };
+        last = { from, to };
       }
       return last.to;
     },
@@ -134,6 +136,51 @@ describe('the word of the services', () => {
     expect(screen.queryByRole('button')).toBeNull();
     rerender(page(false, null));
     expect(servicesWord()).toBeVisible();
+  });
+});
+
+describe('while BBUI itself does not answer', () => {
+  const MINUTE = 60_000;
+  const silent =
+    (onlyErrors = false) =>
+    (now: number) => ({ since: now - 5 * MINUTE, failedAt: now, onlyErrors });
+  const old = ({ now, sources }: Snapshot) => ({
+    supervision: { ...sources.supervision, asOf: now - 5 * MINUTE },
+  });
+
+  it('says that the services are not known, in gray', () => {
+    mount(withSources(old, { pending: { asOf: 0, failure: DOWN } }, silent()));
+    expect(servicesWord()).toHaveTextContent(/^Services not known$/);
+    expect(mark(servicesWord())).toContain('text-(--color-text-muted)');
+  });
+
+  it('has the reason in the window, and when each last answered', () => {
+    mount(withSources(old, {}, silent()));
+    expect(servicesWindow()).toHaveTextContent(
+      /^BBUI does not answer, so it cannot say how they are\.Supervision/
+    );
+    expect(serviceRow('Supervision')).toHaveTextContent(
+      /^SupervisionChecks and maintenancesOK 5 min ago$/
+    );
+    for (const name of ALL) {
+      expect(mark(serviceRow(name))).toContain('text-(--color-text-muted)');
+    }
+  });
+
+  it('says so when it gives only errors', () => {
+    mount(withSources(old, {}, silent(true)));
+    expect(servicesWord()).toHaveTextContent(/^Services not known$/);
+    expect(servicesWindow()).toHaveTextContent(
+      /^BBUI gives only errors, so it cannot say how they are\./
+    );
+  });
+
+  it('is checking the services once it is back, until each is asked', () => {
+    const failure = { ...DOWN, toolSince: null, unsure: true as const };
+    mount(withSources(() => ({}), { pending: { asOf: 0, failure } }));
+    expect(servicesWord()).toHaveTextContent(/^Checking the services$/);
+    expect(servicesWindow()).not.toHaveTextContent('BBUI');
+    expect(serviceRow('Prometheus')).toHaveTextContent(/OK .+ ago$/);
   });
 });
 

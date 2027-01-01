@@ -8,7 +8,7 @@ const slurm = (state: ServiceState, why: string | null = null): Service => ({
   id: 'slurm',
   name: 'Slurm',
   state,
-  since: NOW,
+  since: state === 'waiting' ? null : NOW,
   lost: LOST,
   why,
 });
@@ -35,5 +35,22 @@ describe('what the window says under a service', () => {
   it('is that there is no answer yet', () => {
     const none = { ...reads, slurmSummary: { asOf: null, failure: null } };
     expect(serviceNote(slurm('waiting'), none)).toBe('No answer yet from Slurm.');
+  });
+
+  it('is nothing for one that has answered before', () => {
+    expect(serviceNote({ ...slurm('waiting'), since: NOW }, reads)).toBeNull();
+  });
+
+  it('is nothing when BBUI itself is what failed', () => {
+    const failure = {
+      kind: 'down' as const,
+      message: 'Slurm was not asked: BBUI cannot check logins at the moment.',
+      since: NOW,
+      count: 9,
+      refusedLogin: false,
+      toolSince: null,
+    };
+    const lost = { ...reads, slurmSummary: { asOf: null, failure } };
+    expect(serviceNote(slurm('waiting'), lost)).toBeNull();
   });
 });

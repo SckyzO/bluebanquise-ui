@@ -22,6 +22,8 @@ export class ReadError extends Error {
    * name the message has all the same.
    */
   readonly ofBbui: boolean;
+  /** Whether BBUI did answer, with an error of its own, which the message gives. */
+  readonly bbuiError: boolean;
   constructor(
     readonly kind: FailureKind,
     message: string,
@@ -32,8 +34,12 @@ export class ReadError extends Error {
       answered = false,
       late = false,
       ofBbui = false,
+      bbuiError = false,
     }: Partial<
-      Pick<ReadError, 'waitMs' | 'refusedLogin' | 'unasked' | 'answered' | 'late' | 'ofBbui'>
+      Pick<
+        ReadError,
+        'waitMs' | 'refusedLogin' | 'unasked' | 'answered' | 'late' | 'ofBbui' | 'bbuiError'
+      >
     > = {}
   ) {
     super(message);
@@ -43,6 +49,7 @@ export class ReadError extends Error {
     this.answered = answered;
     this.late = late;
     this.ofBbui = ofBbui;
+    this.bbuiError = bbuiError;
   }
 }
 

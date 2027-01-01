@@ -22,6 +22,7 @@ import type {
   SupervisionHosts,
 } from '../../data/wire';
 import { rulesAnswer } from '../../sim/rules';
+import { createBbuiWatch } from '../bbui';
 import { browserClock, createServerClock, type Clock } from '../clock';
 import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
@@ -328,12 +329,14 @@ export function liveSite(
   };
 
   const time = createServerClock(clock);
+  const bbui = createBbuiWatch({ clock, now: time.now });
   const basePath = '/webui/bbui/';
   const http = createHttp({
     fetch: fetch as unknown as typeof globalThis.fetch,
     clock,
     basePath,
     heard: time.heard,
+    bbui,
     login: session,
   });
   const live = createLiveSource({
@@ -341,6 +344,7 @@ export function liveSite(
     config,
     session,
     http: { ...http, writes: createWrites({ send: http.send, clock }) },
+    bbui,
     clock,
     now: time.now,
     hidden,

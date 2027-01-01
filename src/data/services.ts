@@ -6,7 +6,10 @@ import { isInstalled } from './packs';
 import { isStale } from './rules';
 import { SOURCE_NAMES } from './sourceNames';
 
-/** `waiting`: it has not answered yet, and nothing says that it will not. */
+/**
+ * `waiting`: it has not answered yet, and nothing says that it will not; or nobody knows, while BBUI
+ * itself does not answer and until the service is asked again.
+ */
 export type ServiceState = 'ok' | 'old' | 'down' | 'waiting';
 
 export type Service = {
@@ -69,18 +72,20 @@ function dataTime(id: SourceId, { sources, reads }: Snapshot): number | null {
 
 /** The services that the site has, that are set up and that the role reads, in one order. */
 export function servicesOf(s: Snapshot, reader: Reader): Service[] {
-  const outages = new Map(outagesOf(s).map((outage) => [outage.id, outage]));
+  const isBbuiOut = s.bbui !== null;
+  const outages = new Map((isBbuiOut ? [] : outagesOf(s)).map((outage) => [outage.id, outage]));
   return SOURCE_NAMES.filter(({ id }) => absenceOf(id, s, reader) === null).map(({ id, name }) => {
     const outage = outages.get(id);
     if (outage !== undefined) {
       const { since, answered, why } = outage;
       return { id, name, state: 'down', since, lost: lostOf(id, answered), why };
     }
-    const old = oldSince(id, s);
+    const isUnknown = isBbuiOut || SERVICE_READS[id].some((read) => s.reads[read].failure?.unsure);
+    const old = isUnknown ? null : oldSince(id, s);
     if (old !== null)
       return { id, name, state: 'old', since: old, lost: lostOf(id, true), why: null };
     const at = dataTime(id, s);
-    const state = at === null ? 'waiting' : 'ok';
+    const state = isUnknown || at === null ? 'waiting' : 'ok';
     return { id, name, state, since: at, lost: lostOf(id, at !== null), why: null };
   });
 }

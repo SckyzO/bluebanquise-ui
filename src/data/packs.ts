@@ -54,7 +54,9 @@ export const leftOutPacks = ({ sources, reads }: Snapshot): string[] =>
 /** The same, as a sentence ends with them; null for none. */
 export function leftOutText(s: Snapshot): string | null {
   const names = leftOutPacks(s);
-  return names.length === 0 ? null : `${joinNames(names)} (unavailable).`;
+  if (names.length === 0) return null;
+  const bbui = s.bbui?.onlyErrors ? 'BBUI gives only errors' : 'BBUI does not answer';
+  return `${joinNames(names)} (${s.bbui === null ? 'unavailable' : bbui}).`;
 }
 
 /**

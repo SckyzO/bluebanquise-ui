@@ -11,7 +11,7 @@ import { outagesOf, type OutageId } from '../../data/outages';
 import { sentence } from '../../data/sentence';
 import { servicesOf, type Reader } from '../../data/services';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
-import { silence } from '../../data/troubles';
+import { bbuiSilence, silence } from '../../data/troubles';
 import {
   handoverOf,
   handoverText,
@@ -47,11 +47,12 @@ const NEWS_FROM: ReadonlySet<OutageId> = new Set([
 ]);
 
 /**
- * Which source leaves the news not known, as a sentence: one that is down or gives old data, by the
+ * Which source leaves the news not known, as a sentence: BBUI itself, or else one that is down or gives old data, by the
  * rules of the banner and of the word about the services, so that the three agree. Null for one that
  * is only awaited since the page opened.
  */
 function missingOf(s: Snapshot, reader: Reader, timeZone: string | undefined): string | null {
+  if (s.bbui !== null) return `${bbuiSilence(s.bbui)} for ${shortAge(s.bbui.since, s.now)}.`;
   const outage = outagesOf(s).find(({ id }) => NEWS_FROM.has(id));
   if (outage !== undefined) {
     const { name, since, why, answers, unreadable } = outage;

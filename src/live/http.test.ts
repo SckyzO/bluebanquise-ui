@@ -66,11 +66,13 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
   });
   let blocked = false;
   const block = vi.fn(() => void (blocked = true));
+  const bbui = { answered: vi.fn(), failed: vi.fn() };
   const http = createHttp({
     fetch: fetch as typeof fetch & typeof globalThis.fetch,
     clock: browserClock,
     basePath,
     heard,
+    bbui,
     login: { refused: () => over, refuse, blocked: () => (blocked ? {} : null), block, check },
   });
   const read = (
@@ -81,7 +83,7 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
   const unblock = () => void (blocked = false);
   const send = (path: string, init: Partial<Parameters<Send>[1]> = {}) =>
     http.send(path, { method: 'GET', headers: {}, ...init }, SEND_LIMIT_MS);
-  return { http, read, send, fetch, signals, heard, refuse, check, block, unblock };
+  return { http, read, send, fetch, signals, heard, bbui, refuse, check, block, unblock };
 }
 
 /** What a read rejects with, or what it gives. */
@@ -306,6 +308,130 @@ describe('a failure', () => {
     expect(await relay).toMatchObject({ ofBbui: true });
     expect(await alone).toMatchObject({ ofBbui: true });
     expect(await pack).toMatchObject({ ofBbui: false });
+  });
+
+  it('is an error of BBUI only when BBUI itself says so', async () => {
+    const fault = setup(() => said('BBUI had an internal error', 500)).read(ALERTS);
+    expect(await outcome(fault)).toMatchObject({
+      kind: 'unreadable',
+      message: 'BBUI had an internal error',
+      ofBbui: true,
+      bbuiError: true,
+    });
+    for (const answer of [page, cut, () => relayed(502, NO_ANSWER)]) {
+      expect(await outcome(setup(answer).read(ALERTS))).toMatchObject({ bbuiError: false });
+    }
+  });
+
+  describe('tells whether BBUI answers:', () => {
+    const BOARD = 'board';
+    type Ask = (site: ReturnType<typeof setup>) => Promise<unknown>;
+    const relay: Ask = ({ read }) => outcome(read(ALERTS));
+    const store: Ask = ({ send }) => outcome(send(BOARD));
+    const pack: Ask = ({ read }) => outcome(read(HOSTS));
+    const fault = () => said('BBUI had an internal error', 500);
+
+    it.each<[string, Ask, Answer]>([
+      ['a good answer', relay, () => bbui('[]', 200)],
+      ['a tool that is stopped', relay, () => relayed(502, NO_ANSWER)],
+      ['a refusal', relay, () => said('Forbidden', 403)],
+      ['a login refused', relay, () => said('Log in', 401)],
+      ['a good answer of the store', store, () => bbui('{}', 200)],
+      ['a store that is stopped', store, () => said("BBUI's database does not answer.", 503)],
+      // From a write, which the server answers: a tool behind it is what fails.
+      [
+        'a list that it cannot read',
+        store,
+        () => said("BBUI cannot read the cluster's host list. Try again later.", 503),
+      ],
+      // Apache leaves out most headers of a 304.
+      ['a board that has not changed', store, () => new Response(null, { status: 304 })],
+      ['a good login', pack, page],
+    ])('yes for %s', async (_, ask, answer) => {
+      const site = setup(answer);
+      await ask(site);
+      expect(site.bbui.answered).toHaveBeenCalledOnce();
+      expect(site.bbui.failed).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Ask, Answer, boolean]>([
+      ['its proxy', relay, page, false],
+      ['a page that is not from it', relay, () => new Response('<title>Welcome</title>'), false],
+      ['no network', relay, cut, false],
+      ['its own error', relay, fault, true],
+      ['its proxy, for the store', store, page, false],
+      ['no network, for the store', store, cut, false],
+      ['its own error, for the store', store, fault, true],
+    ])('no for %s', async (_, ask, answer, isError) => {
+      const site = setup(answer);
+      const leftAt = Date.now();
+      await ask(site);
+      expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, isError);
+      expect(site.bbui.answered).not.toHaveBeenCalled();
+    });
+
+    it('with what it said, for the store', async () => {
+      const ofBbui = async (answer: Answer) =>
+        ((await store(setup(answer))) as { ofBbui?: unknown }).ofBbui;
+      expect(await ofBbui(page)).toEqual({ said: null });
+      expect(await ofBbui(fault)).toEqual({ said: 'BBUI had an internal error' });
+      expect(await ofBbui(() => bbui('BBUI is starting\n', 503))).toEqual({
+        said: 'BBUI is starting',
+      });
+      expect(await ofBbui(() => bbui('{}', 200))).toBeUndefined();
+    });
+
+    it('no when nothing comes in time, from when the question left', async () => {
+      for (const ask of [relay, store]) {
+        const site = setup(hang);
+        const leftAt = Date.now();
+        const end = ask(site);
+        await pass(READ_TIMEOUT_MS);
+        await end;
+        expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, false);
+      }
+    });
+
+    it('no when the network to a pack is cut, whose login it had just accepted', async () => {
+      const site = setup(cut);
+      await pack(site);
+      expect(site.bbui.failed).toHaveBeenCalledOnce();
+    });
+
+    it('once for a login that it accepted a moment before', async () => {
+      const site = setup(page);
+      await pack(site);
+      await pack(site);
+      expect(site.bbui.answered).toHaveBeenCalledOnce();
+    });
+
+    it('no once for a login that it cannot check, which does not say why', async () => {
+      const site = setup(page, 'unknown');
+      const leftAt = Date.now();
+      await pack(site);
+      await pack(site);
+      expect(site.bbui.answered).not.toHaveBeenCalled();
+      expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, null);
+    });
+
+    it('nothing for a login that it does not check for now', async () => {
+      const site = setup(page, 'unknown');
+      site.check.mockImplementation(() => {
+        site.block();
+        return Promise.resolve('unknown' as const);
+      });
+      await pack(site);
+      expect(site.bbui.failed).not.toHaveBeenCalled();
+    });
+
+    it('nothing for a read that is given up', async () => {
+      const site = setup(hang);
+      const stop = new AbortController();
+      const end = outcome(site.read(ALERTS, stop.signal));
+      stop.abort();
+      await end;
+      expect(site.bbui.failed).not.toHaveBeenCalled();
+    });
   });
 });
 

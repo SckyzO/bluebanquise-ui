@@ -6,10 +6,16 @@ import type { Service } from '../../data/services';
 
 /** What the window of the services says under one that is not well: what it costs, and why. */
 export function serviceNote(
-  { id, name, state, lost, why }: Service,
+  { id, name, state, since, lost, why }: Service,
   reads: Snapshot['reads']
 ): string | null {
   if (state === 'ok') return null;
-  if (state === 'waiting') return noDataText({ read: reads[SERVICE_READS[id][0]], source: name });
+  if (state === 'waiting') {
+    const read = reads[SERVICE_READS[id][0]];
+    // It has answered before, or BBUI was what failed: that says nothing of the service.
+    return since !== null || read.failure?.toolSince === null
+      ? null
+      : noDataText({ read, source: name });
+  }
   return why === null ? lost : `${lost} ${sentence(why)}`;
 }

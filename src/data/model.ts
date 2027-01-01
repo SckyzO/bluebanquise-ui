@@ -47,10 +47,13 @@ export type ReadFailure = {
   unasked?: boolean;
   /**
    * There once BBUI itself was what failed, since the last answer: since when the tool is silent on
-   * its own, in ms, or null while that is not known, until its second failure. The banner reads
-   * `since`, whoever failed.
+   * its own, in ms, or null while that is not known, until its second failure.
    */
   toolSince?: number | null;
+  /** Whether BBUI, which failed, answers again, and nobody knows of the tool yet. */
+  unsure?: true;
+  /** Whether BBUI answered with an error of its own, which `message` gives. */
+  bbuiError?: true;
 };
 
 /**
@@ -630,10 +633,10 @@ export interface Notification {
   id: string;
   ts: number;
   /**
-   * An alert (Alertmanager), the result of a pack job, or services that stop answering or answer
-   * again. `forViewer` (feed.ts) says what a viewer gets of them.
+   * An alert (Alertmanager), the result of a pack job, or services, or BBUI itself, that stop
+   * answering or answer again. `forViewer` (feed.ts) says what a viewer gets of them.
    */
-  kind: 'alert' | 'job' | 'service';
+  kind: 'alert' | 'job' | 'service' | 'bbui';
   tone: 'ok' | 'warn' | 'err' | 'brand';
   title: string;
   body: string;
@@ -645,7 +648,7 @@ export interface Notification {
   count: number;
   /**
    * The alert on the Alerts page, or its list of these alerts; the Overview for services. Null for a
-   * job, which has no page.
+   * job, which has no page, and for BBUI, which has nothing more to show.
    */
   href: string | null;
 }
@@ -732,9 +735,21 @@ export interface ActionJob {
   results: Record<string, { ok: boolean; detail: string }>;
 }
 
+/** A time when BBUI itself gives no good answer: nothing is known of the services meanwhile. */
+export type BbuiOutage = {
+  /** Its last good answer, or the first question that failed, in ms. */
+  since: number;
+  /** When a question to it was last seen to fail. */
+  failedAt: number;
+  /** Whether it does answer each question, with an error of its own. */
+  onlyErrors: boolean;
+};
+
 /** Everything a screen reads, one new object per tick. */
 export interface Snapshot {
   now: number;
+  /** Only on a live site, where the page reads through BBUI. null while it answers. */
+  bbui: BbuiOutage | null;
   hosts: Host[];
   /** What the inventory says of each of these hosts, in the same order. */
   inventory: readonly InventoryHost[];

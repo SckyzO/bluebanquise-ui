@@ -4,6 +4,7 @@ import { LoginRefused, retryAfter } from '../app/session';
 import type { FailureKind } from '../data/model';
 import { ReadError } from '../data/readError';
 import type { Send } from '../data/storeHttp';
+import type { BbuiWatch } from './bbui';
 import type { Clock } from './clock';
 
 /**
@@ -54,12 +55,21 @@ export type Http = {
    * body included, which `limitMs` covers too. Rejects with `LoginRefused`, with the reason of
    * `init.signal`, or with a plain error when no answer comes. While BBUI checks no login, nothing
    * is sent, and the answer is a 429: a write that never left is not one that may have been saved.
+   * `ofBbui` is there when BBUI gave no good answer: `said` is its own error, and null when something
+   * else answered in its place.
    */
-  send(path: string, init: Parameters<Send>[1], limitMs: number): ReturnType<Send>;
+  send(
+    path: string,
+    init: Parameters<Send>[1],
+    limitMs: number
+  ): Promise<Awaited<ReturnType<Send>> & { ofBbui?: { said: string | null } }>;
 };
 
 /** For those that only read. */
 export type HttpReader = Pick<Http, 'json'>;
+
+/** An answer, its body read. */
+type Answered = { ok: boolean; status: number; headers: Headers; text: string };
 
 const KINDS: Partial<Record<number, FailureKind>> = {
   400: 'rejected',
@@ -102,12 +112,18 @@ const saidNo = (status: number, body: unknown): boolean =>
   QUERY_ERRORS.includes(((body ?? {}) as { errorType?: unknown }).errorType);
 
 /**
- * Whether BBUI answers with an error of its own, not of the tool behind its relay. Every answer of
- * BBUI has this header, the relay's too: without it, the proxy answers in the place of a BBUI that is
- * stopped. The errors of the relay start with the name of the tool.
+ * Whether BBUI itself gives no good answer, not the tool behind its relay. Every answer of BBUI has
+ * this header, the relay's too: without it, the proxy answers in the place of a BBUI that is
+ * stopped. The errors of the relay start with the name of the tool. A write that "BBUI cannot read"
+ * a list for is refused: the tool that has the list is what fails. A 304 can only come from BBUI,
+ * whose tag it answers, and a proxy drops most of its headers.
  */
-const isOwnError = (headers: Headers, status: number, said: string): boolean =>
-  !headers.has('content-security-policy') || (status >= 500 && said.startsWith('BBUI '));
+function faultOf(headers: Headers, status: number, said: string) {
+  if (status === 304) return undefined;
+  if (!headers.has('content-security-policy')) return { said: null };
+  const isOwn = said.startsWith('BBUI ') && !said.startsWith('BBUI cannot read ');
+  return status >= 500 && isOwn ? { said: said.trim() } : undefined;
+}
 
 /** How much of a tool's plain text a message holds. */
 const PLAIN_MAX = 300;
@@ -125,6 +141,7 @@ export function createHttp({
   clock,
   basePath,
   heard,
+  bbui,
   login,
 }: {
   fetch: typeof globalThis.fetch;
@@ -132,6 +149,8 @@ export function createHttp({
   basePath: string;
   /** Takes the `Date` header of each answer of BBUI. */
   heard(date: string | null): void;
+  /** Is told whether BBUI itself answers. */
+  bbui: Pick<BbuiWatch, 'answered' | 'failed'>;
   login: {
     refused(): boolean;
     refuse(): void;
@@ -158,7 +177,10 @@ export function createHttp({
       // Either way: the browser's clock can be set back.
       if (Math.abs(clock.now() - checked.at) <= holdsMs) return checked.state;
     }
+    const leftAt = clock.now();
     const state = await login.check();
+    if (state !== 'unknown') bbui.answered();
+    else if (login.blocked() === null) bbui.failed(leftAt, null);
     checked = { state, at: clock.now() };
     return state;
   }
@@ -174,7 +196,7 @@ export function createHttp({
     signal: AbortSignal | undefined,
     limitMs: number,
     failure: (late: boolean, unheard: boolean) => Error
-  ) {
+  ): Promise<Answered> {
     const request = new AbortController();
     const leave = () => request.abort();
     signal?.addEventListener('abort', leave);
@@ -204,6 +226,16 @@ export function createHttp({
       // Ends a body left unread, and does nothing to one that is whole.
       request.abort();
     }
+  }
+
+  /** What BBUI itself gives for a question that left at `leftAt`, which the watch is told. */
+  function judge(leftAt: number, { status, headers, text }: Answered) {
+    // A page or a long list is no sentence.
+    const said = status >= 500 ? (errorOf(parse(text)) ?? text) : '';
+    const fault = faultOf(headers, status, said);
+    if (fault === undefined) bbui.answered();
+    else bbui.failed(leftAt, fault.said !== null);
+    return fault;
   }
 
   /** The 401 of BBUI: the login is over, for good. */
@@ -246,10 +278,12 @@ export function createHttp({
       }
 
       const before = answers;
+      const leftAt = clock.now();
       const silence = (late: boolean, unheard: boolean) => {
         // Apache answers for a pack that is stopped, and the relay for a tool that hangs, before the
         // time is up. A pack that hangs is silent alone: BBUI is asked every ten seconds or so.
         const isLost = unheard && (!late || ofBbui || answers === before);
+        if (isLost) bbui.failed(leftAt, false);
         if (!late) return new ReadError('down', `${name} does not answer.`, { ofBbui: isLost });
         // While the browser's login window is open for a pack's 401, the request stays pending, so a
         // pack that gives no headers in time may have refused the login that /me has just accepted:
@@ -264,6 +298,7 @@ export function createHttp({
       };
       const answer = await exchange(url, {}, ofBbui, signal, READ_TIMEOUT_MS, silence);
       const { ok, status, headers, text } = answer;
+      const fault = ofBbui ? judge(leftAt, answer) : undefined;
       if (status === 401) {
         if (!ofBbui) {
           const message = `${name} refused a login that BBUI accepts.`;
@@ -281,12 +316,13 @@ export function createHttp({
           answered: saidNo(status, body),
           // The relay's, which waits less than the page.
           late: status === 504,
-          ofBbui: ofBbui && isOwnError(headers, status, errorOf(body) ?? text),
+          ofBbui: fault !== undefined,
+          bbuiError: fault !== undefined && fault.said !== null,
         });
       }
       if (body === undefined || !check(body)) {
         throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`, {
-          ofBbui: ofBbui && !headers.has('content-security-policy'),
+          ofBbui: fault !== undefined,
         });
       }
       return body;
@@ -301,17 +337,21 @@ export function createHttp({
         text: () => Promise.resolve(text),
       });
       if (login.blocked() !== null) return given(429, null, JSON.stringify({ error: TOO_MANY }));
-      const silence = (late: boolean) =>
-        new Error(
+      const leftAt = clock.now();
+      const silence = (late: boolean, unheard: boolean) => {
+        if (unheard) bbui.failed(leftAt, false);
+        return new Error(
           late ? `BBUI took more than ${limitMs / 1000} seconds.` : 'BBUI does not answer.'
         );
+      };
       const url = `${basePath}api/v1/${path}`;
       const answer = await exchange(url, init, true, init.signal, limitMs, silence);
       const { status, headers, text } = answer;
+      const ofBbui = judge(leftAt, answer);
       if (status === 401) throw loginOver();
       // Not every body: a board is a long one.
       if (status === 429) toldBlock(status, parse(text), headers);
-      return given(status, headers.get('etag'), text);
+      return { ...given(status, headers.get('etag'), text), ...(ofBbui && { ofBbui }) };
     },
   };
 }

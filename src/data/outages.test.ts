@@ -211,6 +211,44 @@ describe('outagesOf', () => {
   });
 });
 
+describe('a failure that BBUI itself has part in', () => {
+  it('dates a service by its own silence, once it is known', () => {
+    const own = failed({ since: NOW - HOUR, count: 9, toolSince: NOW - MINUTE });
+    expect(outagesOf(site({ pending: own }))).toMatchObject([{ since: NOW - MINUTE }]);
+  });
+
+  it('says nothing of a service that is not asked yet since BBUI is back', () => {
+    const unsure = failed({ toolSince: null, unsure: true });
+    const all = Object.fromEntries(ALL.map(([, , read]) => [read, unsure]));
+    expect(outagesOf(site(all))).toEqual([]);
+    // Another read of it has its own failure.
+    const both = site({ alerts: unsure, silences: failed() });
+    expect(namesOf(both)).toEqual(['Alertmanager']);
+    // What the pack said of Slurm before.
+    const text = 'Slurm could not be read: slurmctld is not answering';
+    expect(outagesOf(site({ slurmSummary: unsure }, { slurm: { text } }))).toEqual([]);
+  });
+
+  it('gives the error of a BBUI that fails for one read alone', () => {
+    const message = 'BBUI had an internal error';
+    const fault = failed({ kind: 'unreadable', message, toolSince: null, bbuiError: true });
+    for (const [id, , read] of ALL) {
+      expect(outagesOf(site({ [read]: fault }))).toMatchObject([
+        { id, since: NOW - 40 * SECOND, why: message, answers: true },
+      ]);
+    }
+    // The silence of the service itself counts more.
+    expect(outagesOf(site({ alerts: fault, silences: failed() }))).toMatchObject([
+      { answers: false, why: 'It does not answer.' },
+    ]);
+  });
+
+  it('keeps the line of a store that BBUI does not answer for', () => {
+    const lost = failed({ toolSince: null });
+    expect(outagesOf(site({ board: lost }))).toMatchObject([{ id: 'board', answers: false }]);
+  });
+});
+
 describe('lostOf', () => {
   it.each(ALL)('says what is missed without %s, and never that no data has changed', (id) => {
     expect(lostOf(id, true)).toBe(LOST[id]);

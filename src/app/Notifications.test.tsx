@@ -249,6 +249,36 @@ describe('the notifications bell', () => {
     expect(screen.queryByText('Operation: power off done')).toBeNull();
   });
 
+  it.each<Role>(['operator', 'viewer'])(
+    'says that BBUI itself does not answer, with nothing to open, for a %s',
+    (role) => {
+      const { push } = bell([note(1)], role);
+      const nothing = { kind: 'bbui' as const, count: 0, href: null };
+      const title = 'BBUI does not answer';
+      push({ ...note(2), ...nothing, title, body: 'The page shows what it read before.' });
+      push({
+        ...note(3, 'ok'),
+        ...nothing,
+        title: 'BBUI answers again',
+        body: 'After 5 minutes without an answer.',
+      });
+      expect(toastsOf(toast.error)).toEqual([[title, 'The page shows what it read before.']]);
+      expect(toastsOf(toast.success)).toEqual([
+        ['BBUI answers again', 'After 5 minutes without an answer.'],
+      ]);
+      for (const show of [toast.error, toast.success]) {
+        expect(vi.mocked(show).mock.lastCall![1]).toMatchObject({
+          duration: 10_000,
+          action: undefined,
+        });
+      }
+      fireEvent.click(trigger());
+      expect(screen.getByText('BBUI answers again')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /BBUI does not answer/ }));
+      expect(where()).toBe('/');
+    }
+  );
+
   describe('a service that stops answering', () => {
     it.each<Role>(['operator', 'viewer'])(
       'has a line and a toast, whose button opens the Overview, for a %s',

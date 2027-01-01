@@ -50,10 +50,12 @@ export function standInStore() {
     const body = JSON.parse((init.body as string | undefined) ?? '{}') as Record<string, never>;
     const hosts = () => (body.hosts ? expand(body.hosts) : []);
     const date = { Date: new Date(Date.now()).toUTCString() };
+    // As Apache passes them on: a 304 loses the second.
+    const policy = { 'Content-Security-Policy': "default-src 'self'" };
     const say = (status: number, given?: unknown, headers = {}) =>
       new Response(status === 204 || status === 304 ? null : JSON.stringify(given), {
         status,
-        headers: { ...date, ...headers },
+        headers: { ...date, ...(status !== 304 && policy), ...headers },
       });
     const time = (text: string) => Date.parse(text);
     const [, host, isLogbook] = /^hosts\/([^/]+)(\/logbook)?$/.exec(path.slice(API.length)) ?? [];

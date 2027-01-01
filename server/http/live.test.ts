@@ -1315,7 +1315,7 @@ describe('under /webui/bbui/', () => {
       expect(res.status).toBe(500);
       expect(res.headers['content-type']).toBe('application/json');
       expectOwnHeaders(res);
-      expect(textOf(res)).toBe('{"error":"Internal error"}');
+      expect(textOf(res)).toBe('{"error":"BBUI had an internal error"}');
       expect(logs).toEqual(['GET /relay/prometheus/api/v1/query failed: TypeError: no jobs here']);
       broken = false;
       expect((await as('akim', QUERY)).status).toBe(200);
@@ -1328,7 +1328,7 @@ describe('under /webui/bbui/', () => {
       await start('/webui/bbui/', { verify: () => Promise.reject(new Error('no threads')) });
       const res = await as('alice', '/webui/bbui/');
       expect(res.status).toBe(500);
-      expect(textOf(res)).toBe('{"error":"Internal error"}');
+      expect(textOf(res)).toBe('{"error":"BBUI had an internal error"}');
       expect(logs).toEqual(['GET / failed: Error: no threads']);
       expect((await send(server, '/healthz')).status).toBe(200);
     });

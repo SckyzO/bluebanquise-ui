@@ -68,6 +68,7 @@ function live(
     config: LIVE_DEFAULTS,
     session,
     http: { json, send, writes: createWrites({ send, clock: browserClock }) },
+    bbui: { outage: () => null, onReturn: () => {} },
     clock: browserClock,
     now: browserClock.now,
     hidden: { now: () => false, subscribe: () => () => {} },

@@ -11,6 +11,7 @@ import { LOG_QUERY_LIMIT } from './logQuery';
 import type {
   ActionJob,
   Alert,
+  BbuiOutage,
   ClusterEvent,
   Notification,
   PackId,
@@ -103,8 +104,12 @@ const servicesTitle = ({ ids, state }: ServiceNews): string => {
 };
 const costOf = (ids: SourceId[]) => ids.map((id) => lostOf(id, true)).join(' ');
 
-/** The longest of these outages, which end at `now`. */
-function lengthOf(outages: DownService[], now: number): string {
+/** The longest of these outages, which end at `now`, and what was given meanwhile. */
+function lengthOf(
+  outages: Pick<DownService, 'since' | 'failedAt'>[],
+  now: number,
+  given = 'without an answer'
+): string {
   const lengths = outages.map(({ since, failedAt }) => {
     const isKnown = now - failedAt <= UNASKED_MS;
     return { since, until: isKnown ? now : failedAt, isKnown };
@@ -112,15 +117,15 @@ function lengthOf(outages: DownService[], now: number): string {
   const { since, until, isKnown } = lengths.reduce((a, b) =>
     b.until - b.since > a.until - a.since ? b : a
   );
-  return `After ${isKnown ? '' : 'at least '}${durationWords(since, until)} without an answer.`;
+  return `After ${isKnown ? '' : 'at least '}${durationWords(since, until)} ${given}.`;
 }
 
 /**
- * What a viewer gets of a notification: the alerts and the services, without Loki, which they never
- * read. null for none of it: the result of a pack job is not part of the summaries.
+ * What a viewer gets of a notification: the alerts, BBUI itself and the services, without Loki,
+ * which they never read. null for none of it: the result of a pack job is not part of the summaries.
  */
 export function forViewer(n: Notification): Notification | null {
-  if (n.service === null) return n.kind === 'alert' ? n : null;
+  if (n.service === null) return n.kind === 'job' ? null : n;
   const ids = n.service.ids.filter((id) => id !== 'loki');
   if (ids.length === n.service.ids.length) return n;
   if (ids.length === 0) return null;
@@ -166,7 +171,7 @@ function transitionsOf(
 }
 
 /** What the services are judged by. */
-type Site = Pick<Snapshot, 'sources' | 'reads'>;
+type Site = Pick<Snapshot, 'sources' | 'reads' | 'bbui'>;
 
 /** The part of a snapshot the feed reads. */
 type Observed = Pick<Snapshot, 'now' | 'actions'> & AlertReads & Site;
@@ -195,6 +200,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
   const ended = new Map<PackId, Set<string>>();
   /** The services told of as down, and not yet as back. */
   const down = new Map<SourceId, DownService>();
+  /** The outage of BBUI itself that was told of, as it was last. */
+  let bbuiDown: BbuiOutage | null = null;
   let next = 1;
 
   const push = <T>(list: T[], item: T, cap: number) => {
@@ -380,7 +387,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
    * banner's rule (outages.ts), and only of the reads that have answered once. A service that refuses
    * answers, and has the banner alone, as has one whose silence may be of BBUI.
    */
-  function noteServices({ sources, reads }: Site, now: number) {
+  function noteServices({ sources, reads }: Omit<Site, 'bbui'>, now: number) {
     const outages = new Map(outagesOf({ sources, reads }).map((outage) => [outage.id, outage]));
     const silent: SourceId[] = [];
     let isUnreadable = false;
@@ -417,6 +424,32 @@ export function createFeed(caps: { events: number; notifications: number }) {
     }
   }
 
+  /**
+   * One line when BBUI itself stops answering, and one when it answers again: nothing is known of the
+   * services in between. None for a page that it has given nothing yet.
+   */
+  function noteBbui({ bbui, reads }: Site, now: number) {
+    const tell = (tone: Notification['tone'], title: string, body: string) => {
+      const id = `notification/${next++}`;
+      const nothing = { job: null, service: null, count: 0, href: null };
+      push(
+        notifications,
+        { id, ts: now, kind: 'bbui', tone, title, body, ...nothing },
+        caps.notifications
+      );
+    };
+    if (bbui === null) {
+      if (bbuiDown === null) return;
+      const given = bbuiDown.onlyErrors ? 'of errors' : undefined;
+      tell('ok', 'BBUI answers again', lengthOf([bbuiDown], now, given));
+    } else if (bbuiDown === null) {
+      if (Object.values(reads).every(({ asOf }) => asOf === null)) return;
+      const title = bbui.onlyErrors ? 'BBUI gives only errors' : 'BBUI does not answer';
+      tell('err', title, 'The page shows what it read before.');
+    }
+    bbuiDown = bbui;
+  }
+
   // Each starts with its own first answer: an empty list before it says nothing.
   function note(read: Observed, site: Site = read): void {
     const { now, reads, actions } = read;
@@ -428,6 +461,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
       ...(reads.slurmJobs.asOf === null ? [] : (['slurm'] as const)),
     ];
     noteJobs(actions, answered, now);
+    noteBbui(site, now);
     noteServices(site, now);
   }
 

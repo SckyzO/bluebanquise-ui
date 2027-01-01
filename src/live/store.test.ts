@@ -67,7 +67,12 @@ type Request = {
   path: string;
   init: Init;
   limitMs: number;
-  answer(status: number, body?: unknown, etag?: string | null): Promise<void>;
+  answer(
+    status: number,
+    body?: unknown,
+    etag?: string | null,
+    ofBbui?: { said: string | null }
+  ): Promise<void>;
   fail(error: Error): Promise<void>;
 };
 
@@ -93,10 +98,10 @@ function setup({ deaf = false } = {}) {
       path,
       init,
       limitMs,
-      answer(status, body, etag = null) {
+      answer(status, body, etag = null, ofBbui) {
         const text = typeof body === 'string' ? body : JSON.stringify(body ?? null);
         cancel();
-        answered.resolve({ status, etag, text: () => Promise.resolve(text) });
+        answered.resolve({ status, etag, text: () => Promise.resolve(text), ofBbui });
         return pass(0);
       },
       fail(error) {
@@ -205,11 +210,11 @@ describe('the board', () => {
 });
 
 describe('a failure of the board', () => {
-  async function failed(status: number, body: unknown) {
+  async function failed(status: number, body: unknown, ofBbui?: { said: string | null }) {
     const { store, last } = setup();
     store.board.start();
     await pass(0);
-    await last('board').answer(status, body);
+    await last('board').answer(status, body, null, ofBbui);
     return store.board.part().failure;
   }
 
@@ -227,10 +232,43 @@ describe('a failure of the board', () => {
     ["a page in place of BBUI's 404", 404, page, 'unreadable', "BBUI's store answered HTTP 404."],
     ["a proxy's 502", 502, page, 'down', "BBUI's store answered HTTP 502."],
     ['a 503 of BBUI', 503, { error: 'Later.' }, 'down', 'Later.'],
-    ['a 500', 500, { error: 'Internal error' }, 'unreadable', 'Internal error'],
+    [
+      'a 500',
+      500,
+      { error: 'BBUI had an internal error' },
+      'unreadable',
+      'BBUI had an internal error',
+    ],
     ['a page in 200', 200, page, 'unreadable', "BBUI's store answered something BBUI cannot read."],
   ])('says what %s is', async (_, status, body, kind, message) => {
     expect(await failed(status, body)).toMatchObject({ kind, message });
+  });
+
+  it('is of BBUI itself when it gives no good answer, and not when its store says why', async () => {
+    const own = { toolSince: null };
+    const proxy = await failed(503, page, { said: null });
+    expect(proxy).toMatchObject({
+      kind: 'down',
+      message: "BBUI's store answered HTTP 503.",
+      ...own,
+    });
+    expect(proxy).not.toHaveProperty('bbuiError');
+    const portal = await failed(200, page, { said: null });
+    expect(portal).toMatchObject({
+      kind: 'unreadable',
+      message: "BBUI's store answered something BBUI cannot read.",
+      ...own,
+    });
+    const said = 'BBUI had an internal error';
+    const fault = await failed(500, { error: said }, { said });
+    expect(fault).toMatchObject({
+      kind: 'unreadable',
+      message: 'BBUI had an internal error',
+      bbuiError: true,
+      ...own,
+    });
+    const database = { error: "BBUI's database does not answer. Try again later." };
+    expect(await failed(503, database)).not.toHaveProperty('toolSince');
   });
 
   // Its list of claims missing is told by the failure alone; a fault further in, by the console too.
@@ -274,6 +312,7 @@ describe('a failure of the board', () => {
     expect(store.board.part().failure).toMatchObject({
       kind: 'down',
       message: 'BBUI does not answer.',
+      toolSince: null,
     });
   });
 
@@ -383,7 +422,7 @@ describe('a write', () => {
     const { store, log, last, write } = await running();
     write(store.actions.addNote(['c001'], 'Fan', USER));
     await last('notes').answer(201, { id: 'n-1' });
-    await last('board').answer(500, { error: 'Internal error' });
+    await last('board').answer(500, { error: 'BBUI had an internal error' });
     expect(log.slice(-2)).toEqual(['publish', 'saved']);
     expect(store.board.part()).toMatchObject({
       data: { revision: 1 },

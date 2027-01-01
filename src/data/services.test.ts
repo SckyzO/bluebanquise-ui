@@ -107,6 +107,34 @@ describe('the state of a service', () => {
     }
   });
 
+  it('is waiting while BBUI itself does not answer, with the time of its last answer', () => {
+    const lost = failure({ toolSince: null });
+    const bbui = { since: NOW - 5 * MINUTE, failedAt: NOW, onlyErrors: false };
+    const reads = {
+      pending: { asOf: NOW - 5 * MINUTE, failure: lost },
+      // Down for long before.
+      alerts: { asOf: NOW - 60 * MINUTE, failure: lost },
+    };
+    const services = servicesOf({ ...site(reads), bbui }, OPERATOR);
+    expect(services.map(({ id }) => id)).toEqual(ALL);
+    expect(services.every(({ state, why }) => state === 'waiting' && why === null)).toBe(true);
+    expect(services[4]!.since).toBe(NOW - 5 * MINUTE);
+    expect(services[3]!.since).toBe(NOW - 60 * MINUTE);
+  });
+
+  it('is waiting once BBUI is back, until each of its reads is asked', () => {
+    const unsure = failure({ toolSince: null, unsure: true });
+    const at = (reads: Partial<Record<ReadId, ReadState>>) => stateOf(site(reads), 'alertmanager');
+    expect(at({ alerts: { asOf: NOW - 5 * MINUTE, failure: unsure } })).toBe('waiting');
+    expect(at({ silences: { asOf: NOW - 5 * MINUTE, failure: unsure } })).toBe('waiting');
+    const down = { asOf: NOW - 5 * MINUTE, failure: failure({ toolSince: NOW - MINUTE }) };
+    expect(at({ alerts: down, silences: { asOf: NOW, failure: unsure } })).toBe('down');
+    // Not old either, though nobody asked for long.
+    const long = { asOf: NOW - 60 * MINUTE, failure: unsure };
+    const s = site({ pending: long }, { prometheus: { refresh: 15 } });
+    expect(stateOf(s, 'prometheus')).toBe('waiting');
+  });
+
   describe('of a pack', () => {
     /** Data `ms` old when the pack gave it, `ago` ms ago. */
     const given = (ms: number, ago = 0, failed: ReadFailure | null = null, refresh = 30) =>

@@ -52,6 +52,7 @@ async function site() {
     clock: browserClock,
     basePath: '/webui/bbui/',
     heard: vi.fn(),
+    bbui: { answered: vi.fn(), failed: vi.fn() },
     login: session,
   });
   const poll = (url: string, periodMs: number) => {

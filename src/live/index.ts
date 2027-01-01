@@ -29,6 +29,7 @@ import { ReadError } from '../data/readError';
 import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import { asOperator } from './asOperator';
+import type { BbuiWatch } from './bbui';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
 import { createGate, type Gate } from './gate';
@@ -167,6 +168,7 @@ export function createLiveSource({
   config,
   session,
   http,
+  bbui,
   clock,
   now,
   hidden,
@@ -178,6 +180,8 @@ export function createLiveSource({
   config: Config;
   session: Session;
   http: HttpWithWrites;
+  /** Whether BBUI itself answers, as `http` tells it. */
+  bbui: Pick<BbuiWatch, 'outage' | 'onReturn'>;
   /** The browser's own: it holds the waits. */
   clock: Clock;
   /** The site's time: it dates the snapshot and the answers. */
@@ -505,7 +509,13 @@ export function createLiveSource({
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt, keepInWire);
-    return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
+    return feed.observe({
+      ...read,
+      bbui: bbui.outage(),
+      ruleAlerts,
+      unreached,
+      board: board.data ?? NO_BOARD,
+    });
   }
 
   let snapshot = build();
@@ -690,6 +700,28 @@ export function createLiveSource({
     consoles.refresh();
     void readRecords();
   }
+
+  /**
+   * BBUI answers again: what failed meanwhile was not of the services, which are all asked anew. So
+   * are the questions in flight, which left while it did not answer and can take their whole time.
+   */
+  function bbuiReturned() {
+    // `given` may keep what was before a hiccup.
+    const same = PACKS.filter((pack) => given[pack] === summaries[pack].part());
+    for (const poller of pollers) poller.doubt();
+    for (const pack of same) given[pack] = summaries[pack].part();
+    changed = true;
+    // Once the answer that tells it has come to its own read.
+    clock.after(0, () => {
+      if (over.signal.aborted || halt === null) return;
+      beginRound();
+      for (const poller of pollers) poller.retry();
+      hostReads.refresh();
+      consoles.refresh();
+      void readRecords();
+    });
+  }
+  bbui.onReturn(bbuiReturned);
 
   function tick() {
     // Here and not when the last listener leaves: React lets go of a source and takes it again at

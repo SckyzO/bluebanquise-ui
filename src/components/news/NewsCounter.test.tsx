@@ -249,6 +249,18 @@ describe('NewsCounter', () => {
       );
     });
 
+    it.each([
+      [false, 'BBUI has not answered for 12 min.'],
+      [true, 'BBUI has given only errors for 12 min.'],
+    ])('names BBUI when it is what fails, with errors only: %s', (onlyErrors, why) => {
+      const since = NOW - 12 * MINUTE;
+      const alerts = { asOf: since, failure: down({ since, toolSince: null }) };
+      const bbui = { since, failedAt: NOW, onlyErrors };
+      renderNews({ ...withReads(newsOf(0), { alerts }), bbui });
+      expect(newsWindow()).toHaveTextContent(`What is new is not known: ${why}`);
+      expect(newsWindow()).not.toHaveTextContent('Alertmanager');
+    });
+
     it('waits for one that has not answered yet, until its reads fail', () => {
       const none = newsOf(0);
       const { publish } = renderNews(withReads(none, { alerts: BOARD_UNREAD }));

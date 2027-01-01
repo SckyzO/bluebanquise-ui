@@ -329,6 +329,7 @@ export function fromWire(
     ruleAlerts: read(parts.pending, (r) => fromRuleAlerts(r, rules, known), []),
     // It takes the time of each sight: the live source finds them (live/arrivals.ts).
     unreached: NONE_LOST,
+    bbui: null,
     silences: read(parts.silences, fromSilences, []),
     jobs: keep('jobs', [parts.jobs.data], () =>
       read(parts.jobs, fromSlurmrestd, { running: [], pending: [] })

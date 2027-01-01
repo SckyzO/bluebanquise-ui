@@ -280,7 +280,7 @@ export function createLiveHandler(deps: Deps): {
         log(`${req.method} ${shown} failed: ${oneLine(error)}`);
         // Too late for a 500: a cut connection tells the reader that the answer is not whole.
         if (res.headersSent) res.destroy();
-        else json(req, res, routeOf(shown), 500, { error: 'Internal error' });
+        else json(req, res, routeOf(shown), 500, { error: 'BBUI had an internal error' });
       })
       .finally(() => underWay.delete(work));
     underWay.add(work);
