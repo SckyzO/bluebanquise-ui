@@ -1066,8 +1066,10 @@ describe('the lines of the services in the bell', () => {
     it.each([
       ['alerts', 'its first outage', ALERTS, 0],
       ['alerts', 'its second outage', ALERTS, 0],
+      ['alerts', 'after one of the service', ALERTS, 0],
       ['supervisionSummary', 'its first outage', SUMMARIES.supervision, 27],
       ['supervisionSummary', 'its second outage', SUMMARIES.supervision, 27],
+      ['supervisionSummary', 'after one of the service', SUMMARIES.supervision, 27],
     ] as const)(
       'name no service before it is known that BBUI is what fails: %s, %s',
       async (read, which, url, secondsToNext) => {
@@ -1082,6 +1084,15 @@ describe('the lines of the services in the bell', () => {
           comeBack();
           await pass(MINUTE);
           expect(snapshot().bbui).toBeNull();
+        }
+        if (which === 'after one of the service') {
+          const well = answers[url]!;
+          answers[url] = down;
+          await pass(2 * MINUTE);
+          expect(troublesOf(snapshot(), READER)).not.toBeNull();
+          answers[url] = well;
+          await pass(MINUTE);
+          expect(troublesOf(snapshot(), READER)).toBeNull();
         }
         // One failure alone, and BBUI answers the store just after it.
         const board = answers[BOARD];
