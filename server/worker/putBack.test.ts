@@ -174,4 +174,24 @@ describe('a node that somebody puts back in service before the start', { timeout
       `${SIGNED}. Already back in service, left as it was: c001.`,
     ]);
   });
+
+  it('does not wait for the job that resumes a node that the plan did not drain', async () => {
+    drain(cluster.world, ['c001'], 'DIMM', 'jdoe');
+    await cluster.run(MINUTE);
+    const id = await cluster.plan(NODES);
+    await cluster.run(4 * MINUTE + 50 * SECOND);
+    const drained = NODES.slice(1);
+    expect(await cluster.row(id)).toMatchObject({ drained });
+    // jdoe takes c001 back, in a job on many other nodes that goes on.
+    const job = { job: 'x1', action: 'resume', by: 'jdoe', reason: '', hosts: 'c001,c[100-379]' };
+    const running = { ...job, state: 'running', started: cluster.site.at / 1000, ended: null };
+    cluster.site.intercept = ({ path }) =>
+      path === 'slurm/api/jobs' ? Response.json({ jobs: [{ ...running, results: {} }] }) : undefined;
+    await cluster.run(MINUTE);
+    expect(await cluster.row(id)).toMatchObject({
+      state: 'running',
+      step: null,
+      maintained: drained,
+    });
+  });
 });
