@@ -186,7 +186,9 @@ describe('a node that somebody puts back in service before the start', { timeout
     const job = { job: 'x1', action: 'resume', by: 'jdoe', reason: '', hosts: 'c001,c[100-379]' };
     const running = { ...job, state: 'running', started: cluster.site.at / 1000, ended: null };
     cluster.site.intercept = ({ path }) =>
-      path === 'slurm/api/jobs' ? Response.json({ jobs: [{ ...running, results: {} }] }) : undefined;
+      path === 'slurm/api/jobs'
+        ? Response.json({ jobs: [{ ...running, results: {} }] })
+        : undefined;
     await cluster.run(MINUTE);
     expect(await cluster.row(id)).toMatchObject({
       state: 'running',
