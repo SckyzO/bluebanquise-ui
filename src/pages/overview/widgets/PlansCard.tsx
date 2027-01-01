@@ -1,8 +1,9 @@
 // The maintenances planned in the next 7 days: on a week, or in a list.
 import { EmptyState } from '@sckyzo/cosmos-react';
-import { CalendarCheck } from 'lucide-react';
+import { CalendarCheck, Hourglass } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
+import { useRole } from '../../../app/role';
 import { formatWithinWeek, useTimeZone } from '../../../app/time';
 import { NoDataYet } from '../../../components/NoDataYet';
 import { Panel } from '../../../components/Panel';
@@ -12,8 +13,10 @@ import { formatDuration } from '../../../data/age';
 import { countText } from '../../../data/clusterSize';
 import type { Plan, Snapshot } from '../../../data/model';
 import { STORE_NAME, waitingForStore } from '../../../data/noData';
+import { isQuiet } from '../../../data/outages';
 import { readRefreshError } from '../../../data/refreshError';
 import { useSnapshot } from '../../../data/source';
+import { noFreshDataSince } from '../../operations/missing';
 import {
   PLAN_KIND_LABELS,
   PLAN_STATE_LABELS,
@@ -26,7 +29,7 @@ import { useOverviewChoices } from '../overviewChoices';
 import { AllOf, More } from './links';
 import { planWeek, type PlanBar } from './planWeek';
 
-const selectPlans = (s: Snapshot) => s.board.plans;
+const selectBoard = (s: Snapshot) => s.board;
 const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 
@@ -212,16 +215,53 @@ function Timeline({ plans, ...times }: { plans: readonly Plan[] } & Times) {
   );
 }
 
+/** What the store says of the plans, and what it has not said. */
+function usePlans() {
+  const board = useSnapshot(selectBoard);
+  const { board: read } = useSnapshot(selectReads);
+  const { user } = useRole();
+  // After another login, the board is the one of who was there before until the store has answered:
+  // it may hold reasons that this reader does not get.
+  const isMine = board.me.user === user;
+  const isSilent = read.failure !== null && isQuiet(read.failure);
+  return {
+    plans: isMine ? board.plans : [],
+    unanswered: isMine ? waitingForStore({ board: read }) : { read, source: STORE_NAME },
+    silentSince: isSilent ? read.asOf : null,
+    refusal: readRefreshError(read, STORE_NAME),
+  };
+}
+
 export function PlansCard() {
-  const all = useSnapshot(selectPlans);
-  const reads = useSnapshot(selectReads);
+  const { plans: all, unanswered, silentSince, refusal } = usePlans();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { forms } = useOverviewChoices();
   const plans = upcomingPlans(all, now);
-  const waiting = waitingForStore(reads);
   const nodes = new Set(plans.flatMap((plan) => plan.hosts)).size;
+  const silence =
+    silentSince === null ? null : noFreshDataSince(STORE_NAME, silentSince, now, timeZone);
   const Form = forms.plans === 'list' ? List : Timeline;
+
+  const body = () => {
+    if (unanswered !== null) return <NoDataYet waiting={unanswered} />;
+    if (plans.length > 0) {
+      return (
+        <>
+          <Form plans={plans} now={now} timeZone={timeZone} />
+          {silence !== null && (
+            <p className="mt-2.5 text-xs text-(--color-text-secondary)">{silence}.</p>
+          )}
+          <RefreshError error={refusal} className="mt-2.5" />
+        </>
+      );
+    }
+    // None in an old answer is not none now.
+    if (silence !== null) return <EmptyState compact icon={Hourglass} title={silence} />;
+    if (refusal !== null) return <NoDataYet waiting={refusal} />;
+    return <EmptyState compact icon={CalendarCheck} title="Nothing planned in 7 days" />;
+  };
+
   return (
     <Panel
       title={TITLE}
@@ -233,14 +273,7 @@ export function PlansCard() {
       fill
       action={<AllOf href={PLANNED_HREF}>Planned</AllOf>}
     >
-      {waiting !== null ? (
-        <NoDataYet waiting={waiting} />
-      ) : plans.length === 0 ? (
-        <EmptyState compact icon={CalendarCheck} title="Nothing planned in 7 days" />
-      ) : (
-        <Form plans={plans} now={now} timeZone={timeZone} />
-      )}
-      <RefreshError error={readRefreshError(reads.board, STORE_NAME)} className="mt-2.5" />
+      {body()}
     </Panel>
   );
 }

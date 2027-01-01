@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../../app/role';
 import { ConfigContext, DEFAULT_CONFIG } from '../../../config';
-import type { Plan, ReadState } from '../../../data/model';
+import type { Plan, ReadFailure, ReadState } from '../../../data/model';
 import { HOUR, NOW, makeBoard, makeHosts, makeSnapshot } from '../../operations/fixtures/ops';
 import { makePlan } from '../../operations/fixtures/plans';
 import { BOARD_UNREAD, fakeSource, nowWrapper } from '../../operations/fixtures/source';
@@ -22,11 +22,19 @@ const MIDNIGHT = NOW - 9 * HOUR;
 const SATURDAY = MIDNIGHT + DAY + 8 * HOUR;
 const names = (set: string) => makeHosts(set).map((h) => h.name);
 
+const DOWN: ReadFailure = {
+  kind: 'down',
+  message: 'It does not answer.',
+  since: NOW - HOUR,
+  count: 2,
+  refusedLogin: false,
+};
+
 type Form = 'timeline' | 'list';
 function open(
   plans: Plan[],
   form: Form = 'timeline',
-  { role = 'operator', board }: { role?: Role; board?: ReadState } = {}
+  { role = 'operator', board, user }: { role?: Role; board?: ReadState; user?: string } = {}
 ) {
   const snapshot = makeSnapshot({ board: makeBoard({ plans }) });
   const reads = board === undefined ? snapshot.reads : { ...snapshot.reads, board };
@@ -38,7 +46,7 @@ function open(
         <PlansCard />
       </OverviewChoicesProvider>
     </ConfigContext>,
-    { wrapper: nowWrapper(fakeSource({ ...snapshot, reads }).source, role) }
+    { wrapper: nowWrapper(fakeSource({ ...snapshot, reads }).source, role, '/', user) }
   );
 }
 const card = () => screen.getByRole('region', { name: 'Maintenances' });
@@ -118,6 +126,38 @@ describe.each<Form>(['timeline', 'list'])('the planned maintenances, as a %s', (
     unmount();
     open([], form, { board: BOARD_UNREAD });
     expect(screen.queryByText('Nothing planned in 7 days')).toBeNull();
+    expect(screen.getByText('No data yet')).toBeVisible();
+  });
+
+  it('never say that nothing is planned while the store is silent', () => {
+    const silent = /^BBUI's store has no fresh data since 08:00 UTC/;
+    const { unmount } = open([], form, { board: { asOf: NOW - HOUR, failure: DOWN } });
+    expect(screen.queryByText('Nothing planned in 7 days')).toBeNull();
+    expect(screen.getByText(silent)).toBeVisible();
+    unmount();
+    // Those it gave stay, and the card says how old they are.
+    open([makePlan('p-1', SATURDAY)], form, { board: { asOf: NOW - HOUR, failure: DOWN } });
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByText(silent)).toBeVisible();
+  });
+
+  it('say nothing of one failed read, which may be an accident', () => {
+    open([], form, { board: { asOf: NOW - HOUR, failure: { ...DOWN, count: 1 } } });
+    expect(screen.getByText('Nothing planned in 7 days')).toBeVisible();
+    expect(screen.queryByText(/no fresh data/)).toBeNull();
+  });
+
+  it('say why the account cannot read them any more', () => {
+    const failure: ReadFailure = { ...DOWN, kind: 'refused', count: 1 };
+    open([], form, { board: { asOf: NOW - HOUR, failure } });
+    expect(screen.queryByText('Nothing planned in 7 days')).toBeNull();
+    expect(card()).toHaveTextContent("Your account cannot read BBUI's store.");
+  });
+
+  it('do not show those of who was logged in before', () => {
+    open([makePlan('p-1', SATURDAY)], form, { role: 'viewer', user: 'alice' });
+    expect(card()).not.toHaveTextContent('Fan swap');
+    expect(card()).not.toHaveTextContent('1 in the next 7 days');
     expect(screen.getByText('No data yet')).toBeVisible();
   });
 });
