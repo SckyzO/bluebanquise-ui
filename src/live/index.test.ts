@@ -41,6 +41,7 @@ import {
   LOG_LINES,
   LOG_UNITS,
   opened,
+  OPERATION_JOBS,
   PENDING,
   pending,
   PROBE_GROUPS,
@@ -55,6 +56,7 @@ import {
   stopped,
   SUMMARIES,
   summaryNow,
+  SUPERVISION_HOSTS,
   together,
   type Answer,
 } from './fixtures/site';
@@ -939,6 +941,131 @@ describe('the lines of the services in the bell', () => {
         ['BBUI answers again', expect.stringMatching(/^After [5-7] minutes without an answer\.$/)],
         BBUI_DOWN,
       ]);
+    });
+
+    it('never blame a pack for a login that BBUI could not check just before its return', async () => {
+      const site = opened();
+      const { snapshots, source } = site;
+      site.become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      const comeBack = lose(site, stopped);
+      await pass(2 * MINUTE);
+      // Apache has BBUI again just after it told a read of a pack that it has not.
+      site.login(() => {
+        setTimeout(() => {
+          comeBack();
+          void source.store.addNote(['c001'], 'Fan', 'jdoe');
+        }, 100);
+        return Promise.resolve('unknown');
+      });
+      await pass(2 * MINUTE);
+      const back = snapshots.slice(snapshots.map((s) => s.bbui !== null).lastIndexOf(true) + 1);
+      expect(back.length).toBeGreaterThan(10);
+      expect(back.map((s) => troublesOf(s, READER)).filter((one) => one !== null)).toEqual([]);
+      const isWaiting = (s: Snapshot) =>
+        servicesOf(s, READER).some(({ state }) => state === 'waiting');
+      expect(back.filter(isWaiting).length).toBeLessThan(5);
+    });
+
+    it('do not wait for a login that hangs since before its return', async () => {
+      const site = opened();
+      const { snapshot } = site;
+      await pass(SECOND);
+      const comeBack = lose(site, hang, hang);
+      site.login(() => new Promise(() => {}));
+      await pass(5 * MINUTE);
+      const { length } = site.asked;
+      comeBack();
+      for (let s = 0; s < 60 && snapshot().bbui !== null; s += 1) await pass(SECOND);
+      await pass(2 * SECOND);
+      expect(site.asked.slice(length)).toEqual(
+        expect.arrayContaining([HOSTS, ...Object.values(SUMMARIES)])
+      );
+    });
+
+    it('do not wait two minutes for a pack that hung with the network', async () => {
+      const site = opened();
+      const { snapshot } = site;
+      site.become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      const comeBack = lose(site, hang, hang);
+      // The last login was good when the summaries left.
+      site.login(() => Promise.resolve('accepted'));
+      await pass(31 * SECOND);
+      site.login(() => Promise.resolve('unknown'));
+      await pass(MINUTE);
+      expect(snapshot().bbui).not.toBeNull();
+      comeBack();
+      for (let s = 0; s < 60 && snapshot().bbui !== null; s += 1) await pass(SECOND);
+      await pass(2 * SECOND);
+      expect(troublesOf(snapshot(), READER)).toBeNull();
+      expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
+    });
+
+    it('ask the packs one thing at a time each, and two in all, once it is back', async () => {
+      const site = opened();
+      const { answers, snapshot } = site;
+      site.become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      const comeBack = lose(site, stopped);
+      await pass(5 * MINUTE);
+      comeBack();
+      let most = 0;
+      const out = new Map<string, number>();
+      const mostOf = new Map<string, number>();
+      for (const url of PACK_READS.concat(
+        SUPERVISION_HOSTS,
+        OPERATION_JOBS,
+        SLURM_HOSTS,
+        SLURM_JOBS
+      )) {
+        const before = answers[url]!;
+        const pack = /\/webui\/(\w+)\//.exec(url)![1]!;
+        answers[url] = async (...of) => {
+          out.set(pack, (out.get(pack) ?? 0) + 1);
+          mostOf.set(pack, Math.max(mostOf.get(pack) ?? 0, out.get(pack)!));
+          most = Math.max(
+            most,
+            [...out.values()].reduce((a, b) => a + b, 0)
+          );
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          out.set(pack, out.get(pack)! - 1);
+          return before(...of);
+        };
+      }
+      await pass(20 * SECOND);
+      expect(snapshot().bbui).toBeNull();
+      expect(most).toBe(2);
+      expect([...mostOf.values()]).toEqual(Array(mostOf.size).fill(1));
+      expect(mostOf.size).toBe(4);
+    });
+
+    it('name no service before it is known that BBUI is what fails', async () => {
+      const site = opened();
+      const { answers, snapshot } = site;
+      const alerts = answers[ALERTS]!;
+      await pass(SECOND);
+      // One failure alone, and BBUI answers the store just after it.
+      const board = answers[BOARD];
+      answers[BOARD] = async (...of) => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return board ? board(...of) : of[2]!();
+      };
+      answers[ALERTS] = cut;
+      for (let s = 0; s < 30 && snapshot().reads.alerts.failure === null; s += 1)
+        await pass(SECOND);
+      answers[ALERTS] = alerts;
+      expect(snapshot().reads.alerts.failure).toMatchObject({ count: 1 });
+      lose(site, cut, cut);
+      let seconds = 0;
+      for (; seconds < 30 && snapshot().bbui === null; seconds += 1) {
+        expect(troublesOf(snapshot(), READER)).toBeNull();
+        expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
+        await pass(SECOND);
+      }
+      // Its second failure came before BBUI was said to be silent.
+      expect(snapshot().reads.alerts.failure).toMatchObject({ count: 2 });
+      expect(seconds).toBeLessThan(30);
     });
 
     it('tell when BBUI gives errors alone', async () => {

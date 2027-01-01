@@ -7,6 +7,7 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+const TOO_MANY = { status: 429, headers: { 'Retry-After': '600' } };
 const akim = () => json({ user: 'akim', role: 'viewer' });
 const bad = () => json({ error: 'Bad gateway' }, 502);
 const refused = () => json({ error: 'Log in' }, 401);
@@ -254,6 +255,64 @@ describe('check', () => {
     expect(await session.check()).toBe('refused');
     await pass(10 * SESSION_PERIOD_MS);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('is asked again in place of one that hangs, and those who wait get the new answer', async () => {
+    const fetch = server(akim, hang, () => json({ user: 'akim', role: 'operator' }));
+    const session = await opened(fetch);
+    session.askAgain();
+    // None was under way.
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const waiting = session.check();
+    await pass(1_000);
+    session.askAgain();
+    expect(await waiting).toBe('accepted');
+    expect(session.get().role).toBe('operator');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch.mock.calls[1]![1].signal!.aborted).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    await pass(SESSION_PERIOD_MS - 1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('is not asked again once it has said no, nor while BBUI checks none', async () => {
+    const out = server(akim, refused);
+    const over = await opened(out);
+    await over.check();
+    over.askAgain();
+    const block = () => new Response(JSON.stringify({ error: 'Too many' }), TOO_MANY);
+    const held = server(akim, block);
+    const blocked = await opened(held);
+    await blocked.check();
+    blocked.askAgain();
+    await pass(1_000);
+    for (const fetch of [out, held]) expect(fetch).toHaveBeenCalledTimes(2);
+    // One that hangs when another read of BBUI tells of the block.
+    const hung = server(akim, hang, akim);
+    const told = await opened(hung);
+    void told.check();
+    told.block('Too many', 600);
+    told.askAgain();
+    await pass(0);
+    expect(hung).toHaveBeenCalledTimes(2);
+    // Nor one that hangs when another read was refused.
+    const late = server(akim, hang, akim);
+    const gone = await opened(late);
+    void gone.check();
+    gone.refuse();
+    gone.askAgain();
+    await pass(0);
+    expect(late).toHaveBeenCalledTimes(2);
+    // Nor one whose refusal is just there.
+    let say = (_: Response) => {};
+    const near = server(akim, () => new Promise((resolve) => (say = resolve)), akim);
+    const just = await opened(near);
+    void just.check();
+    say(refused());
+    just.askAgain();
+    await pass(0);
+    expect(near).toHaveBeenCalledTimes(2);
+    expect(just.refused()).toBe(true);
   });
 
   it("leaves a request 60 s: the browser's login window may be open", async () => {

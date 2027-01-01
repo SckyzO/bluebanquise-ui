@@ -101,6 +101,21 @@ describe('BBUI itself', () => {
     expect(outage()).toMatchObject({ onlyErrors: false });
   });
 
+  it('may be silent from the first question that fails, until it answers or is silent', () => {
+    const { mayBeOut, outage, answer, fail } = setup();
+    answer(0);
+    expect(mayBeOut()).toBe(false);
+    fail(5);
+    expect(outage()).toBeNull();
+    expect(mayBeOut()).toBe(true);
+    answer(6);
+    expect(mayBeOut()).toBe(false);
+    fail(10);
+    fail(20);
+    expect(outage()).not.toBeNull();
+    expect(mayBeOut()).toBe(false);
+  });
+
   it('gives only errors though some questions do not say what they got', () => {
     const { outage, answer, fail } = setup();
     answer(0);

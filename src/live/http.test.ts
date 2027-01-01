@@ -66,7 +66,14 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
   });
   let blocked = false;
   const block = vi.fn(() => void (blocked = true));
-  const bbui = { answered: vi.fn(), failed: vi.fn() };
+  const returns = new Set<() => void>();
+  const bbui = {
+    answered: vi.fn(),
+    failed: vi.fn(),
+    onReturn: (listener: () => void) => void returns.add(listener),
+    /** BBUI answers again, after an outage. */
+    comeBack: () => returns.forEach((listener) => listener()),
+  };
   const http = createHttp({
     fetch: fetch as typeof fetch & typeof globalThis.fetch,
     clock: browserClock,
@@ -346,6 +353,11 @@ describe('a failure', () => {
       ],
       // Apache leaves out most headers of a 304.
       ['a board that has not changed', store, () => new Response(null, { status: 304 })],
+      [
+        'a plan that it does not run',
+        store,
+        () => said('BBUI runs no plan here: its service account is not set.', 503),
+      ],
       ['a good login', pack, page],
     ])('yes for %s', async (_, ask, answer) => {
       const site = setup(answer);
@@ -414,6 +426,19 @@ describe('a failure', () => {
       expect(site.bbui.failed).toHaveBeenCalledExactlyOnceWith(leftAt, null);
     });
 
+    it('and asks for the login again at its return, in place of one it could not check', async () => {
+      const site = setup(() => json([]), 'unknown');
+      await pack(site);
+      site.check.mockResolvedValue('accepted');
+      expect(await pack(site)).toMatchObject({ ofBbui: true });
+      site.bbui.comeBack();
+      expect(await pack(site)).toEqual([]);
+      // A good one holds.
+      site.bbui.comeBack();
+      await pack(site);
+      expect(site.check).toHaveBeenCalledTimes(2);
+    });
+
     it('nothing for a login that it does not check for now', async () => {
       const site = setup(page, 'unknown');
       site.check.mockImplementation(() => {
@@ -468,13 +493,24 @@ describe('the time limit', () => {
   });
 
   it.each<[string, string, Answer, number | undefined]>([
-    ['a pack before its headers, as its login window may be open', HOSTS, hang, HUNG_WAIT_MS],
+    ['a pack before its headers, when BBUI gives nothing either', HOSTS, hang, undefined],
     ['a pack during its body', HOSTS, endless, undefined],
     ['the relay before its headers', ALERTS, hang, undefined],
   ])('gives the wait of %s', async (_, url, answer, waitMs) => {
     const given = outcome(setup(answer).read(url));
     await pass(READ_TIMEOUT_MS);
     expect(await given).toMatchObject({ kind: 'down', waitMs });
+  });
+
+  it('gives the wait of a pack that hangs alone, as its login window may be open', async () => {
+    let answer: Answer = hang;
+    const { read } = setup((signal) => answer(signal));
+    const given = outcome(read(HOSTS));
+    await pass(20_000);
+    answer = () => new Response('[]', { headers: SECURITY_HEADERS });
+    await read(ALERTS);
+    await pass(READ_TIMEOUT_MS);
+    expect(await given).toMatchObject({ kind: 'down', waitMs: HUNG_WAIT_MS });
   });
 
   it('starts after the login is checked', async () => {

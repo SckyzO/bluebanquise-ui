@@ -299,6 +299,8 @@ export function liveSite(
   let blocked: Blockage | null = null;
   const sessionListeners = new Set<() => void>();
   let login: () => Promise<LoginState> = () => Promise.resolve('accepted');
+  let asking: Promise<LoginState> | null = null;
+  let ask = () => {};
   const session: Session = {
     get: () => me,
     refused: () => refused,
@@ -315,7 +317,18 @@ export function liveSite(
       blocked = blockageOf(sentence, seconds);
       for (const listener of sessionListeners) listener();
     },
-    check: () => login(),
+    // One question at a time, as the session.
+    check() {
+      if (asking === null) {
+        const mine = new Promise<LoginState>((resolve) => (ask = () => void login().then(resolve)));
+        ask();
+        asking = mine.finally(() => (asking = null));
+      }
+      return asking;
+    },
+    askAgain() {
+      if (asking !== null) ask();
+    },
   };
 
   let isHidden = false;

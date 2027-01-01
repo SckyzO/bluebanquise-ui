@@ -21,6 +21,8 @@ export type BbuiWatch = {
   failed(leftAt: number, isError: boolean | null): void;
   /** null while it answers, and while one question alone has failed. */
   outage(): BbuiOutage | null;
+  /** Whether the last question failed, and it is too soon to say that it is silent. */
+  mayBeOut(): boolean;
   /** Calls `listener` at the first answer after each outage. */
   onReturn(listener: () => void): void;
 };
@@ -77,6 +79,7 @@ export function createBbuiWatch({
         : null;
     },
     outage: () => outage,
+    mayBeOut: () => row !== null && outage === null,
     onReturn: (listener) => void listeners.push(listener),
   };
 }

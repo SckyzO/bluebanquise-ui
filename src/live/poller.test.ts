@@ -424,8 +424,12 @@ describe('createPoller', () => {
     expect(failure()).not.toHaveProperty('unsure');
     poller.doubt();
     expect(failure()).toMatchObject({ count: 3, unsure: true });
-    // BBUI fails for this one alone: that is known.
+    // BBUI fails once more: one failure says nothing yet, whatever came before.
     await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 1, unsure: true });
+    // Twice, for this one alone: that is known.
+    await pass(PERIOD);
+    expect(failure()).toMatchObject({ count: 2 });
     expect(failure()).not.toHaveProperty('unsure');
     // A silence of the tool is its own.
     read.mockImplementation(() => down());

@@ -16,7 +16,10 @@ export type Service = {
   id: SourceId;
   name: string;
   state: ServiceState;
-  /** Since when a service that is down gives nothing; else the time of its data. null for none. */
+  /**
+   * Since when a service that is down gives nothing; else the time of its data, or of its last answer
+   * while nobody knows how it is. null for none.
+   */
   since: number | null;
   /** What the pages miss while it is not well. */
   lost: string;
@@ -81,10 +84,11 @@ export function servicesOf(s: Snapshot, reader: Reader): Service[] {
       return { id, name, state: 'down', since, lost: lostOf(id, answered), why };
     }
     const isUnknown = isBbuiOut || SERVICE_READS[id].some((read) => s.reads[read].failure?.unsure);
-    const old = isUnknown ? null : oldSince(id, s);
-    if (old !== null)
+    const old = oldSince(id, s);
+    if (old !== null && !isUnknown)
       return { id, name, state: 'old', since: old, lost: lostOf(id, true), why: null };
-    const at = dataTime(id, s);
+    // Nobody knows more than when it last answered well.
+    const at = isUnknown && old === null ? s.reads[SERVICE_READS[id][0]].asOf : dataTime(id, s);
     const state = isUnknown || at === null ? 'waiting' : 'ok';
     return { id, name, state, since: at, lost: lostOf(id, at !== null), why: null };
   });

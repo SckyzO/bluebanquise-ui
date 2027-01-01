@@ -122,6 +122,17 @@ describe('the state of a service', () => {
     expect(services[3]!.since).toBe(NOW - 60 * MINUTE);
   });
 
+  it('of a pack has the time of its last answer then, not that of its data, unless it was old', () => {
+    const bbui = { since: NOW - 5 * MINUTE, failedAt: NOW, onlyErrors: false };
+    const summary = { asOf: NOW - 5 * MINUTE, failure: failure({ toolSince: null }) };
+    const sinceOf = (asOf: number) => {
+      const s = site({ supervisionSummary: summary }, { supervision: { asOf, refresh: 1800 } });
+      return servicesOf({ ...s, bbui }, OPERATOR)[0]!.since;
+    };
+    expect(sinceOf(NOW - 33 * MINUTE)).toBe(NOW - 5 * MINUTE);
+    expect(sinceOf(NOW - 300 * MINUTE)).toBe(NOW - 300 * MINUTE);
+  });
+
   it('is waiting once BBUI is back, until each of its reads is asked', () => {
     const unsure = failure({ toolSince: null, unsure: true });
     const at = (reads: Partial<Record<ReadId, ReadState>>) => stateOf(site(reads), 'alertmanager');

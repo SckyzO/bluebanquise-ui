@@ -21,6 +21,7 @@ function sessionOf(me: Me) {
     blocked: () => null,
     block: () => {},
     check: () => Promise.resolve('accepted'),
+    askAgain: () => {},
   };
   const become = (next: Me) => {
     current = next;

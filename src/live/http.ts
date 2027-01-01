@@ -112,16 +112,21 @@ const saidNo = (status: number, body: unknown): boolean =>
   QUERY_ERRORS.includes(((body ?? {}) as { errorType?: unknown }).errorType);
 
 /**
+ * What BBUI refuses with a 5xx, and it answers: a write whose list of hosts comes from a tool that
+ * fails, and a plan on a site that runs none.
+ */
+const OWN_REFUSALS = ['BBUI cannot read ', 'BBUI runs no plan here'];
+
+/**
  * Whether BBUI itself gives no good answer, not the tool behind its relay. Every answer of BBUI has
  * this header, the relay's too: without it, the proxy answers in the place of a BBUI that is
- * stopped. The errors of the relay start with the name of the tool. A write that "BBUI cannot read"
- * a list for is refused: the tool that has the list is what fails. A 304 can only come from BBUI,
+ * stopped. The errors of the relay start with the name of the tool. A 304 can only come from BBUI,
  * whose tag it answers, and a proxy drops most of its headers.
  */
 function faultOf(headers: Headers, status: number, said: string) {
   if (status === 304) return undefined;
   if (!headers.has('content-security-policy')) return { said: null };
-  const isOwn = said.startsWith('BBUI ') && !said.startsWith('BBUI cannot read ');
+  const isOwn = said.startsWith('BBUI ') && !OWN_REFUSALS.some((one) => said.startsWith(one));
   return status >= 500 && isOwn ? { said: said.trim() } : undefined;
 }
 
@@ -150,7 +155,7 @@ export function createHttp({
   /** Takes the `Date` header of each answer of BBUI. */
   heard(date: string | null): void;
   /** Is told whether BBUI itself answers. */
-  bbui: Pick<BbuiWatch, 'answered' | 'failed'>;
+  bbui: Pick<BbuiWatch, 'answered' | 'failed' | 'onReturn'>;
   login: {
     refused(): boolean;
     refuse(): void;
@@ -169,6 +174,10 @@ export function createHttp({
   let answers = 0;
   /** The last answer of `/me`, and when it came; null before the first. */
   let checked: { state: LoginState; at: number } | null = null;
+  bbui.onReturn(() => {
+    // It could not check the login then. It can now.
+    if (checked?.state === 'unknown') checked = null;
+  });
 
   /** Asks `/me`, unless it has just answered. */
   async function loginState(): Promise<LoginState> {
@@ -288,7 +297,8 @@ export function createHttp({
         // While the browser's login window is open for a pack's 401, the request stays pending, so a
         // pack that gives no headers in time may have refused the login that /me has just accepted:
         // the next try would open the window again. A 401 of BBUI says that the login is over.
-        const waitMs = unheard && !ofBbui ? HUNG_WAIT_MS : undefined;
+        // When BBUI gave nothing either, the network took them all.
+        const waitMs = unheard && !ofBbui && !isLost ? HUNG_WAIT_MS : undefined;
         const seconds = READ_TIMEOUT_MS / 1000;
         return new ReadError('down', `${name} took more than ${seconds} seconds.`, {
           waitMs,

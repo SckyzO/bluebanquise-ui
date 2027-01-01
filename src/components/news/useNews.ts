@@ -47,9 +47,9 @@ const NEWS_FROM: ReadonlySet<OutageId> = new Set([
 ]);
 
 /**
- * Which source leaves the news not known, as a sentence: BBUI itself, or else one that is down or gives old data, by the
- * rules of the banner and of the word about the services, so that the three agree. Null for one that
- * is only awaited since the page opened.
+ * Which source leaves the news not known, as a sentence: BBUI itself, or else one that is down or
+ * gives old data, by the rules of the banner and of the word about the services, so that the three
+ * agree. Null for one that is only awaited since the page opened.
  */
 function missingOf(s: Snapshot, reader: Reader, timeZone: string | undefined): string | null {
   if (s.bbui !== null) return `${bbuiSilence(s.bbui)} for ${shortAge(s.bbui.since, s.now)}.`;

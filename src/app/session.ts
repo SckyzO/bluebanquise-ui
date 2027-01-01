@@ -27,6 +27,12 @@ export type Session = {
    * when it gives neither a login nor a 401.
    */
   check(): Promise<LoginState>;
+  /**
+   * BBUI has just answered something else, after it did not for a while: a `/me` still under way
+   * left before, on a connection that may be lost, and is asked anew. Nothing when there is none,
+   * when the login is refused and while it is blocked.
+   */
+  askAgain(): void;
 };
 
 export const SESSION_PERIOD_MS = 60_000;
@@ -57,6 +63,9 @@ class LoginBlocked extends Error {
   }
 }
 
+/** Why a request ends that `askAgain` replaces: the console says nothing of it. */
+const GIVEN_UP = new Error('asked again');
+
 const ROLES: readonly Role[] = ['viewer', 'operator', 'admin'];
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -76,9 +85,13 @@ function readMe(body: unknown): Me {
   return { user, role };
 }
 
-async function ask(url: string, fetch: typeof globalThis.fetch, timeoutMs: number): Promise<Me> {
+async function ask(
+  url: string,
+  fetch: typeof globalThis.fetch,
+  timeoutMs: number,
   // A request that hangs would stop the loop for ever. The signal ends the read of the body too.
-  const timeout = new AbortController();
+  timeout: AbortController
+): Promise<Me> {
   const timer = setTimeout(
     () => timeout.abort(new Error(`api/v1/me did not answer in ${timeoutMs / 1000} s`)),
     timeoutMs
@@ -120,13 +133,17 @@ export async function openSession({
   // What the console was last told: an outage is one line there, not one per try.
   let said: string | null = null;
   /** null for a failure, which the console tells. */
-  const read = async (timeoutMs: number): Promise<Me | LoginRefused | LoginBlocked | null> => {
+  const read = async (
+    timeoutMs: number,
+    request = new AbortController()
+  ): Promise<Me | LoginRefused | LoginBlocked | null> => {
     try {
-      const answer = await ask(url, fetch, timeoutMs);
+      const answer = await ask(url, fetch, timeoutMs, request);
       said = null;
       return answer;
     } catch (error) {
       if (error instanceof LoginRefused || error instanceof LoginBlocked) return error;
+      if (request.signal.reason === GIVEN_UP) return null;
       const failure = error instanceof Error ? error.message : String(error);
       if (failure !== said) console.warn(`The login could not be read: ${failure}`);
       said = failure;
@@ -193,6 +210,8 @@ export async function openSession({
   };
 
   let asking: Promise<LoginState> | null = null;
+  /** The request of `asking`. */
+  let request = new AbortController();
   const settle = (next: Me | LoginRefused | LoginBlocked | null): LoginState => {
     asking = null;
     if (next instanceof LoginRefused) refuse();
@@ -216,10 +235,18 @@ export async function openSession({
     if (asking === null) {
       clearTimeout(minute);
       due = false;
-      asking = read(TIMEOUT_MS).then(settle);
+      asking = askOnce();
     }
     return asking;
   };
+  async function askOnce(): Promise<LoginState> {
+    for (;;) {
+      request = new AbortController();
+      const answer = await read(TIMEOUT_MS, request);
+      // Those who wait get the answer of the one that replaces it.
+      if (answer !== null || request.signal.reason !== GIVEN_UP) return settle(answer);
+    }
+  }
 
   wait();
   return {
@@ -232,6 +259,9 @@ export async function openSession({
     refuse,
     blocked: () => blocked,
     block,
+    askAgain() {
+      if (asking !== null && !refused && blocked === null) request.abort(GIVEN_UP);
+    },
     check: () => (refused ? Promise.resolve('refused') : askNow()),
   };
 }
