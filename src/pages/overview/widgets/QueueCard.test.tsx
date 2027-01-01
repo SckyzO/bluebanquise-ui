@@ -5,7 +5,7 @@ import type { Role } from '../../../app/role';
 import { ToolsContext } from '../../../app/site';
 import { firstForms, WIDGET_INFO, type WidgetForms } from '../../../components/widgetLines';
 import { ConfigContext, DEFAULT_CONFIG } from '../../../config';
-import type { SlurmJob, Snapshot } from '../../../data/model';
+import type { ReadFailure, SlurmJob, Snapshot } from '../../../data/model';
 import { createSimulatorSource } from '../../../sim';
 import { createWorld, DEFAULT_SEED } from '../../../sim/world';
 import { makeSnapshot, NOW } from '../../operations/fixtures/ops';
@@ -33,6 +33,17 @@ const QUEUE = {
   ],
 };
 const without = { asOf: null, failure: null };
+/** Silent for the second time. */
+const failure: ReadFailure = {
+  ...{ kind: 'down', message: 'slurmrestd does not answer.', since: NOW - 10 * MIN },
+  ...{ count: 2, refusedLogin: false },
+};
+/** A read that went well 10 minutes ago, then failed. */
+const failed = (over: Partial<ReadFailure> = {}) => ({
+  asOf: NOW - 10 * MIN,
+  failure: { ...failure, ...over },
+});
+const { reads, sources } = makeSnapshot();
 
 function open(
   over: Partial<Snapshot> = { jobs: QUEUE },
@@ -114,6 +125,25 @@ describe('the Slurm queue by partition', () => {
   });
 });
 
+it('starts each bar with the reason most of its jobs wait for', () => {
+  const pending = [
+    ...jobs(5, 'cpu', 'Priority'),
+    ...jobs(3, 'gpu', 'Resources'),
+    ...jobs(1, 'gpu', 'Priority'),
+  ];
+  open({ jobs: { running: [], pending } });
+  const bars = within(card()).getAllByRole('img');
+  expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+    'Priority 5',
+    'Resources 3, Priority 1',
+  ]);
+});
+
+it('has a row for the jobs whose partition Slurm does not give', () => {
+  open({ jobs: { running: [], pending: jobs(2, '', 'Priority', 3) } });
+  expect(table()).toEqual([['—', '0', '2', '', '3 min']]);
+});
+
 describe('the Slurm queue by reason', () => {
   const form = 'reasons';
 
@@ -125,6 +155,8 @@ describe('the Slurm queue by reason', () => {
       'Resources no free node of that size11 up to 50 min',
     ]);
     expect(within(card()).queryByRole('table')).toBeNull();
+    // Cut on a narrow card, the words are still there to read.
+    expect(within(card()).getByTitle('Priority behind other jobs')).toBeVisible();
   });
 
   it('has four at most, and any other as Slurm gives it, in gray', () => {
@@ -151,7 +183,6 @@ describe('the Slurm queue with less to say', () => {
   });
 
   it('waits for the first answer, and never says that no job waits before it', () => {
-    const { reads } = makeSnapshot();
     open({ reads: { ...reads, jobs: without } });
     expect(card()).toHaveTextContent('No data yet');
     expect(card()).not.toHaveTextContent('No job waits');
@@ -160,7 +191,7 @@ describe('the Slurm queue with less to say', () => {
   it.each<[string, Role, OptionalTool[], string, number]>([
     ['a viewer', 'viewer', ['slurmrestd'], 'needs the operator level', 0],
     ['a site without slurmrestd', 'operator', [], 'needs slurmrestd', 1],
-    ['a viewer of that site', 'viewer', [], 'needs the operator level', 0],
+    ['a viewer of that site', 'viewer', [], 'needs slurmrestd', 0],
   ])('gives the totals and why there is no more to %s', (_, role, tools, why, links) => {
     open({ jobs: QUEUE, jobCounts: { running: 1346, pending: 2400 } }, { role, tools });
     const [waiting, running] = within(card()).getAllByRole('definition');
@@ -174,6 +205,86 @@ describe('the Slurm queue with less to say', () => {
   it('says it when Slurm does not count its jobs', () => {
     open({ jobCounts: null }, { role: 'viewer' });
     expect(card()).toHaveTextContent('Slurm does not count its jobs');
+  });
+});
+
+describe('the Slurm queue while slurmrestd gives nothing new', () => {
+  const old = 'slurmrestd has no fresh data since 08:50 UTC';
+
+  it('says why it has no job before the first answer', () => {
+    open({ reads: { ...reads, jobs: { asOf: null, failure } } });
+    expect(card()).toHaveTextContent('No data yetslurmrestd does not answer.');
+    expect(sub()).toHaveTextContent(/^Jobs that wait$/);
+  });
+
+  it.each([
+    ['is silent', {}],
+    ['refuses', { kind: 'refused', count: 1 }],
+  ] as const)('never says that no job waits when it %s after an empty queue', (_, over) => {
+    open({ jobs: { running: [], pending: [] }, reads: { ...reads, jobs: failed(over) } });
+    expect(card()).not.toHaveTextContent('No job waits');
+    expect(card()).toHaveTextContent(`${old}No job waited then.`);
+  });
+
+  it.each(['partitions', 'reasons'] as const)(
+    'gives the last jobs by %s, as they were then, and since when',
+    (form) => {
+      open({ jobs: QUEUE, reads: { ...reads, jobs: failed() } }, { form });
+      expect(sub()).toHaveTextContent('43 jobs wait, the oldest for 1 h 47');
+      expect(card()).toHaveTextContent('1 h 47');
+      expect(card()).not.toHaveTextContent('1 h 57');
+      expect(card()).toHaveTextContent(`${old}.`);
+    }
+  );
+
+  it('says that it refuses, under the last jobs', () => {
+    open({ jobs: QUEUE, reads: { ...reads, jobs: failed({ kind: 'refused', count: 1 }) } });
+    expect(card()).toHaveTextContent('Your account cannot read slurmrestd.');
+    expect(table()).toHaveLength(2);
+  });
+
+  it('takes one silence for an accident', () => {
+    open({
+      jobs: { running: [], pending: [] },
+      reads: { ...reads, jobs: failed({ count: 1 }) },
+    });
+    expect(card()).toHaveTextContent('No job waits');
+  });
+});
+
+describe('the totals of Slurm', () => {
+  const jobCounts = { running: 1346, pending: 2400 };
+  const totals = () => within(card()).queryAllByRole('definition');
+  const viewer = { role: 'viewer' } as const;
+
+  it('are there for a viewer of a live site, where the list of the nodes is not read', () => {
+    open({ reads: { ...reads, slurmHosts: without, jobs: without }, jobCounts }, viewer);
+    expect(totals()).toHaveLength(2);
+  });
+
+  it('wait for the summary of Slurm', () => {
+    open({ reads: { ...reads, slurmSummary: without }, jobCounts: null }, viewer);
+    expect(card()).toHaveTextContent('No data yetNo answer yet from Slurm.');
+  });
+
+  it('are not given as those of now once Slurm is silent', () => {
+    const slurm = { ...sources.slurm, asOf: NOW - 10 * MIN };
+    open({ sources: { ...sources, slurm }, jobCounts }, viewer);
+    expect(totals()).toHaveLength(0);
+    expect(card()).toHaveTextContent('Slurm has no fresh data since 08:50 UTC');
+  });
+
+  it('say why the pack cannot read Slurm', () => {
+    const text = 'Slurm not read: squeue failed';
+    open({ sources: { ...sources, slurm: { ...sources.slurm, text } }, jobCounts: null }, viewer);
+    expect(card()).toHaveTextContent(`No data${text}`);
+  });
+
+  it('say that Slurm refuses, beside the last ones', () => {
+    const slurmSummary = { ...failed({ kind: 'refused', count: 1 }), asOf: NOW };
+    open({ reads: { ...reads, slurmSummary }, jobCounts }, viewer);
+    expect(totals()).toHaveLength(2);
+    expect(card()).toHaveTextContent('Your account cannot read Slurm.');
   });
 });
 

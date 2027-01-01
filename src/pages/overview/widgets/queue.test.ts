@@ -31,7 +31,6 @@ describe('queueOf', () => {
           running: 2,
           waiting: 3,
           oldest: 20,
-          // In the order of all the reasons, so that the colors line up.
           reasons: [
             { name: 'Priority', jobs: 2, oldest: 20 },
             { name: 'Resources', jobs: 1, oldest: 50 },
@@ -60,13 +59,13 @@ describe('queueOf', () => {
     ]);
   });
 
-  it('keeps the order of the reasons in a partition where another one leads', () => {
+  it('puts the reason that leads in a partition first there', () => {
     const pending = [
       ...[job('cpu', 'Priority'), job('cpu', 'Priority'), job('cpu', 'Priority')],
       ...[job('gpu', 'Resources'), job('gpu', 'Resources'), job('gpu', 'Priority')],
     ];
     const gpu = queueOf({ running: [], pending }).partitions.find(({ name }) => name === 'gpu')!;
-    expect(gpu.reasons.map(({ name }) => name)).toEqual(['Priority', 'Resources']);
+    expect(gpu.reasons.map(({ name }) => name)).toEqual(['Resources', 'Priority']);
   });
 
   it('counts a job for two partitions in both, and once in all', () => {

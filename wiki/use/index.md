@@ -106,7 +106,7 @@ The drawer only offers the widgets that your site and your role have. When your 
 
 One more widget waits under "Not on the page":
 
-- **Slurm queue** says how many jobs wait, and why. "Partitions" has a row for each partition, five at most: the jobs that run, those that wait, a bar of the reasons, and how long the oldest has waited. A job submitted to two partitions counts in both. "Reasons" has a row for each reason, four at most, with a few words on the common ones. The other reasons show as Slurm gives them, in gray. A viewer has the two totals alone, and so does a site without slurmrestd.
+- **Slurm queue** says how many jobs wait, and why. "Partitions" has a row for each partition with a job, five at most: the jobs that run, those that wait, a bar of the reasons, and how long the oldest has waited. A job submitted to two partitions counts in both. "Reasons" has a row for each reason, four at most, with a few words on the common ones. The other reasons show as Slurm gives them, in gray. A viewer has the two totals alone, and so does a site without slurmrestd.
 
 #### The look of the tiles
 

@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { usePageAccess } from '../../../app/pages';
 import { useRole } from '../../../app/role';
 import { useHasTool } from '../../../app/site';
+import { useTimeZone } from '../../../app/time';
 import { NoDataYet } from '../../../components/NoDataYet';
 import { Panel } from '../../../components/Panel';
 import { RefreshError } from '../../../components/RefreshError';
@@ -14,9 +15,10 @@ import { countText } from '../../../data/clusterSize';
 import { knownJobs } from '../../../data/jobsOnHosts';
 import type { Snapshot } from '../../../data/model';
 import { SLURMRESTD } from '../../../data/noData';
-import { readRefreshError } from '../../../data/refreshError';
+import { heldError, readRefreshError } from '../../../data/refreshError';
 import { useSnapshot } from '../../../data/source';
-import { selectNodesState } from '../../slurm/selectors';
+import { noFreshDataSince } from '../../operations/missing';
+import { selectCountsState } from '../../slurm/selectors';
 import { useOverviewChoices } from '../overviewChoices';
 import { AllOf, More } from './links';
 import { queueOf, type QueuePartition, type Waiting } from './queue';
@@ -42,12 +44,23 @@ const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 
 /** From the text of Slurm's summary, which every role reads: the jobs themselves are an operator's. */
-function Totals() {
+function Totals({ hasJobs }: { hasJobs: boolean }) {
   const counts = useSnapshot(selectCounts);
-  const { waiting, notRead } = useSnapshot(selectNodesState);
+  const { waiting, notRead, oldSince } = useSnapshot(selectCountsState);
   const { slurmSummary } = useSnapshot(selectReads);
-  const { canRead } = useRole();
+  const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
   if (waiting !== null) return <NoDataYet waiting={waiting} />;
+  if (notRead === null && oldSince !== null) {
+    return (
+      <EmptyState
+        compact
+        icon={Hourglass}
+        title={noFreshDataSince('Slurm', oldSince, now, timeZone)}
+        description={readRefreshError(slurmSummary, 'Slurm') ?? undefined}
+      />
+    );
+  }
   if (counts === null) {
     return (
       <EmptyState
@@ -73,9 +86,9 @@ function Totals() {
         ))}
       </dl>
       <p className={`mt-3 text-sm ${SOFT}`}>
-        {canRead
-          ? 'Why they wait needs slurmrestd, which this site has not set up.'
-          : 'Why they wait needs the operator level.'}
+        {hasJobs
+          ? 'Why they wait needs the operator level.'
+          : 'Why they wait needs slurmrestd, which this site has not set up.'}
       </p>
       <RefreshError error={readRefreshError(slurmSummary, 'Slurm')} className="mt-3" />
     </>
@@ -93,7 +106,10 @@ function ByReason({ reasons, now }: { reasons: readonly Waiting[]; now: number }
         {reasons.slice(0, MOST_REASONS).map(({ name, jobs, oldest }) => (
           <li key={name} className="text-sm">
             <p className="flex items-baseline justify-between gap-3">
-              <span className="min-w-0 truncate" title={name}>
+              <span
+                className="min-w-0 truncate"
+                title={[name, knownReason(name)?.words].filter(Boolean).join(' ')}
+              >
                 <span className="font-medium">{name}</span>{' '}
                 <span className={`text-xs ${SOFT}`}>{knownReason(name)?.words}</span>
               </span>
@@ -136,24 +152,26 @@ function ByPartition({
   now: number;
 }) {
   const head = `pb-2 font-normal ${SOFT}`;
+  // Each column is as wide as what it holds, and the bars have the rest.
+  const number = 'py-1.5 ps-2.5 text-end whitespace-nowrap tabular-nums';
   return (
     <>
-      <table className="w-full table-fixed text-sm">
+      <table className="w-full text-sm">
         <thead className="text-xs">
           <tr>
-            <th scope="col" className={`w-[22%] text-start ${head}`}>
+            <th scope="col" className={`min-w-14 text-start ${head}`}>
               Partition
             </th>
-            <th scope="col" className={`w-[3.25rem] text-end ${head}`}>
+            <th scope="col" className={`min-w-[3.875rem] ps-2.5 text-end ${head}`}>
               Running
             </th>
-            <th scope="col" className={`w-[3.9rem] text-end ${head}`}>
+            <th scope="col" className={`min-w-[3.875rem] ps-2.5 text-end ${head}`}>
               Waiting
             </th>
-            <th scope="col" className={`ps-2.5 text-start ${head}`}>
+            <th scope="col" className={`w-full ps-2.5 text-start ${head}`}>
               Why
             </th>
-            <th scope="col" className={`w-[4.1rem] text-end ${head}`}>
+            <th scope="col" className={`min-w-[4.125rem] ps-2.5 text-end ${head}`}>
               Oldest
             </th>
           </tr>
@@ -161,13 +179,16 @@ function ByPartition({
         <tbody>
           {partitions.slice(0, MOST_PARTITIONS).map((row) => (
             <tr key={row.name}>
-              <th scope="row" title={row.name} className="truncate py-1.5 text-start font-normal">
-                <span className="font-mono text-[13px]">{row.name}</span>
+              <th scope="row" className="py-1.5 text-start font-normal">
+                <span
+                  title={row.name}
+                  className="block max-w-16 truncate font-mono text-[13px] sm:max-w-32"
+                >
+                  {row.name || '—'}
+                </span>
               </th>
-              <td className="py-1.5 text-end tabular-nums">{countText(row.running)}</td>
-              <td className="py-1.5 text-end font-semibold tabular-nums">
-                {countText(row.waiting)}
-              </td>
+              <td className={number}>{countText(row.running)}</td>
+              <td className={`font-semibold ${number}`}>{countText(row.waiting)}</td>
               <td className="py-1.5 ps-2.5">
                 {row.waiting > 0 && (
                   <span
@@ -186,7 +207,7 @@ function ByPartition({
                   </span>
                 )}
               </td>
-              <td className="py-1.5 text-end tabular-nums">
+              <td className={number}>
                 {row.oldest === null ? '—' : formatDuration(now - row.oldest)}
               </td>
             </tr>
@@ -223,8 +244,12 @@ function Jobs() {
   const jobs = useSnapshot(knownJobs);
   const read = useSnapshot(selectReads).jobs;
   const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
   const { forms } = useOverviewChoices();
   const queue = useMemo(() => (jobs === null ? null : queueOf(jobs)), [jobs]);
+  // The last jobs stay while slurmrestd gives nothing new, as they were then: some have started since.
+  const at = heldError(read, SLURMRESTD) === null ? now : read.asOf!;
+  const old = at === now ? null : noFreshDataSince(SLURMRESTD, at, now, timeZone);
   const many =
     queue === null || queue.waiting === 0
       ? 'Jobs that wait'
@@ -232,17 +257,25 @@ function Jobs() {
   const since =
     queue === null || queue.oldest === null
       ? ''
-      : `, ${queue.waiting === 1 ? '' : 'the oldest '}for ${formatDuration(now - queue.oldest)}`;
+      : `, ${queue.waiting === 1 ? '' : 'the oldest '}for ${formatDuration(at - queue.oldest)}`;
   return (
     <Panel title={TITLE} sub={`${many}${since}`} fill action={<Slurm />}>
       {queue === null ? (
         <NoDataYet waiting={{ read, source: SLURMRESTD }} />
       ) : queue.waiting === 0 ? (
-        <EmptyState compact icon={Hourglass} title="No job waits" />
+        <EmptyState
+          compact
+          icon={Hourglass}
+          title={old ?? 'No job waits'}
+          description={old === null ? undefined : 'No job waited then.'}
+        />
       ) : forms.queue === 'reasons' ? (
-        <ByReason reasons={queue.reasons} now={now} />
+        <ByReason reasons={queue.reasons} now={at} />
       ) : (
-        <ByPartition partitions={queue.partitions} reasons={queue.reasons} now={now} />
+        <ByPartition partitions={queue.partitions} reasons={queue.reasons} now={at} />
+      )}
+      {queue !== null && queue.waiting > 0 && old !== null && (
+        <p className={`mt-2.5 text-xs ${SOFT}`}>{old}.</p>
       )}
       {queue !== null && (
         <RefreshError error={readRefreshError(read, SLURMRESTD)} className="mt-3" />
@@ -258,7 +291,7 @@ export function QueueCard() {
   if (hasJobs && canRead) return <Jobs />;
   return (
     <Panel title={TITLE} sub="Jobs that wait" fill action={canOpen && <Slurm />}>
-      <Totals />
+      <Totals hasJobs={hasJobs} />
     </Panel>
   );
 }

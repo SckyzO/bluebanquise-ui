@@ -20,13 +20,22 @@ interface Queue {
   oldest: number | null;
   /** The most jobs first. */
   reasons: Waiting[];
-  /** Those with the most waiting first. A job submitted to two is in both. */
+  /**
+   * Those with the most waiting first. A job submitted to two is in both, and one whose partition
+   * Slurm does not give is in "".
+   */
   partitions: QueuePartition[];
 }
 
 const older = (a: number | null, b: number | null) =>
   a === null ? b : b === null ? a : Math.min(a, b);
 const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : 1);
+const mostFirst = (a: Waiting, b: Waiting) => b.jobs - a.jobs || byName(a, b);
+
+function rowsOf(job: SlurmJob): string[] {
+  const names = partitionsOf(job);
+  return names.length === 0 ? [''] : names;
+}
 
 function add(to: Map<string, Waiting>, name: string, submit: number | null) {
   const { jobs, oldest } = to.get(name) ?? { jobs: 0, oldest: null };
@@ -55,18 +64,18 @@ export function queueOf({
     return made;
   };
   for (const job of running) {
-    for (const name of partitionsOf(job)) partition(name).running += 1;
+    for (const name of rowsOf(job)) partition(name).running += 1;
   }
   for (const job of pending) {
     const reason = reasonOfJob(job);
     add(all, reason, job.submit);
-    for (const name of partitionsOf(job)) {
+    for (const name of rowsOf(job)) {
       const at = partition(name);
       at.waiting += 1;
       add(at.reasons, reason, job.submit);
     }
   }
-  const reasons = [...all.values()].sort((a, b) => b.jobs - a.jobs || byName(a, b));
+  const reasons = [...all.values()].sort(mostFirst);
   return {
     waiting: pending.length,
     oldest: oldestOf(reasons),
@@ -76,7 +85,7 @@ export function queueOf({
         name,
         ...counts,
         oldest: oldestOf(here.values()),
-        reasons: reasons.flatMap((reason) => here.get(reason.name) ?? []),
+        reasons: [...here.values()].sort(mostFirst),
       }))
       .sort((a, b) => b.waiting - a.waiting || byName(a, b)),
   };
