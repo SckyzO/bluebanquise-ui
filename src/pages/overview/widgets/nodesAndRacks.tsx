@@ -12,26 +12,21 @@ import { WIDGET_INFO } from '../../../components/widgetLines';
 import { formatDuration } from '../../../data/age';
 import { countText } from '../../../data/clusterSize';
 import type { Snapshot } from '../../../data/model';
+import type { Chip } from '../../../data/signals';
 import { fold } from '../../../data/nodeset';
-import { noDataText, STORE_NAME, waitingForStore, type Unanswered } from '../../../data/noData';
-import {
-  isInstalled,
-  leftOutText,
-  PACKS,
-  SUMMARY_READS,
-  waitingForStates,
-} from '../../../data/packs';
+import { noDataText, STORE_NAME, waitingForStore } from '../../../data/noData';
+import { leftOutPacks, leftOutText, waitingForStates } from '../../../data/packs';
 import { selectSnapshot, useSnapshot } from '../../../data/source';
 import { RackBar } from '../../hosts/RackBar';
 import { rackRows, type RackRow } from '../../hosts/rackRows';
 import { ChipBadge } from '../../operations/itemCells';
 import { ageOf } from '../../operations/itemText';
-import { missingTitle } from '../../operations/missing';
+import { missingTitle, noFreshDataSince } from '../../operations/missing';
 import { nodeCount } from '../../operations/planned';
 import { rowKeyOf } from '../../operations/rowFocus';
 import { freeHosts, titleOf } from '../../operations/rows';
 import { CARD_SET_MAX, isNotRead, type Row } from '../../operations/stages';
-import { useMaintenanceDetails } from '../../operations/useOperations';
+import { NOW_SOURCE_NAMES, useMaintenanceDetails } from '../../operations/useOperations';
 import { hrefOf, isUnread } from '../needs';
 import { useNowData } from '../nowData';
 import { AllOf, More } from './links';
@@ -54,9 +49,14 @@ const nameColumn = (names: readonly string[], least: number) =>
 // ─── My nodes ───
 
 /** Under a list, why it may be old or lack a line. */
-const Note = ({ children }: { children: ReactNode }) => (
-  <p className="mt-2.5 text-xs text-(--color-text-secondary)">{children}</p>
-);
+const Notes = ({ notes }: { notes: readonly string[] }) =>
+  notes.length > 0 && (
+    <div className="mt-2.5 text-xs text-(--color-text-secondary)">
+      {notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+    </div>
+  );
 
 /** A line of the card: its nodes, where they lead, what they have and since when. */
 interface Line {
@@ -75,16 +75,31 @@ function nodesOf(hosts: string[]): string {
   return isLongSet(hosts, set, CARD_SET_MAX) ? nodeCount(hosts.length) : set;
 }
 
-/** The nodes of a row that the reader took, and those of a maintenance they started that nobody took. */
+/**
+ * The nodes of a row that the reader took, and those of a maintenance they started that nobody took,
+ * which only the board can say.
+ */
 function nodesOfMine(row: Row, me: string): string[] {
   const held = row.who.holders.find(({ user }) => user === me)?.hosts ?? [];
-  const isStarted = row.stage === 'maintenance' && row.item?.maintenance?.by === me;
+  const isStarted =
+    !row.who.unknown && row.stage === 'maintenance' && row.item?.maintenance?.by === me;
   return isStarted ? [...held, ...freeHosts(row)] : held;
 }
 
 /** Whether a node of the row that nobody took may be the reader's: who started it is not known. */
 const isOfNobody = (row: Row): boolean =>
   row.stage === 'maintenance' && !row.item?.maintenance?.by && freeHosts(row).length > 0;
+
+/** The state and the time of the reader's nodes, when others have the same issue: not the row's. */
+function partOf({ item }: Row, hosts: string[]): { chip: Chip; since: number | null } | null {
+  const signals = hosts.flatMap((name) => item?.signals.get(name) ?? []);
+  if (signals.length === 0) return null;
+  const times = signals.flatMap(({ since }) => since ?? []);
+  return {
+    chip: signals.reduce((worst, s) => (s.rank < worst.rank ? s : worst)).chip,
+    since: times.length === 0 ? null : Math.min(...times),
+  };
+}
 
 function useMine() {
   const { canRead, user: me } = useRole();
@@ -112,14 +127,24 @@ function useMine() {
     const age = isUnread(row, details) ? null : ageOf(row, now);
     return age === null ? null : formatDuration(age);
   };
-  const lineOf = ({ row, hosts }: (typeof rows)[number]): Line => ({
-    key: rowKeyOf({ hosts }),
-    nodes: nodesOf(hosts),
-    href: hrefOf(row, details),
-    chip: row.item === null ? null : <ChipBadge chip={row.item.chip} />,
-    what: titleOf(row, canRead),
-    fact: factOf(row, hosts),
-  });
+  const lineOf = ({ row, hosts }: (typeof rows)[number]): Line => {
+    const isPart = row.stage !== 'maintenance' && hosts.length < row.hosts.length;
+    const part = isPart ? partOf(row, hosts) : null;
+    const chip = part?.chip ?? row.item?.chip;
+    return {
+      key: rowKeyOf({ hosts }),
+      nodes: nodesOf(hosts),
+      href: hrefOf(row, details),
+      chip: chip && <ChipBadge chip={chip} />,
+      what: titleOf(row, canRead),
+      fact:
+        part === null
+          ? factOf(row, hosts)
+          : part.since === null
+            ? null
+            : formatDuration(now - part.since),
+    };
+  };
 
   // A claim lives longer than its row, and a node in an unknown state has none.
   const listed = new Set(rows.flatMap(({ hosts }) => hosts));
@@ -177,7 +202,9 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
   const lines = [...shown.map(lineOf), ...(unlisted === null ? [] : [unlisted])];
   const left = rows.length - shown.length;
   // What makes a line old, or keeps one out.
-  const missing = waiting.taken ?? waiting.maintenance ?? null;
+  const sources = [waiting.maintenance, waiting.taken].filter((m) => m != null);
+  const notes = new Set(sources.map((missing) => missingTitle(missing, now, timeZone)));
+  if (isPartial) notes.add(PARTIAL);
   return (
     <>
       <ul
@@ -208,11 +235,7 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
         ))}
       </ul>
       {left > 0 && <More href="/operations">{countText(left)} more in Operations</More>}
-      {missing !== null ? (
-        <Note>{missingTitle(missing, now, timeZone)}</Note>
-      ) : (
-        isPartial && <Note>{PARTIAL}</Note>
-      )}
+      <Notes notes={[...notes]} />
     </>
   );
 }
@@ -224,9 +247,7 @@ function useRacks() {
   const hosts = useSnapshot(selectHosts);
   const snapshot = useSnapshot(selectSnapshot);
   const waiting = waitingForStates(snapshot);
-  const old = useNowData().waiting.maintenance ?? null;
-  const unheard = waitingForPack(snapshot);
-  const leftOut = leftOutText(snapshot);
+  const { stale } = useNowData();
   const timeZone = useTimeZone();
   const racks = useMemo(
     () =>
@@ -235,30 +256,24 @@ function useRacks() {
         .sort((a, b) => (b.counts.error ?? 0) - (a.counts.error ?? 0)),
     [hosts]
   );
+  // Without which packs the states are given, then the packs that have nothing new, or gave nothing.
+  const leftOut = leftOutText(snapshot);
+  const names = leftOutPacks(snapshot);
+  const notes = [
+    ...(leftOut === null ? [] : [`State without ${leftOut}`]),
+    ...stale.flatMap(({ pack, since }) => {
+      const source = NOW_SOURCE_NAMES[pack];
+      if (pack === 'alertmanager' || names.includes(source)) return [];
+      return since === null
+        ? `No data yet from ${source}`
+        : noFreshDataSince(source, since, snapshot.now, timeZone);
+    }),
+  ];
   return {
     racks: waiting === null ? racks : [],
     waiting,
-    /** A pack of the site has never answered: "Every rack is OK" waits for it. */
-    unheard,
-    /** Without which pack the states are given, or which one has nothing new; null when all is. */
-    note:
-      waiting !== null
-        ? null
-        : leftOut !== null
-          ? `State without ${leftOut}`
-          : old !== null
-            ? missingTitle(old, snapshot.now, timeZone)
-            : unheard !== null
-              ? missingTitle({ ...unheard, since: null }, snapshot.now, timeZone)
-              : null,
+    notes: waiting === null ? notes : [],
   };
-}
-/** The first pack of the site that has never answered; null when each one has. */
-function waitingForPack({ sources, reads }: Snapshot): Unanswered | null {
-  const pack = SUMMARY_READS.find(
-    ({ key }, i) => isInstalled(sources[PACKS[i]!]) && reads[key].asOf === null
-  );
-  return pack === undefined ? null : { read: reads[pack.key], source: pack.source };
 }
 type Racks = ReturnType<typeof useRacks>;
 
@@ -280,7 +295,7 @@ function statesOf({ counts, hosts }: RackRow): string {
 }
 
 function RackList({
-  racks: { racks, waiting, unheard, note },
+  racks: { racks, waiting, notes },
   max,
   label,
 }: {
@@ -291,11 +306,13 @@ function RackList({
   // A site with no pack is not offered this card.
   if (waiting !== null && waiting !== 'noPack') return <NoDataYet waiting={waiting} />;
   if (racks.length === 0) {
-    if (unheard !== null && unheard.read.failure === null) return <NoDataYet waiting={unheard} />;
-    return note === null ? (
+    return notes.length === 0 ? (
       <EmptyState compact icon={CircleCheck} title="Every rack is OK" />
     ) : (
-      <EmptyState compact icon={Hourglass} title="No rack to look at" description={note} />
+      <>
+        <EmptyState compact icon={Hourglass} title="No rack to look at" />
+        <Notes notes={notes} />
+      </>
     );
   }
   const shown = racks.slice(0, max);
@@ -332,7 +349,7 @@ function RackList({
           {countText(racks.length - max)} more {racks.length - max === 1 ? 'rack' : 'racks'}
         </More>
       )}
-      {note !== null && <Note>{note}</Note>}
+      <Notes notes={notes} />
     </>
   );
 }
