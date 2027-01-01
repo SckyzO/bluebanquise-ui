@@ -5,21 +5,20 @@ import { useMapMode } from '../components/maps/useMapMode';
 import { NewsBanner } from '../components/news/NewsBanner';
 import { NewsCounter } from '../components/news/NewsCounter';
 import { useWindow } from '../components/table/widths';
+import { WIDGET_LINES } from '../components/widgetLines';
 import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
 import { useSnapshot } from '../data/source';
 import { useConfig } from '../config';
 import { AllocatedProvider } from './overview/allocated';
 import { DisplayButton } from './overview/DisplayButton';
-import { HappenedCard } from './overview/HappenedCard';
 import { Kpis } from './overview/Kpis';
-import { LoadCard } from './overview/LoadCard';
 import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
 import { NowDataProvider, useNowData } from './overview/nowData';
 import { OverviewChoicesProvider } from './overview/overviewChoices';
 import { ServicesLine } from './overview/ServicesLine';
-import { useHasHappened } from './overview/useHasHappened';
+import { WidgetLine } from './overview/widgets/WidgetLine';
 
 // null before the inventory has answered.
 const selectHostCount = (s: Snapshot) =>
@@ -33,7 +32,6 @@ const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
 
 export function Overview() {
   const { clusterName } = useConfig();
-  const hasHappened = useHasHappened();
   const { split, phone } = useWindow();
   const hostCount = useSnapshot(selectHostCount);
   const map = useMapMode('overview');
@@ -80,17 +78,9 @@ export function Overview() {
               <NeedsCard mapMode={map.mode} newsHeight={newsHeight} />
               <MapCard {...map} />
             </div>
-            <div className={`grid gap-x-6 gap-y-5 ${hasHappened ? columns : 'grid-cols-1'}`}>
-              <LoadCard />
-              {hasHappened && (
-                // Beside the charts, which set the height of the row, it scrolls inside its card.
-                <div className="relative">
-                  <div className={split ? 'absolute inset-0' : ''}>
-                    <HappenedCard />
-                  </div>
-                </div>
-              )}
-            </div>
+            {WIDGET_LINES.map((ids) => (
+              <WidgetLine key={ids.join(' ')} ids={ids} />
+            ))}
           </div>
         </AllocatedProvider>
       </NowDataProvider>

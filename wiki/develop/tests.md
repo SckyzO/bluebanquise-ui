@@ -142,9 +142,9 @@ GitHub runs these on each pull request to `main` that changes more than Markdown
 
 A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add the file to the `paths` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
 
-On every pull request, Markdown alone included, it also runs the format check, `make test-docs`, `make docs-pictures`, then `make docs`.
+On every pull request, Markdown alone included, and after every merge, it also runs the format check, `make test-docs`, `make docs-pictures`, then `make docs`.
 
-After each merge, it builds and publishes this wiki. The site follows about five minutes later.
+A merge does not publish this wiki: a [release](#releases) does. The site describes the last version, and `main` may be ahead of it.
 
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 
@@ -174,6 +174,12 @@ I make the releases. A version takes one pull request, `chore(release): 0.3.0` f
     ```
 
     The tag builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
+
+    It also publishes this wiki, about five minutes later. If that fails, run it again on the tag, not on `main`:
+
+    ```bash
+    gh workflow run docs.yml --ref v0.3.0
+    ```
 
 5. Create the release of the tag on GitHub, with the same part of `CHANGELOG.md` as its text.
 
