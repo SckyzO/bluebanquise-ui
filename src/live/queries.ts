@@ -1,10 +1,16 @@
 // The questions a page asks. Of Prometheus: the charts of the cluster, of a host and of its GPUs,
-// the GPUs table, which rules cover a host, the alerts of the day, and the trial of a query. Of
-// Supervision: the groups of its configuration, and its probe scripts.
+// the GPUs table, which rules cover a host, the alerts and the services of the day, and the trial of a
+// query. Of Supervision: the groups of its configuration, and its probe scripts.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
 import type { HostGpu } from '../data/model';
-import { fromAlertsDay, fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
+import {
+  fromAlertsDay,
+  fromGpuNow,
+  fromGpuRange,
+  fromPromRange,
+  fromServicesDay,
+} from '../data/normalize';
 import {
   alertsDayQuery,
   coverageQuery,
@@ -12,11 +18,13 @@ import {
   gpuQuery,
   hostQuery,
   nameLots,
+  servicesDayQuery,
   trialFailedQuery,
   trialPastQuery,
 } from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import { ReadError } from '../data/readError';
+import { HALF_HOUR_MS, HALF_HOURS } from '../data/servicesDay';
 import type { Abandonable, DataSource } from '../data/source';
 import { countFailed, joinPoints, readTrial, TRIAL_RANGE_MS, TRIAL_STEP_MS } from '../data/trial';
 import {
@@ -90,6 +98,7 @@ export function createQueries({
   | 'queryGpus'
   | 'queryCovered'
   | 'queryAlertsDay'
+  | 'queryServicesDay'
   | 'queryTrial'
   | 'queryTrialPast'
 > {
@@ -192,6 +201,18 @@ export function createQueries({
         step: '3600',
       });
       return fromAlertsDay(await ask(`query_range?${params}`, isMatrix, signal), last * 1000);
+    },
+    async queryServicesDay({ jobs, end, signal }) {
+      // Half hours that end now, as the hours above.
+      const last = Math.floor(end / 1000);
+      const step = HALF_HOUR_MS / 1000;
+      const params = new URLSearchParams({
+        query: servicesDayQuery(jobs),
+        start: String(last - (HALF_HOURS - 1) * step),
+        end: String(last),
+        step: String(step),
+      });
+      return fromServicesDay(await ask(`query_range?${params}`, isMatrix, signal), last * 1000);
     },
     async queryTrial({ query, hosts, end, signal }) {
       const params = new URLSearchParams({ query, time: String(end / 1000) });

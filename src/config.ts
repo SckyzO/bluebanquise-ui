@@ -10,6 +10,7 @@ import {
   readHostRules,
 } from './data/alertRules';
 import { matches, readMatchers, type AlertMatcher } from './data/matchers';
+import { DEFAULT_SERVICE_JOBS, type ServiceJobs } from './data/servicesDay';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -84,7 +85,10 @@ export type NeedsRows = (typeof NEEDS_ROWS)[number];
 export const needsRowsOf = (text: `${NeedsRows}`): NeedsRows =>
   NEEDS_ROWS.find((rows) => `${rows}` === text)!;
 
-/** When the Overview turns red for the nodes that are down, and how its first row starts. */
+/**
+ * When the Overview turns red for the nodes that are down, how its first row starts, and where the
+ * past of the services is.
+ */
 export type OverviewConfig = {
   /** The share of the nodes that are down, in percent, from which it does. */
   downRedPercent: number;
@@ -95,6 +99,8 @@ export type OverviewConfig = {
   cpuGpuTile: boolean;
   tilesColor: TilesColor;
   needsRows: NeedsRows;
+  /** The scrape job of Prometheus that measures each service; null for none. */
+  serviceJobs: ServiceJobs;
 };
 
 export const DEFAULT_OVERVIEW: OverviewConfig = {
@@ -104,6 +110,7 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   cpuGpuTile: true,
   tilesColor: 'all',
   needsRows: 'auto',
+  serviceJobs: DEFAULT_SERVICE_JOBS,
 };
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
@@ -507,7 +514,26 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   if (!isRecord(rawOverview)) {
     problems.push('overview must be an object');
   }
-  const overview = { ...base.overview };
+  const rawJobs = (isRecord(rawOverview) ? rawOverview.serviceJobs : undefined) ?? {};
+  if (!isRecord(rawJobs)) {
+    problems.push('overview.serviceJobs must be an object');
+  }
+  const serviceJobs = { ...base.overview.serviceJobs };
+  if (isRecord(rawJobs)) {
+    for (const id of Object.keys(serviceJobs) as (keyof ServiceJobs)[]) {
+      const job = rawJobs[id];
+      if (job === undefined) continue;
+      // An empty one says that the site has none.
+      if (job === null) serviceJobs[id] = null;
+      else if (typeof job === 'string') serviceJobs[id] = job.trim() || null;
+      else {
+        problems.push(
+          `overview.serviceJobs.${id} must be the name of a scrape job of Prometheus, or null`
+        );
+      }
+    }
+  }
+  const overview = { ...base.overview, serviceJobs };
   if (isRecord(rawOverview)) {
     const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows } = rawOverview;
     if (downRedPercent !== undefined) {
@@ -600,7 +626,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the ten objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the eleven objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
@@ -611,6 +637,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     ['logs', rawLogs, logs],
     ['logs.labels', rawLogLabels, logs.labels],
     ['overview', rawOverview, { ...overview, alertsRed: null }],
+    ['overview.serviceJobs', rawJobs, serviceJobs],
     ['maps', rawMaps, maps],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>

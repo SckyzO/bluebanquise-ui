@@ -25,6 +25,7 @@ import {
   fromProbeTest,
   fromPromRange,
   fromRules,
+  fromServicesDay,
   fromSupervisionConfig,
   fromSupervisionGroups,
   fromSupervisionHost,
@@ -49,7 +50,7 @@ import { amAlerts, promAlerts } from './serialize/alerts';
 import { consoleWire } from './serialize/console';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { packJobs } from './serialize/jobs';
-import { alertsDayMatrix, rangeMatrix } from './serialize/metrics';
+import { alertsDayMatrix, rangeMatrix, servicesDayMatrix } from './serialize/metrics';
 import {
   supervisionConfig,
   supervisionGroups,
@@ -607,6 +608,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     queryCovered: (q) => askPrometheus(() => coveredSelectors(world, q)),
     queryAlertsDay: ({ end }) =>
       askPrometheus(() => fromAlertsDay(alertsDayMatrix(world, end), end)),
+    queryServicesDay: ({ jobs, end }) =>
+      askPrometheus(() => fromServicesDay(servicesDayMatrix(world, jobs, end), end)),
     queryTrial: ({ query, hosts, end }) =>
       askTyped(() => {
         const answer = demoVector(world, query, end, hostsNamed(hosts));

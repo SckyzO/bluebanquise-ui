@@ -66,6 +66,7 @@ const FILE = {
     cpuGpuTile: false,
     tilesColor: 'alerts',
     needsRows: 5,
+    serviceJobs: { alertmanager: null, loki: 'loki' },
   },
   maps: { layout: 'bars', hostsMax: 20, marksMax: 500 },
   operations: {
@@ -144,6 +145,7 @@ describe('the settings of a live site', () => {
       ['CPU and GPU tile', 'No'],
       ['Colored tiles', 'Alerts'],
       ['Rows in What needs someone', '5'],
+      ['Scrape jobs of the services', 'bluebanquise_supervision, prometheus_master, loki'],
       ['Cluster map layout', 'Bars'],
       ['A tile per host up to', '20 hosts'],
       ['A mark per host up to', '500 hosts'],
@@ -218,6 +220,10 @@ describe('the settings of a live site', () => {
       ['CPU and GPU tile', 'Yes'],
       ['Colored tiles', 'All'],
       ['Rows in What needs someone', 'Auto'],
+      [
+        'Scrape jobs of the services',
+        'bluebanquise_supervision, alertmanager, prometheus_master',
+      ],
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],
