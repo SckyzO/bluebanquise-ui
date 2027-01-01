@@ -120,6 +120,32 @@ BBUI makes no copy, and the message ends with `restore your own copy`: the dump 
 
 A [text removed](remove-a-secret.md) since the upgrade is back on the pages here too: remove it again after the next upgrade. The newer database is still on the server. Drop it once you no longer need it.
 
+## From v0.3.1
+
+Your variables and your `config.json.template` still work, with nothing to add. v0.3.1 ignores the new settings, so you can make them before the upgrade, and leave them if you go back.
+
+Before the upgrade:
+
+- **Make the backup.** The database moves from schema 3 to 5. With PostgreSQL, BBUI makes no copy of its own.
+- **If [several BBUI share a database](#several-bbui-on-one-database),** stop them all first.
+- **If an account of the packs is called `bbui`,** give it another name. BBUI now uses this one for [its own account](../install/packs.md#let-bbui-end-the-claims).
+
+After it:
+
+- Reload the pages that were open. Until then, they are still those of v0.3.1.
+- Look at the Overview. Its tiles now take the color of their state: [`overview.tilesColor`](../configure/tiles.md#how-the-first-row-starts) turns it off.
+- Look at the racks, if your packs give the groups of the hosts. A group called `rack1` is now a rack, and `iceberg2` an island: [`hosts.rackPrefix` and `hosts.islandPrefix`](../configure/names.md#racks-and-islands) change it.
+- To let BBUI end the claims and run the [planned maintenances](../install/live-site.md#planned-maintenances), [make its account](../install/packs.md#let-bbui-end-the-claims). Until then, both stay off.
+
+For your scripts, the calls and what they send stay the same. The answers change a little, mostly once BBUI has its account:
+
+- A claim can end before your script releases it. The release then gets a 409: nothing is left to release.
+- `GET /status` has a new field, `worker`. It is `null` without the account.
+- In the journal, an entry made by a plan has the id of the plan in `plan`, which was always `null`.
+- A node set can have up to 30,000 nodes, in place of 10,000.
+
+New calls [plan a maintenance](../scripts/index.md#plan-a-maintenance).
+
 ## From v0.2.0
 
 Your variables still work, and so does your `config.json.template` if you have one. There is one key to add if you use Grafana Explore. v0.2.0 ignores the new settings, so you can make them before the upgrade, and leave them if you go back.
