@@ -5,9 +5,9 @@
 # matrix, fails here, and so does a job or a part that is there without counting (skipped, or its
 # failure dropped). A pull request that changes only Markdown leaves ci.yml out: its filter must skip
 # nothing else, and no Markdown file that a test reads. wiki.yml checks the Markdown of every pull
-# request, docs.yml builds the wiki after each merge. SHARD=<n>/<count> runs one part of `make test` or
-# of `make test-e2e-image`, and `make check` always runs every unit test. Reads files and `make -n`:
-# nothing is run, docker is not needed.
+# request and of main, docs.yml publishes the wiki of each release. SHARD=<n>/<count> runs one part of
+# `make test` or of `make test-e2e-image`, and `make check` always runs every unit test. Reads files
+# and `make -n`: nothing is run, docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -104,19 +104,21 @@ parts() { # <target> <matrix key> <what it runs> <workflow>
 left=$(missing .github/workflows/ci.yml)
 [ -z "$left" ] || fail "ci.yml does not run all of make check and make test-e2e-image. Missing, or there without counting: $left"
 
-# The Markdown of every pull request, whatever else it changes, and the wiki after each merge.
+# The Markdown of every pull request, whatever else it changes, and of main, and the wiki of a release.
 wiki=.github/workflows/wiki.yml
 left=$(left_out "$wiki" 'format-check test-docs docs-pictures docs')
 [ -z "$left" ] || fail "wiki.yml does not check all of the Markdown. Missing, or there without counting: $left"
 [ "$(events "$wiki")" = "on:
   pull_request:
-    branches: [main]" ] || fail "wiki.yml does not run for every pull request"
+    branches: [main]
+  push:
+    branches: [main]" ] || fail "wiki.yml does not run for every pull request and after every merge"
 left=$(left_out .github/workflows/docs.yml 'docs-pictures docs')
 [ -z "$left" ] || fail "docs.yml does not build the wiki. Missing, or there without counting: $left"
 [ "$(events .github/workflows/docs.yml)" = "on:
   push:
-    branches: [main]
-  workflow_dispatch:" ] || fail "docs.yml does not run after every merge"
+    tags: ['v*']
+  workflow_dispatch:" ] || fail "docs.yml does not run at each release, and then only"
 
 # 2. The reading above sees what is taken out: each step, each part, and a count that changes.
 sees() { # <what it must say> <sed expression>

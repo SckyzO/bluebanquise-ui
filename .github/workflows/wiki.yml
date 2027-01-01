@@ -1,10 +1,12 @@
 name: Wiki
 
 # The checks that a change of Markdown needs, on every pull request: this is all that runs when it
-# changes nothing else (ci.yml). After a merge, docs.yml builds the wiki again and publishes it, and
-# ci.yml runs the two other checks.
+# changes nothing else (ci.yml). Again after a merge: two pull requests, each right alone, can break a
+# link together, and docs.yml builds the wiki at a release only.
 on:
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
 
 permissions:
