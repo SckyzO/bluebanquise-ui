@@ -77,6 +77,15 @@ function factOf(row: Row, details: NowData['details'], now: number): string | nu
   return age === null ? null : formatDuration(age);
 }
 
+/** Reads these nodes in maintenance. One string: the same ones are not asked for again. */
+function useReadOf(names: string) {
+  const watching = useMemo(
+    () => ({ watch: names === '' ? false : new Set(names.split(' ')) }),
+    [names]
+  );
+  useMaintenanceDetails(watching);
+}
+
 /** The rows of Now that are the reader's. Their maintenances are read for as long as this shows. */
 function MyNodes({ max, label }: { max: number; label: ListLabel }) {
   const { canRead } = useRole();
@@ -85,16 +94,8 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
   const board = useSnapshot(selectSnapshot).reads;
   const { stages, details, waiting: awaited } = useNowData();
   const mine = stages.rows.filter((row) => row.who.mine);
-  // One string: the same nodes are not asked for again.
-  const held = mine
-    .filter((row) => row.stage === 'maintenance')
-    .flatMap((row) => row.hosts)
-    .join(' ');
-  const watching = useMemo(
-    () => ({ watch: held === '' ? false : new Set(held.split(' ')) }),
-    [held]
-  );
-  useMaintenanceDetails(watching);
+  const held = mine.filter((row) => row.stage === 'maintenance').flatMap((row) => row.hosts);
+  useReadOf(held.join(' '));
 
   if (mine.length === 0) {
     const store = waitingForStore(board);
