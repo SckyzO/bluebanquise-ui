@@ -26,7 +26,7 @@ The demo sends actions, which the pages of a live site [cannot do yet](../instal
 
 ## Open it on a login page
 
-To see the cluster as several people do, start the demo with `BBUI_DEMO_LOGIN=yes`:
+The demo online opens on a login page, to see the cluster as several people do. To have it on your machine, start the demo with `BBUI_DEMO_LOGIN=yes`:
 
 ```bash
 docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 \
