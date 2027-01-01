@@ -4,7 +4,7 @@ icon: lucide/layout-grid
 
 # Tiles and Operations thresholds
 
-Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, where the history of the services comes from, and when the Operations page groups or flags a problem:
+Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, where the history of the services comes from, which hosts have their services listed, and when the Operations page groups or flags a problem:
 
 ```json
 {
@@ -125,6 +125,26 @@ The job of Supervision reads its exporter, which listens on `127.0.0.1:9810` by 
 The half hours before the first measure of Prometheus stay gray, even on its own line: a new Prometheus does not look as if it had been down.
 
 On a live site, Settings shows these names. The demo knows the default names alone: with others, its services have no history.
+
+## The services of the management nodes
+
+Under its 24 hours, the window of "6 services OK" can list the system services of a few hosts, such as `slurmctld`, `httpd` and `sshd` on the management nodes. Name these hosts with `serviceHosts`, in `overview`:
+
+```json
+{
+  "overview": {
+    "serviceHosts": "mg[1-2]"
+  }
+}
+```
+
+It is a node set of 4 hosts at most. Its default is `null`: the window has no such line.
+
+BBUI takes the services from the check `ssh_check_services` of the Supervision pack. The inventory says which ones it looks at, with a list such as `sshd,httpd,slurmctld` in `bluebanquise_supervision_checks`. For a host without this check, the window says "No check of the services on mg2".
+
+Only operators and admins have the line, since a viewer may not read the checks of a host. BBUI reads these hosts every 30 seconds while the window is open, and not at all once it is closed. What it shows is as old as the last pass of Supervision.
+
+On a live site, Settings shows the hosts. The demo lists the services of `mg1`.
 
 ## Operations thresholds
 

@@ -52,6 +52,16 @@ While Prometheus is down, the window keeps the marks it had read. If it had none
 
 Operation and Slurm have "No history: nothing measures it". The same words on another line mean that Prometheus does not measure that service, or under another name: see [the history of the services](../configure/tiles.md#the-history-of-the-services).
 
+### The services of the management nodes
+
+Under the 24 hours, an operator can have a line such as "On mg1, mg2, by Supervision", with the system services of these hosts as Supervision last checked them:
+
+- **Green:** the service runs on each of the hosts.
+- **Red:** it is down, and the line names the host: "slurmctld down on mg1".
+- **Gray:** "slurmctld not known". Supervision could not check it, or does not answer any more.
+
+The line comes when your site [names these hosts](../configure/tiles.md#the-services-of-the-management-nodes). These services do not count in "6 services OK".
+
 ### When a service does not answer
 
 A banner says it on every page, in words such as these:
