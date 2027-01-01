@@ -120,7 +120,7 @@ For example, on a site that also measures Loki, and where the job of Prometheus 
 
 With `null`, or a job that Prometheus does not have, the line says "No history: nothing measures it". Operation and Slurm have no key, since nothing measures them.
 
-The job of Supervision reads its exporter, which listens on `127.0.0.1:9810` by default: a Prometheus on another host cannot reach it there. Its marks say that the exporter was up, not that the pages of the pack answered.
+The job of Supervision reads its exporter, which listens on `127.0.0.1:9810` by default. For a Prometheus on another host, give the exporter another address with `bluebanquise_supervision_exporter_bind`. Its marks say that the exporter was up, not that the pages of the pack answered.
 
 The half hours before the first measure of Prometheus stay gray, even on its own line: a new Prometheus does not look as if it had been down.
 

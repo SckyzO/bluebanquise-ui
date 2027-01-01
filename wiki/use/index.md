@@ -48,7 +48,7 @@ In the window of "6 services OK", each service that Prometheus measures has 48 m
 
 On the line of Prometheus, the half hours before its first measure stay gray: it may have been installed since. A stop of Prometheus of less than an hour can leave no red mark once it is back.
 
-While Prometheus is down, the window keeps the marks it had read. If it had none, it says "No history while Prometheus does not answer".
+While Prometheus is down, the window keeps the marks it had read, until you leave the Overview. If it had none, it says "No history while Prometheus does not answer".
 
 Operation and Slurm have "No history: nothing measures it". The same words on another line mean that Prometheus does not measure that service, or under another name: see [the history of the services](../configure/tiles.md#the-history-of-the-services).
 
