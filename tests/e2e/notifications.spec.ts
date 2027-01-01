@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { axeViolations } from './axe';
 import { bootFromNetwork } from './helpers';
 
 // The button of a notification at the bottom right, in a real browser: the toast gives the focus back
@@ -89,4 +90,30 @@ test('the button of an action opens its result, with the focus in it, then on wh
   await page.keyboard.press('Escape');
   await expect(result).toHaveCount(0);
   await expect(search).toBeFocused();
+});
+
+test('a service that stops answering has a toast that opens the Overview, and a line, as its return', async ({
+  page,
+}) => {
+  await page.goto('/slurm?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'Stop Prometheus' }).click();
+  await page.keyboard.press('Shift+D');
+  await expect(director).toHaveCount(0);
+  const down = toast(page, 'Prometheus does not answer');
+  await expect(down).toContainText('no new alert can fire.');
+  await down.getByRole('button', { name: 'See services' }).click();
+  await expect(page.getByRole('heading', { name: 'Cluster overview', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: '5 of 6 services OK' })).toBeVisible();
+
+  await page.keyboard.press('Shift+D');
+  await director.getByRole('button', { name: 'Start Prometheus' }).click();
+  await page.keyboard.press('Shift+D');
+  await expect(toast(page, 'Prometheus answers again')).toBeVisible();
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Notifications' });
+  await expect(panel.getByText('Prometheus does not answer')).toBeVisible();
+  await expect(panel.getByText(/^After \d+ seconds? without an answer\.$/)).toBeVisible();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
+  expect(await axeViolations(page)).toEqual([]);
 });

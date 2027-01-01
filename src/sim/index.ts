@@ -118,7 +118,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     return kept.board;
   }
   // What the pages keep of a Prometheus that is stopped: its last answer and its failure, the same
-  // object until it answers again. The other reads, and the feed, follow the world.
+  // object until it answers again. The other reads, and the alerts of the feed, follow the world.
   // A new world starts with a Prometheus that answers, which `changed` or `runTo` sees before it stops.
   let silent: { pending: PromAlertsResponse; failure: ReadFailure } | null = null;
   function silentOf(w: World) {
@@ -142,13 +142,25 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     if (alerts.length < data.alerts.length) silent.pending = { status, data: { ...data, alerts } };
     return silent;
   }
+  // What the feed judges the services by, with a stopped Prometheus asked in vain at every tick.
+  function siteOf(
+    { sources, reads }: Pick<Snapshot, 'sources' | 'reads'>,
+    now: number
+  ): Pick<Snapshot, 'sources' | 'reads'> {
+    if (silent === null) return { sources, reads };
+    const { failure } = silent;
+    const count = failure.count + Math.floor((now - failure.since) / TICK_MS);
+    const pending: ReadState = { asOf: failure.since, failure: { ...failure, count } };
+    return { sources, reads: { ...reads, pending } };
+  }
   function snapshotOf(w: World): Snapshot {
     const wire = serialize(w, w.now);
     // As the relay of a live site gives them.
     if (!readsText(identity.role)) wire.silences = wire.silences.map(unsignedSilence);
     const parts = partsOf(wire, w.site.inventory, w.now);
-    const seen = feed.observe({ ...fromWire(parts, w.now, REFRESH), board: boardFor(w) });
     const last = silentOf(w);
+    const answered = { ...fromWire(parts, w.now, REFRESH), board: boardFor(w) };
+    const seen = feed.observe(answered, siteOf(answered, w.now));
     if (last === null) return seen;
     const { pending: data, failure } = last;
     const pending = { data, at: failure.since, failure };
@@ -182,16 +194,24 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   function noteUnread() {
     const read: ReadState = { asOf: world.now, failure: null };
     const { byName } = world.site;
-    feed.note({
-      now: world.now,
-      reads: { alerts: read, operationJobs: read, slurmJobs: read },
-      alerts: [
-        // The rules and the hosts of `fromWire`: a moment nobody reads has the hosts of one read.
-        ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, byName),
-        ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, byName),
-      ],
-      actions: fromPackJobs(packJobs(world, true)),
-    });
+    // The packs answer as they did in the last snapshot: the demo stops Prometheus alone.
+    const { sources, reads: last } = built;
+    const reads = { ...last, alerts: read, operationJobs: read, slurmJobs: read, pending: read };
+    const site = siteOf({ sources, reads }, world.now);
+    feed.note(
+      {
+        now: world.now,
+        sources,
+        reads,
+        alerts: [
+          // The rules and the hosts of `fromWire`: a moment nobody reads has the hosts of one read.
+          ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, byName),
+          ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, byName),
+        ],
+        actions: fromPackJobs(packJobs(world, true)),
+      },
+      site
+    );
   }
   // The rules never change here: only the time of their answer does.
   const alertRules = fromRules(rulesAnswer());

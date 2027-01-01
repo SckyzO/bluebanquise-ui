@@ -5,6 +5,7 @@ import type { ActionJob, Notification, Snapshot } from '../data/model';
 import { useBatches } from '../components/actions/useBatches';
 import { JobId } from '../components/JobId';
 import { JobResultDialog } from '../components/JobResultDialog';
+import { forViewer } from '../data/feed';
 import { noDataText } from '../data/noData';
 import { shortSets } from '../data/nodeset';
 import { useSnapshot } from '../data/source';
@@ -28,14 +29,21 @@ const TOAST_MS = 10_000;
 // again: the time of the snapshot tells the ones of the old feed apart.
 const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 
+/** What the button of a toast says. */
+function labelOf({ job, service, count }: Notification): string {
+  if (job !== null) return 'See result';
+  if (service !== null) return 'See services';
+  return count > 1 ? 'See alerts' : 'See alert';
+}
+
 /**
  * The bell and its panel. The count is what was not read since the panel last opened; opening the
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
  * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
  * replayed were said the first time: they are read, and have no toast. Nor has a job that ended well
  * while the toast of its power change counts the batches (`Batches.counts`). A line, like the button of a
- * toast, opens the alert, or the result of a finished job. A viewer gets the alerts only: the result
- * of a pack job is not part of the summaries.
+ * toast, opens the alert, the Overview for a service, or the result of a finished job. `forViewer`
+ * says what a viewer gets.
  */
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
@@ -45,7 +53,7 @@ export function Notifications() {
   const noJobs = useSnapshot(selectNoJobs);
   const timeZone = useTimeZone();
   const notifications = useMemo(
-    () => (canRead ? all : all.filter((n) => n.kind === 'alert')),
+    () => (canRead ? all : all.map(forViewer).filter((n) => n !== null)),
     [all, canRead]
   );
   const navigate = useNavigate();
@@ -109,13 +117,13 @@ export function Notifications() {
           ),
         duration: TOAST_MS,
         action: {
-          label: n.job !== null ? 'See result' : n.count > 1 ? 'See alerts' : 'See alert',
+          label: labelOf(n),
           onClick: (event) => {
             // The toast gives the focus back to what had it when its button loses it: here, before the
             // detail or the result opens, or it would take the focus out of it.
             event.currentTarget.blur();
-            // Nothing had it, and nothing takes it when the list is the page already.
-            if (n.count > 1) focusIfLost();
+            // Nothing had it, and nothing takes it when the list, or the Overview, is the page already.
+            if (n.count > 1 || n.service !== null) focusIfLost();
             follow(n, false);
           },
         },
@@ -156,9 +164,9 @@ export function Notifications() {
                 subtitle={
                   noAlerts
                     ? noDataText({ read: alertsRead, source: 'Alertmanager' })
-                    : noJobs
-                      ? 'Alerts show up here.'
-                      : 'Alerts and finished jobs show up here.'
+                    : noJobs || !canRead
+                      ? 'Alerts and services that stop answering show up here.'
+                      : 'Alerts, finished jobs and services that stop answering show up here.'
                 }
               />
             ) : (

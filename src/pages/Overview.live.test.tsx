@@ -489,7 +489,7 @@ describe('the shell of a live site', () => {
     await openLive('/', { [OPERATION_JOBS]: down, [SLURM_JOBS]: down });
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(
-      /No notificationAlerts show up here\.$/
+      /No notificationAlerts and services that stop answering show up here\.$/
     );
   });
 
@@ -497,7 +497,7 @@ describe('the shell of a live site', () => {
     await openLive('/');
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(
-      /No notificationAlerts and finished jobs show up here\.$/
+      /No notificationAlerts, finished jobs and services that stop answering show up here\.$/
     );
   });
 

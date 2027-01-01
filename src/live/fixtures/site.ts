@@ -92,7 +92,10 @@ export const routesOf = (host: string) => ({
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { Date: new Date(Date.now()).toUTCString() },
+    headers: {
+      Date: new Date(Date.now()).toUTCString(),
+      'Content-Security-Policy': "default-src 'self'",
+    },
   });
 
 export type Answer = (
@@ -109,6 +112,11 @@ export const hang: Answer = (_, signal) =>
   });
 export const refuse: Answer = () => json({ error: 'Log in' }, 401);
 export const down: Answer = () => json({ error: 'The tool does not answer' }, 502);
+/** No network, or no Apache: the browser gets nothing. */
+export const cut: Answer = () => Promise.reject(new TypeError('Failed to fetch'));
+/** What Apache answers in the place of a BBUI, or a pack, that is stopped. */
+export const stopped: Answer = () =>
+  new Response('<!DOCTYPE HTML><title>503 Service Unavailable</title>', { status: 503 });
 /** What Apache answers for a pack, or a route of one, that the site does not have. */
 export const absent: Answer = () =>
   new Response('<!DOCTYPE HTML><title>404 Not Found</title>', { status: 404 });

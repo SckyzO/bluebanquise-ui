@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asRuleAlert, readsAt } from '../../data/fixtures/snapshot';
-import type { Alert, Snapshot } from '../../data/model';
+import type { Alert, Notification, Snapshot } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import type { Director } from '../../sim/director';
@@ -171,6 +171,12 @@ function setup({
         snapshot = { ...snapshot, reads, ...firing(alerts) };
         listeners.forEach((l) => l());
       }),
+    /** The bell has these lines. */
+    tell: (...notifications: Notification[]) =>
+      act(() => {
+        snapshot = { ...snapshot, ...later(), notifications };
+        listeners.forEach((l) => l());
+      }),
     answer: (...alerts: Alert[]) =>
       act(() => {
         snapshot = { ...snapshot, reads: BASE.reads, ...firing(alerts) };
@@ -209,6 +215,29 @@ afterEach(() => {
 });
 
 describe('useAlertNotifier', () => {
+  it('a service that stops answering has its line in the bell, and neither sound nor notification', () => {
+    const { tell, fire, wait } = setup();
+    tell({
+      id: 'notification/1',
+      ts: BASE.now,
+      kind: 'service',
+      tone: 'err',
+      title: 'Prometheus does not answer',
+      body: '',
+      job: null,
+      service: { ids: ['prometheus'], state: 'silent' },
+      count: 0,
+      href: '/',
+    });
+    wait(60_000);
+    expect(sent()).toEqual([]);
+    expect(playAlertSound).not.toHaveBeenCalled();
+    fire(alert(0));
+    wait(10_000);
+    expect(sent()).toHaveLength(1);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+  });
+
   it('alerts present at mount notify nothing', () => {
     const { become, wait } = setup({ initial: [alert(0), alert(1)] });
     // A later snapshot with the same alerts: still nothing new.

@@ -2,13 +2,29 @@
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
 import { jobTitle } from './actionNames';
+import { durationWords } from './age';
 import { alertsHref } from './alertsHref';
+import { joinNames } from './joinNames';
 import { failedHosts, hasNoResult, tallyOf } from './jobResult';
 import { createLasting, type AlertReads } from './lasting';
 import { LOG_QUERY_LIMIT } from './logQuery';
-import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
+import type {
+  ActionJob,
+  Alert,
+  ClusterEvent,
+  Notification,
+  PackId,
+  ReadFailure,
+  ReadId,
+  ServiceNews,
+  Snapshot,
+  SourceId,
+} from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
+import { isSilence } from './normalize/parts';
+import { isQuiet, lostOf, outagesOf, SERVICE_READS } from './outages';
+import { SOURCE_NAMES } from './sourceNames';
 import { alertKey, alertTransitions, identified } from './transitions';
 
 /** Alertmanager `group_wait`: 30 s in the real configuration, shortened so a demo shows grouping. */
@@ -56,9 +72,61 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
     title: `${jobTitle(job)} ${ok ? 'done' : 'failed'}`,
     body: jobBody(job),
     job,
+    service: null,
     count: 0,
     href: null,
   };
+}
+
+/**
+ * How long after its last failure nobody knows whether a service is still down: it was not asked,
+ * in a hidden tab, on a machine that slept or while BBUI gave no answer. A service that hangs is
+ * asked again two minutes later, and the question can take 35 s.
+ */
+const UNASKED_MS = 180_000;
+
+/** A service that has a line for its outage, until it answers. */
+interface DownService {
+  since: number;
+  /** When a question to it was last seen to fail. */
+  failedAt: number;
+  /** Its reads that fell silent, each with its last failure, which each question that fails changes. */
+  failures: Map<ReadId, string>;
+}
+
+const servicesTitle = ({ ids, state }: ServiceNews): string => {
+  const names = joinNames(SOURCE_NAMES.filter(({ id }) => ids.includes(id)).map((s) => s.name));
+  const isOne = ids.length === 1;
+  if (state === 'back') return `${names} ${isOne ? 'answers' : 'answer'} again`;
+  if (state === 'unreadable') return `${names} ${isOne ? 'gives' : 'give'} no answer BBUI can read`;
+  return `${names} ${isOne ? 'does' : 'do'} not answer`;
+};
+const costOf = (ids: SourceId[]) => ids.map((id) => lostOf(id, true)).join(' ');
+
+/** The longest of these outages, which end at `now`. */
+function lengthOf(outages: DownService[], now: number): string {
+  const lengths = outages.map(({ since, failedAt }) => {
+    const isKnown = now - failedAt <= UNASKED_MS;
+    return { since, until: isKnown ? now : failedAt, isKnown };
+  });
+  const { since, until, isKnown } = lengths.reduce((a, b) =>
+    b.until - b.since > a.until - a.since ? b : a
+  );
+  return `After ${isKnown ? '' : 'at least '}${durationWords(since, until)} without an answer.`;
+}
+
+/**
+ * What a viewer gets of a notification: the alerts and the services, without Loki, which they never
+ * read. null for none of it: the result of a pack job is not part of the summaries.
+ */
+export function forViewer(n: Notification): Notification | null {
+  if (n.service === null) return n.kind === 'alert' ? n : null;
+  const ids = n.service.ids.filter((id) => id !== 'loki');
+  if (ids.length === n.service.ids.length) return n;
+  if (ids.length === 0) return null;
+  const service = { ...n.service, ids };
+  const body = service.state === 'back' ? n.body : costOf(ids);
+  return { ...n, service, title: servicesTitle(service), body };
 }
 
 /**
@@ -97,17 +165,22 @@ function transitionsOf(
   return { fired, resolved };
 }
 
+/** What the services are judged by. */
+type Site = Pick<Snapshot, 'sources' | 'reads'>;
+
 /** The part of a snapshot the feed reads. */
-type Observed = Pick<Snapshot, 'now' | 'actions'> &
-  AlertReads & {
-    reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'>;
-  };
+type Observed = Pick<Snapshot, 'now' | 'actions'> & AlertReads & Site;
+
+/** Since when a service does not answer a read; null when BBUI may be what does not. */
+const silentSince = ({ since, toolSince }: ReadFailure): number | null =>
+  toolSince === undefined ? since : toolSince;
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
  * alert events merged into `events` and the notifications; both are kept within `caps`. The audit
  * lines, a day of them, have a limit of their own, or an outage would push the actions out. `note`
- * takes one that nobody will see, of which only the part the feed reads is made.
+ * takes one that nobody will see, of which only the part the feed reads is made. Both take what to
+ * judge the services by, when the snapshot does not say it.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
   const lasting = createLasting();
@@ -120,6 +193,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
   const toldAt = new Map<string, number>();
   // By pack, from its first answer: the jobs that have ended and were notified, or were over then.
   const ended = new Map<PackId, Set<string>>();
+  /** The services told of as down, and not yet as back. */
+  const down = new Map<SourceId, DownService>();
   let next = 1;
 
   const push = <T>(list: T[], item: T, cap: number) => {
@@ -195,6 +270,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
           ? `Grouped by Alertmanager${label !== undefined ? ` (rack="${label}")` : ''}${places !== '' ? `: ${places}` : ''}`
           : a.summary,
         job: null,
+        service: null,
         count: firing.length,
         href: alertsHref(firing, {
           q: name,
@@ -255,8 +331,94 @@ export function createFeed(caps: { events: number; notifications: number }) {
     }
   }
 
+  function pushServices(service: ServiceNews, body: string, now: number) {
+    const notification: Notification = {
+      id: `notification/${next++}`,
+      ts: now,
+      kind: 'service',
+      tone: service.state === 'back' ? 'ok' : 'err',
+      title: servicesTitle(service),
+      body,
+      job: null,
+      service,
+      count: 0,
+      href: '/',
+    };
+    push(notifications, notification, caps.notifications);
+  }
+
+  /**
+   * Whether a service told of as down answers again: one of the reads that fell silent does, and none
+   * is still silent. One that refuses since is there, but a refusal alone ends nothing. null once the
+   * role has dropped them all: there is nothing more to say.
+   */
+  function isBack({ failures }: DownService, reads: Site['reads']): boolean | null {
+    const left = [...failures.keys()]
+      .map((read) => reads[read])
+      .filter(({ asOf, failure }) => asOf !== null || failure !== null);
+    if (left.length === 0) return null;
+    const isSilent = left.some(({ failure }) => failure !== null && isSilence(failure.kind));
+    return !isSilent && left.some(({ failure }) => failure === null);
+  }
+
+  /** A service told of as down, with the reads of it that are silent now. */
+  function stillDown(before: DownService, silent: ReadId[], reads: Site['reads'], now: number) {
+    const textOf = (read: ReadId) => `${reads[read].failure!.since} ${reads[read].failure!.count}`;
+    const failed = silent.filter((read) => before.failures.get(read) !== textOf(read));
+    if (failed.length === 0) return before;
+    // After a time when nobody asked, a read dates its failure anew (live/poller.ts), each its own.
+    const anew = Math.min(...failed.map((read) => silentSince(reads[read].failure!)!));
+    return {
+      since: now - before.failedAt > UNASKED_MS ? anew : before.since,
+      failedAt: now,
+      failures: new Map([...before.failures, ...failed.map((r) => [r, textOf(r)] as const)]),
+    };
+  }
+
+  /**
+   * One line for the services that fall silent together, and one for those that answer again: the
+   * banner's rule (outages.ts), and only of the reads that have answered once. A service that refuses
+   * answers, and has the banner alone, as has one whose silence may be of BBUI.
+   */
+  function noteServices({ sources, reads }: Site, now: number) {
+    const outages = new Map(outagesOf({ sources, reads }).map((outage) => [outage.id, outage]));
+    const silent: SourceId[] = [];
+    let isUnreadable = false;
+    const back = new Map<SourceId, DownService>();
+    for (const { id } of SOURCE_NAMES) {
+      const before = down.get(id);
+      const ends = before === undefined ? false : isBack(before, reads);
+      if (ends !== false) down.delete(id);
+      if (before !== undefined && ends === true) back.set(id, before);
+      const outage = outages.get(id);
+      if (outage === undefined || outage.answers) continue;
+      const quiet = SERVICE_READS[id].filter((read) => {
+        const { asOf, failure } = reads[read];
+        if (asOf === null || failure === null) return false;
+        return isQuiet(failure) && silentSince(failure) !== null;
+      });
+      if (quiet.length === 0) continue;
+      const told = down.get(id);
+      if (told === undefined) {
+        silent.push(id);
+        isUnreadable ||= quiet.some((read) => reads[read].failure!.kind === 'unreadable');
+      }
+      // With no failure yet, so that the first ones date it.
+      const start = { since: Infinity, failedAt: -Infinity, failures: new Map<ReadId, string>() };
+      down.set(id, stillDown(told ?? start, quiet, reads, now));
+    }
+    if (back.size > 0) {
+      const body = lengthOf([...back.values()], now);
+      pushServices({ ids: [...back.keys()], state: 'back' }, body, now);
+    }
+    if (silent.length > 0) {
+      const state = isUnreadable ? 'unreadable' : 'silent';
+      pushServices({ ids: silent, state }, costOf(silent), now);
+    }
+  }
+
   // Each starts with its own first answer: an empty list before it says nothing.
-  function note(read: Observed): void {
+  function note(read: Observed, site: Site = read): void {
     const { now, reads, actions } = read;
     if (reads.alerts.asOf !== null) noteAlerts(read, now);
     const answered: PackId[] = [
@@ -266,10 +428,11 @@ export function createFeed(caps: { events: number; notifications: number }) {
       ...(reads.slurmJobs.asOf === null ? [] : (['slurm'] as const)),
     ];
     noteJobs(actions, answered, now);
+    noteServices(site, now);
   }
 
-  function observe(s: Snapshot): Snapshot {
-    note(s);
+  function observe(s: Snapshot, site?: Site): Snapshot {
+    note(s, site);
     const lines = s.events.filter((e) => e.audit !== undefined).sort(byNewest);
     const others = s.events.filter((e) => e.audit === undefined);
     const events = [...others, ...alertEvents].sort(byNewest).slice(0, caps.events);

@@ -373,6 +373,69 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
+  it('dates the silence of the tool itself apart, once BBUI was the one to fail', async () => {
+    const lost = () => Promise.reject(new ReadError('down', 'BBUI is lost', { ofBbui: true }));
+    const { read, poller } = setup(() => Promise.resolve('a'));
+    const failure = () => poller.part().failure;
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => down());
+    await pass(2 * PERIOD);
+    expect(failure()).not.toHaveProperty('toolSince');
+    read.mockImplementation(lost);
+    await pass(10 * PERIOD);
+    // The banner counts them all the same.
+    expect(failure()).toMatchObject({ since: START, count: 12, toolSince: null });
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    const first = Date.now();
+    expect(failure()).toMatchObject({ toolSince: null });
+    await pass(3 * PERIOD);
+    expect(failure()).toMatchObject({ since: START, count: 16, toolSince: first });
+    // A refusal is an answer of the tool, and so is an answer.
+    read.mockImplementation(() => Promise.reject(new ReadError('refused', 'No')));
+    await pass(PERIOD);
+    expect(failure()).not.toHaveProperty('toolSince');
+    read.mockImplementation(lost);
+    await pass(PERIOD);
+    read.mockImplementation(() => Promise.resolve('b'));
+    await pass(PERIOD);
+    read.mockImplementation(() => down());
+    await pass(2 * PERIOD);
+    expect(failure()).not.toHaveProperty('toolSince');
+  });
+
+  it('counts the silence of the tool itself only when it was asked', async () => {
+    const lost = () => Promise.reject(new ReadError('down', 'BBUI is lost', { ofBbui: true }));
+    const { read, poller } = setup(lost);
+    const toolSince = () => poller.part().failure?.toolSince;
+    const sleep = async () => {
+      poller.stop();
+      await pass(9 * HOUR);
+      poller.start();
+      await pass(0);
+    };
+    poller.start();
+    await pass(PERIOD);
+    // Not sent, while another read of the pack has it left alone.
+    read.mockImplementation(() =>
+      Promise.reject(new ReadError('down', 'left alone', { waitMs: PERIOD, unasked: true }))
+    );
+    await pass(3 * PERIOD);
+    expect(toolSince()).toBeNull();
+    // Once, then a night when nobody asked: the first after it is the first again.
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    await sleep();
+    const back = Date.now();
+    expect(toolSince()).toBeNull();
+    await pass(PERIOD);
+    expect(toolSince()).toBe(back);
+    // One that held still does, from the return.
+    await sleep();
+    expect(toolSince()).toBe(Date.now());
+  });
+
   it('tells a failure that holds by itself from one of reads that were not sent', async () => {
     const wait = () =>
       Promise.reject(new ReadError('down', 'left alone', { waitMs: PERIOD, unasked: true }));

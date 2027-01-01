@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { asRuleAlert, readsAt } from './fixtures/snapshot';
-import type { ActionJob, Alert, ClusterEvent, Snapshot } from './model';
-import { createFeed, GROUP_WAIT_MS } from './feed';
+import type {
+  ActionJob,
+  Alert,
+  ClusterEvent,
+  ReadFailure,
+  ReadId,
+  ReadState,
+  Snapshot,
+} from './model';
+import { createFeed, forViewer, GROUP_WAIT_MS } from './feed';
 import { fold } from './nodeset';
 
 const T0 = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -37,6 +45,16 @@ const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
   results: { c001: { ok, detail: '' }, c002: { ok: true, detail: '' } },
 });
 
+const TILE = { text: '', asOf: T0, refresh: 10, failure: null };
+const SOURCES: Snapshot['sources'] = {
+  supervision: TILE,
+  operation: TILE,
+  slurm: TILE,
+  alertmanager: TILE,
+  prometheus: TILE,
+  loki: TILE,
+};
+
 type Silent = 'inventory' | 'alerts' | 'operationJobs' | 'slurmJobs';
 /** Neither pack has given its jobs. */
 const NO_JOBS: Silent[] = ['operationJobs', 'slurmJobs'];
@@ -53,6 +71,7 @@ const snap = (
   return {
     now,
     reads,
+    sources: SOURCES,
     alerts,
     actions: extra.actions ?? [],
     events: extra.events ?? [],
@@ -1174,5 +1193,382 @@ describe('createFeed caps', () => {
     }
     expect(out.events).toHaveLength(400);
     expect(out.notifications).toHaveLength(40);
+  });
+});
+
+describe('createFeed on the services', () => {
+  const MIN = 60;
+  /** A read that gives nothing since `since`, in seconds from the start, for the `count`th time. */
+  const fails = (since: number, count = 2, over: Partial<ReadFailure> = {}): ReadState => ({
+    asOf: T0 + since * 1000,
+    failure: {
+      kind: 'down',
+      message: 'It does not answer.',
+      since: T0 + since * 1000,
+      count,
+      refusedLogin: false,
+      ...over,
+    },
+  });
+  const never = (state: ReadState): ReadState => ({ ...state, asOf: null });
+  type Reads = Partial<Record<ReadId, ReadState>>;
+
+  /** A site that is read again and again: `at` gives the new lines, the newest first. */
+  function site() {
+    const feed = createFeed(CAPS);
+    let before = new Set<string>();
+    const at = (t: number, reads: Reads = {}) => {
+      const s = snap(t, []);
+      const seen = feed.observe({ ...s, reads: { ...s.reads, ...reads } });
+      const lines = seen.notifications.filter((n) => !before.has(n.id));
+      before = new Set(seen.notifications.map((n) => n.id));
+      return lines;
+    };
+    return { at, words: (...of: Parameters<typeof at>) => at(...of).map((n) => [n.title, n.body]) };
+  }
+  const PROMETHEUS_DOWN = [
+    'Prometheus does not answer',
+    'No charts, no CPU and GPU numbers, and no new alert can fire.',
+  ];
+
+  it('says at the second read in a row that fails that a service does not answer, once', () => {
+    const { at } = site();
+    expect(at(0)).toEqual([]);
+    expect(at(15, { pending: fails(0, 1) })).toEqual([]);
+    expect(at(30, { pending: fails(0, 2) })).toEqual([
+      {
+        id: expect.any(String),
+        ts: T0 + 30_000,
+        kind: 'service',
+        tone: 'err',
+        title: PROMETHEUS_DOWN[0],
+        body: PROMETHEUS_DOWN[1],
+        job: null,
+        service: { ids: ['prometheus'], state: 'silent' },
+        count: 0,
+        href: '/',
+      },
+    ]);
+    expect(at(45, { pending: fails(0, 3) })).toEqual([]);
+  });
+
+  it('says that it answers again, and how long it did not', () => {
+    const { at } = site();
+    at(0);
+    for (let t = 30; t < 12 * MIN; t += 30) at(t, { pending: fails(0, t / 15) });
+    expect(at(12 * MIN)).toEqual([
+      expect.objectContaining({
+        ts: T0 + 12 * MIN * 1000,
+        kind: 'service',
+        tone: 'ok',
+        title: 'Prometheus answers again',
+        body: 'After 12 minutes without an answer.',
+        service: { ids: ['prometheus'], state: 'back' },
+        href: '/',
+      }),
+    ]);
+    expect(at(13 * MIN)).toEqual([]);
+  });
+
+  it('says nothing of one missed answer, nor of its return', () => {
+    const { at } = site();
+    at(0);
+    expect(at(15, { pending: fails(0, 1) })).toEqual([]);
+    expect(at(30)).toEqual([]);
+  });
+
+  it('says a second outage as it said the first', () => {
+    const { words } = site();
+    words(0);
+    words(30, { pending: fails(0) });
+    words(60);
+    expect(words(90, { pending: fails(60) })).toEqual([PROMETHEUS_DOWN]);
+    expect(words(100)).toEqual([
+      ['Prometheus answers again', 'After 40 seconds without an answer.'],
+    ]);
+  });
+
+  it('says nothing of a service that is down from the start, until it has answered once', () => {
+    const { words } = site();
+    const down = { pending: never(fails(0)) };
+    expect(words(0, { pending: { asOf: null, failure: null } })).toEqual([]);
+    expect(words(30, down)).toEqual([]);
+    expect(words(60, down)).toEqual([]);
+    expect(words(90)).toEqual([]);
+    expect(words(120, { pending: fails(90) })).toEqual([PROMETHEUS_DOWN]);
+  });
+
+  it('says nothing of a list that never answered, of a pack that does', () => {
+    const { words } = site();
+    words(0, { supervisionHosts: { asOf: null, failure: null } });
+    expect(words(60, { supervisionHosts: never(fails(0)) })).toEqual([]);
+    expect(words(90)).toEqual([]);
+  });
+
+  it('gives the services of one snapshot one line, with their names and what each costs', () => {
+    const { at } = site();
+    at(0);
+    const down = { operationSummary: fails(0), slurmSummary: fails(5), pending: fails(10) };
+    const [line, ...others] = at(60, down);
+    expect(others).toEqual([]);
+    expect(line).toMatchObject({
+      title: 'Operation, Slurm and Prometheus do not answer',
+      body: 'The power states and the BMCs may have changed since. The node states and the jobs may have changed since. No charts, no CPU and GPU numbers, and no new alert can fire.',
+      service: { ids: ['operation', 'slurm', 'prometheus'], state: 'silent' },
+    });
+    // One comes back alone, then the two others: the time is of the one that was silent first.
+    expect(at(90, { ...down, slurmSummary: { asOf: T0 + 90_000, failure: null } })).toEqual([
+      expect.objectContaining({
+        title: 'Slurm answers again',
+        body: 'After 1 minute without an answer.',
+      }),
+    ]);
+    expect(at(120)).toEqual([
+      expect.objectContaining({
+        title: 'Operation and Prometheus answer again',
+        body: 'After 2 minutes without an answer.',
+      }),
+    ]);
+  });
+
+  it('waits for every read of a service that failed', () => {
+    const { words } = site();
+    words(0);
+    const list = { slurmHosts: fails(0) };
+    expect(words(60, { ...list, slurmSummary: fails(0) })).toHaveLength(1);
+    expect(words(90, list)).toEqual([]);
+    expect(words(120)).toEqual([['Slurm answers again', 'After 2 minutes without an answer.']]);
+  });
+
+  it('says of an answer BBUI cannot read that it is one', () => {
+    const { words } = site();
+    words(0);
+    expect(words(30, { pending: fails(0, 2, { kind: 'unreadable' }) })).toEqual([
+      ['Prometheus gives no answer BBUI can read', PROMETHEUS_DOWN[1]],
+    ]);
+    expect(words(60, { pending: fails(0, 3) })).toEqual([]);
+    expect(words(90)[0]![0]).toBe('Prometheus answers again');
+  });
+
+  it.each<[string, Reads]>([
+    ['the list of hosts', { inventory: fails(0) }],
+    ['slurmrestd', { jobs: fails(0) }],
+    ["BBUI's store", { board: fails(0) }],
+    ['a service that refuses', { pending: fails(0, 2, { kind: 'refused' }) }],
+    ['a pack that refuses the login', { slurmSummary: fails(0, 2, { refusedLogin: true }) }],
+  ])('says nothing of %s: the banner does', (_, reads) => {
+    const { at } = site();
+    at(0);
+    expect(at(30, reads)).toEqual([]);
+    expect(at(60)).toEqual([]);
+  });
+
+  it('says nothing of a pack that gives old data, nor of a Slurm pack that cannot read Slurm', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    const slurm = { ...TILE, text: 'Slurm not read: no controller' };
+    const sources = { ...SOURCES, slurm, operation: { ...TILE, asOf: T0 - 3_600_000 } };
+    expect(feed.observe({ ...snap(60, []), sources }).notifications).toEqual([]);
+  });
+
+  it('does not take a refusal for the end of a silence', () => {
+    const { words } = site();
+    words(0);
+    words(30, { pending: fails(0) });
+    expect(words(60, { pending: fails(60, 1, { kind: 'refused' }) })).toEqual([]);
+    // Silent again: the first failure of its row.
+    expect(words(75, { pending: fails(75, 1) })).toEqual([]);
+    expect(words(90)).toEqual([['Prometheus answers again', 'After 1 minute without an answer.']]);
+  });
+
+  describe('a time when nobody asked', () => {
+    it('is not counted in how long a service did not answer', () => {
+      const { words } = site();
+      words(0);
+      for (let t = 30; t <= 10 * MIN; t += 30) words(t, { pending: fails(0, t / 15) });
+      // The tab is hidden, or the machine sleeps: the failure stays as it was.
+      const last = { pending: fails(0, 40) };
+      words(20 * MIN, last);
+      words(600 * MIN, last);
+      expect(words(600 * MIN + 1)).toEqual([
+        ['Prometheus answers again', 'After at least 10 minutes without an answer.'],
+      ]);
+    });
+
+    it('has the time counted from where the read dates its failure after it', () => {
+      const { words } = site();
+      words(0);
+      words(30, { pending: fails(0) });
+      // The banner counts from there too.
+      const anew = { since: T0 + 600 * MIN * 1000 };
+      expect(words(600 * MIN, { pending: fails(0, 3, anew) })).toEqual([]);
+      expect(words(602 * MIN, { pending: fails(0, 4, anew) })).toEqual([]);
+      expect(words(604 * MIN)).toEqual([
+        ['Prometheus answers again', 'After 4 minutes without an answer.'],
+      ]);
+    });
+  });
+
+  describe('a time when nobody asked, for a service whose reads come back one after the other', () => {
+    const NIGHT = 600 * MIN;
+    /** Slurm silent for ten minutes, then nobody asks until `NIGHT`. */
+    function slurmDown() {
+      const one = site();
+      one.words(0);
+      for (let t = 30; t <= 10 * MIN; t += 30) {
+        one.words(t, { slurmSummary: fails(0, t / 15), slurmHosts: fails(0, t / 15) });
+      }
+      return one.words;
+    }
+    const old = { slurmSummary: fails(0, 40), slurmHosts: fails(0, 40) };
+
+    it('does not count it when they still fail', () => {
+      const words = slurmDown();
+      const anew = (count: number) => fails(0, count, { since: T0 + NIGHT * 1000 });
+      // The first to fail again is dated anew, the other not yet.
+      words(NIGHT, { ...old, slurmSummary: anew(41) });
+      words(NIGHT + 1, { slurmSummary: anew(41), slurmHosts: anew(41) });
+      words(NIGHT + 120, { slurmSummary: anew(42), slurmHosts: anew(42) });
+      expect(words(NIGHT + 4 * MIN)).toEqual([
+        ['Slurm answers again', 'After 4 minutes without an answer.'],
+      ]);
+    });
+
+    it('does not count it when they answer', () => {
+      const words = slurmDown();
+      expect(words(NIGHT, { slurmHosts: old.slurmHosts })).toEqual([]);
+      expect(words(NIGHT + 2)).toEqual([
+        ['Slurm answers again', 'After at least 10 minutes without an answer.'],
+      ]);
+    });
+  });
+
+  it.each<[string, ReadState]>([
+    ['refuses', fails(0, 2, { kind: 'refused' })],
+    ['has never answered', never(fails(0))],
+  ])('says each outage of a pack that has a list that %s', (_, list) => {
+    const { words } = site();
+    const well = { slurmHosts: list };
+    words(0, { slurmHosts: list.asOf === null ? { asOf: null, failure: null } : list });
+    const titles = (...of: Parameters<typeof words>) => words(...of).map(([title]) => title);
+    expect(titles(30, well)).toEqual([]);
+    expect(titles(60, { ...well, slurmSummary: fails(30) })).toEqual(['Slurm does not answer']);
+    expect(titles(90, well)).toEqual(['Slurm answers again']);
+    expect(titles(120, { ...well, slurmSummary: fails(90) })).toEqual(['Slurm does not answer']);
+  });
+
+  it('says that a pack answers again when one of its lists comes back with a refusal', () => {
+    const { words } = site();
+    words(0);
+    words(30, { slurmSummary: fails(0), slurmHosts: fails(0) });
+    const refused = { slurmHosts: fails(0, 1, { kind: 'refused' }) };
+    expect(words(60, refused)[0]![0]).toBe('Slurm answers again');
+  });
+
+  describe('a silence that may be of BBUI, not of the service', () => {
+    const unsure = (count: number) => ({ pending: fails(0, count, { toolSince: null }) });
+
+    it('has no line, nor has its end', () => {
+      const { words } = site();
+      words(0);
+      expect(words(30, { ...unsure(2), alerts: fails(0) })).toEqual([
+        ['Alertmanager does not answer', 'The alerts and the silences may have changed since.'],
+      ]);
+      expect(words(60, unsure(3)).map(([title]) => title)).toEqual(['Alertmanager answers again']);
+      expect(words(90)).toEqual([]);
+    });
+
+    it('gives no word to the line of the reads that are silent for sure', () => {
+      const { words } = site();
+      words(0);
+      const silences = fails(0, 2, { kind: 'unreadable', toolSince: null });
+      expect(words(30, { alerts: fails(0), silences })[0]![0]).toBe('Alertmanager does not answer');
+    });
+
+    it('has one once the service itself is silent, which counts from there', () => {
+      const { words } = site();
+      words(0);
+      words(10 * MIN, unsure(40));
+      const own = { toolSince: T0 + 10 * MIN * 1000 };
+      expect(words(11 * MIN, { pending: fails(0, 42, own) })).toEqual([PROMETHEUS_DOWN]);
+      expect(words(12 * MIN)).toEqual([
+        ['Prometheus answers again', 'After 2 minutes without an answer.'],
+      ]);
+    });
+
+    it('does not end an outage told before, nor counts in its length', () => {
+      const { words } = site();
+      words(0);
+      for (let t = 30; t <= 5 * MIN; t += 30) words(t, { pending: fails(0, t / 15) });
+      expect(words(6 * MIN, unsure(21))).toEqual([]);
+      expect(words(20 * MIN, unsure(80))).toEqual([]);
+      expect(words(21 * MIN)).toEqual([
+        ['Prometheus answers again', 'After at least 5 minutes without an answer.'],
+      ]);
+    });
+  });
+
+  it('forgets a silence whose reads were dropped with the role: no answer ends it', () => {
+    const { words } = site();
+    const none = { asOf: null, failure: null };
+    words(0);
+    expect(words(30, { audit: fails(0) }).map(([title]) => title)).toEqual([
+      'Loki does not answer',
+    ]);
+    expect(words(60, { audit: none })).toEqual([]);
+    expect(words(90)).toEqual([]);
+  });
+
+  it('judges the services by the reads it is given apart, and the alerts by those of the snapshot', () => {
+    const feed = createFeed(CAPS);
+    const s = snap(0, []);
+    feed.observe(s);
+    const site = { sources: SOURCES, reads: { ...s.reads, pending: fails(0) } };
+    feed.note(snap(1, downs(1)), site);
+    const { notifications, reads } = feed.observe(snap(5, downs(1)), site);
+    expect(notifications.map((n) => n.title)).toEqual([
+      'NodeDown firing',
+      'Prometheus does not answer',
+    ]);
+    expect(reads.pending.failure).toBeNull();
+  });
+
+  it('keeps its last 40 lines, those of the services among them', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    for (let i = 1; i <= 25; i++) {
+      const s = snap(100 * i, []);
+      feed.note({ ...s, reads: { ...s.reads, pending: fails(100 * i - 30) } });
+      feed.note(snap(100 * i + 10, []));
+    }
+    const { notifications } = feed.observe(snap(2600, []));
+    expect(notifications).toHaveLength(40);
+    expect(new Set(notifications.map((n) => n.id)).size).toBe(40);
+  });
+
+  describe('for a viewer, who never reads Loki', () => {
+    const viewed = (...of: Parameters<ReturnType<typeof site>['at']>[]) => {
+      const { at } = site();
+      return of.flatMap((one) => at(...one)).map(forViewer);
+    };
+
+    it('leaves out its line, and its name in a line with others', () => {
+      expect(viewed([0], [30, { audit: fails(0) }], [60])).toEqual([null, null]);
+      const both = { audit: fails(0), pending: fails(0) };
+      expect(viewed([0], [30, both], [60])).toMatchObject([
+        { title: PROMETHEUS_DOWN[0], body: PROMETHEUS_DOWN[1], service: { ids: ['prometheus'] } },
+        { title: 'Prometheus answers again', body: 'After 1 minute without an answer.' },
+      ]);
+    });
+
+    it('gives the other lines as they are, and no job', () => {
+      const { at } = site();
+      at(0);
+      const [line] = at(30, { pending: fails(0) });
+      expect(forViewer(line!)).toBe(line);
+      const alertLine = { ...line!, kind: 'alert' as const, service: null };
+      expect(forViewer(alertLine)).toBe(alertLine);
+      expect(forViewer({ ...alertLine, kind: 'job' })).toBeNull();
+    });
   });
 });

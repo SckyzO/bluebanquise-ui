@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Notification } from '../data/model';
+import type { Notification, ServiceNews } from '../data/model';
 import { expand, fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { jobOf } from '../components/actions/fixtures/dialog';
@@ -45,7 +45,23 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
   count: 1,
   href: `/alerts?alert=fp${n}`,
   job: null,
+  service: null,
 });
+
+/** The line of Prometheus, or of the services given, as the feed makes it. */
+const serviceNote = (n: number, over: Partial<ServiceNews> = {}, title?: string): Notification => {
+  const service: ServiceNews = { ids: ['prometheus'], state: 'silent', ...over };
+  const isBack = service.state === 'back';
+  return {
+    ...note(n, isBack ? 'ok' : 'err'),
+    kind: 'service',
+    title: title ?? `Prometheus ${isBack ? 'answers again' : 'does not answer'}`,
+    body: isBack ? 'After 12 minutes without an answer.' : 'No charts.',
+    count: 0,
+    href: '/',
+    service,
+  };
+};
 
 const Where = () => {
   const { pathname, search } = useLocation();
@@ -231,6 +247,62 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.getByText('NodeDown 1')).toBeInTheDocument();
     expect(screen.queryByText('Operation: power off done')).toBeNull();
+  });
+
+  describe('a service that stops answering', () => {
+    it.each<Role>(['operator', 'viewer'])(
+      'has a line and a toast, whose button opens the Overview, for a %s',
+      (role) => {
+        const { push } = bell([note(1)], role);
+        fireEvent.click(trigger());
+        fireEvent.click(screen.getByRole('button', { name: /NodeDown 1/ }));
+        expect(where()).toBe('/alerts?alert=fp1');
+        push(serviceNote(2));
+        expect(toastsOf(toast.error)).toEqual([['Prometheus does not answer', 'No charts.']]);
+        const { action, duration } = button(toast.error);
+        expect(action.label).toBe('See services');
+        expect(duration).toBe(10_000);
+        act(() => action.onClick());
+        expect(where()).toBe('/');
+        push(serviceNote(3, { state: 'back' }));
+        expect(toastsOf(toast.success)).toEqual([
+          ['Prometheus answers again', 'After 12 minutes without an answer.'],
+        ]);
+        expect(button(toast.success).action.label).toBe('See services');
+        fireEvent.click(trigger());
+        // What a screen reader hears of a line, which a phone cuts on the screen alone.
+        for (const name of [
+          /Prometheus does not answer.*No charts\./,
+          /Prometheus answers again.*After 12 minutes without an answer\./,
+        ]) {
+          expect(screen.getByRole('button', { name })).toBeInTheDocument();
+        }
+      }
+    );
+
+    it('leaves the focus on the heading when the Overview was the page already', () => {
+      const heading = document.body.appendChild(document.createElement('h1'));
+      const { push } = bell([]);
+      push(serviceNote(1));
+      act(() => button(toast.error).action.onClick());
+      expect(heading).toHaveFocus();
+      heading.remove();
+    });
+
+    it('is not told to a viewer when it is Loki, nor named with the others', () => {
+      const { push } = bell([], 'viewer');
+      push(serviceNote(1, { ids: ['loki'] }, 'Loki does not answer'));
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(trigger()).not.toHaveTextContent(/\d/);
+      push(serviceNote(2, { ids: ['prometheus', 'loki'] }, 'Prometheus and Loki do not answer'));
+      expect(toastsOf(toast.error)).toEqual([
+        [
+          'Prometheus does not answer',
+          'No charts, no CPU and GPU numbers, and no new alert can fire.',
+        ],
+      ]);
+      expect(trigger()).toHaveTextContent('1');
+    });
   });
 
   describe('a role that changes', () => {
@@ -455,16 +527,30 @@ describe('the notifications bell', () => {
     bell([]);
     fireEvent.click(trigger());
     expect(screen.getByText('No notification')).toBeInTheDocument();
-    expect(screen.getByText('Alerts and finished jobs show up here.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Alerts, finished jobs and services that stop answering show up here.')
+    ).toBeInTheDocument();
+  });
+
+  it('promises no job to a viewer, whose packs have given theirs all the same', () => {
+    bell([], 'viewer');
+    fireEvent.click(trigger());
+    expect(
+      screen.getByText('Alerts and services that stop answering show up here.')
+    ).toBeInTheDocument();
   });
 
   it('promises the jobs as soon as one pack has given its own', () => {
     const one = bell([], 'operator', 'local', CAN_ALL, ['operationJobs']);
     fireEvent.click(trigger());
-    expect(screen.getByText('Alerts and finished jobs show up here.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Alerts, finished jobs and services that stop answering show up here.')
+    ).toBeInTheDocument();
     one.unmount();
     bell([], 'operator', 'local', CAN_ALL, ['operationJobs', 'slurmJobs']);
     fireEvent.click(trigger());
-    expect(screen.getByText('Alerts show up here.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Alerts and services that stop answering show up here.')
+    ).toBeInTheDocument();
   });
 });

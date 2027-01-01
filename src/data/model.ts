@@ -45,6 +45,12 @@ export type ReadFailure = {
    * alone: that says nothing of what this one would have answered.
    */
   unasked?: boolean;
+  /**
+   * There once BBUI itself was what failed, since the last answer: since when the tool is silent on
+   * its own, in ms, or null while that is not known, until its second failure. The banner reads
+   * `since`, whoever failed.
+   */
+  toolSince?: number | null;
 };
 
 /**
@@ -615,21 +621,32 @@ export interface Silence {
   state: 'active' | 'pending' | 'expired';
 }
 
+/** What a notification says of services: they gave nothing, nothing BBUI can read, or answer again. */
+export type ServiceNews = { ids: SourceId[]; state: 'silent' | 'unreadable' | 'back' };
+
 /** What the notification bell lists, newest first. */
 export interface Notification {
   /** Unique, and the same for the same notification from one snapshot to the next. */
   id: string;
   ts: number;
-  /** An alert (Alertmanager) or the result of a pack job: a viewer gets the first only. */
-  kind: 'alert' | 'job';
+  /**
+   * An alert (Alertmanager), the result of a pack job, or services that stop answering or answer
+   * again. `forViewer` (feed.ts) says what a viewer gets of them.
+   */
+  kind: 'alert' | 'job' | 'service';
   tone: 'ok' | 'warn' | 'err' | 'brand';
   title: string;
   body: string;
-  /** The pack job it reports, as it ended: a pack lists its newest jobs only. Null for an alert. */
+  /** The pack job it reports, as it ended: a pack lists its newest jobs only. Null for the others. */
   job: ActionJob | null;
-  /** How many alerts it tells of, 0 for a job. */
+  /** The services it tells of. Null for the others. */
+  service: ServiceNews | null;
+  /** How many alerts it tells of, 0 for the others. */
   count: number;
-  /** The alert on the Alerts page, or its list of these alerts. Null for a job, which has no page. */
+  /**
+   * The alert on the Alerts page, or its list of these alerts; the Overview for services. Null for a
+   * job, which has no page.
+   */
   href: string | null;
 }
 

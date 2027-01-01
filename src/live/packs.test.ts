@@ -1093,6 +1093,14 @@ describe('createPacks', () => {
     expect(json.mock.calls.map(([, url]) => url)).toEqual(['a', 'c']);
   });
 
+  it('says of the reads it does not send whether BBUI was the one to fail', async () => {
+    const { json, read } = setup();
+    const options = { waitMs: HUNG_WAIT_MS, late: true, ofBbui: true };
+    json.mockImplementation(() => Promise.reject(new ReadError('down', 'Too long', options)));
+    await read('a');
+    expect(await read('b')).toMatchObject({ unasked: true, ofBbui: true });
+  });
+
   it('sends the summary before the lists that wait, whatever came first', async () => {
     const sent: string[] = [];
     const ends: (() => void)[] = [];

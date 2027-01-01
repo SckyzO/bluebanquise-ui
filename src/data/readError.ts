@@ -17,6 +17,11 @@ export class ReadError extends Error {
   readonly answered: boolean;
   /** Whether no answer came in time: the tool may be down, or the question too heavy for it. */
   readonly late: boolean;
+  /**
+   * Whether BBUI, its login or the way to it is what failed: that says nothing of the tool, whose
+   * name the message has all the same.
+   */
+  readonly ofBbui: boolean;
   constructor(
     readonly kind: FailureKind,
     message: string,
@@ -26,7 +31,10 @@ export class ReadError extends Error {
       unasked = false,
       answered = false,
       late = false,
-    }: Partial<Pick<ReadError, 'waitMs' | 'refusedLogin' | 'unasked' | 'answered' | 'late'>> = {}
+      ofBbui = false,
+    }: Partial<
+      Pick<ReadError, 'waitMs' | 'refusedLogin' | 'unasked' | 'answered' | 'late' | 'ofBbui'>
+    > = {}
   ) {
     super(message);
     this.waitMs = waitMs;
@@ -34,6 +42,7 @@ export class ReadError extends Error {
     this.unasked = unasked;
     this.answered = answered;
     this.late = late;
+    this.ofBbui = ofBbui;
   }
 }
 

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SECURITY_HEADERS } from '../../server/http/headers';
+import { failed, NO_ANSWER, REFUSED, TOO_SLOW } from '../../server/relay/relay';
 import { LoginRefused } from '../app/session';
 import { createStoreHttp, type Send } from '../data/storeHttp';
 import { browserClock } from './clock';
@@ -228,6 +230,82 @@ describe('an answer', () => {
       message: 'Prometheus does not answer.',
     });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a failure', () => {
+  const page = () => new Response('<title>503 Service Unavailable</title>', { status: 503 });
+  const bbui = (body: string, status: number) =>
+    new Response(body, { status, headers: { 'Content-Security-Policy': "default-src 'self'" } });
+  const said = (error: string, status: number) => bbui(JSON.stringify({ error }), status);
+  const cut = () => Promise.reject(new TypeError('Failed to fetch'));
+  /** What the relay answers when the tool gives nothing it can pass on. */
+  const relayed = (...of: Parameters<typeof failed> extends [unknown, ...infer R] ? R : never) => {
+    const { status, body } = failed('prometheus', ...of);
+    return new Response(String(body), { status, headers: SECURITY_HEADERS });
+  };
+
+  it.each<[string, string, Answer, boolean]>([
+    ['the tool, stopped', ALERTS, () => relayed(502, NO_ANSWER), false],
+    ['the tool, too slow', ALERTS, () => relayed(504, TOO_SLOW), false],
+    ['the tool, which refuses the relay', ALERTS, () => relayed(502, REFUSED), false],
+    ['the tool, by its own page', ALERTS, () => bbui('<h1>Starting</h1>', 503), false],
+    ['BBUI, whose proxy answers', ALERTS, page, true],
+    ['BBUI, out of reach', ALERTS, cut, true],
+    ['BBUI, which starts', ALERTS, () => bbui('BBUI is starting\n', 503), true],
+    [
+      'BBUI, which checks no login',
+      ALERTS,
+      () => said('BBUI cannot check logins at the moment. Try again later.', 503),
+      true,
+    ],
+    ['the pack, whose proxy answers', HOSTS, page, false],
+    ['the network, on the way to a pack', HOSTS, cut, true],
+  ])('is of %s', async (_, url, answer, ofBbui) => {
+    expect(await outcome(setup(answer).read(url))).toMatchObject({ kind: 'down', ofBbui });
+  });
+
+  it('to read a good answer is of BBUI when it is a page that is not from it', async () => {
+    // The login page of a network, or a proxy that says it is in maintenance.
+    const portal = () => new Response('<title>Welcome</title>');
+    const kind = 'unreadable';
+    expect(await outcome(setup(portal).read(ALERTS))).toMatchObject({ kind, ofBbui: true });
+    expect(await outcome(setup(portal).read(HOSTS))).toMatchObject({ kind, ofBbui: false });
+    const odd = () => bbui('{}', 200);
+    expect(await outcome(setup(odd).read(ALERTS))).toMatchObject({ kind, ofBbui: false });
+  });
+
+  it('to read a tool is of the tool, and a refusal of BBUI is not silence', async () => {
+    const unreadable = setup(() => relayed(500, 'gave an answer BBUI cannot read')).read(ALERTS);
+    expect(await outcome(unreadable)).toMatchObject({ kind: 'unreadable', ofBbui: false });
+    const refused = setup(() => said('Forbidden', 403)).read(ALERTS);
+    expect(await outcome(refused)).toMatchObject({ kind: 'refused', ofBbui: false });
+    const over = setup(() => said('Log in', 401)).read(ALERTS);
+    expect(await outcome(over)).toBeInstanceOf(LoginRefused);
+  });
+
+  it('of a pack is of BBUI while it checks no login', async () => {
+    const unknown = setup(() => json([]), 'unknown');
+    expect(await outcome(unknown.read(HOSTS))).toMatchObject({ ofBbui: true });
+    const { read, block } = setup(() => json([]));
+    block();
+    expect(await outcome(read(HOSTS))).toMatchObject({ kind: 'unreadable', ofBbui: true });
+  });
+
+  it('for want of an answer in time is of the pack only when BBUI answers meanwhile', async () => {
+    // The relay gives up before the page does: it is not the tool that hangs.
+    const relay = outcome(setup(hang).read(ALERTS));
+    const alone = outcome(setup(hang).read(HOSTS));
+    let answer: Answer = hang;
+    const { read } = setup((signal) => answer(signal));
+    const pack = outcome(read(HOSTS));
+    await pass(20_000);
+    answer = () => bbui('[]', 200);
+    await read(ALERTS);
+    await pass(READ_TIMEOUT_MS);
+    expect(await relay).toMatchObject({ ofBbui: true });
+    expect(await alone).toMatchObject({ ofBbui: true });
+    expect(await pack).toMatchObject({ ofBbui: false });
   });
 });
 
