@@ -24,7 +24,7 @@ export const REFUSED = "refused BBUI's request";
 const CANNOT_READ = 'gave an answer BBUI cannot read';
 
 /** An answer that stopped after its headers. The message is the log line. */
-export class BrokenAnswer extends Error {
+class BrokenAnswer extends Error {
   constructor(
     message: string,
     /** Whether its time was up. */

@@ -2,7 +2,7 @@ import type { World } from '../../src/sim/world';
 
 // The lab's health: what /lab/api/health gives, and what `wait-healthy` waits on.
 
-export type HealthPart = {
+type HealthPart = {
   name:
     | 'site'
     | 'prometheus'

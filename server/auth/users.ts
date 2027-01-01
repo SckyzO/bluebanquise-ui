@@ -18,7 +18,7 @@ export const LOGOUT_USER = 'logout';
 /** `login` in `users.yml`: a client that fails `maxFailures` logins within `failureWindow` seconds waits. */
 export type LoginLimit = { maxFailures: number; failureWindow: number };
 /** The packs' own, for a value that is missing or wrong. */
-export const DEFAULT_LIMIT: LoginLimit = { maxFailures: 10, failureWindow: 300 };
+const DEFAULT_LIMIT: LoginLimit = { maxFailures: 10, failureWindow: 300 };
 
 /** Where the roles put the users files. */
 export const USERS_DIR = '/etc/bluebanquise/webui';

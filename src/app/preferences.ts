@@ -17,22 +17,22 @@ export interface NotificationPrefs {
   group: boolean;
 }
 
-export interface KeyboardPrefs {
+interface KeyboardPrefs {
   /** Single-key shortcuts (WCAG 2.1.4): off turns every one of them off. */
   single: boolean;
 }
 
-export interface ChartsPrefs {
+interface ChartsPrefs {
   /** The range Overview, Host and Logs open at; one of `RANGES`. */
   defaultRange: string;
 }
 
 /** What the Overview's "What happened" lists: every event, or what people did. */
-export const WHAT_HAPPENED = ['all', 'actions'] as const;
+const WHAT_HAPPENED = ['all', 'actions'] as const;
 export type WhatHappened = (typeof WHAT_HAPPENED)[number];
 
 /** Where the Overview and Operations say what is new since the visit: one place at a time. */
-export const NEWS_PLACES = ['counter', 'banner', 'bell'] as const;
+const NEWS_PLACES = ['counter', 'banner', 'bell'] as const;
 export type NewsPlace = (typeof NEWS_PLACES)[number];
 
 // Later slices join this record one by one; `version` stays 1 while a missing field only means

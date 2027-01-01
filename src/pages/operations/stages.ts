@@ -110,7 +110,7 @@ export interface Row {
   action: 'take' | 'takeOver' | 'finish' | null;
 }
 
-export interface Counter {
+interface Counter {
   label: string;
   /**
    * Detected, Taken and In maintenance count items; Back today its rows: the rows a pick shows.
@@ -158,7 +158,7 @@ export interface StagesInput {
 }
 
 // Step 1 has no action of its own; the others go by their action's one name.
-export const STEP_NAMES: Record<StepId, string> = {
+const STEP_NAMES: Record<StepId, string> = {
   drain: actionName('slurm', 'drain'),
   record: 'Write down what was done',
   probe: actionName('supervision', 'probe'),

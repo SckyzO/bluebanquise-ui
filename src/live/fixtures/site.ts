@@ -52,7 +52,7 @@ import supervisionSummary from './supervision-summary.json';
 const [someAlert] = alerts as unknown as [AmAlertV2];
 const someAnswer = promAlerts as unknown as PromAlertsResponse;
 
-export const RELAY = '/webui/bbui/relay/';
+const RELAY = '/webui/bbui/relay/';
 export const HOSTS = '/webui/cluster/api/hosts';
 export const ALERTS = `${RELAY}alertmanager/api/v2/alerts`;
 export const SILENCES = `${RELAY}alertmanager/api/v2/silences`;

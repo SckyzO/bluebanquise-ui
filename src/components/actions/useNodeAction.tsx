@@ -14,7 +14,7 @@ import { batchesOf, isPowerChange, racksOf, roleRefusal } from './guards';
 import { NO_SILENCE } from './menuItems';
 import { useBatches, type SendKey, type SentAction } from './useBatches';
 
-export interface SendOptions {
+interface SendOptions {
   /**
    * Gets why nothing was sent: the role's refusal or the pack's, for the dialog to show. Without
    * it, a toast says it.

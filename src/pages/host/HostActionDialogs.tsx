@@ -24,7 +24,7 @@ import {
 } from './production';
 
 /** The page's own dialogs: the run back to production, a logbook entry, taking over a claim. */
-export type PageDialog = 'logbook' | 'run' | 'takeOver';
+type PageDialog = 'logbook' | 'run' | 'takeOver';
 
 /**
  * What a button of the page opens: one of its own dialogs, or the dialog of an action on the host,

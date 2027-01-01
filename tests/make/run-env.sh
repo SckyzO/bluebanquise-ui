@@ -12,7 +12,7 @@ config=server/http/configJson.ts
 mapfile -t vars < <(
   {
     sed -nE 's/^(ENV)? +(BBUI_[A-Z_]+)=.*/\2/p' Dockerfile
-    sed -nE '/^export const DEMO_ENV/,/^}/s/^ +(BBUI_[A-Z_]+):.*/\1/p' "$config"
+    sed -nE '/^const DEMO_ENV/,/^}/s/^ +(BBUI_[A-Z_]+):.*/\1/p' "$config"
   } | sort -u
 )
 # Ten in DEMO_ENV and BBUI_BASE_PATH: fewer means that one of the two is no longer read.

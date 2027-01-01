@@ -266,7 +266,7 @@ const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unkno
 export const POWER_LABEL = { on: 'On', off: 'Off', bmc: 'BMC error', unknown: 'Unknown' };
 
 /** A few words of an answer, and the state they say. */
-export interface TipWord {
+interface TipWord {
   text: string;
   state: StateKey;
 }

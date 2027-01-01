@@ -7,7 +7,7 @@ export const HALF_HOUR_MS = 30 * 60_000;
 export const HALF_HOURS = 48;
 
 /** The services that Prometheus can measure: nothing scrapes Operation nor the Slurm pack. */
-export type MeasuredService = Exclude<SourceId, 'operation' | 'slurm'>;
+type MeasuredService = Exclude<SourceId, 'operation' | 'slurm'>;
 
 /** The scrape job of each; null for none. */
 export type ServiceJobs = Record<MeasuredService, string | null>;

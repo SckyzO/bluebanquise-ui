@@ -6,7 +6,7 @@ export const LEGACY_TEMPLATE_PATH = '/etc/nginx/templates/config.json.template';
  * What the demo shows for a variable that is not set. A live site gets none of it: a link to a
  * machine it does not have would be worse than no link.
  */
-export const DEMO_ENV: Readonly<Record<string, string>> = {
+const DEMO_ENV: Readonly<Record<string, string>> = {
   BBUI_CLUSTER_NAME: 'atlas',
   BBUI_GRAFANA_URL: 'http://mg1:3000/d/bb-node/node',
   BBUI_EXPLORE_URL: 'http://mg1:3000/explore',

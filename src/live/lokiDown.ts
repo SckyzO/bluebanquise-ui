@@ -7,7 +7,7 @@ import { WIDE_MS, type Gap } from './overlap';
 import { GAP_MS } from './poller';
 
 /** By the browser's clock. */
-export type Down = Gap & {
+type Down = Gap & {
   /** When the first question that failed left. */
   failedAt: number;
   /** Until when the lines written meanwhile may still reach Loki. */

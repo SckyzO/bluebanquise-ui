@@ -5,7 +5,7 @@ import type { Alert, Snapshot } from './model';
 import { pairedWith } from './thresholds';
 
 /** How long an alert may be gone when Prometheus cannot say whether it still fires. */
-export const GONE_MS = 120_000;
+const GONE_MS = 120_000;
 /** How long an inhibited alert is held when nothing yet says Alertmanager restarted: two reads of Prometheus. */
 const UNSURE_MS = 30_000;
 

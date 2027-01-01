@@ -27,7 +27,7 @@ export function createRows() {
   };
 }
 
-export type Machine = {
+type Machine = {
   cores: number;
   /** The load average, before and after. */
   load: [number, number];

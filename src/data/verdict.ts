@@ -21,7 +21,7 @@ import { systemStates } from './systemStates';
  */
 export const VERDICT_COLORS = ['risk', 'amber', 'worst'] as const;
 export type VerdictColor = (typeof VERDICT_COLORS)[number];
-export type VerdictIntent = 'success' | 'warning' | 'danger' | 'neutral';
+type VerdictIntent = 'success' | 'warning' | 'danger' | 'neutral';
 
 export interface Verdict {
   state: 'in' | 'out' | 'unknown';
