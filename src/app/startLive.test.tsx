@@ -129,6 +129,30 @@ describe('a live site that starts', () => {
     }
   );
 
+  it("asks Prometheus for the server's time from the first question, whatever the browser's clock", async () => {
+    // The browser is 10 minutes late.
+    const AHEAD_MS = 600_000;
+    const dated = (body: unknown, status = 200) => {
+      const response = json(body, status);
+      response.headers.set('Date', new Date(Date.now() + AHEAD_MS).toUTCString());
+      return response;
+    };
+    answers['/api/v1/me'] = () => dated({ user: 'akim', role: 'operator' });
+    live();
+    await sidebar();
+    const ends = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => new URL(String(url), 'http://bbui'))
+        .filter(({ pathname }) => pathname.startsWith('/relay/prometheus/api/v1/query'))
+        .flatMap(({ searchParams: q }) => q.get('end') ?? q.get('time') ?? [])
+        .map(Number);
+    await vi.waitFor(() => expect(ends()).not.toHaveLength(0));
+    // A chart ends on its last step: a few minutes before now, never 10.
+    const now = (Date.now() + AHEAD_MS) / 1000;
+    expect(Math.max(...ends().map((end) => Math.abs(now - end)))).toBeLessThan(AHEAD_MS / 2000);
+  });
+
   it('shows the shell once the server has said who is logged in', async () => {
     live();
     expect(within(await sidebar()).getByText('zephyr')).toBeInTheDocument();
