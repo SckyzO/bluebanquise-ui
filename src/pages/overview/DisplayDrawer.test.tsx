@@ -363,9 +363,9 @@ describe('the drawer', () => {
 
   it('has nothing more to add once all is on the page', () => {
     open();
-    click('Add Slurm queue');
-    expect(onPage()).toBe('map | load happened | queue');
-    expect(frames().at(-1)).toEqual(['Line 3', 'Slurm queue']);
+    for (const name of OFF) click(`Add ${name}`);
+    expect(onPage()).toBe('map | load happened | queue mine');
+    expect(frames().at(-1)).toEqual(['Line 3', ...OFF]);
   });
 
   it('offers the forms of a widget in the place of its words, once it is on the page', () => {
