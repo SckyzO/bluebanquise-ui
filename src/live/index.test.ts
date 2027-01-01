@@ -1002,6 +1002,29 @@ describe('the lines of the services in the bell', () => {
       expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
     });
 
+    it('do not wait two minutes for a pack asked just before its last answer', async () => {
+      const site = opened();
+      const { answers, asked, snapshot } = site;
+      site.become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      const { slurm } = SUMMARIES;
+      const times = () => asked.filter((url) => url === slurm).length;
+      const well = answers[slurm]!;
+      answers[slurm] = hang;
+      const before = times();
+      for (let s = 0; s < 60 && times() === before; s += 1) await pass(SECOND);
+      await pass(2 * SECOND);
+      answers[slurm] = well;
+      const comeBack = lose(site, hang, hang);
+      await pass(50 * SECOND);
+      expect(snapshot().bbui).not.toBeNull();
+      comeBack();
+      for (let s = 0; s < 60 && snapshot().bbui !== null; s += 1) await pass(SECOND);
+      await pass(2 * SECOND);
+      expect(troublesOf(snapshot(), READER)).toBeNull();
+      expect(servicesOf(snapshot(), READER).every(({ state }) => state === 'ok')).toBe(true);
+    });
+
     it('ask the packs one thing at a time each, and two in all, once it is back', async () => {
       const site = opened();
       const { answers, snapshot } = site;

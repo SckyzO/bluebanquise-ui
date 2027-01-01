@@ -317,6 +317,23 @@ describe('a failure', () => {
     expect(await pack).toMatchObject({ ofBbui: false });
   });
 
+  it.each([
+    ['of BBUI when BBUI has answered nothing since soon after it left', 5_000, 0, true],
+    ['of the pack when BBUI still answered 20 s before', 15_000, 0, false],
+    ['of the pack after a sleep, when nobody asked BBUI', 5_000, 3_600_000, false],
+  ])('for want of an answer in time is %s', async (_, answeredMs, sleptMs, ofBbui) => {
+    let answer: Answer = hang;
+    const { read } = setup((signal) => answer(signal));
+    const pack = outcome(read(HOSTS));
+    await pass(answeredMs);
+    answer = () => bbui('[]', 200);
+    await read(ALERTS);
+    // The timers stop while the machine sleeps, and the clock does not.
+    vi.setSystemTime(Date.now() + sleptMs);
+    await pass(READ_TIMEOUT_MS - answeredMs);
+    expect(await pack).toMatchObject({ ofBbui, waitMs: ofBbui ? undefined : HUNG_WAIT_MS });
+  });
+
   it('is an error of BBUI only when BBUI itself says so', async () => {
     const fault = setup(() => said('BBUI had an internal error', 500)).read(ALERTS);
     expect(await outcome(fault)).toMatchObject({

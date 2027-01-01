@@ -130,6 +130,11 @@ function faultOf(headers: Headers, status: number, said: string) {
   return status >= 500 && isOwn ? { said: said.trim() } : undefined;
 }
 
+/** Without an answer of BBUI for that long, two of its questions in a row have got nothing. */
+const QUIET_MS = 20_000;
+/** How late a timer may come while the tab is shown. */
+const LATE_MS = 5_000;
+
 /** How much of a tool's plain text a message holds. */
 const PLAIN_MAX = 300;
 
@@ -170,8 +175,9 @@ export function createHttp({
   const refusal = () => new LoginRefused('BBUI refused the login');
   // The banner says until when.
   const blockage = () => new ReadError('unreadable', TOO_MANY, { ofBbui: true });
-  /** How many answers BBUI has given. */
+  /** How many answers BBUI has given, and when the last one came, on the browser's clock. */
   let answers = 0;
+  let answeredAt = 0;
   /** The last answer of `/me`, and when it came; null before the first. */
   let checked: { state: LoginState; at: number } | null = null;
   bbui.onReturn(() => {
@@ -224,7 +230,10 @@ export function createHttp({
       const { ok, status, headers } = response;
       if (ofBbui) {
         heard(headers.get('date'));
-        if (headers.has('content-security-policy')) answers += 1;
+        if (headers.has('content-security-policy')) {
+          answers += 1;
+          answeredAt = clock.now();
+        }
       }
       // A 401 says all by itself: a body that breaks off must not hide it.
       const text = status === 401 ? '' : await answered(response.text(), false);
@@ -290,8 +299,13 @@ export function createHttp({
       const leftAt = clock.now();
       const silence = (late: boolean, unheard: boolean) => {
         // Apache answers for a pack that is stopped, and the relay for a tool that hangs, before the
-        // time is up. A pack that hangs is silent alone: BBUI is asked every ten seconds or so.
-        const isLost = unheard && (!late || ofBbui || answers === before);
+        // time is up. A pack that hangs is silent alone: BBUI is asked every ten seconds or so, and
+        // has answered lately. Not when the time limit itself comes late: the machine slept, or the
+        // tab is hidden, and nobody asked BBUI either.
+        const at = clock.now();
+        const isOnTime = at - leftAt <= READ_TIMEOUT_MS + LATE_MS;
+        const isQuiet = answers === before || (isOnTime && at - answeredAt > QUIET_MS);
+        const isLost = unheard && (!late || ofBbui || isQuiet);
         if (isLost) bbui.failed(leftAt, false);
         if (!late) return new ReadError('down', `${name} does not answer.`, { ofBbui: isLost });
         // While the browser's login window is open for a pack's 401, the request stays pending, so a
