@@ -39,6 +39,25 @@ function nodesState({ reads, sources, now }: Snapshot) {
   };
 }
 
+/**
+ * The same of the jobs that the summary counts. Every role reads it, and the list of the nodes is an
+ * operator's: nothing here waits for that one.
+ */
+function countsState({ reads: { slurmSummary: read }, sources, now }: Snapshot) {
+  const notRead = notReadText({ sources });
+  const { slurm } = sources;
+  return {
+    waiting:
+      read.asOf === null
+        ? ((holds(read.failure) ? null : notRead) ?? noDataText({ read, source: 'Slurm' }))
+        : null,
+    notRead,
+    /** Since when they are old, null while they are not. */
+    oldSince: freshness(slurm, slurm.judgedAt ?? now) === 'stale' ? slurm.asOf : null,
+  };
+}
+
 export const selectNodesState = unchanged(nodesState);
+export const selectCountsState = unchanged(countsState);
 export const selectSlurmGroups = unchanged(slurmGroups);
 export const selectPartitionRows: (s: Snapshot) => PartitionRow[] = unchanged(partitionRows);

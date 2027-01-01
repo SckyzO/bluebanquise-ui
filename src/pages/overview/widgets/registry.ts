@@ -7,10 +7,14 @@ import { LoadCard } from '../LoadCard';
 import {
   HappenedDrawing,
   LoadDrawing,
+  MyNodesAndRacksDrawing,
+  MyNodesDrawing,
   PlansDrawing,
   QueueDrawing,
+  RacksDrawing,
   StorageDrawing,
 } from './drawings';
+import { MyNodesAndRacksCard, MyNodesCard, RacksCard } from './nodesAndRacks';
 import { PlansCard } from './PlansCard';
 import { QueueCard } from './QueueCard';
 import { StorageCard } from './StorageCard';
@@ -52,6 +56,25 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: PlansCard,
     words: 'The next 7 days',
     Drawing: PlansDrawing,
+  },
+  mine: {
+    // A viewer takes no node.
+    isOffered: (site) => site.canRead,
+    Body: MyNodesCard,
+    words: 'What I took',
+    Drawing: MyNodesDrawing,
+  },
+  racks: {
+    isOffered: (site) => site.hasRacks,
+    Body: RacksCard,
+    words: 'The worst first',
+    Drawing: RacksDrawing,
+  },
+  'mine-racks': {
+    isOffered: (site) => site.canRead && site.hasRacks,
+    Body: MyNodesAndRacksCard,
+    words: 'The two in one, shorter',
+    Drawing: MyNodesAndRacksDrawing,
   },
   storage: {
     // Without its expression, it says which setting to write.
