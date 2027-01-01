@@ -1271,6 +1271,14 @@ describe('how the first row of the Overview starts', () => {
   const saved = () =>
     (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { overview?: object }).overview;
 
+  it("says how the tiles tell their state in the site's style, not in the admin's own", () => {
+    const style = (preset: string) => ({ nodeMapStyle: { preset, states: {} } });
+    localStorage.setItem('bbui.config', JSON.stringify(style('contrast')));
+    localStorage.setItem('bbui.preferences', JSON.stringify({ version: 1, ...style('shapes') }));
+    show('admin', PAGES);
+    expect(screen.getByText('Red or orange, by their state')).toBeInTheDocument();
+  });
+
   it('is saved, downloaded in config.json, and given back on Reset', async () => {
     const create = stubObjectUrls();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});

@@ -12,6 +12,7 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { ScrollRegion } from '../../components/ScrollRegion';
+import { WIDGET_INFO } from '../../components/widgetLines';
 import { PACK_NAMES } from '../../data/actionNames';
 import { happened } from '../../data/happened';
 import { joinNames } from '../../data/joinNames';
@@ -21,7 +22,7 @@ import { hasOperation, hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 
-const TITLE = 'What happened';
+const TITLE = WIDGET_INFO.happened.title;
 const DAY_MS = 24 * 3_600_000;
 const NO_EVENTS: ClusterEvent[] = [];
 

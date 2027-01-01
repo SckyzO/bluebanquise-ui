@@ -14,6 +14,7 @@ import type {
   TilesColor,
   TilesLook,
 } from '../../config';
+import type { PresetId } from '../../components/nodeMapStyle';
 import type { VerdictColor } from '../../data/verdict';
 
 export const SERVICES: { key: keyof Config['links']; label: string }[] = [
@@ -67,6 +68,8 @@ export const OVERVIEW: Record<keyof OverviewConfig, string> = {
   needsRows: 'Rows in What needs someone',
   serviceJobs: 'Scrape jobs of the services',
   serviceHosts: 'Hosts with their services',
+  map: 'Cluster map on the Overview',
+  widgets: 'Widgets of the Overview',
 };
 
 export const LOOK_LABELS: Record<TilesLook, string> = {
@@ -77,7 +80,13 @@ export const LOOK_LABELS: Record<TilesLook, string> = {
   'rings-compact': 'Rings compact',
 };
 
-export const TILES_COLOR_WORDS = 'Red, orange or green, by their state';
+/** By the style of the node map, which says how a tile tells its state. */
+export const TILES_COLOR_WORDS: Record<PresetId, string> = {
+  bluebanquise: 'Red, orange or green, by their state',
+  colorblind: 'Orange, yellow or blue, by their state',
+  contrast: 'Red or orange, by their state',
+  shapes: 'A shape, by their state',
+};
 
 export const TILES_COLOR_OPTIONS: { value: TilesColor; label: string }[] = [
   { value: 'none', label: 'None' },

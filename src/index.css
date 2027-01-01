@@ -17,6 +17,22 @@
 @import '@sckyzo/cosmos-theme/fonts/montserrat';
 @import '@sckyzo/cosmos-theme/fonts/open-sans';
 
+/* The grays of the Overview's tiles with the "High contrast" and "Shapes only" styles of the node map:
+   the worse a state is, the further its gray is from the card. */
+:root {
+  --tile-gray-strongest: #101828;
+  --tile-gray-strong: #4a5565;
+  --tile-gray-fine: #737c8c;
+  --tile-gray-free: #a8b0bd;
+
+  @variant dark {
+    --tile-gray-strongest: #f3f4f6;
+    --tile-gray-strong: #c9ced6;
+    --tile-gray-fine: #8a93a3;
+    --tile-gray-free: #5b6473;
+  }
+}
+
 /* A page change moves the focus to the page's h1 (or to <main> on a page with none), and a panel
    or a section that opens or changes moves it to its h2, through tabindex="-1". The heading is no
    control: it takes the focus for a screen reader and the next Tab, and draws no ring. */

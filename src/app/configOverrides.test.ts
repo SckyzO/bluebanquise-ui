@@ -291,6 +291,8 @@ describe('config overrides', () => {
           loki: 'loki',
         },
         serviceHosts: 'adm[1-2]',
+        map: false,
+        widgets: [['happened'], ['load']] as const,
       },
     };
 
@@ -307,6 +309,8 @@ describe('config overrides', () => {
       { downRedRack: 'maybe' },
       { tilesLook: 'donut' },
       { needsRows: 6 },
+      { map: 'maybe' },
+      { widgets: ['load'] },
       { tilesColor: 'red' },
       // The key of before, tried in Settings: the site's value holds.
       { alertsRed: false },

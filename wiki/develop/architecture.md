@@ -85,10 +85,10 @@ Under "What needs someone" and the map, the Overview is made of lines of widgets
 
 To add a widget:
 
-1. Give it an id and its number of places, one or two, in `src/components/widgetLines.ts`. That file imports nothing: the configuration may read it, and the cards read the configuration.
+1. Give it an id, a title and its number of places, one or two, in `WIDGET_INFO` of `src/components/widgetLines.ts`. The id is then a name that `config.json` may have. That file imports nothing: the configuration reads it, and the cards read the configuration.
 2. Write its card in `src/pages/overview/widgets/`. It fills the height of its row. `isBeside` tells it that another widget shares that row, for a list that has to scroll there.
 3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. A need that no widget had yet is one more field in `useWidgetSite.ts`.
-4. To show it, put its id on a line of `WIDGET_LINES`, in the file of the first step.
+4. Say what it is in [the widgets that a site may name](../configure/tiles.md#the-map-and-the-widgets). To show it on a site that has written nothing, put its id on a line of `DEFAULT_OVERVIEW.widgets`, in `src/config.ts`.
 
 TypeScript names an entry that is missing, and nothing names a widget that is on no line. Such a widget is not mounted, so it must ask for its data itself, in its card.
 
@@ -104,7 +104,7 @@ A claim ends when its nodes are back in production, with no page open. So the se
 
 One server per database does this work. It holds a lease in the database, renews it every 10 seconds, and loses it after 60 without a word. Each write of the worker checks the lease in its own transaction (`asLeader`, in `lease.ts`), so a server that was stuck writes nothing late. The packs are never called inside a transaction.
 
-It also keeps when a failure was first seen, for those that the packs do not date, with the rules of the pages: the signals of a node are in `src/data/signals.ts`, which both read. The summaries of a round do not say since when Slurm holds a node, nor what a pass could not check, so this step reads the packs' lists, which are long. It asks for them only when the summaries changed, when a time it holds looks over, and every 10 minutes. It runs last, so that the claims and the plans of a tick do not wait for the lists. The next tick does.
+It also keeps when a failure was first seen, for those that the packs do not date, with the rules of the pages: the signals of a node are in `src/data/signals.ts`, which both read. The summaries of a round do not say since when Slurm holds a node, nor what a pass could not check, so this step reads the packs' lists, which are long. It asks for them only when the summaries changed, when a time it holds looks over, and every 10 minutes. It runs last, so that the claims and the plans of a tick do not wait for the lists. The next tick does. A pass can run between a summary and a list, so a check is over only when the list is not the older of the two and does not name it.
 
 The worker also runs the planned maintenances, and there it changes the cluster. Three choices come from that:
 

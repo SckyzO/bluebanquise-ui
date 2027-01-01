@@ -1,7 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import type { ActionJob, Host, PackId, SourceTile, Snapshot } from '../model';
+import type { ActionJob, Host, OtherPass, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError, isStale } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
@@ -154,6 +154,26 @@ function errorsOf(
 }
 
 /**
+ * The hosts whose pass in the list is not the one of the summary: the two are read one after the other,
+ * and a pass may run in between. Under a maintenance, the summary does not date its pass.
+ */
+function otherPassesOf(
+  summary: SummaryV1 | null,
+  list: SupervisionHosts | null
+): Snapshot['otherPasses'] {
+  const passes = new Map<string, OtherPass>();
+  for (const { host, last_probe, failed } of list?.hosts ?? []) {
+    const said = summary?.hosts[host];
+    if ((said?.state !== 'ok' && said?.state !== 'error') || last_probe === null) continue;
+    // The summary counts in seconds.
+    const listedAt = Math.floor(Date.parse(last_probe) / 1000);
+    if (Number.isNaN(listedAt) || listedAt === said.as_of) continue;
+    passes.set(host, { failed, isOlder: listedAt < said.as_of });
+  }
+  return passes;
+}
+
+/**
  * Whether Supervision's last pass on a host could check none of its probes: it calls the host
  * unknown, on data that is not old at `at`.
  */
@@ -298,6 +318,9 @@ export function fromWire(
   return {
     now,
     hosts,
+    otherPasses: keep('other passes', [supervision.data, parts.supervisionHosts.data], () =>
+      otherPassesOf(supervision.data, parts.supervisionHosts.data)
+    ),
     inventory: inventory ?? NO_HOSTS,
     sources: {
       supervision: packTile(supervision, [parts.supervisionHosts], judgedAt?.get('supervision')),

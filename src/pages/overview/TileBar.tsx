@@ -1,4 +1,5 @@
 import { StateMark } from '../../components/StateMark';
+import type { CSSProperties } from 'react';
 import {
   amountOf,
   spoken,
@@ -7,14 +8,8 @@ import {
   type StateTone,
   type TilePart,
 } from './tileParts';
-
-const INTENT = {
-  good: 'success',
-  free: 'info',
-  warn: 'warning',
-  bad: 'danger',
-  quiet: 'neutral',
-} as const;
+import { partLook, STRIPES, toneIntent } from './tileStyle';
+import { useTilePreset } from './useTilePreset';
 
 const LOOK = {
   square: {},
@@ -23,6 +18,35 @@ const LOOK = {
   circle: { shape: 'circle' },
   hollow: { fill: 'hollow', shape: 'circle' },
 } as const satisfies Record<Shape, object>;
+
+/** The mark of a state in the style of the reader, in a box of `className`. */
+function PartMark({
+  tone,
+  shape,
+  className,
+}: {
+  tone: StateTone;
+  shape: Shape;
+  className: string;
+}) {
+  const preset = useTilePreset();
+  const look = partLook(preset, { tone, shape });
+  const intent = toneIntent(preset, look.tone as StateTone);
+  const mark = (
+    <StateMark look={{ intent: intent ?? 'info', ...LOOK[shape] }} className={className} />
+  );
+  if (intent !== null) return mark;
+  // A color that the map does not have takes the place of its blue, on this mark alone.
+  return (
+    <span
+      // The strongest gray could be that of the card, which forced colors replace.
+      className={`contents ${look.tone === 'bad' ? 'forced-colors:[--node-grid-info:CanvasText]!' : ''}`}
+      style={{ '--node-grid-info': look.color } as CSSProperties}
+    >
+      {mark}
+    </span>
+  );
+}
 
 export function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
   if (tone === 'cpu' || tone === 'gpu') {
@@ -34,8 +58,9 @@ export function Mark({ tone, shape }: Pick<TilePart, 'tone' | 'shape'>) {
     );
   }
   return (
-    <StateMark
-      look={{ intent: INTENT[tone], ...LOOK[shape] }}
+    <PartMark
+      tone={tone}
+      shape={shape}
       // A diamond fills less of its box: in this one it would pass for a dot.
       className={shape === 'diamond' ? '-m-0.5 size-3.5' : 'size-2.5'}
     />
@@ -57,10 +82,7 @@ const CORNERS: Record<Shape, string> = {
  * of a larger one would be a dot, the mark of an unknown state.
  */
 export const StateLook = ({ tone, shape }: { tone: StateTone; shape: Shape }) => (
-  <StateMark
-    look={{ intent: INTENT[tone], ...LOOK[shape] }}
-    className={`size-full ${CORNERS[shape]}`}
-  />
+  <PartMark tone={tone} shape={shape} className={`size-full ${CORNERS[shape]}`} />
 );
 
 const TRACK =
@@ -107,21 +129,26 @@ export function Legend({
  * words, whether the legend shows or not. Spans alone, for a tile that is a link.
  */
 export function TileBar({ parts, legend }: { parts: readonly TilePart[]; legend: boolean }) {
+  const preset = useTilePreset();
   return (
     <span className="relative block">
       <span aria-hidden="true" data-track className={`${TRACK} gap-0.5`}>
-        {parts.map(({ label, value, tone }) => (
-          <span
-            key={label}
-            // One node of 9,856 still shows.
-            style={{
-              flexGrow: value,
-              flexBasis: 0,
-              minWidth: '3px',
-              backgroundColor: TONE_COLOR[tone],
-            }}
-          />
-        ))}
+        {parts.map((part) => {
+          const { color, hatched } = partLook(preset, part);
+          return (
+            <span
+              key={part.label}
+              // One node of 9,856 still shows.
+              style={{
+                flexGrow: part.value,
+                flexBasis: 0,
+                minWidth: '3px',
+                backgroundColor: color,
+                backgroundImage: hatched ? STRIPES : undefined,
+              }}
+            />
+          );
+        })}
       </span>
       {legend && parts.length > 0 && (
         <span className="mt-2 block">

@@ -16,6 +16,7 @@ import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
 import { AllocatedProvider } from './allocated';
 import { LoadCard } from './LoadCard';
+import { OverviewChoicesProvider } from './overviewChoices';
 import { TONE_COLOR } from './tileParts';
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
@@ -85,9 +86,11 @@ function mount(
       >
         <DataSourceProvider source={source}>
           <MemoryRouter initialEntries={[url]}>
-            <AllocatedProvider>
-              <LoadCard />
-            </AllocatedProvider>
+            <OverviewChoicesProvider>
+              <AllocatedProvider>
+                <LoadCard />
+              </AllocatedProvider>
+            </OverviewChoicesProvider>
           </MemoryRouter>
         </DataSourceProvider>
       </PreferencesContext>

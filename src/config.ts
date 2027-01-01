@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
+import { readLines, WIDGET_INFO, type WidgetLines } from './components/widgetLines';
 import {
   type ALERTS_GROUP_BY,
   DEFAULT_ALERTS,
@@ -87,8 +88,8 @@ export const needsRowsOf = (text: `${NeedsRows}`): NeedsRows =>
   NEEDS_ROWS.find((rows) => `${rows}` === text)!;
 
 /**
- * When the Overview turns red for the nodes that are down, how its first row starts, and where the
- * past of the services is.
+ * When the Overview turns red for the nodes that are down, how the page starts, and where the past
+ * of the services is.
  */
 export type OverviewConfig = {
   /** The share of the nodes that are down, in percent, from which it does. */
@@ -107,6 +108,9 @@ export type OverviewConfig = {
    * host is asked of Supervision apart. null for none.
    */
   serviceHosts: string | null;
+  /** Whether the cluster map is beside "What needs someone". */
+  map: boolean;
+  widgets: WidgetLines;
 };
 
 export const SERVICE_HOSTS_MAX = 4;
@@ -120,6 +124,8 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   needsRows: 'auto',
   serviceJobs: DEFAULT_SERVICE_JOBS,
   serviceHosts: null,
+  map: true,
+  widgets: [['load', 'happened']],
 };
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
@@ -544,8 +550,9 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     }
   }
   const overview = { ...base.overview, serviceJobs };
+  let widgetFaults: string[] = [];
   if (isRecord(rawOverview)) {
-    const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows } = rawOverview;
+    const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows, widgets } = rawOverview;
     const { serviceHosts } = rawOverview;
     if (serviceHosts !== undefined) {
       const text = serviceHosts === null ? '' : serviceHosts;
@@ -564,7 +571,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       if (value !== null) overview.downRedPercent = value;
       else problems.push(`overview.downRedPercent must be a whole number from ${min} to ${max}`);
     }
-    for (const key of ['downRedRack', 'cpuGpuTile'] as const) {
+    for (const key of ['downRedRack', 'cpuGpuTile', 'map'] as const) {
       if (rawOverview[key] === undefined) continue;
       const value = toBoolean(rawOverview[key]);
       if (value !== null) overview[key] = value;
@@ -594,6 +601,17 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       const rows = NEEDS_ROWS.find((n) => n === needsRows || String(n) === needsRows);
       if (rows !== undefined) overview.needsRows = rows;
       else problems.push('overview.needsRows must be auto, 5 or 10');
+    }
+    if (widgets !== undefined) {
+      const read = readLines(widgets, WIDGET_INFO);
+      if (read === null) {
+        problems.push(
+          'overview.widgets must be a list of lines, each a list of names, such as [["load"], ["happened"]]'
+        );
+      } else {
+        overview.widgets = read.lines;
+        widgetFaults = read.faults;
+      }
     }
   }
 
@@ -695,8 +713,11 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     leftOut.length
       ? `${problems.length ? 'It also leaves' : 'config.json leaves'} custom links out (${leftOut.join('; ')}): they are not shown.`
       : null,
+    widgetFaults.length
+      ? `${problems.length || leftOut.length ? 'It also has' : 'config.json has'} faults in overview.widgets (${widgetFaults.join('; ')}): the rest stays.`
+      : null,
     unknown.length
-      ? `${problems.length || leftOut.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
+      ? `${problems.length || leftOut.length || widgetFaults.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
       : null,
     ...identical,
   ].filter((sentence) => sentence !== null);
