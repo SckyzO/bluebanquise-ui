@@ -1,7 +1,7 @@
 // The nodes that the reader is on, and the racks with a node not OK: a card each, and one with both.
 import { EmptyState, Link } from '@sckyzo/cosmos-react';
 import { CircleCheck, Hourglass } from 'lucide-react';
-import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useId, useMemo, type CSSProperties } from 'react';
 import { useRole } from '../../../app/role';
 import { useTimeZone } from '../../../app/time';
 import { NoDataYet } from '../../../components/NoDataYet';
@@ -28,6 +28,7 @@ import { CARD_SET_MAX, isNotRead, type Row } from '../../operations/stages';
 import { useMaintenanceDetails, type NowData } from '../../operations/useOperations';
 import { hrefOf } from '../needs';
 import { useNowData } from '../nowData';
+import { AllOf, More } from './links';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -37,20 +38,6 @@ const RACKS_HREF = '/hosts?tab=racks';
 
 /** A list bears the title of its card, or the one right above it. */
 type ListLabel = { 'aria-label': string } | { 'aria-labelledby': string };
-
-const AllOf = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href}>
-    {children} <span aria-hidden="true">→</span>
-  </Link>
-);
-
-const More = ({ href, children }: { href: string; children: ReactNode }) => (
-  <p className="mt-2.5">
-    <Link href={href} className="text-xs">
-      {children}
-    </Link>
-  </p>
-);
 
 /** As wide as the longest of these names: 0.5rem is a mono character of their size. */
 const nameColumn = (names: readonly string[], least: number) =>
