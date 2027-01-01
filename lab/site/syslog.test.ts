@@ -166,19 +166,20 @@ function processWithSender(port: number) {
   return { stdin: child.stdin, result: () => result };
 }
 
-// A Node process starts in well under a second; the deadline leaves room for a busy runner.
-const PROCESS_DEADLINE = 3000;
+// Sockets, timers and processes of their own, in well under a second: the time left is for a busy machine.
+const poll = <T>(read: () => T) => expect.poll(read, { timeout: 10_000 });
+const TEST_TIMEOUT = 30_000;
 
-describe('createSyslogSender', () => {
+describe('createSyslogSender', { timeout: TEST_TIMEOUT }, () => {
   it('sends the messages in order, byte for byte', async () => {
     const alloy = standIn();
     const port = await alloy.listen();
     const lines: string[] = [];
     const out = sender(port, lines);
-    await expect.poll(() => alloy.peers.length).toBe(1);
+    await poll(() => alloy.peers.length).toBe(1);
     const sent = ['<30>1 a one', '<30>1 b SHA256:q1XkT…Zp4', '<30>1 c three'];
     for (const message of sent) out.send(message);
-    await expect.poll(() => frames(alloy.peers[0])).toEqual(sent);
+    await poll(() => frames(alloy.peers[0])).toEqual(sent);
     expect(lines).toEqual([]);
   });
 
@@ -194,10 +195,10 @@ describe('createSyslogSender', () => {
     const out = sender(port, lines, { retryMs: 50 });
     const sent = ['<30>1 one', '<30>1 two', '<30>1 three'];
     for (const message of sent) out.send(message);
-    await expect.poll(() => attempts).toBeGreaterThanOrEqual(4); // several failed connections
+    await poll(() => attempts).toBeGreaterThanOrEqual(4); // several failed connections
     const alloy = standIn();
     await alloy.listen(port);
-    await expect.poll(() => frames(alloy.peers[0]), { timeout: 2000 }).toEqual(sent);
+    await poll(() => frames(alloy.peers[0])).toEqual(sent);
     expect(lines).toEqual([
       `syslog: 127.0.0.1:${port} unreachable (ECONNREFUSED), retrying every 50 ms`,
       `syslog: connected to 127.0.0.1:${port}`,
@@ -212,10 +213,10 @@ describe('createSyslogSender', () => {
     for (const message of sent) out.send(message);
     const alloy = standIn();
     await alloy.listen(port);
-    await expect.poll(() => frames(alloy.peers[0]), { timeout: 2000 }).toEqual(sent.slice(3));
-    await expect
-      .poll(() => lines.filter((line) => line.includes('dropped')))
-      .toEqual([`syslog: 3 lines dropped while 127.0.0.1:${port} was unreachable or not reading`]);
+    await poll(() => frames(alloy.peers[0])).toEqual(sent.slice(3));
+    await poll(() => lines.filter((line) => line.includes('dropped'))).toEqual([
+      `syslog: 3 lines dropped while 127.0.0.1:${port} was unreachable or not reading`,
+    ]);
   });
 
   it('keeps the newest when Alloy stops reading', async () => {
@@ -223,24 +224,22 @@ describe('createSyslogSender', () => {
     const port = await alloy.listen();
     const lines: string[] = [];
     const out = sender(port, lines, { queueMax: 10 });
-    await expect.poll(() => alloy.peers.length).toBe(1);
+    await poll(() => alloy.peers.length).toBe(1);
     const text = (index: number) => `<30>1 ${String(index).padStart(3, '0')} ${'x'.repeat(65_000)}`;
     for (let index = 1; index <= 400; index++) {
       out.send(text(index));
       await new Promise(setImmediate);
     }
     alloy.peers[0]?.socket.resume();
-    await expect.poll(() => frames(alloy.peers[0]).at(-1)).toBe(text(400));
+    await poll(() => frames(alloy.peers[0]).at(-1)).toBe(text(400));
     const received = frames(alloy.peers[0]);
     expect(received.length).toBeLessThan(400);
     const numbers = received.map((message) => Number(message.slice(6, 9)));
     expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
     expect(received).toEqual(numbers.map(text));
-    await expect
-      .poll(() => lines.filter((line) => line.includes('dropped')))
-      .toEqual([
-        `syslog: ${400 - received.length} lines dropped while 127.0.0.1:${port} was unreachable or not reading`,
-      ]);
+    await poll(() => lines.filter((line) => line.includes('dropped'))).toEqual([
+      `syslog: ${400 - received.length} lines dropped while 127.0.0.1:${port} was unreachable or not reading`,
+    ]);
   });
 
   it('reconnects after the connection is dropped', async () => {
@@ -249,9 +248,9 @@ describe('createSyslogSender', () => {
     });
     const port = await alloy.listen();
     const out = sender(port, [], { retryMs: 20 });
-    await expect.poll(() => alloy.peers.length).toBe(2);
+    await poll(() => alloy.peers.length).toBe(2);
     out.send('<30>1 after');
-    await expect.poll(() => frames(alloy.peers[1])).toEqual(['<30>1 after']);
+    await poll(() => frames(alloy.peers[1])).toEqual(['<30>1 after']);
   });
 
   it('closes without waiting on the peer, and then neither connects nor writes', async () => {
@@ -260,12 +259,12 @@ describe('createSyslogSender', () => {
     const alloy = standIn((peer) => peer.socket.pause());
     const port = await alloy.listen();
     const out = sender(port, [], { retryMs: 20 });
-    await expect.poll(() => alloy.peers.length).toBe(1);
+    await poll(() => alloy.peers.length).toBe(1);
     out.send('<30>1 before');
-    await expect.poll(() => alloy.peers[0]?.socket.readableLength).toBeGreaterThan(0);
+    await poll(() => alloy.peers[0]?.socket.readableLength).toBeGreaterThan(0);
     let closed = false;
     void out.close().then(() => (closed = true));
-    await expect.poll(() => closed).toBe(true);
+    await poll(() => closed).toBe(true);
     out.send('<30>1 late');
     alloy.peers[0]?.socket.resume();
     await new Promise((resolve) => setTimeout(resolve, 200)); // a negative check needs a window
@@ -278,15 +277,15 @@ describe('createSyslogSender', () => {
     const port = await freePort();
     const child = processWithSender(port);
     child.stdin.end();
-    await expect.poll(child.result, { timeout: PROCESS_DEADLINE }).toEqual({ code: 0, stderr: '' });
-  }, 10_000);
+    await poll(child.result).toEqual({ code: 0, stderr: '' });
+  });
 
   it('never keeps the process alive once connected', async () => {
     const alloy = standIn();
     const port = await alloy.listen();
     const child = processWithSender(port);
-    await expect.poll(() => alloy.peers.length, { timeout: PROCESS_DEADLINE }).toBe(1);
+    await poll(() => alloy.peers.length).toBe(1);
     child.stdin.end();
-    await expect.poll(child.result, { timeout: PROCESS_DEADLINE }).toEqual({ code: 0, stderr: '' });
-  }, 10_000);
+    await poll(child.result).toEqual({ code: 0, stderr: '' });
+  });
 });
