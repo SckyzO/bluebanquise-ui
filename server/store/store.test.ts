@@ -832,7 +832,7 @@ describe('createServerStore on a SQLite file', () => {
       expect(await store.revision()).toBe(revision + 1);
       const now = { ...running, endsAt: clock, returning: true, cancelledAt: null };
       expect(ended).toMatchObject(now);
-      expect(await repository.plan(id)).toMatchObject({ ...now, returningAt: clock });
+      expect(await repository.plan(id)).toMatchObject({ ...now, returningAt: null });
       expect((await entriesOf(id))[0]).toMatchObject({
         kind: 'plan',
         action: 'end now',
@@ -855,7 +855,7 @@ describe('createServerStore on a SQLite file', () => {
       expect(await repository.plan(id)).toMatchObject({
         endsAt: SWAP.endsAt,
         returning: true,
-        returningAt: clock,
+        returningAt: null,
       });
     });
 

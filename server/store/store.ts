@@ -433,7 +433,7 @@ export function createServerStore(deps: {
         checkPlanChange(reason, who.user);
         return {
           refused: endRefusal(plan),
-          moved: { ...endedNow(plan, at), returning: true, returningAt: at },
+          moved: { ...endedNow(plan, at), returning: true },
           action: 'end now',
           text: reason.trim(),
         };
