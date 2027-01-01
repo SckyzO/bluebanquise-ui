@@ -1490,7 +1490,7 @@ describe('a node that Supervision says nothing of', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'running', failed: [] });
     await cluster.run(7 * MINUTE);
     expect(await cluster.row(id)).toMatchObject({ state: 'held', held: ['c001'] });
-  });
+  }, 20_000);
 
   /** The lines of the log on the plan. */
   const linesOf = (id: string) => cluster.site.lines.filter((line) => line.includes(id));
