@@ -39,7 +39,7 @@ It then asks who you are. The password of everyone is `demo`, and the page says 
 | `mlefevre` | admin    |
 | `guest`    | viewer   |
 
-"Log out", in the user menu, comes back to this page, and the cluster goes on: log in as `alice` to see what `jdoe` has just done. A reload keeps you logged in, in this tab alone, and puts the cluster back as it was.
+"Log out", in the user menu, comes back to this page, and the cluster goes on: log in as `alice` to see what `jdoe` has just done. What `jdoe` had not sent yet, such as the last batches of a power reset, is not sent, and the Journal says so. A reload keeps you logged in, in this tab alone, and puts the cluster back as it was.
 
 This page protects nothing. Everything runs in the browser of each visitor, who has a cluster of their own.
 

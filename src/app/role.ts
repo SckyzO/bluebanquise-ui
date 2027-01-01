@@ -53,7 +53,7 @@ export function useRole(): RoleValue {
   return value;
 }
 
-/** Whether a live site no longer accepts the login; never in the demo, which has none. */
+/** Whether a live site no longer accepts the login; never in the demo, whose server checks none. */
 export const LoginRefusedContext = createContext(false);
 
 /** Set while BBUI checks no login from this address (`Session.blocked`). */
@@ -74,7 +74,8 @@ const NO_GUARD = { pending: false, proceed: () => {}, cancel: () => {} };
 /**
  * Registers the one page guard (the Settings page's) with the role provider: while `dirty`,
  * a switch to another role and a Log out of the demo are held instead of applied: `pending` says
- * so. `proceed` applies what is held, `cancel` drops it. Without a provider (a test that supplies a bare RoleContext) nothing is held.
+ * so. `proceed` applies what is held, `cancel` drops it. Without a provider (a test that supplies a
+ * bare RoleContext) nothing is held.
  */
 export function useRoleSwitchGuard(dirty: boolean): {
   pending: boolean;

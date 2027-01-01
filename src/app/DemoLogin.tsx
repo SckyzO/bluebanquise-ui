@@ -45,6 +45,7 @@ export function DemoLogin({
   const fillIn = (user: string) => {
     setName(user);
     setPassword(expected);
+    setRefusals(0);
     submit.current?.focus();
   };
   const isRefused = refusals > 0;

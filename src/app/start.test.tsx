@@ -1,8 +1,10 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { start } from './start';
 import { startDemo } from './startDemo';
+import type { Started } from './started';
 
 const noLive = () => Promise.reject(new Error('not a live site'));
 
@@ -25,27 +27,42 @@ afterEach(() => {
 });
 
 /** Opens the demo at `path`, as a browser does: each call is a load of the page, a new world. */
-async function open(path: string, hasLogin = true) {
+async function open(path: string, hasLogin = true, onStarted = (_: Started) => {}) {
   window.history.replaceState(null, '', path);
   const started = startDemo(hasLogin);
+  onStarted(started);
   const place = document.createElement('div');
   document.body.append(place);
   root = createRoot(place);
   await act(() => start(root, '/', 'demo', { demo: () => Promise.resolve(started), live: noLive }));
   return started;
 }
-async function reload(path: string) {
+async function reload(path: string, onStarted?: (started: Started) => void) {
   act(() => root.unmount());
   document.body.replaceChildren();
-  return open(path);
+  return open(path, true, onStarted);
+}
+/** Whose board each read of the cluster gives, from now on. */
+function readersOf({ source }: Started): string[] {
+  const seen: string[] = [];
+  const read = source.getSnapshot;
+  vi.spyOn(source, 'getSnapshot').mockImplementation(() => {
+    const snapshot = read();
+    seen.push(snapshot.board.me.user);
+    return snapshot;
+  });
+  return seen;
 }
 
 const nameField = () => screen.getByLabelText<HTMLInputElement>('User name');
 const passwordField = () => screen.getByLabelText<HTMLInputElement>('Password');
 const logInButton = () => screen.getByRole('button', { name: 'Log in' });
-function logIn(name: string, password = 'demo') {
+function fillIn(name: string, password = 'demo') {
   fireEvent.change(nameField(), { target: { value: name } });
   fireEvent.change(passwordField(), { target: { value: password } });
+}
+function logIn(name: string, password?: string) {
+  fillIn(name, password);
   fireEvent.click(logInButton());
 }
 function openMenu(user: string) {
@@ -108,6 +125,10 @@ describe('the login page of the demo', () => {
     expect(passwordField()).toHaveFocus();
     expect(passwordField()).toHaveAccessibleDescription('Wrong user name or password.');
     expect(sessionStorage).toHaveLength(0);
+    // A click on a name starts over: the error was about what it replaces.
+    fireEvent.click(screen.getByRole('button', { name: 'alice operator' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(passwordField()).not.toBeInvalid();
     // The next try can be the right one.
     logIn('alice');
     expect(screen.queryByLabelText('Password')).toBeNull();
@@ -142,7 +163,8 @@ describe('the login page of the demo', () => {
 
 describe('Log out', () => {
   it('gives the page to the next one, with nothing of the one before', async () => {
-    const { source } = await open('/profile');
+    const started = await open('/profile');
+    const { source } = started;
     logIn('jdoe');
     await act(() => source.store.claim(['c001'], 'jdoe', false));
     expect(source.getSnapshot().board.me.user).toBe('jdoe');
@@ -152,22 +174,59 @@ describe('Log out', () => {
     expect(nameField()).toHaveValue('');
     expect(passwordField()).toHaveValue('');
 
-    // Before the first render of the app: no page may draw the board of the one before.
-    const seen: string[] = [];
-    const read = source.getSnapshot;
-    vi.spyOn(source, 'getSnapshot').mockImplementation(() => {
-      const snapshot = read();
-      seen.push(snapshot.board.me.user);
-      return snapshot;
-    });
-    logIn('alice');
+    // From the click on: no page may draw the board of the one before, not even once.
+    fillIn('alice');
+    const seen = readersOf(started);
+    fireEvent.click(logInButton());
     openMenu('alice');
-    // The last reads of the login page come first.
-    expect(seen.slice(seen.indexOf('alice'))).not.toContain('jdoe');
+    expect(seen).toContain('alice');
+    expect(seen).not.toContain('jdoe');
     expect(source.getSnapshot().board.me.user).toBe('alice');
     // The world goes on: what jdoe did is there, and is theirs.
     const claim = source.getSnapshot().board.claims.find(({ hosts }) => hosts.includes('c001'));
     expect(claim?.by).toBe('jdoe');
+  });
+
+  it('leaves the cluster running while nobody is logged in', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'performance'] });
+    try {
+      const { source } = await open('/profile');
+      logIn('jdoe');
+      logOut('jdoe');
+      const before = source.getSnapshot().now;
+      act(() => void vi.advanceTimersByTime(10_000));
+      expect(source.getSnapshot().now).toBeGreaterThanOrEqual(before + 9_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes the messages of the one before with it', async () => {
+    await open('/profile');
+    logIn('jdoe');
+    act(() => void toast.error('Drain c001: refused', { duration: Infinity }));
+    expect(await screen.findByText('Drain c001: refused')).toBeInTheDocument();
+    logOut('jdoe');
+    logIn('guest');
+    // One of guest's own shows that the messages are drawn.
+    act(() => void toast.success('Saved'));
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(screen.queryByText('Drain c001: refused')).toBeNull();
+  });
+
+  it('keeps the next one on their page when a scenario was under way', async () => {
+    const { director } = await open('/profile');
+    logIn('jdoe');
+    act(() => {
+      director!.select(director!.scenarios[0]!.id);
+      director!.next();
+    });
+    expect(window.location.pathname).not.toBe('/profile');
+    fireEvent.click(openMenu('jdoe').getByRole('menuitem', { name: 'Profile' }));
+    logOut('jdoe');
+    logIn('alice');
+    openMenu('alice');
+    expect(window.location.pathname).toBe('/profile');
   });
 
   it('asks first when Settings holds unsaved changes', async () => {
@@ -192,8 +251,13 @@ describe('a reload of the demo', () => {
   it('keeps who is logged in', async () => {
     await open('/profile');
     logIn('alice');
-    const { source } = await reload('/profile');
+    let seen: string[] = [];
+    const { source } = await reload('/profile', (started) => {
+      seen = readersOf(started);
+    });
     openMenu('alice');
+    expect(seen).toContain('alice');
+    expect(seen).not.toContain('jdoe');
     expect(source.getSnapshot().board.me.user).toBe('alice');
   });
 

@@ -1,3 +1,4 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { DataSource } from '../data/source';
 import { countText } from '../data/clusterSize';
@@ -69,6 +70,8 @@ export function DemoGate({
       password={password}
       onLogIn={(next) => {
         keepUser(next.user);
+        // Those of the one before, which would show again: they are kept outside the app.
+        toast.dismiss();
         // Before the app is drawn: its first pages already read as the new one.
         director.setIdentity(next);
         setAccount(next);
