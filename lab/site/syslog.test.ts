@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { auditLine, MAX_AUDIT_LINE } from '../../server/auth/audit';
 import { freePort } from '../../server/testing/port';
 import {
@@ -170,6 +170,20 @@ function processWithSender(port: number) {
 const poll = <T>(read: () => T) => expect.poll(read, { timeout: 10_000 });
 const TEST_TIMEOUT = 30_000;
 
+/** The sockets that are opened from now on, and how long each retry waits, ms. */
+function watchRetries() {
+  const sockets: Socket[] = [];
+  const keep = (message: unknown) => sockets.push((message as { socket: Socket }).socket);
+  subscribe('net.client.socket', keep);
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  cleanups.push(async () => {
+    unsubscribe('net.client.socket', keep);
+    timers.mockRestore();
+  });
+  const delays = () => timers.mock.calls.filter(([run]) => run.name === 'open').map(([, ms]) => ms);
+  return { sockets, delays };
+}
+
 describe('createSyslogSender', { timeout: TEST_TIMEOUT }, () => {
   it('sends the messages in order, byte for byte', async () => {
     const alloy = standIn();
@@ -186,16 +200,12 @@ describe('createSyslogSender', { timeout: TEST_TIMEOUT }, () => {
   it('waits out an Alloy that is not there yet, and logs the outage once', async () => {
     const port = await freePort();
     const lines: string[] = [];
-    let attempts = 0;
-    const count = () => attempts++;
-    subscribe('net.client.socket', count);
-    cleanups.push(async () => {
-      unsubscribe('net.client.socket', count);
-    });
+    const { sockets, delays } = watchRetries();
     const out = sender(port, lines, { retryMs: 50 });
     const sent = ['<30>1 one', '<30>1 two', '<30>1 three'];
     for (const message of sent) out.send(message);
-    await poll(() => attempts).toBeGreaterThanOrEqual(4); // several failed connections
+    await poll(() => sockets.length).toBeGreaterThanOrEqual(4); // several failed connections
+    expect(new Set(delays())).toEqual(new Set([50]));
     const alloy = standIn();
     await alloy.listen(port);
     await poll(() => frames(alloy.peers[0])).toEqual(sent);
@@ -247,8 +257,10 @@ describe('createSyslogSender', { timeout: TEST_TIMEOUT }, () => {
       if (index === 0) peer.socket.destroy();
     });
     const port = await alloy.listen();
+    const { delays } = watchRetries();
     const out = sender(port, [], { retryMs: 20 });
     await poll(() => alloy.peers.length).toBe(2);
+    expect(delays()).toEqual([20]);
     out.send('<30>1 after');
     await poll(() => frames(alloy.peers[1])).toEqual(['<30>1 after']);
   });
@@ -258,12 +270,14 @@ describe('createSyslogSender', { timeout: TEST_TIMEOUT }, () => {
     // connection, so only a sender that destroys its socket closes.
     const alloy = standIn((peer) => peer.socket.pause());
     const port = await alloy.listen();
+    const { sockets } = watchRetries();
     const out = sender(port, [], { retryMs: 20 });
     await poll(() => alloy.peers.length).toBe(1);
     out.send('<30>1 before');
     await poll(() => alloy.peers[0]?.socket.readableLength).toBeGreaterThan(0);
     let closed = false;
     void out.close().then(() => (closed = true));
+    expect(sockets.map(({ destroyed }) => destroyed)).toEqual([true]);
     await poll(() => closed).toBe(true);
     out.send('<30>1 late');
     alloy.peers[0]?.socket.resume();
