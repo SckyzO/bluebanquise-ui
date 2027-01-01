@@ -274,8 +274,9 @@ describe('the notifications bell', () => {
       }
       fireEvent.click(trigger());
       expect(screen.getByText('BBUI answers again')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: /BBUI does not answer/ }));
-      expect(where()).toBe('/hosts');
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /BBUI/ })).toBeNull();
+      expect(screen.getByRole('button', { name: /NodeDown 1/ })).toBeInTheDocument();
     }
   );
 
