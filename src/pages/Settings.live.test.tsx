@@ -220,10 +220,7 @@ describe('the settings of a live site', () => {
       ['CPU and GPU tile', 'Yes'],
       ['Colored tiles', 'All'],
       ['Rows in What needs someone', 'Auto'],
-      [
-        'Scrape jobs of the services',
-        'bluebanquise_supervision, alertmanager, prometheus_master',
-      ],
+      ['Scrape jobs of the services', 'bluebanquise_supervision, alertmanager, prometheus_master'],
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],
