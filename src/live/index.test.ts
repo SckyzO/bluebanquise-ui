@@ -77,7 +77,10 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
 });
-afterEach(() => {
+afterEach(async () => {
+  // What a test leaves in flight ends before the real clock is back: an answer that came after would
+  // set a real timer, and its site would read everything again in the middle of a later test.
+  await pass(0);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
