@@ -85,6 +85,35 @@ export const HappenedDrawing = () => (
   </Frame>
 );
 
+/** The colors of its card, which say no state. */
+export function QueueDrawing() {
+  return (
+    <Frame>
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <Words x={5} y={7 + i * 8} width={8} />
+          <rect
+            x={16}
+            y={6.5 + i * 8}
+            width={18 - i * 5}
+            height="3"
+            rx="1"
+            className="fill-brand-500"
+          />
+          <rect
+            x={35 - i * 5}
+            y={6.5 + i * 8}
+            width={7 - i}
+            height="3"
+            rx="1"
+            className="fill-amber-500"
+          />
+        </g>
+      ))}
+    </Frame>
+  );
+}
+
 const Bar = ({ x, y, width, fill }: { x: number; y: number; width: number; fill: string }) => (
   <rect x={x} y={y} width={width} height="3" rx="1" style={{ fill }} />
 );

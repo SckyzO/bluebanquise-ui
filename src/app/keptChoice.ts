@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { widgetsWithForms, type WidgetForms } from '../components/widgetLines';
 
 export const PARTITIONS_LAYOUT_KEY = 'bbui.slurm.partitionsLayout';
 
@@ -27,6 +28,9 @@ export const OVERVIEW_CHOICE_KEYS = {
   widgets: 'bbui.overview.widgets',
 } as const;
 
+/** The form of a widget of the Overview, kept when the widget is taken off. */
+export const formChoiceKey = (id: keyof WidgetForms) => `bbui.overview.form.${id}`;
+
 /** What `tilesColor` replaces: no longer read, and still removed with the others. */
 const OLD_ALERTS_RED_KEY = 'bbui.overview.alertsRed';
 
@@ -35,6 +39,7 @@ export const CHOICE_KEYS: readonly string[] = [
   PARTITIONS_LAYOUT_KEY,
   ...Object.values(MAP_CHOICE_KEYS),
   ...Object.values(OVERVIEW_CHOICE_KEYS),
+  ...widgetsWithForms.map(formChoiceKey),
   OLD_ALERTS_RED_KEY,
   OUT_CHOICE_KEY,
   NODES_CHOICE_KEY,

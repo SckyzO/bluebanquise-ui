@@ -97,20 +97,40 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## The map and the widgets
 
-The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Two keys of `overview` set what is there for whoever has not changed it with [the "Display" button](../use/index.md#the-display-button):
+The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Display" button](../use/index.md#the-display-button):
 
-| Key       | Default                  | What it sets                                                                                            |
-| --------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `map`     | `true`                   | Whether the cluster map is there. Without it, the list takes the whole width                            |
-| `widgets` | `[["load", "happened"]]` | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
+| Key       | Default                     | What it sets                                                                                            |
+| --------- | --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `map`     | `true`                      | Whether the cluster map is there. Without it, the list takes the whole width                            |
+| `widgets` | `[["load", "happened"]]`    | The lines under the first one, from top to bottom, each a list of names. `[]` is a page without widgets |
+| `forms`   | `{ "queue": "partitions" }` | How a widget that has several forms is drawn                                                            |
 
-| Widget       | What it is                                                                                                                                     | Places |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `load`       | "Load and power"                                                                                                                               | 2      |
-| `happened`   | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room | 1      |
-| `mine`       | "My nodes": the nodes that the reader took, and the maintenances that they started, in five lines. A viewer does not have it                   | 1      |
-| `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                    | 1      |
-| `mine-racks` | "My nodes and racks": two lines of the first and three of the second. It needs what both need                                                  | 1      |
+| Widget       | What it is                                                                                                                                                                       | Places |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `load`       | "Load and power"                                                                                                                                                                 | 2      |
+| `happened`   | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room                                   | 1      |
+| `queue`      | "Slurm queue": how many jobs wait, and why. Only on a site with the Slurm pack. A viewer has the totals alone, and so does a site without [slurmrestd](../install/slurmrestd.md) | 1      |
+| `mine`       | "My nodes": the nodes that the reader took, and the maintenances that they started, in five lines. A viewer does not have it                                                     | 1      |
+| `racks`      | "Racks to look at": the five racks with the most nodes in error. Only on a site that has a pack, and racks in its inventory                                                      | 1      |
+| `mine-racks` | "My nodes and racks": two lines of the first and three of the second. It needs what both need                                                                                    | 1      |
+
+One widget has several forms. The first is the default:
+
+| Widget  | In `forms`   | What it shows                                                                                |
+| ------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `queue` | `partitions` | A row for each partition: the jobs that run, those that wait, why, and the oldest            |
+|         | `reasons`    | A row for each reason to wait: how many jobs wait for it, and how long the oldest has waited |
+
+A site that shows the queue by reason, on a line of its own:
+
+```json
+{
+  "overview": {
+    "widgets": [["load", "happened"], ["queue"]],
+    "forms": { "queue": "reasons" }
+  }
+}
+```
 
 A line has four places, and its widgets share its width by their places. "Load and power" beside one other widget takes three fifths of it, in line with the map. From 1400 to 1880 px of window, a row has two places, so "Load and power" is alone on its own. On a narrower window, each widget has a row. The order never changes.
 
@@ -118,14 +138,16 @@ A line has four places, and its widgets share its width by their places. "Load a
 
 BBUI corrects what it cannot use, and the banner of the configuration says it:
 
-| In `widgets`                       | What BBUI does                                     |
-| ---------------------------------- | -------------------------------------------------- |
-| It is not a list of lists of names | It takes the default                               |
-| A name that it does not know       | It leaves it out. `map` is one: it has its own key |
-| The same name twice                | It keeps the first                                 |
-| More than four places on a line    | What does not fit goes on a new line, right under  |
+| In `widgets` or `forms`                                                 | What BBUI does                                            |
+| ----------------------------------------------------------------------- | --------------------------------------------------------- |
+| It is not a list of lists of names                                      | It takes the default                                      |
+| A name that it does not know                                            | It leaves it out. `map` is one: it has its own key        |
+| The same name twice                                                     | It keeps the first                                        |
+| More than four places on a line                                         | What does not fit goes on a new line, right under         |
+| `forms` is not an object                                                | It takes the first form of each widget                    |
+| In `forms`, a form that it does not know, or a widget that has only one | It leaves that one out, and the widget has its first form |
 
-When you change one of the two, the choice that a person had made for it goes, and they see yours.
+When you change the map, the lines or the form of a widget, the choice that a person had made for it goes, and they see yours.
 
 A widget that is on no line asks nothing of any source. Without "Load and power" and without the tile of the CPUs and the GPUs, BBUI does not ask Prometheus for their numbers on the Overview.
 

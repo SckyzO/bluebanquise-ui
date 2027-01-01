@@ -293,6 +293,7 @@ describe('config overrides', () => {
         serviceHosts: 'adm[1-2]',
         map: false,
         widgets: [['happened'], ['load']] as const,
+        forms: { queue: 'reasons' as const },
       },
     };
 

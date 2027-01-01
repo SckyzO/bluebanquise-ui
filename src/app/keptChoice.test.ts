@@ -97,6 +97,7 @@ it('names the key of each view', () => {
     'bbui.overview.needsRows',
     'bbui.overview.map',
     'bbui.overview.widgets',
+    'bbui.overview.form.queue',
     // No longer read, and removed with the others.
     'bbui.overview.alertsRed',
     'bbui.slurm.outOfProduction',

@@ -9,9 +9,11 @@ import {
   LoadDrawing,
   MyNodesAndRacksDrawing,
   MyNodesDrawing,
+  QueueDrawing,
   RacksDrawing,
 } from './drawings';
 import { MyNodesAndRacksCard, MyNodesCard, RacksCard } from './nodesAndRacks';
+import { QueueCard } from './QueueCard';
 import type { WidgetSite } from './useWidgetSite';
 
 export interface Widget {
@@ -38,6 +40,12 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: HappenedCard,
     words: 'The last 24 hours',
     Drawing: HappenedDrawing,
+  },
+  queue: {
+    isOffered: (site) => site.hasSlurm,
+    Body: QueueCard,
+    words: 'Why jobs wait',
+    Drawing: QueueDrawing,
   },
   mine: {
     // A viewer takes no node.
