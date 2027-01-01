@@ -49,7 +49,7 @@ What needs someone, and who is on it:
 
 ## Try the demo
 
-**[Try it online](https://sckyzo.github.io/bluebanquise-ui/demo/)**, with nothing to install. The cluster runs in your browser: you have one of your own, and nothing you do leaves it.
+**[Try it online](https://sckyzo.github.io/bluebanquise-ui/demo/)**, with nothing to install. Click a name on the login page, then "Log in". The cluster runs in your browser: you have one of your own, and nothing you do leaves it.
 
 To run it on your machine, you need Docker:
 

@@ -11,10 +11,21 @@ function troublesOf(page: Page): string[] {
 }
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
+const nameField = (page: Page) => page.getByRole('textbox', { name: 'User name' });
+const userMenu = (page: Page, user: string) =>
+  page.getByRole('button', { name: `User menu for ${user}` });
+
+/** Logs in on the page that the demo online opens on. */
+async function logIn(page: Page, user = 'jdoe') {
+  await page.getByRole('button', { name: new RegExp(`^${user} `) }).click();
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(userMenu(page, user)).toBeVisible();
+}
 
 test('the demo opens beside the wiki, under the content policy of the server', async ({ page }) => {
   const troubles = troublesOf(page);
   await page.goto('demo');
+  await logIn(page);
   await expect(heading(page, 'Overview')).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/bluebanquise-ui/demo/');
   expect(troubles).toEqual([]);
@@ -29,13 +40,33 @@ test('the demo opens beside the wiki, under the content policy of the server', a
   expect(await refused).toBe('connect-src');
 });
 
-test('an address of the demo opens its page, and again after a reload', async ({ page }) => {
+test('an address of the demo asks for the login, then opens its page, and again after a reload', async ({
+  page,
+}) => {
+  const address = /\/bluebanquise-ui\/demo\/hosts\/c017\?director=1$/;
   await page.goto('demo/hosts/c017?director=1');
+  await expect(nameField(page)).toBeVisible();
+  await expect(page).toHaveURL(address);
+  await logIn(page, 'alice');
   await expect(heading(page, 'c017')).toBeVisible();
-  await expect(page).toHaveURL(/\/bluebanquise-ui\/demo\/hosts\/c017\?director=1$/);
+  await expect(page).toHaveURL(address);
+
   await page.reload();
+  await expect(userMenu(page, 'alice')).toBeVisible();
   await expect(heading(page, 'c017')).toBeVisible();
-  await expect(page).toHaveURL(/\/bluebanquise-ui\/demo\/hosts\/c017\?director=1$/);
+  await expect(page).toHaveURL(address);
+});
+
+test('Log out comes back to the login page, which a reload keeps', async ({ page }) => {
+  await page.goto('demo/hosts/c017');
+  await logIn(page);
+  await userMenu(page, 'jdoe').click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
+  await expect(nameField(page)).toBeVisible();
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await page.reload();
+  await expect(nameField(page)).toBeVisible();
+  expect(new URL(page.url()).pathname).toMatch(/^\/bluebanquise-ui\/demo\//);
 });
 
 // Anyone can write what comes after the #.
@@ -50,6 +81,7 @@ for (const hash of [
   test(`a link with ${hash} stays in the demo`, async ({ page }) => {
     const troubles = troublesOf(page);
     await page.goto(`demo/${hash}`);
+    await logIn(page);
     await expect(page.getByRole('navigation').first()).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const { origin, pathname } = new URL(page.url());
@@ -62,6 +94,7 @@ for (const hash of [
 
 test('a link to a tool opens nothing', async ({ page, context }) => {
   await page.goto('demo/');
+  await logIn(page);
   await page.getByRole('button', { name: 'Grafana' }).click();
   await expect(page.getByText('Would open http://mg1:3000')).toBeVisible();
   expect(context.pages()).toHaveLength(1);
