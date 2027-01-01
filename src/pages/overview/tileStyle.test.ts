@@ -103,6 +103,13 @@ describe('the fill of a tile', () => {
     expect(tileFill('contrast', 'danger').className).not.toContain('orange');
   });
 
+  it('darkens the red words on the thick fill of High contrast, and nowhere else', () => {
+    const darker = '[--color-red-700:var(--color-red-800)]';
+    expect(tileFill('contrast', 'danger').className).toContain(darker);
+    expect(tileFill('contrast', null, 'danger').className).not.toContain(darker);
+    expect(tileFill('bluebanquise', 'danger').className).toBe('');
+  });
+
   it('is none with Shapes only', () => {
     expect(of('shapes')).toEqual(STATES.map(() => [false, undefined, false]));
   });

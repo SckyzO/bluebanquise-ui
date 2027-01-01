@@ -88,6 +88,8 @@ const ORANGE =
   '[--color-red-50:var(--color-orange-50)] [--color-red-300:var(--color-orange-300)] [--color-red-400:var(--color-orange-400)] [--color-red-500:var(--color-orange-500)] [--color-red-700:var(--color-orange-800)]';
 // The ring is inside the border, so that the row does not grow with it.
 const THICK = 'border-red-500! bg-red-500/20! inset-ring inset-ring-red-500';
+// The red of the small words in a light theme is too pale on that fill too, on the sand theme first.
+const DARKER_RED = '[--color-red-700:var(--color-red-800)]';
 
 /**
  * How a tile shows its state: `state` is null for a tile that does not tell it, `intent` is then the
@@ -109,6 +111,7 @@ export function tileFill(
     className: [
       ...(isCritical && preset === 'colorblind' ? [ORANGE] : []),
       ...(isCritical && filled ? [THICK] : []),
+      ...(isCritical && filled && preset === 'contrast' ? [DARKER_RED] : []),
     ].join(' '),
   };
 }

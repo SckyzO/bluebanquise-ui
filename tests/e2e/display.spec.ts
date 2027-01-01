@@ -312,7 +312,7 @@ test('the shape of a state is clear of the arrow and of the name, in the tile', 
 test('the numbers of the row are on one line with the shapes', async ({ page }) => {
   await keepStyle(page, 'contrast');
   await page.goto('/');
-  for (const size of [...WINDOWS, { width: 1400, height: 900 }, { width: 390, height: 844 }]) {
+  for (const size of [...WINDOWS, { width: 1880, height: 1000 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
     await drawn(page, 'bars');
     await expect

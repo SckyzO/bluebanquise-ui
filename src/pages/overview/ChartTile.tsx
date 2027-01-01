@@ -12,6 +12,9 @@ import { useTilePreset } from './useTilePreset';
 /** On the red of a light theme, the gray of the small words is too pale: Cosmos darkens its own alike. */
 const DARKER_MUTED = 'not-dark:[--color-text-muted:var(--color-gray-600)]';
 
+/** A long name wraps beside its shape. Under it, the shape would push the number below the others. */
+const SHAPE_BESIDE = '[&_:has(>.uppercase)]:flex-nowrap!';
+
 const PATH = {
   diamond: <path d="M6 0 12 6 6 12 0 6Z" fill="currentColor" />,
   triangle: <path d="M6 1 12 11.5H0Z" fill="currentColor" />,
@@ -161,7 +164,7 @@ export function ChartTile({
           )
         }
         chartPosition={shape.beside ? 'end' : 'bottom'}
-        className={`${fill.filled ? DARKER_MUTED : ''} ${fill.className} ${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
+        className={`${fill.filled ? DARKER_MUTED : ''} ${fill.className} ${nameMark === null ? '' : SHAPE_BESIDE} ${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
       />
       {hasArrow && (
         <button
