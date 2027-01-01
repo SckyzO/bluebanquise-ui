@@ -737,7 +737,7 @@ describe('the cluster map, by the size of the cluster', () => {
     expect(line().textContent?.trim()).toBe(WARNING);
     expect(line().querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     for (const [view, click] of [
-      ['Racks', 'A click opens its nodes'],
+      ['Racks', 'A click on a tile opens its nodes'],
       ['Bars', 'A click on a whole rack opens its nodes'],
     ] as const) {
       show(view);

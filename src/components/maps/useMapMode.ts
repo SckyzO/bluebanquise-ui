@@ -62,7 +62,7 @@ export function useModeClick(mode: MapMode): string | null {
     case 'hosts':
       return null;
     case 'racks':
-      return 'A click opens its nodes';
+      return 'A click on a tile opens its nodes';
     case 'bars':
       // Only what is whole is a button: a rack, or else a slice of names.
       return `A click on a whole ${racks ? 'rack' : slice} opens its nodes`;
@@ -92,7 +92,7 @@ export function useModeSub(mode: MapMode, toForm = false): string | null {
       const tile = `One tile per ${racks ? 'rack' : `${SLICE_SIZE} names`}`;
       return toForm
         ? `${tile}. Click a ${racks ? 'rack' : 'tile'} to add its nodes to the form.`
-        : `${tile}. ${click}`;
+        : `${tile}. A click opens its nodes`;
     }
     case 'bars': {
       const bar = `One bar per ${islands ? 'island' : 'group'}`;
