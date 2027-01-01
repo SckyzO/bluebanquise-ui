@@ -204,6 +204,8 @@ function DotLine({
         <canvas
           ref={ref}
           className={`block ${node ? 'cursor-pointer' : ''}`}
+          // From the first drawing: what measures the page reads it before the effect above.
+          style={width === 0 ? undefined : { height }}
           onPointerMove={onPointerMove}
           onPointerLeave={() => setOver(null)}
           onClick={onClick}

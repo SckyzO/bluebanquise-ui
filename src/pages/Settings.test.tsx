@@ -1283,7 +1283,7 @@ describe('how the first row of the Overview starts', () => {
     ).toEqual(['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact']);
     expect(choice('CPU and GPU tile', 'Yes')).toBeChecked();
     expect(choice('Colored tiles', 'All')).toBeChecked();
-    expect(choice('Rows in What needs someone', '10')).toBeChecked();
+    expect(choice('Rows in What needs someone', 'Auto')).toBeChecked();
 
     fireEvent.change(look(), { target: { value: 'rings' } });
     fireEvent.click(choice('CPU and GPU tile', 'No'));
@@ -1307,7 +1307,7 @@ describe('how the first row of the Overview starts', () => {
     );
     open('Pages');
     expect(look()).toHaveValue('bars');
-    expect(choice('Rows in What needs someone', '10')).toBeChecked();
+    expect(choice('Rows in What needs someone', 'Auto')).toBeChecked();
   });
 });
 

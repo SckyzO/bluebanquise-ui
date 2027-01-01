@@ -19,6 +19,7 @@ import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import type { ClusterSize } from '../sim/site';
 import { createWorld, DEFAULT_SEED } from '../sim/world';
+import { freeLastTest } from '../test-free';
 import { setWindowWidth } from '../test-window';
 import { Slurm } from './Slurm';
 
@@ -27,6 +28,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
 
+beforeEach(freeLastTest);
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.clearAllMocks());
 

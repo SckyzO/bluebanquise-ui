@@ -27,7 +27,7 @@ The bar of a tile is cut by state, and the words under it give the count of each
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
-"What needs someone" has the first rows of [Operations](#operations), at most 10, or 6 on a phone. [You can have 5](#the-display-button). They come in [the same order](#the-order-of-the-list), without the nodes that are back in production. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
+"What needs someone" has the first rows of [Operations](#operations), as many as your window holds, from 5 to 10, or at most 6 on a phone. [You can also choose 5 or 10](#the-display-button). They come in [the same order](#the-order-of-the-list), without the nodes that are back in production. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
 The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
@@ -100,7 +100,7 @@ With Mixed, point at a column or a mark to read what it counts:
 
 The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
 
-The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and whether "What needs someone" has 5 or 10 rows. On a screen of 2560x1440, the page with Mixed and 10 rows is a little too high. It fits with 5.
+The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. When the map is higher than the list, fewer rows would not help: in a window of 2560x1270, the page with Mixed is 3 px too high. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
 
 ### The map
 

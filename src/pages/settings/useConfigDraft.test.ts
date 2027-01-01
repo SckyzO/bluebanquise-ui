@@ -183,7 +183,7 @@ describe('useConfigDraft', () => {
       expect(held['overview.tilesLook']).toBe('bars');
       expect(held['overview.cpuGpuTile']).toBe('true');
       expect(held['overview.tilesColor']).toBe('all');
-      expect(held['overview.needsRows']).toBe('10');
+      expect(held['overview.needsRows']).toBe('auto');
       act(() => {
         result.current.set('overview.tilesLook', 'rings-compact');
         result.current.set('overview.cpuGpuTile', 'false');
@@ -199,6 +199,16 @@ describe('useConfigDraft', () => {
           needsRows: 5,
         },
       });
+    });
+
+    it('goes back from a number of rows to those of the window', () => {
+      const { result } = draft();
+      act(() => result.current.set('overview.needsRows', '10'));
+      act(() => void result.current.save());
+      expect(stored('bbui.config')).toEqual({ overview: { needsRows: 10 } });
+      act(() => result.current.set('overview.needsRows', 'auto'));
+      act(() => void result.current.save());
+      expect(stored('bbui.config')).toEqual({ overview: { needsRows: 'auto' } });
     });
   });
 

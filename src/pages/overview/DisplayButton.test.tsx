@@ -13,7 +13,7 @@ beforeEach(() => {
 const button = () => screen.getByRole('button', { name: 'Display' });
 const panel = () => screen.getByRole('dialog', { name: 'Display' });
 const toggle = (name: string) => within(panel()).getByRole('switch', { name });
-const rows = (n: '5' | '10') =>
+const rows = (n: 'Auto' | '5' | '10') =>
   within(within(panel()).getByRole('radiogroup', { name: 'Rows in What needs someone' })).getByRole(
     'radio',
     { name: n }
@@ -93,10 +93,12 @@ describe('DisplayButton', () => {
     expect(colors()).toHaveAccessibleDescription('Red, orange or green, by their state');
     expect(toggle(CPU_GPU)).toBeChecked();
     expect(toggle(CPU_GPU)).toHaveAccessibleDescription('Load and power has both numbers too');
-    expect(rows('10')).toBeChecked();
+    expect(rows('Auto')).toBeChecked();
+    expect(rows('5')).not.toBeChecked();
+    expect(rows('10')).not.toBeChecked();
     expect(
       within(panel()).getByRole('radiogroup', { name: 'Rows in What needs someone' })
-    ).toHaveAccessibleDescription('5 brings the map and the charts up');
+    ).toHaveAccessibleDescription('Auto: as many as the window holds, 5 to 10');
     expect(panel()).toHaveTextContent('Kept in this browser, for you alone');
     expect(back()).toBeDisabled();
   });
@@ -115,7 +117,7 @@ describe('DisplayButton', () => {
     fireEvent.click(back());
     expect(color('All')).toBeChecked();
     expect(toggle(CPU_GPU)).toBeChecked();
-    expect(rows('10')).toBeChecked();
+    expect(rows('Auto')).toBeChecked();
     expect(back()).toBeDisabled();
     expect(panel()).toHaveFocus();
   });

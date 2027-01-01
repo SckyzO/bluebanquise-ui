@@ -77,9 +77,12 @@ export type TilesLook = (typeof TILES_LOOKS)[number];
 export const TILES_COLORS = ['none', 'alerts', 'all'] as const;
 export type TilesColor = (typeof TILES_COLORS)[number];
 
-/** How many rows "What needs someone" may start with. */
-export const NEEDS_ROWS = [5, 10] as const;
+/** How many rows "What needs someone" may start with: `auto` is as many as the window holds. */
+export const NEEDS_ROWS = ['auto', 5, 10] as const;
 export type NeedsRows = (typeof NEEDS_ROWS)[number];
+/** The same from its text, as the browser keeps it. */
+export const needsRowsOf = (text: `${NeedsRows}`): NeedsRows =>
+  NEEDS_ROWS.find((rows) => `${rows}` === text)!;
 
 /** When the Overview turns red for the nodes that are down, and how its first row starts. */
 export type OverviewConfig = {
@@ -100,7 +103,7 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   tilesLook: 'bars',
   cpuGpuTile: true,
   tilesColor: 'all',
-  needsRows: 10,
+  needsRows: 'auto',
 };
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
@@ -542,7 +545,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     if (needsRows !== undefined) {
       const rows = NEEDS_ROWS.find((n) => n === needsRows || String(n) === needsRows);
       if (rows !== undefined) overview.needsRows = rows;
-      else problems.push('overview.needsRows must be 5 or 10');
+      else problems.push('overview.needsRows must be auto, 5 or 10');
     }
   }
 

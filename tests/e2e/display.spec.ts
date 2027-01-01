@@ -18,16 +18,19 @@ const panel = (page: Page) => page.getByRole('dialog', { name: 'Display' });
 const row = (page: Page) => page.locator('[data-tiles]').first();
 
 /** The choices of a person who came before, kept as the page keeps them. */
-const keep = (page: Page, look: Look, needsRows?: 5) =>
+const keep = (page: Page, look: Look, needsRows?: 5 | 10) =>
   page.addInitScript(
     ([look, needsRows]) => {
       const put = (key: string, layout: string, site: string) =>
         localStorage.setItem(`bbui.overview.${key}`, JSON.stringify({ layout, site }));
       put('look', look, 'bars');
-      if (needsRows !== undefined) put('needsRows', String(needsRows), '10');
+      if (needsRows !== undefined) put('needsRows', String(needsRows), 'auto');
     },
     [look, needsRows] as const
   );
+
+const listRows = (page: Page) =>
+  page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr');
 
 /** Every tile has its number, and with Mixed the day that Prometheus gives. */
 async function drawn(page: Page, look: Look) {
@@ -132,13 +135,11 @@ test.describe('on a screen of 2 560 by 1 440 px', () => {
     test(`${look} with ${needsRows} rows leaves ${most} px of the page below the fold at most`, async ({
       page,
     }) => {
-      await keep(page, look, needsRows === 5 ? 5 : undefined);
+      await keep(page, look, needsRows);
       await page.goto('/');
       await drawn(page, look);
       await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
-      await expect(
-        page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr')
-      ).toHaveCount(needsRows);
+      await expect(listRows(page)).toHaveCount(needsRows);
       await expect.poll(() => belowFold(page)).toBeLessThanOrEqual(most);
     });
   }
@@ -159,6 +160,97 @@ test.describe('on a screen of 2 560 by 1 440 px', () => {
     await drawn(page, 'mixed');
     const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights);
     expect([...new Set(heights)]).toHaveLength(1);
+  });
+});
+
+test.describe('with as many rows as the window holds', () => {
+  // A browser window on a screen of 2 560 by 1 440 px.
+  test.use({ viewport: { width: 2560, height: 1270 } });
+
+  for (const [look, rows, most] of [
+    ['bars', 7, 0],
+    ['rings', 7, 0],
+    // The map, higher than the list, is what ends under the fold.
+    ['mixed', 7, 3],
+    ['bars-compact', 8, 0],
+    ['rings-compact', 8, 0],
+  ] as const) {
+    test(`${look} has ${rows} rows, and the page ${most} px below the fold`, async ({ page }) => {
+      await keep(page, look);
+      // Each number of rows that is painted once the fonts are there.
+      await page.addInitScript(() => {
+        const painted = ((window as unknown as { painted: number[] }).painted = []) as number[];
+        const look = () => {
+          const table = document.querySelector('table[aria-label="What needs someone"]');
+          const count = table?.querySelectorAll('tbody tr').length ?? 0;
+          if (count > 0 && document.fonts.status === 'loaded' && painted.at(-1) !== count) {
+            painted.push(count);
+          }
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await page.goto('/');
+      await drawn(page, look);
+      await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+      await expect(listRows(page)).toHaveCount(rows);
+      await expect.poll(() => belowFold(page)).toBe(most);
+      const painted = await page.evaluate(
+        () => (window as unknown as { painted: number[] }).painted
+      );
+      expect(painted).toEqual([rows]);
+    });
+  }
+
+  test('the list follows the window, and ends in it in one column', async ({ page }) => {
+    await page.goto('/');
+    await expect(listRows(page)).toHaveCount(7);
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await expect(listRows(page)).toHaveCount(10);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(listRows(page)).toHaveCount(7);
+    await expect(page.getByRole('link', { name: '3 more in Operations' })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.setViewportSize({ width: 1440, height: 730 });
+    await expect(listRows(page)).toHaveCount(5);
+  });
+
+  test('the list settles again for another view of the map', async ({ page }) => {
+    // Too low for the page with the marks, the highest of the views.
+    await page.setViewportSize({ width: 2560, height: 1150 });
+    await page.goto('/');
+    const map = page.getByRole('region', { name: 'Cluster map' });
+    const view = (name: string) => map.getByRole('radio', { name, exact: true });
+    /** The rows of the list, and how far the page goes past the window. */
+    const settled = async () => ({
+      rows: await listRows(page).count(),
+      past: await belowFold(page),
+    });
+    await expect(view('Marks')).toBeChecked();
+    await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+    const before = await settled();
+    await view('Bars').click();
+    await expect.poll(async () => (await settled()).past).toBeLessThan(before.past);
+    const picked = await settled();
+    // The same as for who opens the page with this view.
+    await page.reload();
+    await expect(view('Bars')).toBeChecked();
+    await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
+    await expect.poll(settled).toEqual(picked);
+    expect(picked.rows).toBeLessThan(before.rows);
+  });
+
+  test('a number chosen in the panel stays, until Auto', async ({ page }) => {
+    await page.goto('/');
+    await expect(listRows(page)).toHaveCount(7);
+    await button(page).click();
+    const rows = panel(page).getByRole('radiogroup', { name: 'Rows in What needs someone' });
+    await expect(rows.getByRole('radio', { name: 'Auto' })).toBeChecked();
+    await rows.getByRole('radio', { name: '10' }).click();
+    await expect(listRows(page)).toHaveCount(10);
+    await rows.getByRole('radio', { name: 'Auto' }).click();
+    await expect(listRows(page)).toHaveCount(7);
   });
 });
 
