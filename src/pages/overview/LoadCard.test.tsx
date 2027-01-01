@@ -23,6 +23,9 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   return { ...actual, LineAreaChart: vi.fn(actual.LineAreaChart) };
 });
 
+/** Six minutes of the card: a few seconds here, and a busy GitHub runner is far slower. */
+const SIX_MINUTES = { timeout: 20_000 };
+
 type Query = Parameters<DataSource['queryRange']>[0];
 type ClusterMetric = Extract<RangeMetric, 'cpuAllocRatio' | 'gpuAllocRatio' | 'clusterPowerW'>;
 
@@ -388,7 +391,7 @@ describe('Load and power', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps to the newest window when one line is older than the range', async () => {
+  it('keeps to the newest window when one line is older than the range', SIX_MINUTES, async () => {
     vi.useFakeTimers();
     let broken = false;
     // A point every 5 s, at its multiples, as a source answers.

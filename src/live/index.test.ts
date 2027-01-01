@@ -733,7 +733,7 @@ describe('the lines of the services in the bell', () => {
         answers[PENDING] = down;
         await pass(5 * MINUTE);
         answers[PENDING] = well;
-        await away(site, 9 * HOUR);
+        await away(site, HOUR);
         await pass(MINUTE);
         expect(told(site)).toEqual([
           ['Prometheus answers again', 'After at least 5 minutes without an answer.'],
@@ -770,7 +770,7 @@ describe('the lines of the services in the bell', () => {
     await pass(10 * MINUTE);
     expect(titles({ snapshot })).toEqual(['Slurm does not answer']);
     hide(true);
-    await pass(9 * HOUR);
+    await pass(HOUR);
     hide(false);
     await pass(5 * MINUTE);
     urls.forEach((url, i) => (answers[url] = before[i]!));
