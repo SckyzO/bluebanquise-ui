@@ -102,8 +102,8 @@ test.describe('overview at 1 440 px', () => {
   }) => {
     await page.goto('/');
     const rows = page.getByRole('table', { name: 'What needs someone' }).locator('tbody tr');
-    await expect(rows).toHaveCount(10);
-    for (let i = 0; i < 6; i++) await expect(rows.nth(i)).toBeInViewport({ ratio: 1 });
+    await expect(rows).toHaveCount(7);
+    for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
     for (const { height } of await boxes(page, ...(await rows.all()))) {
       // An avatar gives its row a fraction of a pixel more.
       expect(Math.round(height)).toBeGreaterThanOrEqual(49);

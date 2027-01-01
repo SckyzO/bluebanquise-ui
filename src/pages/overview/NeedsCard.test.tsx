@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { useLocation } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import type { Role } from '../../app/role';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
@@ -22,7 +22,7 @@ import {
 import { fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
 import { NeedsCard } from './NeedsCard';
 import { NowDataProvider } from './nowData';
-import { OverviewChoicesProvider } from './overviewChoices';
+import { OverviewChoicesProvider, useOverviewChoices } from './overviewChoices';
 
 // The seeded world at NOW, held there: only Date is faked, so the source finds no tick due.
 beforeEach(() => {
@@ -182,10 +182,175 @@ describe('NeedsCard', () => {
 
   it.each([2560, 390])('gives five at %i px when that is the choice', (px) => {
     setWindowWidth(px);
-    keepChoice(OVERVIEW_CHOICE_KEYS.needsRows, '5', '10');
+    keepChoice(OVERVIEW_CHOICE_KEYS.needsRows, '5', 'auto');
     renderOf(causes(12));
     expect(px === 390 ? cards() : bodyRows()).toHaveLength(5);
     expect(screen.getByRole('link', { name: '7 more in Operations' })).toBeInTheDocument();
+  });
+
+  describe('with as many rows as the window holds', () => {
+    const ROW = 50;
+    /** What is above the rows, the title of the page included, and under them. */
+    const ABOVE = 400;
+    const BELOW = 50;
+    /** In two columns, what is under the list and the map. */
+    const CHARTS = 300;
+    let windowHeight: number;
+    let mapHeight: number;
+    /** Each number of rows that was measured, in order. */
+    let measured: number[];
+
+    const listed = () => document.querySelectorAll('tbody tr').length;
+    const listBottom = () => ABOVE + listed() * ROW + BELOW;
+
+    beforeEach(() => {
+      windowHeight = 1100;
+      mapHeight = 0;
+      measured = [];
+      // jsdom lays nothing out: the page is the element that scrolls.
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => windowHeight);
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => {
+        measured.push(listed());
+        return Math.max(listBottom(), ABOVE + mapHeight) + CHARTS;
+      });
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element
+      ) {
+        const isList = this.tagName === 'SECTION';
+        if (isList) measured.push(listed());
+        return new DOMRect(0, 0, 1000, isList ? listBottom() : windowHeight);
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    const openPage = (source: DataSource) =>
+      render(
+        <div style={{ overflowY: 'auto' }}>
+          <OverviewChoicesProvider>
+            <NowDataProvider>
+              <NeedsCard />
+            </NowDataProvider>
+            {createElement(Rows)}
+          </OverviewChoicesProvider>
+        </div>,
+        { wrapper: nowWrapper(source, 'operator') }
+      );
+    /** Picks a number of rows, as the Display button does. */
+    function Rows() {
+      const { set } = useOverviewChoices();
+      return ([5, 10, 'auto'] as const).map((n) => (
+        <button key={n} type="button" onClick={() => set({ needsRows: n })}>
+          {`Rows ${n}`}
+        </button>
+      ));
+    }
+    const open = (n = 12) => openPage(fakeSource(makeSnapshot(causes(n))).source);
+    const resize = (height: number) => {
+      windowHeight = height;
+      window.innerHeight = height;
+      fireEvent(window, new Event('resize'));
+    };
+
+    it.each([
+      [1250, 10],
+      [1249, 9],
+      [1100, 7],
+      [1000, 5],
+      // It does not fit, with 5 rows either.
+      [700, 5],
+    ])('in a window of %i px has %i rows', (height, rows) => {
+      windowHeight = height;
+      open();
+      expect(bodyRows()).toHaveLength(rows);
+      expect(
+        screen.getByRole('link', { name: `${12 - rows} more in Operations` })
+      ).toBeInTheDocument();
+    });
+
+    it('has the most rows of the height that the map gives, when the page cannot fit', () => {
+      mapHeight = 430;
+      open();
+      // The map ends at 830 px, and the list at 800 with 7 rows, at 850 with 8.
+      expect(bodyRows()).toHaveLength(7);
+    });
+
+    it.each([
+      [1440, 800, 7],
+      [1440, 1000, 10],
+      [1440, 600, 5],
+    ])('in one column of %i by %i px ends in the window, with %i rows', (px, height, rows) => {
+      setWindowWidth(px);
+      windowHeight = height;
+      open();
+      expect(bodyRows()).toHaveLength(rows);
+    });
+
+    it('keeps the six cards of a phone, whatever its height', () => {
+      setWindowWidth(390);
+      windowHeight = 500;
+      open();
+      expect(cards()).toHaveLength(6);
+    });
+
+    it('follows the window when its size changes', () => {
+      open();
+      resize(1200);
+      expect(bodyRows()).toHaveLength(9);
+      resize(1050);
+      expect(bodyRows()).toHaveLength(6);
+    });
+
+    it('takes the number chosen, then follows the window again', () => {
+      open();
+      fireEvent.click(screen.getByRole('button', { name: 'Rows 10' }));
+      expect(bodyRows()).toHaveLength(10);
+      windowHeight = 1200;
+      fireEvent.click(screen.getByRole('button', { name: 'Rows auto' }));
+      expect(bodyRows()).toHaveLength(9);
+    });
+
+    it('does not measure again because a row came or went', () => {
+      const { source, publish } = fakeSource(makeSnapshot(causes(7)));
+      openPage(source);
+      expect(bodyRows()).toHaveLength(7);
+      const before = measured.length;
+      act(() => publish(makeSnapshot(causes(12))));
+      expect(bodyRows()).toHaveLength(10);
+      act(() => publish(makeSnapshot(causes(3))));
+      expect(bodyRows()).toHaveLength(3);
+      expect(measured).toHaveLength(before);
+    });
+
+    it('measures again once, when the first data is there', () => {
+      const first = makeSnapshot({});
+      const { source, publish } = fakeSource({
+        ...first,
+        reads: { ...first.reads, alerts: { asOf: null, failure: null } },
+      });
+      openPage(source);
+      act(() => publish(makeSnapshot(causes(12))));
+      expect(bodyRows()).toHaveLength(7);
+      const before = measured.length;
+      act(() => publish(makeSnapshot(causes(11))));
+      expect(measured).toHaveLength(before);
+    });
+
+    it('measures again when the fonts of the page have come', async () => {
+      let come = () => {};
+      const ready = new Promise<void>((resolve) => (come = resolve));
+      const fonts = { status: 'loading', ready };
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+      onTestFinished(() => void Reflect.deleteProperty(document, 'fonts'));
+      open();
+      expect(bodyRows()).toHaveLength(7);
+      // Their lines are higher.
+      windowHeight = 1050;
+      await act(async () => {
+        come();
+        await ready;
+      });
+      expect(bodyRows()).toHaveLength(6);
+    });
   });
 
   it('says a row in the two lines of its card on a phone', () => {

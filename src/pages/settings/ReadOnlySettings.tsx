@@ -34,6 +34,7 @@ import {
   OVERVIEW,
   SERVICES,
   TILES,
+  NEEDS_ROWS_OPTIONS,
   TILES_COLOR_OPTIONS,
   VERDICT_COLOR_OPTIONS,
   YES_NO,
@@ -93,7 +94,7 @@ export function ReadOnlySettings() {
               {labelOf(TILES_COLOR_OPTIONS, overview.tilesColor)}
             </DescriptionList.Item>
             <DescriptionList.Item label={OVERVIEW.needsRows}>
-              {overview.needsRows}
+              {labelOf(NEEDS_ROWS_OPTIONS, `${overview.needsRows}`)}
             </DescriptionList.Item>
             {/* `Layout` alone would read as the partitions' here. */}
             <DescriptionList.Item label="Cluster map layout">

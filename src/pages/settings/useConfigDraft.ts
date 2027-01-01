@@ -28,6 +28,7 @@ import {
   type CustomLink,
   type KpiKey,
   type MapLayoutSetting,
+  needsRowsOf,
   type NeedsRows,
   type NodesLayoutSetting,
   type OperationsConfig,
@@ -385,7 +386,7 @@ export function useConfigDraft() {
       } else if (field === NEEDS_ROWS_FIELD) {
         nextOverrides = {
           ...nextOverrides,
-          overview: { ...nextOverrides.overview, needsRows: Number(value) as NeedsRows },
+          overview: { ...nextOverrides.overview, needsRows: needsRowsOf(value as `${NeedsRows}`) },
         };
       } else if (field === MAP_LAYOUT) {
         nextOverrides = {

@@ -382,7 +382,7 @@ describe('loadConfig', () => {
         tilesLook: 'bars',
         cpuGpuTile: true,
         tilesColor: 'all',
-        needsRows: 10,
+        needsRows: 'auto',
       });
       for (const mode of ['demo', 'live'] as const) {
         const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
@@ -451,6 +451,7 @@ describe('loadConfig', () => {
       [{ needsRows: 5 }, { needsRows: 5 }],
       [{ needsRows: '5' }, { needsRows: 5 }],
       [{ needsRows: 10 }, { needsRows: 10 }],
+      [{ needsRows: 'auto' }, { needsRows: 'auto' }],
     ] as [object, object][])('starts the first row from %j', async (overview, expected) => {
       expect(await load(overview)).toEqual({
         ...DEFAULT_CONFIG.overview,
@@ -470,9 +471,9 @@ describe('loadConfig', () => {
         { tilesColor },
         'tilesColor must be none, alerts or all',
       ]),
-      ...[6, 'ten', '', '05', 7.5, null].map((needsRows) => [
+      ...[6, 'ten', 'Auto', '', '05', 7.5, null].map((needsRows) => [
         { needsRows },
-        'needsRows must be 5 or 10',
+        'needsRows must be auto, 5 or 10',
       ]),
     ] as [object, string][])('refuses %j', async (overview, problem) => {
       expect(await load({ ...overview, downRedPercent: 10 })).toEqual({

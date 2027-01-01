@@ -6,6 +6,7 @@ import {
   TILES_LOOKS,
   type AlertsGroupBy,
   type MapLayoutSetting,
+  type NeedsRows,
   type NodesLayoutSetting,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
@@ -21,6 +22,7 @@ import {
   MAP_LAYOUT_OPTIONS,
   MAPS,
   NEEDS_ROWS_OPTIONS,
+  NEEDS_ROWS_WORDS,
   NODES_LAYOUT_LABEL,
   NODES_LAYOUT_OPTIONS,
   OUT_OPTIONS,
@@ -145,10 +147,10 @@ export function PagesTab({
             onChange={(value) => pick(TILES_COLOR, value)}
           />
         </FormRow>
-        <FormRow label={OVERVIEW.needsRows}>
+        <FormRow label={OVERVIEW.needsRows} description={NEEDS_ROWS_WORDS}>
           <SegmentedControl
             options={NEEDS_ROWS_OPTIONS}
-            value={draft[NEEDS_ROWS_FIELD] as '5' | '10'}
+            value={draft[NEEDS_ROWS_FIELD] as `${NeedsRows}`}
             onChange={(value) => pick(NEEDS_ROWS_FIELD, value)}
           />
         </FormRow>

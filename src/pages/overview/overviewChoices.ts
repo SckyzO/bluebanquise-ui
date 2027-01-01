@@ -4,6 +4,7 @@ import { createContext, createElement, useContext, type ReactNode } from 'react'
 import { OVERVIEW_CHOICE_KEYS, useKeptChoice } from '../../app/keptChoice';
 import {
   NEEDS_ROWS,
+  needsRowsOf,
   TILES_COLORS,
   TILES_LOOKS,
   useConfig,
@@ -57,7 +58,7 @@ function useChoices(site: OverviewConfig): OverviewChoices {
     look,
     cpuGpuTile: cpuGpuTile === 'true',
     tilesColor,
-    needsRows: Number(needsRows) as NeedsRows,
+    needsRows: needsRowsOf(needsRows),
     set: (next) => {
       if (next.look !== undefined) setLook(next.look);
       if (next.cpuGpuTile !== undefined) setCpuGpuTile(`${next.cpuGpuTile}`);

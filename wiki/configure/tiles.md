@@ -75,7 +75,12 @@ Four more keys of `overview` say how the Overview looks for whoever has not chan
 | `tilesLook`  | `bars`  | `bars`, `bars-compact`, `rings`, `rings-compact` or `mixed` | The charts in the tiles                                                                                                             |
 | `cpuGpuTile` | `true`  | true or false                                               | Whether the tile of the CPUs and the GPUs is there. It has no effect with a compact look, which has no such tile, except on a phone |
 | `tilesColor` | `all`   | `all`, `alerts` or `none`                                   | Which tiles take the color of their state: the four that have one, "Firing alerts" alone, or none                                   |
-| `needsRows`  | `10`    | 5 or 10                                                     | The most rows in "What needs someone". A phone shows 6 at most                                                                      |
+| `needsRows`  | `auto`  | `auto`, 5 or 10                                             | The most rows in "What needs someone". A phone shows 6 at most                                                                      |
+
+With `auto`, the list has from 5 to 10 rows:
+
+- On a wide screen, where the map is beside the list, as many as it takes for the whole page to fit in the window. When it cannot fit, as many as the map leaves room for.
+- On a narrower one, as many as it takes for the list to end in the window.
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
 

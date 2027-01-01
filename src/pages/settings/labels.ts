@@ -83,7 +83,10 @@ export const TILES_COLOR_OPTIONS: { value: TilesColor; label: string }[] = [
   { value: 'all', label: 'All' },
 ];
 
+export const NEEDS_ROWS_WORDS = 'Auto: as many as the window holds, 5 to 10';
+
 export const NEEDS_ROWS_OPTIONS: { value: `${NeedsRows}`; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
   { value: '5', label: '5' },
   { value: '10', label: '10' },
 ];

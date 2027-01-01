@@ -1,10 +1,11 @@
-import { Button, OptionPicker, Popover, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
+import { Button, OptionPicker, Popover, Toggle } from '@sckyzo/cosmos-react';
 import { SlidersHorizontal } from 'lucide-react';
 import { useId } from 'react';
 import { useWindow } from '../../components/table/widths';
-import { TILES_LOOKS, type NeedsRows, type TilesLook } from '../../config';
+import { TILES_LOOKS, type TilesLook } from '../../config';
 import { LOOK_LABELS } from '../settings/labels';
 import { LookThumb } from './LookThumb';
+import { NeedsRowsChoice } from './NeedsRowsChoice';
 import { isCompact, useOverviewChoices } from './overviewChoices';
 import { TilesColorChoice } from './TilesColorChoice';
 
@@ -21,11 +22,6 @@ const LOOKS = TILES_LOOKS.map((look) => ({
   desc: LOOK_WORDS[look],
   preview: <LookThumb look={look} />,
 }));
-
-const ROWS: { value: `${NeedsRows}`; label: string }[] = [
-  { value: '5', label: '5' },
-  { value: '10', label: '10' },
-];
 
 /** The look of a secondary button of Cosmos, whose `Popover` makes its trigger itself. */
 const TRIGGER =
@@ -62,12 +58,10 @@ function LookPicker({ look, onPick }: { look: TilesLook; onPick: (look: TilesLoo
 
 /** What a person changes on the first row and the list: at once, and in their browser alone. */
 export function DisplayButton() {
-  const { look, cpuGpuTile, needsRows, set, isKept, forget } = useOverviewChoices();
+  const { look, cpuGpuTile, set, isKept, forget } = useOverviewChoices();
   // The look changes nothing on a phone.
   const { phone } = useWindow();
   const noAllocated = !phone && isCompact(look);
-  const rowsLabel = useId();
-  const rowsHelp = useId();
   return (
     <Popover>
       <Popover.Trigger className={TRIGGER}>
@@ -96,24 +90,7 @@ export function DisplayButton() {
             checked={cpuGpuTile && !noAllocated}
             onChange={(next) => set({ cpuGpuTile: next })}
           />
-          <div className="flex items-center justify-between gap-6">
-            <div className="min-w-0">
-              <p id={rowsLabel} className="text-sm font-medium">
-                Rows in What needs someone
-              </p>
-              <p id={rowsHelp} className="text-xs text-(--color-text-muted)">
-                5 brings the map and the charts up
-              </p>
-            </div>
-            <SegmentedControl
-              size="sm"
-              aria-labelledby={rowsLabel}
-              aria-describedby={rowsHelp}
-              options={ROWS}
-              value={`${needsRows}`}
-              onChange={(next) => set({ needsRows: Number(next) as NeedsRows })}
-            />
-          </div>
+          <NeedsRowsChoice />
           <div
             className={`flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${EDGE}`}
           >

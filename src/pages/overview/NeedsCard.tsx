@@ -1,7 +1,7 @@
 // What needs someone: the first rows of Now, one line each, and what no row says, in links under
 // them. Its actions, its filters and its details are in Operations, where a click on a row leads.
 import { Link, type ColumnDef } from '@sckyzo/cosmos-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
@@ -22,7 +22,9 @@ import type { Row } from '../operations/stages';
 import { countOf, hrefOf, needsLinks, needsRows } from './needs';
 import { useNowData } from './nowData';
 import { useOverviewChoices } from './overviewChoices';
+import { hasFirstData, useFittingRows } from './useFittingRows';
 
+const ROWS_MAX = 10;
 const PHONE_ROWS_MAX = 6;
 
 const TITLE = 'What needs someone';
@@ -41,8 +43,17 @@ export function NeedsCard() {
   const large = useSizeClass() === 'large';
   const all = useMemo(() => needsRows(ops.stages, large), [ops.stages, large]);
   const count = countOf(all, ops.details);
-  const { needsRows: chosen } = useOverviewChoices();
-  const max = onPhone ? Math.min(PHONE_ROWS_MAX, chosen) : chosen;
+  const { needsRows: chosen, look, cpuGpuTile } = useOverviewChoices();
+  const most = Math.min(onPhone ? PHONE_ROWS_MAX : ROWS_MAX, chosen === 'auto' ? ROWS_MAX : chosen);
+  const title = useRef<HTMLHeadingElement>(null);
+  const max = useFittingRows({
+    // The tiles of a phone fill its window: the list is always past it.
+    isOn: chosen === 'auto' && !onPhone,
+    most,
+    isSplit: split,
+    settledFor: `${look} ${cpuGpuTile} ${hasFirstData(snapshot)}`,
+    inList: title,
+  });
   const rows = useMemo(() => all.slice(0, max), [all, max]);
   const links = needsLinks({ snapshot, ops, canPlan: can.plans, canRead, timeZone });
 
@@ -104,6 +115,7 @@ export function NeedsCard() {
   return (
     <Panel
       title={TITLE}
+      heading={title}
       flush
       fill
       action={
