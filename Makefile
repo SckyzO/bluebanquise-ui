@@ -40,7 +40,7 @@ one-of = $(if $(filter-out $2,$($1))$(word 2,$($1)),$(error $1 must be one of: $
 # of memory. tests/workers.ts reads it in their container; it is checked before the wait for the lock.
 check-workers = $(call one-of,E2E_WORKERS,1 2 3 4 5 6 7 8)
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens measure-speed lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image test-image clean-e2e-image test-screens measure-speed lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-demo docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -74,13 +74,14 @@ typecheck: ## tsc --noEmit
 test: ## Vitest (SHARD=<n>/<count> runs one part of the test files)
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test$(if $(SHARD), --shard=$(SHARD))
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container and no network behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that make measure-speed takes the lock part by part and leaves nothing behind, that each worktree's e2e image has its own tag, that the compose services never run as root, that the CI runs every step of make check, that each part of make test-e2e-image runs what it says, that E2E_WORKERS reaches the Playwright runs, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container and no network behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that make docs-demo leaves only a demo it has tried, that make measure-speed takes the lock part by part and leaves nothing behind, that each worktree's e2e image has its own tag, that the compose services never run as root, that the CI runs every step of make check, that each part of make test-e2e-image runs what it says, that E2E_WORKERS reaches the Playwright runs, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
 	tests/make/lab-packs.sh
 	tests/make/e2e-teardown.sh
 	tests/make/docs-pictures.sh
+	tests/make/docs-demo.sh
 	tests/make/speed.sh
 	tests/make/image-tags.sh
 	tests/make/compose-user.sh
@@ -256,6 +257,11 @@ docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link or a mi
 	@mkdir -p .cache
 	$(DOCS_RUN) --network none $(DOCS_IMAGE) build --strict
 	@tests/docs/site.sh
+
+# One take of the lock for the build and the browser, as for docs-pictures, which built the same image
+# just before in the CI. make docs empties dist-wiki/, the demo included: this runs after it.
+docs-demo: ## Add the demo to the site of make docs, in dist-wiki/demo/, and try it in a browser, served as on GitHub Pages (under the machine lock)
+	tests/e2e-lock.sh tests/pages/demo.sh $(E2E_IMAGE)
 
 docs-serve: ## Preview the site of wiki/ on http://127.0.0.1:8000, rebuilt on each change
 	@mkdir -p .cache

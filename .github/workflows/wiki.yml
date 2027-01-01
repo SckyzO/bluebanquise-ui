@@ -26,5 +26,6 @@ jobs:
         with:
           persist-credentials: false
       # The pictures of the pages come from the demo: a view that no longer has what its picture must
-      # show fails here. install: the Playwright runner comes from node_modules.
-      - run: make build-image install format-check test-docs docs-pictures docs
+      # show fails here. install: the Playwright runner comes from node_modules. docs-demo tries the
+      # demo beside the wiki, as docs.yml publishes them, on the image that docs-pictures has built.
+      - run: make build-image install format-check test-docs docs-pictures docs docs-demo

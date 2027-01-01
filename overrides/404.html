@@ -1,0 +1,18 @@
+{% extends "main.html" %}
+{% block extrahead %}
+  {#- GitHub Pages answers with this page for the whole site, and the demo, under demo/, has one file
+      for all its pages. An address of the demo goes to that file with its page after the #, which
+      tests/pages/address.js puts back. First in the page, so that the reader does not see it. -#}
+  <script>
+    (function () {
+      var demo = "{{ "demo/" | url }}";
+      var path = location.pathname;
+      if (path.length > demo.length && path.startsWith(demo))
+        location.replace(demo + "#/" + path.slice(demo.length) + location.search + location.hash);
+    })();
+  </script>
+  {{ super() }}
+{% endblock %}
+{% block content %}
+  <h1>404 - Not found</h1>
+{% endblock %}
