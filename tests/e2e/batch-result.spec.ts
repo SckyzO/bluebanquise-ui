@@ -81,15 +81,32 @@ test.describe('at 10,000 hosts', () => {
 
 /**
  * Scrolls the dialog up as Page Up does, `times` times, and gives how many px the first row in view
- * went too far each time: 0, unless the rows jumped as a block above them was drawn.
+ * went too far each time: 0, unless the rows jumped as a block above them was drawn. It waits for the
+ * blocks and not for a number of frames: on a slow page, the first row found was still one of the end
+ * of the list, which then left the page.
  */
 const jumps = (dialog: Locator, times: number) =>
   dialog.getByRole('region').evaluate(async (box, times) => {
     const by = Math.round(box.clientHeight * 0.875);
-    const drawn = async () => {
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-    };
+    const frame = () => new Promise(requestAnimationFrame);
     const top = () => box.getBoundingClientRect().top;
+    // The blocks in view, and those less than the height of the box away, have their rows.
+    const isDrawn = () =>
+      [...box.querySelectorAll('[data-block]')].every((block) => {
+        const { top: from, bottom: to } = block.getBoundingClientRect();
+        const isNear = to > top() - box.clientHeight + 1 && from < top() + 2 * box.clientHeight - 1;
+        return !isNear || block.querySelector('li') !== null;
+      });
+    const drawn = async () => {
+      const limit = performance.now() + 20_000;
+      do {
+        await frame();
+        if (performance.now() > limit)
+          throw new Error('The rows in view are not drawn after 20 s.');
+      } while (!isDrawn());
+      // The browser then puts the rows back in their place.
+      await frame();
+    };
     const past: number[] = [];
     box.scrollTop = box.scrollHeight / 2;
     await drawn();
@@ -100,6 +117,7 @@ const jumps = (dialog: Locator, times: number) =>
       const before = row.getBoundingClientRect().top;
       box.scrollTop -= by;
       await drawn();
+      if (!row.isConnected) throw new Error('The row to follow has left the page.');
       past.push(Math.round(row.getBoundingClientRect().top - before - by));
     }
     return past;
