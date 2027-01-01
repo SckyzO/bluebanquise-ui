@@ -339,7 +339,8 @@ test('the keyboard alone picks a look and turns an option', async ({ page }) => 
   await button(page).focus();
   await page.keyboard.press('Enter');
   const look = (name: string) => panel(page).getByRole('radio', { name, exact: true });
-  await panel(page).getByRole('button', { name: 'Take What happened off the page' }).focus();
+  // The looks come after the widgets that are not on the page.
+  await panel(page).getByRole('button', { name: /^Add / }).last().focus();
   await page.keyboard.press('Tab');
   await expect(look('Bars')).toBeFocused();
   await page.keyboard.press('ArrowRight');
