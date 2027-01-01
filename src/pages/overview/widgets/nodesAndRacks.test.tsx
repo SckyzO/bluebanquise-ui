@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
+import type { ComponentType } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../../app/role';
 import type { Host, HostRead, ReadFailure, Snapshot } from '../../../data/model';
 import type { DataSource } from '../../../data/source';
@@ -32,14 +33,15 @@ const DOWN: ReadFailure = {
   refusedLogin: false,
 };
 
-const mount = (source: DataSource, Card: typeof MyNodesCard, role: Role = 'operator') =>
+type Body = ComponentType<{ isBeside: boolean }>;
+const mount = (source: DataSource, Card: Body, role: Role = 'operator') =>
   render(
     <NowDataProvider>
       <Card isBeside />
     </NowDataProvider>,
     { wrapper: nowWrapper(source, role) }
   );
-const mountOf = (over: Partial<Snapshot>, Card: typeof MyNodesCard) =>
+const mountOf = (over: Partial<Snapshot>, Card: Body) =>
   mount(fakeSource(makeSnapshot(over)).source, Card);
 
 const rows = (list: string) =>
@@ -64,7 +66,7 @@ describe('my nodes', () => {
     );
     expect(texts('My nodes')).toEqual(['c1WarningAlert03 h']);
     expect(link('c1')).toHaveAttribute('href', '/operations?issue=c1');
-    expect(link('Operations →')).toHaveAttribute('href', '/operations');
+    expect(link('Operations')).toHaveAttribute('href', '/operations');
   });
 
   it('are five at most, and a link says how many more', () => {
@@ -101,31 +103,37 @@ describe('my nodes', () => {
   });
 
   describe('in maintenance', () => {
-    const inMaintenance = makeHosts('c[1-3]', {
+    const hosts = makeHosts('c[1-4]', {
       fed: 'maintenance',
       packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' },
     });
-    const board = makeBoard({ claims: [claim('jdoe', 'c1', 'c2'), claim('alice', 'c3')] });
+    const since = NOW - 2 * HOUR;
+    /** c[1-3] for one reason, the last one taken by another person, and c4 for another. */
+    const detailOf = (name: string): HostRead =>
+      maintenanceDetail(
+        hosts.find((h) => h.name === name)!,
+        {
+          since,
+          by: 'jdoe',
+          reason: name === 'c4' ? 'Fan' : 'DIMM swap',
+        }
+      );
+    const board = makeBoard({ claims: [claim('jdoe', 'c1', 'c2'), claim('alice', 'c3', 'c4')] });
     const site = (details: (name: string) => HostRead) =>
-      fakeSource(makeSnapshot({ hosts: inMaintenance, board }), details);
+      fakeSource(makeSnapshot({ hosts, board }), details);
 
-    it('are read while the card shows, and no one else\'s', () => {
-      const { source, watchHosts, unwatch } = site(() => null);
+    it('are read while the card shows, those of my rows alone', () => {
+      const { source, watchHosts, unwatch } = site(detailOf);
       const { unmount } = mount(source, MyNodesCard);
-      expect(watchHosts.mock.calls).toEqual([[['c1', 'c2'], 'maintenance']]);
+      expect(watchHosts.mock.calls).toEqual([[['c1', 'c2', 'c3'], 'maintenance']]);
       unmount();
       expect(unwatch).toHaveBeenCalledTimes(1);
     });
 
     it('say how many are ready once they are read, and their age before', () => {
-      const detailOf = (name: string): HostRead => {
-        const since = NOW - 2 * HOUR;
-        const host = inMaintenance.find((h) => h.name === name)!;
-        return maintenanceDetail(host, { since, by: 'jdoe', reason: 'DIMM swap' });
-      };
       const { unmount } = mount(site(detailOf).source, MyNodesCard);
       expect(texts('My nodes')).toEqual([
-        expect.stringMatching(/^c\[1-2\]MaintenanceDIMM swap\d of 2 ready$/),
+        expect.stringMatching(/^c\[1-3\]MaintenanceDIMM swap\d of 3 ready$/),
       ]);
       unmount();
       mount(site(() => null).source, MyNodesCard);
@@ -159,8 +167,8 @@ describe('the racks to look at', () => {
       expect.stringMatching(/^r02.*3 maint\. of 4$/),
       expect.stringMatching(/^r04.*1 unknown of 2$/),
     ]);
-    expect(link('r03')).toHaveAttribute('href', '/hosts?q=r03n%5B0-3%5D');
-    expect(link('Racks →')).toHaveAttribute('href', '/hosts?tab=racks');
+    expect(link('r03')).toHaveAttribute('href', '/hosts?nodes=r03n%5B0-3%5D');
+    expect(link('Racks')).toHaveAttribute('href', '/hosts?tab=racks');
   });
 
   it('are five at most of 214, and a link says how many more', () => {

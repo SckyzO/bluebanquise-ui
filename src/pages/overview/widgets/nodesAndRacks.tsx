@@ -32,6 +32,12 @@ import { useNowData } from '../nowData';
 const selectNow = (s: Snapshot) => s.now;
 const selectHosts = (s: Snapshot) => s.hosts;
 
+const MY_NODES = WIDGET_INFO.mine.title;
+const RACKS_HREF = '/hosts?tab=racks';
+
+/** A list bears the title of its card, or the one right above it. */
+type ListLabel = { 'aria-label': string } | { 'aria-labelledby': string };
+
 const AllOf = ({ href, children }: { href: string; children: ReactNode }) => (
   <Link href={href}>
     {children} <span aria-hidden="true">→</span>
@@ -72,7 +78,7 @@ function factOf(row: Row, details: NowData['details'], now: number): string | nu
 }
 
 /** The rows of Now that are the reader's. Their maintenances are read for as long as this shows. */
-function MyNodes({ max, label }: { max: number; label: { 'aria-labelledby': string } }) {
+function MyNodes({ max, label }: { max: number; label: ListLabel }) {
   const { canRead } = useRole();
   const timeZone = useTimeZone();
   const now = useSnapshot(selectNow);
@@ -82,7 +88,7 @@ function MyNodes({ max, label }: { max: number; label: { 'aria-labelledby': stri
   // One string: the same nodes are not asked for again.
   const held = mine
     .filter((row) => row.stage === 'maintenance')
-    .flatMap((row) => row.who.holders.flatMap((holder) => (holder.mine ? holder.hosts : [])))
+    .flatMap((row) => row.hosts)
     .join(' ');
   const watching = useMemo(
     () => ({ watch: held === '' ? false : new Set(held.split(' ')) }),
@@ -176,7 +182,7 @@ function RackList({
 }: {
   racks: Racks;
   max: number;
-  label: { 'aria-labelledby': string };
+  label: ListLabel;
 }) {
   // A site with no pack is not offered this card.
   if (waiting !== null && waiting !== 'noPack') return <NoDataYet waiting={waiting} />;
@@ -198,7 +204,7 @@ function RackList({
             className="grid grid-cols-[min(var(--name),40%)_minmax(0,1fr)_auto] items-center gap-3"
           >
             <Link
-              href={listOf(fold(rack.hosts)) ?? '/hosts?tab=racks'}
+              href={listOf(fold(rack.hosts)) ?? RACKS_HREF}
               className="truncate font-mono text-[13px]"
             >
               {rack.rack}
@@ -211,7 +217,7 @@ function RackList({
         ))}
       </ul>
       {racks.length > max && (
-        <More href="/hosts?tab=racks">
+        <More href={RACKS_HREF}>
           {countText(racks.length - max)} more {racks.length - max === 1 ? 'rack' : 'racks'}
         </More>
       )}
@@ -220,3 +226,52 @@ function RackList({
 }
 
 // ─── The cards ───
+export function MyNodesCard() {
+  return (
+    <Panel
+      fill
+      title={MY_NODES}
+      sub="Those you took, or have in maintenance"
+      action={<AllOf href="/operations">Operations</AllOf>}
+    >
+      <MyNodes max={5} label={{ 'aria-label': MY_NODES }} />
+    </Panel>
+  );
+}
+
+export function RacksCard() {
+  const racks = useRacks();
+  return (
+    <Panel
+      fill
+      title={WIDGET_INFO.racks.title}
+      sub={countOfRacks(racks) ?? 'By their nodes not OK'}
+      action={<AllOf href={RACKS_HREF}>Racks</AllOf>}
+    >
+      <RackList racks={racks} max={5} label={{ 'aria-label': WIDGET_INFO.racks.title }} />
+    </Panel>
+  );
+}
+
+/** The two in one place, with fewer rows of each. */
+export function MyNodesAndRacksCard() {
+  const racks = useRacks();
+  const id = useId();
+  const heading = 'mb-2 text-xs font-medium text-(--color-text-secondary)';
+  return (
+    <Panel
+      fill
+      title={WIDGET_INFO['mine-racks'].title}
+      action={<AllOf href={RACKS_HREF}>Racks</AllOf>}
+    >
+      <h3 id={`${id}-nodes`} className={heading}>
+        {MY_NODES}
+      </h3>
+      <MyNodes max={2} label={{ 'aria-labelledby': `${id}-nodes` }} />
+      <h3 id={`${id}-racks`} className={`mt-4 ${heading}`}>
+        {countOfRacks(racks) ?? 'Racks'}
+      </h3>
+      <RackList racks={racks} max={3} label={{ 'aria-labelledby': `${id}-racks` }} />
+    </Panel>
+  );
+}
