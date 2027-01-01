@@ -1,4 +1,4 @@
-export const LAB_WEBHOOK = 'http://site:8081/lab/api/alertmanager';
+const LAB_WEBHOOK = 'http://site:8081/lab/api/alertmanager';
 
 export const LAB_RECEIVER = {
   name: 'lab-webhook',
@@ -6,7 +6,7 @@ export const LAB_RECEIVER = {
 };
 
 /** One scrape plus one evaluation, so that a rack's alerts land in one notification. */
-export const LAB_ROUTE = { receiver: 'lab-webhook', group_wait: '45s', group_interval: '1m' };
+const LAB_ROUTE = { receiver: 'lab-webhook', group_wait: '45s', group_interval: '1m' };
 
 /** A demo host down mutes its error, its IPMI alert and its BMC alert, as the browser's does. */
 export const LAB_INHIBIT = {

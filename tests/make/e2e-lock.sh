@@ -159,7 +159,7 @@ locked=$(grep -c 'tests/e2e-lock\.sh' "$dir/check.out" || true)
 [ "$locked" -eq 1 ] || fail "make check takes the lock $locked times, not once"
 head -n 1 "$dir/check.out" | grep -q '^tests/e2e-lock\.sh make ' || fail "make check does not run its steps under the lock"
 sed -n 2p "$dir/check.out" | grep -qF 'cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml' || fail "make check does not check node_modules first"
-for step in 'pnpm lint' 'prettier --check' 'pnpm typecheck' 'pnpm test' 'tests/make/e2e-lock.sh' 'pnpm build' 'tests/build/chunk-size.sh'; do
+for step in 'pnpm lint' 'pnpm dead-code' 'prettier --check' 'pnpm typecheck' 'pnpm test' 'tests/make/e2e-lock.sh' 'pnpm build' 'tests/build/chunk-size.sh'; do
   grep -qF "$step" "$dir/check.out" || fail "make check does not run '$step'"
 done
 [ "$status" -eq 0 ] || sed 's/^/  | /' "$dir/check.out" "$dir/check.err" >&2

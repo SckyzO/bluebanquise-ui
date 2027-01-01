@@ -499,7 +499,7 @@ export interface BbuiNote {
 }
 
 /** Who is on a host, since when. Times are ISO 8601 in UTC. */
-export interface BbuiClaim {
+interface BbuiClaim {
   user: string;
   since: string;
 }

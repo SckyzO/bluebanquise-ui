@@ -13,7 +13,7 @@ import {
   type BoardParts,
 } from '../../../pages/operations/fixtures/ops';
 
-export const VISIT = NOW - 16 * HOUR;
+const VISIT = NOW - 16 * HOUR;
 export const AFTER = encodeURIComponent(new Date(VISIT + 1).toISOString());
 
 /** `issues` alerts since the visit, a minute apart, each on a host of its own: c001 has the newest. */

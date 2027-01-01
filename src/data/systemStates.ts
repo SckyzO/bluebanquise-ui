@@ -23,7 +23,7 @@ import { NOT_RESPONDING, SLURM_LOOKS } from './slurmLooks';
 
 export type SystemId = 'supervision' | 'slurm' | 'power' | 'alerts';
 
-export type SystemIntent = 'success' | 'warning' | 'danger' | 'neutral';
+type SystemIntent = 'success' | 'warning' | 'danger' | 'neutral';
 
 export interface SystemState {
   intent: SystemIntent;

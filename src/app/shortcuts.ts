@@ -13,7 +13,7 @@ const GO: { key: string; to: string }[] = [
 ];
 
 /** One line of the help: its keys in `HelpOverlay.Shortcut`'s syntax (`mod+k`, `['g', 'o']`). */
-export type ShortcutItem = {
+type ShortcutItem = {
   keys: string | string[];
   label: string;
   /** It silences: listed only where the user can. */

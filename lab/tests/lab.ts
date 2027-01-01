@@ -30,7 +30,7 @@ export const ALERTMANAGER = setting('LAB_ALERTMANAGER');
 /** The site's control API host: `http://site:8081`; the API is under `/lab/api/`. */
 export const CONTROL = setting('LAB_CONTROL');
 /** Loki: `http://loki:3100`. */
-export const LOKI = setting('LAB_LOKI');
+const LOKI = setting('LAB_LOKI');
 
 /** The lab's accounts, from the header of lab/users/users.yml. */
 export const PASSWORDS: Record<'alice' | 'jdoe' | 'mlefevre' | 'akim', string> = {
@@ -105,7 +105,7 @@ export async function activeTargets(): Promise<{ activeTargets: ActiveTarget[] }
   return promData('/api/v1/targets?state=active');
 }
 
-export type PromRule = {
+type PromRule = {
   name: string;
   type: string;
   health: string;

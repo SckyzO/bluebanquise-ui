@@ -20,7 +20,7 @@ async function box(locator: Locator, what: string) {
 }
 
 /** The bottom edge, in px, of each card, found by the heading it holds. */
-export async function bottoms(page: Page, names: string[]): Promise<number[]> {
+async function bottoms(page: Page, names: string[]): Promise<number[]> {
   const cards = names.map((name) => panel(page, name));
   for (const [i, name] of names.entries()) {
     await expect(cards[i], `the card "${name}"`).toHaveCount(1);

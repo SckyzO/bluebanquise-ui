@@ -140,7 +140,7 @@ export type OverviewConfig = {
   forms: WidgetForms;
 };
 
-export const SERVICE_HOSTS_MAX = 4;
+const SERVICE_HOSTS_MAX = 4;
 
 export const DEFAULT_OVERVIEW: OverviewConfig = {
   downRedPercent: 5,

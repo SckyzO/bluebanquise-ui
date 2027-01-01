@@ -63,8 +63,8 @@ export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
 export const sourceField = (key: SourceKey) => `sources.${key}`;
 
-export const STYLE_PRESET = 'nodeMapStyle.preset';
-export const styleField = (layer: Layer, state: string) =>
+const STYLE_PRESET = 'nodeMapStyle.preset';
+const styleField = (layer: Layer, state: string) =>
   `nodeMapStyle.${PUBLIC_LAYER[layer]}.${publicState(layer, state)}`;
 
 const customLinkField = (index: number, part: 'name' | 'url') => `${CUSTOM_LINKS}.${index}.${part}`;

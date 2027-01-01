@@ -82,7 +82,7 @@ export const GPU_CHARTS: readonly GpuChart[] = [
 ];
 
 /** `ssh_check_gpu_nvidia`'s default threshold, in °C (Supervision README). */
-export const DEFAULT_GPU_MAX_TEMP = 85;
+const DEFAULT_GPU_MAX_TEMP = 85;
 
 /**
  * The threshold the host's `ssh_check_gpu_nvidia` probe is run with: `null` when it has none, when
@@ -143,7 +143,7 @@ export function modelsText(models: readonly string[], short: boolean): string {
  * https://docs.nvidia.com/deploy/xid-errors/analyzing-xid-catalog.html
  * Xid 74 is left out: the catalog describes it as "Unused".
  */
-export const XID_MEANINGS: Readonly<Record<number, string>> = {
+const XID_MEANINGS: Readonly<Record<number, string>> = {
   13: 'graphics engine exception',
   31: 'GPU memory page fault',
   43: 'GPU stopped processing',
