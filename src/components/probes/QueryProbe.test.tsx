@@ -356,6 +356,19 @@ describe('a probe on a query', () => {
     expect(lines()).toHaveLength(blocks);
   });
 
+  it.each(['BBUI took more than 35 seconds.', 'BBUI does not answer.'])(
+    'blames neither the query nor Prometheus when BBUI is what fails: %s',
+    async (message) => {
+      const error = new ReadError('down', message, { late: true, ofBbui: true });
+      await renderQuery(() => ({ queryTrial: () => Promise.reject(error) }));
+      fill('x', 'node_load1', '60');
+      someHosts('g001');
+      await pass(1000);
+      expect(panel()).toHaveTextContent(`BBUI could not try this query: ${message}`);
+      expect(panel()).not.toHaveTextContent('The query may be too heavy');
+    }
+  );
+
   it('asks again for a form it comes back to, and shows no old answer', async () => {
     const { queryTrial } = await renderQuery(() => ({
       queryTrial: answering(() => 1),
