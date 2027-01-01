@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { expand, fold } from '../../src/data/nodeset';
 import { createPlan } from '../../src/sim/planner';
-import { drain } from '../../src/sim/slurm-actions';
+import { drain, resume } from '../../src/sim/slurm-actions';
 import { maintStart, maintStop } from '../../src/sim/supervision';
 import { advance, host, type World } from '../../src/sim/world';
 import { startedNow } from '../../src/store/plans';
@@ -156,6 +156,23 @@ describe('the drain and the start of a plan', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'running', drained: NODES });
     expect((await said()).map(([action]) => action)).toEqual(['drained']);
     expect(startsSent()).toBe(0);
+  });
+
+  it('a start does not wait for the resume of a node that the plan did not drain', async () => {
+    drain(cluster.world, ['c002'], 'DIMM', 'jdoe');
+    const id = await cluster.plan(NODES);
+    await cluster.run(4 * MINUTE + 20 * SECOND);
+    expect(await cluster.row(id)).toMatchObject({ drained: ['c001', 'c003', 'c004'] });
+    // 160 ms a node: c002 is back in service at once, and the job still runs when the start is due.
+    resume(cluster.world, ['c002', ...nodes(10, 300)], 'jdoe');
+    await cluster.run(40 * SECOND);
+    const job = cluster.world.actions.find(({ action }) => action === 'resume');
+    expect(job).toMatchObject({ state: 'running', results: { c002: { ok: true } } });
+    expect(await cluster.row(id)).toMatchObject({
+      state: 'running',
+      step: null,
+      maintained: NODES,
+    });
   });
 
   it('a plan with no Slurm node drains nothing and still starts', async () => {

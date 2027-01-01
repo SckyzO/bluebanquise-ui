@@ -158,6 +158,19 @@ async function renderLogs(...args: Parameters<typeof mountLogs>) {
   return view;
 }
 
+/** Lets that much of a fake time pass. */
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+/** The page on a fake time, for what waits until the typing has paused. */
+async function renderPaused(...args: Parameters<typeof mountLogs>) {
+  vi.useFakeTimers();
+  mountLogs(...args);
+  await pass(0);
+  expect(loadingLines()).not.toBeInTheDocument();
+}
+/** How long the typing pauses before Loki is asked. */
+const TYPING_MS = 300;
+afterEach(() => void vi.useRealTimers());
+
 const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
   id: `t${n}`,
   ts: 1_000_000 + n,
@@ -591,7 +604,7 @@ describe('the logs page', () => {
   it('asks Loki once the typing settles, not on every key', async () => {
     const c = controlled([line(1)]);
     const queryLogs = vi.fn(c.source.queryLogs);
-    await renderLogs({ ...c.source, queryLogs });
+    await renderPaused({ ...c.source, queryLogs });
     expect(queryLogs).toHaveBeenCalledTimes(1);
     for (const value of ['g', 'g0', 'g04']) {
       fireEvent.change(screen.getByLabelText('Hosts'), { target: { value } });
@@ -601,13 +614,14 @@ describe('the logs page', () => {
     }
     // The query shown follows the typing at once.
     expect(screen.getByText('{job="syslog", host=~"g04.*"} |~ "(?i)oom"')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(queryLogs).toHaveBeenLastCalledWith(
-        expect.objectContaining({ host: 'g04', contains: 'oom' }),
-        expect.any(AbortSignal)
-      )
-    );
+    await pass(TYPING_MS - 1);
+    expect(queryLogs).toHaveBeenCalledTimes(1);
+    await pass(1);
     expect(queryLogs).toHaveBeenCalledTimes(2);
+    expect(queryLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ host: 'g04', contains: 'oom' }),
+      expect.any(AbortSignal)
+    );
   });
 
   it('asks Loki at once for a level or a time range', async () => {
@@ -625,12 +639,13 @@ describe('the logs page', () => {
   it('keeps the viewer, not an empty message, when a filter asks again', async () => {
     const c = controlled([line(1), line(2)]);
     const queryLogs = vi.fn(c.source.queryLogs);
-    await renderLogs({ ...c.source, queryLogs });
+    await renderPaused({ ...c.source, queryLogs });
     const log = screen.getByRole('log', { name: 'Host logs' });
     // The second query does not answer: the page stays as it is while one runs.
     queryLogs.mockReturnValue(new Promise(() => {}));
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'c' } });
-    await waitFor(() => expect(queryLogs).toHaveBeenCalledTimes(2));
+    await pass(TYPING_MS);
+    expect(queryLogs).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('log', { name: 'Host logs' })).toBe(log);
     expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
   });
@@ -696,14 +711,15 @@ describe('the logs page', () => {
 
   it('filters on the host of a line from its details', async () => {
     const c = controlled([line(1, { host: 'c001' }), line(2, { host: 'g002', text: 'gpu line' })]);
-    await renderLogs(c.source);
+    await renderPaused(c.source);
     const log = screen.getByRole('log', { name: 'Host logs' });
     fireEvent.click(within(log).getByText(/gpu line/));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Filter on host' }));
     expect(screen.getByLabelText('Hosts')).toHaveValue('g002');
-    await waitFor(() => expect(screen.queryByText(/test line 1/)).not.toBeInTheDocument());
-    expect(await screen.findByText(/gpu line/)).toBeInTheDocument();
+    await pass(TYPING_MS);
+    expect(screen.queryByText(/test line 1/)).not.toBeInTheDocument();
+    expect(screen.getByText(/gpu line/)).toBeInTheDocument();
   });
 
   it('names the Explore URL, with the LogQL in it, in a toast', async () => {
@@ -880,9 +896,10 @@ describe('the logs page', () => {
 
   it('says why a node set does not parse, and shows no line', async () => {
     const { source } = controlled([line(1)]);
-    await renderLogs(source);
+    await renderPaused(source);
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'c[001-' } });
     expect(screen.getByText(/not closed/)).toBeInTheDocument();
-    expect(await screen.findByText('No line matches these filters')).toBeInTheDocument();
+    await pass(TYPING_MS);
+    expect(screen.getByText('No line matches these filters')).toBeInTheDocument();
   });
 });
