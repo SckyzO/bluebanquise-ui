@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { expect, it } from 'vitest';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { TileCurves } from './TileCurves';
 
 const MIN = 60_000;
@@ -52,4 +53,19 @@ it('stays empty where there is no point', () => {
     />
   );
   expect(lines(container)).toEqual(['M600.0 3.0L640.0 3.0', 'M900.0 3.0L940.0 3.0']);
+});
+
+it('takes the colors of the style of the node map', () => {
+  const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset: 'colorblind' as const, states: {} } };
+  const points = [
+    { t: 0, v: 1 },
+    { t: 60_000, v: 2 },
+  ];
+  const { container } = render(
+    <ConfigContext value={{ config, warning: null }}>
+      <TileCurves lines={[{ tone: 'good', points }]} start={0} end={60_000} />
+    </ConfigContext>
+  );
+  expect(container.innerHTML).toContain('--color-blue-500');
+  expect(container.innerHTML).not.toContain('--color-green-');
 });
