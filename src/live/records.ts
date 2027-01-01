@@ -112,7 +112,7 @@ export function createRecords({
   changed(): void;
 }): {
   /** Reads the records of these hosts until the returned function is called; none for `error`. */
-  watch(names: readonly string[], depth: 'page' | 'maintenance' | 'error'): () => void;
+  watch(names: readonly string[], depth: 'page' | 'services' | 'maintenance' | 'error'): () => void;
   /**
    * For a page, the whole record or none: Now may have the newest entry alone. The same object until
    * the next answer about the host, or the next failure.
@@ -347,7 +347,7 @@ export function createRecords({
 
   return {
     watch(names, depth) {
-      if (depth === 'error') return () => {};
+      if (depth === 'error' || depth === 'services') return () => {};
       const one = { names, depth };
       watches.add(one);
       void lookSoon();

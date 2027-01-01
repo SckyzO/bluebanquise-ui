@@ -12,6 +12,7 @@ import {
   nameLots,
   trialFailedQuery,
   trialPastQuery,
+  servicesDayQuery,
 } from '../data/promql';
 import { TrialRefused } from '../data/trial';
 import { lineOf } from '../data/thresholds';
@@ -710,6 +711,48 @@ describe('queryAlertsDay', () => {
     answering(RANGE, hang);
     const page = new AbortController();
     const asked = source.queryAlertsDay({ end: window.end, signal: page.signal });
+    page.abort();
+    await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('queryServicesDay', () => {
+  const JOBS = ['alertmanager', 'prometheus_master'];
+
+  it('asks once for every job, over the 48 half hours that end now', async () => {
+    const { source, answering, queries } = await setup();
+    answering(RANGE, () =>
+      json({
+        status: 'success',
+        data: {
+          resultType: 'matrix',
+          result: [{ metric: { job: 'alertmanager' }, values: [[1_798_005_931, '0']] }],
+        },
+      })
+    );
+    const { end, up } = await source.queryServicesDay({ jobs: JOBS, end: 1_798_005_931_700 });
+    expect(queries).toEqual([
+      {
+        query: servicesDayQuery(JOBS),
+        start: String(1_798_005_931 - 47 * 1800),
+        end: '1798005931',
+        step: '1800',
+      },
+    ]);
+    expect(end).toBe(1_798_005_931_000);
+    expect(up.get('alertmanager')!.at(-1)).toBe(false);
+    expect(up.has('prometheus_master')).toBe(false);
+  });
+
+  it('says why Prometheus refuses, and is given up with its signal', async () => {
+    const { source, answering } = await setup();
+    answering(RANGE, () => json(error422, 422));
+    await expect(source.queryServicesDay({ jobs: JOBS, end: window.end })).rejects.toThrow(
+      error422.error
+    );
+    answering(RANGE, hang);
+    const page = new AbortController();
+    const asked = source.queryServicesDay({ jobs: JOBS, end: window.end, signal: page.signal });
     page.abort();
     await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
   });

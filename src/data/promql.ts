@@ -1,6 +1,7 @@
 // The one place that writes PromQL. A site names a host in one of several labels, so a query for one
 // host is a union with a branch for each of them.
 import { hostBranches, type HostRules } from './hostOf';
+import { escapeRegex } from './logQuery';
 import { nameRegex } from './nameRegex';
 import { formatMatchers, type AlertMatcher } from './matchers';
 import type { GpuMetric, HostMetric } from './range';
@@ -116,6 +117,16 @@ export function alertsDayQuery(ignore: readonly AlertMatcher[] | null): string {
   const seen = (series: string) => `present_over_time(${series}[1h])`;
   const left = ignore === null ? '' : ` unless ${seen(`ALERTS{${formatMatchers(ignore)}}`)}`;
   return `count by (severity) (${seen('ALERTS{alertstate="firing"}')}${left}) or 0 * count(${seen('prometheus_build_info')})`;
+}
+
+/**
+ * Whether each of these scrape jobs was up all along the half hour before each point: 0 for a part of
+ * it down, no point with no sample. A job with several targets has the worst of them.
+ */
+export function servicesDayQuery(jobs: readonly string[]): string {
+  const any = jobs.map(escapeRegex).join('|');
+  const up = `up{${formatMatchers([{ name: 'job', op: '=~', value: any }])}}`;
+  return `min by (job) (min_over_time(${up}[30m]))`;
 }
 
 /** The side of its threshold on which a probe on a query fails. */

@@ -1,8 +1,10 @@
 import { Button, PipelineStages } from '@sckyzo/cosmos-react';
+import { useNodeMapStyle } from '../../app/useNodeMapStyle';
+import { DOT_COLORS } from '../../components/styleColors';
 import { NO_UPDATE_TONE } from './age';
 import { missingLine } from './missing';
 import { STAGE_ORDER } from './rows';
-import { STAGE_INTENT } from './stageIntent';
+import { stageIntent } from './stageIntent';
 import type { Stages } from './stages';
 import type { Stage } from './types';
 import type { Waiting } from './useOperations';
@@ -32,6 +34,7 @@ export function StageCounters({
   stage: Stage | null;
   onStage(stage: Stage | null): void;
 }) {
+  const { preset } = useNodeMapStyle().style;
   const unanswered = (id: Stage) => (counters[id].count === 0 ? (waiting[id] ?? null) : null);
   const lineOf = (id: Stage) => {
     const wait = unanswered(id);
@@ -45,7 +48,7 @@ export function StageCounters({
     <div className="flex flex-col items-start gap-2">
       <PipelineStages
         aria-label="Stages"
-        className="w-full"
+        className={`w-full ${DOT_COLORS[preset]}`}
         showConversion={false}
         // Cosmos's own format, but where a count is not one.
         formatCount={stages.some((id) => unanswered(id) !== null) ? countText : undefined}
@@ -54,7 +57,7 @@ export function StageCounters({
           label: counters[id].label,
           count: unanswered(id) === null ? counters[id].count : NaN,
           amount: lineOf(id),
-          intent: STAGE_INTENT[id],
+          intent: stageIntent(preset, id),
         }))}
         clearable
         selectedId={stage}

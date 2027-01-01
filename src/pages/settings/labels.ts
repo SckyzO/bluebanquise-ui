@@ -66,6 +66,8 @@ export const OVERVIEW: Record<keyof OverviewConfig, string> = {
   cpuGpuTile: 'CPU and GPU tile',
   tilesColor: 'Colored tiles',
   needsRows: 'Rows in What needs someone',
+  serviceJobs: 'Scrape jobs of the services',
+  serviceHosts: 'Hosts with their services',
   map: 'Cluster map on the Overview',
   widgets: 'Widgets of the Overview',
 };
