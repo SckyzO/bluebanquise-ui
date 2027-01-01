@@ -40,8 +40,20 @@ describe('the registry', () => {
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
     ['a site with it all', {}, LOKI, 'operator', ['load', 'happened', 'mine']],
     ['no Loki', {}, [], 'operator', ['load', 'happened', 'mine']],
-    ['no Loki, and Slurm alone', without('operation'), [], 'operator', ['load', 'happened', 'mine']],
-    ['no Loki, and Operation alone', without('slurm'), [], 'operator', ['load', 'happened', 'mine']],
+    [
+      'no Loki, and Slurm alone',
+      without('operation'),
+      [],
+      'operator',
+      ['load', 'happened', 'mine'],
+    ],
+    [
+      'no Loki, and Operation alone',
+      without('slurm'),
+      [],
+      'operator',
+      ['load', 'happened', 'mine'],
+    ],
     ['no Operation, no Slurm', none, LOKI, 'operator', ['load', 'happened', 'mine']],
     ['none of the three', none, [], 'operator', ['load', 'mine']],
     ['a viewer', {}, LOKI, 'viewer', ['load']],
