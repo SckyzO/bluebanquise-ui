@@ -82,6 +82,6 @@ On the maintainer's machine the sessions also share a git-ignored folder: `.supe
 - Specs and plans: `docs/superpowers/`, for the open issues only, with `mockup/real-sources.html` for the sources spec. The pull request that closes an issue removes its spec and its plan, once the choices that last are in `wiki/develop/`. A kept one may cite a removed file: read it with `git show 40dbb3e8:<path>`.
 - Sources spec, live mode and the real sources: `docs/superpowers/specs/2026-12-22-real-sources-design.md`. Plan: `docs/superpowers/plans/2026-12-22-real-sources.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
-- Documentation: `wiki/`, published on https://sckyzo.github.io/bluebanquise-ui/ after each merge to `main` (`docs.yml`).
+- Documentation: `wiki/`, published on https://sckyzo.github.io/bluebanquise-ui/ with each release (`docs.yml`), not after a merge.
 - Cosmos 0.23.0 gaps: `wiki/develop/cosmos.md`.
 - User guide with a screenshot of everything you can do: #126, at the end, once the UI is finished and not before. It completes `wiki/use/`, simple and written as a person would write it. Its pictures come from `make docs-pictures`, as the others do.
