@@ -32,6 +32,8 @@ The style gives each state its color, fill and shape on the maps, in their legen
 
 The tiles of the Overview follow the preset too, in the colors of their charts. The four that have a state also take its fill and a shape: see [the tiles in the other styles](../use/index.md#the-tiles-in-the-other-styles). They do not follow the single states below: a tile sums up several of them.
 
+The stages of Operations, the dot before the age of an issue and the mark of an error under maintenance follow the preset in the same way.
+
 To change single states, write them under `nodeMapStyle.states`, by layer and then by state:
 
 | Layer                      | States                                                                 |

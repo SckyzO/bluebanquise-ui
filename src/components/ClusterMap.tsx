@@ -16,13 +16,13 @@ import {
   hostLook,
   hostRows,
   LAYER_LABELS,
-  LAYER_MARKERS,
   mapGroups,
   unansweredState,
   type Layer,
 } from './mapLayers';
 import { warnOperatorNeeded } from './operatorNeeded';
-import { layerStates } from './nodeMapStyle';
+import { layerStates, markersOf } from './nodeMapStyle';
+import { MARKER_DIAMOND } from './markerDiamond';
 import { TipRows } from './TipRows';
 
 const wholeSnapshot = (s: Snapshot) => s;
@@ -102,6 +102,7 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
       })),
     [looks]
   );
+  const markers = useMemo(() => markersOf(style.preset, layer), [style.preset, layer]);
   const selectWaiting = useCallback((s: Snapshot) => unansweredState(layer, s), [layer]);
   const waiting = useSnapshot(selectWaiting);
   const states = useMemo(
@@ -125,7 +126,8 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
     <Grid
       groups={drawn}
       states={states}
-      markers={LAYER_MARKERS[layer]}
+      className={MARKER_DIAMOND[style.preset]}
+      markers={markers}
       legend
       showGroupCounts
       groupLayout="wrap"
