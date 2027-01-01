@@ -62,6 +62,12 @@ describe('WidgetLine', () => {
     const { container } = draw(ids);
     expect(bodies()).toEqual(drawn);
     expect(columns(container)).toBe(shares);
+    // One that is alone takes every column, whatever the other rows of its line share.
+    expect(
+      [...container.firstElementChild!.children].map((cell) =>
+        cell.classList.contains('col-span-full')
+      )
+    ).toEqual(drawn.map((text) => !text.endsWith(' beside')));
   });
 
   it('leaves the room of a widget that the role does not have to the others', () => {
