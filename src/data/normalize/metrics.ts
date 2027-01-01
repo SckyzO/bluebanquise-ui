@@ -1,5 +1,6 @@
 // Prometheus range queries → time series.
 import type { AlertsHour, Series } from '../model';
+import { HALF_HOUR_MS, HALF_HOURS, type JobsDay } from '../servicesDay';
 import type { StorageFree, StorageUse } from '../storage';
 import type { PromQueryRangeResponse, PromQueryResponse } from '../wire';
 import { severityOf } from './alerts';
@@ -42,6 +43,20 @@ export function fromAlertsDay(r: PromQueryRangeResponse, end: number): AlertsHou
     }
   }
   return hours;
+}
+
+/** The answer to `servicesDayQuery` for the 48 half hours that end at `end`, in ms. */
+export function fromServicesDay(r: PromQueryRangeResponse, end: number): JobsDay {
+  const up = new Map<string, (boolean | null)[]>();
+  for (const { metric, values } of r.data.result) {
+    const marks = new Array<boolean | null>(HALF_HOURS).fill(null);
+    for (const [seconds, value] of values) {
+      const i = HALF_HOURS - 1 - Math.round((end - seconds * 1000) / HALF_HOUR_MS);
+      if (i in marks) marks[i] = Number(value) === 1;
+    }
+    up.set(metric.job ?? '', marks);
+  }
+  return { end, up };
 }
 
 /** Keeps one value for a key that several series have: `worst` says which. */

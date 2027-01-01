@@ -205,6 +205,18 @@ describe('the list', () => {
       'Sat 08:00 UTCfor 4 hFan swapUpdate, 4 nodes, alice',
     ]);
   });
+
+  it('writes the kind for everybody, not only for a screen reader', () => {
+    open(
+      [
+        makePlan('p-1', NOW - HOUR, { state: 'running' }),
+        makePlan('p-2', SATURDAY, { kind: 'update' }),
+      ],
+      'list'
+    );
+    const hidden = rows().flatMap((row) => [...row.querySelectorAll('.sr-only')]);
+    expect(hidden.map((part) => part.textContent)).toEqual([]);
+  });
 });
 
 describe('a late one in the list', () => {

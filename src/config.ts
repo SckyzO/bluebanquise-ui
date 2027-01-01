@@ -18,6 +18,8 @@ import {
   readHostRules,
 } from './data/alertRules';
 import { matches, readMatchers, type AlertMatcher } from './data/matchers';
+import { readNodeset } from './data/nodeset';
+import { DEFAULT_SERVICE_JOBS, type ServiceJobs } from './data/servicesDay';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -110,7 +112,10 @@ export type NeedsRows = (typeof NEEDS_ROWS)[number];
 export const needsRowsOf = (text: `${NeedsRows}`): NeedsRows =>
   NEEDS_ROWS.find((rows) => `${rows}` === text)!;
 
-/** When the Overview turns red for the nodes that are down, and how the page starts. */
+/**
+ * When the Overview turns red for the nodes that are down, how the page starts, and where the past
+ * of the services is.
+ */
 export type OverviewConfig = {
   /** The share of the nodes that are down, in percent, from which it does. */
   downRedPercent: number;
@@ -121,12 +126,21 @@ export type OverviewConfig = {
   cpuGpuTile: boolean;
   tilesColor: TilesColor;
   needsRows: NeedsRows;
+  /** The scrape job of Prometheus that measures each service; null for none. */
+  serviceJobs: ServiceJobs;
+  /**
+   * The node set whose services the window of the services lists, SERVICE_HOSTS_MAX at most: each
+   * host is asked of Supervision apart. null for none.
+   */
+  serviceHosts: string | null;
   /** Whether the cluster map is beside "What needs someone". */
   map: boolean;
   widgets: WidgetLines;
   /** How each widget that has several forms is drawn. */
   forms: WidgetForms;
 };
+
+export const SERVICE_HOSTS_MAX = 4;
 
 export const DEFAULT_OVERVIEW: OverviewConfig = {
   downRedPercent: 5,
@@ -135,6 +149,8 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   cpuGpuTile: true,
   tilesColor: 'all',
   needsRows: 'auto',
+  serviceJobs: DEFAULT_SERVICE_JOBS,
+  serviceHosts: null,
   map: true,
   widgets: [['load', 'happened']],
   forms: firstForms(WIDGET_INFO),
@@ -265,7 +281,7 @@ export const DEFAULT_CONFIG: Config = {
     labels: { host: 'host', unit: 'app', level: 'level', group: null },
     datasource: 'loki',
   },
-  overview: DEFAULT_OVERVIEW,
+  overview: { ...DEFAULT_OVERVIEW, serviceHosts: 'mg1' },
   maps: DEFAULT_MAPS,
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
@@ -278,6 +294,7 @@ export const LIVE_DEFAULTS: Config = {
   clusterName: 'Cluster',
   links: { grafana: null, explore: null, alertmanager: null, prometheus: null, thanos: null },
   logs: { ...DEFAULT_CONFIG.logs, datasource: null },
+  overview: DEFAULT_OVERVIEW,
   kpis: { ...DEFAULT_KPI_EXPRESSIONS, storageUsed: null, storageFree: null },
 };
 
@@ -556,11 +573,42 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   if (!isRecord(rawOverview)) {
     problems.push('overview must be an object');
   }
-  const overview = { ...base.overview };
+  const rawJobs = (isRecord(rawOverview) ? rawOverview.serviceJobs : undefined) ?? {};
+  if (!isRecord(rawJobs)) {
+    problems.push('overview.serviceJobs must be an object');
+  }
+  const serviceJobs = { ...base.overview.serviceJobs };
+  if (isRecord(rawJobs)) {
+    for (const id of Object.keys(serviceJobs) as (keyof ServiceJobs)[]) {
+      const job = rawJobs[id];
+      if (job === undefined) continue;
+      // An empty one says that the site has none.
+      if (job === null) serviceJobs[id] = null;
+      else if (typeof job === 'string') serviceJobs[id] = job.trim() || null;
+      else {
+        problems.push(
+          `overview.serviceJobs.${id} must be the name of a scrape job of Prometheus, or null`
+        );
+      }
+    }
+  }
+  const overview = { ...base.overview, serviceJobs };
   const overviewFaults: string[] = [];
   if (isRecord(rawOverview)) {
     const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows, widgets, forms } =
       rawOverview;
+    const { serviceHosts } = rawOverview;
+    if (serviceHosts !== undefined) {
+      const text = serviceHosts === null ? '' : serviceHosts;
+      const read = typeof text === 'string' ? readNodeset(text) : null;
+      if (read !== null && 'hosts' in read && read.hosts.length <= SERVICE_HOSTS_MAX) {
+        overview.serviceHosts = String(text).trim() || null;
+      } else {
+        problems.push(
+          `overview.serviceHosts must be a node set of ${SERVICE_HOSTS_MAX} hosts at most, or null`
+        );
+      }
+    }
     if (downRedPercent !== undefined) {
       const { min, max } = DOWN_RED_RANGE;
       const value = toIntInRange(downRedPercent, min, max);
@@ -671,7 +719,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the ten objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the eleven objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
@@ -682,6 +730,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     ['logs', rawLogs, logs],
     ['logs.labels', rawLogLabels, logs.labels],
     ['overview', rawOverview, { ...overview, alertsRed: null }],
+    ['overview.serviceJobs', rawJobs, serviceJobs],
     ['maps', rawMaps, maps],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>

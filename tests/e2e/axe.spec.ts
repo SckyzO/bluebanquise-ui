@@ -227,20 +227,28 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
-      test(`axe finds nothing on the services with one down in the ${theme} theme`, async ({
+      test(`axe finds nothing on the services, all well then with one down, in the ${theme} theme`, async ({
         page,
       }) => {
         await page.addInitScript((theme) => {
           localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
         }, theme);
         await page.goto('/?director=1');
+        const services = page.getByRole('dialog', { name: 'Services' });
+        const marks = services.getByRole('img', { name: /last/ });
+        // The last 24 hours stay in the window while Prometheus is down.
+        await page.getByRole('button', { name: '6 services OK' }).click();
+        await expect(marks).toHaveCount(3);
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+        await page.keyboard.press('Escape');
         const director = page.getByRole('region', { name: 'Director' });
         await director.getByRole('button', { name: 'Stop Prometheus' }).click();
         await director.getByRole('button', { name: 'Close', exact: true }).click();
         await expect(page.getByText('Prometheus has not answered')).toBeVisible();
         await page.getByRole('button', { name: '5 of 6 services OK' }).click();
-        await expect(page.getByRole('dialog', { name: 'Services' })).toBeVisible();
-        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        await expect(services.getByRole('img', { name: /^Down in 1 of the last/ })).toBeVisible();
+        await expect(marks).toHaveCount(3);
         expect(await axeViolations(page)).toEqual([]);
       });
 

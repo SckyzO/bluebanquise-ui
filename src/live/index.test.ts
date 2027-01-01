@@ -1328,6 +1328,45 @@ describe('the lines of the services in the bell', () => {
   });
 });
 
+describe('another operator who logs in on the same page', () => {
+  const jdoe = { user: 'jdoe', role: 'operator' } as const;
+  const alice = { user: 'alice', role: 'operator' } as const;
+
+  async function claimed() {
+    const first = liveSite();
+    first.become(jdoe);
+    const site = opened({}, first);
+    await pass(SECOND);
+    await Promise.all([site.source.store.claim(['c001'], 'jdoe', false), pass(3 * SECOND)]);
+    const { board } = site.snapshot();
+    expect([board.me.user, board.claimByHost.get('c001')?.by]).toEqual(['jdoe', 'jdoe']);
+    return site;
+  }
+
+  // Wherever the board is in its period.
+  it.each([0, 3, 7, 9])('has the board as their own at once, %i s later', async (seconds) => {
+    const site = await claimed();
+    await pass(20 * SECOND + seconds * SECOND);
+    site.become(alice);
+    await pass(SECOND);
+    const { board } = site.snapshot();
+    expect(board.me.user).toBe('alice');
+    expect(board.claimByHost.get('c001')?.by).toBe('jdoe');
+  });
+
+  it('asks for the board once, and not when the session says the same', async () => {
+    const site = await claimed();
+    await pass(SECOND);
+    const before = times(site.asked, BOARD);
+    site.become({ ...jdoe });
+    expect(times(site.asked, BOARD)).toBe(before);
+    site.become(alice);
+    site.become({ ...alice });
+    await pass(SECOND);
+    expect(times(site.asked, BOARD)).toBe(before + 1);
+  });
+});
+
 describe('a tab hidden for long, whose ticks come once a minute', () => {
   const SLOWED: Clock = { ...browserClock, every: (_, run) => browserClock.every(MINUTE, run) };
   const DOWN = amAlert('NodeDown', { host: 'mg1' });

@@ -3,9 +3,9 @@
 //
 // Status is never color alone: maintenance and drained are hatched, a powered-off host, a host with
 // no alert and an idle Slurm node are hollow, a mixed one is half filled, a host that is not a
-// Slurm node is a small dashed outline, an error under maintenance is a red dot, a
-// danger state (error, down, critical) is a diamond, an unknown one a circle and a resuming node a
-// hollow circle, among squares.
+// Slurm node is a small dashed outline, an error under maintenance is a red dot, or
+// a small outlined diamond outside the default style, a danger state (error, down, critical) is a
+// diamond, an unknown one a circle and a resuming node a hollow circle, among squares.
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
 import { hasOperation, hasSlurm, hasSupervision, isLeftOut } from '../data/packs';
@@ -94,7 +94,8 @@ export const LAYER_STATES: Record<Layer, readonly LayerState[]> = {
   ],
 };
 
-// An error under maintenance: the maintenance would hide it, the dot keeps it in sight.
+// An error under maintenance: the maintenance would hide it, the dot keeps it in sight. Its color
+// here is the one of the default style: `markersOf` gives it that of each.
 const HIDDEN_ERROR = {
   id: 'hidden-error',
   label: 'Error under maintenance',

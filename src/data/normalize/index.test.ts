@@ -412,6 +412,7 @@ describe('fromWire', () => {
       expect(rest).toEqual({
         now: NOW,
         hosts: [],
+        otherPasses: new Map(),
         inventory: [],
         reads: {
           inventory: never,
@@ -785,6 +786,28 @@ describe('fromWire', () => {
         const s = snap({ summaries: { ...whole().summaries, supervision } });
         for (const host of s.hosts) expect(host).toMatchObject({ failed: [], latched: false });
       });
+    });
+
+    it('the list of Supervision may be of another pass than its summary', () => {
+      type State = SummaryV1['cluster']['state'];
+      const passesOf = (last_probe: string | null, state: State = 'ok') => {
+        const a = { ...contractHost(state, state), as_of: T };
+        const supervision = { data: pack('supervision', { a }), at: NOW, failure: null };
+        const [first] = wire.supervisionHosts.hosts;
+        const hosts = [{ ...first, state, failed: ['ssh'], last_probe }];
+        const list = { data: { ...wire.supervisionHosts, hosts }, at: NOW, failure: null };
+        const summaries = { ...whole().summaries, supervision };
+        return Object.fromEntries(snap({ summaries, supervisionHosts: list }).otherPasses);
+      };
+      const after = (ms: number) => new Date(T * 1000 + ms).toISOString();
+      expect(passesOf(after(0))).toEqual({});
+      // The summary has no fraction of a second.
+      expect(passesOf(after(999))).toEqual({});
+      expect(passesOf(after(1000))).toEqual({ a: { failed: ['ssh'], isOlder: false } });
+      expect(passesOf(after(-1))).toEqual({ a: { failed: ['ssh'], isOlder: true } });
+      expect(passesOf(null)).toEqual({});
+      // Of a host in maintenance, the summary gives the time of its answer, not of its pass.
+      expect(passesOf(after(-1), 'maintenance')).toEqual({});
     });
 
     describe('the probes of a host that were not checked', () => {

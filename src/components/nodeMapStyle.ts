@@ -9,9 +9,10 @@ import type {
   NodeGridFill,
   NodeGridIntent,
   NodeGridMark,
+  NodeGridMarker,
   NodeGridState,
 } from '@sckyzo/cosmos-react';
-import { LAYER_STATES, type Layer, type StateKey } from './mapLayers';
+import { LAYER_MARKERS, LAYER_STATES, type Layer, type StateKey } from './mapLayers';
 
 export type PresetId = 'bluebanquise' | 'colorblind' | 'contrast' | 'shapes';
 export type PublicLayer = 'federated' | 'supervision' | 'power' | 'slurm' | 'alerts';
@@ -207,6 +208,13 @@ export function layerStates(style: NodeMapStyle, layer: Layer): NodeGridState[] 
     ...lookOf(style, layer, s.id),
   }));
 }
+
+/** The markers of a layer for NodeGrid: an error under maintenance has the color of an error. */
+export const markersOf = (preset: PresetId, layer: Layer): NodeGridMarker[] =>
+  LAYER_MARKERS[layer].map((marker) => ({
+    ...marker,
+    intent: presetLook(preset, layer, 'error').intent,
+  }));
 
 /** The edits of a style without one layer's, as a fresh object. */
 function without(

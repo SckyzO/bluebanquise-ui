@@ -212,6 +212,37 @@ describe('what a source keeps of the answers that did not change', () => {
     expect(make).toHaveBeenCalledTimes(times);
   });
 
+  it('gives the same hosts while the passes of Supervision change nothing but their times', () => {
+    const [first] = answersOf(mulberry32(1)).inventory();
+    const inventory = { data: [{ ...first!, name: 'c001' }], at: START, failure: null };
+    const keep = createKeep(share);
+    /** What is shown when the summary tells the pass of `summed` and the list that of `listed`. */
+    const shownAt = (summed: number, listed: number) => {
+      const summary = answersOf(mulberry32(1)).summary('supervision', START);
+      summary.hosts = { c001: { state: 'ok', text: 'ok', url: '', as_of: summed / 1000 } };
+      const host = {
+        ...{ host: 'c001', group: 'fn_compute', state: 'ok' as const, latched: false },
+        ...{ maintenance: false, last_probe: new Date(listed).toISOString(), failed: [] },
+      };
+      const list = { hosts: [host], counts: { ok: 1, error: 0, maintenance: 0, unknown: 0 } };
+      const parts: WireParts = {
+        ...NO_PARTS,
+        inventory,
+        summaries: {
+          ...NO_PARTS.summaries,
+          supervision: { data: summary, at: START, failure: null },
+        },
+        supervisionHosts: { data: list, at: START, failure: null },
+      };
+      return read(parts, START + 30 * SECOND, undefined, keep);
+    };
+    const before = shownAt(START, START);
+    const between = shownAt(START + 20 * SECOND, START);
+    expect(between.otherPasses.get('c001')).toEqual({ failed: [], isOlder: true });
+    expect(between.hosts).toBe(before.hosts);
+    expect(shownAt(START + 20 * SECOND, START + 20 * SECOND).hosts).toBe(before.hosts);
+  });
+
   it('turns the hosts of a silent pack old at the same millisecond as without it', () => {
     const site = answersOf(mulberry32(1));
     const summary = site.summary('operation', START);

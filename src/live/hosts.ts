@@ -14,8 +14,11 @@ import { ABSENT_MS, ABSENT_ONCE_MS, type PackServer } from './packs';
 import { createTally, RETRY_MS, type Tally } from './poller';
 import type { HostAnswers, HostRoute, Reads } from './reads';
 
-/** Why a host is read: a page shows it, or Now lists it, in maintenance or in error. */
-type Depth = 'page' | 'maintenance' | 'error';
+/**
+ * Why a host is read: a page shows it, the window of the services lists those that run there, or Now
+ * lists it, in maintenance or in error.
+ */
+type Depth = 'page' | 'services' | 'maintenance' | 'error';
 type Route = keyof HostAnswers;
 
 /** How long the answers of a host that nobody watches any more are kept: a reader comes back. */
@@ -26,6 +29,8 @@ const RETRIED_MS = 300_000;
 /** How often each route is read. The configuration and the interfaces hardly change. */
 const PERIODS: Record<Depth, Partial<Record<Route, number>>> = {
   page: { supervision: 30_000, events: 30_000, config: 600_000, inventory: 600_000 },
+  // The events are for Now, which may list the same host.
+  services: { supervision: 30_000, events: 300_000 },
   // Sooner when the lists say something else of the host. A maintenance that ends and another that
   // starts between two reads of the summary cannot be seen: who and why are then the old ones.
   maintenance: { supervision: 300_000, events: 300_000 },
@@ -431,7 +436,11 @@ export function createHosts({
   function toWatch(): Map<string, Depth> {
     const namesAt = (at: Depth) =>
       new Set([...watches].flatMap(({ names, depth }) => (depth === at ? names : [])));
-    const hosts = new Map<string, Depth>([...namesAt('page')].map((host) => [host, 'page']));
+    const hosts = new Map<string, Depth>(
+      (['services', 'page'] as const).flatMap((depth) =>
+        [...namesAt(depth)].map((host) => [host, depth] as const)
+      )
+    );
     // Those in maintenance first: without its detail, Now cannot say who started one and why.
     const ofNow = (['maintenance', 'error'] as const).flatMap((depth) =>
       [...namesAt(depth)].sort().map((host) => ({ host, depth }))

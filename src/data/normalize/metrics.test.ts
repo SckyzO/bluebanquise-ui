@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PromQueryRangeResponse } from '../wire';
-import { fromAlertsDay, fromPromRange, fromStorageFree, fromStorageUsed } from './metrics';
+import {
+  fromAlertsDay,
+  fromPromRange,
+  fromServicesDay,
+  fromStorageFree,
+  fromStorageUsed,
+} from './metrics';
 
 // The example of the Prometheus HTTP API documentation (GET /api/v1/query_range), with a NaN, a
 // +Inf and a sample out of order added to the second series.
@@ -103,6 +109,42 @@ describe('fromAlertsDay', () => {
       { metric: { severity: 'info' }, values: [[END, '8']] },
     ]).slice(-1);
     expect(last!.counts).toEqual({ critical: 0, warning: 7, info: 8 });
+  });
+});
+
+describe('fromServicesDay', () => {
+  const END = 1_798_005_931;
+  const HALF_HOUR = 1800;
+  type Result = PromQueryRangeResponse['data']['result'];
+  const day = (result: Result) =>
+    fromServicesDay({ status: 'success', data: { resultType: 'matrix', result } }, END * 1000);
+
+  it('has the 48 half hours of each job up to the end, null for one with no point', () => {
+    const { end, up } = day([
+      {
+        metric: { job: 'alertmanager' },
+        values: [
+          [END - 47 * HALF_HOUR, '1'],
+          [END - HALF_HOUR, '0'],
+          [END, '1'],
+        ],
+      },
+      { metric: { job: 'prometheus_master' }, values: [[END, '1']] },
+    ]);
+    expect(end).toBe(END * 1000);
+    expect([...up.keys()]).toEqual(['alertmanager', 'prometheus_master']);
+    const alertmanager = up.get('alertmanager')!;
+    expect(alertmanager).toHaveLength(48);
+    expect([alertmanager[0], alertmanager[1], ...alertmanager.slice(-2)]).toEqual([
+      true,
+      null,
+      false,
+      true,
+    ]);
+  });
+
+  it('has no job for an answer without a series', () => {
+    expect(day([]).up.size).toBe(0);
   });
 });
 

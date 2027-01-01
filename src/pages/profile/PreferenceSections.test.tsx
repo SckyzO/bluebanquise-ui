@@ -54,6 +54,11 @@ describe('the preference sections', () => {
     const card = (name: string) => screen.getByRole('radio', { name });
     const stored = () => JSON.parse(localStorage.getItem('bbui.preferences')!).news;
 
+    it('has an icon beside its title, as the other sections have', () => {
+      const { container } = show();
+      expect(container.querySelector('svg.lucide-sparkles')).toBeInTheDocument();
+    });
+
     it('has three cards, each with its words and a drawing that no screen reader hears', () => {
       show();
       const group = screen.getByRole('radiogroup', { name: 'New since your visit' });

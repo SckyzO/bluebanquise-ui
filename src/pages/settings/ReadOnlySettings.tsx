@@ -24,6 +24,7 @@ import {
 import { useConfig, type CustomLink } from '../../config';
 import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
+import type { ServiceJobs } from '../../data/servicesDay';
 import { ConfigFileCard } from './ConfigFileCard';
 import {
   AGES,
@@ -102,6 +103,8 @@ export function ReadOnlySettings() {
             <DescriptionList.Item label={OVERVIEW.needsRows}>
               {labelOf(NEEDS_ROWS_OPTIONS, `${overview.needsRows}`)}
             </DescriptionList.Item>
+            <Written label={OVERVIEW.serviceJobs} text={jobsText(overview.serviceJobs)} />
+            <Written label={OVERVIEW.serviceHosts} text={overview.serviceHosts} />
             <DescriptionList.Item label={OVERVIEW.map}>
               {labelOf(YES_NO, `${overview.map}`)}
             </DescriptionList.Item>
@@ -195,6 +198,12 @@ export function ReadOnlySettings() {
 
 const labelOf = <T extends string>(options: { value: T; label: string }[], value: T) =>
   options.find((option) => option.value === value)!.label;
+
+/** The jobs that the site has, without their services: most have the name in them. */
+const jobsText = (jobs: ServiceJobs) =>
+  Object.values(jobs)
+    .filter((job) => job !== null)
+    .join(', ');
 
 function ValuesCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (

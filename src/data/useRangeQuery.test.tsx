@@ -43,6 +43,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>, re
     queryTrial: () => Promise.resolve({ label: null, values: new Map() }),
     queryTrialPast: () => Promise.resolve({ points: [], failed: new Map() }),
     queryAlertsDay: () => Promise.resolve([]),
+    queryServicesDay: () => Promise.resolve({ end: 0, up: new Map() }),
     queryStorageUsed: () => Promise.reject(new Error('unused')),
     queryStorageFree: () => Promise.reject(new Error('unused')),
     act: {
