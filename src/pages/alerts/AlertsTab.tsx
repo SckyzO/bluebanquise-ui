@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { focusableHeading, focusIfLost, focusIsLost, pageHeading } from '../../app/focus';
 import { ALERTS_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
-import { withParams } from '../../app/withParams';
+import { withChanges, withParams } from '../../app/withParams';
 import { backToOpener } from '../../components/actions/backToOpener';
 import { menuItems } from '../../components/actions/menuItems';
 import {
@@ -80,12 +80,7 @@ export function AlertsTab() {
   // Sets or clears ?alert=; the other parameters stay as they are.
   const setAlert = useCallback(
     (fp: string | null, options: { replace: boolean; state?: unknown }) =>
-      setParams((current) => {
-        const next = new URLSearchParams(current);
-        if (fp === null) next.delete('alert');
-        else next.set('alert', fp);
-        return next;
-      }, options),
+      setParams((current) => withChanges(current, { alert: fp }), options),
     [setParams]
   );
   // From the list: one new entry, marked. Back from the drawer then returns to the list.
