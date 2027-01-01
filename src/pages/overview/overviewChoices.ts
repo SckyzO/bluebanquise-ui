@@ -36,6 +36,12 @@ const ROWS = NEEDS_ROWS.map((n) => `${n}` as const);
 export const isCompact = (look: TilesLook): boolean =>
   look === 'bars-compact' || look === 'rings-compact';
 
+/** Whether the tile of the CPUs and the GPUs is there, on a site with Slurm. A phone has one look. */
+export const hasCpuGpuTile = (
+  { look, cpuGpuTile }: Pick<Chosen, 'look' | 'cpuGpuTile'>,
+  phone: boolean
+): boolean => cpuGpuTile && (phone || !isCompact(look));
+
 /** A choice holds for the site's value it was made against, and is dropped when it is that value. */
 const useChoice = <T extends string>(
   key: keyof typeof OVERVIEW_CHOICE_KEYS,

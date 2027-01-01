@@ -1,5 +1,5 @@
 import { usePaired, useWindow } from '../../../components/table/widths';
-import { arrange, WIDGET_PLACES, type WidgetId } from '../../../components/widgetLines';
+import { arrange, WIDGET_INFO, type WidgetId } from '../../../components/widgetLines';
 import { WIDGETS } from './registry';
 import { useWidgetSite } from './useWidgetSite';
 
@@ -14,7 +14,7 @@ export function WidgetLine({ ids }: { ids: readonly WidgetId[] }) {
   const shown = ids.filter((id) => WIDGETS[id].isOffered(site));
   if (shown.length === 0) return null;
   const { columns, isAlone } = arrange(
-    shown.map((id) => WIDGET_PLACES[id]),
+    shown.map((id) => WIDGET_INFO[id].places),
     split ? 4 : paired ? 2 : 1
   );
   return (

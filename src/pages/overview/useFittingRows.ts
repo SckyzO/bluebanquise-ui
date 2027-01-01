@@ -123,7 +123,7 @@ export function useFittingRows({
 }: {
   isOn: boolean;
   most: number;
-  /** Whether the map is beside the list: the whole page can then fit. */
+  /** Whether the page has two columns of cards: it can then fit whole. */
   isSplit: boolean;
   firstData: FirstData;
   settledFor: string;

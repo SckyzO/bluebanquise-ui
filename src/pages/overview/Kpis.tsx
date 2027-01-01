@@ -29,7 +29,7 @@ import { ChartTile } from './ChartTile';
 import { Failure } from './MetricKpi';
 import { AgesChart, AlertsChart, HostsChart, JobsChart, RacksChart, WordLine } from './mixedCharts';
 import { useNowData } from './nowData';
-import { isCompact, useOverviewChoices } from './overviewChoices';
+import { hasCpuGpuTile, useOverviewChoices } from './overviewChoices';
 import { firingAlerts } from './stats';
 import { Legend, Mark, TileMeter } from './TileBar';
 import { computeOf, infrastructureOf, type ComputeCounts, type RedRule } from './tileCounts';
@@ -559,9 +559,9 @@ export function Kpis() {
   const slurm = useSnapshot(hasSlurm);
   const hosts = !useSnapshot(hasNodesAlone) && !noPack;
   const window = useWindow();
-  const { look, cpuGpuTile } = useOverviewChoices();
-  // A phone draws the same tiles whatever the look.
-  const allocated = slurm && cpuGpuTile && (window.phone || !isCompact(look));
+  const choices = useOverviewChoices();
+  const { look } = choices;
+  const allocated = slurm && hasCpuGpuTile(choices, window.phone);
   const has = { hosts, slurm, allocated };
   const tiles = TILES.filter(({ needs }) => needs === undefined || has[needs]);
   const count = tiles.length;
