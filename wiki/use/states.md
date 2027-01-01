@@ -21,13 +21,13 @@ BBUI makes one state from the three. The map calls it "Federated".
 
 ## Maintenance comes before Error
 
-A host with both shows as Maintenance, with a red dot on the map: "Error under maintenance".
+A host with both shows as Maintenance, with a red dot on the map: "Error under maintenance". With another [style of the map](../configure/look.md#node-map-style) than BlueBanquise, the dot is a small diamond with an outline.
 
 If Operation or Slurm stops answering, the map says "Not on the map" with its name.
 
 ## An error stays until someone acknowledges it
 
-To acknowledge is to say "I have seen it". Until then the host stays in Error, even if the probe passes again. If the probe still fails, repair the host first: it stays in Error.
+To acknowledge is to say "I have seen it". Until then the host stays in Error, even if the probe passes again. If the probe still fails, repair the host first: it stays in Error. [Bring it back](out-and-back.md#bring-it-back) has the steps in order.
 
 ## A host in maintenance is left alone
 
@@ -47,7 +47,7 @@ A host's page says "Draining" while jobs still run on it, then "Drained". The li
 
 ## A drained node that stops answering stays Drained
 
-If you power off a drained node to repair it, it stays "Drained", with "not responding" beside it. Its general state is then Error, or Maintenance with the red dot.
+If you power off a drained node to repair it, it stays "Drained", with "not responding" beside it. Its general state is then Error, or Maintenance with the mark of an error.
 
 ## A resumed node is Resuming first
 

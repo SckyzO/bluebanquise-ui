@@ -2,8 +2,10 @@
 // (types.ts): the public titles, and who, when and the kind of an update.
 import { Avatar, AvatarGroup, Badge } from '@sckyzo/cosmos-react';
 import { formatWhen } from '../../app/time';
+import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { SeverityBadge } from '../../components/SeverityBadge';
+import { DOT_COLORS, ORANGE } from '../../components/styleColors';
 import { CountedSet, Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
 import { isLongSet } from '../../components/table/pageOf';
 import { useConfig } from '../../config';
@@ -13,7 +15,7 @@ import type { Chip } from '../../data/signals';
 import { NO_UPDATE_TONE, ageTone, noUpdateText } from './age';
 import { MUTED, STAGE_LABELS, ageOf, countOf, entryText, whoText } from './itemText';
 import { titleOf } from './rows';
-import { STAGE_INTENT } from './stageIntent';
+import { stageBadge } from './stageIntent';
 import type { Row } from './stages';
 
 /** A node's state on its layer where the chip is one; an alert's severity otherwise. */
@@ -37,9 +39,10 @@ export function ChipBadge({ chip }: { chip: Chip }) {
 }
 
 export function StageCell({ row }: { row: Row }) {
+  const { preset } = useNodeMapStyle().style;
   return (
-    <span>
-      <Badge intent={STAGE_INTENT[row.stage]}>{STAGE_LABELS[row.stage]}</Badge>
+    <span className={preset === 'colorblind' ? ORANGE : undefined}>
+      <Badge intent={stageBadge(preset, row.stage)}>{STAGE_LABELS[row.stage]}</Badge>
       {row.who.mine && <span className="sr-only">, yours</span>}
     </span>
   );
@@ -124,11 +127,12 @@ const AGE_DOT = { success: 'bg-green-500', warning: 'bg-amber-500', danger: 'bg-
 /** The color is the dot's; the text carries the value. */
 export function LateAge({ ms }: { ms: number }) {
   const { operations: config } = useConfig();
+  const { preset } = useNodeMapStyle().style;
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full ${AGE_DOT[ageTone(ms, config)]}`}
+        className={`size-1.5 shrink-0 rounded-full ${AGE_DOT[ageTone(ms, config)]} ${DOT_COLORS[preset]}`}
       />
       <span>{formatDuration(ms)}</span>
     </span>

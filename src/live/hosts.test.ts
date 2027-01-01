@@ -252,6 +252,40 @@ describe('a host that a page shows', () => {
   });
 });
 
+describe('the hosts whose services the window of the Overview lists', () => {
+  it('have their checks read every 30 seconds, until it closes', async () => {
+    const site = openedBy('operator');
+    const close = site.source.watchHosts(['c017'], 'services');
+    await pass(65 * SECOND);
+    const { detail, events } = routesOf('c017');
+    expect(timesOf(site, detail)).toEqual([0, 30, 60]);
+    // Now, which may watch the same host, keeps its events.
+    expect(new Set(askedOfHosts(site))).toEqual(new Set([detail, events]));
+    expect(detailOf(site, 'c017').supervision?.probes.length).toBeGreaterThan(0);
+    close();
+    const asked = askedOfHosts(site).length;
+    await pass(5 * MINUTE);
+    expect(askedOfHosts(site)).toHaveLength(asked);
+  });
+
+  it('are read for the window too when Now watches them in error', async () => {
+    const site = openedBy('operator');
+    site.source.watchHosts(['c017'], 'error');
+    await pass(SECOND);
+    site.source.watchHosts(['c017'], 'services');
+    await pass(SECOND);
+    const { detail, events } = routesOf('c017');
+    expect(askedOfHosts(site)).toEqual([events, detail]);
+  });
+
+  it('are not read for a viewer', async () => {
+    const site = openedBy('viewer');
+    site.source.watchHosts(['c017'], 'services');
+    await pass(MINUTE);
+    expect(askedOfHosts(site)).toEqual([]);
+  });
+});
+
 describe('the hosts in error', () => {
   it('have their events read at once, then after 5 minutes, and nothing else', async () => {
     const site = openedBy('operator');

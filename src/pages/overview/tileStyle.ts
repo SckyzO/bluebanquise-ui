@@ -2,6 +2,7 @@
 // own and not the looks of the map: here the part of a bar is filled where the map has a hollow mark.
 import type { KpiCardIntent, NodeGridIntent } from '@sckyzo/cosmos-react';
 import type { PresetId } from '../../components/nodeMapStyle';
+import { ORANGE } from '../../components/styleColors';
 import { TONE_COLOR, type StateTone, type TilePart, type Tone } from './tileParts';
 import type { TileState } from './tileStates';
 
@@ -82,10 +83,6 @@ export const stateShape = (preset: PresetId, state: TileState) =>
         color: toneColor(preset, STATE_TONE[state]),
       };
 
-// `KpiCard` has no orange intent for a critical state: the tile has its own values of the red ones.
-// On this fill, the orange of a light theme is too pale for small words: they take the next one.
-const ORANGE =
-  '[--color-red-50:var(--color-orange-50)] [--color-red-300:var(--color-orange-300)] [--color-red-400:var(--color-orange-400)] [--color-red-500:var(--color-orange-500)] [--color-red-700:var(--color-orange-800)]';
 // The ring is inside the border, so that the row does not grow with it.
 const THICK = 'border-red-500! bg-red-500/20! inset-ring inset-ring-red-500';
 // The red of the small words in a light theme is too pale on that fill too, on the sand theme first.
