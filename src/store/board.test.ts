@@ -282,6 +282,10 @@ describe('the board', () => {
       expect(titles(cleaned, older, note)).toEqual(['PSU swapped']);
       expect(titles(cleaned, note)).toEqual(['fan noisy']);
       expect(titles(cleaned)).toEqual(['probes green']);
+      // Written in the same millisecond as the return.
+      expect(
+        titles(entry('l-1', { kind: 'logbook', text: 'fan changed', at: NOW - HOUR }))
+      ).toEqual(['fan changed']);
     });
 
     it('nothing is new since the last visit but what was', () => {
@@ -301,8 +305,9 @@ describe('the board', () => {
 
   it('reads what was written before the nodes went out no more often for many returns than for one', () => {
     let reads = 0;
-    // The board of a long-past visit has them both. The search for a title may end on the first one.
-    const first = entry('n-2', { text: 'weeks ago', at: NOW - 30 * DAY });
+    // A long-past visit: the board is given both. The search for a title may end on the first one, an
+    // action, which titles nothing.
+    const first = did('j-2', 'c1', 'Power reset', 'weeks ago', 30 * DAY);
     const old = new Proxy(entry('n-1', { text: 'months ago', at: NOW - 90 * DAY }), {
       get(target, key, receiver) {
         reads += 1;

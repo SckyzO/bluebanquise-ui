@@ -76,8 +76,8 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   if (outSince === undefined || outSince === null) return back.text;
   const hosts = new Set(back.hosts);
   let note: StoreEntry | undefined;
-  // Newest first: the first one found is the newest, and past the time out there is none to find. A
-  // board has months of entries when its reader's last visit is that old.
+  // Newest first: the first one found is the newest, and none older than the time out counts. A board
+  // may have months of entries, when its reader's last visit is that old.
   for (const e of entries) {
     if (e.at < outSince) break;
     if (e.kind !== 'logbook' && e.kind !== 'note') continue;
