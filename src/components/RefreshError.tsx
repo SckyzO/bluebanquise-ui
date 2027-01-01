@@ -2,7 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 
 /**
  * Beside a chart or a value that stays on screen though its last refresh failed: what the tool
- * answered. Nothing when `error` is null.
+ * answered. Or what a map lacks, when a pack gives nothing. Nothing when `error` is null.
  */
 export function RefreshError({
   error,

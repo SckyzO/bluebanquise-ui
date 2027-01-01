@@ -318,8 +318,8 @@ function RackList({
   const shown = racks.slice(0, max);
   return (
     <>
-      {/* One grid for all the racks: every bar ends where the longest text starts. On a
-          phone that text wraps before the bars get too short to read. */}
+      {/* One grid for all the racks: every bar ends where the longest text starts. Where
+          there is no room, that text wraps before the bars get too short to read. */}
       <ul
         {...label}
         className="grid grid-cols-[min(var(--name),40%)_minmax(3rem,1fr)_auto] gap-x-3 gap-y-2.5 text-sm"

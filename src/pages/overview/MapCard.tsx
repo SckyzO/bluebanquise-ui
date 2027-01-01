@@ -3,7 +3,8 @@ import { useId, useState } from 'react';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
 import { MapModes } from '../../components/maps/MapModes';
 import { MapView } from '../../components/maps/MapView';
-import { useModeSub, type useMapMode } from '../../components/maps/useMapMode';
+import { useModeClick, useModeSub, type useMapMode } from '../../components/maps/useMapMode';
+import { RefreshError } from '../../components/RefreshError';
 import type { Snapshot } from '../../data/model';
 import { hasOperation, hasSlurm, hasSupervision, leftOutText } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
@@ -37,6 +38,7 @@ export function MapCard({ modes, mode, setMode }: ReturnType<typeof useMapMode>)
   const leftOut = useSnapshot(selectLeftOut);
   const layer = installed[picked] === false ? 'fed' : picked;
   const sub = useModeSub(mode);
+  const click = useModeClick(mode);
   // A region named by its title, as a Panel is, and as tall as its cell.
   return (
     <section aria-labelledby={id} className="h-full">
@@ -52,7 +54,10 @@ export function MapCard({ modes, mode, setMode }: ReturnType<typeof useMapMode>)
               </div>
               {/* In the place of the line, not under it: the page is no higher while a pack is silent. */}
               {layer === 'fed' && leftOut !== null ? (
-                <p className="text-sm">{`Not on the map: ${leftOut}`}</p>
+                <p className="flex flex-wrap gap-x-1.5 text-sm text-(--color-text-secondary)">
+                  <RefreshError what="Not on the map" error={leftOut} className="text-sm!" />{' '}
+                  {click !== null && <span>{click}</span>}
+                </p>
               ) : (
                 <p className="text-sm text-(--color-text-secondary)">{sub ?? SUBTITLES[layer]}</p>
               )}

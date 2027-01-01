@@ -53,6 +53,24 @@ export function useMapMode(place: keyof typeof MAP_CHOICE_KEYS, groups?: string[
   return { modes, mode, setMode };
 }
 
+/** What a click on a map opens, where its marks do not say it: null for a tile or a mark per host. */
+export function useModeClick(mode: MapMode): string | null {
+  const racks = useSnapshot(selectRacks);
+  const slice = `slice of ${SLICE_SIZE} names`;
+  switch (mode) {
+    case 'marks':
+    case 'hosts':
+      return null;
+    case 'racks':
+      return 'A click opens its nodes';
+    case 'bars':
+      // Only what is whole is a button: a rack, or else a slice of names.
+      return `A click on a whole ${racks ? 'rack' : slice} opens its nodes`;
+    case 'dots':
+      return `A click on a dot opens its ${racks ? 'rack' : slice}`;
+  }
+}
+
 /**
  * The line under the title of a map, null in Marks, where each page has its own. `toForm`: a click
  * on a rack adds its nodes to a form instead of opening it.
@@ -61,6 +79,7 @@ export function useModeSub(mode: MapMode, toForm = false): string | null {
   const { canRead } = useRole();
   const racks = useSnapshot(selectRacks);
   const islands = useSnapshot(selectIslands);
+  const click = useModeClick(mode);
   switch (mode) {
     case 'marks':
       return null;
@@ -73,15 +92,12 @@ export function useModeSub(mode: MapMode, toForm = false): string | null {
       const tile = `One tile per ${racks ? 'rack' : `${SLICE_SIZE} names`}`;
       return toForm
         ? `${tile}. Click a ${racks ? 'rack' : 'tile'} to add its nodes to the form.`
-        : `${tile}. A click opens its nodes`;
+        : `${tile}. ${click}`;
     }
     case 'bars': {
       const bar = `One bar per ${islands ? 'island' : 'group'}`;
-      // Only what is whole is a button: a rack, or else a slice of names.
       const whole = `a whole ${racks ? 'rack' : `slice of ${SLICE_SIZE} names`}`;
-      return toForm
-        ? `${bar}. Click ${whole} to add its nodes to the form.`
-        : `${bar}. A click on ${whole} opens its nodes`;
+      return toForm ? `${bar}. Click ${whole} to add its nodes to the form.` : `${bar}. ${click}`;
     }
     case 'dots': {
       const unit = racks ? 'rack' : `slice of ${SLICE_SIZE} names`;
