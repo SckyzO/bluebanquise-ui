@@ -71,7 +71,7 @@ Each is a PromQL expression of 1 to 1000 characters that gives a series for each
 }
 ```
 
-- **Several series for one mountpoint**, such as one for each login node, count as one file system. BBUI keeps the fullest, and the least space left.
+- **Several series for one mountpoint**, such as one for each login node, count as one file system. BBUI keeps the fullest, and the least space left. Keep `max by (mountpoint)` and `min by (mountpoint)` in your expressions all the same: without them, when every node mounts the same file system, Prometheus sends 7 days of values for each node every 5 minutes.
 - **A series without the label** shows as "no mountpoint".
 - **A bar** turns orange from 80 % and red from 90 %. A quota that is passed shows above 100 %.
 - **"Full in about 9 days"** follows the slope of the last 7 days. It is there when the file system fills, has at least a day of values, and would be full in less than 6 months. These words are red from 90 %, and when it would be full within 7 days, even below 90 %.
