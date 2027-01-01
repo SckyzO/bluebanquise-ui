@@ -23,7 +23,7 @@ Then choose what you have:
 1. Choose the probe and give its arguments, if it takes some.
 2. Say where: some groups, or some hosts.
 3. In the demo, name a few hosts under "Try it", 16 at most, and run it. Nothing is written: no error, no drain.
-4. Click "Copy the lines".
+4. Click "Copy the lines". With several groups, each one has a block and its own copy button.
 
 [![A probe on a mounted filesystem, tried on four hosts: one of them fails](../images/shots/task-probe-pack-light.png#only-light)](../images/shots/task-probe-pack-light.png)
 [![A probe on a mounted filesystem, tried on four hosts: one of them fails](../images/shots/task-probe-pack-dark.png#only-dark)](../images/shots/task-probe-pack-dark.png)
@@ -34,11 +34,11 @@ Above 16 hosts, you may have to type their number before you see the lines.
 
 ## A Prometheus query
 
-1. Type the query, or start from an example. It must give one value for each host.
+1. Give the probe a name and type the query, or start from an example. The query must give one value for each host.
 2. Choose "above" or "below", and the threshold.
 3. Say where.
 4. Look at the result: which hosts would fail now, and what the last 7 days would have given.
-5. Click "Copy the lines".
+5. Click "Copy the lines". With several groups, each one has a block and its own copy button.
 
 [![A query on the memory temperature of the GPUs: no host would fail now, nor over the last 7 days](../images/shots/task-probe-query-light.png#only-light)](../images/shots/task-probe-query-light.png)
 [![A query on the memory temperature of the GPUs: no host would fail now, nor over the last 7 days](../images/shots/task-probe-query-dark.png#only-dark)](../images/shots/task-probe-query-dark.png)
@@ -50,11 +50,15 @@ If a good host would fail, your threshold is too low or too high. [Today's packs
 1. Give it a name. With `ssh_` at the start, it runs on the host. Without, it runs on the management host.
 2. Copy the script that BBUI gives, and change it to check what you want.
 3. Install it on the management host with the command under it.
-4. Come back to "Probe of the pack" and choose it there, to get its lines.
+4. Come back to "Probe of the pack" and choose it there, to get its lines. If it is not in the list, type its name.
 
 ## Put it in the inventory
 
-Paste the lines in the file where your site already sets `bluebanquise_supervision_checks`. The form names it. Then apply the `bluebanquise_supervision` role on the management host.
+Paste the lines in the file where your site already sets `bluebanquise_supervision_checks`. The form shows its usual name, `group_vars/all/bluebanquise_supervision.yml`, and yours may be another one.
+
+If you chose some hosts rather than groups, there is a second block, which makes a group for them. Copy it too, into the file in `cluster/groups/` that the form names.
+
+Then apply the `bluebanquise_supervision` role on the management host.
 
 "Copy the whole block" is only for a site that does not set this variable yet. Anywhere else, it would replace all your other probes.
 

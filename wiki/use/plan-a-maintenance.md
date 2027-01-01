@@ -38,11 +38,11 @@ The "Planned" tab has the plans in a calendar. Click one to see its nodes, its s
 You cannot edit a plan. Open it, then:
 
 - **Before it starts:** "Cancel…". The nodes that it already drained go back to production. Then make another plan.
-- **While it runs:** "End now…". BBUI checks the nodes at once and brings back those that pass.
+- **While it runs:** "End now…". BBUI checks the nodes at once and brings back those that pass. After a "Drain only", they all go back at once.
 
 ## If it goes wrong
 
-- A plan can start late, or [not start](index.md#when-a-plan-did-not-start): a banner says so, with "Start now…".
+- A plan that is up to 15 minutes late starts by itself. After that, [it waits for you](index.md#when-a-plan-did-not-start): a banner says so, with "Start now…".
 - A node that fails its checks at the end stays in maintenance, and the plan is "Held". See [what to do then](../run/troubleshooting.md#a-planned-maintenance-left-nodes-out).
 
 ## What a viewer sees

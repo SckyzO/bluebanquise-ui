@@ -38,7 +38,7 @@ When somebody has all the nodes, the button is "Take over…". It says who is on
 
 Click "I'm done" in the panel, or on the page of the host. The nodes are free again.
 
-You can also do nothing. The claim ends by itself once all its nodes are back in production. On a live site, this needs [an account for BBUI on the packs](../install/packs.md#let-bbui-end-the-claims).
+You can also do nothing. The claim ends by itself once all its nodes are back in production, with no alert left on them. On a live site, this needs [an account for BBUI on the packs](../install/packs.md#let-bbui-end-the-claims).
 
 ## What a viewer sees
 

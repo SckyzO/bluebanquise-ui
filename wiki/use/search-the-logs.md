@@ -12,7 +12,7 @@ This works in the demo, and on a live site that has Loki. It is for an [operator
 
 1. Open Logs.
 2. Choose the time range, at the top right.
-3. Keep some hosts, with "Hosts", "Group" or "Rack".
+3. Keep some hosts, with "Hosts" or "Group". "Rack" is there too when your inventory gives racks.
 4. Keep one program with "Unit", such as `slurmd`.
 5. Turn off the levels that you do not want. To see the errors only, turn off "warning" and "info".
 6. Type a word or a phrase in "Line contains".
@@ -39,7 +39,7 @@ New lines come in by themselves. Click "Pause" to hold them, and again to go on.
 
 - Copy the address of the page: a colleague who opens it gets the same filters.
 - "Save filter" keeps it [under a name](shortcuts.md#save-a-filter).
-- "Open in Explore" opens the same search in Grafana.
+- "Open in Explore" opens the same search in Grafana, when your site has a link to it.
 
 ## The logs of one host
 
