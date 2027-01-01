@@ -4,7 +4,7 @@ icon: lucide/layout-grid
 
 # Tiles and Operations thresholds
 
-Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, and when the Operations page groups or flags a problem:
+Add these keys to [your template](index.md#use-a-template) to change what the tiles ask Prometheus, when the Overview turns red, where the history of the services comes from, and when the Operations page groups or flags a problem:
 
 ```json
 {
@@ -123,6 +123,38 @@ BBUI corrects what it cannot use, and the banner of the configuration says it:
 | More than four places on a line    | What does not fit goes on a new line, right under  |
 
 A widget that is on no line asks nothing of any source. Without "Load and power" and without the tile of the CPUs and the GPUs, BBUI does not ask Prometheus for their numbers on the Overview.
+
+## The history of the services
+
+The window of "6 services OK" shows [the last 24 hours of each service](../use/index.md#the-last-24-hours-of-the-services). BBUI reads them in Prometheus, from the metric `up` of a scrape job for each service. `serviceJobs`, in `overview`, names these jobs:
+
+| Key            | Default                    | What to add to Prometheus                                                                             |
+| -------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `supervision`  | `bluebanquise_supervision` | A job for the exporter of the Supervision pack, in `prometheus_exporters_to_scrape` of your inventory |
+| `alertmanager` | `alertmanager`             | A job for Alertmanager, on port 9093 by default                                                       |
+| `prometheus`   | `prometheus_master`        | Nothing: the role of BlueBanquise makes this job                                                      |
+| `loki`         | `null`                     | A job for Loki, on port 3100 by default, and its name here                                            |
+
+For example, on a site that also measures Loki, and where the job of Prometheus has another name:
+
+```json
+{
+  "overview": {
+    "serviceJobs": {
+      "prometheus": "prometheus",
+      "loki": "loki"
+    }
+  }
+}
+```
+
+With `null`, or a job that Prometheus does not have, the line says "No history: nothing measures it". Operation and Slurm have no key, since nothing measures them.
+
+The job of Supervision reads its exporter, which listens on `127.0.0.1:9810` by default. For a Prometheus on another host, give the exporter another address with `bluebanquise_supervision_exporter_bind`. Its marks say that the exporter was up, not that the pages of the pack answered.
+
+The half hours before the first measure of Prometheus stay gray, even on its own line: a new Prometheus does not look as if it had been down.
+
+On a live site, Settings shows these names. The demo knows the default names alone: with others, its services have no history.
 
 ## Operations thresholds
 

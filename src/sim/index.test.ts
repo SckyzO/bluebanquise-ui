@@ -14,7 +14,7 @@ import { createSimulatorSource } from './index';
 import { cancelPlan, createPlan, startPlanNow } from './planner';
 import { boardOf } from './serialize/bbui';
 import { STEPS } from './steps';
-import { after, createWorld, tick, type World } from './world';
+import { advance, after, createWorld, stopPrometheus, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 // A new world's first store id: the seeds take those before it.
@@ -1928,6 +1928,7 @@ describe('a Prometheus that is stopped', () => {
       source.queryGpus({ host: 'g001', start: NOW - 60_000, end: NOW }),
       source.queryCovered({ host: 'g001', lines: [], rangeMs: 60_000, end: NOW }),
       source.queryAlertsDay({ end: NOW }),
+      source.queryServicesDay({ jobs: ['alertmanager'], end: NOW }),
       source.queryTrial({ query: 'node_load1', hosts: ['g001'], end: NOW }),
       source.queryTrialPast({
         query: 'node_load1',
@@ -1947,7 +1948,7 @@ describe('a Prometheus that is stopped', () => {
     }
     source.director.stopPrometheus(false);
     expect((await Promise.allSettled(questions())).map((q) => q.status)).toEqual(
-      Array(7).fill('fulfilled')
+      Array(8).fill('fulfilled')
     );
     unsubscribe();
   });
@@ -2215,5 +2216,63 @@ describe('the day of alerts', () => {
     world.alerts = [];
     world.endedAlerts = [];
     expect(await source.queryAlertsDay({ end: NOW })).toEqual(alertsDay(world, NOW));
+  });
+});
+
+describe('the last 24 hours of the services', () => {
+  const HALF_HOUR = 30 * 60_000;
+  const JOBS = ['bluebanquise_supervision', 'alertmanager', 'prometheus_master'];
+
+  it('has the three jobs of the site, up all along, and no other', async () => {
+    const source = createSimulatorSource();
+    const { end, up } = await source.queryServicesDay({ jobs: [...JOBS, 'loki'], end: NOW });
+    expect(end).toBe(NOW);
+    expect([...up.keys()]).toEqual(JOBS);
+    for (const marks of up.values()) expect(marks).toEqual(Array(48).fill(true));
+    const one = await source.queryServicesDay({ jobs: ['alertmanager'], end: NOW });
+    expect([...one.up.keys()]).toEqual(['alertmanager']);
+  });
+
+  it('has no sample of the half hours in which Prometheus was stopped all along', async () => {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const play = (ms: number) => advance(world, world.now + ms);
+    // One stop of 2 h, then one of 5 min, that leaves samples on both sides.
+    source.director.stopPrometheus(true);
+    play(4 * HALF_HOUR);
+    source.director.stopPrometheus(false);
+    play(4 * HALF_HOUR);
+    source.director.stopPrometheus(true);
+    play(5 * 60_000);
+    source.director.stopPrometheus(false);
+    play(HALF_HOUR - 5 * 60_000);
+    const { up } = await source.queryServicesDay({ jobs: JOBS, end: world.now });
+    for (const marks of up.values()) {
+      expect(marks.slice(-10)).toEqual([
+        true,
+        null,
+        null,
+        null,
+        null,
+        true,
+        true,
+        true,
+        true,
+        true,
+      ]);
+    }
+  }, 20_000);
+
+  it('forgets a stop that ended more than a day ago', () => {
+    const w = createWorld(NOW);
+    stopPrometheus(w, true);
+    w.now += HALF_HOUR;
+    stopPrometheus(w, false);
+    expect(w.prometheusStops).toEqual([{ from: NOW, to: NOW + HALF_HOUR }]);
+    w.now += 25 * 3_600_000;
+    stopPrometheus(w, true);
+    stopPrometheus(w, false);
+    expect(w.prometheusStops).toHaveLength(1);
+    expect(w.prometheusStops[0]!.from).toBe(w.now);
   });
 });

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Blockage } from '../../app/blockage';
+import { DirectorProvider } from '../../app/directorContext';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
 import {
   LoginBlockedContext,
@@ -11,11 +12,19 @@ import {
   type Role,
 } from '../../app/role';
 import { ToolsContext } from '../../app/site';
+import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { ReadFailure, Snapshot, SourceTile } from '../../data/model';
+import { HALF_HOUR_MS, HALF_HOURS, type JobsDay, type ServiceJobs } from '../../data/servicesDay';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
-import { serviceRow, serviceRows, servicesWindow, servicesWord } from './fixtures/services';
+import {
+  serviceMarks,
+  serviceRow,
+  serviceRows,
+  servicesWindow,
+  servicesWord,
+} from './fixtures/services';
 import { ServicesLine } from './ServicesLine';
 
 const line = (
@@ -79,6 +88,10 @@ const DOWN: ReadFailure = {
 /** The mark of a line, or of the word: the class that colors it. */
 const mark = (of: HTMLElement) => of.querySelector('svg')!.getAttribute('class')!;
 
+/** What a line says in the place of its marks. */
+const UNMEASURED = 'No history: nothing measures it';
+const READING = 'Reading the history';
+
 const ALL = ['Supervision', 'Operation', 'Slurm', 'Alertmanager', 'Prometheus', 'Loki'];
 
 describe('the word of the services', () => {
@@ -113,7 +126,9 @@ describe('the word of the services', () => {
   it('says that it is checking until each has answered or failed', () => {
     mount(withSources(() => ({}), { pending: { asOf: null, failure: null } }));
     expect(servicesWord()).toHaveTextContent(/^Checking the services$/);
-    expect(serviceRow('Prometheus')).toHaveTextContent('no data yetNo answer yet from Prometheus.');
+    expect(serviceRow('Prometheus')).toHaveTextContent(
+      `no data yet${READING}No answer yet from Prometheus.`
+    );
   });
 
   it('says what is wrong at once, whatever else it waits for', () => {
@@ -161,10 +176,10 @@ describe('while BBUI itself does not answer', () => {
     });
     mount(withSources(() => ({}), {}, lastRead));
     expect(servicesWindow()).toHaveTextContent(
-      /^BBUI does not answer, so it cannot say how they are\.Supervision/
+      /^Services, the last 24 hoursNot knownBBUI does not answer, so it cannot say how they are\.Supervision/
     );
     expect(serviceRow('Supervision')).toHaveTextContent(
-      /^SupervisionChecks and maintenancesOK 5 min ago$/
+      /^SupervisionOK 5 min agoNo history while BBUI does not answer$/
     );
     for (const name of ALL) {
       expect(mark(serviceRow(name))).toContain('text-(--color-text-muted)');
@@ -175,27 +190,31 @@ describe('while BBUI itself does not answer', () => {
     mount(withSources(() => ({}), {}, silent(true)));
     expect(servicesWord()).toHaveTextContent(/^Services not known$/);
     expect(servicesWindow()).toHaveTextContent(
-      /^BBUI gives only errors, so it cannot say how they are\./
+      'Not knownBBUI gives only errors, so it cannot say how they are.'
     );
+    expect(serviceRow('Loki')).toHaveTextContent(UNMEASURED);
+    expect(serviceRow('Prometheus')).toHaveTextContent('No history while BBUI gives only errors');
   });
 
   it('is checking the services once it is back, until each is asked', () => {
     const failure = { ...DOWN, toolSince: null, unsure: true as const };
     mount(withSources(() => ({}), { pending: { asOf: 0, failure } }));
     expect(servicesWord()).toHaveTextContent(/^Checking the services$/);
-    expect(servicesWindow()).not.toHaveTextContent('BBUI');
-    expect(serviceRow('Prometheus')).toHaveTextContent(/OK .+ ago$/);
+    expect(servicesWindow()).toHaveTextContent(/^Services, the last 24 hoursCheckingSupervision/);
+    expect(serviceRow('Prometheus')).toHaveTextContent(/^PrometheusOK .+ ago/);
   });
 });
 
 describe('the window of the services', () => {
-  it('has one line for each while all is well: what it gives, and how old it is', () => {
+  it('has one line for each while all is well, with how old it is', () => {
     mount();
     expect(
       serviceRows().map((row) => ALL.find((name) => row.textContent.startsWith(name)))
     ).toEqual(ALL);
-    expect(serviceRow('Slurm')).toHaveTextContent(/^SlurmNode states and jobsOK, \d+ s ago$/);
-    expect(serviceRow('Loki')).toHaveTextContent(/^LokiLogs, what happenedOK, \d+ s ago$/);
+    expect(serviceRow('Slurm')).toHaveTextContent(
+      /^SlurmOK, \d+ s agoNo history: nothing measures it$/
+    );
+    expect(servicesWindow()).toHaveTextContent(/^Services, the last 24 hoursAll answerSupervision/);
     for (const name of ALL) expect(mark(serviceRow(name))).toContain('text-green');
   });
 
@@ -204,8 +223,9 @@ describe('the window of the services', () => {
     mount(simulated);
     act(() => simulated.director.stopPrometheus(true));
     expect(serviceRow('Prometheus')).toHaveTextContent(
-      /down, \d+ sNo charts, no CPU and GPU numbers, and no new alert can fire\. Prometheus .+\.$/
+      /down, \d+ sNo history while Prometheus does not answerNo charts, no CPU and GPU numbers, and no new alert can fire\. Prometheus .+\.$/
     );
+    expect(servicesWindow()).toHaveTextContent(/^Services, the last 24 hours5 of 6 OK/);
     expect(mark(serviceRow('Prometheus'))).toContain('text-red');
     expect(mark(serviceRow('Loki'))).toContain('text-green');
   });
@@ -217,7 +237,7 @@ describe('the window of the services', () => {
       }))
     );
     expect(serviceRow('Slurm')).toHaveTextContent(
-      /old, 10 minThe node states and the jobs may have changed since\.$/
+      /old, 10 minNo history: nothing measures itThe node states and the jobs may have changed since\.$/
     );
     expect(mark(serviceRow('Slurm'))).toContain('text-amber');
   });
@@ -251,5 +271,212 @@ describe('the window of the services', () => {
     fireEvent.keyDown(servicesWindow(), { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Services' })).toBeNull();
     expect(servicesWord()).toHaveFocus();
+  });
+});
+
+describe('the last 24 hours in the window', () => {
+  const MINUTE = 60_000;
+  const JOBS = { supervision: 'bluebanquise_supervision', prometheus: 'prometheus_master' };
+  type Up = boolean | null;
+  /** A day of a job: up, but for the half hours given, counted back from the last one, 0. */
+  const day = (but: Record<number, Up> = {}): Up[] =>
+    Array.from({ length: HALF_HOURS }, (_, i) => {
+      const back = HALF_HOURS - 1 - i;
+      return back in but ? but[back]! : true;
+    });
+  const WELL = { [JOBS.supervision]: day(), alertmanager: day(), [JOBS.prometheus]: day() };
+  const answer = (up: Record<string, Up[]>) =>
+    vi.fn(({ end }: { jobs: string[]; end: number }): Promise<JobsDay> =>
+      Promise.resolve({ end, up: new Map(Object.entries(up)) })
+    );
+  const refusal = (message = 'bad_data') => Promise.reject<JobsDay>(new Error(message));
+  /** The demo, whose Prometheus gives `up`. */
+  function asked(up: Record<string, Up[]> = WELL) {
+    const simulated = createSimulatorSource();
+    const query = answer(up);
+    return { ...simulated, queryServicesDay: query };
+  }
+  const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const open = async () => {
+    servicesWindow();
+    await settle();
+  };
+  const close = () => fireEvent.click(servicesWord());
+  const withJobs = (source: DataSource, jobs: Partial<ServiceJobs>, role?: Role) => {
+    const { overview } = DEFAULT_CONFIG;
+    const serviceJobs = { ...overview.serviceJobs, ...jobs };
+    const config = { ...DEFAULT_CONFIG, overview: { ...overview, serviceJobs } };
+    return <ConfigContext value={{ config, warning: null }}>{line(source, role)}</ConfigContext>;
+  };
+  const fakeTime = () => vi.useFakeTimers({ now: Date.UTC(2027, 0, 1, 9) });
+  afterEach(() => void vi.useRealTimers());
+
+  it('asks nothing before the window opens, then every minute, and nothing once it is closed', async () => {
+    fakeTime();
+    const source = asked();
+    mount(source);
+    await settle(2 * MINUTE);
+    expect(source.queryServicesDay).not.toHaveBeenCalled();
+    await open();
+    expect(source.queryServicesDay).toHaveBeenCalledTimes(1);
+    expect(source.queryServicesDay.mock.lastCall![0]).toMatchObject({
+      jobs: [JOBS.supervision, 'alertmanager', JOBS.prometheus],
+      end: source.getSnapshot().now,
+    });
+    await settle(MINUTE);
+    expect(source.queryServicesDay).toHaveBeenCalledTimes(2);
+    close();
+    await settle(3 * MINUTE);
+    expect(source.queryServicesDay).toHaveBeenCalledTimes(2);
+  });
+
+  it('has 48 marks for each service that Prometheus measures', async () => {
+    fakeTime();
+    mount(asked({ ...WELL, alertmanager: day({ 3: false, 4: false, 10: null }) }));
+    await open();
+    for (const name of ['Supervision', 'Prometheus']) {
+      expect(serviceMarks(name)).toHaveAccessibleName('Up for the last 24 hours');
+      expect(serviceMarks(name).children).toHaveLength(48);
+    }
+    const marks = [...serviceMarks('Alertmanager').children].map(({ className }) => className);
+    expect(serviceMarks('Alertmanager')).toHaveAccessibleName(
+      'Down in 2 of the last 48 half hours, not known in 1'
+    );
+    expect(marks.flatMap((c, i) => (c.includes('bg-red') ? [i] : []))).toEqual([43, 44]);
+    expect(marks.flatMap((c, i) => (/bg-(red|green)/.test(c) ? [] : [i]))).toEqual([37]);
+    for (const name of ['Operation', 'Slurm', 'Loki']) {
+      expect(serviceRow(name)).toHaveTextContent(new RegExp(`${UNMEASURED}$`));
+    }
+    expect(servicesWindow()).toHaveTextContent(/24 hours agonow$/);
+  });
+
+  it('says that nothing measures a service whose job has no series', async () => {
+    fakeTime();
+    mount(asked({ [JOBS.prometheus]: day() }));
+    await open();
+    expect(serviceRow('Supervision')).toHaveTextContent(new RegExp(`${UNMEASURED}$`));
+    expect(serviceMarks('Prometheus')).toBeVisible();
+  });
+
+  it('asks for the jobs that the site names, and for no one else', async () => {
+    fakeTime();
+    const source = asked({ ...WELL, loki: day() });
+    const { unmount } = render(withJobs(source, { loki: 'loki', alertmanager: null }));
+    await open();
+    expect(source.queryServicesDay.mock.lastCall![0].jobs).toEqual([
+      JOBS.supervision,
+      JOBS.prometheus,
+      'loki',
+    ]);
+    expect(serviceMarks('Loki')).toBeVisible();
+    expect(serviceRow('Alertmanager')).toHaveTextContent(new RegExp(`${UNMEASURED}$`));
+    unmount();
+    // A viewer does not read Loki.
+    render(withJobs(source, { loki: 'loki' }, 'viewer'));
+    await open();
+    expect(source.queryServicesDay.mock.lastCall![0].jobs).not.toContain('loki');
+  });
+
+  it('asks nothing when the site names no job', async () => {
+    fakeTime();
+    const source = asked();
+    render(withJobs(source, { supervision: null, alertmanager: null, prometheus: null }));
+    await open();
+    expect(source.queryServicesDay).not.toHaveBeenCalled();
+    for (const name of ALL) expect(serviceRow(name)).toHaveTextContent(UNMEASURED);
+    expect(servicesWindow()).not.toHaveTextContent('24 hours ago');
+  });
+
+  it('is red in the half hours that all lack for Prometheus, gray for the others', async () => {
+    fakeTime();
+    const hole = { 5: null, 6: null };
+    mount(asked({ [JOBS.supervision]: day(hole), [JOBS.prometheus]: day(hole) }));
+    await open();
+    expect(serviceMarks('Prometheus')).toHaveAccessibleName('Down in 2 of the last 48 half hours');
+    expect(serviceMarks('Supervision')).toHaveAccessibleName(
+      'Up in the last 24 hours, not known in 2 of the 48 half hours'
+    );
+  });
+
+  it('keeps its marks while Prometheus is down, in a window opened again too', async () => {
+    fakeTime();
+    const source = asked();
+    mount(source);
+    await open();
+    act(() => source.director.stopPrometheus(true));
+    source.queryServicesDay.mockImplementation(() => refusal());
+    await settle(MINUTE);
+    const expectMarks = () => {
+      expect(serviceMarks('Supervision')).toHaveAccessibleName('Up for the last 24 hours');
+      expect(serviceMarks('Prometheus')).toHaveAccessibleName(
+        'Down in 1 of the last 48 half hours'
+      );
+      expect(serviceRow('Operation')).toHaveTextContent(UNMEASURED);
+    };
+    expectMarks();
+    close();
+    await settle(MINUTE);
+    await open();
+    expectMarks();
+  });
+
+  it('says why there is none while Prometheus is down, but for what nothing measures', async () => {
+    fakeTime();
+    const source = asked();
+    source.queryServicesDay.mockImplementation(() => refusal());
+    mount(source);
+    act(() => source.director.stopPrometheus(true));
+    await open();
+    for (const name of ['Supervision', 'Alertmanager', 'Prometheus']) {
+      expect(serviceRow(name)).toHaveTextContent('No history while Prometheus does not answer');
+    }
+    for (const name of ['Operation', 'Slurm', 'Loki']) {
+      expect(serviceRow(name)).toHaveTextContent(UNMEASURED);
+    }
+  });
+
+  it('says what Prometheus refuses', async () => {
+    fakeTime();
+    const source = asked();
+    source.queryServicesDay.mockImplementation(() =>
+      refusal('query processing would load too many samples')
+    );
+    mount(source);
+    await open();
+    expect(serviceRow('Supervision')).toHaveTextContent(
+      'No history: query processing would load too many samples'
+    );
+  });
+
+  it('forgets marks that are a day old', async () => {
+    const now = fakeTime() && Date.now();
+    const source = withSources(
+      () => ({}),
+      {},
+      () => ({ now: Date.now() })
+    );
+    const query = answer(WELL);
+    mount({ ...source, queryServicesDay: query });
+    await open();
+    expect(serviceMarks('Supervision')).toBeVisible();
+    close();
+    query.mockImplementation(() => refusal('timeout'));
+    vi.setSystemTime(now + HALF_HOURS * HALF_HOUR_MS);
+    await settle(10_000);
+    await open();
+    expect(serviceRow('Supervision')).toHaveTextContent('No history: timeout');
+  });
+
+  it('forgets the marks of a world that the Director replaced', async () => {
+    fakeTime();
+    const source = asked();
+    render(<DirectorProvider director={source.director}>{line(source)}</DirectorProvider>);
+    await open();
+    expect(serviceMarks('Supervision')).toBeVisible();
+    source.queryServicesDay.mockImplementation(() => new Promise(() => {}));
+    // A run is known by its start.
+    await settle(1000);
+    await act(async () => source.director.reset());
+    expect(serviceRow('Supervision')).toHaveTextContent(READING);
   });
 });

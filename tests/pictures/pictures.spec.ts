@@ -525,7 +525,8 @@ const VIEWS: Record<string, View> = {
       await field(panel, /^On these hosts/).focus();
       await button(panel, 'Try it').click();
       await freeze(page, 10 * SECOND);
-      await field(panel, 'Type 384 to see the lines').fill('384');
+      // The panel asks for the number of hosts only until the trial has ended: one host fails here.
+      await expect(button(panel, 'Copy the lines')).toBeEnabled();
     },
     part: (page) => dialog(page, 'Add a probe'),
     shows: (page) => [
