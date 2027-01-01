@@ -289,22 +289,26 @@ describe('the totals of Slurm', () => {
 });
 
 describe('the Slurm queue of the demo', () => {
-  // Hosts, then the jobs that wait and the partitions.
+  // The large cluster takes two seconds to make, and twice as long on a runner of GitHub.
   it.each([
     ['small', 20],
     ['medium', 488],
     ['large', 10_000],
-  ] as const)('has every job of a %s cluster, of %i hosts', (size, hosts) => {
-    const source = createSimulatorSource(createWorld(NOW, DEFAULT_SEED, size));
-    const { jobs: all, hosts: known } = source.getSnapshot();
-    expect(known).toHaveLength(hosts);
-    open({ jobs: all });
-    const count = (cell: number) =>
-      table().reduce((sum, row) => sum + Number(row[cell]!.replace(/\D/g, '')), 0);
-    expect(count(2)).toBe(all.pending.length);
-    expect(count(1)).toBe(all.running.length);
-    expect(String(sub().textContent).replace(/\s/g, '')).toContain(`${all.pending.length}job`);
-  });
+  ] as const)(
+    'has every job of a %s cluster, of %i hosts',
+    (size, hosts) => {
+      const source = createSimulatorSource(createWorld(NOW, DEFAULT_SEED, size));
+      const { jobs: all, hosts: known } = source.getSnapshot();
+      expect(known).toHaveLength(hosts);
+      open({ jobs: all });
+      const count = (cell: number) =>
+        table().reduce((sum, row) => sum + Number(row[cell]!.replace(/\D/g, '')), 0);
+      expect(count(2)).toBe(all.pending.length);
+      expect(count(1)).toBe(all.running.length);
+      expect(String(sub().textContent).replace(/\s/g, '')).toContain(`${all.pending.length}job`);
+    },
+    20_000
+  );
 });
 
 it('follows the jobs', () => {
