@@ -17,10 +17,10 @@
 .md-typeset img[src*='/shots/map-hosts-'][src*='#only-'] {
   aspect-ratio: auto 882 / 567;
 }
-/* The panel of the "Display" button, alone and at its own size. */
+/* The drawer of the "Display" button, alone and at its own size. */
 .md-typeset img[src*='/shots/display-'][src*='#only-'] {
-  max-width: 420px;
-  aspect-ratio: auto 840 / 1062;
+  max-width: 520px;
+  aspect-ratio: auto 1040 / 2880;
 }
 
 /* The pictures of the task pages: a window of 1440x900, or a part of one. */
