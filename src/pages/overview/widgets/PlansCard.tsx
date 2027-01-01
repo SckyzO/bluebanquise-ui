@@ -68,16 +68,14 @@ function lateText({ state, startsAt, endsAt }: Plan, { now, timeZone }: Times): 
   return null;
 }
 
-/** Under the name of a plan in the list: "4 nodes, alice", after its state and how late it is. */
+/** Under the name of a plan in the list: "Update, 4 nodes, alice", after its state and its delay. */
 function Details({ plan, ...times }: { plan: Plan } & Times) {
   const state = [stateOf(plan), lateText(plan, times)].filter((part) => part !== null).join(', ');
   const kind = kindOf(plan);
   return (
     <>
       {state !== '' && `${state}, `}
-      {kind !== null && (
-        <span className="sr-only">{state === '' ? kind : kind.toLowerCase()}, </span>
-      )}
+      {kind !== null && `${state === '' ? kind : kind.toLowerCase()}, `}
       <span className="whitespace-nowrap">{nodeCount(plan.hosts.length)}</span>, {plan.assignee}
     </>
   );

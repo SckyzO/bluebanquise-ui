@@ -104,7 +104,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 The drawer only offers the widgets that your site and your role have. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
 
-"Maintenances" has those planned in the next 7 days, on a week or in a list. Click one to open it in Operations. A red one was not started, and waits for somebody. The list also says when one is late: "Due since 08:00", or "was due to end 08:00" for one that still runs. The week says it under the days, when it shows every maintenance.
+"Maintenances" has those planned in the next 7 days, on a week or in a list. Click one to open it in Operations. A red one was not started, and waits for somebody. The list also says the kind of each one, such as "Update", and when one is late: "Due since 08:00", or "was due to end 08:00" for one that still runs. The week says it under the days, when it shows every maintenance.
 
 #### The look of the tiles
 
