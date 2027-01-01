@@ -1,8 +1,13 @@
 // What the Overview has and how it looks: what the site starts with, and what a person chose instead
 // in their browser. The drawer of "Display" and the page share it.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
-import { OVERVIEW_CHOICE_KEYS, useKeptChoice } from '../../app/keptChoice';
-import { readLines, WIDGET_INFO, type WidgetLines } from '../../components/widgetLines';
+import { formChoiceKey, OVERVIEW_CHOICE_KEYS, useKeptChoice } from '../../app/keptChoice';
+import {
+  readLines,
+  WIDGET_INFO,
+  type WidgetForms,
+  type WidgetLines,
+} from '../../components/widgetLines';
 import {
   NEEDS_ROWS,
   needsRowsOf,
@@ -24,9 +29,13 @@ interface Chosen {
   /** With those that this site or this reader does not have. */
   widgets: WidgetLines;
 }
+interface Drawn {
+  /** Those of the widgets that are not on the page too. */
+  forms: WidgetForms;
+}
 
-interface OverviewChoices extends Chosen {
-  set: (next: Partial<Chosen>) => void;
+interface OverviewChoices extends Chosen, Drawn {
+  set: (next: Partial<Chosen> & { forms?: Partial<WidgetForms> }) => void;
   /** Whether one of them is not the site's. */
   isKept: boolean;
   /** Back to the site's, all of them. */
@@ -52,6 +61,17 @@ const useChoice = <T extends string>(
   start: T,
   offered: Parameters<typeof useKeptChoice<T>>[0]['offered']
 ) => useKeptChoice({ key: OVERVIEW_CHOICE_KEYS[key], site: start, offered, start });
+
+function useForm<Id extends keyof WidgetForms>(id: Id, site: WidgetForms) {
+  const start: string = site[id];
+  const [form, choose] = useKeptChoice({
+    key: formChoiceKey(id),
+    site: start,
+    offered: Object.keys(WIDGET_INFO[id].forms),
+    start,
+  });
+  return { form: form as WidgetForms[Id], isKept: form !== start, start: site[id], choose };
+}
 
 /** The lines kept as text, null for what is no lines. */
 function linesIn(text: string): WidgetLines | null {
@@ -79,6 +99,7 @@ function useChoices(site: OverviewConfig): OverviewChoices {
   const [needsRows, setNeedsRows] = useChoice('needsRows', starts.needsRows, ROWS);
   const [map, setMap] = useChoice('map', starts.map, BOOLEANS);
   const [written, setWidgets] = useChoice<string>('widgets', starts.widgets, isLines);
+  const forms = { queue: useForm('queue', site.forms) };
   const widgets = useMemo(() => linesIn(written) ?? [], [written]);
   return {
     look,
@@ -87,6 +108,7 @@ function useChoices(site: OverviewConfig): OverviewChoices {
     needsRows: needsRowsOf(needsRows),
     map: map === 'true',
     widgets,
+    forms: { queue: forms.queue.form },
     set: (next) => {
       if (next.look !== undefined) setLook(next.look);
       if (next.cpuGpuTile !== undefined) setCpuGpuTile(`${next.cpuGpuTile}`);
@@ -94,6 +116,9 @@ function useChoices(site: OverviewConfig): OverviewChoices {
       if (next.needsRows !== undefined) setNeedsRows(`${next.needsRows}`);
       if (next.map !== undefined) setMap(`${next.map}`);
       if (next.widgets !== undefined) setWidgets(JSON.stringify(next.widgets));
+      for (const [id, form] of Object.entries(next.forms ?? {})) {
+        forms[id as keyof WidgetForms].choose(form);
+      }
     },
     isKept:
       look !== starts.look ||
@@ -101,7 +126,8 @@ function useChoices(site: OverviewConfig): OverviewChoices {
       tilesColor !== starts.tilesColor ||
       needsRows !== starts.needsRows ||
       map !== starts.map ||
-      JSON.stringify(widgets) !== starts.widgets,
+      JSON.stringify(widgets) !== starts.widgets ||
+      Object.values(forms).some((one) => one.isKept),
     forget: () => {
       setLook(starts.look);
       setCpuGpuTile(starts.cpuGpuTile);
@@ -109,6 +135,7 @@ function useChoices(site: OverviewConfig): OverviewChoices {
       setNeedsRows(starts.needsRows);
       setMap(starts.map);
       setWidgets(starts.widgets);
+      for (const { choose, start } of Object.values(forms)) choose(start);
     },
   };
 }

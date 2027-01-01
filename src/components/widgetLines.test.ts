@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addWidget,
   arrange,
+  firstForms,
   moveLine,
   moveWidget,
+  readForms,
   readLines,
   shownLines,
   takeOff,
@@ -100,6 +102,36 @@ describe('readLines', () => {
     [[['a', 'a', 'b', 'c', 'd']], [['a', 'b', 'c', 'd']], ['"a" is there twice']],
   ])('of %j keeps %j, and says why', (written, lines, faults) => {
     expect(read(written)).toEqual({ lines, faults });
+  });
+});
+
+describe('the forms of the widgets', () => {
+  const FORMS = {
+    a: { places: 1, forms: { table: 'Table', bars: 'Bars' } },
+    b: { places: 1, forms: { list: 'List', week: 'Week' } },
+    c: small,
+  } as const;
+
+  it('start with the first of each', () => {
+    expect(firstForms(FORMS)).toEqual({ a: 'table', b: 'list' });
+  });
+
+  it.each<[object, object, string[]]>([
+    [{}, {}, []],
+    [{ b: 'week' }, { b: 'week' }, []],
+    [{ b: 'week', a: 'bars' }, { a: 'bars', b: 'week' }, []],
+    [{ a: 'pie', b: 'week' }, { b: 'week' }, ['"a" is table or bars, not "pie"']],
+    [{ a: null }, {}, ['"a" is table or bars, not null']],
+    // A name that every object has is no form.
+    [{ a: 'toString' }, {}, ['"a" is table or bars, not "toString"']],
+    [{ c: 'bars', a: 'bars' }, { a: 'bars' }, ['"c" has one form']],
+    [
+      { disk: 'bars', toString: 'bars' },
+      {},
+      ['"disk" is not a widget', '"toString" is not a widget'],
+    ],
+  ])('reads %j', (written, forms, faults) => {
+    expect(readForms(written as Record<string, unknown>, FORMS)).toEqual({ forms, faults });
   });
 });
 

@@ -4,7 +4,8 @@ import type { ComponentType } from 'react';
 import type { WidgetId } from '../../../components/widgetLines';
 import { HappenedCard } from '../HappenedCard';
 import { LoadCard } from '../LoadCard';
-import { HappenedDrawing, LoadDrawing } from './drawings';
+import { HappenedDrawing, LoadDrawing, QueueDrawing } from './drawings';
+import { QueueCard } from './QueueCard';
 import type { WidgetSite } from './useWidgetSite';
 
 export interface Widget {
@@ -31,6 +32,12 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     Body: HappenedCard,
     words: 'The last 24 hours',
     Drawing: HappenedDrawing,
+  },
+  queue: {
+    isOffered: (site) => site.hasSlurm,
+    Body: QueueCard,
+    words: 'Why jobs wait',
+    Drawing: QueueDrawing,
   },
 };
 

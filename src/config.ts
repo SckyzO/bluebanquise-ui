@@ -1,6 +1,13 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
-import { readLines, WIDGET_INFO, type WidgetLines } from './components/widgetLines';
+import {
+  firstForms,
+  readForms,
+  readLines,
+  WIDGET_INFO,
+  type WidgetForms,
+  type WidgetLines,
+} from './components/widgetLines';
 import {
   type ALERTS_GROUP_BY,
   DEFAULT_ALERTS,
@@ -99,6 +106,8 @@ export type OverviewConfig = {
   /** Whether the cluster map is beside "What needs someone". */
   map: boolean;
   widgets: WidgetLines;
+  /** How each widget that has several forms is drawn. */
+  forms: WidgetForms;
 };
 
 export const DEFAULT_OVERVIEW: OverviewConfig = {
@@ -110,6 +119,7 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   needsRows: 'auto',
   map: true,
   widgets: [['load', 'happened']],
+  forms: firstForms(WIDGET_INFO),
 };
 
 export const DOWN_RED_RANGE = { min: 1, max: 100 };
@@ -514,9 +524,10 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push('overview must be an object');
   }
   const overview = { ...base.overview };
-  let widgetFaults: string[] = [];
+  const overviewFaults: string[] = [];
   if (isRecord(rawOverview)) {
-    const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows, widgets } = rawOverview;
+    const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows, widgets, forms } =
+      rawOverview;
     if (downRedPercent !== undefined) {
       const { min, max } = DOWN_RED_RANGE;
       const value = toIntInRange(downRedPercent, min, max);
@@ -562,8 +573,17 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
         );
       } else {
         overview.widgets = read.lines;
-        widgetFaults = read.faults;
+        if (read.faults.length) {
+          overviewFaults.push(`overview.widgets (${read.faults.join('; ')})`);
+        }
       }
+    }
+    if (isRecord(forms)) {
+      const read = readForms(forms, WIDGET_INFO);
+      overview.forms = { ...overview.forms, ...read.forms };
+      if (read.faults.length) overviewFaults.push(`overview.forms (${read.faults.join('; ')})`);
+    } else if (forms !== undefined) {
+      problems.push('overview.forms must be an object, such as {"queue": "reasons"}');
     }
   }
 
@@ -664,11 +684,11 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     leftOut.length
       ? `${problems.length ? 'It also leaves' : 'config.json leaves'} custom links out (${leftOut.join('; ')}): they are not shown.`
       : null,
-    widgetFaults.length
-      ? `${problems.length || leftOut.length ? 'It also has' : 'config.json has'} faults in overview.widgets (${widgetFaults.join('; ')}): the rest stays.`
+    overviewFaults.length
+      ? `${problems.length || leftOut.length ? 'It also has' : 'config.json has'} faults in ${overviewFaults.join(' and ')}: the rest stays.`
       : null,
     unknown.length
-      ? `${problems.length || leftOut.length || widgetFaults.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
+      ? `${problems.length || leftOut.length || overviewFaults.length ? 'It also has' : 'config.json has'} unknown keys (${unknown.join(', ')}): they are ignored.`
       : null,
     ...identical,
   ].filter((sentence) => sentence !== null);

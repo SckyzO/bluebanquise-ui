@@ -84,3 +84,32 @@ export const HappenedDrawing = () => (
     ))}
   </Frame>
 );
+
+export function QueueDrawing() {
+  const tone = useTone();
+  return (
+    <Frame>
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <Words x={5} y={7 + i * 8} width={8} />
+          <rect
+            x={16}
+            y={6.5 + i * 8}
+            width={18 - i * 5}
+            height="3"
+            rx="1"
+            className="fill-brand-500"
+          />
+          <rect
+            x={35 - i * 5}
+            y={6.5 + i * 8}
+            width={7 - i}
+            height="3"
+            rx="1"
+            style={{ fill: tone('warn') }}
+          />
+        </g>
+      ))}
+    </Frame>
+  );
+}

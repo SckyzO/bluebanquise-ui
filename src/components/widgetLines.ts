@@ -6,11 +6,18 @@ interface Info {
   title: string;
   /** How many of the four places of a line it takes. */
   places: 1 | 2;
+  /** The ways to draw it, by name, for one that has several. The first is the default. */
+  forms?: Readonly<Record<string, string>>;
 }
 
 export const WIDGET_INFO = {
   load: { title: 'Load and power', places: 2 },
   happened: { title: 'What happened', places: 1 },
+  queue: {
+    title: 'Slurm queue',
+    places: 1,
+    forms: { partitions: 'Partitions', reasons: 'Reasons' },
+  },
 } as const satisfies Record<string, Info>;
 
 export type WidgetId = keyof typeof WIDGET_INFO;
@@ -68,6 +75,45 @@ export function readLines<Id extends string>(
     return cut;
   });
   return { lines, faults: [...faults] };
+}
+
+type WithForms = Readonly<Record<string, Omit<Info, 'title'>>>;
+
+/** A form for each widget that has several. */
+export type FormsOf<I extends WithForms> = {
+  -readonly [Id in keyof I as I[Id] extends { forms: object } ? Id : never]: I[Id] extends {
+    forms: infer Forms;
+  }
+    ? Extract<keyof Forms, string>
+    : never;
+};
+export type WidgetForms = FormsOf<typeof WIDGET_INFO>;
+
+export const firstForms = <I extends WithForms>(info: I): FormsOf<I> =>
+  Object.fromEntries(
+    Object.entries(info).flatMap(([id, { forms }]) =>
+      forms === undefined ? [] : [[id, Object.keys(forms)[0]!]]
+    )
+  ) as FormsOf<I>;
+
+export const widgetsWithForms = Object.keys(firstForms(WIDGET_INFO)) as (keyof WidgetForms)[];
+
+/** The forms as somebody wrote them. One at fault is left out, and said in words. */
+export function readForms<I extends WithForms>(
+  written: Readonly<Record<string, unknown>>,
+  info: I
+): { forms: Partial<FormsOf<I>>; faults: string[] } {
+  const faults: string[] = [];
+  const read = Object.entries(written).filter(([id, form]) => {
+    const name = JSON.stringify(id);
+    const forms = Object.hasOwn(info, id) ? info[id]!.forms : undefined;
+    if (!Object.hasOwn(info, id)) faults.push(`${name} is not a widget`);
+    else if (forms === undefined) faults.push(`${name} has one form`);
+    else if (typeof form === 'string' && Object.hasOwn(forms, form)) return true;
+    else faults.push(`${name} is ${Object.keys(forms).join(' or ')}, not ${JSON.stringify(form)}`);
+    return false;
+  });
+  return { forms: Object.fromEntries(read) as Partial<FormsOf<I>>, faults };
 }
 
 /** The shares of a row: two places beside one alone are 3 to 2, in line with the map above. */

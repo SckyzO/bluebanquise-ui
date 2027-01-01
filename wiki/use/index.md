@@ -99,6 +99,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 | Move a whole line | Press the arrows beside its name                                                                                                                       |
 | Take a widget off | Press its cross. It goes under "Not on the page"                                                                                                       |
 | Put a widget back | Press "Add". It goes at the end of the last line, or on a new one when there is no room or when "Load and power" is there                              |
+| Change its form   | Press one of the names under its title, on a widget that has several forms                                                                             |
 | Undo everything   | Press "Back to the site's choice", which also gives back the look of the page                                                                          |
 
 The drawer only offers the widgets that your site and your role have. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.

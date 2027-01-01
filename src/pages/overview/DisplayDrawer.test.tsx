@@ -47,6 +47,7 @@ function Page() {
       </output>
       <p id={placeOf('load')} />
       <p id={placeOf('happened')} />
+      <p id={placeOf('queue')} />
       <p id={placeOf('map')} />
       {isOpen && <DisplayDrawer onClose={() => setIsOpen(false)} returnFocus={ref} />}
     </>
@@ -81,10 +82,16 @@ const frames = () =>
     .getAllByRole('region')
     .map((frame) => [
       within(frame).getByRole('heading').textContent,
-      ...['What needs someone', 'Cluster map', 'Load and power', 'What happened'].filter((name) =>
-        within(frame).queryByText(name)
-      ),
+      ...[
+        'What needs someone',
+        'Cluster map',
+        'Load and power',
+        'What happened',
+        'Slurm queue',
+      ].filter((name) => within(frame).queryByText(name)),
     ]);
+/** What is not on the page at first. */
+const MORE = ['Slurm queue'];
 const FIRST_LINE = ['Line 1, always first', 'What needs someone', 'Cluster map'];
 
 const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
@@ -226,9 +233,13 @@ describe('the drawer', () => {
     expect(panel()).toHaveAttribute('aria-modal', 'true');
   });
 
-  it('has the lines of the page, and nothing that is not on it when all is', () => {
+  it('has the lines of the page, then what is not on it', () => {
     open();
-    expect(frames()).toEqual([FIRST_LINE, ['Line 2', 'Load and power', 'What happened']]);
+    expect(frames()).toEqual([
+      FIRST_LINE,
+      ['Line 2', 'Load and power', 'What happened'],
+      ['Not on the page', ...MORE],
+    ]);
     expect(within(panel()).getByText('Always here')).toBeVisible();
     expect(press('Move line 2 up')).toBeDisabled();
     expect(press('Move line 2 down')).toBeDisabled();
@@ -305,11 +316,13 @@ describe('the drawer', () => {
     expect(press('Add Load and power')).toHaveFocus();
     expect(frames().slice(1)).toEqual([
       ['Line 2', 'What happened'],
-      ['Not on the page', 'Load and power'],
+      ['Not on the page', 'Load and power', ...MORE],
     ]);
     click('Take What happened off the page');
     expect(onPage()).toBe('map');
-    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', 'What happened']]);
+    expect(frames().slice(1)).toEqual([
+      ['Not on the page', 'Load and power', 'What happened', ...MORE],
+    ]);
 
     // Alone on the page, it has nowhere to go: the focus is on its cross.
     click('Add Load and power');
@@ -328,10 +341,14 @@ describe('the drawer', () => {
 
   it('neither shows nor loses a widget that the role does not have', () => {
     const viewer = open('viewer');
-    expect(frames()).toEqual([FIRST_LINE, ['Line 2', 'Load and power']]);
+    expect(frames()).toEqual([
+      FIRST_LINE,
+      ['Line 2', 'Load and power'],
+      ['Not on the page', 'Slurm queue'],
+    ]);
     click('Take Load and power off the page');
     expect(onPage()).toBe('map | happened');
-    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power']]);
+    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', 'Slurm queue']]);
     click('Add Load and power');
     expect(onPage()).toBe('map | load | happened');
     viewer.unmount();
@@ -339,7 +356,44 @@ describe('the drawer', () => {
     expect(frames().slice(1)).toEqual([
       ['Line 2', 'Load and power'],
       ['Line 3', 'What happened'],
+      ['Not on the page', ...MORE],
     ]);
+  });
+
+  it('has nothing more to add once all is on the page', () => {
+    open();
+    click('Add Slurm queue');
+    expect(onPage()).toBe('map | load happened | queue');
+    expect(frames().at(-1)).toEqual(['Line 3', 'Slurm queue']);
+  });
+
+  it('offers the forms of a widget in the place of its words, once it is on the page', () => {
+    open();
+    const forms = () =>
+      within(panel()).queryByRole('radiogroup', { name: 'Slurm queue, its form' });
+    const form = (name: string) => within(forms()!).getByRole('radio', { name });
+    expect(within(panel()).getByText('Why jobs wait')).toBeVisible();
+    expect(forms()).toBeNull();
+    click('Add Slurm queue');
+    expect(within(panel()).queryByText('Why jobs wait')).toBeNull();
+    expect(
+      within(forms()!)
+        .getAllByRole('radio')
+        .map((one) => one.textContent)
+    ).toEqual(['Partitions', 'Reasons']);
+    expect(form('Partitions')).toBeChecked();
+    scrolled.mockClear();
+    fireEvent.click(form('Reasons'));
+    expect(form('Reasons')).toBeChecked();
+    expect(wentTo()).toEqual(['overview-queue']);
+
+    // It stays when the widget goes, and comes back with it.
+    click('Take Slurm queue off the page');
+    click('Add Slurm queue');
+    expect(form('Reasons')).toBeChecked();
+    click("Back to the site's choice");
+    click('Add Slurm queue');
+    expect(form('Partitions')).toBeChecked();
   });
 
   it('scrolls at once with reduced motion', () => {

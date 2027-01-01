@@ -1,5 +1,5 @@
 // What "Display" opens: the lines of widgets, and the look of the page. Each choice applies at once.
-import { Button, Drawer, IconButton, Toggle } from '@sckyzo/cosmos-react';
+import { Button, Drawer, IconButton, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { ArrowDown, ArrowUp, Lock, Plus, X } from 'lucide-react';
 import { useId, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
@@ -13,6 +13,7 @@ import {
   WIDGET_INFO,
   withOthers,
   type Step,
+  type WidgetForms,
   type WidgetId,
   type WidgetLines,
 } from '../../components/widgetLines';
@@ -95,11 +96,14 @@ function Block({
 function Row({
   title,
   words,
+  form,
   Drawing,
   children,
 }: {
   title: string;
   words: string;
+  /** In the place of the words. */
+  form?: ReactNode;
   Drawing: ComponentType;
   children: ReactNode;
 }) {
@@ -108,18 +112,33 @@ function Row({
       <Drawing />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{title}</p>
-        <p className="text-xs text-(--color-text-secondary)">{words}</p>
+        {form ?? <p className="text-xs text-(--color-text-secondary)">{words}</p>}
       </div>
       <div className="flex shrink-0 items-center">{children}</div>
     </div>
   );
 }
 
-const WidgetRow = ({ id, children }: { id: WidgetId; children: ReactNode }) => (
-  <Row title={WIDGET_INFO[id].title} words={WIDGETS[id].words} Drawing={WIDGETS[id].Drawing}>
+const WidgetRow = ({
+  id,
+  form,
+  children,
+}: {
+  id: WidgetId;
+  form?: ReactNode;
+  children: ReactNode;
+}) => (
+  <Row
+    title={WIDGET_INFO[id].title}
+    words={WIDGETS[id].words}
+    form={form}
+    Drawing={WIDGETS[id].Drawing}
+  >
     {children}
   </Row>
 );
+
+const hasForms = (id: WidgetId): id is keyof WidgetForms => 'forms' in WIDGET_INFO[id];
 
 /** `returnFocus`: the button that opens it, which is another one once the window is that of a phone. */
 export function DisplayDrawer({
@@ -129,7 +148,7 @@ export function DisplayDrawer({
   onClose: () => void;
   returnFocus: RefObject<HTMLButtonElement | null>;
 }) {
-  const { map, widgets, set, isKept, forget } = useOverviewChoices();
+  const { map, widgets, forms, set, isKept, forget } = useOverviewChoices();
   const { phone } = useWindow();
   const site = useWidgetSite();
   const title = useRef<HTMLHeadingElement>(null);
@@ -179,6 +198,19 @@ export function DisplayDrawer({
         />
       );
     });
+  const formOf = (id: keyof WidgetForms) => (
+    <SegmentedControl
+      size="sm"
+      className="mt-1"
+      aria-label={`${WIDGET_INFO[id].title}, its form`}
+      options={Object.entries(WIDGET_INFO[id].forms).map(([value, label]) => ({ value, label }))}
+      value={forms[id]}
+      onChange={(form) => {
+        flushSync(() => set({ forms: { [id]: form } as Partial<WidgetForms> }));
+        scrollTo(id);
+      }}
+    />
+  );
   const lineArrowsOf = (at: number) =>
     STEPS.map((by) => {
       const next = moveLine(lines, at, by);
@@ -263,7 +295,7 @@ export function DisplayDrawer({
           {lines.map((line, at) => (
             <Block key={line.join(' ')} title={`Line ${at + FIRST}`} actions={lineArrowsOf(at)}>
               {line.map((id) => (
-                <WidgetRow key={id} id={id}>
+                <WidgetRow key={id} id={id} form={hasForms(id) ? formOf(id) : undefined}>
                   {arrowsOf(id)}
                   <Act
                     action={`${id} off`}

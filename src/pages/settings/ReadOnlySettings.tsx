@@ -15,7 +15,12 @@ import {
   sameLook,
   type NodeMapStyle,
 } from '../../components/nodeMapStyle';
-import { WIDGET_INFO, type WidgetLines } from '../../components/widgetLines';
+import {
+  WIDGET_INFO,
+  widgetsWithForms,
+  type WidgetForms,
+  type WidgetLines,
+} from '../../components/widgetLines';
 import { useConfig, type CustomLink } from '../../config';
 import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
@@ -102,6 +107,9 @@ export function ReadOnlySettings() {
             </DescriptionList.Item>
             <DescriptionList.Item label={OVERVIEW.widgets}>
               <Widgets lines={overview.widgets} />
+            </DescriptionList.Item>
+            <DescriptionList.Item label={OVERVIEW.forms}>
+              <Forms forms={overview.forms} />
             </DescriptionList.Item>
             {/* `Layout` alone would read as the partitions' here. */}
             <DescriptionList.Item label="Cluster map layout">
@@ -231,6 +239,14 @@ function CustomLinks({ links }: { links: CustomLink[] }) {
     </ul>
   );
 }
+
+const Forms = ({ forms }: { forms: WidgetForms }) => (
+  <ul aria-label={OVERVIEW.forms}>
+    {widgetsWithForms.map((id) => (
+      <li key={id}>{`${WIDGET_INFO[id].title}: ${WIDGET_INFO[id].forms[forms[id]]}`}</li>
+    ))}
+  </ul>
+);
 
 /** The lines of widgets by number: the first line of the page is the list and the map. */
 function Widgets({ lines }: { lines: WidgetLines }) {

@@ -68,6 +68,7 @@ const FILE = {
     needsRows: 5,
     map: false,
     widgets: [['happened'], ['load']],
+    forms: { queue: 'reasons' },
   },
   maps: { layout: 'bars', hostsMax: 20, marksMax: 500 },
   operations: {
@@ -148,6 +149,7 @@ describe('the settings of a live site', () => {
       ['Rows in What needs someone', '5'],
       ['Cluster map on the Overview', 'No'],
       ['Widgets of the Overview', 'Line 2: What happenedLine 3: Load and power'],
+      ['Forms of the widgets', 'Slurm queue: Reasons'],
       ['Cluster map layout', 'Bars'],
       ['A tile per host up to', '20 hosts'],
       ['A mark per host up to', '500 hosts'],
@@ -224,6 +226,7 @@ describe('the settings of a live site', () => {
       ['Rows in What needs someone', 'Auto'],
       ['Cluster map on the Overview', 'Yes'],
       ['Widgets of the Overview', 'Line 2: Load and power, What happened'],
+      ['Forms of the widgets', 'Slurm queue: Partitions'],
       ['Cluster map layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],

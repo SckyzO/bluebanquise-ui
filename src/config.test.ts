@@ -385,6 +385,7 @@ describe('loadConfig', () => {
         needsRows: 'auto',
         map: true,
         widgets: [['load', 'happened']],
+        forms: { queue: 'partitions' },
       });
       for (const mode of ['demo', 'live'] as const) {
         const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
@@ -459,6 +460,9 @@ describe('loadConfig', () => {
       [{ widgets: [['happened', 'load']] }, { widgets: [['happened', 'load']] }],
       [{ widgets: [['happened'], ['load']] }, { widgets: [['happened'], ['load']] }],
       [{ widgets: [] }, { widgets: [] }],
+      [{ widgets: [['load'], ['queue']] }, { widgets: [['load'], ['queue']] }],
+      [{ forms: {} }, {}],
+      [{ forms: { queue: 'reasons' } }, { forms: { queue: 'reasons' } }],
     ] as [object, object][])('starts the page from %j', async (overview, expected) => {
       expect(await load(overview)).toEqual({
         ...DEFAULT_CONFIG.overview,
@@ -487,6 +491,10 @@ describe('loadConfig', () => {
         { widgets },
         'widgets must be a list of lines, each a list of names, such as [["load"], ["happened"]]',
       ]),
+      ...['reasons', ['queue'], 3, null].map((forms) => [
+        { forms },
+        'forms must be an object, such as {"queue": "reasons"}',
+      ]),
     ] as [object, string][])('refuses %j', async (overview, problem) => {
       expect(await load({ ...overview, downRedPercent: 10 })).toEqual({
         ...DEFAULT_CONFIG.overview,
@@ -509,6 +517,23 @@ describe('loadConfig', () => {
       expect(await load({ widgets, map: 1, maps: {} })).toMatchObject({
         widgets: [['load'], ['happened']],
         warning: `${invalid('overview.map must be true or false')} It also has ${faults} It also has unknown keys (overview.maps): they are ignored.`,
+      });
+    });
+
+    it('gives its first form to a widget whose form is at fault, and says so', async () => {
+      const forms = { queue: 'pie', load: 'bars' };
+      const faults = '"queue" is partitions or reasons, not "pie"; "load" has one form';
+      for (const mode of ['demo', 'live'] as const) {
+        expect(await load({ forms }, mode)).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: `config.json has faults in overview.forms (${faults}): the rest stays.`,
+        });
+      }
+      // Said once, with those of the lines.
+      expect(await load({ widgets: [['disk', 'queue']], forms, form: {} })).toEqual({
+        ...DEFAULT_CONFIG.overview,
+        widgets: [['queue']],
+        warning: `config.json has faults in overview.widgets ("disk" is not a widget) and overview.forms (${faults}): the rest stays. It also has unknown keys (overview.form): they are ignored.`,
       });
     });
 

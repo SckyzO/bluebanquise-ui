@@ -68,6 +68,7 @@ export const OVERVIEW: Record<keyof OverviewConfig, string> = {
   needsRows: 'Rows in What needs someone',
   map: 'Cluster map on the Overview',
   widgets: 'Widgets of the Overview',
+  forms: 'Forms of the widgets',
 };
 
 export const LOOK_LABELS: Record<TilesLook, string> = {
