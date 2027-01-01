@@ -18,20 +18,21 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
-import type { Alert, Host, Snapshot } from '../../data/model';
+import type { Alert, Host } from '../../data/model';
 import { hasSlurm } from '../../data/packs';
-import { useSnapshot } from '../../data/source';
+import {
+  selectAlerts,
+  selectHosts,
+  selectNow,
+  selectReads,
+  selectUnreached,
+  useSnapshot,
+} from '../../data/source';
 import { alertTitle } from './alertTitle';
 import { alertsFilteredOn } from './filterParams';
 import { relatedAlerts, type RelatedLabel } from './related';
 import { unanswered } from './unanswered';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
-
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
-const selectUnreached = (s: Snapshot) => s.unreached;
 
 const SECTION_TITLES: Record<RelatedLabel, string> = {
   rack: 'Same rack',

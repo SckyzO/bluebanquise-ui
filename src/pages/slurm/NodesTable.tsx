@@ -24,14 +24,12 @@ import { nameWidth, useWindow } from '../../components/table/widths';
 import { formatDuration } from '../../data/age';
 import { hostNow } from '../../data/hostNow';
 import { jobsByHost, knownJobs } from '../../data/jobsOnHosts';
-import type { Host, SlurmJob, Snapshot } from '../../data/model';
+import type { Host, SlurmJob } from '../../data/model';
 import { slurmOut } from '../../data/production';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectHosts, selectNow, useSnapshot, useSource } from '../../data/source';
 import { selectNodesState, STALE } from './selectors';
 import { RESUME, useResume } from './useResume';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
 const nameOf = (h: Host) => h.name;
 
 // The jobs that a cell names: past them, it counts the rest.

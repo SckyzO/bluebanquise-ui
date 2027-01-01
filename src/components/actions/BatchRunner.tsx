@@ -4,9 +4,9 @@ import { useRun } from '../../app/directorContext';
 import { useRole } from '../../app/role';
 import { notSentName } from '../../data/actionNames';
 import { countText } from '../../data/clusterSize';
-import type { ActionJob, Snapshot } from '../../data/model';
+import type { ActionJob } from '../../data/model';
 import { refusalOf, type ActionRequest } from '../../data/runAction';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectActions, useSnapshot, useSource } from '../../data/source';
 import { REASON_ASKS, askOf, requestOf } from '../actionAsks';
 import { noticeText } from '../noticeText';
 import { useRunAction, warnNotJournaled } from '../useRunAction';
@@ -43,8 +43,6 @@ const LOGGED_OUT = 'logged out';
 
 // The toast that stays counts this batch: it has none of its own.
 const COUNTED = () => null;
-
-const selectActions = (s: Snapshot) => s.actions;
 
 /** The toast of the hosts a role change left unsent: the dialog that sent them may be closed. */
 function toastRoleLost(key: SendKey, hosts: string[]) {

@@ -10,7 +10,7 @@ import { useNodeMapStyle } from '../app/useNodeMapStyle';
 import { useRole } from '../app/role';
 import { countText } from '../data/clusterSize';
 import type { Snapshot } from '../data/model';
-import { useSnapshot } from '../data/source';
+import { selectSnapshot, useSnapshot } from '../data/source';
 import { unchanged } from '../data/unchanged';
 import {
   hostLook,
@@ -24,8 +24,6 @@ import { warnOperatorNeeded } from './operatorNeeded';
 import { layerStates, markersOf } from './nodeMapStyle';
 import { MARKER_DIAMOND } from './markerDiamond';
 import { TipRows } from './TipRows';
-
-const wholeSnapshot = (s: Snapshot) => s;
 
 const LABELS: Partial<NodeGridLabels> = {
   groupSize: (count) => `${countText(count)} ${count === 1 ? 'host' : 'hosts'}`,
@@ -53,7 +51,7 @@ const Grid = memo(NodeGrid);
 // renders it for the node under the pointer or the focus only. It reads the snapshot itself: it
 // says more than the marks, and changes when they do not.
 function HostTip({ name }: { name: string }) {
-  const snapshot = useSnapshot(wholeSnapshot);
+  const snapshot = useSnapshot(selectSnapshot);
   const { canRead } = useRole();
   const host = snapshot.hosts.find((h) => h.name === name);
   if (host === undefined) return null;

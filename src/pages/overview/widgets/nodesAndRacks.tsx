@@ -11,12 +11,11 @@ import { isLongSet, listOf } from '../../../components/table/pageOf';
 import { WIDGET_INFO } from '../../../components/widgetLines';
 import { formatDuration } from '../../../data/age';
 import { countText } from '../../../data/clusterSize';
-import type { Snapshot } from '../../../data/model';
 import type { Chip } from '../../../data/signals';
 import { fold } from '../../../data/nodeset';
 import { noDataText, STORE_NAME, waitingForStore } from '../../../data/noData';
 import { leftOutPacks, leftOutText, waitingForStates } from '../../../data/packs';
-import { selectSnapshot, useSnapshot } from '../../../data/source';
+import { selectHosts, selectNow, selectSnapshot, useSnapshot } from '../../../data/source';
 import { RackBar } from '../../hosts/RackBar';
 import { rackRows, type RackRow } from '../../hosts/rackRows';
 import { ChipBadge } from '../../operations/itemCells';
@@ -30,9 +29,6 @@ import { NOW_SOURCE_NAMES, useMaintenanceDetails } from '../../operations/useOpe
 import { hrefOf, isUnread } from '../needs';
 import { useNowData } from '../nowData';
 import { AllOf, More } from './links';
-
-const selectNow = (s: Snapshot) => s.now;
-const selectHosts = (s: Snapshot) => s.hosts;
 
 const MY_NODES = WIDGET_INFO.mine.title;
 const RACKS_HREF = '/hosts?tab=racks';

@@ -25,11 +25,11 @@ import {
   useTimeZone,
 } from '../../app/time';
 import { useConfig } from '../../config';
-import type { Alert, Snapshot } from '../../data/model';
+import type { Alert } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
-import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
+import { selectNow, selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
 import { breakable } from '../breakable';
@@ -54,8 +54,6 @@ const CUSTOM_REFUSED = 'Pick an end from 5 minutes to 30 days from now.';
 const NO_TIME = 'Enter a date and a time.';
 /** The scope of every alert of the nodes: no alert name. */
 const EVERY = '';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** "Silence HostHighTemperature on 4 nodes", "Silence every alert of c145". */
 const titleOf = (alertname: string | null, hosts: readonly string[]) =>

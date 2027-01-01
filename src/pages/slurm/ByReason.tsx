@@ -11,15 +11,12 @@ import { isLongSet } from '../../components/table/pageOf';
 import { useWindow } from '../../components/table/widths';
 import { formatDuration } from '../../data/age';
 import { countText } from '../../data/clusterSize';
-import type { Snapshot } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { rackOf, rackWords } from '../../data/rackWords';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, selectNow, useSnapshot } from '../../data/source';
 import { isPicked } from './nodeForm';
 import type { ReasonRow } from './reasons';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
 const keyOf = (r: ReasonRow) => r.key;
 
 // The longest set that Where says whole, in mono characters.

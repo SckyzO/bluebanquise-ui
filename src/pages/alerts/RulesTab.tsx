@@ -18,11 +18,11 @@ import { NodeSet, Nothing } from '../../components/table/cells';
 import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { durationWords } from '../../data/age';
-import type { AlertRule, Snapshot } from '../../data/model';
+import type { AlertRule } from '../../data/model';
 import { refusalText } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import { holds, type Part } from '../../data/normalize/parts';
-import { useSnapshot } from '../../data/source';
+import { selectAlerts, selectNow, selectRuleAlerts, useSnapshot } from '../../data/source';
 import { ruleAlertsKnown } from '../../data/thresholds';
 import { alertsFilteredOn } from './filterParams';
 import {
@@ -36,10 +36,6 @@ import {
   type RuleNow,
   type RuleRow,
 } from './ruleRows';
-
-const selectRuleAlerts = (s: Snapshot) => s.ruleAlerts;
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectNow = (s: Snapshot) => s.now;
 
 /** A square of a colour, in the box its chip gives an icon. */
 const square = (color: string) =>

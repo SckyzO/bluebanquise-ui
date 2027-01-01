@@ -4,12 +4,10 @@ import { focusIfLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { breakable } from '../../components/breakable';
 import { formatDuration } from '../../data/age';
-import type { Plan, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import type { Plan } from '../../data/model';
+import { selectNow, useSnapshot } from '../../data/source';
 import { isIdle, nodeCount, planName, shortSet, startNowText } from './planned';
 import { usePlanRunner } from './usePlanRunner';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** The question before a plan that was missed starts: what BBUI does at once, and until when. */
 export function StartNowDialog({

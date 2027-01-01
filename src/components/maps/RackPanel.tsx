@@ -9,7 +9,7 @@ import { useConfig } from '../../config';
 import type { Host, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { hasSlurm, hasSupervision } from '../../data/packs';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import type { Unit } from '../../data/units';
 import { ChipBadge } from '../../pages/operations/itemCells';
 import { missingTitle } from '../../pages/operations/missing';
@@ -26,8 +26,6 @@ import { listOf } from '../table/pageOf';
 import { NodeMark } from './NodeMark';
 import { inSentence, stateOn, unitLook, WAITING } from './unitLook';
 import { useLayerMarks } from './useRackLines';
-
-const selectSnapshot = (s: Snapshot) => s;
 
 // The actions on the whole rack, each with the pack it goes to.
 const ACTIONS = [

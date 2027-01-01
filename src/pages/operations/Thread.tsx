@@ -8,15 +8,12 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
 import { useRemoveText } from '../../components/useRemoveText';
 import type { StoreQueue } from '../../components/useStoreWrite';
-import type { Snapshot } from '../../data/model';
 import { countedNames, fold } from '../../data/nodeset';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectNow, useSnapshot, useSource } from '../../data/source';
 import { STORE_TEXT_MAX } from '../../data/validate';
 import { EntryWords } from './EntryWords';
 import { removable } from './removable';
 import { useThread } from './useThread';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /**
  * The Journal on these nodes: where the entries the thread left out are, within its 90 days. No

@@ -8,10 +8,9 @@ import { useProbeGroups } from '../components/probes/useProbeGroups';
 import { SavedFilters } from '../components/SavedFilters';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
-import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
-import { useSnapshot } from '../data/source';
+import { selectHosts, selectReads, selectSources, useSnapshot } from '../data/source';
 import { HANDS_ON } from './hosts/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
@@ -31,10 +30,6 @@ const panelOf = (name: string) => ({
   tabIndex: 0,
   className: `focus-visible:focus-indicator focus-visible:ring-inset pt-5 ${HANDS_ON}`,
 });
-
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectReads = (s: Snapshot) => s.reads;
-const selectSources = (s: Snapshot) => s.sources;
 
 /**
  * Every host of the cluster and, in tabs of their own, its racks, where the inventory gives them,

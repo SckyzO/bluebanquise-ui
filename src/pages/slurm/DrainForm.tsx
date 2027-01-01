@@ -7,13 +7,10 @@ import { noticeTitle } from '../../components/actions/actionText';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
 import { countText } from '../../data/clusterSize';
-import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { drainReasonMax, parseNodeset, validateReason } from '../../data/validate';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, useSnapshot } from '../../data/source';
 import { acceptSlurmNode } from './nodeForm';
-
-const selectHosts = (s: Snapshot) => s.hosts;
 
 /**
  * Drain or resume a node set. Each field says what is wrong with it once it holds something, and

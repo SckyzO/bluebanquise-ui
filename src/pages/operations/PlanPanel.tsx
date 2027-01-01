@@ -24,10 +24,10 @@ import { AppTable } from '../../components/table/AppTable';
 import { CountedSet, HostName, Nothing } from '../../components/table/cells';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
-import type { Host, JournalQuery, Plan, Snapshot } from '../../data/model';
+import type { Host, JournalQuery, Plan } from '../../data/model';
 import { namesText } from '../../data/nodeset';
 import { isSlurmKnown } from '../../data/packs';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectHosts, selectNow, selectPlans, useSnapshot, useSource } from '../../data/source';
 import { HOUR, STORE_TEXT_MAX } from '../../data/validate';
 import { JournalTable } from './JournalTab';
 import {
@@ -43,10 +43,6 @@ import {
 } from './planned';
 import { StartNowDialog } from './StartNowDialog';
 import { useJournal } from './useJournal';
-
-const selectPlans = (s: Snapshot) => s.board.plans;
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
 
 // A plan writes a handful of entries: one read has them all.
 const JOURNAL_LIMIT = 100;

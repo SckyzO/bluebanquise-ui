@@ -217,7 +217,7 @@ BBUI does the steps that are late, and `ends_at` does not move. If the drain is 
 
 If you do nothing, BBUI cancels the plan at `ends_at`, and resumes the nodes it had drained. [Troubleshooting](../run/troubleshooting.md#a-planned-maintenance-did-not-start) goes through the reasons.
 
-The end has no such limit: it runs as soon as BBUI and the packs are there, and its entry says how late.
+The end has no such limit: it runs as soon as BBUI and the packs are there, and its entry says how late it began.
 
 ### When nodes stay out
 

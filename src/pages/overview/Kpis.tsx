@@ -19,7 +19,14 @@ import {
   waitingForStates,
 } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
-import { useSnapshot } from '../../data/source';
+import {
+  selectAlerts,
+  selectHosts,
+  selectJobCounts,
+  selectNow,
+  selectReads,
+  useSnapshot,
+} from '../../data/source';
 import { useSizeClass } from '../../data/useSizeClass';
 import { missingLine } from '../operations/missing';
 import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
@@ -62,11 +69,6 @@ import {
 } from './tileStates';
 import type { Tile } from './useTile';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectReads = (s: Snapshot) => s.reads;
-const selectNow = (s: Snapshot) => s.now;
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectJobCounts = (s: Snapshot) => s.jobCounts;
 /** Every host is a node of Slurm: there is no infrastructure to count. */
 const hasNodesAlone = (s: Snapshot): boolean =>
   waitingForInfrastructure(s) === null &&

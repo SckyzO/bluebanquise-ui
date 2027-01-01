@@ -2,13 +2,8 @@ import { useMemo } from 'react';
 import { ActionsTable } from '../../components/ActionsTable';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
-import type { Snapshot } from '../../data/model';
 import { reasonOf } from '../../data/noData';
-import { useSnapshot } from '../../data/source';
-
-const selectActions = (s: Snapshot) => s.actions;
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
+import { selectActions, selectNow, selectReads, useSnapshot } from '../../data/source';
 
 export function SlurmActions() {
   const actions = useSnapshot(selectActions);

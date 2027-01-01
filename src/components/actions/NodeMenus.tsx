@@ -29,7 +29,7 @@ import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from '
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import type { Host, Snapshot } from '../../data/model';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectSilences, selectSources, useSnapshot, useSource } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
 import { OperatorButton } from '../OperatorButton';
 import { NO_NODE_CHECKED } from './guards';
@@ -89,9 +89,6 @@ const ACTION_GROUPS: MenuGroup[] = [
 
 const POWER_TOOLTIP =
   'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.';
-
-const selectSources = (s: Snapshot) => s.sources;
-const selectSilences = (s: Snapshot) => s.silences;
 
 /** The dot of an item that N counts: a bare dot, named for a screen reader. */
 function ToHandle() {

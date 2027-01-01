@@ -7,14 +7,11 @@ import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { breakable } from '../../components/breakable';
 import { useStoreQueue } from '../../components/useStoreWrite';
-import type { Plan, Snapshot } from '../../data/model';
+import type { Plan } from '../../data/model';
 import { namesText } from '../../data/nodeset';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectNow, selectPlans, useSnapshot, useSource } from '../../data/source';
 import { drainedText, dueAt, nodeCount, planName, shortSet, upcomingPlans } from './planned';
 import { StartNowDialog } from './StartNowDialog';
-
-const selectPlans = (s: Snapshot) => s.board.plans;
-const selectNow = (s: Snapshot) => s.now;
 
 export function NotStarted({ onOpen }: { onOpen(id: string): void }) {
   const plans = useSnapshot(selectPlans);

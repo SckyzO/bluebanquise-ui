@@ -1,14 +1,11 @@
 import { RefreshError } from '../../components/RefreshError';
-import type { Snapshot } from '../../data/model';
 import { HOST_LIST, waitingForHosts } from '../../data/noData';
 import { leftOutText, SUMMARY_READS } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
-import { useSnapshot } from '../../data/source';
+import { selectReads, useSnapshot } from '../../data/source';
 
 /** The reads whose last answer the lists of the page show, and what each asks. */
 const LIST_READS = [{ key: 'inventory', source: HOST_LIST }, ...SUMMARY_READS] as const;
-
-const selectReads = (s: Snapshot) => s.reads;
 
 /** What the states of a list do without, and what in it may be old. */
 export function StaleNotes() {

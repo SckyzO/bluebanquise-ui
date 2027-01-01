@@ -25,6 +25,7 @@ import {
   type BackRun,
   type BackUnder,
   type Idle,
+  type Out,
 } from './back';
 import type { Calls, Recheck, Written } from './calls';
 import type { Lease } from './lease';
@@ -32,11 +33,11 @@ import type { NodeReader, Nodes } from './nodes';
 import type { PackClient } from './packs';
 import { createProbes } from './probes';
 import type { Silent } from './silent';
-import { CALLS_MS, isDue, type Steps } from './steps';
+import { beganAt, CALLS_MS, isDue, type Steps } from './steps';
 import { adoptJobs, explain, fail } from './under';
 
 /** A step to open, or the nodes that are not back once there is none left. */
-type Next = { name: Back; step: BackUnder; send: Send } | { name: null; out: string[] };
+type Next = { name: Back; step: BackUnder; send: Send } | { name: null; out: Out };
 /** Makes the first calls of a step, and gives the silence that it waits for, null for none. */
 type Send = (run: BackRun) => Promise<Silent | null>;
 
@@ -63,12 +64,12 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
   const known = new Map<string, { term: number; run: BackRun }>();
   const probes = createProbes({ packs, calls, now, keep: steps.keep });
 
-  /** Opens the return of a plan whose end is due. Gives its row, or null when it is not any more. */
+  /** Opens the return of a plan whose end is due: it begins once the packs answer. Gives its row, or null when it is not any more. */
   const begin = (plan: PlanRow): Promise<PlanRow | null> =>
     lease.asLeader(async (rows) => {
       const row = await steps.rowOf(rows, plan.id, null);
       if (row === null || row.returning || !isDue(row, 'end', now())) return null;
-      const opened = { ...row, returning: true, returningAt: now() };
+      const opened = { ...row, returning: true };
       await rows.savePlan(opened);
       await rows.moveRevision();
       return opened;
@@ -288,7 +289,7 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     const hosts = [...new Set([...plan.maintained, ...plan.drained])].filter(
       (host) => !step.failed.has(host)
     );
-    if (hosts.length === 0) return { name: null, out: [] };
+    if (hosts.length === 0) return { name: null, out: new Map() };
     // With nothing drained, the return changes nothing in Slurm.
     const nodes = await look(run, plan.drained.length > 0 ? 'resume' : 'stop', hosts, reader);
     if ('silent' in nodes) return nodes;
@@ -321,12 +322,15 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
     const nothing = { silence, next: null };
     if (silence !== null && (run.name === null || run.name === 'probe')) return nothing;
 
+    // The first probes open before anything is asked. Anything else comes from what the packs say.
+    const isUnasked = run.name === null && !('silent' in ahead) && ahead.name === 'probe';
     const at = now();
     let saved: PlanRow | null = null;
     const action = run.name === null ? 'plan.finish' : AUDITED[run.name];
     await steps.audited(plan, action, async (rows) => {
-      const row = await steps.rowOf(rows, plan.id, plan.step);
-      if (row === null || !row.returning) return null;
+      const found = await steps.rowOf(rows, plan.id, plan.step);
+      if (found === null || !found.returning) return null;
+      const row = isUnasked ? found : { ...found, returningAt: found.returningAt ?? beganAt(run) };
       if (run.name !== null) {
         const entry = backEntry(row, run, at);
         if (entry !== null) await rows.addEntry(entry);
@@ -341,7 +345,7 @@ export function createReturn({ lease, steps, calls, packs, now, stop }: Deps) {
       } else {
         saved = finished(row, step, ahead.out);
         await rows.savePlan(saved);
-        const entry = lastEntry(saved, step, at);
+        const entry = lastEntry(saved, step, ahead.out, at);
         if (entry !== null) await rows.addEntry(entry);
         await rows.freePlans(row.id, at);
         const { state, held } = saved;

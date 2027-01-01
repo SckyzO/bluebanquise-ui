@@ -172,7 +172,11 @@ describe('a node that Slurm refuses, as it has less memory than its configuratio
       held: ['c001'],
     });
     expect(asked().at(-1)).toEqual(['slurm/api/resume', 'c[002-004]']);
-    expect((await said()).at(-1)).toEqual(['held', 'c001', SIGNED]);
+    expect((await said()).at(-1)).toEqual([
+      'held',
+      'c001',
+      `${SIGNED}. Failed on c001: Slurm refuses it.`,
+    ]);
   });
 
   // It registers well: Slurm still drains it, with the same reason.

@@ -3,14 +3,11 @@ import { useEffect } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { breakable } from '../../components/breakable';
-import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { joinNames } from '../../data/joinNames';
-import { useSnapshot } from '../../data/source';
+import { selectNow, useSnapshot } from '../../data/source';
 import type { OtherHolder } from './claim';
 import { nodeCount } from './planned';
-
-const selectNow = (s: Snapshot) => s.now;
 
 /** The most characters of a folded set that the title holds. */
 const TITLE_SET_MAX = 24;

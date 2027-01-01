@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { alertsHref } from '../../data/alertsHref';
 import { createLasting } from '../../data/lasting';
 import type { Alert, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import { selectAlerts, selectHosts, selectRuleAlerts, useSnapshot } from '../../data/source';
 import { useRun } from '../directorContext';
 import { usePreferences } from '../preferencesContext';
 import { describeBurst, notifiable, notifiedKey } from './burst';
@@ -18,11 +18,8 @@ const WINDOW_MS = 10_000;
 const SOUND_GAP_MS = 600;
 const MAX_SOUNDS = 5;
 
-const selectAlerts = (s: Snapshot) => s.alerts;
 const selectAlertsAt = (s: Snapshot) => s.reads.alerts.asOf;
-const selectRuleAlerts = (s: Snapshot) => s.ruleAlerts;
 const selectPrometheusAt = (s: Snapshot) => s.reads.pending.asOf;
-const selectHosts = (s: Snapshot) => s.hosts;
 
 export type NotificationSupport = 'granted' | 'denied' | 'default' | 'needs-https' | 'unsupported';
 

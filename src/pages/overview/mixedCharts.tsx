@@ -1,8 +1,8 @@
 // The charts of the Mixed look, each in its tile. Every one is 40 px high with a line of words under
 // it, so that the row does not move when an answer comes.
 import { useMemo, type ReactNode } from 'react';
-import type { Host, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import type { Host } from '../../data/model';
+import { selectNow, useSnapshot } from '../../data/source';
 import { useAlertsDay } from '../../data/useAlertsDay';
 import { useRangeQuery } from '../../data/useRangeQuery';
 import type { Row } from '../operations/stages';
@@ -27,7 +27,6 @@ import { spoken, wordOf, type TilePart } from './tileParts';
 
 const DAY_MS = 24 * 3_600_000;
 const PAST = { start: '24 h ago', end: 'now' };
-const selectNow = (s: Snapshot) => s.now;
 
 /**
  * The line under a number, each word with the mark of its color. A drawing, as a legend: a screen

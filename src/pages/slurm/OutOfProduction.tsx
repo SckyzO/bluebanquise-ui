@@ -13,9 +13,9 @@ import { Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/
 import { useConfig } from '../../config';
 import { formatDuration } from '../../data/age';
 import { countText } from '../../data/clusterSize';
-import type { Host, Snapshot } from '../../data/model';
+import type { Host } from '../../data/model';
 import { slurmOut } from '../../data/production';
-import { useSnapshot } from '../../data/source';
+import { selectHosts, selectNow, useSnapshot } from '../../data/source';
 import { useSizeClass } from '../../data/useSizeClass';
 import { ByReason } from './ByReason';
 import { reasonRows } from './reasons';
@@ -23,8 +23,6 @@ import { selectNodesState, STALE } from './selectors';
 import { countSlurm } from './stats';
 import { RESUME, useResume } from './useResume';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
 const nameOf = (h: Host) => h.name;
 
 type Empty = { emptyTitle: string; emptyDescription: string };

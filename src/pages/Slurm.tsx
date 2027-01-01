@@ -11,7 +11,6 @@ import { useClickAdds, useMapMode, useModeSub } from '../components/maps/useMapM
 import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
-import type { Snapshot } from '../data/model';
 import { HOST_LIST, SLURMRESTD } from '../data/noData';
 import { readRefreshError } from '../data/refreshError';
 import { DrainForm } from './slurm/DrainForm';
@@ -24,11 +23,9 @@ import { OutOfProduction } from './slurm/OutOfProduction';
 import { Partitions } from './slurm/Partitions';
 import { SlurmActions } from './slurm/SlurmActions';
 import { WhyWaiting } from './slurm/WhyWaiting';
-import { useSnapshot } from '../data/source';
+import { selectReads, useSnapshot } from '../data/source';
 import { useSizeClass } from '../data/useSizeClass';
 import { selectNodesState, selectPartitionRows, selectSlurmGroups } from './slurm/selectors';
-
-const selectReads = (s: Snapshot) => s.reads;
 
 /** Each reason once why what the page shows may be old. A silence is left to the banner. */
 function OldData() {

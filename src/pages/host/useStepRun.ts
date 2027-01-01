@@ -15,7 +15,7 @@ import {
 import { useRunAction } from '../../components/useRunAction';
 import type { Snapshot } from '../../data/model';
 import { TAKE_OUT_OF_PRODUCTION } from '../../data/actionNames';
-import { useSnapshot } from '../../data/source';
+import { selectSnapshot, useSnapshot } from '../../data/source';
 import {
   TAKE_OUT_STEPS,
   nextRunMove,
@@ -254,8 +254,6 @@ function createRunner() {
     },
   };
 }
-
-const selectSnapshot = (s: Snapshot) => s;
 
 /**
  * The page's run. `input` is the page's, `backSteps` the run steps from it (`runStepsOf`). A
