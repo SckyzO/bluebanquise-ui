@@ -75,8 +75,8 @@ Each is a PromQL expression of 1 to 1000 characters that gives a series for each
 - **A series without the label** shows as "no mountpoint".
 - **A bar** turns orange from 80 % and red from 90 %. A quota that is passed shows above 100 %.
 - **"Full in about 9 days"** follows the slope of the last 7 days. It is there when the file system fills, has at least a day of values, and would be full in less than 6 months.
-- **"No value since 08:00"** is a file system that Prometheus no longer measures. Its last value stays, in gray.
-- **Over four file systems**, the widget says how many it leaves out, and whether one of them is over 80 % or has no value.
+- **"No value since 08:00"** is a file system that Prometheus no longer measures, with the time of the last of its hourly values, which stays, in gray. One that had no number at all in 7 days, such as one of size 0, is not there.
+- **Over four file systems**, the widget says how many it leaves out, and whether one of them is from 80 %, is full within 7 days or has no value.
 
 BBUI asks for the last 7 days, a point an hour, every 5 minutes while the widget is on the page. When Prometheus refuses the expression or does not answer, the widget says so with its answer. When the expression gives percentages, such as 91, the widget says "Not a share from 0 to 1" and draws nothing: divide it by 100.
 

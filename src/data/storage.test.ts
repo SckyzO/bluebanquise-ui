@@ -49,6 +49,10 @@ describe('the state of the file systems', () => {
     ['emptying', filling('/a', 0.9, -0.01)],
     ['full in more than 6 months', filling('/a', 0.5, 0.0027)],
     ['known for less than a day', filling('/a', 0.9, 0.01, 7).points.slice(-20)],
+    [
+      'known by its two ends',
+      [filling('/a', 0.9, 0.01).points[0]!, filling('/a', 0.9, 0.01).points.at(-1)!],
+    ],
     ['known by one point', filling('/a', 0.9).points.slice(-1)],
   ])('does not say when for one that is %s', (_, given) => {
     const fs = Array.isArray(given) ? { mountpoint: '/a', points: given } : given;
@@ -100,6 +104,13 @@ describe('the text of those left out', () => {
     percent,
     silentSince,
   });
+  it('names one that is soon full, once', () => {
+    const soon = (percent: number, days: number) => ({ ...fs(percent), fullInMs: days * DAY });
+    expect(othersText([soon(75, 2.5), soon(85, 2), soon(60, 8)])).toBe(
+      '3 more, 1 from 80 %, 1 full within 7 days'
+    );
+  });
+
   it.each([
     [[fs(69), fs(12)], '2 more below 70 %'],
     [[fs(70)], '1 more below 80 %'],

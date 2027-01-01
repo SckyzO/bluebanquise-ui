@@ -101,6 +101,18 @@ describe('the storage as bars', () => {
     expect(card()).toHaveTextContent('Could not read the space left: parse error');
   });
 
+  it('drops the space left once it cannot be read again', async () => {
+    const free = vi
+      .fn<() => Promise<StorageFree>>()
+      .mockResolvedValueOnce(FREE)
+      .mockRejectedValue(new Error('Prometheus does not answer.'));
+    await open(FOUR, { free });
+    expect(card()).toHaveTextContent('378 TB free');
+    await act(() => vi.advanceTimersByTimeAsync(5 * MINUTE));
+    expect(card()).not.toHaveTextContent('TB free');
+    expect(card()).toHaveTextContent('Could not read the space left: Prometheus does not answer.');
+  });
+
   it('says that the space left is of other file systems', async () => {
     await open(FOUR, { free: () => Promise.resolve(new Map([['', 1e12]])) });
     expect(card()).toHaveTextContent('kpis.storageFree has no value for these');
@@ -165,7 +177,7 @@ describe.each<Form>(['bars', 'curves'])('the storage as %s', (form) => {
   it('says since when one has no value, and not when it would be full', async () => {
     await open([disk('/scratch', 0.91, { perDay: 0.01, silentFor: 3 * HOUR })], { form });
     expect(card()).toHaveTextContent('no value since 06:00 UTC');
-    expect(card()).not.toHaveTextContent(/full in|free/);
+    expect(card()).not.toHaveTextContent(/full in|free|could not/i);
   });
 
   it('says that nothing has answered yet, then why it could not be read', async () => {

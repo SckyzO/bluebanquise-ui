@@ -28,13 +28,18 @@ export type StorageFree = ReadonlyMap<string, number>;
 export interface FileSystemState extends FileSystem {
   /** The last share known, as a whole percentage: under it, never above. */
   percent: number;
-  /** When its values stopped; null for one that has a value now. */
+  /** The time of its last hourly value, for one that has none now; null for the others. */
   silentSince: number | null;
   /** How long until it is full at the pace of the last 7 days; null where nobody can say. */
   fullInMs: number | null;
 }
 
 export type FillLevel = 'high' | 'full' | null;
+
+/** Full in so little time, it needs somebody whatever its level. */
+const SOON_MS = 7 * DAY_MS;
+export const isFullSoon = ({ fullInMs }: FileSystemState): boolean =>
+  fullInMs !== null && fullInMs <= SOON_MS;
 
 /** The level of a percentage: what is written and its color go together. */
 export const fillLevel = (percent: number): FillLevel =>
@@ -53,10 +58,10 @@ const PACE_MIN_MS = DAY_MS;
 /** Beyond, it says nothing. */
 const FULL_WITHIN_MS = 182 * DAY_MS;
 
-/** How much the share grows in a millisecond, by least squares; null without a day of points. */
+/** How much the share grows in a millisecond, by least squares; null without a day of hourly points. */
 function paceOf(points: Series['points']): number | null {
   const first = points[0]!.t;
-  if (points.at(-1)!.t - first < PACE_MIN_MS) return null;
+  if (points.length * STORAGE_STEP_MS < PACE_MIN_MS) return null;
   const mean = (of: (p: { t: number; v: number }) => number) =>
     points.reduce((sum, p) => sum + of(p), 0) / points.length;
   const t = mean((p) => p.t - first);
@@ -116,8 +121,10 @@ export function fullText(ms: number): string {
 export function othersText(others: readonly FileSystemState[]): string {
   const silent = others.filter((fs) => fs.silentSince !== null).length;
   const high = others.filter((fs) => fs.silentSince === null && fillLevel(fs.percent) !== null);
+  const soon = others.filter((fs) => fillLevel(fs.percent) === null && isFullSoon(fs)).length;
   const worries = [
     ...(high.length > 0 ? [`${high.length} from ${HIGH_PERCENT} %`] : []),
+    ...(soon > 0 ? [`${soon} full within 7 days`] : []),
     ...(silent > 0 ? [`${silent} with no value`] : []),
   ];
   if (worries.length > 0) return `${others.length} more, ${worries.join(', ')}`;

@@ -43,7 +43,7 @@ const FILE_SYSTEMS: Record<ClusterSize, SimFileSystem[]> = {
   ],
 };
 
-/** The bytes used of a file system at `t`: a little more by day, and never quite full. */
+/** The bytes used of a file system at `t`: a little wave each day, and never quite full. */
 function usedAt(w: World, { size, used, perDay }: SimFileSystem, t: number): number {
   const days = (t - w.runStart) / DAY_MS;
   const share = used + perDay * days + 0.002 * Math.sin(2 * Math.PI * days);

@@ -17,6 +17,7 @@ import {
   fileSystemStates,
   fillLevel,
   fullText,
+  isFullSoon,
   notAShare,
   othersText,
   spaceText,
@@ -74,20 +75,28 @@ function Bars({ shown }: { shown: readonly FileSystemState[] }) {
   const ink = useInk();
   const { value: free, error } = useStorageFree();
   // Its expression answers, and for none of these: its label is not the same.
+  const heard = shown.filter((fs) => fs.silentSince === null);
   const isElsewhere =
-    free !== null && shown.every((fs) => fs.silentSince !== null || !free.has(fs.mountpoint));
+    free !== null && heard.length > 0 && heard.every((fs) => !free.has(fs.mountpoint));
   return (
     <>
       <ul aria-label={TITLE} className="flex flex-col gap-3">
         {shown.map((fs) => {
-          const left = fs.silentSince === null ? free?.get(fs.mountpoint) : undefined;
+          // What it was before a failure is not what is left now.
+          const left =
+            fs.silentSince === null && error === null ? free?.get(fs.mountpoint) : undefined;
           return (
             <li key={fs.mountpoint} className="text-sm">
               <p className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate">
-                  <Name fs={fs} />
+                {/* The name alone is cut: the rest is what somebody has to read. */}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 truncate">
+                    <Name fs={fs} />
+                  </span>
                   {fs.fullInMs !== null && (
-                    <span className={`ms-2 text-xs ${isFull(fs) ? RED : SOFT}`}>
+                    <span
+                      className={`shrink-0 text-xs ${isFull(fs) || isFullSoon(fs) ? RED : SOFT}`}
+                    >
                       {fullText(fs.fullInMs)}
                     </span>
                   )}
@@ -128,10 +137,11 @@ function Bars({ shown }: { shown: readonly FileSystemState[] }) {
   );
 }
 
-const POINTS = STORAGE_RANGE_MS / STORAGE_STEP_MS + 1;
+/** Less the first one, whose weekday and hour are those of the last. */
+const POINTS = STORAGE_RANGE_MS / STORAGE_STEP_MS;
 const POINTS_A_DAY = 24;
-/** The days that the axis names: 7, 5, 3 and 1 ago. */
-const TICKS = [0, 2, 4, 6].map((day) => day * POINTS_A_DAY);
+/** The days ago that the axis names. */
+const TICKS = [7, 5, 3, 1];
 
 const percentText = (v: number) => v.toFixed(0);
 
@@ -157,11 +167,14 @@ const Curve = memo(function Curve({
     // A time without a value is a hole: the curve stops there.
     const data = new Array<number>(POINTS);
     for (const { t, v } of fs.points) {
-      data[POINTS - 1 - Math.round((end - t) / STORAGE_STEP_MS)] = v * 100;
+      const i = POINTS - 1 - Math.round((end - t) / STORAGE_STEP_MS);
+      if (i >= 0) data[i] = v * 100;
     }
     return {
       categories: named,
-      ticks: new Map(TICKS.map((i) => [named[i]!, `-${7 - i / POINTS_A_DAY} d`])),
+      ticks: new Map(
+        TICKS.map((days) => [named[Math.max(0, POINTS - 1 - days * POINTS_A_DAY)]!, `-${days} d`])
+      ),
       series: [{ name: `${nameOf(fs)} (%)`, data }],
     };
   }, [fs, end, timeZone]);
