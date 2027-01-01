@@ -85,7 +85,7 @@ Under "What needs someone" and the map, the Overview is made of lines of widgets
 
 To add a widget:
 
-1. Give it an id, a title and its number of places, one or two, in `WIDGET_INFO` of `src/components/widgetLines.ts`. The id is then a name that `config.json` may have. That file imports nothing: the configuration reads it, and the cards read the configuration. A widget that can be drawn in several ways has its `forms` there too, the default first. TypeScript then asks for that form in `src/config.ts` and in `overviewChoices.ts`.
+1. Give it an id, a title and its number of places, one or two, in `WIDGET_INFO` of `src/components/widgetLines.ts`. The id is then a name that `config.json` may have. That file imports nothing: the configuration reads it, and the cards read the configuration. A widget that can be drawn in several ways has its `forms` there too, the default first. TypeScript then asks for its line in `src/pages/overview/overviewChoices.ts`.
 2. Write its card in `src/pages/overview/widgets/`. It fills the height of its row. `isBeside` tells it that another widget shares that row, for a list that has to scroll there.
 3. Add its entry in `src/pages/overview/widgets/registry.ts`: the card, its words and its small drawing for the drawer, and `isOffered`, which says whether this site and this reader have it. A widget that is not offered leaves its room to the others. One that only lacks a setting is offered, and its card names the setting. A need that no widget had yet is one more field in `useWidgetSite.ts`.
 4. Say what it is in [the widgets that a site may name](../configure/tiles.md#the-map-and-the-widgets). To show it on a site that has written nothing, put its id on a line of `DEFAULT_OVERVIEW.widgets`, in `src/config.ts`.
