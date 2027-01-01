@@ -87,6 +87,22 @@ describe('hostAnswers', () => {
 describe('node_exporter view', () => {
   const w = createWorld(NOW);
 
+  it('has the shared file systems and its own disk on the login hosts only', () => {
+    const login = samples(nodeExporterMetrics(w, 'login1')!);
+    const of = (name: string) => [...login].filter(([key]) => key.startsWith(`${name}{`));
+    const sizes = of('node_filesystem_size_bytes');
+    const free = of('node_filesystem_avail_bytes');
+    expect(sizes.map(([key]) => /mountpoint="(.*)"/.exec(key)![1])).toEqual([
+      ...['/scratch', '/archive', '/home', '/software'],
+      '/',
+    ]);
+    expect(sizes[0]![0]).toBe(
+      'node_filesystem_size_bytes{device="storage:/scratch",fstype="lustre",mountpoint="/scratch"}'
+    );
+    expect(1 - free[0]![1] / sizes[0]![1]).toBeCloseTo(0.91);
+    expect(nodeExporterMetrics(w, 'c001')).not.toContain('node_filesystem');
+  });
+
   it('has a series per CPU and mode on the login and service hosts only', () => {
     for (const name of ['login1', 'svc1']) {
       expect(count(nodeExporterMetrics(w, name)!, 'node_cpu_seconds_total')).toBe(256);

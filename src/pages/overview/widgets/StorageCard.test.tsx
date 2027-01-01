@@ -6,6 +6,7 @@ import { NOW, makeSnapshot } from '../../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../../operations/fixtures/source';
 import { OverviewChoicesProvider } from '../overviewChoices';
 import { StorageCard } from './StorageCard';
+import { WidgetLines } from './WidgetLines';
 
 beforeEach(() => {
   localStorage.clear();
@@ -206,4 +207,22 @@ describe.each<Form>(['bars', 'curves'])('the storage as %s', (form) => {
     await open([disk('', 0.5)], { form });
     expect(rows()[0]).toMatch(/^no mountpoint/);
   });
+});
+
+it('asks nothing while it is on no line of the page', async () => {
+  const { source } = fakeSource(makeSnapshot());
+  const queryStorageUsed = vi.fn(() => Promise.resolve({ end: NOW, fileSystems: FOUR }));
+  const queryStorageFree = () => Promise.resolve(FREE);
+  const wrapper = nowWrapper({ ...source, queryStorageUsed, queryStorageFree }, 'viewer');
+  const lines = (on: boolean) => (
+    <OverviewChoicesProvider>
+      <WidgetLines lines={on ? [['plans'], ['storage']] : [['plans']]} />
+    </OverviewChoicesProvider>
+  );
+  const { rerender } = render(lines(false), { wrapper });
+  await act(() => vi.advanceTimersByTimeAsync(10 * MINUTE));
+  expect(queryStorageUsed).not.toHaveBeenCalled();
+  rerender(lines(true));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(queryStorageUsed).toHaveBeenCalledTimes(1);
 });

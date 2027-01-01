@@ -8,6 +8,7 @@ const TB = 1e12;
 
 interface SimFileSystem {
   mountpoint: string;
+  fstype: 'lustre' | 'nfs4';
   size: number;
   /** The share used when the run starts. */
   used: number;
@@ -15,24 +16,30 @@ interface SimFileSystem {
   perDay: number;
 }
 
-const HOME: SimFileSystem = { mountpoint: '/home', size: 480 * TB, used: 0.62, perDay: 0 };
+const HOME: SimFileSystem = {
+  mountpoint: '/home',
+  fstype: 'nfs4',
+  size: 480 * TB,
+  used: 0.62,
+  perDay: 0,
+};
 const MEDIUM: SimFileSystem[] = [
   // Full in about 9 days, and in about 5 months.
-  { mountpoint: '/scratch', size: 4200 * TB, used: 0.91, perDay: 0.01 },
-  { mountpoint: '/archive', size: 9600 * TB, used: 0.74, perDay: 0.0017 },
+  { mountpoint: '/scratch', fstype: 'lustre', size: 4200 * TB, used: 0.91, perDay: 0.01 },
+  { mountpoint: '/archive', fstype: 'nfs4', size: 9600 * TB, used: 0.74, perDay: 0.0017 },
   HOME,
-  { mountpoint: '/software', size: 40 * TB, used: 0.38, perDay: 0 },
+  { mountpoint: '/software', fstype: 'nfs4', size: 40 * TB, used: 0.38, perDay: 0 },
 ];
 const FILE_SYSTEMS: Record<ClusterSize, SimFileSystem[]> = {
   small: [HOME],
   medium: MEDIUM,
   large: [
     ...MEDIUM,
-    { mountpoint: '/project', size: 2400 * TB, used: 0.67, perDay: 0 },
-    { mountpoint: '/data', size: 1800 * TB, used: 0.55, perDay: 0 },
-    { mountpoint: '/work', size: 1200 * TB, used: 0.49, perDay: 0 },
-    { mountpoint: '/models', size: 600 * TB, used: 0.44, perDay: 0 },
-    { mountpoint: '/backup', size: 3000 * TB, used: 0.31, perDay: 0 },
+    { mountpoint: '/project', fstype: 'nfs4', size: 2400 * TB, used: 0.67, perDay: 0 },
+    { mountpoint: '/data', fstype: 'nfs4', size: 1800 * TB, used: 0.55, perDay: 0 },
+    { mountpoint: '/work', fstype: 'lustre', size: 1200 * TB, used: 0.49, perDay: 0 },
+    { mountpoint: '/models', fstype: 'nfs4', size: 600 * TB, used: 0.44, perDay: 0 },
+    { mountpoint: '/backup', fstype: 'nfs4', size: 3000 * TB, used: 0.31, perDay: 0 },
   ],
 };
 
@@ -47,6 +54,7 @@ function usedAt(w: World, { size, used, perDay }: SimFileSystem, t: number): num
 export const storageAt = (w: World, t: number) =>
   FILE_SYSTEMS[w.site.size].map((fs) => ({
     mountpoint: fs.mountpoint,
+    fstype: fs.fstype,
     size: fs.size,
     free: fs.size - usedAt(w, fs, t),
   }));
