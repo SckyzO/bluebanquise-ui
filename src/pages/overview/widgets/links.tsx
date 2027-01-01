@@ -12,8 +12,6 @@ export const AllOf = ({ href, children }: { href: string; children: ReactNode })
 /** What a list leaves out, under it. */
 export const More = ({ href, children }: { href: string; children: ReactNode }) => (
   <p className="mt-2.5">
-    <Link href={href} className="text-xs">
-      {children}
-    </Link>
+    <Link href={href}>{children}</Link>
   </p>
 );
