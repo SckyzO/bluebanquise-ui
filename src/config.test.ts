@@ -603,6 +603,7 @@ describe('loadConfig', () => {
       for (const mode of ['demo', 'live'] as const) {
         expect(await load({ forms }, mode)).toEqual({
           ...DEFAULT_CONFIG.overview,
+          serviceHosts: mode === 'demo' ? 'mg1' : null,
           warning: `config.json has faults in overview.forms (${faults}): the rest stays.`,
         });
       }
