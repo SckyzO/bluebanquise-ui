@@ -2,7 +2,7 @@ import { LinkProvider, Modal, toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DirectorProvider } from '../app/directorContext';
@@ -17,6 +17,7 @@ import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import { catchUp } from '../sim/drive';
 import { createWorld } from '../sim/world';
+import { freeLastTest } from '../test-free';
 import { setWindowWidth } from '../test-window';
 import type { Director } from '../sim/director';
 import { Alerts } from './Alerts';
@@ -33,6 +34,7 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
 
+beforeEach(freeLastTest);
 afterEach(() => vi.clearAllMocks());
 
 function Where() {
