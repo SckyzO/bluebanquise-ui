@@ -2,9 +2,9 @@
  * The logo, beside the name of the app, which is what a screen reader reads. The same drawing is in
  * icon.svg for the tab, and in wiki/images/icon.svg and overrides/.icons/bbui.svg for the wiki.
  */
-export function Logo() {
+export function Logo({ className = 'size-9' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 36 36" className="size-9" aria-hidden>
+    <svg viewBox="0 0 36 36" className={className} aria-hidden>
       <path className="fill-[#00A9D0] dark:fill-[#32D5F5]" d="M2 20 8 10l2 .4L16.5 1l5 11L13 20Z" />
       <path
         className="fill-[#1553CB] dark:fill-[#7194FF]"

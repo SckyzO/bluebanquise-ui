@@ -1,5 +1,6 @@
 import { AvatarUploader, Badge, FormRow, SegmentedControl, toast } from '@sckyzo/cosmos-react';
 import { saveAvatar, useAvatar } from '../../app/avatar';
+import { useDirector } from '../../app/directorContext';
 import { useRole, type Role } from '../../app/role';
 import { SettingsSection } from '../settings/SettingsSection';
 
@@ -12,6 +13,10 @@ const ROLES: { value: Role; label: string }[] = [
 export function AccountTab() {
   const avatar = useAvatar();
   const { user, role, setRole } = useRole();
+  const isDemo = useDirector() !== null;
+  const withLogin = isDemo
+    ? 'Each account of the demo has its own.'
+    : "Set in the site's users file.";
   const label = ROLES.find((r) => r.value === role)?.label;
   return (
     <SettingsSection id="account" title="Account" description="Your name, your photo and your role">
@@ -40,7 +45,7 @@ export function AccountTab() {
             label="Role"
             description={
               setRole === null
-                ? "Set in the site's users file."
+                ? withLogin
                 : 'Set by an admin. Demo only: switch it here to see what each role sees.'
             }
           >

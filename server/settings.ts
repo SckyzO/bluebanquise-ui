@@ -24,7 +24,12 @@ export type LiveSettings = Address & {
   /** The worker's account in the packs, or null: the worker does not run. */
   service: { passwordFile: string } | null;
 };
-export type Settings = (Address & { mode: 'demo' }) | LiveSettings;
+export type DemoSettings = Address & {
+  mode: 'demo';
+  /** Whether it opens on its login page. */
+  login: boolean;
+};
+export type Settings = DemoSettings | LiveSettings;
 
 export class SettingsError extends Error {}
 
@@ -175,13 +180,27 @@ export function readDatabase(env: NodeJS.ProcessEnv): DatabaseSettings {
   return database;
 }
 
+function readDemoLogin(env: NodeJS.ProcessEnv, mode: Settings['mode']): boolean {
+  const value = env.BBUI_DEMO_LOGIN || 'no';
+  if (value !== 'yes' && value !== 'no') {
+    throw new SettingsError(`BBUI_DEMO_LOGIN must be yes or no, got "${value}"`);
+  }
+  if (value === 'yes' && mode === 'live') {
+    throw new SettingsError(
+      'BBUI_DEMO_LOGIN is for the demo: a live site logs in with the accounts of the packs'
+    );
+  }
+  return value === 'yes';
+}
+
 export function readSettings(env: NodeJS.ProcessEnv): Settings {
   const mode = env.BBUI_MODE || 'demo';
   if (mode !== 'demo' && mode !== 'live') {
     throw new SettingsError(`BBUI_MODE must be demo or live, got "${mode}"`);
   }
   const address = readAddress(env);
-  if (mode === 'demo') return { ...address, mode };
+  const login = readDemoLogin(env, mode);
+  if (mode === 'demo') return { ...address, mode, login };
   return {
     ...address,
     mode,

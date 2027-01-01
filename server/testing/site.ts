@@ -10,6 +10,7 @@ export function writeFixtureDist(dir: string): void {
       '<meta name="bbui-mode" content="demo" />' +
       '<meta name="bbui-tools" content="loki slurmrestd" />' +
       '<meta name="bbui-plans" content="yes" />' +
+      '<meta name="bbui-demo-login" content="no" />' +
       '<script type="module" crossorigin src="./assets/index-abc.js"></script>' +
       '<link rel="stylesheet" crossorigin href="./assets/index-abc.css">' +
       '</head><body><div id="root"></div></body></html>'
