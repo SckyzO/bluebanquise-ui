@@ -121,7 +121,7 @@ The drawer only offers the widgets that your site and your role have. When your 
 | Bars compact  | The bar beside the number, in a lower tile                                               |
 | Rings compact | A small ring beside the number, in a lower tile                                          |
 
-The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both.
+The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both, while it is on the page.
 
 Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its drawer does not offer the looks.
 
@@ -136,7 +136,7 @@ With Mixed, point at a column or a mark to read what it counts:
 
 The alerts and the jobs have their bar until Prometheus has answered with enough of the day to draw. The bar also comes back when Prometheus fails, until it answers again.
 
-The panel has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. When the map is higher than the list, fewer rows would not help: in a window of 2560x1270, the page with Mixed is 3 px too high. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
+The drawer has three more options: which tiles take [the color of their state](#the-colors-of-the-tiles), whether the CPUs and GPUs have a tile, and how many rows "What needs someone" has. With "Auto", the whole page fits in your window when it can. When the map is higher than the list, fewer rows would not help: in a window of 2560x1270, the page with Mixed is 3 px too high. The number changes with the size of the window and with what you choose for the display, and never because a problem came or went.
 
 ### The map
 

@@ -100,17 +100,16 @@ test('the page stays in use behind it, and a rack opens above it', async ({ page
   await expect(drawer(page)).toBeVisible();
 });
 
-test('a card that moves keeps what it holds', async ({ page }) => {
+test('a card that moves is the same one, and not drawn again', async ({ page }) => {
   await open(page);
-  const actions = happened(page).getByRole('radio', { name: 'Actions' });
-  await happened(page).getByText('Actions', { exact: true }).click();
-  await expect(actions).toBeChecked();
+  // A card that is mounted again is another element, without it.
+  await happened(page).evaluate((el) => el.setAttribute('data-seen', ''));
   await act(page, 'Move What happened down').click();
   await expect.poll(() => placeOfLoad(page)).toBe('above');
-  await expect(actions).toBeChecked();
+  await expect(happened(page)).toHaveAttribute('data-seen');
   await act(page, 'Move line 3 up').click();
   await expect.poll(() => placeOfLoad(page)).toBe('below');
-  await expect(actions).toBeChecked();
+  await expect(happened(page)).toHaveAttribute('data-seen');
 });
 
 test('the page goes to the line that changes', async ({ page }) => {

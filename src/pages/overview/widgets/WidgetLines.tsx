@@ -10,8 +10,8 @@ import { useWidgetSite } from './useWidgetSite';
 
 /**
  * The lines of widgets: whole on a large screen, then two places a row, then one widget a row. All
- * of them are in one box that wraps: a widget keeps what it holds, its range or its filter, when it
- * goes to another line or when the window changes, since it is not mounted again.
+ * of them are in one box that wraps: a widget that goes to another line, or a window that changes,
+ * mounts no card again, which would ask its questions and draw its charts once more.
  */
 export function WidgetLines({ lines }: { lines: Lines }) {
   const site = useWidgetSite();

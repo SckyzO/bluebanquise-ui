@@ -26,6 +26,7 @@ vi.mock('./registry', () => {
     return { isOffered, Body };
   };
   return {
+    placeOf: (id: string) => id,
     WIDGETS: {
       ...{ large: widget('large'), a: widget('a'), b: widget('b'), c: widget('c') },
       d: widget('d', (site) => site.canRead),

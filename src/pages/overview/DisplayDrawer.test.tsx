@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
@@ -38,17 +38,18 @@ const back = () => press("Back to the site's choice");
 /** The button and the drawer as on the page, with the lines that the page has, in text. */
 function Page() {
   const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
   const { widgets, map } = useOverviewChoices();
   return (
     <>
-      <DisplayButton isOpen={isOpen} onClick={() => setIsOpen((was) => !was)} />
+      <DisplayButton ref={ref} isOpen={isOpen} onClick={() => setIsOpen((was) => !was)} />
       <output data-testid="page">
         {[map ? 'map' : 'no map', ...widgets.map((line) => line.join(' '))].join(' | ')}
       </output>
       <p id={placeOf('load')} />
       <p id={placeOf('happened')} />
       <p id={placeOf('map')} />
-      {isOpen && <DisplayDrawer onClose={() => setIsOpen(false)} />}
+      {isOpen && <DisplayDrawer onClose={() => setIsOpen(false)} returnFocus={ref} />}
     </>
   );
 }
@@ -270,6 +271,25 @@ describe('the drawer', () => {
     click('Move Load and power up');
     expect(onPage()).toBe('map | load happened');
     expect(back()).toBeDisabled();
+  });
+
+  it('says the same words again as new ones', () => {
+    open();
+    const words = () => within(panel()).getByRole('status').firstElementChild;
+    fireEvent.click(toggle('Cluster map'));
+    click("Back to the site's choice");
+    const first = words();
+    fireEvent.click(toggle('Cluster map'));
+    click("Back to the site's choice");
+    expect(words()).toHaveTextContent("Back to the site's choice");
+    expect(words()).not.toBe(first);
+  });
+
+  it('says that Load and power has the CPUs and the GPUs while it is on the page', () => {
+    open();
+    expect(toggle(CPU_GPU)).toHaveAccessibleDescription('Load and power has both numbers too');
+    click('Take Load and power off the page');
+    expect(toggle(CPU_GPU)).not.toHaveAccessibleDescription();
   });
 
   it('moves a whole line', () => {

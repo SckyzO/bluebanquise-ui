@@ -1,5 +1,5 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SourceBanner } from '../app/SourceBanner';
 import { useMapMode } from '../components/maps/useMapMode';
 import { NewsBanner } from '../components/news/NewsBanner';
@@ -55,6 +55,7 @@ export function Overview() {
   const hostCount = useSnapshot(selectHostCount);
   const [newsHeight, setNewsHeight] = useState(0);
   const [isChoosing, setIsChoosing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const title = (
     <PageHeader
       as="h1"
@@ -66,7 +67,7 @@ export function Overview() {
     />
   );
   const display = (
-    <DisplayButton isOpen={isChoosing} onClick={() => setIsChoosing((was) => !was)} />
+    <DisplayButton ref={button} isOpen={isChoosing} onClick={() => setIsChoosing((was) => !was)} />
   );
   return (
     <OverviewChoicesProvider>
@@ -96,7 +97,9 @@ export function Overview() {
             <Kpis />
             <Cards newsHeight={newsHeight} />
           </div>
-          {isChoosing && <DisplayDrawer onClose={() => setIsChoosing(false)} />}
+          {isChoosing && (
+            <DisplayDrawer onClose={() => setIsChoosing(false)} returnFocus={button} />
+          )}
         </AllocatedProvider>
       </NowDataProvider>
     </OverviewChoicesProvider>
