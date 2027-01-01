@@ -214,11 +214,15 @@ export interface DataSource {
   /** `loading` until the host list has answered, then null for a host it does not have. */
   hostDetail(name: string): HostRead;
   /**
-   * Reads these hosts until the returned function is called: all of each for its page, what Now
-   * says of those in maintenance, or the events of those in error. A viewer's call reads
-   * nothing but, for a page, what BBUI's store keeps of the host, which comes without its texts.
+   * Reads these hosts until the returned function is called: all of each for its page, the checks of
+   * those whose services the Overview lists, what Now says of those in maintenance, or the events of
+   * those in error. A viewer's call reads nothing but, for a page, what BBUI's store keeps of the
+   * host, which comes without its texts.
    */
-  watchHosts(names: readonly string[], depth: 'page' | 'maintenance' | 'error'): () => void;
+  watchHosts(
+    names: readonly string[],
+    depth: 'page' | 'services' | 'maintenance' | 'error'
+  ): () => void;
   /**
    * Follows a host's console until the returned function is called: `onChange` gets what there is
    * of the log so far after each answer, with the same `lines` when it brought no text, and after

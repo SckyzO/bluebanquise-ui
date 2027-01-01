@@ -99,6 +99,7 @@ export function ReadOnlySettings() {
               {labelOf(NEEDS_ROWS_OPTIONS, `${overview.needsRows}`)}
             </DescriptionList.Item>
             <Written label={OVERVIEW.serviceJobs} text={jobsText(overview.serviceJobs)} />
+            <Written label={OVERVIEW.serviceHosts} text={overview.serviceHosts} />
             <DescriptionList.Item label={OVERVIEW.map}>
               {labelOf(YES_NO, `${overview.map}`)}
             </DescriptionList.Item>

@@ -389,11 +389,14 @@ describe('loadConfig', () => {
           prometheus: 'prometheus_master',
           loki: null,
         },
+        serviceHosts: 'mg1',
         map: true,
         widgets: [['load', 'happened']],
       });
       for (const mode of ['demo', 'live'] as const) {
-        const defaults = { ...DEFAULT_CONFIG.overview, warning: null };
+        // The name of a host is of the demo's cluster.
+        const serviceHosts = mode === 'demo' ? 'mg1' : null;
+        const defaults = { ...DEFAULT_CONFIG.overview, serviceHosts, warning: null };
         expect(await load(undefined, mode)).toEqual(defaults);
         expect(await load({}, mode)).toEqual(defaults);
       }
@@ -543,6 +546,31 @@ describe('loadConfig', () => {
       });
     });
 
+    describe('serviceHosts', () => {
+      it.each([
+        ['mg[1-2]', 'mg[1-2]'],
+        [' mg1,adm1 ', 'mg1,adm1'],
+        ['mg[1-4]', 'mg[1-4]'],
+        ['', null],
+        [null, null],
+      ])('takes %j', async (serviceHosts, expected) => {
+        for (const mode of ['demo', 'live'] as const) {
+          expect(await load({ serviceHosts }, mode)).toEqual({
+            ...DEFAULT_CONFIG.overview,
+            serviceHosts: expected,
+            warning: null,
+          });
+        }
+      });
+
+      it.each([3, ['mg1'], 'mg[1-', 'mg[1-5]'])('refuses %j', async (serviceHosts) => {
+        expect(await load({ serviceHosts })).toEqual({
+          ...DEFAULT_CONFIG.overview,
+          warning: invalid('overview.serviceHosts must be a node set of 4 hosts at most, or null'),
+        });
+      });
+    });
+
     it('keeps the rest of the widgets when one is at fault, and says which', async () => {
       const widgets = [['load', 'disk'], ['map', 'load'], ['happened']];
       const faults =
@@ -550,6 +578,7 @@ describe('loadConfig', () => {
       for (const mode of ['demo', 'live'] as const) {
         expect(await load({ widgets }, mode)).toEqual({
           ...DEFAULT_CONFIG.overview,
+          serviceHosts: mode === 'demo' ? 'mg1' : null,
           widgets: [['load'], ['happened']],
           warning: `config.json has ${faults}`,
         });

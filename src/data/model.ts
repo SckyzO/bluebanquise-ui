@@ -1,5 +1,6 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
+import type { HostCheck } from './hostServices';
 import type { LogLevel } from './logLevels';
 import type { JournalChip } from './journalKinds';
 import type { PlanKind } from './plans';
@@ -538,6 +539,11 @@ export interface HostDetail {
      * last pass, in that order, without it.
      */
     probes: ProbeResult[];
+    /**
+     * What the last pass said of the system services, with the arguments it had then: `probes` has
+     * those of `config`, which may be newer. Absent when it did not run their check.
+     */
+    services?: HostCheck;
     /** null when the site does not give it. */
     config: ProbeConfig | null;
     /** null when the host is not in maintenance. */

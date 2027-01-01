@@ -11,6 +11,7 @@ import {
   readHostRules,
 } from './data/alertRules';
 import { matches, readMatchers, type AlertMatcher } from './data/matchers';
+import { readNodeset } from './data/nodeset';
 import { DEFAULT_SERVICE_JOBS, type ServiceJobs } from './data/servicesDay';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
@@ -102,10 +103,17 @@ export type OverviewConfig = {
   needsRows: NeedsRows;
   /** The scrape job of Prometheus that measures each service; null for none. */
   serviceJobs: ServiceJobs;
+  /**
+   * The node set whose services the window of the services lists, SERVICE_HOSTS_MAX at most: each
+   * host is asked of Supervision apart. null for none.
+   */
+  serviceHosts: string | null;
   /** Whether the cluster map is beside "What needs someone". */
   map: boolean;
   widgets: WidgetLines;
 };
+
+export const SERVICE_HOSTS_MAX = 4;
 
 export const DEFAULT_OVERVIEW: OverviewConfig = {
   downRedPercent: 5,
@@ -115,6 +123,7 @@ export const DEFAULT_OVERVIEW: OverviewConfig = {
   tilesColor: 'all',
   needsRows: 'auto',
   serviceJobs: DEFAULT_SERVICE_JOBS,
+  serviceHosts: null,
   map: true,
   widgets: [['load', 'happened']],
 };
@@ -244,7 +253,7 @@ export const DEFAULT_CONFIG: Config = {
     labels: { host: 'host', unit: 'app', level: 'level', group: null },
     datasource: 'loki',
   },
-  overview: DEFAULT_OVERVIEW,
+  overview: { ...DEFAULT_OVERVIEW, serviceHosts: 'mg1' },
   maps: DEFAULT_MAPS,
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
@@ -257,6 +266,7 @@ export const LIVE_DEFAULTS: Config = {
   clusterName: 'Cluster',
   links: { grafana: null, explore: null, alertmanager: null, prometheus: null, thanos: null },
   logs: { ...DEFAULT_CONFIG.logs, datasource: null },
+  overview: DEFAULT_OVERVIEW,
 };
 
 export const ConfigContext = createContext<LoadedConfig>({
@@ -543,6 +553,18 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   let widgetFaults: string[] = [];
   if (isRecord(rawOverview)) {
     const { downRedPercent, tilesLook, tilesColor, alertsRed, needsRows, widgets } = rawOverview;
+    const { serviceHosts } = rawOverview;
+    if (serviceHosts !== undefined) {
+      const text = serviceHosts === null ? '' : serviceHosts;
+      const read = typeof text === 'string' ? readNodeset(text) : null;
+      if (read !== null && 'hosts' in read && read.hosts.length <= SERVICE_HOSTS_MAX) {
+        overview.serviceHosts = String(text).trim() || null;
+      } else {
+        problems.push(
+          `overview.serviceHosts must be a node set of ${SERVICE_HOSTS_MAX} hosts at most, or null`
+        );
+      }
+    }
     if (downRedPercent !== undefined) {
       const { min, max } = DOWN_RED_RANGE;
       const value = toIntInRange(downRedPercent, min, max);

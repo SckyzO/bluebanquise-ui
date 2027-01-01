@@ -1,12 +1,14 @@
 import { Popover } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleDashed, CircleX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useContext, useState } from 'react';
-import { LoginBlockedContext, LoginRefusedContext } from '../../app/role';
+import { LoginBlockedContext, LoginRefusedContext, useRole } from '../../app/role';
 import { useReader } from '../../app/useReader';
 import { useConfig } from '../../config';
+import { readNodeset } from '../../data/nodeset';
 import { absenceOf, servicesOf, type ServiceState } from '../../data/services';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
+import { HostServices } from './HostServices';
 import { ServicesDay } from './ServicesDay';
 import { overallOf, STATE_INK } from './servicesState';
 import { useServicesDay } from './useServicesDay';
@@ -18,10 +20,17 @@ const STATE_ICONS: Record<ServiceState, LucideIcon> = {
   waiting: CircleDashed,
 };
 
+/** The hosts that the site names; the configuration refuses what is no node set. */
+function hostsIn(nodeset: string | null): string[] {
+  const read = nodeset === null ? null : readNodeset(nodeset);
+  return read === null || 'error' in read ? [] : read.hosts;
+}
+
 function Services() {
   const reader = useReader();
   const snapshot = useSnapshot(selectSnapshot);
-  const { serviceJobs } = useConfig().overview;
+  const { canRead } = useRole();
+  const { serviceJobs, serviceHosts } = useConfig().overview;
   const [isOpen, setIsOpen] = useState(false);
   const services = servicesOf(snapshot, reader);
   const { day, error } = useServicesDay(services, serviceJobs, isOpen, snapshot.now);
@@ -31,6 +40,8 @@ function Services() {
     const why = absenceOf(id, snapshot, reader);
     return why === null ? [] : [{ id, name, why }];
   });
+  const hosts = canRead ? hostsIn(serviceHosts) : [];
+  const supervision = services.find(({ id }) => id === 'supervision');
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <Popover.Trigger className="focus-visible:focus-indicator inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-(--color-text-secondary) hover:bg-(--color-bg-panel)">
@@ -51,6 +62,9 @@ function Services() {
           day={day}
           error={error}
         />
+        {hosts.length > 0 && (
+          <HostServices hosts={hosts} snapshot={snapshot} supervision={supervision?.state} />
+        )}
       </Popover.Content>
     </Popover>
   );
