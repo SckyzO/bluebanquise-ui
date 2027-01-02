@@ -5,7 +5,7 @@ import type { NowFilters } from './params';
 import type { Holder, Row, Who } from './stages';
 import type { Stage } from './types';
 
-/** Detected, Taken, In maintenance, Back today: the default order, and the Stage column's. */
+/** Detected, Assigned, In maintenance, Back today: the default order, and the Stage column's. */
 export const STAGE_ORDER: Record<Stage, number> = {
   detected: 0,
   taken: 1,
@@ -55,12 +55,12 @@ export function byLargeOrder(a: Row, b: Row): number {
 }
 
 /**
- * Detected, or the part of a Taken item nobody holds (Group by): Take it, on those nodes. `finish`,
- * a one-node maintenance ready to finish on a source that can act: Finish. Every node someone
- * else's: Take over. Nothing otherwise, nor while the store has not said who holds them.
+ * Detected, or the part of an Assigned item nobody holds (Group by): Assign to me, on those nodes.
+ * `finish`, a one-node maintenance ready to finish on a source that can act: Finish. Every node
+ * someone else's: Reassign…. Nothing otherwise, nor while the store has not said who holds them.
  */
 export function actionOf(stage: Stage, who: Who, finish: boolean): Row['action'] {
-  // A whole Taken item has a holder: a Taken row with none is a part of one.
+  // A whole Assigned item has a holder: an Assigned row with none is a part of one.
   if (stage === 'detected' || (stage === 'taken' && who.holders.length === 0)) {
     return who.unknown ? null : 'take';
   }
@@ -109,7 +109,7 @@ export function filterRows(rows: readonly Row[], f: RowFilter, canRead: boolean)
   );
 }
 
-/** The counts of the who control: "All 12", "Mine 2", "Unclaimed 5". */
+/** The counts of the who control: "All 12", "Mine 2", "Unassigned 5". */
 export function whoCounts(rows: readonly Row[]): { all: number; mine: number; unclaimed: number } {
   return {
     all: rows.length,
@@ -118,7 +118,7 @@ export function whoCounts(rows: readonly Row[]): { all: number; mine: number; un
   };
 }
 
-/** The row's nodes nobody holds, in inventory order: what Take it claims. */
+/** The row's nodes nobody holds, in inventory order: what Assign to me claims. */
 export function freeHosts(row: Pick<Row, 'hosts' | 'who'>): string[] {
   const held = new Set(row.who.holders.flatMap((h) => h.hosts));
   return row.hosts.filter((h) => !held.has(h));

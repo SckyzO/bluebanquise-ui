@@ -187,7 +187,7 @@ The demo has no field for these: its simulated data has the default names. Its d
 | Racks: groups that start with   | `hosts.rackPrefix`   | `rack`                 | [8 prefixes at most](names.md#racks-and-islands) |
 | Islands: groups that start with | `hosts.islandPrefix` | `island`, `iceberg`    | [8 prefixes at most](names.md#racks-and-islands) |
 
-They also decide [when a claim ends](names.md#what-ends-a-claim).
+They also decide [when an assignment ends](names.md#what-ends-a-claim).
 
 ### Logs
 

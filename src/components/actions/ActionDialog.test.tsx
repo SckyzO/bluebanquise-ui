@@ -576,7 +576,7 @@ describe('ActionDialog', () => {
           prefill={PREFILL}
           onClose={() => {}}
           onSent={onSent}
-          resultNote="c[301-304] are now yours."
+          resultNote="c[301-304] are now assigned to you."
         />
       )
     );
@@ -586,7 +586,7 @@ describe('ActionDialog', () => {
     });
     fireEvent.click(button('Drain 4 nodes'));
     expect(onSent).not.toHaveBeenCalled();
-    expect(screen.queryByText('c[301-304] are now yours.')).not.toBeInTheDocument();
+    expect(screen.queryByText('c[301-304] are now assigned to you.')).not.toBeInTheDocument();
 
     fireEvent.click(button('Drain 4 nodes'));
     expect(onSent).toHaveBeenCalledExactlyOnceWith(
@@ -597,7 +597,7 @@ describe('ActionDialog', () => {
         reason: PREFILL.trim(),
       })
     );
-    expect(screen.getByText('c[301-304] are now yours.')).toBeInTheDocument();
+    expect(screen.getByText('c[301-304] are now assigned to you.')).toBeInTheDocument();
 
     const drained = { ok: true, detail: 'drained' };
     const refused = { ok: false, detail: 'Slurm refused: the node is in reservation maint_r04' };

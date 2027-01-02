@@ -124,7 +124,7 @@ const findPower = (phrase = 'last 30 minutes') =>
 const loadCard = () => screen.getByRole('region', { name: 'Load and power' });
 
 const TILES = [
-  'Issues, nobody on it',
+  'Unassigned issues',
   'Firing alerts',
   'Infrastructure OK',
   'Compute in production',
@@ -371,7 +371,7 @@ describe('Overview', () => {
     renderOverview('viewer');
     expect(newsCounter()).toBeInTheDocument();
     for (const label of TILES) expect(tile(label)).toBeInTheDocument();
-    expect(within(tile('Issues, nobody on it')).getByRole('link')).toHaveAttribute(
+    expect(within(tile('Unassigned issues')).getByRole('link')).toHaveAttribute(
       'href',
       '/operations?stage=detected'
     );

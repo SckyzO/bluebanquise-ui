@@ -588,7 +588,7 @@ export interface BbuiHostRecord {
 export interface BbuiBoard {
   /** Goes up with every write, the store's own included: a claim ended, a visit. */
   revision: number;
-  /** One per "Take it": the nodes taken together. */
+  /** One per "Assign to me": the nodes taken together. */
   claims: { id: string; hosts: string; user: string; since: string }[];
   /**
    * The scheduled, waiting and running plans, those whose nodes are still to come back, and those

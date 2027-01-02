@@ -20,35 +20,39 @@ function asked(hosts: string[], ...holders: OtherHolder[]) {
   return { title, says: document.getElementById(dialog.getAttribute('aria-describedby')!) };
 }
 
-describe('Take over', () => {
+describe('Reassign', () => {
   it.each([
-    ['c017', 'Take over c017?'],
-    ['c[211-212]', 'Take over c[211-212]?'],
+    ['c017', 'Reassign c017 to you?'],
+    ['c[211-212]', 'Reassign c[211-212] to you?'],
     // A name alone stays, whatever its length.
-    ['compute-gpu-island2-node0031', 'Take over compute-gpu-island2-node0031?'],
+    ['compute-gpu-island2-node0031', 'Reassign compute-gpu-island2-node0031 to you?'],
     // 24 characters, then 25.
-    ['gpu[101,103,105,107,109]', 'Take over gpu[101,103,105,107,109]?'],
-    ['node[101,103,105,107,109]', 'Take over 5 nodes?'],
+    ['gpu[101,103,105,107,109]', 'Reassign gpu[101,103,105,107,109] to you?'],
+    ['node[101,103,105,107,109]', 'Reassign 5 nodes to you?'],
   ])('asks about %s in its title', (set, title) => {
     expect(asked(expand(set), MLEFEVRE).title).toBe(title);
   });
 
   it('counts a long set in its title, and says it whole under it', () => {
     const { title, says } = asked(ODD, MLEFEVRE);
-    expect(title).toBe('Take over 147 nodes?');
-    expect(says).toHaveTextContent(`mlefevre is on ${fold(ODD)} since 08:40 UTC. Take over?`);
+    expect(title).toBe('Reassign 147 nodes to you?');
+    expect(says).toHaveTextContent(
+      `${fold(ODD)} have been assigned to mlefevre since 08:40 UTC. Reassign them to you?`
+    );
   });
 
   it('says it whole under it with several holders too', () => {
     const { title, says } = asked(ODD, ALICE, MLEFEVRE);
-    expect(title).toBe('Take over 147 nodes?');
+    expect(title).toBe('Reassign 147 nodes to you?');
     expect(says).toHaveTextContent(
-      `alice and mlefevre are on these nodes: ${fold(ODD)}. Take over?`
+      `These nodes are assigned to alice and mlefevre: ${fold(ODD)}. Reassign them to you?`
     );
   });
 
   it('leaves a short set to its title with several holders', () => {
     const { says } = asked(expand('c[211-212]'), ALICE, MLEFEVRE);
-    expect(says).toHaveTextContent('alice and mlefevre are on these nodes. Take over?');
+    expect(says).toHaveTextContent(
+      'These nodes are assigned to alice and mlefevre. Reassign them to you?'
+    );
   });
 });

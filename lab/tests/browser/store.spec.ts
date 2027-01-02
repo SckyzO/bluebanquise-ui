@@ -59,22 +59,22 @@ test.describe('an operator', () => {
     const other = await context.newPage();
     for (const reader of [page, other]) {
       await reader.goto(`operations?q=${host}`);
-      await expect(await cell(reader, 'Who')).toHaveText('nobody', NEXT_BOARD);
+      await expect(await cell(reader, 'Who')).toHaveText('unassigned', NEXT_BOARD);
     }
 
     undo.push(() => release(host));
-    await page.getByRole('button', { name: `Take it ${host}` }).click();
+    await page.getByRole('button', { name: `Assign to me ${host}` }).click();
     await expect(await cell(page, 'Who')).toHaveText(/you$/);
-    await expect(await cell(page, 'Stage')).toHaveText('Taken, yours');
-    await expect(toast(page, `You are on ${host}`)).toBeVisible();
+    await expect(await cell(page, 'Stage')).toHaveText('Assigned, yours');
+    await expect(toast(page, `${host} is assigned to you`)).toBeVisible();
 
     await expect(await cell(other, 'Who')).toHaveText(/jdoe$/, NEXT_BOARD);
-    await expect(await cell(other, 'Stage')).toHaveText('Taken');
-    await expect(other.getByRole('button', { name: `Take over… ${host}` })).toBeEnabled();
+    await expect(await cell(other, 'Stage')).toHaveText('Assigned');
+    await expect(other.getByRole('button', { name: `Reassign… ${host}` })).toBeEnabled();
 
     await rows(page).click();
-    await panel(page).getByRole('button', { name: "I'm done" }).click();
-    await expect(await cell(page, 'Who')).toHaveText('nobody');
+    await panel(page).getByRole('button', { name: 'Unassign' }).click();
+    await expect(await cell(page, 'Who')).toHaveText('unassigned');
     await context.close();
   });
 
@@ -241,9 +241,9 @@ test.describe('a viewer', () => {
     expect(updates.find(({ hosts }) => hosts === host)).toMatchObject({ kind: 'note', text: null });
     await expect(await cell(page, 'Who')).toHaveText(/jdoe$/, NEXT_BOARD);
     await expect(await cell(page, 'Last update')).toHaveText(/ago: note by jdoe$/);
-    await expect(page.getByRole('button', { name: `Take over… ${host}` })).toBeDisabled();
+    await expect(page.getByRole('button', { name: `Reassign… ${host}` })).toBeDisabled();
     await rows(page).click();
-    await expect(panel(page)).toContainText(`jdoe is on ${host}`);
+    await expect(panel(page)).toContainText(`${host} assigned to jdoe`);
     await expect(panel(page).getByRole('heading', { name: 'Nodes' })).toBeVisible();
     await expect(panel(page).getByRole('heading', { name: 'Thread' })).toHaveCount(0);
 

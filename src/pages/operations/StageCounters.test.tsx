@@ -6,7 +6,7 @@ import type { Stages } from './stages';
 
 const COUNTERS: Stages['counters'] = {
   detected: { label: 'Detected', count: 5, line: '5 nodes, oldest 3 h (svc4)', overdue: false },
-  taken: { label: 'Taken', count: 3, line: '1 without news for 2 h', overdue: true },
+  taken: { label: 'Assigned', count: 3, line: '1 without news for 2 h', overdue: true },
   maintenance: {
     label: 'In maintenance',
     count: 2,
@@ -25,7 +25,7 @@ describe('StageCounters', () => {
     const stages = stageButtons();
     expect(stages.map((s) => s.textContent)).toEqual([
       'Detected55 nodes, oldest 3 h (svc4)',
-      'Taken31 without news for 2 h',
+      'Assigned31 without news for 2 h',
       'In maintenance23 nodes, 2 ready to finish',
       'Back today2median time out 2 h 06',
     ]);
@@ -38,7 +38,7 @@ describe('StageCounters', () => {
     ).toEqual(['bg-red-500', 'bg-amber-500', 'bg-blue-500', 'bg-green-500']);
   });
 
-  it("the Taken line is amber while someone owes news, as the table's No update", () => {
+  it("the Assigned line is amber while someone owes news, as the table's No update", () => {
     const { rerender } = render(
       <StageCounters counters={COUNTERS} stage={null} onStage={() => {}} />
     );
@@ -55,12 +55,15 @@ describe('StageCounters', () => {
     const { rerender } = render(
       <StageCounters counters={COUNTERS} stage={null} onStage={onStage} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /^Taken/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Assigned/ }));
     expect(onStage).toHaveBeenLastCalledWith('taken');
 
     rerender(<StageCounters counters={COUNTERS} stage="taken" onStage={onStage} />);
-    expect(screen.getByRole('button', { name: /^Taken/ })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: /^Taken/ }));
+    expect(screen.getByRole('button', { name: /^Assigned/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Assigned/ }));
     expect(onStage).toHaveBeenLastCalledWith(null);
 
     onStage.mockClear();

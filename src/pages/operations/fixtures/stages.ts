@@ -113,7 +113,7 @@ export function maintenanceNode(
   };
 }
 
-/** A row by hand: by default the Detected row of `makeItem`'s c001, nobody on it. */
+/** A row by hand: by default the Detected row of `makeItem`'s c001, unassigned. */
 export function makeRow(over: Partial<Row> = {}): Row {
   const item = over.item === undefined ? makeItem() : over.item;
   const hosts = over.hosts ?? item?.hosts ?? [];

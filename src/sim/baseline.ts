@@ -85,9 +85,9 @@ function storeHistory(w: World, now: number, day: Day): void {
 }
 
 // What the store holds from the last day, written oldest first as the history is: the claims Now
-// shows as Taken, the notes on them, the two returns of Back today after their logbook entries, and
-// jdoe's last visit. Each claim is on a node that is not clear, so the worker keeps it; no note on
-// c017 or c211. The store only.
+// shows as Assigned, the notes on them, the two returns of Back today after their logbook entries,
+// and jdoe's last visit. Each claim is on a node that is not clear, so the worker keeps it; no note
+// on c017 or c211. The store only.
 function storeRecent(w: World, now: number, { c }: Day): void {
   addNote(w, [c(98)], 'IB port 1 errors climb, cable to check', 'mlefevre', now - 20 * HOUR);
   markRead(w, 'jdoe', now - 16 * HOUR);

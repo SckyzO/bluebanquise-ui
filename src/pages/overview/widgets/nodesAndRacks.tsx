@@ -154,7 +154,7 @@ function useMine() {
           nodes: nodesOf(names),
           href: listOf(fold(names)) ?? '/hosts',
           chip: null,
-          what: 'Taken, not in Operations now',
+          what: 'Assigned, not in Operations now',
           fact: formatDuration(now - Math.min(...others.map(([, { since }]) => since))),
         };
   return { rows, lineOf, unlisted, isPartial: stages.rows.some(isOfNobody) };
@@ -189,9 +189,14 @@ function MyNodes({ max, label }: { max: number; label: ListLabel }) {
       );
     }
     return isPartial ? (
-      <EmptyState compact icon={Hourglass} title="You took no node" description={PARTIAL} />
+      <EmptyState
+        compact
+        icon={Hourglass}
+        title="No node is assigned to you"
+        description={PARTIAL}
+      />
     ) : (
-      <EmptyState compact icon={CircleCheck} title="You are on no node" />
+      <EmptyState compact icon={CircleCheck} title="No node is yours" />
     );
   }
   const shown = rows.slice(0, unlisted === null ? max : max - 1);
@@ -355,7 +360,7 @@ export function MyNodesCard() {
     <Panel
       fill
       title={MY_NODES}
-      sub="Those you took, or have in maintenance"
+      sub="Assigned to you, or yours in maintenance"
       action={<AllOf href="/operations">Operations</AllOf>}
     >
       <MyNodes max={5} label={{ 'aria-label': MY_NODES }} />

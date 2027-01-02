@@ -161,8 +161,8 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
 /**
  * What leaves a stage without what it counts. The notices' own list, so that no notice stands above
  * a zero: Now drops what a source said once it is old, which is not that all is well. Detected and
- * Taken wait for the store too, which tells them apart, until its board has answered once: a board
- * that is old keeps its claims. The banner over the page names a store that has gone silent
+ * Assigned wait for the store too, which tells them apart, until its board has answered once: a
+ * board that is old keeps its claims. The banner over the page names a store that has gone silent
  * (`isQuiet`), not one that refuses the read.
  */
 function waitingOf({ reads }: Snapshot, stale: readonly StalePack[]): Waiting {

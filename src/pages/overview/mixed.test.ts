@@ -26,9 +26,9 @@ describe('the issues by age', () => {
   it('puts an age at a bound in the older column', () => {
     const columns = ageColumns(rows, NOW);
     expect(columns.map(({ title }) => title)).toEqual([
-      'Under 1 hour: 1 nobody',
-      '1 to 4 hours: 1 nobody, 1 taken',
-      '4 to 24 hours: 1 nobody',
+      'Under 1 hour: 1 unassigned',
+      '1 to 4 hours: 1 unassigned, 1 assigned',
+      '4 to 24 hours: 1 unassigned',
       'over a day: 1 maint.',
     ]);
     expect(agesText(columns)).toBe('Under 1 hour 1, 1 to 4 hours 2, 4 to 24 hours 1, over a day 1');

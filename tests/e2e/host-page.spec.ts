@@ -147,34 +147,34 @@ test('a bookmarked ?tab=events link lands on the Journal', async ({ page }) => {
   await expect(section.getByRole('region', { name: 'Actions', exact: true })).toBeVisible();
 });
 
-test(`on c017, take over mlefevre's claim (it asks first), then "I'm done", then "I'm on it"`, async ({
+test("on c017, take over mlefevre's claim (it asks first), then let it go, then take it again", async ({
   page,
 }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
   // The seeded claim is 20 minutes old: just after midnight, its time carries the day.
   await expect(
-    page.getByText(/^mlefevre is on it since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d/)
+    page.getByText(/^Assigned to mlefevre since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d/)
   ).toBeVisible();
 
-  await page.getByRole('button', { name: 'Take over', exact: true }).click();
+  await page.getByRole('button', { name: 'Reassign…', exact: true }).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText(
-    /mlefevre is on c017 since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d\. Take over\?/
+    /c017 has been assigned to mlefevre since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d\. Reassign it to you\?/
   );
-  await ask.getByRole('button', { name: 'Take over', exact: true }).click();
+  await ask.getByRole('button', { name: 'Reassign', exact: true }).click();
   await expect(ask).toBeHidden();
-  await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
-  // The line's one button, now "I'm done", has the focus back from the confirmation.
-  const done = page.getByRole('button', { name: "I'm done", exact: true });
+  await expect(page.getByText(/^Assigned to you since \d\d:\d\d/)).toBeVisible();
+  // The line's one button, now "Unassign", has the focus back from the confirmation.
+  const done = page.getByRole('button', { name: 'Unassign', exact: true });
   await expect(done).toBeFocused();
 
   await done.click();
-  await expect(page.getByText(/is on it since|are on it since/)).toHaveCount(0);
-  const onIt = page.getByRole('button', { name: "I'm on it", exact: true });
+  await expect(page.getByText(/^Assigned to /)).toHaveCount(0);
+  const onIt = page.getByRole('button', { name: 'Assign to me', exact: true });
   await expect(onIt).toBeFocused();
   await onIt.click();
-  await expect(page.getByText(/^You are on it since \d\d:\d\d/)).toBeVisible();
+  await expect(page.getByText(/^Assigned to you since \d\d:\d\d/)).toBeVisible();
   await expect(done).toBeFocused();
 });
 
@@ -442,7 +442,7 @@ async function expectColumns(page: Page, oneLine: boolean) {
     controls.getByRole('button', { name: /^(Probe now|Probing…)$/ }),
     controls.getByRole('button', { name: /^Actions/ }),
     page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/),
-    page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ }),
+    page.getByRole('button', { name: /^(Assign to me|Unassign|Reassign…)$/ }),
     page.getByRole('button', { name: 'Open in Alertmanager' })
   );
   expect(Math.abs(inventory.x - name.x), 'the inventory at the name').toBeLessThan(2);
@@ -524,7 +524,7 @@ for (const width of [1340, 1920, 2560]) {
       await page.goto('/hosts/c017');
       await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
       await expect(
-        page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ })
+        page.getByRole('button', { name: /^(Assign to me|Unassign|Reassign…)$/ })
       ).toBeVisible();
       await expectColumns(page, width > 1340);
     });

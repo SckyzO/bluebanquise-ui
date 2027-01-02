@@ -82,7 +82,7 @@ const happenedCard = () => happened().parentElement!.parentElement!;
 /** The packs, with no job in their lists. */
 const noJobs = () => json({ jobs: [] });
 const NO_JOBS = { [OPERATION_JOBS]: noJobs, [SLURM_JOBS]: noJobs };
-const ISSUES = 'Issues, nobody on it';
+const ISSUES = 'Unassigned issues';
 const FIRING = 'Firing alerts';
 const COMPUTE = 'Compute in production';
 const INFRASTRUCTURE = 'Infrastructure OK';
@@ -1319,7 +1319,7 @@ describe('what needs someone, on a live site', () => {
         answers[SUMMARIES.slurm] = down;
         await pass(130 * SECOND);
         expect(said(ISSUES)).toMatch(
-          /^Issues, nobody on it33 nodes, oldest .+ \(c018\)Slurm data is stale$/
+          /^Unassigned issues33 nodes, oldest .+ \(c018\)Slurm data is stale$/
         );
         for (const label of [COMPUTE, RUNNING]) {
           expect(said(label)).toBe(`${label}StaleSlurm data is stale`);
@@ -1332,7 +1332,7 @@ describe('what needs someone, on a live site', () => {
     it('says it too of one that never answered', async () => {
       await openLive('/', { [SUMMARIES.slurm]: hang });
       expect(said(ISSUES)).toMatch(
-        /^Issues, nobody on it33 nodes, oldest .+ \(c018\)No answer yet from Slurm\.$/
+        /^Unassigned issues33 nodes, oldest .+ \(c018\)No answer yet from Slurm\.$/
       );
     });
   });
@@ -1346,13 +1346,13 @@ describe('what needs someone, on a live site', () => {
         `${ISSUES}No data yet3 issues. 3 nodes, oldest 3 h 55 (c018)No answer yet from BBUI's store.`
       );
       expect(needing()).toEqual(['c018', 'c017', 'c330', 'c212']);
-      expect(within(needs()).queryByText('nobody')).toBeNull();
+      expect(within(needs()).queryByText('unassigned')).toBeNull();
       // Nor what is new since the last visit, which is not known.
       expect(screen.queryByRole('region', { name: /visit|24 hours/ })).toBeNull();
       delete answers[BOARD];
       await pass(60 * SECOND);
-      expect(said(ISSUES)).toMatch(/^Issues, nobody on it33 nodes/);
-      expect(within(needs()).getAllByText('nobody')).toHaveLength(3);
+      expect(said(ISSUES)).toMatch(/^Unassigned issues33 nodes/);
+      expect(within(needs()).getAllByText('unassigned')).toHaveLength(3);
     }
   );
 

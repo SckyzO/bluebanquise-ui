@@ -34,7 +34,10 @@ describe('order', () => {
   });
 });
 
-/** Detected, two Taken (mine, alice's), two maintenances (nobody's, mine) and a return of mine. */
+/**
+ * Detected, two Assigned (mine, alice's), two maintenances (nobody's, mine) and a return of
+ * mine.
+ */
 function mixed(): Row[] {
   const maintenance = (host: string) =>
     makeItem({
@@ -64,7 +67,7 @@ function mixed(): Row[] {
 }
 
 describe('filters', () => {
-  it('Mine and Unclaimed, Back today aside', () => {
+  it('Mine and Unassigned, Back today aside', () => {
     const rows = mixed();
     const hostsOf = (f: Parameters<typeof filterRows>[1]) =>
       filterRows(rows, f, true).map((r) => r.hosts[0]);
@@ -136,7 +139,7 @@ describe('filters', () => {
   });
 });
 
-describe('Take it', () => {
+describe('Assign to me', () => {
   it('takes the nodes nobody holds, in inventory order', () => {
     const [row] = stagesOf(
       stagesInput({

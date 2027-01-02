@@ -75,7 +75,7 @@ test.describe('the Now tab', () => {
 
     for (const [label, count, line] of [
       ['Detected', 5, '5 nodes, oldest 3 h (svc4)'],
-      ['Taken', 3, '1 without news for 2 h'],
+      ['Assigned', 3, '1 without news for 2 h'],
       ['In maintenance', 2, '3 nodes, 2 ready to finish'],
     ] as const) {
       await expect(stageButton(page, label)).toHaveText(`${label} ${count} ${line}`, {
@@ -92,9 +92,9 @@ test.describe('the Now tab', () => {
         'Detected c145',
         'Detected svc4',
         'Detected login3',
-        'Taken c017',
-        'Taken io11',
-        'Taken c098',
+        'Assigned c017',
+        'Assigned io11',
+        'Assigned c098',
         'Maintenance g013',
         'Maintenance c[211-212] (2)',
       ]);
@@ -138,20 +138,22 @@ test.describe('the Now tab', () => {
 
     await page.getByRole('radio', { name: /^Mine/ }).click();
     await expect(page).toHaveURL(/[?&]who=mine/);
-    await expect.poll(() => rows(page)).toEqual(['Taken io11', 'Maintenance c[211-212] (2)']);
+    await expect.poll(() => rows(page)).toEqual(['Assigned io11', 'Maintenance c[211-212] (2)']);
   });
 
-  test('Take it on c145 moves it to Taken with "you", until a reload', async ({ page }) => {
+  test('Assign to me on c145 moves it to Assigned with "you", until a reload', async ({ page }) => {
     await page.goto('/operations');
     await expect(
       cellOf(page, 'c145', 'Stage').getByText('Detected', { exact: true })
     ).toBeVisible();
 
-    await rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' }).click();
+    await rowOf(page, 'c145').getByRole('button', { name: 'Assign to me c145' }).click();
     await expect(
-      page.locator('[data-sonner-toast]').filter({ hasText: 'You are on c145' })
+      page.locator('[data-sonner-toast]').filter({ hasText: 'c145 is assigned to you' })
     ).toBeVisible();
-    await expect(cellOf(page, 'c145', 'Stage').getByText('Taken', { exact: true })).toBeVisible();
+    await expect(
+      cellOf(page, 'c145', 'Stage').getByText('Assigned', { exact: true })
+    ).toBeVisible();
     await expect(cellOf(page, 'c145', 'Who').getByText('you', { exact: true })).toBeVisible();
 
     // The claim lives in the simulated store, which a load builds again.
@@ -159,8 +161,10 @@ test.describe('the Now tab', () => {
     await expect(
       cellOf(page, 'c145', 'Stage').getByText('Detected', { exact: true })
     ).toBeVisible();
-    await expect(cellOf(page, 'c145', 'Who')).toHaveText('nobody');
-    await expect(rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' })).toBeEnabled();
+    await expect(cellOf(page, 'c145', 'Who')).toHaveText('unassigned');
+    await expect(
+      rowOf(page, 'c145').getByRole('button', { name: 'Assign to me c145' })
+    ).toBeEnabled();
   });
 
   test("the rack scenario's first step gives one row, Rack r05 is down, on 32 nodes", async ({
@@ -232,11 +236,13 @@ test.describe('the Now tab', () => {
     await expect(cellOf(page, 'c[193-194]', 'What')).toContainText(/Slurm: drained, PDU swap$/);
     await expect(cellOf(page, 'c[193-194]', 'Nodes')).toHaveText('c[193-194] (2)');
 
-    await rowOf(page, 'c[161-192]').getByRole('button', { name: 'Take it c[161-192]' }).click();
-    await expect(cellOf(page, 'c[161-192]', 'Stage')).toContainText('Taken');
+    await rowOf(page, 'c[161-192]')
+      .getByRole('button', { name: 'Assign to me c[161-192]' })
+      .click();
+    await expect(cellOf(page, 'c[161-192]', 'Stage')).toContainText('Assigned');
     await expect(cellOf(page, 'c[161-192]', 'Who').getByText('you', { exact: true })).toBeVisible();
     await expect(cellOf(page, 'c[193-194]', 'Stage')).toHaveText('Detected');
-    await expect(cellOf(page, 'c[193-194]', 'Who')).toHaveText('nobody');
+    await expect(cellOf(page, 'c[193-194]', 'Who')).toHaveText('unassigned');
   });
 
   test('a viewer reads who, when and the kind of an update, never a text', async ({ page }) => {
@@ -246,7 +252,9 @@ test.describe('the Now tab', () => {
 
     // Who, when and the kind of entry: io11's note has a text, which the viewer does not get.
     await expect(cellOf(page, 'io11', 'Last update')).toHaveText('25 min ago: note by jdoe');
-    await expect(cellOf(page, 'c017', 'Last update')).toHaveText('20 min ago: Took it by mlefevre');
+    await expect(cellOf(page, 'c017', 'Last update')).toHaveText(
+      '20 min ago: Assigned to mlefevre'
+    );
     // A step is named by the app, not written by anyone: a viewer reads its name.
     await expect(cellOf(page, 'g013', 'Last update')).toHaveText('step 5 of 6: End maintenance');
     await expect(cellOf(page, 'c098', 'What')).toContainText('Slurm: drained');
@@ -256,7 +264,7 @@ test.describe('the Now tab', () => {
       expect(html, text).not.toContain(text);
     }
 
-    const take = rowOf(page, 'c145').getByRole('button', { name: 'Take it c145' });
+    const take = rowOf(page, 'c145').getByRole('button', { name: 'Assign to me c145' });
     await expect(take).toBeDisabled();
     // The tooltip describes the focusable wrapper of the disabled button.
     await expect(take.locator('xpath=..')).toHaveAccessibleDescription('Operator role needed.');
@@ -549,17 +557,17 @@ test.describe('Operations on the Overview', () => {
     await expect(news).toHaveCount(0);
     await expect(newsCounter(page)).toBeFocused();
 
-    const issues = tile(page, 'Issues, nobody on it');
+    const issues = tile(page, 'Unassigned issues');
     // The number, then the one of its part in the legend.
     await expect(issues.getByText('5', { exact: true }).first()).toBeVisible();
     await expect(issues.getByText('5 nodes, oldest 3 h (svc4)', { exact: true })).toBeVisible();
   });
 
-  test('"Issues, nobody on it" opens Now on Detected, with as many rows as it says', async ({
+  test('"Unassigned issues" opens Now on Detected, with as many rows as it says', async ({
     page,
   }) => {
     await page.goto('/');
-    const issues = tile(page, 'Issues, nobody on it');
+    const issues = tile(page, 'Unassigned issues');
     const count = Number(await issues.getByText(/^\d+$/).first().innerText());
     await issues.click();
     await expect(page).toHaveURL(/\/operations\?stage=detected$/);
@@ -835,7 +843,7 @@ test.describe('The issue panel', () => {
       const cause = nodes.getByTitle(/^Services running \(services\) latched .* ago$/);
       const whole = async () => {
         await expect(nodes.getByRole('columnheader', { name: 'Who' })).toBeInViewport({ ratio: 1 });
-        await expect(nodes.getByText('nobody')).toBeInViewport({ ratio: 1 });
+        await expect(nodes.getByText('unassigned')).toBeInViewport({ ratio: 1 });
         // Read without a hover: nothing of it is cut, by itself or by its cell.
         expect(
           await cause.evaluate((el) => {
@@ -880,11 +888,11 @@ test.describe('The issue panel', () => {
     await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('c330');
     await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('Done');
     // The result says what the action took.
-    await expect(dialog.getByText('c330 is now yours.')).toBeVisible();
+    await expect(dialog.getByText('c330 is now assigned to you.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
-    // The action took the free node: the item is Taken by jdoe.
-    await expect(rowOf(page, 'c330').getByText('Taken', { exact: true })).toBeVisible();
+    // The action took the free node: the item is Assigned by jdoe.
+    await expect(rowOf(page, 'c330').getByText('Assigned', { exact: true })).toBeVisible();
     await expect(rowOf(page, 'c330').getByText('you', { exact: true })).toBeVisible();
     // The thread shows the action.
     const thread = drawer.getByRole('list', { name: 'Thread' });

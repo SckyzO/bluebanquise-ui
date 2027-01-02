@@ -78,7 +78,7 @@ describe('JournalTab, removing a text', () => {
     expect(within(await rowOf(/PSU replaced/)).getByRole('button', MORE)).toHaveAccessibleName(
       /^More on the logbook entry by mlefevre, /
     );
-    expect(within(await rowOf(/Took it/)).queryByRole('button')).toBeNull();
+    expect(within(await rowOf(/Assigned/)).queryByRole('button')).toBeNull();
     // The column has a name to be heard and none to be seen.
     const header = screen.getAllByRole('columnheader').at(-1)!;
     expect(within(header).getByText('More')).toHaveClass('sr-only');
@@ -204,11 +204,11 @@ describe('JournalTab', () => {
     expect(said).toHaveClass('whitespace-pre-line');
   });
 
-  it('a claim row says "Took it", not the wire verb', async () => {
+  it('a claim row says "Assigned", not the wire verb', async () => {
     renderTab('/operations?jq=c017');
-    const row = await rowOf(/Took it/);
+    const row = await rowOf(/Assigned/);
     expect(row).toHaveTextContent('c017');
-    expect(row).toHaveTextContent('Took it');
+    expect(row).toHaveTextContent('Assigned');
     expect(row).not.toHaveTextContent(/take/);
   });
 

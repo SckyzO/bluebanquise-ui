@@ -1,6 +1,6 @@
 // The store's claims and their rules: what a user takes, what they let go of, and when a claim
 // ends. They read the claims as given: the caller keeps them and writes the entries they call for.
-import { fold } from '../data/nodeset';
+import { fold, isOrAre } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { NO_FIELDS, type StoreEntry } from './entries';
 import { StoreError } from './errors';
@@ -88,11 +88,11 @@ export function releaseOf(
   if (mine.length === 0) {
     const others = names.filter((name) => held.has(name));
     if (others.length === 0)
-      throw new StoreError('conflict', `There is no claim on ${fold(names)}.`);
+      throw new StoreError('conflict', `${fold(names)} ${isOrAre(names)} not assigned to anyone.`);
     const by = [...new Set(others.map((name) => held.get(name)!.by))];
     throw new StoreError(
       'conflict',
-      `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
+      `${fold(others)} ${isOrAre(others)} assigned to ${by.join(', ')}, not to ${user}.`
     );
   }
   return mine;

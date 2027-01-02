@@ -215,7 +215,7 @@ ready "$lite"
 check_answer "$lite" /api/v1/status '"schema":5,"engine":"sqlite"'
 # No service account: it serves all the same, and says what it does not do.
 check_answer "$lite" /api/v1/status '"worker":null'
-no_account='bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves'
+no_account='bbui: BBUI_SERVICE_PASSWORD_FILE is not set: assignments do not end by themselves'
 logged "$lite" "$no_account" || fail "it does not say that it has no service account" "$lite"
 check_mode "$lite" bbui.db
 write_note "$lite"

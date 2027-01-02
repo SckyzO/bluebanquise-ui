@@ -177,7 +177,7 @@ describe('factsOf', () => {
       ['slurm', 'Partitions cpu, preempt'],
       ['slurm', '6 running jobs, 4 users'],
       ['also', 'Also on these nodes: Slurm drained (4)'],
-      ['elsewhere', 'Kernel errors (dmesg) also on c017, for 3 h, mlefevre is on it'],
+      ['elsewhere', 'Kernel errors (dmesg) also on c017, for 3 h, assigned to mlefevre'],
       ['silence', 'Silenced until 15:00 UTC by akim: chrony rework'],
     ]);
   });
@@ -308,16 +308,14 @@ describe('factsOf', () => {
     // jdoe reads it.
     c.claims.push(makeClaim('c-2', ['c060'], 'jdoe'), makeClaim('c-3', ['c061'], 'alice'));
     expect(ofKind(factsOn('c301', c), 'elsewhere')).toEqual([
-      'Kernel errors (dmesg) also on c017, for 3 h, mlefevre is on it',
-      'Kernel errors (dmesg) also on c[060-061], for 2 h, alice and you are on it',
-      'Kernel errors (dmesg) also on c050, for 1 h, nobody on it',
-      'Kernel errors (dmesg) also on c070, nobody on it',
+      'Kernel errors (dmesg) also on c017, for 3 h, assigned to mlefevre',
+      'Kernel errors (dmesg) also on c[060-061], for 2 h, assigned to alice and you',
+      'Kernel errors (dmesg) also on c050, for 1 h, unassigned',
+      'Kernel errors (dmesg) also on c070, unassigned',
     ]);
     // From c017's side, c[301-304] is one of the others, and c017 is not.
     const fromC017 = ofKind(factsOn('c017', c), 'elsewhere');
-    expect(fromC017).toContain(
-      'Kernel errors (dmesg) also on c[301-304], for 12 min, nobody on it'
-    );
+    expect(fromC017).toContain('Kernel errors (dmesg) also on c[301-304], for 12 min, unassigned');
     expect(fromC017.filter((text) => text.includes(' c017,'))).toEqual([]);
   });
 
@@ -335,7 +333,7 @@ describe('factsOf', () => {
     // The other item is "Rack r05 is down".
     for (const canRead of [true, false]) {
       expect(ofKind(factsOn('c017', down, canRead), 'elsewhere')).toEqual([
-        'Node down also on c[129-160], for 10 min, nobody on it',
+        'Node down also on c[129-160], for 10 min, unassigned',
       ]);
     }
     // "Slurm: down, cable cut in rack r05", "Slurm: down in rack r05" for a viewer.
@@ -351,10 +349,10 @@ describe('factsOf', () => {
       ],
     };
     expect(ofKind(factsOn('c017', slurm), 'elsewhere')).toEqual([
-      'Slurm: down, cable cut also on c[129-160], for 10 min, nobody on it',
+      'Slurm: down, cable cut also on c[129-160], for 10 min, unassigned',
     ]);
     expect(ofKind(factsOn('c017', slurm, false), 'elsewhere')).toEqual([
-      'Slurm: down also on c[129-160], for 10 min, nobody on it',
+      'Slurm: down also on c[129-160], for 10 min, unassigned',
     ]);
   });
 
@@ -376,7 +374,7 @@ describe('factsOf', () => {
       hostDown: parseMatchers('alertname="TargetDown", job=~".+_node"')!,
     };
     expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual([
-      'Node down also on c003, for 1 h, nobody on it',
+      'Node down also on c003, for 1 h, unassigned',
     ]);
     expect(ofKind(factsOn('c002', c), 'elsewhere')).toEqual([]);
   });
@@ -392,7 +390,7 @@ describe('factsOf', () => {
       hostDown: parseMatchers('alertname=~"HostInstanceDown|DemoHostDown"')!,
     };
     expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual([
-      'Node down also on c002, for 1 h, nobody on it',
+      'Node down also on c002, for 1 h, unassigned',
     ]);
   });
 
@@ -410,10 +408,10 @@ describe('factsOf', () => {
       });
     const c: Case = { hosts, alerts: hosts.map(down) };
     expect(ofKind(factsOn('c129', c), 'elsewhere')).toEqual([
-      'Node down also on c[161-163], for 10 min, nobody on it',
+      'Node down also on c[161-163], for 10 min, unassigned',
     ]);
     expect(ofKind(factsOn('c161', c), 'elsewhere')).toEqual([
-      'Node down also on c[129-160], for 10 min, nobody on it',
+      'Node down also on c[129-160], for 10 min, unassigned',
     ]);
   });
 
@@ -472,7 +470,7 @@ describe('factsOf', () => {
       'DIMM B2 swap also on c[213-214], for 1 h, started by jdoe',
     ]);
     expect(ofKind(factsOn('c213', c), 'elsewhere')).toEqual([
-      'DIMM B2 swap also on c[211-212], for 3 h, you are on it',
+      'DIMM B2 swap also on c[211-212], for 3 h, assigned to you',
     ]);
     expect(ofKind(factsOn('c211', c, false), 'elsewhere')).toEqual([
       'In maintenance also on c[213-214], for 1 h, started by jdoe',
@@ -484,7 +482,7 @@ describe('factsOf', () => {
     const item = makeItem({ hosts: ['c211', 'c212'], kind: 'maintenance', maintenance });
     const on = (claims: Claim[]) => whoIsOn(item, makeBoard({ claims }), readsAt(NOW));
     expect(on([])).toBeNull();
-    expect(on([makeClaim('c-1', ['c211'], 'alice')])).toBe('alice is on it');
+    expect(on([makeClaim('c-1', ['c211'], 'alice')])).toBe('assigned to alice');
   });
 
   it("a viewer's facts hold no free text: the other item by its public title, a silence with no author and no comment", () => {
@@ -504,14 +502,17 @@ describe('factsOf', () => {
     expect(
       texts(factsOn('c301', c)).filter(([kind]) => kind === 'elsewhere' || kind === 'silence')
     ).toEqual([
-      ['elsewhere', 'Slurm: drained, IB link flapping also on c098, for 1 d 2 h, alice is on it'],
+      [
+        'elsewhere',
+        'Slurm: drained, IB link flapping also on c098, for 1 d 2 h, assigned to alice',
+      ],
       ['silence', 'Silenced until 15:00 UTC by akim: chrony rework'],
     ]);
     // As a viewer's snapshot has it.
     const unsigned = silenceOn(['c301', 'c302'], { createdBy: null, comment: null });
     const viewer = factsOn('c301', { ...c, silences: [unsigned] }, false);
     expect(texts(viewer).filter(([kind]) => kind === 'elsewhere' || kind === 'silence')).toEqual([
-      ['elsewhere', 'Slurm: drained also on c098, for 1 d 2 h, alice is on it'],
+      ['elsewhere', 'Slurm: drained also on c098, for 1 d 2 h, assigned to alice'],
       ['silence', 'Silenced until 15:00 UTC'],
     ]);
     for (const fact of viewer) expect(JSON.stringify(fact)).not.toMatch(/IB link|chrony|akim/);

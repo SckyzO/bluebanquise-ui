@@ -811,7 +811,7 @@ describe('createSimulatorSource actions', () => {
     void source.store.claim(['c017'], 'mlefevre', true);
     const before = source.getSnapshot();
     await expect(source.store.release(['c017'], 'jdoe')).rejects.toThrow('mlefevre');
-    await expect(source.store.release(['c018'], 'jdoe')).rejects.toThrow(/no claim/i);
+    await expect(source.store.release(['c018'], 'jdoe')).rejects.toThrow(/not assigned to anyone/);
     await expect(source.store.claim(['nope'], 'jdoe', true)).rejects.toThrow('nope');
     await expect(
       source.store.addLogbookEntry(

@@ -61,8 +61,8 @@ describe('ChartTile', () => {
   });
 
   it('is named by its arrow as it is asked to be', () => {
-    show({ shape: PHONE, label: 'Issues', name: 'Issues, nobody on it' });
-    expect(arrow()).toHaveAccessibleName('Numbers of Issues, nobody on it');
+    show({ shape: PHONE, label: 'Issues', name: 'Unassigned issues' });
+    expect(arrow()).toHaveAccessibleName('Numbers of Unassigned issues');
   });
 
   it('has no arrow with its legend, and none with nothing to open', () => {

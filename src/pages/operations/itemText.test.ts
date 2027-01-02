@@ -19,6 +19,16 @@ describe('entryText', () => {
     ['action', 'Power reset', 'stuck in POST', '25 min ago: "stuck in POST"'],
     ['note', null, 'rebooting it', '25 min ago: "rebooting it"'],
   ])('a %s, "%s", of text %j', (entryKind, label, text, said) => {
-    expect(entryText({ ...entry, entryKind, label, text }, NOW)).toBe(said);
+    expect(entryText({ ...entry, entryKind, label, text, isToAuthor: false }, NOW)).toBe(said);
+  });
+
+  it('an assignment goes to its author', () => {
+    const assigned = { ...entry, entryKind: 'claim' as const, text: null, by: 'alice' };
+    expect(entryText({ ...assigned, label: 'Reassigned', isToAuthor: true }, NOW)).toBe(
+      '25 min ago: Reassigned to alice'
+    );
+    expect(entryText({ ...assigned, label: 'Unassigned', isToAuthor: false }, NOW)).toBe(
+      '25 min ago: Unassigned by alice'
+    );
   });
 });

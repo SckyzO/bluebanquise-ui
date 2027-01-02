@@ -198,13 +198,13 @@ describe('createServerStore on a SQLite file', () => {
     // Whoever holds a host can let go of it, whatever the packs answer.
     expect(await failure(store.release(ALICE, ['c001']))).toMatchObject({
       kind: 'conflict',
-      message: 'jdoe is on c001, not alice.',
+      message: 'c001 is assigned to jdoe, not to alice.',
     });
     expect(await store.release(JDOE, ['c001', 'c002'])).toEqual(['c001']);
     expect((await store.host(JDOE, 'c001')).claim).toBeNull();
     expect(await failure(store.release(JDOE, ['c001']))).toMatchObject({
       kind: 'conflict',
-      message: 'There is no claim on c001.',
+      message: 'c001 is not assigned to anyone.',
     });
   });
 
