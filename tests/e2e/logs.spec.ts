@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxes } from './helpers';
 
 // What the unit tests cannot say of the log lines: what a real browser does of a key once the focus
@@ -6,6 +6,12 @@ import { boxes } from './helpers';
 
 /** The lines of a log, by their level: each has a button of its own for its fields, left out here. */
 const linesOf = (log: Locator) => log.getByRole('button', { name: /INFO|WARN|ERROR/ });
+
+/** Waits for the page to be drawn that many times. */
+const frames = (page: Page, count: number) =>
+  page.evaluate(async (left) => {
+    for (; left > 0; left--) await new Promise(requestAnimationFrame);
+  }, count);
 
 /** How far the lines are from their end, in px. */
 const toEnd = (log: Locator) =>
@@ -102,9 +108,7 @@ test('a paused log stays paused, and at its newest line, when the screen changes
     .poll(async () => (await boxes(page, log))[0]!.height)
     .toBeGreaterThan(before!.height + 200);
   // The browser says a frame later that it has moved the lines.
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-  );
+  await frames(page, 2);
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
   // Nor does it jump away from the lines being read, in a lower one either.
   expect(await toEnd(log)).toBeLessThan(60);
@@ -139,6 +143,11 @@ test('the lines end the page with the screen when the window scrolls it, at 800 
   // And the lines have taken the room there is.
   const [p, m] = await boxes(page, panel, main);
   expect(m!.y + m!.height - p!.y - p!.height).toBeLessThan(35);
+  // They give it back at once on a lower screen. Measured on `main`, as tall as the page, they
+  // would get there too, but one px a frame.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await frames(page, 10);
+  expect(await past()).toBe(0);
 });
 
 test('on a phone the lines are in the page, the newest first', async ({ page }) => {

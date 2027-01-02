@@ -31,9 +31,10 @@ function useKeptPlace(follow: boolean, height: number, phone: boolean) {
     before.current = { height, phone };
     if (!el || phone) return;
     const end = el.scrollHeight - el.clientHeight;
-    const wasNear = end - el.scrollTop - lost <= PAUSED;
+    // The browser rounds these heights, not always the position: 2 px to spare.
+    const wasNear = end - el.scrollTop - lost <= PAUSED + 2;
     if (follow) el.scrollTop = end;
-    else if (isNew || wasNear) el.scrollTop = end - PAUSED;
+    else if (end > PAUSED && (isNew || wasNear)) el.scrollTop = end - PAUSED;
   }, [follow, height, phone]);
   return scroller;
 }
