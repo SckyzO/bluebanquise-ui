@@ -7,6 +7,10 @@ import { boxes } from './helpers';
 /** The lines of a log, by their level: each has a button of its own for its fields, left out here. */
 const linesOf = (log: Locator) => log.getByRole('button', { name: /INFO|WARN|ERROR/ });
 
+/** How far the lines are from their end, in px. */
+const toEnd = (log: Locator) =>
+  log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+
 test('Enter on a line of the Logs page opens it, and it stays open', async ({ page }) => {
   await page.goto('/logs');
   const lines = linesOf(page.getByRole('log', { name: 'Host logs' }));
@@ -77,8 +81,64 @@ test('a banner that comes takes its room from the lines', async ({ page }) => {
     .click();
   await expect(page.getByText('Prometheus has not answered')).toBeVisible();
   await expect.poll(async () => (await boxes(page, log))[0]!.height).toBeLessThan(before!.height);
+  // The newest line has not gone under the edge.
+  expect(await toEnd(log)).toBeLessThanOrEqual(1);
   const past = () => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight);
   await expect.poll(past).toBe(0);
+});
+
+test('a paused log stays paused, and at its newest line, when the screen changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/logs');
+  const log = page.getByRole('log', { name: 'Host logs' });
+  await expect(linesOf(log).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+  const [before] = await boxes(page, log);
+  await page.setViewportSize({ width: 1920, height: 1300 });
+  await expect
+    .poll(async () => (await boxes(page, log))[0]!.height)
+    .toBeGreaterThan(before!.height + 200);
+  // The browser says a frame later that it has moved the lines.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+  // Nor does it jump away from the lines being read, in a lower one either.
+  expect(await toEnd(log)).toBeLessThan(60);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(async () => (await boxes(page, log))[0]!.height).toBe(before!.height);
+  expect(await toEnd(log)).toBeLessThan(60);
+});
+
+test('a phone turned on its side keeps a paused log near its newest line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/logs');
+  const log = page.getByRole('log', { name: 'Host logs' });
+  await expect(linesOf(log)).toHaveCount(50);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(() => toEnd(log)).toBeGreaterThan(0);
+  expect(await toEnd(log)).toBeLessThan(60);
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+});
+
+test('the lines end the page with the screen when the window scrolls it, at 800 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 1100 });
+  await page.goto('/logs');
+  const panel = page.getByRole('region', { name: 'Host logs' });
+  await expect(linesOf(panel.getByRole('log')).first()).toBeVisible();
+  const main = page.locator('main');
+  const past = () =>
+    main.evaluate((el) => el.parentElement!.scrollHeight - el.parentElement!.clientHeight);
+  await expect.poll(past).toBe(0);
+  // And the lines have taken the room there is.
+  const [p, m] = await boxes(page, panel, main);
+  expect(m!.y + m!.height - p!.y - p!.height).toBeLessThan(35);
 });
 
 test('on a phone the lines are in the page, the newest first', async ({ page }) => {

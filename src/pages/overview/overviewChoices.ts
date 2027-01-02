@@ -1,5 +1,5 @@
 // What the Overview has and how it looks: what the site starts with, and what a person chose instead
-// in their browser. The drawer of "Display" and the page share it.
+// in their browser. The drawers of "Add widget" and "Display" share it with the page.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
 import { formChoiceKey, OVERVIEW_CHOICE_KEYS, useKeptChoice } from '../../app/keptChoice';
 import {
@@ -34,12 +34,20 @@ interface Drawn {
   forms: WidgetForms;
 }
 
-interface OverviewChoices extends Chosen, Drawn {
-  set: (next: Partial<Chosen> & { forms?: Partial<WidgetForms> }) => void;
-  /** Whether one of them is not the site's. */
+/** What one drawer changes. */
+interface Kept {
+  /** Whether one of its choices is not the site's. */
   isKept: boolean;
   /** Back to the site's, all of them. */
   forget: () => void;
+}
+
+interface OverviewChoices extends Chosen, Drawn {
+  set: (next: Partial<Chosen> & { forms?: Partial<WidgetForms> }) => void;
+  /** How the tiles and the list look. */
+  ofLook: Kept;
+  /** The widgets, their lines and their forms, and the map. */
+  ofWidgets: Kept;
 }
 
 const BOOLEANS = ['true', 'false'] as const;
@@ -128,22 +136,29 @@ function useChoices(site: OverviewConfig): OverviewChoices {
         forms[id as keyof WidgetForms].choose(form);
       }
     },
-    isKept:
-      look !== starts.look ||
-      cpuGpuTile !== starts.cpuGpuTile ||
-      tilesColor !== starts.tilesColor ||
-      needsRows !== starts.needsRows ||
-      map !== starts.map ||
-      JSON.stringify(widgets) !== starts.widgets ||
-      Object.values(forms).some((one) => one.isKept),
-    forget: () => {
-      setLook(starts.look);
-      setCpuGpuTile(starts.cpuGpuTile);
-      setTilesColor(starts.tilesColor);
-      setNeedsRows(starts.needsRows);
-      setMap(starts.map);
-      setWidgets(starts.widgets);
-      for (const { choose, start } of Object.values(forms)) choose(start);
+    ofLook: {
+      isKept:
+        look !== starts.look ||
+        cpuGpuTile !== starts.cpuGpuTile ||
+        tilesColor !== starts.tilesColor ||
+        needsRows !== starts.needsRows,
+      forget: () => {
+        setLook(starts.look);
+        setCpuGpuTile(starts.cpuGpuTile);
+        setTilesColor(starts.tilesColor);
+        setNeedsRows(starts.needsRows);
+      },
+    },
+    ofWidgets: {
+      isKept:
+        map !== starts.map ||
+        JSON.stringify(widgets) !== starts.widgets ||
+        Object.values(forms).some((one) => one.isKept),
+      forget: () => {
+        setMap(starts.map);
+        setWidgets(starts.widgets);
+        for (const { choose, start } of Object.values(forms)) choose(start);
+      },
     },
   };
 }

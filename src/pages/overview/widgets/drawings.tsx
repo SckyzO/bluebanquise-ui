@@ -62,14 +62,42 @@ export function MapDrawing() {
   );
 }
 
+export function AllocatedDrawing() {
+  const tone = useTone();
+  return (
+    <Frame>
+      <g fill="none" strokeWidth="1.8">
+        <path d="M5 16 12 9l7 3 8-4 8 3 9-4" className="stroke-brand-500" />
+        <path d="M5 25 14 22l10 1 10-4 10 1" style={{ stroke: tone('good') }} />
+      </g>
+    </Frame>
+  );
+}
+
+export const PowerDrawing = () => (
+  <Frame>
+    <path d="M5 18 13 12l8 4 8-8 7 5 8-4V27H5Z" className="fill-brand-500" opacity="0.25" />
+    <path
+      d="M5 18 13 12l8 4 8-8 7 5 8-4"
+      fill="none"
+      strokeWidth="1.8"
+      className="stroke-brand-500"
+    />
+  </Frame>
+);
+
+/** The two above, side by side. */
 export function LoadDrawing() {
   const tone = useTone();
   return (
     <Frame>
       <g fill="none" strokeWidth="1.8">
-        <path d="M5 22 12 15l7 3 8-9 8 5 9-6" className="stroke-brand-500" />
-        <path d="M5 26 14 23l10 1 10-4 10 1" style={{ stroke: tone('good') }} />
+        <path d="M4 15 9 10l5 3 7-4" className="stroke-brand-500" />
+        <path d="M4 24 10 21l5 1 6-3" style={{ stroke: tone('good') }} />
+        <path d="M28 18 33 12l5 4 7-7" className="stroke-brand-500" />
       </g>
+      <path d="M28 18 33 12l5 4 7-7V27H28Z" className="fill-brand-500" opacity="0.25" />
+      <path d="M24.5 5V27" stroke="currentColor" strokeWidth="0.6" opacity="0.4" />
     </Frame>
   );
 }

@@ -1,5 +1,5 @@
 // How the first row of the Overview looks: the five looks at each width, and their part of the
-// drawer of "Display". drawer.spec.ts has the lines of widgets.
+// drawer of "Display". drawer.spec.ts has the widgets.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, belowFold } from './axe';
 import { boxes, openAtSize, scrollWidths } from './helpers';
@@ -339,13 +339,7 @@ test('the keyboard alone picks a look and turns an option', async ({ page }) => 
   await button(page).focus();
   await page.keyboard.press('Enter');
   const look = (name: string) => panel(page).getByRole('radio', { name, exact: true });
-  await panel(page).getByRole('button', { name: 'Take What happened off the page' }).focus();
-  // The widgets that are not on the page, one stop each, then the looks.
-  const adds = panel(page).getByRole('button', { name: /^Add / });
-  for (let i = 0; i < (await adds.count()); i++) {
-    await page.keyboard.press('Tab');
-    await expect(adds.nth(i)).toBeFocused();
-  }
+  await expect(panel(page).getByRole('heading', { name: 'Display' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(look('Bars')).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -372,7 +366,7 @@ test('the keyboard alone picks a look and turns an option', async ({ page }) => 
 test('a look holds after a reload, until the way back to that of the site', async ({ page }) => {
   await page.goto('/');
   await button(page).click();
-  const back = panel(page).getByRole('button', { name: "Back to the site's choice" });
+  const back = panel(page).getByRole('button', { name: "Back to the site's look" });
   await expect(back).toBeDisabled();
   await panel(page).getByRole('radio', { name: 'Rings', exact: true }).click();
   await page.reload();

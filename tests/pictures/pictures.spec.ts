@@ -131,6 +131,9 @@ const ADDED_WIDGETS = ['Slurm queue', 'Maintenances', 'Nodes and racks', 'Storag
 const widget = (page: Page, title: string) =>
   page.getByRole('region', { name: title, exact: true });
 
+/** What "Add widget" opens. */
+const widgetsPanel = (page: Page) => page.getByRole('dialog', { name: 'Widgets' });
+
 const VIEWS: Record<string, View> = {
   'readme/overview': {
     open: at('/'),
@@ -194,6 +197,7 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/display': {
+    window: { width: 1440, height: 900 },
     open: async (page) => {
       await page.goto('/');
       await expect(firstNeed(page)).toBeVisible();
@@ -204,13 +208,27 @@ const VIEWS: Record<string, View> = {
       const panel = page.getByRole('dialog', { name: 'Display' });
       return [
         panel,
-        panel.getByText('Always here', { exact: true }),
-        panel.getByRole('button', { name: 'Move What happened down' }),
         panel.getByRole('radiogroup', { name: 'Charts in the tiles' }),
         panel.getByText('Rings compact', { exact: true }),
-        panel.getByRole('button', { name: "Back to the site's choice" }),
+        panel.getByRole('button', { name: "Back to the site's look" }),
       ];
     },
+  },
+  'shots/add-widget': {
+    window: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.goto('/');
+      await expect(firstNeed(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Add widget', exact: true }).click();
+      await widgetsPanel(page).getByRole('button', { name: 'Add Power', exact: true }).click();
+    },
+    part: widgetsPanel,
+    shows: (page) => [
+      widgetsPanel(page).getByText('Always here', { exact: true }),
+      widgetsPanel(page).getByRole('button', { name: 'Where to add Load' }),
+      widgetsPanel(page).getByRole('button', { name: 'Move Power up' }),
+      widgetsPanel(page).getByRole('button', { name: "Back to the site's widgets" }),
+    ],
   },
   'shots/widgets': {
     // Two widgets a row, as large as on a laptop, and the whole page in the window.
@@ -218,9 +236,13 @@ const VIEWS: Record<string, View> = {
     open: async (page) => {
       await page.goto('/');
       await expect(firstNeed(page)).toBeVisible();
-      await page.getByRole('button', { name: 'Display', exact: true }).click();
-      const panel = page.getByRole('dialog', { name: 'Display' });
-      for (const title of ADDED_WIDGETS) {
+      await page.getByRole('button', { name: 'Add widget', exact: true }).click();
+      const panel = widgetsPanel(page);
+      // The four together, and not the first beside "What happened".
+      const [first, ...others] = ADDED_WIDGETS;
+      await panel.getByRole('button', { name: `Where to add ${first}`, exact: true }).click();
+      await page.getByRole('menuitem', { name: 'On a new line' }).click();
+      for (const title of others) {
         await panel.getByRole('button', { name: `Add ${title}`, exact: true }).click();
       }
       await panel.getByRole('button', { name: 'Done', exact: true }).click();

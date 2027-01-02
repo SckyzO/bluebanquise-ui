@@ -495,6 +495,7 @@ describe('loadConfig', () => {
       [{ widgets: [['happened'], ['load']] }, { widgets: [['happened'], ['load']] }],
       [{ widgets: [] }, { widgets: [] }],
       [{ widgets: [['load'], ['queue']] }, { widgets: [['load'], ['queue']] }],
+      [{ widgets: [['allocated', 'power']] }, { widgets: [['allocated', 'power']] }],
       [{ forms: {} }, {}],
       [
         { forms: { queue: 'reasons' } },

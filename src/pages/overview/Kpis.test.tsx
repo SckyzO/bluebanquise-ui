@@ -304,10 +304,17 @@ describe('the tiles of a site', () => {
     expect(labels()).toEqual(LABELS.filter((label) => label !== INFRASTRUCTURE));
   });
 
-  it('ask nothing of the CPUs and the GPUs without Slurm', () => {
+  it.each([
+    // The power, for the card that shows it, and never for a tile.
+    ['load', ['clusterPowerW']],
+    ['power', ['clusterPowerW']],
+    ['allocated', []],
+    ['happened', []],
+  ] as const)('ask nothing of Prometheus without Slurm, whose card %s asks %j', (id, metrics) => {
     const queryRange = vi.fn<DataSource['queryRange']>(() => new Promise(() => {}));
-    renderKpis({ ...sourceOf({ hosts: SITE, sources: slurmTile(ABSENT) }), queryRange });
-    expect(queryRange).not.toHaveBeenCalled();
+    const source = { ...sourceOf({ hosts: SITE, sources: slurmTile(ABSENT) }), queryRange };
+    renderKpis(source, 'operator', siteOf({ widgets: [[id]] }));
+    expect(new Set(queryRange.mock.calls.map(([q]) => q.metric))).toEqual(new Set(metrics));
   });
 
   it('with no pack are the issues and the alerts', () => {

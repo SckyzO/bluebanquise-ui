@@ -14,6 +14,8 @@ interface Info {
 }
 
 export const WIDGET_INFO = {
+  allocated: { title: 'Load', places: 1 },
+  power: { title: 'Power', places: 1 },
   load: { title: 'Load and power', places: 2 },
   happened: { title: 'What happened', places: 1 },
   queue: {
@@ -157,8 +159,12 @@ export type Step = -1 | 1;
 
 type Places<Id extends string> = Readonly<Record<Id, Pick<Info, 'places'>>>;
 
+/** How many of its places a line has free. */
+export const placesLeft = <Id extends string>(line: readonly Id[], info: Places<Id>): number =>
+  LINE_PLACES - line.reduce((sum, id) => sum + info[id].places, 0);
+
 const hasRoom = <Id extends string>(line: readonly Id[], id: Id, info: Places<Id>): boolean =>
-  rowsOf([...line, id], (one) => info[one].places, LINE_PLACES).length === 1;
+  info[id].places <= placesLeft(line, info);
 
 /** A whole line changes place with the one beside it. The same lines when there is none. */
 export function moveLine<Id extends string>(
@@ -202,17 +208,46 @@ export function moveWidget<Id extends string>(
   return lines.flatMap((other) => (other === line ? [] : other === next ? [joined] : [other]));
 }
 
-/** At the end of the last line. One with a widget of two places is left as it is. */
-export function addWidget<Id extends string>(
+/**
+ * One step of a widget where each has a row of its own, and a line is nothing to see: it changes
+ * place with the widget beside it, whatever their lines. Each line keeps its number of widgets, and
+ * the end of one that is then too long goes on a new line. The same lines when there is none beside.
+ */
+export function swapWidget<Id extends string>(
+  lines: WidgetLines<Id>,
+  id: Id,
+  by: Step,
+  info: Places<Id>
+): WidgetLines<Id> {
+  const order = lines.flat();
+  const beside = order[order.indexOf(id) + by];
+  if (beside === undefined) return lines;
+  return lines.flatMap((line) =>
+    rowsOf(
+      line.map((one) => (one === id ? beside : one === beside ? id : one)),
+      (one) => info[one].places,
+      LINE_PLACES
+    )
+  );
+}
+
+/** Whether the last line has room for it. */
+export function joinsLast<Id extends string>(
   lines: WidgetLines<Id>,
   id: Id,
   info: Places<Id>
-): WidgetLines<Id> {
+): boolean {
   const last = lines.at(-1);
-  const joins =
-    last !== undefined && last.every((one) => info[one].places === 1) && hasRoom(last, id, info);
-  return joins ? [...lines.slice(0, -1), [...last, id]] : [...lines, [id]];
+  return last !== undefined && hasRoom(last, id, info);
 }
+
+/** After the others: at the end of the last line, or on a new one when that line has no room. */
+export const addWidget = <Id extends string>(
+  lines: WidgetLines<Id>,
+  id: Id,
+  info: Places<Id>
+): WidgetLines<Id> =>
+  joinsLast(lines, id, info) ? [...lines.slice(0, -1), [...lines.at(-1)!, id]] : [...lines, [id]];
 
 export const takeOff = <Id extends string>(lines: WidgetLines<Id>, id: Id): WidgetLines<Id> =>
   shownLines(lines, (other) => other !== id);

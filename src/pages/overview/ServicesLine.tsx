@@ -3,6 +3,7 @@ import { CircleCheck, CircleDashed, CircleX, TriangleAlert, type LucideIcon } fr
 import { useContext, useState } from 'react';
 import { LoginBlockedContext, LoginRefusedContext, useRole } from '../../app/role';
 import { useReader } from '../../app/useReader';
+import { useWindow } from '../../components/table/widths';
 import { useConfig } from '../../config';
 import { readNodeset } from '../../data/nodeset';
 import { absenceOf, servicesOf, type ServiceState } from '../../data/services';
@@ -30,6 +31,7 @@ function Services() {
   const reader = useReader();
   const snapshot = useSnapshot(selectSnapshot);
   const { canRead } = useRole();
+  const { phone } = useWindow();
   const { serviceJobs, serviceHosts } = useConfig().overview;
   const [isOpen, setIsOpen] = useState(false);
   const services = servicesOf(snapshot, reader);
@@ -49,7 +51,8 @@ function Services() {
         {word}
       </Popover.Trigger>
       <Popover.Content
-        align="end"
+        // A phone has no room for it before the end of the word.
+        align={phone ? 'center' : 'end'}
         aria-label="Services"
         width="w-[min(600px,calc(100vw-2rem))]"
         padding="p-4"
