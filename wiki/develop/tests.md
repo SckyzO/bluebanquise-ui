@@ -152,6 +152,8 @@ A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, co
 
 On every pull request, Markdown alone included, and after every merge, it also runs the format check, `make test-docs`, `make docs-pictures`, `make docs`, then `make docs-demo`.
 
+GitHub also runs CodeQL, which looks for vulnerable patterns in the code, on the pull requests, after every merge and once a week. It is set in the settings of the repository, so `.github/workflows/` has no file for it. When it finds something in a pull request, read it before the merge.
+
 A merge does not publish this wiki or the demo online: a [release](#releases) does. The site describes the last version, and `main` may be ahead of it.
 
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.

@@ -73,7 +73,7 @@ Run `make build-image` again when `docker/Dockerfile.dev` changes. `./devctl reb
 6. Commit with a [conventional](https://www.conventionalcommits.org/) message in English, such as `fix(hosts): keep the filter when the page changes`. The title of the pull request takes the same form.
 7. Open a pull request to `main`. The CI must be green, then I review and merge it.
 
-The [issues](https://github.com/SckyzO/bluebanquise-ui/issues) say what is planned.
+The [issues](https://github.com/SckyzO/bluebanquise-ui/issues) say what is planned. A vulnerability does not go there: [report it in private](https://github.com/SckyzO/bluebanquise-ui/blob/main/SECURITY.md).
 
 ## Change a dependency
 
