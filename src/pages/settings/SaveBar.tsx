@@ -8,8 +8,10 @@ const GAP = 16;
 /**
  * Save and Discard, in a bar that is there only while there is something to save. It stays at the
  * bottom of the screen, and under the last card once the page is at its end. It says how many
- * changes there are and where, or the reason Save does not save. The Director of the demo floats in
- * the corner of its buttons: they move to the left of its card, and the bar goes above its pill.
+ * changes there are and where, or the reason Save does not save.
+ *
+ * The Director of the demo floats in the corner of its buttons, on a window where the page reaches
+ * that corner: they move to the left of its card, and the bar goes above its pill.
  */
 export function SaveBar({
   changes,
@@ -57,14 +59,14 @@ export function SaveBar({
   return (
     <div
       ref={bar}
-      className="pointer-events-none sticky bottom-0 z-20 mt-6 -mb-4 pb-4 [body:has([role=group][data-director])_&]:pb-17"
+      className="pointer-events-none sticky bottom-0 z-20 mt-6 -mb-4 pb-4 max-[1800px]:[body:has([role=group][data-director])_&]:pb-17"
     >
       <div
         role="region"
         aria-label="Unsaved changes"
         className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-(--color-border) bg-white px-4 py-3 shadow-lg dark:bg-gray-900"
       >
-        <span className="me-auto flex items-center gap-2 text-sm max-sm:w-full sm:[body:has(section[data-director])_&]:me-2">
+        <span className="me-auto flex items-center gap-2 text-sm max-sm:w-full sm:max-[2016px]:[body:has(section[data-director])_&]:me-2">
           <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
           <span id={REASON_ID}>
             {reason ??

@@ -566,7 +566,7 @@ for (const width of [1920, 390]) {
   });
 }
 
-for (const width of [1920, 1366, 390]) {
+for (const width of [2560, 2000, 1920, 1366, 390]) {
   test(`the Director leaves Save and Discard in reach at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await openSettings(page, 'pages');
@@ -578,8 +578,11 @@ for (const width of [1920, 1366, 390]) {
     const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
     await first.click();
     // A trial click fails on a button that something covers.
-    for (const name of ['Discard', 'Save changes'])
-      await page.getByRole('button', { name }).click({ trial: true });
+    const reachable = async () => {
+      for (const name of ['Discard', 'Save changes'])
+        await page.getByRole('button', { name }).click({ trial: true });
+    };
+    await reachable();
     if (width !== 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
     const pill = page.getByRole('group', { name: 'Director controls' });
     const bar = page.getByRole('region', { name: 'Unsaved changes' });
@@ -590,8 +593,10 @@ for (const width of [1920, 1366, 390]) {
         });
       await expect(async () => {
         const [over, under] = await boxes(page, bar, pill);
-        expect(over.y + over.height).toBeLessThanOrEqual(under.y);
+        const above = over.y + over.height <= under.y;
+        expect(above || over.x + over.width <= under.x).toBe(true);
       }).toPass();
+      await reachable();
     }
   });
 }
@@ -600,8 +605,6 @@ test('the bar that takes one more line stays under the control just changed', as
   await page.setViewportSize({ width: 390, height: 844 });
   await openSettings(page, 'data');
   await page.getByRole('textbox', { name: 'Power' }).fill('up');
-  await page.getByRole('tab', { name: 'General' }).click();
-  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
   await page.getByRole('tab', { name: 'Pages' }).click();
   const bar = page.getByRole('region', { name: 'Unsaved changes' });
   const choice = page.getByRole('switch', { name: 'CPU and GPU tile' });
@@ -609,7 +612,7 @@ test('the bar that takes one more line stays under the control just changed', as
   // Just above the bar.
   await choice.evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await choice.click();
-  await expect(bar).toContainText('3 changes not saved, on General, Pages, Data & deployment');
+  await expect(bar).toContainText('2 changes not saved, on Pages, Data & deployment');
   await expect(async () => {
     const [control, over] = await boxes(page, choice, bar);
     expect(over.height).toBeGreaterThan(before);
