@@ -440,7 +440,7 @@ export function missPlan(w: World, id: string, outage?: { from: number; to: numb
   plan.state = 'waiting';
   plan.epoch++;
   const dueAt = plan.drainRan ? plan.startsAt : plan.drainAt;
-  const text = notStartedText(dueAt, outage === undefined ? [] : [downFromTo(outage)]);
+  const text = notStartedText(plan, dueAt, outage === undefined ? [] : [downFromTo(outage)]);
   record(w, plan, 'not started', plan.hosts, text, PLAN_USER);
 }
 

@@ -22,13 +22,13 @@ import {
   entryOf,
   explain,
   failuresOf,
+  holdsOf,
   isTakeOut,
   lose,
   mayComeLate,
   opened,
   pickedUp,
   settle,
-  whyOpen,
   workOf,
   type TakeOut,
   type Under,
@@ -214,7 +214,7 @@ export function createPlanStep(deps: Deps): WorkerStep {
       // step, it is enough that none of them can still come: the return looks at them all.
       if (took.size > 0 ? mayComeLate(step, now()) : isUntold) return;
       if (took.size === 0 && lost.size === 0) {
-        await giveUp(plan, { name, at }, whyOpen(step) ?? silenceOf(plan));
+        await giveUp(plan, { name, at }, holdsOf(step, silenceOf(plan)));
         return;
       }
     } else if (isUntold) return;
@@ -246,11 +246,15 @@ export function createPlanStep(deps: Deps): WorkerStep {
 
   /**
    * Gives up a plan that no node has started: its step is too late, or its end has passed. `from`: the
-   * step in the row, null for none.
+   * step in the row, null for none. `holds`: by host, what held it, as far as this server knows.
    */
-  async function giveUp(plan: PlanRow, from: PlanRow['step'], why?: string): Promise<void> {
+  async function giveUp(
+    plan: PlanRow,
+    from: PlanRow['step'],
+    holds: ReadonlyMap<string, string>
+  ): Promise<void> {
     if (moveOf(plan, now())?.type === 'expire') await missed.expire(plan, from);
-    else await missed.leave(plan, from, why);
+    else await missed.leave(plan, from, holds);
     known.delete(plan.id);
     silences.delete(plan.id);
     forgetWait(plan);
@@ -275,8 +279,12 @@ export function createPlanStep(deps: Deps): WorkerStep {
     const move = moveOf(plan, at);
     // It misses nothing meanwhile: it is late from when they are free.
     if (move === null || waitsForNodes(plan, plans, at)) return;
-    if (move.type !== 'run') await giveUp(plan, null, silenceOf(plan));
-    else if (move.step !== 'end') await open(plan, move.step, reader);
+    if (move.type !== 'run') {
+      const silent = silenceOf(plan);
+      // No step is open: it held them all.
+      const holds = silent === undefined ? [] : plan.hosts.map((host) => [host, silent] as const);
+      await giveUp(plan, null, new Map(holds));
+    } else if (move.step !== 'end') await open(plan, move.step, reader);
   }
 
   /** A plan that fails has its line, until it works again, and does not hold up the others. */

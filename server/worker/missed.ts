@@ -11,6 +11,7 @@ import {
 } from '../../src/store/plans';
 import type { Gap, PlanRow, Reads, Writes } from '../db/repository';
 import { moveOf, type Steps } from './steps';
+import { byReason } from './under';
 import { entryText } from './words';
 
 /** A shorter time without BBUI is a restart, and one minute would be both its ends. */
@@ -31,15 +32,19 @@ function outageOf(gaps: readonly Gap[], dueAt: number): Gap | undefined {
 const within = (why: string) => why.replace(/^The /, 'the ').replace(/\.$/, '');
 
 /**
- * Why the plan has not started, as its entry says it. `why`: what kept its step from running last, when
- * this server knows it. It goes with an outage, which may have left some of the 15 minutes.
+ * Why the plan has not started, as its entry says it. `holds`: by host, what kept its step from running
+ * last, when this server knows it. It goes with an outage, which may have left some of the 15 minutes.
  */
-function notStarted(dueAt: number, gaps: readonly Gap[], why: string | undefined): string {
+function notStarted(
+  plan: PlanRow,
+  dueAt: number,
+  gaps: readonly Gap[],
+  holds: ReadonlyMap<string, string>
+): string {
   const outage = outageOf(gaps, dueAt);
-  const reasons = [];
-  if (outage !== undefined) reasons.push(downFromTo(outage));
-  if (why !== undefined) reasons.push(within(why));
-  return entryText(notStartedText(dueAt, reasons));
+  const reasons = outage === undefined ? [] : [downFromTo(outage)];
+  const whys = new Map([...holds].map(([host, why]) => [host, within(why)]));
+  return entryText(notStartedText(plan, dueAt, reasons, byReason(plan, whys)));
 }
 
 type Deps = {
@@ -76,10 +81,10 @@ export function createMissed({ steps, now }: Deps) {
 
   return {
     /** Leaves to a person a plan whose drain or start is too late. */
-    leave: (plan: PlanRow, from: PlanRow['step'], why: string | undefined) =>
+    leave: (plan: PlanRow, from: PlanRow['step'], holds: ReadonlyMap<string, string>) =>
       giveUp(plan, from, 'plan.wait', async (rows, row, move, at) => {
         if (move?.type !== 'wait') return false;
-        const text = notStarted(move.dueAt, await rows.gapsSince(move.dueAt), why);
+        const text = notStarted(row, move.dueAt, await rows.gapsSince(move.dueAt), holds);
         await rows.savePlan({ ...row, state: 'waiting' });
         await rows.addEntry(planEvent(row, row.hosts, 'not started', text, PLAN_USER, at));
         return true;
