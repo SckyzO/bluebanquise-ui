@@ -10,7 +10,7 @@ export const HELP = {
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#cluster',
   },
   links: {
-    text: 'Where the links of BBUI lead. Your browser opens them: BBUI reads its data at other addresses. Leave one empty to have no link.',
+    text: 'Where the links of BBUI lead. Your browser opens them: on a live site, BBUI reads its data at other addresses. Leave one empty to have no link.',
     keys: ['links'],
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#services',
   },
@@ -45,7 +45,7 @@ export const HELP = {
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#host-page',
   },
   'node-map': {
-    text: 'The color, the fill and the shape of each state, on the maps, the bars and the badges. Choose a style, then change a state if you need to.',
+    text: 'The color, the fill and the shape of each state, on the maps, the bars and the badges. A style sets them all, and a state can have a look of its own.',
     keys: ['nodeMapStyle'],
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#node-map',
   },
@@ -71,7 +71,7 @@ export const HELP = {
   },
   general: {
     text: 'The name of the cluster, and where the links of BBUI lead. BBUI reads its data at other addresses.',
-    keys: ['clusterName', 'links', 'customLinks'],
+    keys: ['clusterName', 'links', 'customLinks', 'wikiUrl'],
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#general',
   },
   operations: {

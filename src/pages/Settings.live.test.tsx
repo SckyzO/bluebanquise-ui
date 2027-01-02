@@ -213,6 +213,8 @@ function withKey(key: string, value: unknown): Config {
   (valueAt(config, names.join('.')) as Record<string, unknown>)[last] = value;
   return config;
 }
+/** The anchor of a heading of the wiki. */
+const anchorOf = (title: string) => title.toLowerCase().replace('.', '').replaceAll(' ', '-');
 /** The values alone, with no site around them. */
 const showValues = (config: Config) =>
   render(
@@ -403,21 +405,26 @@ describe('the settings of a live site', () => {
     for (const [key, label] of Object.entries(LINES)) {
       const line = lines.filter((l) => l.split(' | ')[1]!.includes(`\`${key}\``));
       expect(line, key).toHaveLength(1);
-      expect(line[0], key).toContain(label);
+      expect(line[0]!.split(' | ')[0], key).toContain(label);
     }
   });
 
   it('has a "?" on each section, which opens its place in the copy of the wiki', () => {
     showValues(CONFIG);
-    for (const name of cards()) {
+    const keys: string[] = [];
+    for (const name of cards() as string[]) {
       fireEvent.click(screen.getByRole('button', { name: `Help, ${name}` }));
       const help = screen.getByRole('dialog', { name: `Help, ${name}` });
       expect(within(help).getByRole('link')).toHaveAttribute(
         'href',
-        expect.stringMatching(/^https:\/\/docs\.example\.org\/bbui\/configure\/settings\/#[a-z-]+$/)
+        `https://docs.example.org/bbui/configure/settings/#${anchorOf(name)}`
       );
+      keys.push(...(help.querySelector('code')?.textContent.split(', ') ?? []));
       fireEvent.keyDown(help, { key: 'Escape' });
     }
+    // Together they name every key, or the object it is in.
+    const named = (key: string) => keys.some((k) => key === k || key.startsWith(`${k}.`));
+    expect(Object.keys(LINES).filter((key) => !named(key))).toEqual([]);
   });
 
   it('says None for the wiki, and takes the links away, with none', () => {

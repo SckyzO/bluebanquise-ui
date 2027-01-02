@@ -4,7 +4,7 @@ icon: lucide/settings-2
 
 # The Settings page
 
-Each setting, in the order of the page: its name on screen, its key in `config.json`, and its values. The "?" of a section opens this page at that section.
+Each setting, in the order of the demo's tabs, then what only a live site shows: its name on screen, its key in `config.json`, and its values. The "?" of a section opens this page at that section.
 
 Only an [admin](../use/roles.md) has Settings, in the menu.
 
@@ -64,16 +64,16 @@ How each page starts. Where a page has a switch of its own, each person can choo
 | On the page                       | Key                       | Default                                      | Values                                                                                                |
 | --------------------------------- | ------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | The nodes tile turns red at       | `overview.downRedPercent` | 5                                            | 1 to 100 % of the compute nodes down                                                                  |
-| Red too when a whole rack is down | `overview.downRedRack`    | on                                           | On `true`, off `false`                                                                                |
+| Red too when a whole rack is down | `overview.downRedRack`    | Yes                                          | Yes `true`, No `false`                                                                                |
 | Charts in the tiles               | `overview.tilesLook`      | Bars                                         | Bars `bars`, Rings `rings`, Mixed `mixed`, Bars compact `bars-compact`, Rings compact `rings-compact` |
-| CPU and GPU tile                  | `overview.cpuGpuTile`     | on                                           | On `true`, off `false`. Without effect with a compact look, except on a phone                         |
+| CPU and GPU tile                  | `overview.cpuGpuTile`     | Yes                                          | Yes `true`, No `false`. Without effect with a compact look, except on a phone                         |
 | Colored tiles                     | `overview.tilesColor`     | All                                          | None `none`, Alerts `alerts`, All `all`                                                               |
 | Rows in What needs someone        | `overview.needsRows`      | Auto                                         | Auto `auto`, 5 or 10                                                                                  |
-| Cluster map on the Overview       | `overview.map`            | on                                           | On `true`, off `false`                                                                                |
-| Widgets of the Overview           | `overview.widgets`        | One line: Load and power, What happened      | Lines of [widgets](tiles.md#the-map-and-the-widgets)                                                  |
-| Forms of the widgets              | `overview.forms`          | The first form of each                       | [A form](tiles.md#the-map-and-the-widgets) for Slurm queue, Maintenances and Storage                  |
 | Scrape jobs of the services       | `overview.serviceJobs`    | The names of BlueBanquise, and none for Loki | A job of Prometheus, or `null`, [for each service](tiles.md#the-history-of-the-services)              |
 | Hosts with their services         | `overview.serviceHosts`   | `mg1`, or none when live                     | A node set of [4 hosts at most](tiles.md#the-services-of-the-management-nodes)                        |
+| Cluster map on the Overview       | `overview.map`            | Yes                                          | Yes `true`, No `false`                                                                                |
+| Widgets of the Overview           | `overview.widgets`        | One line: Load and power, What happened      | Lines of [widgets](tiles.md#the-map-and-the-widgets)                                                  |
+| Forms of the widgets              | `overview.forms`          | The first form of each                       | [A form](tiles.md#the-map-and-the-widgets) for Slurm queue, Maintenances and Storage                  |
 
 The demo has no field for the last five. See [when the Overview turns red](tiles.md#when-the-overview-turns-red) and [how the first row starts](tiles.md#how-the-first-row-starts).
 

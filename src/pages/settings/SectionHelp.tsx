@@ -26,7 +26,7 @@ export function SectionHelp({ id, title }: { id: HelpId; title: string }) {
           )}
           {wikiUrl !== null && (
             <Link
-              href={wiki.replace(WIKI, wikiUrl)}
+              href={wikiUrl + wiki.slice(WIKI.length)}
               external
               className="inline-flex items-center gap-1"
             >

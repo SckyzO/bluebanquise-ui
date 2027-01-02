@@ -79,6 +79,7 @@ describe('loadConfig', () => {
     ['none', null],
     ['https://docs.example/bbui', 'https://docs.example/bbui/'],
     ['https://docs.example/bbui/', 'https://docs.example/bbui/'],
+    [' https://docs.example ', 'https://docs.example/'],
   ])('reads %j as the address of the wiki', (wikiUrl, expected) =>
     expect(validateConfig({ wikiUrl }, LIVE_DEFAULTS)).toEqual({
       config: { ...LIVE_DEFAULTS, wikiUrl: expected },

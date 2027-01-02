@@ -341,9 +341,10 @@ export const isHttpUrl = (value: unknown): value is string => {
 
 // The pages are written after it, so it ends with a slash, and a query or a fragment is refused.
 const toWikiUrl = (value: unknown): string | null | undefined => {
-  if (value === 'none') return null;
-  if (!isHttpUrl(value) || /[?#]/.test(value)) return undefined;
-  return value.endsWith('/') ? value : `${value}/`;
+  const text = typeof value === 'string' ? value.trim() : value;
+  if (text === 'none') return null;
+  if (!isHttpUrl(text) || /[?#]/.test(text)) return undefined;
+  return text.endsWith('/') ? text : `${text}/`;
 };
 
 const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
