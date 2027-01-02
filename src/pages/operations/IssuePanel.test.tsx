@@ -95,9 +95,9 @@ const rowOf = (nodes: string) =>
     .getByText(nodes, { selector: '.font-mono' })
     .closest('tr') as HTMLElement;
 const nodesTable = (dialog: HTMLElement) => within(dialog).getByRole('table', { name: 'Nodes' });
-/** The cause of `host`, under its name. */
-const causeUnder = (table: HTMLElement, host: string) =>
-  within(table).getByText(host).closest('td')!.lastElementChild!;
+/** The Cause cell of `host`'s row: the third, after the checkbox and the node. */
+const causeCell = (table: HTMLElement, host: string) =>
+  within(within(table).getByText(host).closest('tr')!).getAllByRole('cell')[2]!;
 const openActions = (dialog: HTMLElement) => {
   fireEvent.click(within(dialog).getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
@@ -260,18 +260,21 @@ describe('IssuePanel', () => {
     }
   });
 
-  it('the cause under each node, its summary a hover away, and no pages', () => {
+  it("one line per node: the cause's label, its summary a hover away, and no pages", () => {
     renderAt('/operations?issue=c301');
     const table = nodesTable(panel());
     expect(
       within(table)
         .getAllByRole('columnheader')
         .map((th) => th.textContent)
-    ).toEqual([expect.anything(), 'Node', 'Slurm', 'Jobs', 'Power', 'Who']);
+    ).toEqual([expect.anything(), 'Node', 'Cause', 'Slurm', 'Jobs', 'Power', 'Who']);
     // Not the summary, which names the node again: it is in the title, for an operator.
-    const cause = causeUnder(table, 'c301');
+    const cause = causeCell(table, 'c301');
     expect(cause).toHaveTextContent(/^HostPhysicalComponentTooHot$/);
-    expect(cause).toHaveAttribute('title', 'HostPhysicalComponentTooHot: CPU temperature 91 °C');
+    expect(cause.firstElementChild).toHaveAttribute(
+      'title',
+      'HostPhysicalComponentTooHot: CPU temperature 91 °C'
+    );
     // An item is a rack at most: every node on one page, and no footer to page it.
     expect(within(panel()).queryByText(/^Showing/)).toBeNull();
     expect(within(panel()).queryByRole('button', { name: 'Next page' })).toBeNull();
@@ -282,10 +285,32 @@ describe('IssuePanel', () => {
     expect(nodesTable(panel()).closest('[data-density]')).toBeNull();
   });
 
-  it('has a Node column at least as wide as its longest name', () => {
+  it('from 1920 px, a wider panel with a column for the causes; under, the causes under the names', () => {
+    renderAt('/operations?issue=c301');
+    const headers = () =>
+      within(nodesTable(panel()))
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent);
+    const node = () => within(nodesTable(panel())).getByText('c301').closest('td')!;
+    expect(panel()).toHaveClass('w-[64rem]');
+    expect(headers()).toContain('Cause');
+    expect(node()).toHaveTextContent(/^c301$/);
+
+    act(() => setWindowWidth(1919));
+    expect(panel()).toHaveClass('w-[45rem]');
+    expect(headers()).toEqual([expect.anything(), 'Node', 'Slurm', 'Jobs', 'Power', 'Who']);
+    expect(node()).toHaveTextContent(/^c301HostPhysicalComponentTooHot$/);
+    expect(node().lastElementChild).toHaveAttribute(
+      'title',
+      'HostPhysicalComponentTooHot: CPU temperature 91 °C'
+    );
+  });
+
+  it('has a Node column as wide as its longest name', () => {
     renderAt('/operations?issue=login3', { world: createWorld(NOW) });
-    // The least width of the table: 5.15rem for the name, then 9, 4, 8 and 7.5.
-    expect(nodesTable(screen.getByRole('dialog')).style.minWidth).toBe('calc(44px + 33.65rem)');
+    // After the checkbox's.
+    const node = nodesTable(screen.getByRole('dialog')).querySelectorAll('col')[1]!;
+    expect(node.style.width).toBe('5.15rem');
   });
 
   it('on a phone, a node is its name and its Slurm state, then its cause, its jobs and who', () => {
@@ -325,7 +350,7 @@ describe('IssuePanel', () => {
     expect(panel()).toHaveTextContent('On the 3 checked nodes: c[301,303-304].');
   });
 
-  it("in maintenance, a node's cause is its first step back not done, by its name", () => {
+  it("in maintenance, a node's Cause is its first step back not done, by its name", () => {
     renderAt('/operations?issue=c212', { world: createWorld(NOW) });
     const table = nodesTable(screen.getByRole('dialog'));
     const cause = (host: string) => within(table).getByText(host).closest('tr')!;
@@ -334,7 +359,7 @@ describe('IssuePanel', () => {
     expect(cause('c212')).toHaveTextContent(/Step \d: Write down what was done/);
   });
 
-  it("a node's cause is the step Now's helper names, and the panel reads no host detail itself", () => {
+  it("a node's Cause is the step Now's helper names, and the panel reads no host detail itself", () => {
     const hostDetail = vi.fn();
     let inner!: DataSource;
     const source = renderAt('/operations?issue=c212', {
@@ -353,22 +378,22 @@ describe('IssuePanel', () => {
     const table = nodesTable(screen.getByRole('dialog'));
     for (const name of ['c211', 'c212']) {
       const next = nextStep(steps.get(name)!)!;
-      expect(causeUnder(table, name)).toHaveTextContent(`Step ${next.index + 1}: ${next.name}`);
+      expect(causeCell(table, name)).toHaveTextContent(`Step ${next.index + 1}: ${next.name}`);
     }
     // Now read each node of the maintenance once per snapshot; the panel adds none.
     expect(hostDetail.mock.calls.filter(([name]) => name === 'c211')).toHaveLength(1);
   });
 
-  it('a Slurm node in maintenance still taking jobs has Drain as its cause, step 1', () => {
+  it('a Slurm node in maintenance still taking jobs has Drain as its Cause, step 1', () => {
     const world = createWorld(NOW);
     // c211 is on, so its slurmd answers: Slurm has it in production once its drain is gone. c212 is
     // off: even undrained, Slurm would hold it out, not responding.
     Object.assign(simHost(world, 'c211').slurm!, { drain: false, reason: '', reasonAt: null });
     renderAt('/operations?issue=c212', { world });
     const table = nodesTable(screen.getByRole('dialog'));
-    expect(causeUnder(table, 'c211')).toHaveTextContent('Step 1: Drain');
+    expect(causeCell(table, 'c211')).toHaveTextContent('Step 1: Drain');
     // Its neighbour, drained already, is further on.
-    expect(causeUnder(table, 'c212')).not.toHaveTextContent('Step 1: Drain');
+    expect(causeCell(table, 'c212')).not.toHaveTextContent('Step 1: Drain');
   });
 
   it("Drain… opens prefilled with the item's title and a comma", () => {
@@ -1054,9 +1079,9 @@ describe('IssuePanel', () => {
     // Host pages are operators': the node is text.
     expect(within(nodesTable(dialog)).queryByRole('link')).toBeNull();
     // The public label, and no reason in its title either.
-    const cause = causeUnder(nodesTable(dialog), 'c098');
+    const cause = causeCell(nodesTable(dialog), 'c098');
     expect(cause).toHaveTextContent(/^Slurm: drained$/);
-    expect(cause).toHaveAttribute('title', 'Slurm: drained');
+    expect(cause.firstElementChild).toHaveAttribute('title', 'Slurm: drained');
     for (const name of ['Take over…', 'Probe now']) {
       const button = within(dialog).getByRole('button', { name });
       expect(button).toBeDisabled();
@@ -1128,8 +1153,14 @@ describe('IssuePanel', () => {
     expect(dialog).toHaveTextContent('Back in production at 08:20 UTC by alice, out 3 h 12');
     // Nobody claims a node back in production.
     expect(within(dialog).queryByRole('button', { name: 'Take it' })).toBeNull();
-    // Its nodes have no signal: no cause under them.
-    expect(within(nodesTable(dialog)).getByText('c088').closest('td')).toHaveTextContent(/^c088$/);
+    // Its nodes have no signal: no Cause column.
+    expect(
+      within(nodesTable(dialog))
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent)
+    ).not.toContain('Cause');
+    // Nor the room for it.
+    expect(dialog).toHaveClass('w-[45rem]');
     // Its thread covers the time out: the fan, then the return.
     const thread = await within(dialog).findByRole('list', { name: 'Thread' });
     expect(

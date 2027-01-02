@@ -43,7 +43,7 @@ function jobsPerHost(running: readonly SlurmJob[], hosts: readonly string[]): Ma
   return counts;
 }
 
-/** A node's cause: its words under the node, and the whole of it in their title. */
+/** A node's cause: its words, and the whole of it in their title. */
 interface Cause {
   text: string;
   title: string;
@@ -77,8 +77,9 @@ function causeOf(
 }
 
 /**
- * The nodes, each with its cause under it, its Slurm state, its running jobs, its power and who
- * holds it, every node checked but `unchecked`. A Back row's nodes have no cause.
+ * The nodes, each with its cause, its Slurm state, its running jobs, its power and who holds it,
+ * every node checked but `unchecked`. The cause has a column of its own with `causeColumn`, which
+ * the panel gives with the room for it, and is under the name without. A Back row's nodes have none.
  * No column for a pack the site does not have, nor for the jobs before Slurm has given them.
  */
 export function IssueNodes({
@@ -86,6 +87,7 @@ export function IssueNodes({
   hosts,
   board,
   details,
+  causeColumn,
   unchecked,
   onUncheck,
 }: {
@@ -93,6 +95,7 @@ export function IssueNodes({
   hosts: string[];
   board: Board;
   details: NowData['details'];
+  causeColumn: boolean;
   unchecked: ReadonlySet<string>;
   onUncheck(hosts: ReadonlySet<string>): void;
 }) {
@@ -112,34 +115,41 @@ export function IssueNodes({
     () => (running === null ? null : jobsPerHost(running, hosts)),
     [running, hosts]
   );
-  // The cause is under the node, whole, on two lines when it needs them: in a column of its own, the
-  // table would be wider than the 45rem panel, and Who out of sight. Node takes what the others
-  // leave, each as wide as what it shows: "Not a Slurm node", "BMC error". A Back row's nodes have
-  // no signal: no cause.
-  const columns = useMemo<ColumnDef<Host>[]>(
-    () => [
+  // The cause is read whole, on two lines or more when it needs them: in its column, which takes what
+  // the others leave, each as wide as what it shows ("Not a Slurm node", "BMC error"), or under the
+  // name, where Node takes it.
+  const columns = useMemo<ColumnDef<Host>[]>(() => {
+    const causeIn = (h: Host, look: string) => {
+      const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
+      return cause === null ? null : (
+        <span className={`block wrap-anywhere ${look}`} title={cause.title}>
+          {cause.text}
+        </span>
+      );
+    };
+    return [
       {
         key: 'node',
         label: 'Node',
-        minWidth: nameWidth(hosts, 5),
+        ...(causeColumn ? { width: nameWidth(hosts, 5) } : { minWidth: nameWidth(hosts, 5) }),
         pin: 'start',
-        render: (h) => {
-          const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
-          return (
-            <>
-              <NodeSet hosts={[h.name]} />
-              {cause !== null && (
-                <span
-                  className="block text-xs wrap-anywhere text-(--color-text-secondary)"
-                  title={cause.title}
-                >
-                  {cause.text}
-                </span>
-              )}
-            </>
-          );
-        },
+        render: (h) => (
+          <>
+            <NodeSet hosts={[h.name]} />
+            {!causeColumn && causeIn(h, 'text-xs text-(--color-text-secondary)')}
+          </>
+        ),
       },
+      ...(causeColumn
+        ? [
+            {
+              key: 'cause',
+              label: 'Cause',
+              minWidth: '12rem',
+              render: (h: Host) => causeIn(h, '') ?? <Nothing word="none" />,
+            },
+          ]
+        : []),
       ...(hasSlurm(snapshot)
         ? [
             {
@@ -183,9 +193,8 @@ export function IssueNodes({
           return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>nobody</span>;
         },
       },
-    ],
-    [hosts, canRead, awaited, item, steps, now, jobs, snapshot, board]
-  );
+    ];
+  }, [hosts, causeColumn, canRead, awaited, item, steps, now, jobs, snapshot, board]);
   // The card of a node opens nothing: its name stays a link.
   const phone = useCallback(
     (h: Host) => {

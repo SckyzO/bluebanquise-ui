@@ -802,17 +802,48 @@ test.describe('The issue panel', () => {
     await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(viewport);
   });
 
-  // Under 640 px, the nodes are cards.
-  for (const width of [700, 1366, 2560]) {
-    test(`at ${width} px, the panel shows every column of its nodes`, async ({ page }) => {
+  // Under 640 px, the nodes are cards. From 1920 px, the panel is wider and the causes have a column.
+  for (const [width, panelWidth, causes] of [
+    [700, null, 0],
+    [1366, 720, 0],
+    [1919, 720, 0],
+    [1920, 1024, 1],
+    [2560, 1024, 1],
+  ] as const) {
+    test(`at ${width} px, the panel shows every column of its nodes, and a long cause whole`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/operations?stage=detected&issue=c145');
-      const nodes = panel(page, /Services running/).getByRole('table', { name: 'Nodes' });
-      await expect(nodes.getByRole('columnheader', { name: 'Who' })).toBeInViewport({ ratio: 1 });
-      await expect(nodes.getByText('nobody')).toBeInViewport({ ratio: 1 });
-      // The cause is read whole, without a hover.
-      const cause = nodes.getByText(/^Services running \(services\) latched .* ago$/);
-      expect(await cause.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const drawer = panel(page, /Services running/);
+      const nodes = drawer.getByRole('table', { name: 'Nodes' });
+      await expect(nodes.getByRole('columnheader', { name: 'Cause' })).toHaveCount(causes);
+      if (panelWidth !== null) {
+        await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(panelWidth);
+      }
+      const cause = nodes.getByTitle(/^Services running \(services\) latched .* ago$/);
+      const whole = async () => {
+        await expect(nodes.getByRole('columnheader', { name: 'Who' })).toBeInViewport({ ratio: 1 });
+        await expect(nodes.getByText('nobody')).toBeInViewport({ ratio: 1 });
+        // Read without a hover: nothing of it is cut, by itself or by its cell.
+        expect(
+          await cause.evaluate((el) => {
+            const text = document.createRange();
+            text.selectNodeContents(el);
+            const cell = el.closest('td')!.getBoundingClientRect();
+            const { right, bottom } = text.getBoundingClientRect();
+            return el.scrollWidth <= el.clientWidth && right <= cell.right && bottom <= cell.bottom;
+          })
+        ).toBe(true);
+      };
+      await whole();
+      // A site names its alerts as it likes: longer than any of the demo, in one word.
+      const long = `${'NodePowerSupplyRedundancyLostAboveVendorThreshold'.repeat(2)} on both feeds`;
+      const before = (await cause.boundingBox())!.height;
+      await cause.evaluate((el, text) => void (el.textContent = text), long);
+      await expect(cause).toHaveText(long);
+      expect((await cause.boundingBox())!.height).toBeGreaterThan(before);
+      await whole();
     });
   }
 
