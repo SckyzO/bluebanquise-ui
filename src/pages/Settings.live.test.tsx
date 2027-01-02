@@ -1,9 +1,10 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configFile } from '../app/configOverrides';
-import { LIVE_DEFAULTS, validateConfig } from '../config';
+import { ConfigContext, LIVE_DEFAULTS, validateConfig, type Config } from '../config';
 import { down, hang, HOSTS, json } from '../live/fixtures/site';
 import { openLive } from './fixtures/livePage';
+import { ReadOnlySettings } from './settings/ReadOnlySettings';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-24T10:00:00Z') });
@@ -109,18 +110,115 @@ const rows = (name: string) =>
   within(card(name))
     .getAllByRole('term')
     .map((term) => [term.textContent, term.nextElementSibling!.textContent!.replace(DEFAULT, '')]);
-/** The names of the values shown as set by the site, or as BBUI came, for the eye and the ear. */
+/** The names of the values shown as set by the site, or as BBUI came: a gray one says so aloud. */
 function named(set: boolean) {
   return within(main())
     .getAllByRole('term')
     .filter((term) => {
       const value = term.nextElementSibling!;
-      const gray = value.querySelector('[data-default]') !== null;
+      const gray =
+        value.firstElementChild?.classList.contains('text-(--color-text-secondary)') ?? false;
       expect(value.textContent!.endsWith(DEFAULT), term.textContent!).toBe(gray);
       return gray !== set;
     })
     .map((term) => term.textContent);
 }
+
+/** Each key of the configuration, and the name of its line. */
+const LINES: Record<string, string> = {
+  clusterName: 'Cluster name',
+  'links.grafana': 'Grafana',
+  'links.explore': 'Loki',
+  'links.alertmanager': 'Alertmanager',
+  'links.prometheus': 'Prometheus',
+  'links.thanos': 'Thanos',
+  customLinks: 'Custom links',
+  'overview.downRedPercent': 'The nodes tile turns red at',
+  'overview.downRedRack': 'Red too when a whole rack is down',
+  'overview.tilesLook': 'Charts in the tiles',
+  'overview.cpuGpuTile': 'CPU and GPU tile',
+  'overview.tilesColor': 'Colored tiles',
+  'overview.needsRows': 'Rows in What needs someone',
+  'overview.serviceJobs': 'Scrape jobs of the services',
+  'overview.serviceHosts': 'Hosts with their services',
+  'overview.map': 'Cluster map on the Overview',
+  'overview.widgets': 'Widgets of the Overview',
+  'overview.forms': 'Forms of the widgets',
+  'maps.layout': 'Layout',
+  'maps.hostsMax': 'A tile per host up to',
+  'maps.marksMax': 'A mark per host up to',
+  'slurm.nodesLayout': 'Nodes of a small cluster',
+  'slurm.partitionsLayout': 'Partitions layout',
+  'slurm.partitionsCardsMax': 'Cards limit',
+  'slurm.outOfProduction': 'Nodes out of production',
+  'slurm.timeZone': 'Slurm time zone',
+  'alerts.groupBy': 'Group the alerts',
+  'hosts.verdictColor': 'Color of a host out of production',
+  'nodeMapStyle.preset': 'Preset',
+  'nodeMapStyle.states': 'Edited states',
+  'operations.stormWindowMin': 'Group the same cause within',
+  'operations.stormRackPercent': 'A rack counts as whole past',
+  'operations.ageAmberMin': 'Age turns amber at',
+  'operations.ageRedMin': 'Age turns red at',
+  'operations.noUpdateMin': 'No update after',
+  'alerts.hostDown': 'Host down alert',
+  'alerts.ignore': 'Ignored alerts',
+  'alerts.clusterWide': 'Cluster-wide alerts',
+  'hosts.labels': 'Labels that name the host',
+  'hosts.bmcName': 'Name of a BMC',
+  'hosts.rackPrefix': 'Racks: groups that start with',
+  'hosts.islandPrefix': 'Islands: groups that start with',
+  'logs.selector': 'Selector',
+  'logs.labels.host': 'Label of the host',
+  'logs.labels.unit': 'Label of the unit',
+  'logs.labels.level': 'Label of the level',
+  'logs.labels.group': 'Label of the group',
+  'logs.datasource': 'Loki in Grafana',
+  'kpis.cpuAllocated': 'CPU allocated',
+  'kpis.gpuAllocated': 'GPU allocated',
+  'kpis.clusterPower': 'Power',
+  'kpis.jobsRunning': 'Jobs running',
+  'kpis.jobsPending': 'Jobs pending',
+  'kpis.storageUsed': 'Storage used',
+  'kpis.storageFree': 'Storage free',
+};
+/** A value of its own for each key that FILE leaves at its default. */
+const OTHERS: Record<string, unknown> = {
+  'links.explore': 'https://grafana.example.org/explore',
+  'links.thanos': 'https://thanos.example.org',
+  'kpis.storageFree': 'min by (mountpoint) (my_disks)',
+};
+/** The objects that one line shows whole. */
+const WHOLE = ['overview.serviceJobs', 'overview.forms', 'nodeMapStyle.states'];
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const keysOf = (value: object, prefix = ''): string[] =>
+  Object.entries(value).flatMap(([name, part]: [string, unknown]) => {
+    const key = `${prefix}${name}`;
+    return isObject(part) && !WHOLE.includes(key) ? keysOf(part, `${key}.`) : [key];
+  });
+const valueAt = (config: Config, key: string) =>
+  (key === '' ? [] : key.split('.')).reduce<unknown>(
+    (part, name) => (part as Record<string, unknown>)[name],
+    config
+  );
+/** The defaults, but for one key. */
+function withKey(key: string, value: unknown): Config {
+  const config = structuredClone(LIVE_DEFAULTS);
+  const names = key.split('.');
+  const last = names.pop()!;
+  (valueAt(config, names.join('.')) as Record<string, unknown>)[last] = value;
+  return config;
+}
+/** The values alone, with no site around them. */
+const showValues = (config: Config) =>
+  render(
+    <main>
+      <ConfigContext.Provider value={{ config, warning: null }}>
+        <ReadOnlySettings />
+      </ConfigContext.Provider>
+    </main>
+  );
 
 describe('the settings of a live site', () => {
   it('shows an admin each setting, with the value in use', async () => {
@@ -300,20 +398,20 @@ describe('the settings of a live site', () => {
     expect(named(false)).toEqual(['Loki', 'Thanos', 'Storage free']);
   });
 
-  it('tells them apart inside a part that the site set by halves', async () => {
-    const file = {
-      overview: { downRedPercent: 10 },
-      operations: { stormRackPercent: 80 },
-      logs: { labels: { unit: 'service' } },
-      nodeMapStyle: { preset: 'contrast' },
-    };
-    await openLive('/settings', {}, 'admin', validateConfig(file, LIVE_DEFAULTS).config);
-    expect(named(true)).toEqual([
-      'The nodes tile turns red at',
-      'Preset',
-      'A rack counts as whole past',
-      'Label of the unit',
-    ]);
+  it('has a line for each key of the configuration, and no other', () => {
+    expect(Object.keys(LINES).sort()).toEqual(keysOf(LIVE_DEFAULTS).sort());
+    showValues(CONFIG);
+    expect(
+      within(main())
+        .getAllByRole('term')
+        .map((term) => term.textContent)
+        .sort()
+    ).toEqual(Object.values(LINES).sort());
+  });
+
+  it.each(Object.entries(LINES))('tells that the site set %s alone', (key, label) => {
+    showValues(withKey(key, OTHERS[key] ?? valueAt(CONFIG, key)));
+    expect(named(true)).toEqual([label]);
   });
 
   it('shows as BBUI came what the file writes with the same value', async () => {
