@@ -3,6 +3,8 @@
 /** From the worst. */
 export const LOG_LEVELS = ['error', 'warning', 'info'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
+/** How many lines of each level. Those of no known level are in none. */
+export type LogCounts = Record<LogLevel, number>;
 
 /** The names of syslog, of the kernel and of the programs that write their own. */
 export const LEVEL_NAMES: Record<LogLevel, readonly string[]> = {

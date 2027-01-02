@@ -43,7 +43,7 @@ New lines come in by themselves. Click "Pause" to hold them, and again to go on.
 
 ## The logs of one host
 
-The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too.
+The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. Each level button says how many lines the range has, whether the level is shown or not: errors that newer lines hide still count. The numbers are read again every 30 seconds.
 
 ## Find a line in the console
 

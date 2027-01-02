@@ -1041,6 +1041,24 @@ describe('createSimulatorSource actions', () => {
       unsubscribe();
     });
 
+    it('counts the lines of each level, whatever the newest ones it gives', async () => {
+      const { source, unsubscribe } = minutes(3);
+      const all = await source.queryLogs(query({ limit: 5000 }), NEVER);
+      const of = (level: string, some = all) => some.filter((l) => l.level === level).length;
+      const asked = query();
+      expect(await source.countLogs(asked, NEVER)).toEqual({
+        error: of('error'),
+        warning: of('warning'),
+        info: of('info'),
+      });
+      expect(of('info')).toBeGreaterThan(50);
+      const sshd = all.filter((l) => l.unit === 'sshd');
+      expect((await source.countLogs({ ...asked, unit: 'sshd' }, NEVER)).info).toBe(
+        of('info', sshd)
+      );
+      unsubscribe();
+    });
+
     it('names the units of the lines it holds, sorted, each once', async () => {
       const { source, unsubscribe } = minutes(1);
       const all = await source.queryLogs(query({ windowMs: 3_600_000, limit: 5000 }), NEVER);

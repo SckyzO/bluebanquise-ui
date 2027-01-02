@@ -350,6 +350,12 @@ export interface LokiQueryResponse {
   };
 }
 
+/**
+ * The same, metric query: a `matrix`, as Prometheus gives it. A count has whole numbers alone, and
+ * no result for what it has found none of.
+ */
+export type LokiCountResponse = PromQueryRangeResponse;
+
 /** `GET /loki/api/v1/label/<name>/values`. No `data` for a label that nothing has. */
 export interface LokiLabelValues {
   status: 'success';

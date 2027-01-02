@@ -10,6 +10,7 @@ import { LineFilters } from '../logs/LineFilters';
 import { askedLevels, filterOn, toHostLine } from '../logs/lines';
 import { LogLimitHelp, LogQueryLine } from '../logs/LogQueryLine';
 import { LogView } from '../logs/LogView';
+import { useLogCounts } from '../logs/useLogCounts';
 import { useLogFilters } from '../logs/useLogFilters';
 import { useLogUnits } from '../logs/useLogUnits';
 
@@ -41,6 +42,9 @@ export function HostLogs({
     windowMs: rangeMs,
     limit: LOG_QUERY_LIMIT,
   };
+  // Asked with the text once it is typed, as the lines are.
+  const asked = { ...query, contains: settled.contains };
+  const counts = useLogCounts(asked, paused);
   const { run, shown } = logQueries(query, logs, NO_HOSTS);
 
   // A page stopped by a scroll goes again with the next section, whose charts it would hold; one
@@ -67,12 +71,12 @@ export function HostLogs({
     >
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-3">
-          <LineFilters filters={filters} onChange={setFilters} units={units} />
+          <LineFilters filters={filters} onChange={setFilters} units={units} counts={counts} />
         </div>
         {shown !== null && <LogQueryLine logql={shown} range={range} />}
         <LogView
           label={`Logs of ${host}`}
-          asked={{ ...query, contains: settled.contains }}
+          asked={asked}
           search={filters.contains}
           toLine={toHostLine}
           paused={paused}
