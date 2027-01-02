@@ -41,7 +41,7 @@ describe('the actions that run', () => {
     expect(runningActions([drain, batch(1)], [], AT + 20_000)).toEqual([
       {
         ...{ id: 'd', pack: 'slurm', name: 'Drain', by: 'akim', reason: 'fan swap', since: AT },
-        ...{ jobs: [drain], hosts: names(3), total: null },
+        ...{ jobs: [drain], hosts: names(3), total: null, isOver: false },
       },
     ]);
   });
@@ -52,24 +52,25 @@ describe('the actions that run', () => {
       {
         ...{ id: 'j-1', pack: 'operation', name: 'Power reset', by: 'mlefevre', since: AT },
         ...{ reason: 'new BIOS', jobs: [batch(1), batch(2, false)], hosts: names(4), total: 8 },
+        isOver: false,
       },
     ]);
   });
 
   it('stays between two batches, and until a while after a page that sends no more', () => {
-    const at = (ms: number) => runningActions([batch(1)], [entry()], ms).length;
-    expect(at(AT + 9_000)).toBe(1);
-    expect(at(AT + 5_000 + BATCH_SILENCE_MS - 1)).toBe(1);
-    expect(at(AT + 5_000 + BATCH_SILENCE_MS)).toBe(0);
+    const at = (ms: number) => runningActions([batch(1)], [entry()], ms)[0]!.isOver;
+    expect(at(AT + 9_000)).toBe(false);
+    expect(at(AT + 5_000 + BATCH_SILENCE_MS - 1)).toBe(false);
+    expect(at(AT + 5_000 + BATCH_SILENCE_MS)).toBe(true);
   });
 
   it('ends with the last batch, or with the last one sent once the rest is stopped', () => {
+    const isOver = (jobs: ActionJob[], entries: JournalEntry[], now: number) =>
+      runningActions(jobs, entries, now).map((action) => action.isOver);
     const four = [1, 2, 3, 4].map((n) => batch(n));
-    expect(runningActions(four, [entry()], AT + 36_000)).toEqual([]);
-    expect(runningActions([batch(1), batch(2)], [stopped, entry()], AT + 16_000)).toEqual([]);
-    expect(
-      runningActions([batch(1), batch(2, false)], [stopped, entry()], AT + 13_000)
-    ).toHaveLength(1);
+    expect(isOver(four, [entry()], AT + 36_000)).toEqual([true]);
+    expect(isOver([batch(1), batch(2)], [stopped, entry()], AT + 16_000)).toEqual([true]);
+    expect(isOver([batch(1), batch(2, false)], [stopped, entry()], AT + 13_000)).toEqual([false]);
   });
 
   it('keeps apart another user, other nodes, and a send from before', () => {

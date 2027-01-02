@@ -80,10 +80,11 @@ export function Notifications() {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const runningId = useId();
-  const runs = useRunningActions();
+  const actions = useRunningActions();
+  const runs = actions.filter((action) => !action.isOver);
   const [shown, setShown] = useState<Shown | null>(null);
   // The window follows an action that it was opened on, and keeps it as last seen once it has ended.
-  const live = runs.find((action) => action.id === shown?.running?.id);
+  const live = actions.find((action) => action.id === shown?.running?.id);
   if (shown !== null && live !== undefined && live !== shown.running) {
     setShown({ ...shown, running: live });
   }
@@ -248,7 +249,7 @@ export function Notifications() {
           key={shown.job.id}
           job={shown.job}
           running={shown.running}
-          isSending={live !== undefined}
+          isSending={live?.isOver === false}
           returnFocus={shown.fromBell ? trigger : undefined}
           onClose={() => setShown(null)}
         />

@@ -18,7 +18,8 @@ const NONE: RunningAction[] = [];
 const LOOK_MS = 10_000;
 
 /**
- * The actions that run now, whoever sent them, newest first; none for a viewer, who reads no action.
+ * The actions that run now, whoever sent them, newest first, with those in batches that are over;
+ * none for a viewer, who reads no action.
  * BBUI's journal says which batches go together, and why: it is read while something runs, and
  * without it each job is an action of its own.
  */

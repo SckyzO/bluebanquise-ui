@@ -19,6 +19,8 @@ export interface RunningAction {
   hosts: string[];
   /** How many nodes it is for, when it goes in batches; null for one request. */
   total: number | null;
+  /** No more of it may come: kept for a window that was opened on it. */
+  isOver: boolean;
 }
 
 /** An entry and its job are written by two clocks: how far apart they may be. */
@@ -39,7 +41,10 @@ const isOf = (job: ActionJob, { action, by, at }: JournalEntry) =>
   (nameOf(job) === action ||
     (action === TAKE_OUT_OF_PRODUCTION && job.pack === 'slurm' && job.action === 'drain'));
 
-/** `jobs` as the packs list them, and the newest entries of the journal. Newest action first. */
+/**
+ * `jobs` as the packs list them, and the newest entries of the journal. Newest action first. An
+ * action in batches stays once it is over: its last batches may start and end between two lists.
+ */
 export function runningActions(
   jobs: readonly ActionJob[],
   entries: readonly JournalEntry[],
@@ -66,11 +71,8 @@ export function runningActions(
         at >= entry.at &&
         unsent.every((host) => all.has(host))
     );
-    if (!mine.some((job) => job.state === 'running')) {
-      const isWhole = hosts.length + (left?.hosts.length ?? 0) >= all.size;
-      const last = Math.max(...mine.map((job) => job.ended ?? job.started));
-      if (isWhole || now - last >= BATCH_SILENCE_MS) continue;
-    }
+    const isWhole = hosts.length + (left?.hosts.length ?? 0) >= all.size;
+    const last = Math.max(...mine.map((job) => job.ended ?? job.started));
     const first = mine[0]!;
     running.push({
       id: first.id,
@@ -82,14 +84,18 @@ export function runningActions(
       jobs: mine,
       hosts,
       total: all.size,
+      isOver:
+        !mine.some((job) => job.state === 'running') && (isWhole || now - last >= BATCH_SILENCE_MS),
     });
   }
 
   for (const job of byStart) {
     if (job.state !== 'running' || taken.has(job)) continue;
-    const entry = actions.find(
-      (e) => e.batches === null && isOf(job, e) && job.hosts.every((host) => e.hosts.includes(host))
-    );
+    const entry = actions.find((e) => {
+      if (e.batches !== null || !isOf(job, e)) return false;
+      const all = new Set(e.hosts);
+      return job.hosts.every((host) => all.has(host));
+    });
     running.push({
       id: job.id,
       pack: job.pack,
@@ -100,6 +106,7 @@ export function runningActions(
       jobs: [job],
       hosts: job.hosts,
       total: null,
+      isOver: false,
     });
   }
   return running.sort((a, b) => b.since - a.since);

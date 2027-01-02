@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ActionJob, Notification, ServiceNews } from '../data/model';
+import type {
+  ActionJob,
+  JournalEntry,
+  JournalPage,
+  Notification,
+  ServiceNews,
+} from '../data/model';
 import { expand, fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { jobOf } from '../components/actions/fixtures/dialog';
@@ -93,7 +99,9 @@ function bell(
   /** The jobs of a power change whose batches are not all sent. */
   counted: string[] = [],
   /** The jobs of the action whose result is open. */
-  opened: string[] = []
+  opened: string[] = [],
+  /** What the journal answers, in place of the simulator's. */
+  entries?: JournalEntry[]
 ) {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
@@ -104,6 +112,9 @@ function bell(
   const source: DataSource = {
     ...base,
     can,
+    ...(entries && {
+      queryJournal: () => Promise.resolve({ entries, total: entries.length } as JournalPage),
+    }),
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -655,6 +666,42 @@ describe('the notifications bell', () => {
       expect(trigger()).not.toHaveAccessibleDescription();
       fireEvent.click(trigger());
       expect(line()).toBeNull();
+    });
+
+    it('the batches of one send share a line, whose window grows with them until the last', async () => {
+      const all = expand('c[041-048]');
+      const batch = (n: number, over: Partial<ActionJob> = {}): ActionJob => {
+        const hosts = all.slice(2 * n - 2, 2 * n);
+        return resume({
+          ...{ id: `b-${n}`, pack: 'operation', action: 'power reset', hosts, reason: '' },
+          started: NOW - 40_000 + n * 10_000,
+          ...over,
+        });
+      };
+      const done = (n: number) =>
+        batch(n, {
+          ...{ state: 'success', ended: NOW - 35_000 + n * 10_000, done: 2 },
+          results: Object.fromEntries(batch(n).hosts.map((h) => [h, { ok: true, detail: '' }])),
+        });
+      const entry = {
+        ...{ id: 'e1', kind: 'action', hosts: all, action: 'Power reset', text: 'new BIOS' },
+        ...{ removed: null, part: null, serial: null, ticket: null, batches: 4 },
+        ...{ by: 'mlefevre', at: NOW - 30_000 },
+      };
+      const { list } = bell([], 'operator', 'local', CAN_ALL, [], [], [], [entry]);
+      list([batch(1)]);
+      fireEvent.click(trigger());
+      const reset = await screen.findByRole('button', { name: /2 nodes sent so far/ });
+      fireEvent.click(reset);
+      const dialog = screen.getByRole('dialog', { name: /^Power reset: / });
+      expect(dialog).toHaveAccessibleName('Power reset: running, 2 nodes sent so far');
+      list([batch(2), done(1)]);
+      expect(dialog).toHaveAccessibleName('Power reset: running, 4 nodes sent so far');
+      expect(dialog).toHaveTextContent('mlefevre sends it in batches.');
+      expect(dialog).toHaveTextContent('Reason given: "new BIOS"');
+      expect(within(dialog).queryByRole('button', { name: 'Stop the rest' })).toBeNull();
+      list([done(4), done(3), done(2), done(1)]);
+      expect(dialog).toHaveAccessibleName('Power reset: 8 of 8 done');
     });
 
     it('open their window, which becomes the result, with no toast and nothing to stop', () => {
