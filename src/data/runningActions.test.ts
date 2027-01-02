@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { jobOf, names } from '../components/actions/fixtures/dialog';
+import type { ActionJob, JournalEntry } from './model';
+import { BATCH_SILENCE_MS, runningActions } from './runningActions';
+
+const AT = Date.UTC(2026, 11, 11, 9);
+const RESET = { pack: 'operation', action: 'power reset', by: 'mlefevre' } as const;
+/** Batch `n` of 2 nodes, 10 s after the one before; it ran 5 s once `over`. */
+const batch = (n: number, over = true): ActionJob => {
+  const started = AT + (n - 1) * 10_000;
+  return jobOf(
+    `j-${n}`,
+    names(2, 2 * n - 1),
+    {},
+    {
+      ...RESET,
+      started,
+      ...(over ? { state: 'success', ended: started + 5_000 } : { state: 'running', ended: null }),
+    }
+  );
+};
+const entry = (over: Partial<JournalEntry> = {}): JournalEntry =>
+  ({
+    ...{ id: 'e1', kind: 'action', hosts: names(8), action: 'Power reset', text: 'new BIOS' },
+    ...{ removed: null, part: null, serial: null, ticket: null, batches: 4 },
+    ...({ by: 'mlefevre', at: AT } as Partial<JournalEntry>),
+    ...over,
+  }) as JournalEntry;
+const stopped = entry({
+  id: 'e2',
+  action: 'Power reset not sent',
+  batches: null,
+  text: 'stopped',
+  hosts: names(4, 5),
+  at: AT + 12_000,
+});
+
+describe('the actions that run', () => {
+  it('a job that runs is one, with who, where and since when; one that ended is none', () => {
+    const drain = jobOf('d', names(3), {}, { by: 'akim', started: AT, reason: 'fan swap' });
+    expect(runningActions([drain, batch(1)], [], AT + 20_000)).toEqual([
+      {
+        ...{ id: 'd', pack: 'slurm', name: 'Drain', by: 'akim', reason: 'fan swap', since: AT },
+        ...{ jobs: [drain], hosts: names(3), total: null },
+      },
+    ]);
+  });
+
+  it('the batches of one send are one action, with the reason that the journal has', () => {
+    const jobs = [batch(2, false), batch(1)];
+    expect(runningActions(jobs, [entry()], AT + 12_000)).toEqual([
+      {
+        ...{ id: 'j-1', pack: 'operation', name: 'Power reset', by: 'mlefevre', since: AT },
+        ...{ reason: 'new BIOS', jobs: [batch(1), batch(2, false)], hosts: names(4), total: 8 },
+      },
+    ]);
+  });
+
+  it('stays between two batches, and until a while after a page that sends no more', () => {
+    const at = (ms: number) => runningActions([batch(1)], [entry()], ms).length;
+    expect(at(AT + 9_000)).toBe(1);
+    expect(at(AT + 5_000 + BATCH_SILENCE_MS - 1)).toBe(1);
+    expect(at(AT + 5_000 + BATCH_SILENCE_MS)).toBe(0);
+  });
+
+  it('ends with the last batch, or with the last one sent once the rest is stopped', () => {
+    const four = [1, 2, 3, 4].map((n) => batch(n));
+    expect(runningActions(four, [entry()], AT + 36_000)).toEqual([]);
+    expect(runningActions([batch(1), batch(2)], [stopped, entry()], AT + 16_000)).toEqual([]);
+    expect(
+      runningActions([batch(1), batch(2, false)], [stopped, entry()], AT + 13_000)
+    ).toHaveLength(1);
+  });
+
+  it('keeps apart another user, other nodes, and a send from before', () => {
+    const now = AT + 2_000;
+    const other = { ...batch(1, false), id: 'o', by: 'akim' };
+    const far = { ...batch(1, false), id: 'f', hosts: names(2, 40) };
+    const found = runningActions([batch(1, false), other, far], [entry()], now);
+    expect(found.map(({ id, total }) => [id, total])).toEqual([
+      ['j-1', 8],
+      ['o', null],
+      ['f', null],
+    ]);
+    const old = entry({ id: 'e0', at: AT - 3_600_000, text: 'old' });
+    expect(runningActions([batch(1, false)], [entry(), old], now)[0]!.reason).toBe('new BIOS');
+  });
+
+  it('a drain that a take-out sent has its reason', () => {
+    const drain = jobOf('d', names(2), {}, { by: 'mlefevre', started: AT, reason: '' });
+    const out = entry({
+      action: 'Take out of production',
+      hosts: names(2),
+      batches: null,
+      text: 'disk',
+    });
+    expect(runningActions([drain], [out], AT + 1_000)[0]).toMatchObject({
+      name: 'Drain',
+      reason: 'disk',
+    });
+  });
+});
