@@ -61,8 +61,8 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 | On a host's page: its probes and its events                             | 30 seconds                                               |
 | On a host's page: its console, while you look at it                     | 5 seconds                                                |
 | The new lines of the logs, while you look at them                       | 5 seconds                                                |
-| The log lines of a host by level, in its Logs tab and on its Overview   | 30 seconds, or 5 minutes for more than a day             |
-| The log lines of the cluster by level, up to 1 hour                     | 30 seconds, until a count takes Loki more than 2 seconds |
+| How many lines a host has of each level, in its Logs tab and Overview   | 30 seconds, or 5 minutes for more than a day             |
+| How many lines the cluster has of each level, up to 1 hour              | 30 seconds, until a count takes Loki more than 2 seconds |
 
 A tab in the background reads Alertmanager alone, for the notifications.
 
