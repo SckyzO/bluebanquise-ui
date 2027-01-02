@@ -1,4 +1,4 @@
-import { PageContainer, PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
 import {
   Bookmark,
   HardDrive,
@@ -14,6 +14,7 @@ import { BrowserDataTab } from './profile/BrowserDataTab';
 import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
 import { KeyboardSection } from './profile/KeyboardSection';
+import { FormPage } from './settings/FormPage';
 import { LeaveGuard } from './settings/LeaveGuard';
 import { NewsSection } from './profile/NewsSection';
 import { NodeMapStyleSection } from './profile/NodeMapStyleSection';
@@ -36,7 +37,7 @@ export function Profile() {
   // The draft lives here, above the tabs, so that a tab switch keeps it.
   const own = useOwnStyleDraft();
   return (
-    <PageContainer>
+    <FormPage wide={tab === 'node-map'}>
       <div>
         <PageHeader
           as="h1"
@@ -83,6 +84,6 @@ export function Profile() {
         </Tabs>
       </div>
       <LeaveGuard dirty={own.dirty} onDiscard={own.discard} tabs={PROFILE_TABS} />
-    </PageContainer>
+    </FormPage>
   );
 }
