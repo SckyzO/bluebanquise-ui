@@ -3,7 +3,7 @@ import { boxes, switchRole } from './helpers';
 
 // Every page has one head and one set of spaces (src/components/PageHead.tsx and PageFrame.tsx).
 
-// The Overview keeps 20 px under its head and between its rows, to be whole at 2560x1440.
+// The Overview and a host's keep 20 px under their head and between their rows, to be seen whole.
 // `controls` are those of the head, in order, and `filled` says that the last is filled.
 const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolean }[] = [
   { url: '/', under: 20 },
@@ -16,6 +16,7 @@ const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolea
   },
   {
     url: '/hosts/c330',
+    under: 20,
     controls: ['Time range', 'Pause', 'Power', 'Actions', 'Probe now'],
     filled: true,
   },
@@ -98,7 +99,9 @@ for (const width of [1440, 390]) {
   }
 }
 
-test('there are 20 px under the tabs, and 24 between two cards', async ({ page }) => {
+test('there are 20 px under the tabs, and 24 between two cards, or 20 on the Overview of a host', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   const under = async (a: ReturnType<Page['locator']>, b: ReturnType<Page['locator']>) => {
     await expect(b).toBeVisible();
@@ -113,17 +116,39 @@ test('there are 20 px under the tabs, and 24 between two cards', async ({ page }
   await page.goto('/hosts/c001');
   const links = page.getByRole('navigation', { name: 'Host sections' });
   expect(await under(links, page.locator('[data-host-section]'))).toBe(20);
-  expect(await under(card('Probes'), card('Jobs'))).toBe(24);
+  expect(await under(card('Probes'), card('Jobs'))).toBe(20);
+
+  await page.goto('/hosts/c330/probes');
+  expect(await under(links, page.locator('[data-host-section]'))).toBe(20);
 
   await page.goto('/profile?tab=preferences');
   const tabs = page.getByRole('tablist');
-  expect(await under(tabs, page.getByRole('tabpanel').locator('section').first())).toBe(20);
+  const cards = page.getByRole('tabpanel').locator('section');
+  expect(await under(tabs, cards.first())).toBe(20);
+  expect(await under(cards.nth(0), cards.nth(1))).toBe(24);
 
   // The filters are closer to the list they filter.
   await page.goto('/alerts');
   const list = page.getByRole('tabpanel').locator('.grid').first();
   expect(await under(list.locator('xpath=preceding-sibling::*[1]'), list)).toBe(16);
 });
+
+// The three that 24 px made scroll, by 6 to 19 px.
+for (const [name, width, height] of [
+  ['c001', 1920, 1080],
+  ['c301', 1920, 1080],
+  ['c212', 2560, 1440],
+] as const) {
+  test(`the Overview of ${name} is whole at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/hosts/${name}`);
+    await expect(page.getByRole('heading', { level: 2, name: 'Identity' })).toBeVisible();
+    await expect(page.getByText('Drift', { exact: true })).toBeVisible();
+    const over = () =>
+      page.getByRole('main').evaluate((main) => main.scrollHeight - main.clientHeight);
+    await expect.poll(over).toBe(0);
+  });
+}
 
 test('on a narrow phone the services and the buttons of the Overview share one line', async ({
   page,

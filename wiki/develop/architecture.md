@@ -79,7 +79,7 @@ Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFr
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Buttons of the head  | 36 px high, 8 px apart. The order is what sets the page (`settings`), the links to a tool (`links`), then what acts (`actions`) |
 | The filled button    | One at most, and the last (`main`): what is done the most on this page                                                          |
-| Space between blocks | 24 px, under the head and between two cards. The Overview alone has 20 (`isTight`), to be whole in a window of 2560x1440        |
+| Space between blocks | 24 px, under the head and between two cards. The Overview and a host's have 20 (`isTight`), to show them whole in more windows  |
 | Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                         |
 | Space under a filter | 16 px between the filters and the list they filter                                                                              |
 

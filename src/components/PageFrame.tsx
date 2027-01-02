@@ -3,7 +3,7 @@ import { HANDS_ON } from './frame';
 
 /**
  * What a page holds, from its head down, 24 px apart; the tabs leave 20 px under them by themselves.
- * `isTight` is for the Overview alone, whose 20 px keep it whole in a window of 2560x1440. `fills`
+ * `isTight` is for the Overview and for a host's: 20 px, to show them whole in more windows. `fills`
  * gives what it holds the height of the screen (frame.ts).
  */
 export function PageFrame({
