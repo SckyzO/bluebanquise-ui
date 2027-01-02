@@ -1,8 +1,8 @@
-import { Button, ButtonGroup, Menu } from '@sckyzo/cosmos-react';
-import { ChevronDown, LayoutGrid, Plus } from 'lucide-react';
+import { Button, Menu, SplitButton } from '@sckyzo/cosmos-react';
+import { LayoutGrid, Plus } from 'lucide-react';
 
 /**
- * "Add", after the others, and its arrow, which says on which line. Cosmos has no such button yet.
+ * "Add", after the others, and its arrow, which says on which line.
  */
 export function AddButton({
   title,
@@ -21,32 +21,23 @@ export function AddButton({
   onAdd: () => void;
   onNewLine: () => void;
 }) {
-  const add = (
-    <Button
-      data-action={action}
-      variant="secondary"
-      size="sm"
-      icon={Plus}
-      aria-label={`Add ${title}`}
-      onClick={onAdd}
-    >
-      Add
-    </Button>
-  );
-  if (last === undefined) return add;
+  const add = {
+    'data-action': action,
+    variant: 'secondary',
+    size: 'sm',
+    icon: Plus,
+    'aria-label': `Add ${title}`,
+    onClick: onAdd,
+  } as const;
+  if (last === undefined) return <Button {...add}>Add</Button>;
   return (
-    <ButtonGroup className="shrink-0">
-      {add}
-      <Menu align="end">
-        <Menu.Trigger
-          variant="secondary"
-          size="sm"
-          icon={ChevronDown}
-          chevron={false}
-          className="px-1.5!"
-          aria-label={`Where to add ${title}`}
-        />
-        <Menu.Content width="w-64">
+    <SplitButton
+      {...add}
+      className="shrink-0"
+      menuLabel={`Where to add ${title}`}
+      menuWidth="w-64"
+      menu={
+        <>
           {last !== null && (
             <Menu.Item
               icon={Plus}
@@ -66,8 +57,10 @@ export function AddButton({
           >
             On a new line
           </Menu.Item>
-        </Menu.Content>
-      </Menu>
-    </ButtonGroup>
+        </>
+      }
+    >
+      Add
+    </SplitButton>
   );
 }
