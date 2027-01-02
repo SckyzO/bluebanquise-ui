@@ -190,7 +190,7 @@ export function IssueNodes({
         render: (h) => {
           const by = board.claimByHost.get(h.name)?.by;
           if (by !== undefined) return <Person user={by} />;
-          return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>nobody</span>;
+          return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>unassigned</span>;
         },
       },
     ];
@@ -200,7 +200,7 @@ export function IssueNodes({
     (h: Host) => {
       const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
       const count = jobs === null ? null : (jobs.get(h.name) ?? 0);
-      const by = board.claimByHost.get(h.name)?.by ?? (awaited ? null : 'nobody');
+      const by = board.claimByHost.get(h.name)?.by ?? (awaited ? null : 'unassigned');
       const second = [
         cause?.text ?? null,
         count === null ? null : `${count} job${count === 1 ? '' : 's'}`,

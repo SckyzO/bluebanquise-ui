@@ -331,7 +331,7 @@ describe('createRepository when the database stops answering', () => {
       await expect(repository.write((rows) => rows.moveRevision())).rejects.toBe(error);
     }
     site.error = null;
-    const refusal = new StoreError('conflict', 'alice is on c001, not jdoe.');
+    const refusal = new StoreError('conflict', 'c001 is assigned to alice, not to jdoe.');
     await expect(repository.write(() => Promise.reject(refusal))).rejects.toBe(refusal);
     expect(logs).toEqual([]);
   });

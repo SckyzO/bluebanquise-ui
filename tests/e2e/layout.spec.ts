@@ -435,7 +435,7 @@ for (const width of [390, 360]) {
 // of the Slurm page is the parent of the cell of the first tile; the tiles are the children of the
 // cells.
 const KPI_PAGES = [
-  { path: '/', label: 'Firing alerts', first: 'Issues, nobody on it', count: 6 },
+  { path: '/', label: 'Firing alerts', first: 'Unassigned issues', count: 6 },
   { path: '/slurm', label: 'GPUs allocated', first: 'In production', count: 5 },
 ] as const;
 

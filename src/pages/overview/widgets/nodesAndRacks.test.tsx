@@ -63,7 +63,7 @@ describe('my nodes', () => {
     const board = makeBoard({ claims: [claim('jdoe', 'c1'), claim('alice', 'c2')] });
     mountOf({ hosts, alerts: alertsOn(hosts), board }, MyNodesCard);
     expect(screen.getByRole('region', { name: 'My nodes' })).toHaveTextContent(
-      'Those you took, or have in maintenance'
+      'Assigned to you, or yours in maintenance'
     );
     expect(texts('My nodes')).toEqual(['c1WarningAlert03 h']);
     expect(link('c1')).toHaveAttribute('href', '/operations?issue=c1');
@@ -90,16 +90,16 @@ describe('my nodes', () => {
 
   it('say that there is none, but only once what they need has answered', () => {
     const { unmount } = mountOf({ hosts: makeHosts('c[1-2]') }, MyNodesCard);
-    expect(screen.getByText('You are on no node')).toBeVisible();
+    expect(screen.getByText('No node is yours')).toBeVisible();
     unmount();
     const { reads } = makeSnapshot();
     const noBoard = mountOf({ reads: { ...reads, board: BOARD_UNREAD } }, MyNodesCard);
-    expect(screen.queryByText('You are on no node')).toBeNull();
+    expect(screen.queryByText('No node is yours')).toBeNull();
     expect(screen.getByText("No data yet from BBUI's store")).toBeVisible();
     noBoard.unmount();
     const supervisionSummary = { asOf: null, failure: DOWN };
     const noState = mountOf({ reads: { ...reads, supervisionSummary } }, MyNodesCard);
-    expect(screen.queryByText('You are on no node')).toBeNull();
+    expect(screen.queryByText('No node is yours')).toBeNull();
     expect(screen.getByText('No data yet from Supervision')).toBeVisible();
     noState.unmount();
     // The board is still the one of who was logged in before.
@@ -111,7 +111,7 @@ describe('my nodes', () => {
       </NowDataProvider>,
       { wrapper: nowWrapper(source, 'operator', '/', 'alice') }
     );
-    expect(screen.queryByText('You are on no node')).toBeNull();
+    expect(screen.queryByText('No node is yours')).toBeNull();
     expect(screen.queryByText('c1')).toBeNull();
     expect(screen.getByText("No data yet from BBUI's store")).toBeVisible();
   });
@@ -121,12 +121,15 @@ describe('my nodes', () => {
     const alerts = [makeAlert({ name: 'Hot', host: 'c1', since: NOW - HOUR })];
     const board = makeBoard({ claims: [claim('jdoe', 'c1', 'c2'), claim('alice', 'c3')] });
     const { unmount } = mountOf({ hosts, alerts, board }, MyNodesCard);
-    expect(texts('My nodes')).toEqual(['c1WarningHot1 h', 'c2Taken, not in Operations now1 min']);
+    expect(texts('My nodes')).toEqual([
+      'c1WarningHot1 h',
+      'c2Assigned, not in Operations now1 min',
+    ]);
     expect(link('c2')).toHaveAttribute('href', '/hosts?nodes=c2');
     unmount();
     mountOf({ hosts, board }, MyNodesCard);
-    expect(screen.queryByText('You are on no node')).toBeNull();
-    expect(texts('My nodes')).toEqual(['c[1-2]Taken, not in Operations now1 min']);
+    expect(screen.queryByText('No node is yours')).toBeNull();
+    expect(texts('My nodes')).toEqual(['c[1-2]Assigned, not in Operations now1 min']);
   });
 
   it('are never those of another person, nor those that nobody took', () => {
@@ -155,7 +158,7 @@ describe('my nodes', () => {
     const board = makeBoard({ claims: [claim('jdoe', ...hosts.map((h) => h.name))] });
     mountOf({ hosts, alerts: alertsOn(hosts.slice(1)), board }, MyNodesCard);
     expect(rows('My nodes')).toHaveLength(5);
-    expect(rows('My nodes')[4]).toHaveTextContent('c1Taken, not in Operations now');
+    expect(rows('My nodes')[4]).toHaveTextContent('c1Assigned, not in Operations now');
     expect(link('4 more in Operations')).toBeVisible();
   });
 
@@ -170,7 +173,7 @@ describe('my nodes', () => {
     };
     const board = makeBoard({ claims: [claim('jdoe', 'c1')] });
     mountOf({ hosts, board, ...old }, MyNodesCard);
-    expect(texts('My nodes')).toEqual(['c1Taken, not in Operations now1 min']);
+    expect(texts('My nodes')).toEqual(['c1Assigned, not in Operations now1 min']);
     expect(screen.getByText(/^Alertmanager has no fresh data since .*\.$/)).toBeVisible();
   });
 
@@ -257,8 +260,8 @@ describe('my nodes', () => {
         return maintenanceDetail(host, { since, by: '', reason: 'Fan' });
       };
       mount(fakeSource(makeSnapshot({ hosts }), byNobody).source, MyNodesCard);
-      expect(screen.queryByText('You are on no node')).toBeNull();
-      expect(screen.getByText('You took no node')).toBeVisible();
+      expect(screen.queryByText('No node is yours')).toBeNull();
+      expect(screen.getByText('No node is assigned to you')).toBeVisible();
     });
 
     it('wait for the claims, which may be of another person', () => {
@@ -317,8 +320,8 @@ describe('my nodes', () => {
     it('are mine when I started them and nobody took them', () => {
       const { source, answer } = site(makeBoard());
       mount(source, MyNodesCard);
-      expect(screen.queryByText('You are on no node')).toBeNull();
-      expect(screen.getByText('You took no node')).toBeVisible();
+      expect(screen.queryByText('No node is yours')).toBeNull();
+      expect(screen.getByText('No node is assigned to you')).toBeVisible();
       expect(screen.getByText('Who started some of the maintenances is not known.')).toBeVisible();
       answer('c1', 'c2', 'c3', 'c4');
       expect(texts('My nodes')).toEqual([expect.stringMatching(/^c\[1-3\]MaintenanceDIMM swap/)]);
@@ -445,7 +448,7 @@ describe('my nodes and the racks in one card', () => {
   it('says both when there is nothing', () => {
     mountOf({ hosts: rack('r01', 4) }, MyNodesAndRacksCard);
     expect(screen.getByRole('heading', { name: 'My nodes' })).toBeVisible();
-    expect(screen.getByText('You are on no node')).toBeVisible();
+    expect(screen.getByText('No node is yours')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Racks' })).toBeVisible();
     expect(screen.getByText('Every rack is OK')).toBeVisible();
   });

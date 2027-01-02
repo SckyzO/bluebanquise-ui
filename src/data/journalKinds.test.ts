@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeOf, chipOf, eventLabel } from './journalKinds';
+import { badgeOf, chipOf, eventLabel, isAssignment } from './journalKinds';
 
 describe('journal kinds', () => {
   it('files each action under its chip and its badge', () => {
@@ -14,10 +14,10 @@ describe('journal kinds', () => {
       ['action', 'Drain', 'actions', 'Action'],
       ['action', 'Power reset', 'actions', 'Action'],
       ['action', 'Silence', 'actions', 'Action'],
-      ['claim', 'take', 'actions', 'Claim'],
-      ['claim', 'take over', 'actions', 'Claim'],
-      ['claim', 'release', 'actions', 'Claim'],
-      ['claim', 'ended', 'actions', 'Claim'],
+      ['claim', 'take', 'actions', 'Assignment'],
+      ['claim', 'take over', 'actions', 'Assignment'],
+      ['claim', 'release', 'actions', 'Assignment'],
+      ['claim', 'ended', 'actions', 'Assignment'],
       ['removal', 'Removed the text of a note by mlefevre', 'actions', 'Removal'],
     ];
     for (const [kind, action, chip, badge] of cases) {
@@ -32,12 +32,22 @@ describe('journal kinds', () => {
     expect(badgeOf('redaction', null)).toBe('Redaction');
   });
 
+  it.each([
+    ['claim', 'take', true],
+    ['claim', 'take over', true],
+    ['claim', 'release', false],
+    ['claim', 'ended', false],
+    ['action', 'take', false],
+  ])('a %s, "%s", gives the nodes to its author: %s', (kind, action, given) => {
+    expect(isAssignment(kind, action)).toBe(given);
+  });
+
   it('names a claim event in words, an action by itself, and leaves the rest to its text', () => {
     const cases: [string, string | null, string | null][] = [
-      ['claim', 'take', 'Took it'],
-      ['claim', 'take over', 'Took it over'],
-      ['claim', 'release', 'Released'],
-      ['claim', 'ended', 'Claim ended'],
+      ['claim', 'take', 'Assigned'],
+      ['claim', 'take over', 'Reassigned'],
+      ['claim', 'release', 'Unassigned'],
+      ['claim', 'ended', 'Assignment ended'],
       ['action', 'Drain', 'Drain'],
       ['removal', 'Removed the text of a note by jdoe', 'Removed the text of a note by jdoe'],
       ['note', null, null],

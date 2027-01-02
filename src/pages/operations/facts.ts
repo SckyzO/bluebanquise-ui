@@ -107,9 +107,9 @@ function alsoOf(item: Item): Fact[] {
 }
 
 /**
- * Who is on an item, by the rule of its Who column (`whoOf`): "mlefevre is on it", "alice and you
- * are on it", "alice, bob and 2 more are on it". Held by nobody: "started by jdoe" for a
- * maintenance, null while its detail is not read; for an issue "nobody on it", or null before
+ * Who is on an item, by the rule of its Who column (`whoOf`): "assigned to mlefevre", "assigned to
+ * alice and you", "assigned to alice, bob and 2 more". Held by nobody: "started by jdoe" for a
+ * maintenance, null while its detail is not read; for an issue "unassigned", or null before
  * the store, which alone says who is, has answered.
  */
 export function whoIsOn(item: Item, board: Board, reads: Snapshot['reads']): string | null {
@@ -121,15 +121,14 @@ export function whoIsOn(item: Item, board: Board, reads: Snapshot['reads']): str
   );
   if (holders.length === 0) {
     if (startedBy !== null) return `started by ${startedBy}`;
-    return !unknown && item.kind === 'issue' ? 'nobody on it' : null;
+    return !unknown && item.kind === 'issue' ? 'unassigned' : null;
   }
-  const one = holders.length === 1 && !holders[0].mine;
-  return `${holderNames(holders)} ${one ? 'is' : 'are'} on it`;
+  return `assigned to ${holderNames(holders)}`;
 }
 
 /**
  * The other items of the same cause, in the items' order: "Kernel errors (dmesg) also on c017,
- * for 3 h, mlefevre is on it".
+ * for 3 h, assigned to mlefevre".
  */
 function elsewhereOf(
   item: Item,

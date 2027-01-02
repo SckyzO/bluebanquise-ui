@@ -221,8 +221,8 @@ const gpu: Scenario = {
       expect: {
         text: `${GPU_HOST} acknowledged and in maintenance in Supervision: BlueBanquiseHostError on ${GPU_HOST} resolves.`,
       },
-      // jdoe takes it first: the item walks Detected, Taken, In maintenance, then Back today, and
-      // the store ends the claim once g042 is back.
+      // jdoe takes it first: the item walks Detected, Assigned, In maintenance, then Back today,
+      // and the store ends the claim once g042 is back.
       run: ({ w, run, store }) => {
         store.claim([GPU_HOST], PRESENTER, false);
         const h = host(w, GPU_HOST);

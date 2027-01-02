@@ -1,4 +1,4 @@
-// The stages of the Now tab: each item Detected, Taken or In maintenance by its
+// The stages of the Now tab: each item Detected, Assigned or In maintenance by its
 // claims, and the returns of Back today; for each row, who is on it, its last update and the action
 // it offers; Group by, which splits a row by person or rack; and the four counters above the table.
 // A stage comes from the state, never a click.
@@ -6,7 +6,7 @@ import type { OperationsConfig } from '../../config';
 import { actionName } from '../../data/actionNames';
 import { formatDuration } from '../../data/age';
 import { hostEvents } from '../../data/hostEvents';
-import { eventLabel } from '../../data/journalKinds';
+import { eventLabel, isAssignment } from '../../data/journalKinds';
 import type {
   Alert,
   Board,
@@ -67,10 +67,12 @@ export type LastUpdate =
       by: string;
       entryKind: BoardEntry['kind'] | 'drain';
       /**
-       * The event in words, never free text: "Took it", "Power reset", "Drain"; null for a note or
+       * The event in words, never free text: "Assigned", "Power reset", "Drain"; null for a note or
        * a logbook entry.
        */
       label: string | null;
+      /** The label reads with "to" and not "by": "Assigned to jdoe". */
+      isToAuthor: boolean;
       /** What a person wrote: null for a viewer, for a claim, and when nothing was. */
       text: string | null;
     }
@@ -95,13 +97,13 @@ export interface Row {
   back: BackRow | null;
   hosts: string[];
   /**
-   * Detected and Taken: the item's start; maintenance: its since; Back: its time. An item whose
+   * Detected and Assigned: the item's start; maintenance: its since; Back: its time. An item whose
    * `startIsFallback` has no age to show: its start is the snapshot's time.
    */
   at: number;
   who: Who;
   lastUpdate: LastUpdate | null;
-  /** Taken only: how long nobody wrote about it, once past `noUpdateMin`. */
+  /** Assigned only: how long nobody wrote about it, once past `noUpdateMin`. */
   noUpdateFor: number | null;
   /** In maintenance: its nodes ready to finish, record and probes of the way back done. */
   ready: number;
@@ -113,17 +115,17 @@ export interface Row {
 interface Counter {
   label: string;
   /**
-   * Detected, Taken and In maintenance count items; Back today its rows: the rows a pick shows.
+   * Detected, Assigned and In maintenance count items; Back today its rows: the rows a pick shows.
    * With ?since=visit, Back counts the returns since the visit, its rows in that view.
    */
   count: number;
   /**
-   * The line under the count: `PipelineStages.amount`. With ?since=visit, Detected's and Taken's
+   * The line under the count: `PipelineStages.amount`. With ?since=visit, Detected's and Assigned's
    * say how many of their items are new: "5 new since your visit", or, with no visit, "5 new in
    * the last 24 hours".
    */
   line: string;
-  /** The line warns: a Taken item nobody wrote about past `noUpdateMin`. */
+  /** The line warns: an Assigned item nobody wrote about past `noUpdateMin`. */
   overdue: boolean;
 }
 
@@ -326,8 +328,9 @@ function entryUpdate(
         by: entry.by,
         entryKind: entry.kind,
         label: eventLabel(entry.kind, entry.action),
+        isToAuthor: isAssignment(entry.kind, entry.action),
         // A claim's text is the store's ("Back in production"), not a person's: it reads by its
-        // label, "Claim ended by bbui".
+        // label, "Assignment ended by bbui".
         text: canRead && entry.kind !== 'claim' ? entry.text || null : null,
       });
     }
@@ -350,6 +353,7 @@ function entryUpdate(
       by,
       entryKind: 'drain',
       label: DRAIN,
+      isToAuthor: false,
       text: canRead ? reason || null : null,
     });
   }
@@ -409,8 +413,8 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
 
 /**
  * A row on the nodes `hosts` of an issue. Its stage is the item's: a partial claim keeps the item
- * whole, so the part of a Taken item that nobody holds is Taken too, reads Unclaimed, and offers
- * Take it.
+ * whole, so the part of an Assigned item that nobody holds is Assigned too, reads Unassigned, and
+ * offers Assign to me.
  */
 function issueRow(item: Item, hosts: string[], stage: Stage, input: StagesInput, r: Reads): Row {
   const { board, config, snapshot, window } = input;
@@ -533,7 +537,7 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
       overdue: false,
     },
     taken: {
-      label: 'Taken',
+      label: 'Assigned',
       count: taken.length,
       line:
         news?.(taken) ??

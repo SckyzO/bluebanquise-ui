@@ -130,7 +130,11 @@ After the upgrade, reload the pages that were open. Until then, they are still t
 
 [`overview.widgets`](../configure/tiles.md#the-map-and-the-widgets) takes two new names, `allocated` and `power`. v0.4.0 does not know them: if you go back, it leaves them out, and a banner says so.
 
-For your scripts, the calls and the answers keep their form. Only the `text` of a `not started` entry changes: it can give several reasons, each with the nodes it held, such as `already in a running job (c003)`.
+The pages now say "assignment" where they said "claim". For your scripts, the calls and the answers keep their form and their names: it is still `/claims`. Three texts change, if something of yours looks for them:
+
+- A release that BBUI refuses says `c001 is assigned to alice, not to jdoe.` or `c001 is not assigned to anyone.`
+- Without an account on the packs, the log says at the start that `assignments do not end by themselves`.
+- The `text` of a `not started` entry can give several reasons, each with the nodes it held, such as `already in a running job (c003)`.
 
 ## From v0.3.1
 
@@ -147,11 +151,11 @@ After it:
 - Reload the pages that were open. Until then, they are still those of v0.3.1.
 - Look at the Overview. Its tiles now take the color of their state: [`overview.tilesColor`](../configure/tiles.md#how-the-first-row-starts) turns it off.
 - Look at the racks, if your packs give the groups of the hosts. A group called `rack1` is now a rack, and `iceberg2` an island: [`hosts.rackPrefix` and `hosts.islandPrefix`](../configure/names.md#racks-and-islands) change it.
-- To let BBUI end the claims and run the [planned maintenances](../install/live-site.md#planned-maintenances), [make its account](../install/packs.md#let-bbui-end-the-claims). Until then, both stay off.
+- To let BBUI end the assignments and run the [planned maintenances](../install/live-site.md#planned-maintenances), [make its account](../install/packs.md#let-bbui-end-the-claims). Until then, both stay off.
 
 For your scripts, the calls and what they send stay the same. The answers change a little, mostly once BBUI has its account:
 
-- A claim can end before your script releases it. The release then gets a 409: nothing is left to release.
+- An assignment can end before your script releases it. The release then gets a 409: nothing is left to release.
 - `GET /status` has a new field, `worker`. It is `null` without the account.
 - In the journal, an entry made by a plan has the id of the plan in `plan`, which was always `null`.
 - A node set can have up to 30,000 nodes, in place of 10,000.

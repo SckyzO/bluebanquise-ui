@@ -90,7 +90,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
 
     ```text
     bbui: serving live on 127.0.0.1:8099 under /webui/bbui/, 4 WebUI user(s), new SQLite database at schema 5
-    bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves, and nobody can plan a maintenance
+    bbui: BBUI_SERVICE_PASSWORD_FILE is not set: assignments do not end by themselves, and nobody can plan a maintenance
     ```
 
     You must see the first line, with the number of your accounts. With 0, nobody can log in. The second one is about [an account you can add later](packs.md#let-bbui-end-the-claims). If the first line is not there, the last one says why: see [Troubleshooting](../run/troubleshooting.md). To try again, remove the container first, with `docker rm -f bbui`.

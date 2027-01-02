@@ -236,7 +236,7 @@ describe('HostPageHeader', () => {
     expect(screen.getByText('fn_compute · os_rocky9 · rack r01 · 10.10.4.17')).toBeInTheDocument();
     const badge = verdictBadge('Out of production: 2 to fix');
     const why = screen.getByText('Kernel errors (dmesg) failed 15 min ago; drained by supervision');
-    const claim = screen.getByText(/^mlefevre is on it since/);
+    const claim = screen.getByText(/^Assigned to mlefevre since/);
     const grafana = screen.getByRole('button', { name: 'Open in Grafana' });
     expect(follows(badge, why)).toBe(true);
     expect(follows(why, claim)).toBe(true);
@@ -398,7 +398,7 @@ describe('HostPageHeader', () => {
 
   it('shows a claim while the state is unknown, and no line without one', () => {
     const claimButton = () =>
-      screen.queryByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+      screen.queryByRole('button', { name: /^(Assign to me|Unassign|Reassign…)$/ });
     // c098 is drained, and Slurm says nothing fresh: the drain is unknown, nothing counts. The
     // seeds put alice on it: with nobody on it, there is no line.
     const input = hostFixture('stale-slurm');
@@ -413,14 +413,14 @@ describe('HostPageHeader', () => {
 
     // Stale data does not say that nobody is on it: the store still holds mlefevre's claim.
     mountInput(withClaim({ by: 'mlefevre', since: Date.now() - 20 * 60_000 }));
-    expect(screen.getByText(/^mlefevre is on it since /)).toBeInTheDocument();
-    expect(claimButton()).toHaveAccessibleName('Take over');
+    expect(screen.getByText(/^Assigned to mlefevre since /)).toBeInTheDocument();
+    expect(claimButton()).toHaveAccessibleName('Reassign…');
   });
 
-  it("offers I'm on it while a silenced alert holds the claim: svc4's NodeClockSkew", () => {
+  it("offers Assign to me while a silenced alert holds the claim: svc4's NodeClockSkew", () => {
     // A silence mutes the alert, not the problem: the store's worker keeps a claim on it.
     mount('svc4');
-    expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assign to me' })).toBeInTheDocument();
   });
 
   it('counts and marks nothing of a Supervision that never answered: c017 has its Resume only', () => {
@@ -475,7 +475,7 @@ describe('HostPageHeader', () => {
 
   it('on a source with no action, the header has the claim, and neither Probe now nor Power', () => {
     mount('c017', { source: { ...createSimulatorSource(), can: CAN_NOTHING } });
-    expect(screen.getByRole('button', { name: 'Take over' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reassign…' })).toBeInTheDocument();
     for (const name of ['Probe now', 'Power']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }

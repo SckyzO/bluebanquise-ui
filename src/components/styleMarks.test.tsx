@@ -97,7 +97,7 @@ describe.each(PRESET_IDS)('with %s', (preset) => {
       );
       return name === 'red' && isOrange ? 'orange' : name;
     };
-    expect(['Detected', 'Taken', 'Maintenance', 'Back'].map(color)).toEqual(
+    expect(['Detected', 'Assigned', 'Maintenance', 'Back'].map(color)).toEqual(
       {
         bluebanquise: ['red', 'amber', 'blue', 'green'],
         colorblind: ['orange', 'amber', 'amber', 'blue'],

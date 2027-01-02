@@ -67,7 +67,7 @@ jq -n --arg text "$(uptime)" '{hosts: "c001", text: $text}' |
 
 ## Take nodes, then release them
 
-A claim tells the others that you are on the nodes:
+A claim tells the others that you are on the nodes. The pages of BBUI call it an assignment, and "Assign to me" makes one:
 
 ```bash
 curl --netrc-file ~/.bbui-netrc -H "$json" -X PUT \

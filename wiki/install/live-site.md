@@ -19,7 +19,7 @@ BBUI reads the whole cluster and keeps what your team writes. Its pages do not a
 | Logs          | For an operator: the newest 400 lines of the time range, 50 on a phone, with filters. New lines come in while the page is open                                                                                                                                                                     |
 | Settings      | For an admin: the configuration in use, read only                                                                                                                                                                                                                                                  |
 
-[A script](../scripts/index.md) can read and write the notes, the claims and the logbook too. A viewer reads no note and no reason, and has no page of a host.
+[A script](../scripts/index.md) can read and write the notes, the assignments and the logbook too. A viewer reads no note and no reason, and has no page of a host.
 
 ## Planned maintenances
 
@@ -38,7 +38,7 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 
 ## What depends on your site
 
-- A claim ends by itself once its nodes are back in production if you give BBUI [an account on the packs](packs.md#let-bbui-end-the-claims). Otherwise its holder says "I'm done", or someone takes it over.
+- An assignment ends by itself once its nodes are back in production if you give BBUI [an account on the packs](packs.md#let-bbui-end-the-claims). Otherwise its holder clicks "Unassign", or someone else "Reassign…".
 - Today's packs give neither the groups of each host nor the configuration of the probes. So a site has no rack, hardware or OS of its hosts, and no Groups tab on Hosts, and a host's page does not say which group set each probe. "Add a probe" still works, but cannot see which groups set the probe already.
 - Today's packs do not list the scripts of the probes. "Add a probe" offers the ones that come with the pack, and you type the name of [your own](../use/add-a-probe.md#your-own-script).
 - BBUI cannot run one probe alone on a site yet. "Add a probe" says how to try a script of the pack by hand, on a host in maintenance.

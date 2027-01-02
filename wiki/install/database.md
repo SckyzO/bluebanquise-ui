@@ -4,7 +4,7 @@ icon: lucide/database
 
 # Choose the database
 
-BBUI keeps what people write in it in a database of its own: the notes, the claims, the logbook and the journal. It also keeps when each person last read what is new.
+BBUI keeps what people write in it in a database of its own: the notes, the assignments, the logbook and the journal. It also keeps when each person last read what is new.
 
 Take SQLite, unless you already run a PostgreSQL that you back up. Choose before your team writes: BBUI does not move the data from one to the other.
 
@@ -70,7 +70,7 @@ You no longer need the mount of `/var/lib/bluebanquise-ui`. An address without a
 Several BBUI can share a PostgreSQL database, on one machine or more. With SQLite, run only one.
 
 - **Give each one its own address:** on one machine, another port in `BBUI_LISTEN` and another container name. When one stops, the others still serve the pages, if your proxy sends the requests to them.
-- **Give them the same settings for the rest:** the database, `config.json.template` and the [account on the packs](packs.md#let-bbui-end-the-claims). One of them at a time ends the claims and runs the planned maintenances, and another takes over when it stops. [Watch it](../run/watch.md#version) says how to see which one.
+- **Give them the same settings for the rest:** the database, `config.json.template` and the [account on the packs](packs.md#let-bbui-end-the-claims). One of them at a time ends the assignments and runs the planned maintenances, and another takes over when it stops. [Watch it](../run/watch.md#version) says how to see which one.
 - **Put the same accounts on each machine,** in `users.yml` and `users.d`.
 - **Keep the clocks of their machines in step,** with NTP for example.
 - **Each one counts the failed logins** [by itself](../run/logins.md#the-limit-of-failed-logins).

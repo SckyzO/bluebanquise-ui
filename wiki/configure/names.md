@@ -35,7 +35,7 @@ BBUI finds the host of an alert, a chart or a log line by its labels, and the ra
 
 Keep only the keys you need. None has a variable. On a live site, Settings shows the values in use to an admin. The demo reads its simulated data with the defaults, so check your names on the live site.
 
-The names of the hosts and of the alerts also decide [when a claim ends](#what-ends-a-claim).
+The names of the hosts and of the alerts also decide [when an assignment ends](#what-ends-a-claim).
 
 ## Hosts
 
@@ -99,12 +99,12 @@ On the Operations page, the `hostDown` alert names the problem of its node befor
 
 The browser reads the regex, not Prometheus. It refuses `[[:alpha:]]`, `\A`, `\z`, a leading `(?i)`, and a backslash before a character that needs none, as in `node\-down`.
 
-### What ends a claim
+### What ends an assignment {#what-ends-a-claim}
 
-With [an account on the packs](../install/packs.md#let-bbui-end-the-claims), BBUI ends a claim once its nodes are back in production, and a node with an alert is not back. It finds these alerts with four of the keys above:
+With [an account on the packs](../install/packs.md#let-bbui-end-the-claims), BBUI ends an assignment once its nodes are back in production, and a node with an alert is not back. It finds these alerts with four of the keys above:
 
-- `hosts.labels` and `hosts.bmcName` say which node an alert is about. An alert whose node BBUI does not find counts for the whole cluster, and the claim can end while it is still there.
-- An alert that `alerts.ignore` leaves out, or that `alerts.clusterWide` names, keeps no claim.
+- `hosts.labels` and `hosts.bmcName` say which node an alert is about. An alert whose node BBUI does not find counts for the whole cluster, and the assignment can end while it is still there.
+- An alert that `alerts.ignore` leaves out, or that `alerts.clusterWide` names, keeps no assignment.
 
 A wrong value takes its default here too. The banner of the pages says so, and [the log](index.md#when-a-value-is-wrong) when BBUI starts.
 

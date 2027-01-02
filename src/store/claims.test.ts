@@ -53,11 +53,15 @@ describe('the claim rules', () => {
     const claims = [claim('c-1', 'alice', ['c1']), claim('c-2', 'jdoe', ['c3'])];
     expect(releaseOf(claims, ['c1', 'c3', 'c4'], 'jdoe')).toEqual(['c3']);
     // Nobody holds c5 and c6.
-    expect(() => releaseOf(claims, ['c5', 'c6'], 'jdoe')).toThrow('There is no claim on c[5-6].');
-    expect(() => releaseOf(claims, ['c1'], 'jdoe')).toThrow('alice is on c1, not jdoe.');
+    expect(() => releaseOf(claims, ['c5', 'c6'], 'jdoe')).toThrow(
+      'c[5-6] are not assigned to anyone.'
+    );
+    expect(() => releaseOf(claims, ['c1'], 'jdoe')).toThrow(
+      'c1 is assigned to alice, not to jdoe.'
+    );
     const withMlefevre = [...claims, claim('c-3', 'mlefevre', ['c5'])];
     expect(() => releaseOf(withMlefevre, ['c1', 'c5'], 'jdoe')).toThrow(
-      'alice, mlefevre are on c[1,5], not jdoe.'
+      'c[1,5] are assigned to alice, mlefevre, not to jdoe.'
     );
   });
 

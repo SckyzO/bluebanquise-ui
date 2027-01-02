@@ -52,7 +52,7 @@ describe('TileRing', () => {
 
   it('has stripes on a maintenance in another style, and over its arc alone', () => {
     const parts: TilePart[] = [
-      { label: 'Taken', value: 3, tone: 'warn', shape: 'square' },
+      { label: 'Assigned', value: 3, tone: 'warn', shape: 'square' },
       { label: 'Maint.', value: 2, tone: 'free', shape: 'hatched' },
     ];
     const stripes = (preset: PresetId) => {

@@ -124,7 +124,9 @@ export function ResultView({
   /** Sends the action again on these nodes, with the same reason. */
   onRetry(hosts: string[]): void;
   onClose(): void;
-  /** A line under the journal's, from the screen that sent it: "c[301-304] are now yours." */
+  /**
+   * A line under the journal's, from the screen that sent it: "c[301-304] are now assigned to you."
+   */
   resultNote?: ReactNode;
 }) {
   const actions = useSnapshot(selectActions);

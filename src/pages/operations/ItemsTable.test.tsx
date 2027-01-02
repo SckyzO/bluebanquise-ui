@@ -122,9 +122,9 @@ describe('ItemsTable', () => {
       })
     );
     // The band Cosmos draws at the start of a row, in the accent.
-    expect(cellOf('c001', 'Stage')).toHaveTextContent('Taken, yours');
+    expect(cellOf('c001', 'Stage')).toHaveTextContent('Assigned, yours');
     expect(rowOf('c001').className).toContain('--color-brand');
-    expect(cellOf('c002', 'Stage')).toHaveTextContent(/^Taken$/);
+    expect(cellOf('c002', 'Stage')).toHaveTextContent(/^Assigned$/);
     expect(rowOf('c002').className).not.toContain('--color-brand');
   });
 
@@ -227,7 +227,7 @@ describe('ItemsTable', () => {
     expect(order()).toEqual(['c089', 'c001', 'c088', 'c002']);
   });
 
-  it('Who reads "jdoe, on 21 of 32 nodes", "you", "nobody"', () => {
+  it('Who reads "jdoe, on 21 of 32 nodes", "you", "unassigned"', () => {
     const { cellOf } = renderTable(
       rowsOf({
         items: [
@@ -252,11 +252,11 @@ describe('ItemsTable', () => {
     );
     expect(cellOf('c[129-160]', 'Who')).toHaveTextContent(/jdoe, on 21 of 32 nodes$/);
     expect(cellOf('c001', 'Who')).toHaveTextContent(/you$/);
-    expect(cellOf('c002', 'Who')).toHaveTextContent(/^nobody$/);
+    expect(cellOf('c002', 'Who')).toHaveTextContent(/^unassigned$/);
     expect(cellOf('c020', 'Who')).toHaveTextContent(/started by alice$/);
   });
 
-  it('Who never reads "nobody" on a maintenance whose hosts are not read, and keeps its claims', () => {
+  it('Who never reads "unassigned" on a maintenance whose hosts are not read, and keeps its claims', () => {
     // As `itemsOf` gives one before Supervision has said who started it, and why.
     const notRead = { since: NOW, by: '', reason: '' };
     const unread = (hosts: string[]) =>
@@ -272,7 +272,7 @@ describe('ItemsTable', () => {
     expect(within(cell).getByText('unknown')).toHaveClass('sr-only');
     expect(cellOf('c[102-103]', 'Who')).toHaveTextContent(/alice, on 1 of 2 nodes$/);
     // The store does say that nobody is on an issue.
-    expect(cellOf('c002', 'Who')).toHaveTextContent(/^nobody$/);
+    expect(cellOf('c002', 'Who')).toHaveTextContent(/^unassigned$/);
     cleanup();
     // The part of it that nobody claims, by person.
     const parts = renderTable(rowsOf({ ...input, groupby: 'person' }), { can: CAN_NOTHING });
@@ -409,7 +409,7 @@ describe('ItemsTable', () => {
     expect(within(cell).getByText('No update for 2 h 40')).toHaveClass(NO_UPDATE_TONE);
   });
 
-  it("Take it on Detected, Take over… when every node is someone else's, Finish on a one-node maintenance ready to finish", () => {
+  it("Assign to me on Detected, Reassign… when every node is someone else's, Finish on a one-node maintenance ready to finish", () => {
     const since = NOW - 2 * HOUR;
     const maintenance = { since, by: 'alice', reason: 'PSU swap' };
     const ready = maintenanceNode('c301', maintenance, {
@@ -436,12 +436,12 @@ describe('ItemsTable', () => {
     const { rowOf, onTake, onTakeOver } = renderTable(rows);
 
     fireEvent.click(
-      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Assign to me c[001-002]' })
     );
     expect(onTake).toHaveBeenCalledWith(['c001', 'c002']);
 
     fireEvent.click(
-      within(rowOf('c[010-011]')).getByRole('button', { name: 'Take over… c[010-011]' })
+      within(rowOf('c[010-011]')).getByRole('button', { name: 'Reassign… c[010-011]' })
     );
     expect(onTakeOver).toHaveBeenCalledWith(rows.find((r) => r.hosts[0] === 'c010'));
 
@@ -466,18 +466,18 @@ describe('ItemsTable', () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(rows[0]);
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(onOpen).toHaveBeenCalledTimes(2);
-    fireEvent.click(within(row).getByRole('button', { name: 'Take it c[001-002]' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Assign to me c[001-002]' }));
     expect(onTake).toHaveBeenCalledOnce();
     expect(onOpen).toHaveBeenCalledTimes(2);
     // The marker the focus finds the row by: node names, never a cause.
     expect(row).toHaveAttribute('data-row-key', 'c[001-002]');
   });
 
-  it('a viewer\'s Take it is disabled with "Operator role needed."', () => {
+  it('a viewer\'s Assign to me is disabled with "Operator role needed."', () => {
     const { rowOf, onTake } = renderTable(rowsOf({ items: [makeItem({ hosts: ['c145'] })] }), {
       role: 'viewer',
     });
-    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Assign to me c145' });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(onTake).not.toHaveBeenCalled();
@@ -634,12 +634,12 @@ describe('ItemsTable', () => {
       const [second, first] = within(screen.getByRole('list', { name: 'Items' })).getAllByRole(
         'listitem'
       );
-      expect(first).toHaveTextContent(/Detected · 3 nodes in rack r07 · 1 h · nobody/);
+      expect(first).toHaveTextContent(/Detected · 3 nodes in rack r07 · 1 h · unassigned/);
       expect(within(first!).queryByRole('link')).toBeNull();
       expect(
-        within(first!).getByTitle('Detected · node[101-102,105] (3) · 1 h · nobody')
+        within(first!).getByTitle('Detected · node[101-102,105] (3) · 1 h · unassigned')
       ).toBeInTheDocument();
-      expect(second).toHaveTextContent(/Detected · cpu\[101-102,105\] \(3\) · 1 h · nobody/);
+      expect(second).toHaveTextContent(/Detected · cpu\[101-102,105\] \(3\) · 1 h · unassigned/);
     });
   });
 
@@ -713,7 +713,7 @@ describe('ItemsTable', () => {
       })
     );
     const card = within(screen.getByRole('list', { name: 'Items' })).getByRole('listitem');
-    expect(card).toHaveTextContent(/Taken, yours · c\[001-003\] \(3\) · .+ and 1 more$/);
+    expect(card).toHaveTextContent(/Assigned, yours · c\[001-003\] \(3\) · .+ and 1 more$/);
   });
 
   it('on a phone, a row is what is wrong and its button, then its stage, nodes, age and who', () => {
@@ -724,9 +724,9 @@ describe('ItemsTable', () => {
     const card = (key: string) =>
       list.querySelector<HTMLElement>(`li[data-row-key="${CSS.escape(key)}"]`)!;
     expect(card('c330')).toHaveTextContent(
-      /^ErrorBMC answers \(bmc\)Detected · c330 · 2 h 12 · nobody\s*Take it$/
+      /^ErrorBMC answers \(bmc\)Detected · c330 · 2 h 12 · unassigned\s*Assign to me$/
     );
-    expect(card('io11')).toHaveTextContent(/Taken, yours · io11 · 7 h · you$/);
+    expect(card('io11')).toHaveTextContent(/Assigned, yours · io11 · 7 h · you$/);
     expect(card('c[211-212]')).toHaveTextContent(
       /Maintenance, yours · c\[211-212\] \(2\) · 2 h · you$/
     );
@@ -735,7 +735,7 @@ describe('ItemsTable', () => {
     expect(within(card('c330')).queryByRole('link')).toBeNull();
     fireEvent.click(within(card('c330')).getByText('BMC answers (bmc)'));
     expect(onOpen).toHaveBeenCalledOnce();
-    fireEvent.click(within(card('c330')).getByRole('button', { name: 'Take it c330' }));
+    fireEvent.click(within(card('c330')).getByRole('button', { name: 'Assign to me c330' }));
     expect(onTake).toHaveBeenCalledExactlyOnceWith(['c330']);
     expect(onOpen).toHaveBeenCalledOnce();
   });

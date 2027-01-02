@@ -597,8 +597,8 @@ describe('ResultView', () => {
   });
 
   it("the caller's note follows the journal line", () => {
-    mountResult(sentDrain(), 'c[301-304] are now yours.');
-    const note = screen.getByText('c[301-304] are now yours.');
+    mountResult(sentDrain(), 'c[301-304] are now assigned to you.');
+    const note = screen.getByText('c[301-304] are now assigned to you.');
     expect(screen.getByText(/^Journal:/).nextElementSibling).toBe(note);
   });
 });

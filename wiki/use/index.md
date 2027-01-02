@@ -28,7 +28,7 @@ When a service does not answer, or gives old data, it says "5 of 6 services OK".
 
 Beside the title, a counter such as "10 new" says how much is [new since your last visit](#what-is-new-since-your-visit). You can have it [in a banner or in the bell](#choose-where-the-news-shows) instead. Under it come the tiles:
 
-- **Issues, nobody on it**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
+- **Unassigned issues**: the issues that nobody took, how many nodes they touch, and the oldest one. The bar has all the issues: those nobody is on, those somebody took, and the maintenances.
 - **Firing alerts**: the alerts that fire, by severity. The silenced ones are left out, and counted under the number, except on a phone, which says how many are critical there.
 - **Infrastructure OK**: the hosts that are no node of Slurm. It turns red from the first one in error.
 - **Compute in production**, or "Compute" on a narrower screen: the nodes that Slurm can give to jobs, working or idle, out of all of them. The bar adds the nodes that are drained, resuming or down. It turns red when too many are down, or a whole rack. [Your site chooses the limits](../configure/tiles.md#when-the-overview-turns-red).
@@ -95,14 +95,14 @@ Four tiles take the color of their state. The counts under the number say the sa
 
 | Tile                  | Red                                                                                                       | Orange                             | Green                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------- |
-| Issues, nobody on it  | Never                                                                                                     | One or more                        | None                                    |
+| Unassigned issues     | Never                                                                                                     | One or more                        | None                                    |
 | Firing alerts         | A critical one                                                                                            | A warning, and no critical one     | None, or only some of severity info     |
 | Infrastructure OK     | A host in error                                                                                           | A host in an unknown state         | The rest, hosts in maintenance included |
 | Compute in production | Too many nodes down, or a whole rack: [your site says](../configure/tiles.md#when-the-overview-turns-red) | A node down, but not a drained one | The rest                                |
 
 "Hosts OK" follows the limits of the compute nodes, on the hosts in error: below them, a host in error turns it orange. "Jobs running" and "CPU and GPU allocated" have no color: many jobs or few is neither good nor bad.
 
-A tile whose number may be wrong is not filled. When Alertmanager or Prometheus stops answering, "Firing alerts" is never green. "Issues, nobody on it" stays orange when there is at least one, since a missing source can only add some.
+A tile whose number may be wrong is not filled. When Alertmanager or Prometheus stops answering, "Firing alerts" is never green. "Unassigned issues" stays orange when there is at least one, since a missing source can only add some.
 
 You can keep the color for "Firing alerts" alone, or have none, with [the "Display" button](#the-display-button).
 
@@ -263,7 +263,7 @@ What needs someone, and who is on it. Click a row to open its panel, where you c
 
 ### Find an issue, or an old entry
 
-Now has the issues as they are at this moment. Click a stage at the top, such as "Taken", to see only its rows, and click it again to see them all. "Mine" keeps yours, and "Unclaimed" those that nobody is on. The search looks in the names of the nodes, the causes and the people. At first, the list groups the nodes by cause. "Group by person" cuts a row by who has its nodes, with those that nobody has apart. "Group by rack" cuts it by rack, and is there when your inventory gives racks.
+Now has the issues as they are at this moment. Click a stage at the top, such as "Assigned", to see only its rows, and click it again to see them all. "Mine" keeps yours, and "Unassigned" those that nobody is on. The search looks in the names of the nodes, the causes and the people. At first, the list groups the nodes by cause. "Group by person" cuts a row by who has its nodes, with those that nobody has apart. "Group by rack" cuts it by rack, and is there when your inventory gives racks.
 
 The Journal shows the last 90 days, the longest period that it offers. Search a word in it, such as the serial number of a part. You can also keep one kind of entry, such as "Notes" or "Maintenances", or the entries of a node or a set, of a group or of a person. It has only what was done through BBUI: a command typed in a terminal is not there, nor an action from the page of a pack.
 

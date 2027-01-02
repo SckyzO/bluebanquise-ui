@@ -366,7 +366,7 @@ export interface HostStore {
   logbook: LogbookEntry[];
 }
 
-/** A claim of BBUI's store: the nodes one user took together, by one "Take it". */
+/** A claim of BBUI's store: the nodes one user took together, by one "Assign to me". */
 export interface Claim {
   id: string;
   hosts: string[];
