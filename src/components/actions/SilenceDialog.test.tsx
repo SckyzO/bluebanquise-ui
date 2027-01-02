@@ -311,7 +311,9 @@ describe('SilenceDialog', () => {
       'jdoe'
     );
     titled('Silence BlueBanquiseHostError on c330');
-    expect(screen.getByText('Sent at 11:21 UTC by jdoe')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'Alertmanager · asked by you · now'
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Silence 3f2a1b2c… created, ends 15:21 UTC.'
     );
@@ -320,7 +322,7 @@ describe('SilenceDialog', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent)
     ).toEqual(['BlueBanquiseHostError on c330']);
-    expect(screen.getByText('jdoe silenced BlueBanquiseHostError on c330')).toBeInTheDocument();
+    expect(screen.getByText('Comment given: "BMC firmware, jdoe on it"')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
   });
 

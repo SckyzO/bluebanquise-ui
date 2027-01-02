@@ -52,7 +52,7 @@ export function NodeActionDialogs({
   onConfirm?(reason: string): void;
   /** Hears of each action the action dialog sent: Confirm's, and each Retry's. */
   onSent?(sent: SentAction): void;
-  /** A line the result shows under the journal's: "c[301-304] are now assigned to you." */
+  /** A line the result shows under the reason: "c[301-304] are now assigned to you." */
   resultNote?: ReactNode;
 }) {
   const { role } = useRole();

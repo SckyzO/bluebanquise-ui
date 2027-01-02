@@ -1,6 +1,13 @@
 // The silence dialog: the action dialog's frame, with what Alertmanager asks of a
 // silence, its scope, its matchers, how long it lasts and a comment; then the silence it made.
-import { Button, DatePicker, Modal, RadioGroup, TimePicker } from '@sckyzo/cosmos-react';
+import {
+  Button,
+  DatePicker,
+  Modal,
+  RadioGroup,
+  RelativeTime,
+  TimePicker,
+} from '@sckyzo/cosmos-react';
 import {
   Fragment,
   useEffect,
@@ -132,12 +139,13 @@ interface Made {
 }
 
 /**
- * The silence made: its id and its end, the alerts it muted, and the journal's line. A link the
+ * The silence made: its id and its end, the alerts it muted, and the comment. A link the
  * store refused leaves the silence to its 7-day end, which it says.
  */
 function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
+  const { user } = useRole();
   const close = useRef<HTMLButtonElement>(null);
   const mutedId = useId();
   // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
@@ -151,7 +159,12 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
     <>
       <Modal.Header
         title={title}
-        description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${made.by}`}
+        description={
+          <>
+            {ALERTMANAGER} · asked by {made.by === user ? 'you' : made.by} ·{' '}
+            <RelativeTime value={made.sentAt} now={now} />
+          </>
+        }
         onClose={onClose}
       />
       <Modal.Body className="space-y-3 wrap-anywhere">
@@ -192,20 +205,10 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
                 )}
           </p>
         )}
-        <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
-          Journal:{' '}
-          <strong className="font-semibold">
-            {breakable(
-              made.alertname === null
-                ? `${made.by} silenced every alert of ${fold(made.hosts)}`
-                : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`
-            )}
-          </strong>
-          , {`"${made.comment}"`}
-        </p>
+        <p className="text-sm text-(--color-text-secondary)">{`Comment given: "${made.comment}"`}</p>
       </Modal.Body>
       <Modal.Footer>
-        <Button ref={close} onClick={onClose}>
+        <Button ref={close} variant="secondary" onClick={onClose}>
           Close
         </Button>
       </Modal.Footer>
@@ -399,7 +402,7 @@ export function SilenceDialog({
     <Modal
       open
       onClose={onClose}
-      size="lg"
+      size={made === null ? 'lg' : 'xl'}
       initialFocus={commentField}
       returnFocus={returnFocus}
       // The impact describes the dialog, read on open after its title.

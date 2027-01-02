@@ -13,9 +13,10 @@ import {
 } from 'react';
 import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
-import { useRole } from '../../app/role';
+import { allows, useRole } from '../../app/role';
 import { useHasTool } from '../../app/site';
 import { fold } from '../../data/nodeset';
+import type { ActionJob } from '../../data/model';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
 import { LineField } from '../LineField';
@@ -25,6 +26,7 @@ import {
   actionTitle,
   confirmLabel,
   leftOutText,
+  nameOf,
   reasonHint,
   reasonRuleOf,
   systemsOf,
@@ -33,14 +35,17 @@ import {
 import {
   TYPED_COUNT_ABOVE,
   batchesOf,
+  callName,
   isPowerChange,
+  needOf,
   needsTypedCount,
   powerWarning,
   racksOf,
+  roleRefusal,
 } from './guards';
 import { impactOf, type ImpactLine } from './impact';
 import type { MenuItem } from './menuItems';
-import { ResultView, type DialogSent } from './ResultView';
+import { ResultView } from './ResultView';
 import { useBatches, type SentAction } from './useBatches';
 import { useNodeAction } from './useNodeAction';
 
@@ -241,7 +246,7 @@ function ActionForm({
   onEdit,
   onClose,
 }: {
-  item: ActionItem;
+  item: Pick<ActionItem, 'key'>;
   context: string | null;
   start: FormStart;
   refused: string | null;
@@ -379,6 +384,9 @@ function ActionForm({
  * sent or written. `onConfirm`, when given, takes the reason in place of sending: the host page's
  * Take out of production is its own run. Elsewhere a take-out is sent here, and the Shell's runner
  * starts its maintenance once the drain ends, the dialog open or not.
+ *
+ * With `result`, it opens on what an action did, as the bell does: a Retry there asks first, with the
+ * nodes and the reason filled in. Somebody else may have sent it, and hours ago.
  */
 export function ActionDialog({
   item,
@@ -389,8 +397,9 @@ export function ActionDialog({
   onConfirm,
   onSent,
   resultNote,
+  result,
 }: {
-  item: ActionItem;
+  item: Pick<ActionItem, 'key' | 'hosts' | 'leftOut'>;
   /** Where the dialog comes from, after the system: "HostHighTemperature in rack r10". */
   context: string | null;
   /** The reason the field opens with. */
@@ -402,11 +411,14 @@ export function ActionDialog({
   onConfirm?(reason: string): void;
   /** Hears of each action the dialog sent: Confirm's, and each Retry's. */
   onSent?(sent: SentAction): void;
-  /** A line the result shows under the journal's. */
+  /** A line the result shows under the reason. */
   resultNote?: ReactNode;
+  /** An action sent before it opens, and its jobs as last seen. */
+  result?: { sent: SentAction; seen: readonly ActionJob[] };
 }) {
   const send = useNodeAction();
   const { get } = useBatches();
+  const role = useRole();
   const { key } = item;
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const impactId = useId();
@@ -419,21 +431,21 @@ export function ActionDialog({
     n: 0,
   });
   const [refused, setRefused] = useState<string | null>(null);
-  const [sent, setSent] = useState<DialogSent | null>(null);
+  const [sent, setSent] = useState<SentAction | null>(result?.sent ?? null);
   // When the opener went away with the action, the page heading takes the focus, as ReasonDialog's.
   useEffect(() => focusIfLost, []);
 
   const sendNow = (hosts: string[], checked: number, reason: string) => {
     if (onConfirm !== undefined) return onConfirm(reason);
     setRefused(null);
-    const action = send(key, hosts, reason, { onRefused: setRefused, checked });
+    const action = send(key, hosts, reason, { onRefused: setRefused, checked, hasResult: true });
     if (action === null) return;
-    setSent({ ...action, key });
+    setSent(action);
     onSent?.(action);
   };
 
-  // A new action on the failed nodes, with the same reason. Above 16 nodes the form asks the count
-  // again; otherwise it goes at once, and a refusal brings the form back with the message.
+  // A new action on these nodes, with the same reason. Above 16 nodes the form asks the count again;
+  // otherwise it goes at once, and a refusal brings the form back with the message.
   const retry = (failed: string[]) => {
     const reason = sent!.reason;
     const back = () => {
@@ -441,16 +453,17 @@ export function ActionDialog({
       setSent(null);
     };
     setRefused(null);
-    if (needsTypedCount(key, failed.length)) return back();
+    if (sent!.id === result?.sent.id || needsTypedCount(key, failed.length)) return back();
     const refusal: { message?: string } = {};
     const action = send(key, failed, reason, {
       onRefused: (message) => {
         refusal.message = message;
       },
       checked: failed.length,
+      hasResult: true,
     });
     if (action !== null) {
-      setSent({ ...action, key });
+      setSent(action);
       return onSent?.(action);
     }
     back();
@@ -461,7 +474,7 @@ export function ActionDialog({
     <Modal
       open
       onClose={onClose}
-      size="lg"
+      size={sent === null ? 'lg' : 'xl'}
       initialFocus={reasonField}
       returnFocus={returnFocus}
       // The form's warning and impact describe the dialog, read on open after its title; the result
@@ -487,8 +500,16 @@ export function ActionDialog({
         // at once is a new result, which takes the focus its Retry had.
         <ResultView
           key={sent.id}
-          sent={{ ...(get(sent.id) ?? sent), key }}
-          onRetry={retry}
+          sent={get(sent.id) ?? sent}
+          name={nameOf(key)}
+          systems={systemsOf(key)}
+          call={callName(key)}
+          seen={sent.id === result?.sent.id ? result.seen : undefined}
+          again={(hosts) =>
+            allows(role, needOf(key)) && roleRefusal(role.role, key, hosts.length) === null
+              ? () => retry(hosts)
+              : null
+          }
           onClose={onClose}
           resultNote={resultNote}
         />

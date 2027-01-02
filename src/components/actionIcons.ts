@@ -13,6 +13,7 @@ import {
   CircleOff,
   CirclePause,
   CirclePlay,
+  CircleStop,
   Clock,
   Download,
   Ellipsis,
@@ -22,6 +23,7 @@ import {
   HardDrive,
   Layers,
   LayoutDashboard,
+  List,
   LogIn,
   LogOut,
   type LucideIcon,
@@ -46,6 +48,7 @@ import {
   Undo2,
   UserMinus,
   Wrench,
+  X,
 } from 'lucide-react';
 import type { NodeActionKey } from './actionAsks';
 
@@ -105,6 +108,14 @@ export const ACTION_ICONS = {
   clearFilters: FunnelX,
   download: Download,
   sendTest: Send,
+
+  // The result of an action.
+  stopSending: CircleStop,
+  sendRest: Play,
+  leaveRest: X,
+  retry: RefreshCw,
+  openNodes: List,
+  showMore: ChevronDown,
 
   // What is read again, and how it is shown.
   /** The arrow of Cosmos's ErrorState. */

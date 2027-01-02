@@ -97,6 +97,16 @@ Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they al
 
 Draw a drawer inside a `DrawerSlot`, with what it is `of`, or null when it is closed. The slot keeps the last one while it slides out, then unmounts it: a closed drawer asks for nothing, and a form starts empty the next time. Give the drawer its `subject` too, such as the id of the plan: when it changes, the drawer shows another thing, so it goes back to its top and the focus to its title.
 
+## The window of a result
+
+An action has one window for its result, whatever opened it: the dialog that sent it, the bell or a table. `src/components/actions/ResultView.tsx` is the window, and `sentResult.ts`, beside it, says what it counts. Its choices:
+
+- It never gives a count that nobody knows. A pack gives its results as the job ends, so until then the window says "running on 12 nodes".
+- A node that was never sent is "Not sent", in orange, and not a failure. A batch that the pack refused is a failure, with its reason.
+- "Retry" from the bell or a table asks first, with the nodes and the reason filled in, as the result may be old. There is no "Retry" for a job that ended with no result at all, since some of its nodes may be done, nor for "Probe now".
+- It stays short on a large cluster. Past 200 failed nodes for one reason, it gives their set in place of a tag for each, cuts a set past 600 characters, and puts the reasons past the first 50 in one box.
+- The notices say nothing of an action while its window is open in the same page. Closed before the end, one says the result.
+
 ## Views that follow the size of the cluster
 
 At 10,000 hosts, a mark or a row per host makes a page ten screens tall, and a rack without power is one red line among 300. At 20, the marks are squares with no name. So the size changes what a mark or a row stands for: a host in a small cluster, a rack in a large one. `src/data/clusterSize.ts` cuts the sizes with the two numbers of [`maps`](../configure/look.md#the-map-of-the-cluster), always from the number of hosts in the inventory, so that two pages never disagree.

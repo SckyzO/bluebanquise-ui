@@ -14,8 +14,9 @@ import {
   Unplug,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Director as DirectorModel, DirectorState } from '../sim/director';
+import type { Scenario } from '../sim/scenarios';
 import { useDirectorState } from './directorContext';
 
 // Bottom-right, as a presenter's card: small enough to leave the page readable behind it.
@@ -26,6 +27,60 @@ const SIZES: readonly { size: DirectorState['size']; label: string }[] = [
   { size: 'medium', label: 'Medium' },
   { size: 'large', label: 'Large' },
 ];
+
+/**
+ * The steps of the scenario, the one that runs in the middle of the list: a low screen shows a few of
+ * them at a time.
+ */
+function Steps({ scenario, step }: { scenario: Scenario; step: number }) {
+  const list = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el === null) return;
+    const current = el.children.item(step);
+    if (current === null) {
+      el.scrollTop = 0;
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    const row = current.getBoundingClientRect();
+    el.scrollTop += row.top + row.height / 2 - (box.top + box.height / 2);
+  }, [scenario, step]);
+  return (
+    // As tall as the rest of the card leaves on a low screen: a panel taller than the screen would
+    // have its Close button out of it.
+    <ol
+      ref={list}
+      aria-label="Steps"
+      className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto"
+    >
+      {scenario.steps.map((s, i) => (
+        <li
+          key={s.label}
+          aria-current={i === step ? 'step' : undefined}
+          className={`flex items-start gap-2 rounded-md px-2 py-1 text-sm ${
+            i === step ? 'bg-(--color-bg-base) font-medium' : ''
+          }`}
+        >
+          {i < step ? (
+            <Check
+              className="mt-0.5 size-4 shrink-0 text-(--color-text-secondary)"
+              aria-label="Done"
+            />
+          ) : i === step ? (
+            <CircleDot className="mt-0.5 size-4 shrink-0" aria-label="Current" />
+          ) : (
+            <Circle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          )}
+          <span>
+            <span className="font-mono text-xs text-(--color-text-secondary)">{i + 1}</span>{' '}
+            {s.label}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /**
  * The presenter's panel: pick a scenario, then run it step by step or on autoplay. A compact card
@@ -91,7 +146,8 @@ export function Director({
   // Going back before the first step disables Previous step the same way: the focus goes to Start.
   const next = useRef<HTMLButtonElement>(null);
   const wasStep = useRef(step);
-  useEffect(() => {
+  // A layout effect, before the parts of the page that the step removes look for a place for it.
+  useLayoutEffect(() => {
     const focused = document.activeElement;
     const nowhere =
       focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
@@ -100,6 +156,15 @@ export function Director({
     wasOver.current = over;
     wasStep.current = step;
   }, [over, step, collapsed]);
+
+  // Shrinking and opening again each remove the button pressed: the one that undoes it takes the focus.
+  const collapse = useRef<HTMLButtonElement>(null);
+  const wasCollapsed = useRef(collapsed);
+  useLayoutEffect(() => {
+    if (collapsed === wasCollapsed.current) return;
+    wasCollapsed.current = collapsed;
+    if (document.activeElement === document.body) (collapsed ? expand : collapse).current?.focus();
+  }, [collapsed]);
 
   if (collapsed) {
     return (
@@ -163,6 +228,7 @@ export function Director({
             <span className="text-xs text-(--color-text-secondary)">Presenter only</span>
             <Tooltip content="Collapse the Director">
               <Button
+                ref={collapse}
                 variant="ghost"
                 size="sm"
                 icon={ChevronDown}
@@ -226,39 +292,7 @@ export function Director({
                 Previous step: ← or Page Up.
               </p>
             ) : (
-              // As tall as the rest of the card leaves on a low screen: a panel taller than the screen
-              // would have its Close button out of it.
-              <ol
-                aria-label="Steps"
-                className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto"
-              >
-                {scenario.steps.map((s, i) => (
-                  <li
-                    key={s.label}
-                    aria-current={i === step ? 'step' : undefined}
-                    className={`flex items-start gap-2 rounded-md px-2 py-1 text-sm ${
-                      i === step ? 'bg-(--color-bg-base) font-medium' : ''
-                    }`}
-                  >
-                    {i < step ? (
-                      <Check
-                        className="mt-0.5 size-4 shrink-0 text-(--color-text-secondary)"
-                        aria-label="Done"
-                      />
-                    ) : i === step ? (
-                      <CircleDot className="mt-0.5 size-4 shrink-0" aria-label="Current" />
-                    ) : (
-                      <Circle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    )}
-                    <span>
-                      <span className="font-mono text-xs text-(--color-text-secondary)">
-                        {i + 1}
-                      </span>{' '}
-                      {s.label}
-                    </span>
-                  </li>
-                ))}
-              </ol>
+              <Steps scenario={scenario} step={step} />
             )}
             <div className="flex flex-wrap gap-2">
               <Button

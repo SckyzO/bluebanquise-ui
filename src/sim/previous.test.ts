@@ -467,7 +467,11 @@ describe('previous on a bare environment', () => {
     });
     // Step 4 of 5, the probe, is the first the packs hear of.
     director.previous();
-    expect(director.getState()).toMatchObject({ step: 2, error: 'c129 is held by a job' });
+    expect(director.getState()).toMatchObject({
+      step: 2,
+      error: 'c129 is held by a job',
+      refusals: 1,
+    });
     run.mockImplementation(() => 'job-1');
     director.next();
     expect(director.getState()).toMatchObject({ step: 3, error: null });

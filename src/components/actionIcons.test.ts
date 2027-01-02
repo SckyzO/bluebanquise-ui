@@ -34,13 +34,6 @@ const OWN_ICONS: Record<string, string> = {
   'components/ToggleChip.tsx': 'a filter: the icon of what it filters, a check once it is on',
 };
 
-/** Not read yet: the result of an action is being drawn again, with its icons. */
-const LATER = [
-  'components/JobResultDialog.tsx',
-  'components/actions/ResultView.tsx',
-  'components/actions/batchToasts.tsx',
-];
-
 const BUTTONS = ['Button', 'OperatorButton', 'SplitButton', 'Menu.Trigger', 'DrawerButton'];
 
 const parse = (file: string, text: string) =>
@@ -106,7 +99,7 @@ function faultsOf(file: string, text: string, used = new Set<string>()): string[
 
 it('gives every button the icon of its action', () => {
   const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter(
-    (f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx') && !LATER.includes(f)
+    (f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx')
   );
   const used = new Set<string>();
   const faults = files.flatMap((f) => faultsOf(f, readFileSync(join(SRC, f), 'utf8'), used));
