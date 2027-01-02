@@ -97,7 +97,13 @@ export function OverviewTab({
           )}
           {!absent.has('jobs') && (
             <Needs part="slurmrestd" title="Jobs">
-              <JobsCard input={input} jobs={jobs} read={jobsRead} now={now} />
+              <JobsCard
+                input={input}
+                jobs={jobs}
+                read={jobsRead}
+                now={now}
+                isNarrow={width === 'medium'}
+              />
             </Needs>
           )}
           <div className={foldsIdentity ? undefined : 'flex-1'}>

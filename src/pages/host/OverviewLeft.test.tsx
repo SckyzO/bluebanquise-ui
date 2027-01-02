@@ -392,6 +392,18 @@ describe('JobsCard', () => {
     expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/hosts/c017/jobs');
   });
 
+  it('leaves the partition out of a narrow card', () => {
+    const jobs = jobsOn(snap.jobs.running, 'g042');
+    render(<JobsCard input={g042} jobs={jobs} read={READ} now={now} isNarrow />);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual([
+      'Job',
+      'Name',
+      'User',
+      'CPUs',
+      'Runtime',
+    ]);
+  });
+
   it('shows — in CPUs and Runtime for a job with no cpus and no start', () => {
     const job = {
       ...snap.jobs.running[0]!,
@@ -639,9 +651,7 @@ describe('the three columns of the Overview', () => {
       </DataSourceProvider>
     );
     // The four charts have drawn: every query of the cards has answered.
-    await waitFor(() =>
-      expect(screen.getAllByLabelText(/, last 30 minutes$/)).toHaveLength(4)
-    );
+    await waitFor(() => expect(screen.getAllByLabelText(/, last 30 minutes$/)).toHaveLength(4));
   }
 
   const card = (title: string) => screen.getByRole('region', { name: title });
