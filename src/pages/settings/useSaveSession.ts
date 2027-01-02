@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import { SETTINGS_TAB_LABELS, firstErrorTab, type SettingsTab } from './settingsTabs';
 import { isStyleField, type useConfigDraft } from './useConfigDraft';
+import { useLastUsed } from './useLastUsed';
 
 // The id of a field's input, for the focus to come back to.
 export const inputId = (field: string) => `config-${field}`;
@@ -29,7 +30,7 @@ export function useSaveSession(
   // the first card of the open tab.
   const lastEdited = useRef<string | null>(null);
   // For a choice, which has no field of its own: the last control of the form that was used.
-  const lastUsed = useRef<HTMLElement | null>(null);
+  const { lastUsed, used } = useLastUsed(form);
   const firstHeading = useRef<HTMLHeadingElement>(null);
   // The tab a failed Save opened: its panel is drawn once the tab is, and the focus waits for it.
   const focusOn = useRef<SettingsTab | null>(null);
@@ -44,9 +45,9 @@ export function useSaveSession(
   const settleFocus = () => {
     const field =
       lastEdited.current === null ? null : document.getElementById(inputId(lastEdited.current));
-    const used = lastUsed.current;
+    const last = lastUsed.current;
     // A control that Discard disables, or takes away, cannot have the focus.
-    const control = used?.isConnected && !used.matches(':disabled') ? used : null;
+    const control = last?.isConnected && !last.matches(':disabled') ? last : null;
     (field ?? control ?? firstHeading.current)?.focus();
   };
 
@@ -104,15 +105,7 @@ export function useSaveSession(
       setOutcome(null);
     },
     lastUsed,
-    /**
-     * The focus went to a control of the form, or a click did: Safari gives a button no focus for
-     * it. What comes from a window of a control does not count.
-     */
-    used: (target: EventTarget) => {
-      if (!(target instanceof Element) || !form.current?.contains(target)) return;
-      const control = target.closest<HTMLElement>('button, input, select, textarea');
-      if (control !== null) lastUsed.current = control;
-    },
+    used,
     backToDeployed: () => {
       backToDeployed();
       setOutcome(null);

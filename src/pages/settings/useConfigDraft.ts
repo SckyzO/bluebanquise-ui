@@ -6,11 +6,11 @@ import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../compon
 import {
   PRESET_IDS,
   PUBLIC_LAYER,
-  editedCount,
   findings,
   lookOf,
   presetLook,
   publicState,
+  styleChanges,
   withLook,
   type NodeMapStyle,
   type PresetId,
@@ -286,9 +286,9 @@ export function useConfigDraft() {
 
   const dirty = changed.length > 0;
   // What the person did, not the fields it touched: another preset changes the look of most states.
-  const changeCount = changed.includes(STYLE_PRESET)
-    ? changed.filter((field) => !isStyleField(field)).length + 1 + editedCount(style)
-    : changed.length;
+  const changeCount =
+    changed.filter((field) => !isStyleField(field)).length +
+    styleChanges(styleFromDraft(applied), style);
   const valid = Object.keys(allErrors).length === 0;
   const errors = Object.fromEntries(
     Object.entries(allErrors).filter(([field]) => !fresh.includes(field))

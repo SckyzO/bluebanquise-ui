@@ -257,6 +257,17 @@ export function editedCount(style: NodeMapStyle, layer?: Layer): number {
   return layers.reduce((n, edits) => n + Object.keys(edits ?? {}).length, 0);
 }
 
+/**
+ * How many changes lead from one style to the other, as the person made them: another preset is one,
+ * though it changes the look of most states, and each state edited is one.
+ */
+export function styleChanges(from: NodeMapStyle, to: NodeMapStyle): number {
+  if (from.preset !== to.preset) return 1 + editedCount(to);
+  return (Object.keys(PUBLIC_LAYER) as Layer[])
+    .flatMap((layer) => LAYER_STATES[layer].map(({ id }) => [layer, id] as const))
+    .filter(([layer, id]) => !sameLook(lookOf(from, layer, id), lookOf(to, layer, id))).length;
+}
+
 // The pairs of colors Cosmos names as alike under a color deficiency.
 const ALIKE: readonly (readonly [NodeGridIntent, NodeGridIntent])[] = [
   ['violet', 'info'],
