@@ -120,7 +120,7 @@ it('an action that another page sends in batches has one line, whose open window
   await wait(1_000);
   fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
   const line = screen.getByRole('button', { name: /^Operation: Power reset/ });
-  expect(line).toHaveTextContent('by jdoe · 50 nodes sent so far');
+  expect(line).toHaveTextContent('by jdoe · 50 of 110 nodes sent');
   fireEvent.click(line);
   const window = screen.getByRole('dialog', { name: 'Power reset: running, 50 nodes sent so far' });
   await wait(10_000);

@@ -15,7 +15,8 @@ const Turning = ({ className }: { className?: string }) => (
 /** "by mlefevre · 24 nodes: c[041-064]"; in batches, how many nodes were sent. */
 function sentText({ by, hosts, total }: RunningAction, user: string): string {
   const who = `by ${by === user ? 'you' : by}`;
-  if (total !== null) return `${who} · ${countText(hosts.length)} nodes sent so far`;
+  if (total !== null)
+    return `${who} · ${countText(hosts.length)} of ${countText(total)} nodes sent`;
   return `${who} · ${hosts.length === 1 ? hosts[0] : `${countText(hosts.length)} nodes: ${namesText(hosts)}`}`;
 }
 
@@ -27,6 +28,8 @@ function RunningLine({ action, onOpen }: { action: RunningAction; onOpen(): void
   return (
     <NotificationsPanel.Item
       intent="info"
+      // Cosmos cuts what is under the title: a phone has two lines for it.
+      className="max-sm:[&_p:nth-of-type(2)]:line-clamp-2 max-sm:[&_p:nth-of-type(2)]:wrap-anywhere max-sm:[&_p:nth-of-type(2)]:whitespace-normal"
       icon={Turning}
       badgeLabel="RUNNING"
       title={`${PACK_NAMES[action.pack]}: ${action.name}`}

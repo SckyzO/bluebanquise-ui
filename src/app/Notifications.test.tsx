@@ -691,7 +691,7 @@ describe('the notifications bell', () => {
       const { list } = bell([], 'operator', 'local', CAN_ALL, [], [], [], [entry]);
       list([batch(1)]);
       fireEvent.click(trigger());
-      const reset = await screen.findByRole('button', { name: /2 nodes sent so far/ });
+      const reset = await screen.findByRole('button', { name: /2 of 8 nodes sent/ });
       fireEvent.click(reset);
       const dialog = screen.getByRole('dialog', { name: /^Power reset: / });
       expect(dialog).toHaveAccessibleName('Power reset: running, 2 nodes sent so far');
