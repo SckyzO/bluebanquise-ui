@@ -173,12 +173,14 @@ describe('the queries of the Logs filters', () => {
       DEFAULT_GROUP_PREFIXES
     );
     await resetWorld();
-    start = Date.now();
+    // Whole seconds: Loki moves the time of a count to the next one, and not that of the lines.
+    start = Math.floor(Date.now() / 1000) * 1000;
     await write('scenario', { id: 'gpu' });
     await write('scenario/next', {});
     await write('scenario/next', {});
     await inLoki(`{job="syslog"} |= "${XID}"`, start);
-    end = await mark('c005');
+    end = Math.ceil((await mark('c005')) / 1000) * 1000;
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(end), WAIT);
     // Written after `end`: Alloy sends in order, so Loki has all that came before.
     await mark('c006');
     all = await linesOf({});
@@ -239,6 +241,20 @@ describe('the queries of the Logs filters', () => {
       );
     }
   );
+
+  it('count up to now, as the page asks', async () => {
+    const filter = { ...ALL, only: 'g042', contains: XID };
+    const [query] = logQueries(filter, logs, hostsOfIn(hosts)).run;
+    const params = new URLSearchParams({
+      query: countOf(query!, logs, '1800s'),
+      since: '1s',
+      step: '1s',
+    });
+    const counted = await answer<LokiCountResponse>(
+      `bbui/relay/loki/loki/api/v1/query_range?${params}`
+    );
+    expect(countsFromLoki([counted], logs.labels).error).toBeGreaterThan(0);
+  });
 
   it('give the same lines of a group with the label of the site and without it', async () => {
     expect(logs.labels.group).toBe('fn');

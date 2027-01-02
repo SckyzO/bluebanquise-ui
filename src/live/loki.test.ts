@@ -46,7 +46,12 @@ type Asked = { path: string; query: Record<string, string> };
  * Loki as `answer` plays it, for an operator; `asked` is each question that left. The site's clock is
  * `aheadMs` ahead of the browser's.
  */
-function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [], aheadMs = 0) {
+function setup(
+  answer: (asked: Asked) => unknown,
+  hosts: readonly string[] = [],
+  aheadMs = 0,
+  logs = DEFAULT_CONFIG.logs
+) {
   const asked: Asked[] = [];
   const http: HttpReader = {
     async json(name, url, check, signal) {
@@ -72,7 +77,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [],
     clock: browserClock,
     now: () => browserClock.now() + aheadMs,
     basePath: '/bbui/',
-    logs: DEFAULT_CONFIG.logs,
+    logs,
     hostsOf: { group: () => hosts, rack: () => [] },
     hidden: {
       now: () => isHidden,
@@ -301,6 +306,32 @@ describe('count', () => {
     ]);
   });
 
+  it('reads the label of the level that the site has', async () => {
+    const { values } = counted(['', 4]).data.result[0]!;
+    const body = {
+      status: 'success',
+      data: {
+        resultType: 'matrix',
+        result: [
+          { metric: { severity: 'err' }, values },
+          { metric: {}, values },
+        ],
+      },
+    };
+    const { logs } = DEFAULT_CONFIG;
+    const ofSite = { ...logs, labels: { ...logs.labels, level: 'severity' } };
+    const { loki, asked } = setup(() => body, [], 0, ofSite);
+    expect(await loki.count(WINDOW, NEVER)).toEqual({ error: 4, warning: 0, info: 0 });
+    expect(asked[0]!.query.query).toMatch(/^sum by \(severity\) /);
+  });
+
+  it('gives zero to a level whose last lines have just left the window', async () => {
+    const body = counted(['info', 7], ['err', 500]);
+    body.data.result[1]!.values.pop();
+    const { loki } = setup(() => body);
+    expect(await loki.count(WINDOW, NEVER)).toEqual({ error: 0, warning: 0, info: 7 });
+  });
+
   it('adds up the parts of a long list of hosts, each in an address that fits', async () => {
     const { loki, asked } = setup(() => counted(['info', 5]), names(400));
     const week = { ...WINDOW, group: 'fn_compute', windowMs: 7 * 24 * 60 * MINUTE };
@@ -338,6 +369,7 @@ describe('count', () => {
       { ...counted(), data: { resultType: 'matrix', result: [{ metric: {}, values: [] }] } },
     ],
     ['with a count that is no number', counted(['info', NaN])],
+    ['whose lines have no level that BBUI knows', counted(['3', 40], ['6', 900])],
   ])('rejects an answer %s', async (_, body) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { loki } = setup(() => body);

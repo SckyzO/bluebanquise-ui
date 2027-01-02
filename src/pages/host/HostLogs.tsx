@@ -77,7 +77,6 @@ export function HostLogs({
         <LogView
           label={`Logs of ${host}`}
           asked={asked}
-          search={filters.contains}
           toLine={toHostLine}
           paused={paused}
           onPaused={(next) => {

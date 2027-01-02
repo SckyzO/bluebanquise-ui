@@ -43,7 +43,9 @@ New lines come in by themselves. Click "Pause" to hold them, and again to go on.
 
 ## The logs of one host
 
-The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. Each level button says how many lines the range has, whether the level is shown or not: errors that newer lines hide still count. The numbers are read again every 30 seconds.
+The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. Each level button says how many lines of the range match the unit and the text, whether the level is shown or not: errors that newer lines hide still count. The numbers are read again every 30 seconds, or every 5 minutes for a range of more than a day. A button has no number when Loki does not answer, or when it gives no level that BBUI knows.
+
+The lines stop when you scroll back, and the whole page of the host with them, until you click "Resume" or "Jump to latest", or open another tab of the host.
 
 ## Find a line in the console
 
