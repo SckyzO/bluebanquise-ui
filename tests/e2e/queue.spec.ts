@@ -44,6 +44,17 @@ for (const width of [2560, 390]) {
   }
 }
 
+test('on a phone, the words of a long reason are read whole', async ({ page }) => {
+  const overview = { widgets: [['queue']], forms: { queue: 'reasons' } };
+  await page.route('**/config.json', (route) => route.fulfill({ json: { overview } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const reason = queue(page).getByTitle('QOSMaxCpuPerUserLimit the user is at their limit');
+  await expect(reason).toBeVisible();
+  const cut = (el: Element) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
+  expect(await reason.evaluate(cut)).toBe(false);
+});
+
 test('on a phone, the drawer has the choice of the form', async ({ page }) => {
   const overview = { widgets: [['queue']] };
   await page.route('**/config.json', (route) => route.fulfill({ json: { overview } }));
