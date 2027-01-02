@@ -566,16 +566,24 @@ for (const width of [1920, 390]) {
   });
 }
 
-for (const width of [2560, 2000, 1920, 1366, 390]) {
-  test(`the Director leaves Save and Discard in reach at ${width} px`, async ({ page }) => {
+for (const [tab, width] of [
+  ...[2560, 2000, 1920, 1366, 390].map((w) => ['pages', w] as const),
+  ...[2560, 2400, 2100, 1366].map((w) => ['node-map', w] as const),
+]) {
+  test(`the Director leaves Save and Discard in reach on ${tab} at ${width} px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 844 });
-    await openSettings(page, 'pages');
+    await openSettings(page, tab);
     await page.keyboard.press('Shift+D');
     const card = page.getByRole('region', { name: 'Director' });
     await expect(card).toBeVisible();
     // On a phone the open card takes the whole width: there, its pill alone leaves the bar free.
     if (width === 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
-    const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
+    const first =
+      tab === 'pages'
+        ? page.getByRole('switch', { name: 'Red too when a whole rack is down' })
+        : page.getByRole('radio', { name: /^Shapes only/ });
     await first.click();
     // A trial click fails on a button that something covers.
     const reachable = async () => {
@@ -619,6 +627,26 @@ test('the bar that takes one more line stays under the control just changed', as
     expect(control.y + control.height).toBeLessThanOrEqual(over.y);
   }).toPass();
 });
+
+for (const width of [2560, 1920, 1366]) {
+  test(`the preview of the node map is beside the states at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSettings(page, 'node-map');
+    const [card, picker, preview] = await boxes(
+      page,
+      page.getByRole('region', { name: 'Node map style' }),
+      page.getByRole('button', { name: /^Idle/ }),
+      page.getByRole('region', { name: 'Preview' })
+    );
+    expect(preview.x).toBeGreaterThan(picker.x + picker.width);
+    expect(preview.y).toBeLessThan(picker.y + picker.height);
+    expect(card.width).toBeLessThanOrEqual(1400);
+    // The other tabs keep the width of a text.
+    await page.getByRole('tab', { name: 'Pages' }).click();
+    const [usual] = await boxes(page, page.getByRole('region', { name: 'Cluster map' }));
+    expect(usual.width).toBeLessThanOrEqual(960);
+  });
+}
 
 test('leaving Settings with an unsaved style asks first', async ({ page }) => {
   const section = await openStyleSection(page);

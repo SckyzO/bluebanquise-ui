@@ -5,6 +5,16 @@ const REASON_ID = 'save-reason';
 /** What stays clear above the bar, in px: as much as under it. */
 const GAP = 16;
 
+// Below these widths of the window the page reaches the Director, by the width of the page.
+const ABOVE_PILL = {
+  usual: 'max-[1800px]:[body:has([role=group][data-director])_&]:pb-17',
+  wide: 'max-[2240px]:[body:has([role=group][data-director])_&]:pb-17',
+};
+const BESIDE_CARD = {
+  usual: 'sm:max-[2016px]:[body:has(section[data-director])_&]:me-2',
+  wide: 'sm:max-[2456px]:[body:has(section[data-director])_&]:me-2',
+};
+
 /**
  * Save and Discard, in a bar that is there only while there is something to save. It stays at the
  * bottom of the screen, and under the last card once the page is at its end. It says how many
@@ -14,6 +24,7 @@ const GAP = 16;
  * that corner: they move to the left of its card, and the bar goes above its pill.
  */
 export function SaveBar({
+  wide,
   changes,
   tabs,
   reason,
@@ -21,6 +32,8 @@ export function SaveBar({
   onSave,
   onDiscard,
 }: {
+  /** The page is the wider one of the node map, which reaches the Director on larger windows. */
+  wide: boolean;
   changes: number;
   /** The names of the tabs that hold the changes. */
   tabs: readonly string[];
@@ -59,14 +72,16 @@ export function SaveBar({
   return (
     <div
       ref={bar}
-      className="pointer-events-none sticky bottom-0 z-20 mt-6 -mb-4 pb-4 max-[1800px]:[body:has([role=group][data-director])_&]:pb-17"
+      className={`pointer-events-none sticky bottom-0 z-20 mt-6 -mb-4 pb-4 ${ABOVE_PILL[wide ? 'wide' : 'usual']}`}
     >
       <div
         role="region"
         aria-label="Unsaved changes"
         className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-(--color-border) bg-white px-4 py-3 shadow-lg dark:bg-gray-900"
       >
-        <span className="me-auto flex items-center gap-2 text-sm max-sm:w-full sm:max-[2016px]:[body:has(section[data-director])_&]:me-2">
+        <span
+          className={`me-auto flex items-center gap-2 text-sm max-sm:w-full ${BESIDE_CARD[wide ? 'wide' : 'usual']}`}
+        >
           <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
           <span id={REASON_ID}>
             {reason ??

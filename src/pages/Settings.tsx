@@ -78,9 +78,14 @@ function SettingsPage({
   const changedTabs = SETTINGS_TABS.keys.filter((key) =>
     changed.some((f) => tabOfField(f) === key)
   );
+  const wide = tab === 'node-map';
   const session = useSaveSession(configDraft, tab, setTab);
   return (
-    <PageContainer>
+    // The node map has its preview beside the states: that tab alone is wider than the text needs.
+    <PageContainer
+      width={wide ? 'full' : 'default'}
+      className={wide ? '*:mx-auto *:max-w-[1400px]' : undefined}
+    >
       <div className="flex flex-col gap-4">
         <PageHeader
           as="h1"
@@ -108,6 +113,7 @@ function SettingsPage({
           <SettingsForm configDraft={configDraft} session={session} />
           {changed.length > 0 && (
             <SaveBar
+              wide={wide}
               changes={changeCount}
               tabs={changedTabs.map((key) => SETTINGS_TAB_LABELS[key])}
               reason={session.reason}
