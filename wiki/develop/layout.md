@@ -253,7 +253,7 @@ The unit tests are beside the code they test. [Tests](tests.md) says which to ru
 | ------------------------------- | --------------------------------------------------------------------------------- |
 | `Dockerfile`                    | The image that users get                                                          |
 | `docker/`                       | The development image, the template of `config.json`, and the checks of the image |
-| `.github/workflows/ci.yml`      | The tests. A pull request of Markdown alone skips it                              |
+| `.github/workflows/ci.yml`      | The tests, and `CI`, their one result. Markdown alone skips the tests             |
 | `.github/workflows/wiki.yml`    | The checks of the Markdown, on every pull request                                 |
 | `.github/workflows/release.yml` | Publishes the image of a tag                                                      |
 | `.github/workflows/docs.yml`    | Publishes this wiki and the demo online                                           |

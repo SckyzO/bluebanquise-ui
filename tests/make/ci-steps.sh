@@ -4,11 +4,12 @@
 # the image, and the database tests. A step added to the Makefile alone, or a part taken out of a
 # matrix, fails here, and so does a job or a part that is there without counting (skipped, or its
 # failure dropped). The browser tests that fail must leave their traces. A pull request that
-# changes only Markdown leaves ci.yml out: its filter must skip nothing else, and no Markdown file that
-# a test reads. wiki.yml checks the Markdown of every pull request and of main, docs.yml builds and
-# publishes the wiki of each release. SHARD=<n>/<count> runs one part of `make test` or of
-# `make test-e2e-image`, and `make check` always runs every unit test.
-# Reads files and `make -n`: nothing is run, docker is not needed.
+# changes only Markdown skips these jobs: nothing else may, nor a Markdown file that a test reads. The
+# last job, CI, is the one that a merge needs: it must wait for all the others, and be red unless each
+# one has passed, or was right to be skipped. wiki.yml checks the Markdown of every pull request and of
+# main, docs.yml builds and publishes the wiki of each release. SHARD=<n>/<count> runs one part of
+# `make test` or of `make test-e2e-image`, and `make check` always runs every unit test.
+# Reads files and `make -n`, and runs the two scripts that ci.yml holds: docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -31,11 +32,12 @@ fi
 
 # Which of <steps> <workflow> leaves out, and what it runs without counting it, one line each: a job or
 # a part that is skipped, or whose failure is dropped. The upload of what a failed run leaves is the one
-# step that may wait for a failure.
-left_out() { # <workflow> <steps>
+# step that may wait for a failure. <condition> is the one that a job may have.
+left_out() { # <workflow> <steps> [condition]
   local step made
   made=$(sed -nE 's/^ *- run: make (.*)$/ \1 /p' "$1")
   sed -E '/^ *- if: failure\(\)$/ { N; /\n *uses: actions\/upload-artifact@/d }' "$1" |
+    grep -vxF "    if: ${3:-none}" |
     grep -E '^ *(- )?(if|continue-on-error|exclude|include):|- run: .*[|&;]' || true
   for step in $2; do
     grep -qF " $step " <<< "$made" || echo "the step $step"
@@ -44,6 +46,9 @@ left_out() { # <workflow> <steps>
 
 # The events that start <workflow>, without the comments.
 events() { sed -n '/^on:/,/^[^ #o]/p' "$1" | grep -E '^on:|^ +[^ #]'; }
+
+# The lines of the job <name> of <workflow>.
+job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
 
 # The files that a test or a script names whole, in quotes, and that end in .md: by their last name, so
 # a README.md stands for each of them. Not tests/docs/, which wiki.yml runs, nor docs-pictures.sh, which
@@ -54,42 +59,93 @@ read_by_tests() {
     sed -E "s,^.(.*/)?,,; s,.\$,," | sort -u | while read -r name; do git ls-files -- "$name" "**/$name"; done
 }
 
-# What the filter of <workflow> skips and must not, or how it is not written as this check reads it:
-# everything, but Markdown, and after it the files and folders (/**) that run all the same.
+# The script of the job <name> of <workflow>: the lines under its only "run: |".
+script() { job "$1" "$2" | sed -n '/^ *\(- \)\{0,1\}run: |$/,$p' | sed -nE '2,$s/^ {10}//p'; }
+
+# What <script>, of the job "changes", says of an <event> that changes these files, one a line: true
+# when there is more than Markdown to check. Without files, git fails, and so does any other command:
+# without --no-renames, code that becomes a .md file would be left out.
+says() { # <script> <event> [files]
+  : > "$dir/output"
+  GITHUB_EVENT_NAME=$2 GITHUB_OUTPUT="$dir/output" FILES=${3-} bash -e -c "
+    git() { [ \"\$*\" = 'diff --name-only --no-renames HEAD^1 HEAD' ] && [ -n \"\$FILES\" ] && printf '%s\n' \"\$FILES\"; }
+    $1" > /dev/null 2>&1 || true
+  sed -n 's/^code=//p' "$dir/output"
+}
+
+# The pull requests that <workflow> skips and must not, and the other way round, one line each.
 skipped() { # <workflow>
-  local kept file folder pattern
-  pattern="^      - '([A-Za-z0-9_./-]+(/\*\*)?)'\$"
-  kept=$(events "$1" | sed -n "/- '!\*\*\.md'/,\$p" | sed -nE "s,$pattern,\1,p")
-  [ "$(events "$1" | sed -E "/- '!\*\*\.md'/,\$ { \,$pattern,d }")" = "on:
+  local file changes
+  changes=$(script changes "$1")
+  [ "$(events "$1")" = "on:
   pull_request:
     branches: [main]
-    paths:
-      - '**'
-      - '!**.md'
   push:
-    branches: [main]" ] || echo "a filter of pull requests that only leaves Markdown out, and none of pushes"
+    branches: [main]" ] || echo "every pull request and every merge: a filter there leaves CI waiting for ever"
+  grep -qxF '          fetch-depth: 2' <<< "$(job changes "$1")" || echo "the parent of the merge, to compare with"
+  [ "$(says "$changes" pull_request $'README.md\nwiki/use/index.md')" = false ] || echo "no skip for Markdown alone"
+  [ "$(says "$changes" pull_request $'README.md\nsrc/main.tsx')" = true ] || echo "the code that comes with Markdown"
+  [ "$(says "$changes" pull_request 'src/md/a.mdx')" = true ] || echo "a name that only looks like Markdown"
+  [ "$(says "$changes" pull_request)" = true ] || echo "a list of files that cannot be read"
+  [ "$(says "$changes" push README.md)" = true ] || echo "a merge of Markdown"
   while read -r file; do
-    grep -qxF "$file" <<< "$kept" && continue
-    while read -r folder; do
-      case "$folder" in *'/**') [[ "$file" != "${folder%'**'}"* ]] || continue 2 ;; esac
-    done <<< "$kept"
-    echo "$file, which a test reads"
+    [ "$(says "$changes" pull_request "$file")" = true ] || echo "$file, which a test reads"
   done <<< "$markdown"
+}
+
+# What the last job of <workflow> lets through, one line each.
+CODE_ONLY="needs.changes.outputs.code == 'true'"
+let_through() { # <workflow>
+  local last check jobs needs code case want
+  last=$(job ci "$1")
+  check=$(script ci "$1")
+  grep -qxF '    name: CI' <<< "$last" || echo "the name CI, which the ruleset of main asks for"
+  # Skipped, it would count as passed: a run that is cancelled must turn it red.
+  grep -qxF '    if: always()' <<< "$last" || echo "a last job that always runs"
+  jobs=$(sed -n '/^jobs:/,$p' "$1" | sed -nE 's/^  ([A-Za-z_][A-Za-z0-9_-]*):.*/\1/p' | grep -vx ci | sort)
+  needs=$(sed -nE 's/^    needs: \[(.*)\]$/\1/p' <<< "$last" | tr -d ' ' | tr ',' '\n' | sort)
+  [ "$jobs" = "$needs" ] || echo "the wait of the last job for each of the others"
+  # shellcheck disable=SC2016 # GitHub's expressions, as ci.yml writes them.
+  grep -qxF '          RESULTS: ${{ join(needs.*.result, '"' '"') }}' <<< "$last" &&
+    grep -qxF '          CODE: ${{ needs.changes.outputs.code }}' <<< "$last" || echo "what the last job reads"
+  while IFS='|' read -r want code case; do
+    if CODE=$code RESULTS=$case bash -e -c "$check" > /dev/null 2>&1; then
+      [ "$want" = green ] || echo "a green CI with code=$code and '$case'"
+    else
+      [ "$want" = red ] || echo "a red CI with code=$code and '$case'"
+    fi
+  done <<'CASES'
+green|true|success success success
+green|false|success skipped skipped
+red|true|success failure success
+red|true|success success cancelled
+red|true|success skipped success
+red|false|success failure skipped
+red|false|success cancelled skipped
+red||failure skipped skipped
+red||cancelled skipped skipped
+red||success skipped skipped
+red|true|
+CASES
 }
 markdown=$(read_by_tests) || true
 [ -n "$markdown" ] || fail "no test reads a Markdown file any more: does this check still find them?"
 
+# <workflow> without the condition of its last job, which let_through reads: a copy.
+unguarded() { # <workflow>
+  sed '/^  ci:$/,/^  [^ ]/{ /^    if: always()$/d }' "$1" > "$dir/unguarded.yml"
+  echo "$dir/unguarded.yml"
+}
+
 # What <workflow> leaves out of the two, or runs without counting it, one line each.
 missing() { # <workflow>
-  left_out "$1" "$steps test-image test-pg"
+  left_out "$(unguarded "$1")" "$steps test-image test-pg" "$CODE_ONLY"
   skipped "$1"
+  let_through "$1"
   parts test shard 'the unit tests' "$1"
   parts test-e2e-image part 'the end-to-end tests' "$1"
   untraced "$1"
 }
-
-# The lines of the job <name> of <workflow>.
-job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
 
 # The upload of the traces, when it is not in the job of the browser tests, after them, and the line that
 # leaves error-context.md out, when it is missing or is not the last of the two: the last match decides.
@@ -133,6 +189,7 @@ left=$(left_out "$wiki" 'format-check test-docs docs-pictures docs docs-demo')
     branches: [main]
   push:
     branches: [main]" ] || fail "wiki.yml does not run for every pull request and after every merge"
+grep -qxF '    name: make docs' "$wiki" || fail "wiki.yml has no job 'make docs': the ruleset of main asks for it, and every pull request would wait for ever"
 left=$(left_out .github/workflows/docs.yml 'docs-pictures docs docs-demo')
 [ -z "$left" ] || fail "docs.yml does not build the wiki and the demo. Missing, or there without counting: $left"
 [ "$(events .github/workflows/docs.yml)" = "on:
@@ -194,15 +251,31 @@ sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days
 sees 'continue-on-error: true' 's/^  unit:$/&\n    continue-on-error: true/'
 sees 'exclude: ' 's,^( *)shard: .*,&\n\1exclude: [{ shard: 3/3 }],'
 sees '|| true' 's,- run: make .* test SHARD=.*,& || true,'
-filter='a filter of pull requests'
-sees "$filter" "s,^( *)- '!\*\*\.md',&\n\1- '!src/**',"
-sees "$filter" "s,'!\*\*\.md','!**',"
-sees "$filter" "/- '\*\*'/d"
-sees "$filter" 's,^    paths:,    paths-ignore:,'
-sees "$filter" "s,^  push:,&\n    paths: ['src/**'],"
-sees 'SOURCE.md, which a test reads' "\,- 'lab/config/rules/prod/\*\*',d"
-# Before '!**.md', the pattern that puts the file back does nothing.
-sees 'SOURCE.md, which a test reads' "\,- 'lab/config/rules/prod/\*\*',d; s,^( *)- '\*\*',&\n\1- 'lab/config/rules/prod/**',"
+filter='every pull request and every merge'
+sees "$filter" "s,^    branches: \[main\],&\n    paths: ['**'\, '!**.md'],"
+sees "$filter" "s,^  push:,&\n    paths-ignore: ['**.md'],"
+sees 'SOURCE.md, which a test reads' "s,lab/config/rules/prod/,lab/none/,"
+sees 'the code that comes with Markdown' 's,! grep -qvE,grep -qE,'
+sees 'no skip for Markdown alone' 's,code=false,code=true,'
+sees 'a name that only looks like Markdown' 's,\\\.md\$,md,'
+sees 'a list of files that cannot be read' 's,\|\| files=$,|| files=a.md,'
+sees 'a merge of Markdown' 's,= pull_request \],= push ],'
+sees 'the name CI' 's,^    name: CI$,    name: All of it,'
+sees 'a last job that always runs' '/^    if: always\(\)$/d'
+sees 'a last job that always runs' 's/^    if: always\(\)$/    if: ${{ !cancelled() }}/'
+sees 'the wait of the last job' 's/^(    needs: \[.*), test-pg\]/\1]/'
+sees 'the wait of the last job' 's/^  test-pg:$/  more:\n    runs-on: ubuntu-latest\n&/'
+sees 'what the last job reads' '/^ *RESULTS: /d'
+sees 'if: false' 's/^( *)- name: Every job has passed.*/&\n\1  if: false/'
+sees 'continue-on-error: true' 's/^( *)- name: Every job has passed.*/&\n\1  continue-on-error: true/'
+sees 'continue-on-error: true' 's/^    name: CI$/&\n    continue-on-error: true/'
+sees 'the wait of the last job' 's/^  test-pg:$/  more_Tests: # one more\n    runs-on: ubuntu-latest\n&/'
+sees 'no skip for Markdown alone' 's, --no-renames,,'
+sees 'no skip for Markdown alone' 's,HEAD\^1 HEAD,HEAD^2 HEAD,'
+sees 'the parent of the merge' 's,fetch-depth: 2,fetch-depth: 1,'
+sees 'if: github.actor' "s/^    if: needs.changes.*/    if: github.actor == 'me'/"
+sees "a green CI with code=true and 'success skipped success'" "s/passed='success'/passed='success|skipped'/"
+sees "a red CI with code=false and 'success skipped skipped'" "s/passed='success\|skipped'/passed='success'/"
 
 # The same of the publication.
 sees_unpublished() { # <what it must say> <sed expression>
@@ -236,5 +309,5 @@ prints 'e2e-image\.sh x:y check' "$(mk test-image E2E_IMAGE=x:y)" || fail "make 
 prints 'db-image\.sh x:y' "$(mk test-image E2E_IMAGE=x:y)" || fail "make test-image does not check the image with a database"
 prints 'pnpm test' "$(mk check SHARD=2/3)" || fail "make check SHARD=2/3 does not run every test"
 
-[ "$status" -eq 0 ] && echo "ok: the CI runs every step of make check, and every part of the unit and of the end-to-end tests, and the checks of the image; only Markdown that no test reads leaves them out; make check runs every unit test"
+[ "$status" -eq 0 ] && echo "ok: the CI runs every step of make check, and every part of the unit and of the end-to-end tests, and the checks of the image; only Markdown that no test reads leaves them out, and CI waits for them all; make check runs every unit test"
 exit "$status"
