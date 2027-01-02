@@ -22,7 +22,8 @@ import {
   type WidgetLines,
 } from '../../components/widgetLines';
 import { AddButton } from './AddButton';
-import { OverviewDrawer, useDrawerVoice, type DrawerProps } from './OverviewDrawer';
+import { useDrawerVoice } from './drawerVoice';
+import { OverviewDrawer, type DrawerProps } from './OverviewDrawer';
 import { useOverviewChoices } from './overviewChoices';
 import { MapDrawing, NeedsDrawing } from './widgets/drawings';
 import { placeOf, WIDGETS } from './widgets/registry';

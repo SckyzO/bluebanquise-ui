@@ -1,22 +1,14 @@
 // The frame of the two drawers of the Overview, "Widgets" and "Display". Each choice applies at once.
 import { Button, Drawer } from '@sckyzo/cosmos-react';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useWindow } from '../../components/table/widths';
+import type { useDrawerVoice } from './drawerVoice';
 import type { useOverviewChoices } from './overviewChoices';
 
 /** `returnFocus`: the button that opens it, which is another one once the window is that of a phone. */
 export interface DrawerProps {
   onClose: () => void;
   returnFocus: RefObject<HTMLButtonElement | null>;
-}
-
-/** What a drawer tells a screen reader, and its title, where the focus goes for want of a button. */
-export function useDrawerVoice() {
-  const heading = useRef<HTMLHeadingElement>(null);
-  // Numbered, so that a screen reader hears the same words again.
-  const [said, setSaid] = useState({ words: '', n: 0 });
-  const say = (words: string) => setSaid(({ n }) => ({ words, n: n + 1 }));
-  return { heading, said, say };
 }
 
 export function OverviewDrawer({

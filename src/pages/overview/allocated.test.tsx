@@ -13,7 +13,7 @@ import { fakeSource, nowWrapper } from '../operations/fixtures/source';
 import { makeSnapshot, NOW } from '../operations/fixtures/ops';
 import { AllocatedProvider, useAllocated } from './allocated';
 import { Kpis } from './Kpis';
-import { LoadCard } from './LoadCard';
+import { AllocatedCard, LoadCard, PowerCard } from './LoadCard';
 import { NowDataProvider } from './nowData';
 import { OverviewChoicesProvider } from './overviewChoices';
 
@@ -119,7 +119,10 @@ afterEach(() => {
 });
 
 describe('the CPUs and the GPUs allocated', () => {
-  it('are asked once for the tile and the card', async () => {
+  it('are asked once for the tile and the cards, and the power too', async () => {
+    const lines = '[["load","happened"],["allocated","power"]]';
+    const { widgets } = DEFAULT_CONFIG.overview;
+    keepChoice(OVERVIEW_CHOICE_KEYS.widgets, lines, JSON.stringify(widgets));
     const { site, asked, clear } = siteOf();
     const Providers = nowWrapper(site);
     render(
@@ -129,6 +132,8 @@ describe('the CPUs and the GPUs allocated', () => {
             <AllocatedProvider>
               <Kpis />
               <LoadCard />
+              <AllocatedCard />
+              <PowerCard />
             </AllocatedProvider>
           </OverviewChoicesProvider>
         </NowDataProvider>
@@ -138,6 +143,8 @@ describe('the CPUs and the GPUs allocated', () => {
     clear();
     await pass(60 * SECOND);
     expect(asked().filter(ofSlurm)).toHaveLength(16);
+    // The curve and the number of the cards: no tile has it.
+    expect(asked().filter((q) => q.metric === 'clusterPowerW')).toHaveLength(8);
   });
 
   it('stop on the card when it is paused, and not on the tile', async () => {
@@ -256,33 +263,37 @@ describe('the CPUs and the GPUs allocated', () => {
       </Providers>
     );
     await pass(60 * SECOND);
-    expect(asked()).toEqual([]);
+    const metrics = () => new Set(asked().map((q): RangeMetric => q.metric));
+    expect(metrics()).toEqual(new Set(['clusterPowerW']));
     await publish({ sources });
-    expect(new Set(asked().map((q): RangeMetric => q.metric))).toEqual(
-      new Set(['cpuAllocRatio', 'gpuAllocRatio'])
-    );
+    expect(metrics()).toEqual(new Set(['clusterPowerW', 'cpuAllocRatio', 'gpuAllocRatio']));
     expect(mounted).toHaveBeenCalledTimes(1);
   });
 
-  // The card, the tile, its look and the window, then whether Prometheus is asked.
+  const SLURM = ['cpuAllocRatio', 'gpuAllocRatio'];
+  const POWER = ['clusterPowerW'];
+  // The card, the tile, its look and the window, then what Prometheus is asked.
   it.each([
-    [true, true, 'bars', 2560, true],
-    [true, false, 'bars', 2560, true],
-    [false, true, 'bars', 2560, true],
-    [false, false, 'bars', 2560, false],
+    ['load', true, 'bars', 2560, [...SLURM, ...POWER]],
+    ['load', false, 'bars', 2560, [...SLURM, ...POWER]],
+    ['allocated', false, 'bars', 2560, SLURM],
+    ['power', false, 'bars', 2560, POWER],
+    ['power', true, 'bars', 2560, [...SLURM, ...POWER]],
+    [null, true, 'bars', 2560, SLURM],
+    [null, false, 'bars', 2560, []],
     // A compact look has no such tile, except on a phone.
-    [false, true, 'bars-compact', 2560, false],
-    [false, true, 'bars-compact', 390, true],
-    [true, true, 'bars-compact', 2560, true],
+    [null, true, 'bars-compact', 2560, []],
+    [null, true, 'bars-compact', 390, SLURM],
+    ['load', true, 'bars-compact', 2560, [...SLURM, ...POWER]],
   ] as const)(
-    'with the card: %s, the tile: %s, %s at %i px, are asked: %s',
-    async (card, cpuGpuTile, tilesLook, px, isAsked) => {
+    'with the card: %s, the tile: %s, %s at %i px, are asked: %j',
+    async (card, cpuGpuTile, tilesLook, px, metrics) => {
       setWindowWidth(px);
       const { site, asked } = siteOf();
       const Providers = nowWrapper(site);
       const overview: Config['overview'] = {
         ...{ ...DEFAULT_CONFIG.overview, cpuGpuTile, tilesLook },
-        widgets: card ? [['happened'], ['load']] : [['happened']],
+        widgets: card ? [['happened'], [card]] : [['happened']],
       };
       render(
         <ConfigContext value={{ config: { ...DEFAULT_CONFIG, overview }, warning: null }}>
@@ -294,15 +305,14 @@ describe('the CPUs and the GPUs allocated', () => {
         </ConfigContext>
       );
       await pass(60 * SECOND);
-      expect(new Set(asked().map((q) => q.metric))).toEqual(
-        new Set(isAsked ? ['cpuAllocRatio', 'gpuAllocRatio'] : [])
-      );
+      expect(new Set(asked().map((q) => q.metric))).toEqual(new Set(metrics));
     }
   );
 
   it.each([
     ['[["happened"]]', 0],
-    ['[["happened"],["load"]]', 2],
+    ['[["happened"],["load"]]', 3],
+    ['[["power","allocated"]]', 3],
   ])(
     'without the tile, follow the lines of the reader and not those of the site: %s',
     async (lines, n) => {

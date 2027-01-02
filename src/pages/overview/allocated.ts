@@ -85,7 +85,7 @@ function useAllocatedOf(
 
 const AllocatedContext = createContext<AllocatedData | null>(null);
 
-/** It asks nothing without Slurm, nor while neither the tile nor a card is on the page. */
+/** It asks for what the page shows: without Slurm, the power alone. */
 export function AllocatedProvider({ children }: { children?: ReactNode }) {
   const source = useSource();
   const run = useRun();
