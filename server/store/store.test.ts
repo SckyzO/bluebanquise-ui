@@ -265,7 +265,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(windows).toEqual([[NOW - 7 * DAY]]);
   });
 
-  it('a board reaches back to the last visit and to the oldest time out', async () => {
+  it('a board counts from the last visit, and reads from the oldest time out', async () => {
     clock = NOW - 60 * DAY;
     await store.addNote(ALICE, ['c001'], 'waiting for a PSU');
     clock = NOW - 20 * DAY;
@@ -273,7 +273,7 @@ describe('createServerStore on a SQLite file', () => {
     clock = NOW - 10 * DAY;
     await store.addNote(ALICE, ['c002'], 'Fan noisy');
     clock = NOW;
-    // Before any return, which would reach further back than the visit.
+    // Before any return: nothing reads the entries as far back as the visit.
     expect((await store.board(JDOE, TODAY)).since_last_visit.notes).toBe(1);
     const back = { action: 'End maintenance', text: 'done', outSince: NOW - 61 * DAY };
     await store.recordAction(ALICE, { hosts: ['c001'], ...back });
