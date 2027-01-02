@@ -20,7 +20,8 @@ export function LogLines({
   const box = useRef<HTMLDivElement>(null);
   const height = useLinesHeight(box, !phone, isLoading);
   // On a phone turned on its side, the newest line goes from the top to the end, and Cosmos keeps a
-  // paused log at its top, now the oldest. So it follows for one render, which takes it to its end.
+  // paused log at its top, now the oldest (cosmos#946). So it follows for one render, which takes it
+  // to its end.
   const wasPhone = useDeferredValue(phone);
   return (
     <div ref={box}>
