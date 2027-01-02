@@ -150,7 +150,7 @@ describe('the batches that another page sends', () => {
 
   it('are counted as they were sent, and promise nothing of the rest', () => {
     const { count, next, done, running } = from(true);
-    expect(count).toBe('running, 4 nodes sent so far');
+    expect(count).toBe('running, 4 of 8 nodes sent');
     expect(next).toBe('mlefevre sends it in batches. The next ones show here once sent.');
     expect(done).toEqual(names(2));
     expect(running).toEqual([{ why: 'Running', hosts: names(2, 3) }]);

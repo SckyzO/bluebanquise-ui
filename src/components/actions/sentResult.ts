@@ -273,7 +273,7 @@ export function countOf(result: ActionResult, sent: Sent): string {
   const notSent = sizeOf(result.notSent);
   const over = isOver(result, sent);
   if (!over && sent.elsewhere !== undefined) {
-    return `running, ${countText(sent.hosts.length)} nodes sent so far`;
+    return `running, ${countText(sent.hosts.length)} ${of} nodes sent`;
   }
   if (total === 1) {
     const host = sent.hosts[0]!;

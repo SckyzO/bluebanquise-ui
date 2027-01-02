@@ -106,13 +106,15 @@ export function ResultView({
     ...{ call, noTime, timeZone },
     isMine: sent.by === user,
   });
+  // Of what another page sends, the nodes of the batches to come are known by their count alone.
+  const unsent = elsewhere === undefined ? 0 : elsewhere.total - hosts.length;
   const counts = {
     failed: sizeOf(failures),
     done: done.length,
     running: sizeOf(running),
     lost: sizeOf(lost),
-    waiting: sizeOf(waiting),
-    notSent: sizeOf(notSent),
+    waiting: sizeOf(waiting) + (over ? 0 : unsent),
+    notSent: sizeOf(notSent) + (over ? unsent : 0),
   };
   const isOnly = hosts.length === 1;
   const sendAgain = (nodes: string[]) => (over ? (again?.(nodes) ?? null) : null);

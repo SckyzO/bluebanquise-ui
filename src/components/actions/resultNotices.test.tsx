@@ -1,6 +1,6 @@
 // The notices of an action and its open window, together as in the Shell: the bar with the bell comes
 // before the page, so its effects run first.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { toast } from '@sckyzo/cosmos-react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -20,7 +20,12 @@ vi.mock('@sckyzo/cosmos-react', async (original) => {
   const real = await original<typeof import('@sckyzo/cosmos-react')>();
   return {
     ...real,
-    toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+    toast: Object.assign(vi.fn(), {
+      success: vi.fn(),
+      error: vi.fn(),
+      warning: vi.fn(),
+      dismiss: vi.fn(),
+    }),
   };
 });
 
@@ -71,7 +76,7 @@ function confirm(
   const typed = screen.queryByRole('textbox', { name: /^Type \d+ to confirm/ });
   if (typed !== null) fireEvent.change(typed, { target: { value: String(hosts.length) } });
   fireEvent.click(screen.getByRole('button', { name: title }));
-  return { close: () => view.rerender(ui(false)) };
+  return { close: () => view.rerender(ui(false)), leave: () => view.unmount() };
 }
 const play = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const said = () =>
@@ -132,10 +137,12 @@ it('an action that another page sends in batches has one line, whose open window
   const line = screen.getByRole('button', { name: /^Operation: Power reset/ });
   expect(line).toHaveTextContent('by jdoe · 50 of 110 nodes sent');
   fireEvent.click(line);
-  const window = screen.getByRole('dialog', { name: 'Power reset: running, 50 nodes sent so far' });
+  const window = screen.getByRole('dialog', { name: 'Power reset: running, 50 of 110 nodes sent' });
   await wait(10_000);
-  expect(window).toHaveAccessibleName('Power reset: running, 100 nodes sent so far');
+  expect(window).toHaveAccessibleName('Power reset: running, 100 of 110 nodes sent');
   expect(window).toHaveTextContent('jdoe sends it in batches.');
+  const states = () => within(window).getByRole('list', { name: 'Nodes by state' });
+  expect(states()).toHaveTextContent(/Not sent yet 10$/);
   await wait(40_000);
   expect(window).toHaveAccessibleName(/^Power reset: \d+ of 110 (done|failed)$/);
   // The bell's notices: the page that sends has its own on its last batch.
@@ -154,4 +161,24 @@ it('a reset of the demo leaves no action of the cluster from before', async () =
   expect(bell()).not.toHaveAccessibleDescription();
   await wait(11_000);
   expect(bell()).not.toHaveAccessibleDescription();
+});
+
+it('the page that sends the batches goes away: the window says what was never sent', async () => {
+  const source = createSimulatorSource();
+  const sender = confirm('powerReset', expand('c[213-322]'), /^Power reset/, {
+    source,
+    hasBell: false,
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  otherPage(source);
+  await wait(1_000);
+  sender.leave();
+  fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Operation: Power reset/ }));
+  const window = screen.getByRole('dialog', { name: 'Power reset: running, 50 of 110 nodes sent' });
+  await wait(150_000);
+  expect(window).toHaveAccessibleName(/^Power reset: stopped, \d+ of 110 (done|failed)$/);
+  expect(within(window).getByRole('list', { name: 'Nodes by state' })).toHaveTextContent(
+    /Not sent 60$/
+  );
 });

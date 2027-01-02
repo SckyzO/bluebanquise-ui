@@ -693,9 +693,9 @@ describe('the notifications bell', () => {
       const reset = await screen.findByRole('button', { name: /2 of 8 nodes sent/ });
       fireEvent.click(reset);
       const dialog = screen.getByRole('dialog', { name: /^Power reset: / });
-      expect(dialog).toHaveAccessibleName('Power reset: running, 2 nodes sent so far');
+      expect(dialog).toHaveAccessibleName('Power reset: running, 2 of 8 nodes sent');
       list([batch(2), done(1)]);
-      expect(dialog).toHaveAccessibleName('Power reset: running, 4 nodes sent so far');
+      expect(dialog).toHaveAccessibleName('Power reset: running, 4 of 8 nodes sent');
       expect(dialog).toHaveTextContent('mlefevre sends it in batches.');
       expect(dialog).toHaveTextContent('Reason given: "new BIOS"');
       expect(within(dialog).queryByRole('button', { name: 'Stop the rest' })).toBeNull();
