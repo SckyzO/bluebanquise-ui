@@ -454,7 +454,7 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/task-back': {
-    window: { width: 1440, height: 1100 },
+    window: { width: 1440, height: 1140 },
     open: at('/hosts/c017'),
     part: todo,
     shows: (page) => [
