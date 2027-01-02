@@ -67,7 +67,7 @@ function mixed(): Row[] {
 }
 
 describe('filters', () => {
-  it('Mine and Unclaimed, Back today aside', () => {
+  it('Mine and Unassigned, Back today aside', () => {
     const rows = mixed();
     const hostsOf = (f: Parameters<typeof filterRows>[1]) =>
       filterRows(rows, f, true).map((r) => r.hosts[0]);

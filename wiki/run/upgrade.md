@@ -130,7 +130,11 @@ After the upgrade, reload the pages that were open. Until then, they are still t
 
 [`overview.widgets`](../configure/tiles.md#the-map-and-the-widgets) takes two new names, `allocated` and `power`. v0.4.0 does not know them: if you go back, it leaves them out, and a banner says so.
 
-For your scripts, the calls and the answers keep their form. Only the `text` of a `not started` entry changes: it can give several reasons, each with the nodes it held, such as `already in a running job (c003)`.
+The pages now say "assignment" where they said "claim". For your scripts, the calls and the answers keep their form and their names: it is still `/claims`. Three texts change, if something of yours looks for them:
+
+- A release that BBUI refuses says `c001 is assigned to alice, not to jdoe.` or `c001 is not assigned to anyone.`
+- Without an account on the packs, the log says at the start that `assignments do not end by themselves`.
+- The `text` of a `not started` entry can give several reasons, each with the nodes it held, such as `already in a running job (c003)`.
 
 ## From v0.3.1
 

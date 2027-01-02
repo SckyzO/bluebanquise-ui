@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeOf, chipOf, eventLabel } from './journalKinds';
+import { badgeOf, chipOf, eventLabel, isAssignment } from './journalKinds';
 
 describe('journal kinds', () => {
   it('files each action under its chip and its badge', () => {
@@ -30,6 +30,16 @@ describe('journal kinds', () => {
     expect(chipOf('watch', 'added')).toBeNull();
     expect(badgeOf('watch', 'added')).toBe('Watch');
     expect(badgeOf('redaction', null)).toBe('Redaction');
+  });
+
+  it.each([
+    ['claim', 'take', true],
+    ['claim', 'take over', true],
+    ['claim', 'release', false],
+    ['claim', 'ended', false],
+    ['action', 'take', false],
+  ])('a %s, "%s", gives the nodes to its author: %s', (kind, action, given) => {
+    expect(isAssignment(kind, action)).toBe(given);
   });
 
   it('names a claim event in words, an action by itself, and leaves the rest to its text', () => {

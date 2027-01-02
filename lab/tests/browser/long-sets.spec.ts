@@ -3,9 +3,9 @@ import { expand, fold } from '../../../src/data/nodeset';
 import type { PromAlertsResponse } from '../../../src/data/wire';
 import { ALICE, claimAs, fire, JDOE, MLEFEVRE, releaseAs, resolve } from './helpers';
 
-// A long set of nodes that does not fold, where only a live site can show it: the question of Take
-// over…, which needs nodes that others hold, and the band of Alerts, which needs a Prometheus and an
-// Alertmanager that disagree. The other places are in tests/e2e/long-sets.spec.ts.
+// A long set of nodes that does not fold, where only a live site can show it: the question of
+// Reassign…, which needs nodes that others hold, and the band of Alerts, which needs a Prometheus
+// and an Alertmanager that disagree. The other places are in tests/e2e/long-sets.spec.ts.
 
 /** Every other node of 293: 147, whose folded set has 590 characters. */
 const ODD = Array.from({ length: 147 }, (_, i) => `c${String(2 * i + 1).padStart(3, '0')}`);

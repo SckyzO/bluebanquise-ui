@@ -6,7 +6,7 @@ import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import type { StoreQueue } from '../../components/useStoreWrite';
 import type { Board } from '../../data/model';
-import { countedNames, fold } from '../../data/nodeset';
+import { countedNames, fold, isOrAre } from '../../data/nodeset';
 import { useSource } from '../../data/source';
 
 /** Someone else on some of the nodes. */
@@ -32,8 +32,6 @@ export function othersOn(hosts: readonly string[], board: Board): OtherHolder[] 
 /** The key of a claim in the queue: Reassign… is another write than Assign to me. */
 export const claimKey = (hosts: string[], takeOver: boolean) =>
   `${takeOver ? 'take over' : 'claim'} ${fold(hosts)}`;
-
-const isOrAre = (hosts: readonly string[]) => (hosts.length === 1 ? 'is' : 'are');
 
 /** What the toast says once the store has given the user these nodes. */
 export const assignedText = (hosts: string[]): string =>

@@ -681,7 +681,9 @@ describe('IssuePanel', () => {
             await act(async () => void source.store.markRead('alice'));
           },
           () =>
-            act(async () => held.reject(new Error('c[301-304] is assigned to alice, not to jdoe.')))
+            act(async () =>
+              held.reject(new Error('c[301-304] are assigned to alice, not to jdoe.'))
+            )
         );
         expect(within(panel()).getByRole('button', { name: 'Reassign…' })).toHaveFocus();
       });
@@ -1208,6 +1210,6 @@ describe('IssuePanel', () => {
     await screen.findByRole('dialog', { name: /^Drain c088: / });
     expect(drain).toHaveBeenCalledOnce();
     expect(source.getSnapshot().board.claimByHost.has('c088')).toBe(false);
-    expect(screen.queryByText(/now yours/)).toBeNull();
+    expect(screen.queryByText(/now assigned to you/)).toBeNull();
   });
 });

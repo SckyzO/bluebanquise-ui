@@ -190,12 +190,12 @@ const VIEWS: Record<string, View> = {
     part: (page) => [
       issue(page).getByRole('heading', { name: 'Nodes' }),
       issue(page).getByRole('table', { name: 'Nodes' }),
-      issue(page).getByText('Assigned'),
+      issue(page).getByText('Assigned', { exact: true }),
     ],
     shows: (page) => [
       issue(page).getByRole('heading', { name: 'What they have in common' }),
       issue(page).getByText('IB port 1 errors climb, cable to check'),
-      issue(page).getByText('Assigned'),
+      issue(page).getByText('Assigned', { exact: true }),
     ],
   },
   'shots/display': {

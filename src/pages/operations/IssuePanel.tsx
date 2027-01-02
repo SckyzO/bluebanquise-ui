@@ -33,7 +33,7 @@ import { useWindow } from '../../components/table/widths';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Board, Snapshot } from '../../data/model';
-import { fold } from '../../data/nodeset';
+import { fold, isOrAre } from '../../data/nodeset';
 import { noDataText, SLURMRESTD, waitingForStore } from '../../data/noData';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
@@ -235,9 +235,7 @@ export function IssuePanel({
   const note =
     yours.request !== request || yours.hosts.length === 0
       ? undefined
-      : breakable(
-          `${fold(yours.hosts)} ${yours.hosts.length === 1 ? 'is' : 'are'} now assigned to you.`
-        );
+      : breakable(`${fold(yours.hosts)} ${isOrAre(yours.hosts)} now assigned to you.`);
 
   // Assign to me, Reassign… and Unassign. A claim takes its button with it: the button now in its
   // place takes the focus, from the panel or from the question Reassign… asked. `from` had the

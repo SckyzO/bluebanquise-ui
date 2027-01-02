@@ -373,7 +373,7 @@ describe('NowTab', () => {
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'jdoe', false);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('c002 is assigned to you');
 
-    // Nothing left to take: the toast does not say "You are on", and it warns, it does not succeed.
+    // Nothing left to take: the toast does not say that they are assigned to you: it warns, it does not succeed.
     claim.mockResolvedValueOnce([]);
     await click(
       within(rowOf('c[001-002]')).getByRole('button', { name: 'Assign to me c[001-002]' })

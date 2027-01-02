@@ -1,6 +1,6 @@
 // The store's claims and their rules: what a user takes, what they let go of, and when a claim
 // ends. They read the claims as given: the caller keeps them and writes the entries they call for.
-import { fold } from '../data/nodeset';
+import { fold, isOrAre } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { NO_FIELDS, type StoreEntry } from './entries';
 import { StoreError } from './errors';
@@ -72,8 +72,6 @@ export function takeOf(
   const over = taken.some((name) => held.has(name));
   return { hosts: taken, action: over ? 'take over' : 'take' };
 }
-
-const isOrAre = (names: readonly string[]) => (names.length === 1 ? 'is' : 'are');
 
 /**
  * The user's own hosts among these, each once, in the order given: what a release lets go of.

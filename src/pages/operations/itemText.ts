@@ -84,9 +84,8 @@ export function whoText(row: Row): string | null {
 
 /**
  * "25 min ago: "rebooting it"", or, with no text to show, "25 min ago: note by jdoe" and
- * "25 min ago: Assigned to jdoe". The text of a
- * plan's entry is mostly the reason of the plan: what happened comes first, "Failed: "PDU swap"",
- * unless the text says it by itself.
+ * "25 min ago: Assigned to jdoe". The text of a plan's entry is mostly the reason of the plan: what
+ * happened comes first, "Failed: "PDU swap"", unless the text says it by itself.
  */
 export function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: number): string {
   const ago = `${formatDuration(now - update.at)} ago`;

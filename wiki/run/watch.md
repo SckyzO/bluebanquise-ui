@@ -77,7 +77,7 @@ groups:
           max(bbui_worker_leader) == 0
         for: 2m
         annotations:
-          summary: BBUI no longer ends the claims nor runs the planned maintenances
+          summary: BBUI no longer ends the assignments nor runs the planned maintenances
       - alert: BbuiWorkerReadsFail
         expr: sum by (pack) (increase(bbui_pack_read_errors_total[10m])) > 5
         annotations:
