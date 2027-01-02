@@ -29,10 +29,12 @@ const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
   <NewsBanner now={useNowData()} onHeight={onHeight} />
 );
 
+/** Apart from the cards, which would all be drawn again at each answer of Prometheus. */
+const Range = () => (useAllocated().followsRange ? <RangeInUrl /> : null);
+
 /** The list with the map beside it, or alone without it, then the widgets. */
 function Cards({ newsHeight }: { newsHeight: number }) {
   const { map: hasMap, widgets } = useOverviewChoices();
-  const { followsRange } = useAllocated();
   const { split } = useWindow();
   const map = useMapMode('overview');
   // Two cards side by side share a height, whatever each holds.
@@ -44,7 +46,7 @@ function Cards({ newsHeight }: { newsHeight: number }) {
         {hasMap && <MapCard {...map} />}
       </div>
       <WidgetLines lines={widgets} />
-      {followsRange && <RangeInUrl />}
+      <Range />
     </>
   );
 }
@@ -90,11 +92,12 @@ export function Overview() {
           <div className="flex flex-col gap-5">
             {phone ? (
               <div className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-4">
-                  {title}
-                  {buttons}
+                {title}
+                {/* Beside the title, they would leave no room for the count of the news. */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <ServicesLine />
+                  <div className="ms-auto">{buttons}</div>
                 </div>
-                <ServicesLine />
               </div>
             ) : (
               <div className="flex items-start gap-4">

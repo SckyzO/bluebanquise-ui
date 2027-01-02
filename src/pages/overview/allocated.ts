@@ -100,6 +100,9 @@ export function AllocatedProvider({ children }: { children?: ReactNode }) {
   const [stop, setStop] = useState<Stop | null>(null);
   const liveCpu = useLive('cpuAllocated', asked);
   const liveGpu = useLive('gpuAllocated', asked);
+  const followsRange = hasCard || hasPower;
+  // A card added later starts live, and not at a pause that nobody sees any more.
+  if (stop !== null && !followsRange) setStop(null);
   // A reset of the demo is another world, whose clock and values these are not of.
   const own = stop?.run === run ? stop : null;
   const paused = stop !== null;
@@ -114,7 +117,6 @@ export function AllocatedProvider({ children }: { children?: ReactNode }) {
       setStop(next ? { run, end: source.getSnapshot().now, cpu: liveCpu, gpu: liveGpu } : null),
     [source, run, liveCpu, liveGpu]
   );
-  const followsRange = hasCard || hasPower;
   const value = { cpu, gpu, power, followsRange, pause, onPaused };
   return createElement(AllocatedContext, { value }, children);
 }

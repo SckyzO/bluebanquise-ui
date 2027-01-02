@@ -18,7 +18,7 @@ export const MAP_CHOICE_KEYS = {
   slurm: 'bbui.map.slurm',
 } as const;
 
-/** What "Display" changes on the Overview, one key for each choice. */
+/** What "Add widget" and "Display" change on the Overview, one key for each choice. */
 export const OVERVIEW_CHOICE_KEYS = {
   look: 'bbui.overview.look',
   cpuGpuTile: 'bbui.overview.cpuGpuTile',

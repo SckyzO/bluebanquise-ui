@@ -15,7 +15,7 @@ import { AllocatedProvider, useAllocated } from './allocated';
 import { Kpis } from './Kpis';
 import { AllocatedCard, LoadCard, PowerCard } from './LoadCard';
 import { NowDataProvider } from './nowData';
-import { OverviewChoicesProvider } from './overviewChoices';
+import { OverviewChoicesProvider, useOverviewChoices } from './overviewChoices';
 
 type Query = Parameters<DataSource['queryRange']>[0];
 
@@ -177,6 +177,34 @@ describe('the CPUs and the GPUs allocated', () => {
     expect(now().refreshError).toBeNull();
     // The tile's question is the same all along.
     expect(new Set(pending)).toEqual(new Set([false]));
+  });
+
+  it('are live on a card added once the one that was paused has gone', async () => {
+    const Providers = nowWrapper(siteOf().site);
+    const { result } = renderHook(
+      () => ({
+        pause: useAllocated().pause,
+        onPaused: useAllocated().onPaused,
+        ...useOverviewChoices(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <Providers>
+            <OverviewChoicesProvider>
+              <AllocatedProvider>{children}</AllocatedProvider>
+            </OverviewChoicesProvider>
+          </Providers>
+        ),
+      }
+    );
+    await pass(SECOND);
+    await act(async () => result.current.onPaused(true));
+    // Another card that follows the same pause keeps it.
+    await act(async () => result.current.set({ widgets: [['happened'], ['power']] }));
+    expect(result.current.pause.paused).toBe(true);
+    await act(async () => result.current.set({ widgets: [['happened']] }));
+    await act(async () => result.current.set({ widgets: [['happened'], ['power']] }));
+    expect(result.current.pause.paused).toBe(false);
   });
 
   it('hold at a pause what the card had, until its question is answered', async () => {

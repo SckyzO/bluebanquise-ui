@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -457,6 +457,19 @@ describe('in a window too narrow for two columns', () => {
     expect(onPage()).toBe('map | storage load | happened');
     expect(press('Move Storage up')).toBeDisabled();
     expect(press('Move Storage down')).toHaveFocus();
+  });
+
+  it('keeps the focus on the same button when the window becomes so, and wide again', () => {
+    open();
+    press('Move Load and power down').focus();
+    for (const px of [700, 2560]) {
+      act(() => setWindowWidth(px));
+      expect(press('Move Load and power down')).toHaveFocus();
+    }
+    // The arrow of "Add" is not there in a narrow one.
+    press('Where to add Storage').focus();
+    act(() => setWindowWidth(700));
+    expect(within(panel()).getByRole('heading', { name: 'Widgets' })).toHaveFocus();
   });
 
   it('has no list any more once all is on the page', () => {

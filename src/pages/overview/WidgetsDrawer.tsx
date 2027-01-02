@@ -2,7 +2,15 @@
 // line. In a narrow window, one list after the other.
 import { IconButton, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { ArrowDown, ArrowUp, Check, Lock, X } from 'lucide-react';
-import { useId, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentType,
+  type FocusEvent,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { useTwoColumns } from '../../components/table/widths';
 import {
@@ -147,6 +155,20 @@ export function WidgetsDrawer(props: DrawerProps) {
   const site = useWidgetSite();
   const body = useRef<HTMLDivElement>(null);
   const voice = useDrawerVoice();
+  const { heading } = voice;
+  /** What the button with the focus does, empty for one with no name. */
+  const held = useRef<string | null>(null);
+  const hold = (event: FocusEvent<HTMLElement>) => {
+    held.current = event.target.dataset.action ?? '';
+  };
+  // One column or two: each button is then another element, and the focus went with the old one.
+  useEffect(() => {
+    if (held.current === null || document.activeElement !== document.body) return;
+    const same = body.current!.querySelector<HTMLButtonElement>(
+      `[data-action="${held.current}"]:enabled`
+    );
+    (same ?? heading.current)?.focus();
+  }, [hasColumns, heading]);
   const listTitle = useId();
   const [added, setAdded] = useState<WidgetId | null>(null);
 
@@ -355,7 +377,11 @@ export function WidgetsDrawer(props: DrawerProps) {
       {...props}
     >
       {hasColumns ? (
-        <div ref={body} className="grid h-full grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div
+          ref={body}
+          onFocus={hold}
+          className="grid h-full grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+        >
           <div className={column}>
             <Heading id={listTitle}>Add</Heading>
             {list(listed)}
@@ -377,7 +403,7 @@ export function WidgetsDrawer(props: DrawerProps) {
           </div>
         </div>
       ) : (
-        <div ref={body}>
+        <div ref={body} onFocus={hold}>
           <Heading>On the page</Heading>
           {firstLine}
           {rows(placed)}

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../app/keptChoice';
+import { TimeRangeContext } from '../app/timeRangeContext';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { newsCounter } from '../components/news/fixtures/news';
 import { ConfigContext, DEFAULT_CONFIG, type Config, type KpiKey } from '../config';
@@ -334,15 +335,17 @@ describe('Overview', () => {
     }
   });
 
-  it('has the two buttons beside the title on a phone, and the services under', () => {
+  it('has the two buttons beside the services on a phone, and the whole line for the title', () => {
     setWindowWidth(390);
     renderOverview();
     const title = screen.getByRole('heading', { level: 1 });
-    const line = displayButton().parentElement!.parentElement!;
-    expect(line).toContainElement(addButton());
-    expect(line).toContainElement(title);
-    expect(line).not.toContainElement(servicesWord());
-    expect(line.nextElementSibling).toBe(servicesWord());
+    const line = servicesWord().parentElement!;
+    expect(line.firstElementChild).toBe(servicesWord());
+    expect(line.lastElementChild).toContainElement(addButton());
+    expect(line.lastElementChild).toContainElement(displayButton());
+    // The count of the news comes and goes beside the title: the page does not move.
+    expect(line.previousElementSibling).toContainElement(title);
+    expect(line.previousElementSibling).toContainElement(newsCounter());
   });
 
   it('changes at once with what the button says, and is the same the next time', () => {
@@ -404,6 +407,37 @@ describe('Overview', () => {
     await findAllocated();
     expect(within(tile(ALLOCATED)).queryByRole('img')).toBeNull();
   });
+
+  it.each([
+    ['load', '?range=6h'],
+    ['power', '?range=6h'],
+    // No card has the range: nothing of it in the address.
+    ['queue', ''],
+  ] as const)(
+    'with the card %s, has the range picked on another page in its URL: "%s"',
+    (id, search) => {
+      const config = {
+        ...DEFAULT_CONFIG,
+        overview: { ...DEFAULT_CONFIG.overview, widgets: [[id]] },
+      };
+      const Search = () => <output data-testid="search">{useLocation().search}</output>;
+      render(
+        <ConfigContext value={{ config, warning: null }}>
+          <DataSourceProvider source={createSimulatorSource()}>
+            <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
+              <TimeRangeContext value={{ pick: '6h', setPick: () => {} }}>
+                <MemoryRouter>
+                  <Overview />
+                  <Search />
+                </MemoryRouter>
+              </TimeRangeContext>
+            </RoleContext>
+          </DataSourceProvider>
+        </ConfigContext>
+      );
+      expect(screen.getByTestId('search').textContent).toBe(search);
+    }
+  );
 
   it('has the range and Pause on the card they change, and none at the top of the page', () => {
     renderOverview();
