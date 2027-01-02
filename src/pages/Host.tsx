@@ -33,6 +33,7 @@ import {
 import { useGpuNow } from '../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
 import { verdictOf } from '../data/verdict';
+import { HANDS_ON } from './hosts/frame';
 import { attentionRows, attentionText } from './host/attention';
 import {
   HostActionDialogs,
@@ -241,8 +242,14 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     return <Navigate replace to={{ pathname: sectionPath(name, 'overview'), search, hash }} />;
   }
 
+  // The columns of the Overview go down to the end of the screen; the other sections are as high as
+  // they are.
+  const filled = section === 'overview';
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className={`flex flex-col gap-4 ${filled ? HANDS_ON : ''}`}
+      data-fills-page={filled || undefined}
+    >
       <HostPageHeader
         input={input}
         verdict={verdict}
@@ -273,7 +280,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         absent={absent}
       />
       {next}
-      <div data-host-section={section}>
+      <div data-host-section={section} className={filled ? HANDS_ON : undefined}>
         <Outlet
           context={
             {
@@ -287,19 +294,22 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               gpusError: gpuNow.error,
               absent,
               onLogbook: openLogbook,
-              todo: out ? (
-                <TodoCard
-                  input={input}
-                  steps={steps}
-                  intent={verdict.intent}
-                  view={run.view}
-                  onOpen={open}
-                  onProbe={probe}
-                  onRun={() => open('run')}
-                  onStop={run.stop}
-                  headingRef={cardHeading}
-                />
-              ) : undefined,
+              todo: out
+                ? (isNarrow) => (
+                    <TodoCard
+                      isNarrow={isNarrow}
+                      input={input}
+                      steps={steps}
+                      intent={verdict.intent}
+                      view={run.view}
+                      onOpen={open}
+                      onProbe={probe}
+                      onRun={() => open('run')}
+                      onStop={run.stop}
+                      headingRef={cardHeading}
+                    />
+                  )
+                : undefined,
             } satisfies HostOutlet
           }
         />

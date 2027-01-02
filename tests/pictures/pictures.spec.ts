@@ -163,13 +163,19 @@ const VIEWS: Record<string, View> = {
   },
   // The two close views of the wiki's first page, beside the map.
   'shots/home-host': {
-    // Narrower: the cards of the page are then whole, and still readable at a third of its width.
+    // Narrower: the page is then whole in its width, and still readable at a third of it.
     window: { width: 1440, height: 1440 },
     open: openG042,
-    part: (page) => [page.getByRole('main').getByRole('heading', { name: 'g042' }), todo(page)],
+    // From the title to the third step, as wide as the page.
+    part: (page) => [
+      page.getByRole('main').getByRole('heading', { name: 'g042' }),
+      button(page, /^Actions/),
+      button(todo(page), 'Probe now'),
+    ],
     shows: (page) => [
       page.getByText('Out of production: 2 to fix', { exact: true }),
-      todo(page).getByText('Resume in Slurm', { exact: true }),
+      button(todo(page), 'Probe now'),
+      page.getByRole('heading', { name: 'Metrics' }),
     ],
   },
   'shots/home-team': {

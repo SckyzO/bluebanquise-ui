@@ -1,56 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { lineOf, type Thresholds } from '../../data/thresholds';
-import {
-  axisFloor,
-  bands,
-  formatWithLimits,
-  limitsOf,
-  METRICS,
-  rangeStats,
-  tileScaleOf,
-} from './metrics';
+import { axisFloor, bands, formatWithLimits, limitsOf, METRICS, rangeStats } from './metrics';
 
 const metric = (key: string) => METRICS.find((m) => m.key === key)!;
 
 describe('limitsOf', () => {
-  /** The line of a rule on the memory available, under `value`. */
-  const line = (severity: 'warning' | 'critical', value: number) =>
-    lineOf({
-      name: 'HostOutOfMemory',
-      severity,
-      query: '',
-      forMs: 0,
-      keepFiringMs: 0,
-      evaluated: true,
-      error: null,
-      condition: { measure: 'instance:node_memory_available:percent', op: '<', value },
-      ignored: false,
-    })!;
-  const thresholds = (warning: number | null, critical: number | null): Thresholds => ({
-    warning: warning === null ? null : line('warning', warning),
-    critical: critical === null ? null : line('critical', critical),
-    covering: [],
-  });
-
   it('gives the warning, then the critical, each as the page writes it', () => {
-    expect(limitsOf(metric('memory'), thresholds(10, 5))).toEqual([
+    expect(limitsOf(metric('memory'), { warning: 90, critical: 95 })).toEqual([
       { level: 'warning', intent: 'warning', at: 90, text: 'warning 90 %' },
       { level: 'critical', intent: 'danger', at: 95, text: 'critical 95 %' },
     ]);
   });
 
   it('writes a threshold with its own decimals, which a value has not', () => {
-    const [limit] = limitsOf(metric('memory'), thresholds(7.5, null));
+    const [limit] = limitsOf(metric('memory'), { warning: 92.5, critical: null });
     expect(limit!.text).toBe('warning 92.5 %');
     expect(metric('memory').format(92.5)).toBe('93 %');
   });
 
   it('gives one for one severity, and nothing for none', () => {
-    expect(limitsOf(metric('memory'), thresholds(null, 5)).map((l) => l.text)).toEqual([
+    expect(limitsOf(metric('memory'), { warning: null, critical: 95 }).map((l) => l.text)).toEqual([
       'critical 95 %',
     ]);
-    expect(limitsOf(metric('memory'), thresholds(null, null))).toEqual([]);
-    expect(limitsOf(metric('memory'), null)).toEqual([]);
+    expect(limitsOf(metric('memory'), { warning: null, critical: null })).toEqual([]);
   });
 });
 
@@ -59,26 +30,6 @@ describe('formatWithLimits', () => {
     const format = formatWithLimits(metric('memory').format, '%', [87.5, 92.5]);
     expect([87.5, 92.5].map(format)).toEqual(['87.5 %', '92.5 %']);
     expect([87.4, 92.6, 90].map(format)).toEqual(['87 %', '93 %', '90 %']);
-  });
-});
-
-describe('tileScaleOf', () => {
-  // A sparkline does not draw a reference line outside its scale, and a scale fitted to the data
-  // would leave the threshold out on a host that runs cool.
-  it("reads Temperature's tile on 20 to 90 °C, and leaves the Metrics section's scale to the data", () => {
-    const temperature = metric('temperature');
-    expect(tileScaleOf(temperature, [])).toEqual({ min: 20, max: 90 });
-    expect(tileScaleOf(temperature, [75, 85])).toEqual({ min: 20, max: 90 });
-    expect([temperature.min, temperature.max]).toEqual([undefined, undefined]);
-  });
-
-  it('is widened to hold its highest line', () => {
-    expect(tileScaleOf(metric('temperature'), [75, 95])).toEqual({ min: 20, max: 95 });
-  });
-
-  it("is the metric's own scale otherwise", () => {
-    expect(tileScaleOf(metric('memory'), [90, 95])).toEqual({ min: 0, max: 100 });
-    expect(tileScaleOf(metric('cpu'), [])).toEqual({});
   });
 });
 

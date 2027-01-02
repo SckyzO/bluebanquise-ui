@@ -327,6 +327,14 @@ The watch list, in the menu on the left, names the first hosts that need a look.
 
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists [the steps left](out-and-back.md#bring-it-back). For [operators](roles.md).
 
+The Overview tab has three columns on a wide screen, in the same place on every host:
+
+- **Left**: what there is to do. The steps to bring the host back when it is out of production, then its probes, its jobs and its identity.
+- **Middle**: the measures. Load, memory, temperature and power, each on a chart with the limits of your alert rules as dashed lines, then a line per GPU.
+- **Right**: what happened. The journal, then the last log lines of every level.
+
+When a host fails, only the left column grows. On a narrower screen there are two columns, with the journal and the logs under them, and on a phone one.
+
 On the Probes tab, the demo can [test a probe](add-a-probe.md#try-a-probe-on-one-host) on this host.
 
 On the GPUs tab, each chart has a curve per GPU. Click a GPU in the legend of a chart to hide its curve there, and click it again to bring it back.

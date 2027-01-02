@@ -35,7 +35,8 @@
 /* A dialog, a panel or a form alone is never larger than on the screen. */
 .md-typeset
   img:is([src*='/shots/task-back-light.'], [src*='/shots/task-back-dark.'])[src*='#only-'] {
-  aspect-ratio: auto 2194 / 694;
+  max-width: 541px;
+  aspect-ratio: auto 1082 / 1264;
 }
 .md-typeset
   img:is([src*='/shots/task-logs-light.'], [src*='/shots/task-logs-dark.'])[src*='#only-'] {

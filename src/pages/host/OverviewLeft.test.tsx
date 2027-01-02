@@ -15,7 +15,7 @@ import { hostFixture, wholeDetail } from '../../data/fixtures/hosts';
 import type { GpuPresence } from './gpus';
 import { JobsCard } from './JobsCard';
 import { LatestLogs } from './LatestLogs';
-import { MetricTiles } from './MetricTiles';
+import { MetricsCard } from './MetricsCard';
 import { OverviewTab } from './OverviewTab';
 import { ProbesSummary } from './ProbesSummary';
 import { createJobsOn } from './jobsOn';
@@ -46,7 +46,15 @@ describe('ProbesSummary', () => {
   const show = (name: Parameters<typeof hostFixture>[0]) => {
     const { detail } = hostFixture(name);
     const now = (detail.supervision.lastProbe ?? NOW) + 120_000;
-    render(<ProbesSummary host={HOST} read={READ} supervision={detail.supervision} now={now} />);
+    render(
+      <ProbesSummary
+        oneLineEach
+        host={HOST}
+        read={READ}
+        supervision={detail.supervision}
+        now={now}
+      />
+    );
     return { supervision: detail.supervision };
   };
 
@@ -85,6 +93,7 @@ describe('ProbesSummary', () => {
     );
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={READ}
         supervision={{ ...base, probes }}
@@ -103,6 +112,7 @@ describe('ProbesSummary', () => {
     ];
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={READ}
         supervision={{ ...base, probes }}
@@ -127,6 +137,7 @@ describe('ProbesSummary', () => {
     );
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={READ}
         supervision={{ ...base, probes }}
@@ -156,6 +167,7 @@ describe('ProbesSummary', () => {
     );
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={READ}
         supervision={{ ...base, probes }}
@@ -174,6 +186,7 @@ describe('ProbesSummary', () => {
     );
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={READ}
         supervision={{ ...base, probes }}
@@ -198,7 +211,9 @@ describe('ProbesSummary', () => {
       lastProbe: NOW,
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
-    render(<ProbesSummary host={HOST} read={READ} supervision={supervision} now={NOW} />);
+    render(
+      <ProbesSummary oneLineEach host={HOST} read={READ} supervision={supervision} now={NOW} />
+    );
     expect(screen.getByText('10 of 10 passed')).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Checks' });
     expect(
@@ -222,7 +237,7 @@ describe('ProbesSummary', () => {
   it('names no Probe now where BBUI cannot start one', () => {
     const { supervision } = hostFixture('never-probed').detail;
     render(
-      <ProbesSummary host={HOST} read={READ} supervision={supervision} now={NOW} />,
+      <ProbesSummary oneLineEach host={HOST} read={READ} supervision={supervision} now={NOW} />,
       CAN_NOTHING
     );
     expect(screen.getByText('The loop has not reached this host yet.')).toBeInTheDocument();
@@ -239,7 +254,13 @@ describe('ProbesSummary', () => {
       refusedLogin: false,
     } as const;
     render(
-      <ProbesSummary host={HOST} read={{ asOf: 1, failure }} supervision={supervision} now={NOW} />
+      <ProbesSummary
+        oneLineEach
+        host={HOST}
+        read={{ asOf: 1, failure }}
+        supervision={supervision}
+        now={NOW}
+      />
     );
     expect(screen.getByText('Never probed')).toBeInTheDocument();
     expect(screen.getByText('Could not refresh: Supervision does not answer.')).toBeVisible();
@@ -249,6 +270,7 @@ describe('ProbesSummary', () => {
     const { supervision } = hostFixture('c001').detail;
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={READ}
         supervision={{ ...supervision, probes: [] }}
@@ -262,6 +284,7 @@ describe('ProbesSummary', () => {
   it('says why Supervision gives nothing of the host, and counts nothing', () => {
     render(
       <ProbesSummary
+        oneLineEach
         host={HOST}
         read={{ asOf: null, failure: null }}
         supervision={null}
@@ -274,23 +297,23 @@ describe('ProbesSummary', () => {
   });
 });
 
-function mountTiles(source: DataSource, host: string, url: string, paused = false) {
+function mountMetrics(source: DataSource, host: string, url: string, paused = false) {
   rtlRender(
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
-        <MetricTiles host={host} paused={paused} />
+        <MetricsCard host={host} paused={paused} />
       </MemoryRouter>
     </DataSourceProvider>
   );
 }
 
-describe('MetricTiles', () => {
-  it("shows four tiles, Load (1 min), Memory used, Temperature, Power (BMC), on the page's range", async () => {
-    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=6h');
+describe('MetricsCard', () => {
+  it("shows four charts, Load (1 min), Memory used, Temperature, Power (BMC), on the page's range", async () => {
+    mountMetrics(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=6h');
     for (const title of ['Load (1 min)', 'Memory used', 'Temperature', 'Power (BMC)']) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
-    expect(await screen.findAllByRole('img', { name: /, last 6 hours$/ })).toHaveLength(4);
+    expect(await screen.findAllByLabelText(/, last 6 hours$/)).toHaveLength(4);
     expect(screen.getByRole('heading', { level: 2, name: 'Metrics' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Metrics' })).toHaveAttribute(
       'href',
@@ -299,32 +322,32 @@ describe('MetricTiles', () => {
   });
 
   it('says the thresholds of the rules that cover the host, and none under Load or Power', async () => {
-    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'mg1', '/hosts/mg1?range=30m');
-    await screen.findAllByRole('img', { name: /, last 30 minutes$/ });
+    mountMetrics(createSimulatorSource(createWorld(NOW + 1234)), 'mg1', '/hosts/mg1?range=30m');
+    await screen.findAllByLabelText(/, last 30 minutes$/);
     expect(await screen.findByText('warning 90 %, critical 95 %')).toBeInTheDocument();
     expect(await screen.findByText('warning 75 °C, critical 85 °C')).toBeInTheDocument();
     expect(screen.getAllByText(/^warning /)).toHaveLength(2);
   });
 
   it('says nothing under the Memory of a compute node, which no rule covers', async () => {
-    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=30m');
+    mountMetrics(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=30m');
     expect(await screen.findByText('warning 75 °C, critical 85 °C')).toBeInTheDocument();
     expect(screen.getAllByText(/^warning /)).toHaveLength(1);
   });
 
-  it('says "No sample", and nothing of the rules, on a tile with no value', async () => {
+  it('says "No sample", and nothing of the rules, on a metric with no value', async () => {
     const source = createSimulatorSource(createWorld(NOW + 1234));
     const queryRange: DataSource['queryRange'] = async (q) => ({
       ...(await source.queryRange(q)),
       points: [],
     });
-    mountTiles({ ...source, queryRange }, 'mg1', '/hosts/mg1?range=30m');
+    mountMetrics({ ...source, queryRange }, 'mg1', '/hosts/mg1?range=30m');
     expect(await screen.findAllByText('No sample')).toHaveLength(3);
     expect(screen.queryByText(/^warning /)).toBeNull();
   });
 
   it('says "No sample: the BMC does not answer" on c330', async () => {
-    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c330', '/hosts/c330?range=30m');
+    mountMetrics(createSimulatorSource(createWorld(NOW + 1234)), 'c330', '/hosts/c330?range=30m');
     expect(await screen.findByText('No sample: the BMC does not answer')).toBeInTheDocument();
   });
 });
@@ -367,6 +390,18 @@ describe('JobsCard', () => {
     expect(screen.getByText('running on g042')).toBeInTheDocument();
     expect(within(rows[0]!).getByText(String(first.id))).toHaveClass('font-mono');
     expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/hosts/c017/jobs');
+  });
+
+  it('leaves the partition out of a narrow card', () => {
+    const jobs = jobsOn(snap.jobs.running, 'g042');
+    render(<JobsCard input={g042} jobs={jobs} read={READ} now={now} isNarrow />);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual([
+      'Job',
+      'Name',
+      'User',
+      'CPUs',
+      'Runtime',
+    ]);
   });
 
   it('shows — in CPUs and Runtime for a job with no cpus and no start', () => {
@@ -478,7 +513,7 @@ describe('LatestLogs', () => {
         }}
       >
         <DataSourceProvider source={source}>
-          <LatestLogs host="c017" now={NOW} />
+          <LatestLogs host="c017" />
         </DataSourceProvider>
       </PreferencesContext>
     );
@@ -487,11 +522,12 @@ describe('LatestLogs', () => {
   }
   const NONE = { host: '', group: '', rack: '', unit: '', contains: '', only: 'c017' };
 
-  it('is titled Logs, with the warnings and errors in a log named for the host', async () => {
-    const queryLogs = await card(() => [line(1, 'one'), line(2, 'two', 'warning')]);
+  it('is titled Logs, with the last lines of every level in a log named for the host', async () => {
+    const queryLogs = await card(() => [line(1, 'one', 'info'), line(2, 'two', 'warning')]);
     expect(screen.getByRole('heading', { level: 2, name: 'Logs' })).toBeInTheDocument();
-    expect(screen.getByText(/warning and above, 24 h/)).toBeInTheDocument();
-    const log = screen.getByRole('log', { name: 'Warnings and errors of c017' });
+    expect(screen.getByText('the last lines, every level')).toBeInTheDocument();
+    const log = screen.getByRole('log', { name: 'Last lines of c017' });
+    expect(log).toHaveTextContent('one');
     expect(log).toHaveTextContent('two');
     expect(log).toHaveTextContent('kernel');
     expect(within(log).getByText('WARN')).toBeInTheDocument();
@@ -499,14 +535,14 @@ describe('LatestLogs', () => {
       within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
     ).toHaveAttribute('href', '/hosts/c017/logs');
     expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
-      { ...NONE, levels: ['error', 'warning'], windowMs: DAY, limit: 5 },
+      { ...NONE, levels: [], windowMs: DAY, limit: 50 },
     ]);
   });
 
-  it('asks for the oldest line of the host when it has no warning', async () => {
+  it('asks for the oldest line of the host when it has no line in 24 h', async () => {
     const queryLogs = await card(() => []);
     expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
-      { ...NONE, levels: ['error', 'warning'], windowMs: DAY, limit: 5 },
+      { ...NONE, levels: [], windowMs: DAY, limit: 50 },
       { ...NONE, levels: [], windowMs: 7 * DAY, limit: 1, oldest: true },
     ]);
     expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
@@ -514,19 +550,13 @@ describe('LatestLogs', () => {
     expect(screen.queryByRole('log')).toBeNull();
   });
 
-  it('claims no 24 h when the lines held reach back less than that', async () => {
-    await card((q) => (q.oldest ? [info(1, 60_000)] : []));
-    expect(screen.getByText('No warning or error in what Loki holds now.')).toBeInTheDocument();
-    expect(screen.queryByText('No error in the last 24 h')).toBeNull();
-  });
-
-  it('says "No error in the last 24 h" when the lines held reach back 24 h and none is above info', async () => {
-    await card((q) => (q.oldest ? [info(1, DAY)] : []));
-    expect(screen.getByText('No error in the last 24 h')).toBeInTheDocument();
+  it('says "in the last 24 h" when Loki has an older line of the host', async () => {
+    await card((q) => (q.oldest ? [info(1, 2 * DAY)] : []));
+    expect(screen.getByText('No line from c017 in the last 24 h.')).toBeInTheDocument();
     expect(screen.queryByRole('log')).toBeNull();
   });
 
-  const NOTHING = /No line from|No warning|No error/;
+  const NOTHING = /No line from/;
 
   it('says that it is loading, and nothing of the lines, before the first answer', async () => {
     await card(() => new Promise(() => {}));
@@ -535,14 +565,14 @@ describe('LatestLogs', () => {
   });
 
   it.each([
-    ['the warnings', () => Promise.reject(new Error('Loki does not answer.'))],
+    ['the last lines', () => Promise.reject(new Error('Loki does not answer.'))],
     [
       'the oldest line',
       (q: LogQuery) => (q.oldest ? Promise.reject(new Error('Loki does not answer.')) : []),
     ],
   ])('says why when Loki does not give %s, and nothing of the lines', async (_, answer) => {
     await card(answer);
-    expect(screen.getByText('Loki does not answer.')).toBeInTheDocument();
+    expect(screen.getByText('Could not read the logs: Loki does not answer.')).toBeInTheDocument();
     expect(screen.queryByText('Loading lines…')).toBeNull();
     expect(screen.queryByText(NOTHING)).toBeNull();
   });
@@ -578,8 +608,8 @@ describe('LatestLogs', () => {
   });
 });
 
-describe('the 2 x 2 block of the Overview', () => {
-  // One cluster for the block: the cards only read it.
+describe('the three columns of the Overview', () => {
+  // One cluster for them all: the cards only read it.
   const simulator = createSimulatorSource(createWorld(NOW + 1234));
   const queryGpus = vi.fn(simulator.queryGpus);
   const source = { ...simulator, queryGpus } as DataSource;
@@ -594,7 +624,12 @@ describe('the 2 x 2 block of the Overview', () => {
   });
 
   /** The Overview of `name`, with the GPUs the page found on it. */
-  async function overview(name: string, gpus: GpuPresence | null, absent: HostSection[] = []) {
+  async function overview(
+    name: string,
+    gpus: GpuPresence | null,
+    absent: HostSection[] = [],
+    todo?: () => ReactElement
+  ) {
     queryGpus.mockClear();
     rtlRender(
       <DataSourceProvider source={source}>
@@ -609,68 +644,49 @@ describe('the 2 x 2 block of the Overview', () => {
               onLogbook={() => {}}
               gpus={gpus}
               absent={new Set(absent)}
+              todo={todo}
             />
           </MemoryRouter>
         </RoleContext>
       </DataSourceProvider>
     );
-    // The four Metrics tiles have drawn: every query of the block has answered.
-    await waitFor(() =>
-      expect(screen.getAllByRole('img', { name: /, last 30 minutes$/ })).toHaveLength(4)
-    );
+    // The four charts have drawn: every query of the cards has answered.
+    await waitFor(() => expect(screen.getAllByLabelText(/, last 30 minutes$/)).toHaveLength(4));
   }
 
   const card = (title: string) => screen.getByRole('region', { name: title });
-  const titles = () =>
-    screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
-  const AT_WIDE = '@min-[117.5rem]/overview:';
+  /** The titles of each column's cards, from the left. */
+  const columns = () =>
+    [...card('Metrics').closest('.grid')!.children].map((column) =>
+      within(column as HTMLElement)
+        .getAllByRole('region')
+        .map((region) => within(region).getByRole('heading', { level: 2 }).textContent?.trim())
+    );
 
-  it('puts GPUs after Metrics in the reading order', async () => {
+  it('puts what there is to do, then the measures, then what happened', async () => {
     await overview('g042', { inTrouble: 0, total: 4 });
     await screen.findByText('4 × H100 · dcgm-exporter, now');
-    expect(titles()).toEqual(['Probes', 'Metrics', 'GPUs', 'Jobs', 'Logs', 'Journal', 'Identity']);
+    expect(columns()).toEqual([
+      ['Probes', 'Jobs', 'Identity'],
+      ['Metrics', 'GPUs'],
+      ['Journal', 'Logs'],
+    ]);
   });
 
-  it('gives each card of the block its place from 117.5 rem, GPUs under Metrics', async () => {
-    await overview('g042', { inTrouble: 0, total: 4 });
-    const places: [string, string[]][] = [
-      ['Probes', ['col-start-1', 'row-start-1']],
-      ['Metrics', ['col-start-2', 'row-start-1']],
-      ['GPUs', ['col-start-2', 'row-start-2']],
-      // Jobs spans GPUs and Logs, at its own height.
-      ['Jobs', ['col-start-1', 'row-start-2', 'row-span-2', 'self-start']],
-      ['Logs', ['col-start-2', 'row-start-3']],
-    ];
-    const block = card('Probes').parentElement!.parentElement!;
-    for (const [title, place] of places) {
-      const cell = card(title).parentElement!;
-      expect(cell.parentElement, title).toBe(block);
-      expect(cell, title).toHaveClass(place.map((p) => AT_WIDE + p).join(' '), { exact: true });
-    }
-    expect(block.children).toHaveLength(5);
-  });
-
-  it('keeps the block as it is on a host with no GPU: four cards, no place, no GPU query', async () => {
+  it('has no GPUs card and asks nothing of them on a host with none', async () => {
     await overview('c017', null);
-    expect(titles()).toEqual(['Probes', 'Metrics', 'Jobs', 'Logs', 'Journal', 'Identity']);
-    const block = card('Probes').parentElement!;
-    expect([...block.children]).toEqual(['Probes', 'Metrics', 'Jobs', 'Logs'].map(card));
+    expect(columns()).toEqual([['Probes', 'Jobs', 'Identity'], ['Metrics'], ['Journal', 'Logs']]);
     expect(queryGpus).not.toHaveBeenCalled();
   });
 
-  it('leaves no hole for the cards of a pack that the site does not have', async () => {
-    await overview('c017', null, ['probes']);
-    expect(titles()).toEqual(['Metrics', 'Jobs', 'Logs', 'Journal', 'Identity']);
-    const block = card('Metrics').parentElement!;
-    expect([...block.children]).toEqual(['Metrics', 'Jobs', 'Logs'].map(card));
-    // Three cards in two columns: the last takes both.
-    expect(block).toHaveClass(`${AT_WIDE}[&>:last-child]:col-span-2`);
+  it('puts the to-do card of a host that is out first', async () => {
+    await overview('c017', null, [], () => <section aria-label="To do">To do</section>);
+    const [left] = card('Metrics').closest('.grid')!.children;
+    expect(left!.firstElementChild).toBe(screen.getByRole('region', { name: 'To do' }));
   });
 
-  it('gives no place to the cards left on a host with GPUs: they fill the block in order', async () => {
-    await overview('g042', { inTrouble: 0, total: 4 }, ['jobs']);
-    const block = card('Probes').parentElement!;
-    expect([...block.children]).toEqual(['Probes', 'Metrics', 'GPUs', 'Logs'].map(card));
-    expect(block.className).not.toMatch(/last-child/);
+  it('has no card for a pack or a tool that the site does not have', async () => {
+    await overview('c017', null, ['probes', 'jobs', 'logs']);
+    expect(columns()).toEqual([['Identity'], ['Metrics'], ['Journal']]);
   });
 });

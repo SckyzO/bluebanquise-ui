@@ -1,7 +1,6 @@
 import type { HostMetric } from '../../data/range';
-import type { Thresholds } from '../../data/thresholds';
 
-// The four series of the Metrics section and of the Overview tiles: one list for both.
+// The four series of the Metrics section and of the Overview's Metrics card: one list for both.
 export type Metric = {
   key: HostMetric;
   title: string;
@@ -14,12 +13,7 @@ export type Metric = {
   /** The unit of its thresholds, for a metric the alert rules can set some on. */
   unit?: string;
   /**
-   * The scale of the Overview tile, when the metric's own does not hold its thresholds: a sparkline
-   * leaves out a reference line outside its scale. A threshold or a value beyond it widens it.
-   */
-  tileScale?: { min: number; max: number };
-  /**
-   * The step the Metrics section's value axis starts on, under the lowest point, for a metric with
+   * The step the value axis starts on, under the lowest point, for a metric with
    * no `min`: from 0, its line would be flat.
    */
   axisStep?: number;
@@ -47,8 +41,6 @@ export const METRICS: Metric[] = [
     format: (v) => `${v.toFixed(0)} °C`,
     empty: 'No sample',
     unit: '°C',
-    // The tile shows this range at least. The Metrics section keeps its scale fitted to the data.
-    tileScale: { min: 20, max: 90 },
     axisStep: 10,
     warnTop: 90,
   },
@@ -73,15 +65,18 @@ export type Limit = {
 /** The names of the thresholds in a chart's tooltip. */
 const LIMIT_NAMES = { warning: 'Warning', critical: 'Critical' };
 
-/** The thresholds of a metric's chart, the warning first; none while they are not known. */
-export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | null): Limit[] {
+/** The thresholds of a metric's chart, the warning first, from where each is: null for none. */
+export function limitsOf(
+  metric: Pick<Metric, 'unit'>,
+  ats: Record<Limit['level'], number | null>
+): Limit[] {
   const levels = [
     { level: 'warning', intent: 'warning' },
     { level: 'critical', intent: 'danger' },
   ] as const;
   return levels.flatMap(({ level, intent }) => {
-    const at = thresholds?.[level]?.at;
-    return at === undefined ? [] : [{ level, intent, at, text: `${level} ${at} ${metric.unit}` }];
+    const at = ats[level];
+    return at === null ? [] : [{ level, intent, at, text: `${level} ${at} ${metric.unit}` }];
   });
 }
 
@@ -106,15 +101,6 @@ export function formatWithLimits(
   return (v) => (limits.includes(v) ? `${v} ${unit}` : format(v));
 }
 
-/**
- * The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`,
- * widened to hold the highest of `lines`.
- */
-export function tileScaleOf(metric: Metric, lines: number[]): { min?: number; max?: number } {
-  const { min, max } = metric.tileScale ?? metric;
-  return { min, max: max === undefined ? undefined : Math.max(max, ...lines) };
-}
-
 /** The lowest point, the average and the highest point of a series; nothing for no point. */
 export function rangeStats(values: number[]): { min: number; avg: number; max: number } | null {
   if (values.length === 0) return null;
@@ -130,7 +116,7 @@ export function rangeStats(values: number[]): { min: number; avg: number; max: n
 }
 
 /**
- * Where the Metrics section's value axis starts: the metric's `min`, else one `axisStep` under the
+ * Where the value axis of a chart starts: the metric's `min`, else one `axisStep` under the
  * lowest point, rounded down to the step and never under 0, else 0 (`LineAreaChart`'s own start).
  * The lines count as points, so a host that runs past them still has them on the chart.
  */
@@ -172,9 +158,3 @@ export function bands(
       : []),
   ];
 }
-
-/**
- * The most points a sparkline of the Overview draws: a longer series is averaged into as many
- * groups, so one sampled every 5 s reads as a trend and not as noise.
- */
-export const SPARK_POINTS = 30;

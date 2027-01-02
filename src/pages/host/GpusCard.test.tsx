@@ -94,6 +94,21 @@ describe('the GPUs card of the Overview', () => {
     expect(screen.queryByText(/: Xid/)).toBeNull();
   });
 
+  it.each([4, 6, 8])('has a line for each of %i GPUs, tighter from five on', async (count) => {
+    const { source } = spied(createWorld(NOW), (gpus) =>
+      Array.from({ length: count }, (_, index) => ({ ...gpus[index % gpus.length]!, index }))
+    );
+    mount(source);
+    await waitFor(() => expect(within(card()).getAllByRole('listitem')).toHaveLength(count));
+    const lines = within(card()).getAllByRole('listitem');
+    expect(lines.map((li) => within(li).getByText(/^GPU \d$/).textContent)).toEqual(
+      Array.from({ length: count }, (_, n) => `GPU ${n}`)
+    );
+    expect(lines.map((li) => li.classList.contains('h-7'))).toEqual(
+      Array.from({ length: count }, () => count > 4)
+    );
+  });
+
   it('writes the models the inventory lists in the head until the GPUs answer', async () => {
     mount({ ...spied().source, queryGpus: () => new Promise<HostGpu[]>(() => {}) });
     expect(await screen.findByText('4 × H100 · dcgm-exporter, now')).toBeInTheDocument();
