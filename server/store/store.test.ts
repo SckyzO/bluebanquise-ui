@@ -247,6 +247,24 @@ describe('createServerStore on a SQLite file', () => {
     expect(await store.revision()).toBe(2);
   });
 
+  it('a board reads 7 days of entries, and counts the news of an older visit', async () => {
+    clock = NOW - 60 * DAY;
+    await store.markRead(JDOE);
+    clock = NOW - 50 * DAY;
+    await store.addNote(ALICE, ['c001'], 'Fan noisy');
+    clock = NOW;
+    const windows: number[][] = [];
+    const board = await storeOn({
+      ...repository,
+      entriesSince: (...window) => {
+        windows.push(window.filter((at) => at !== undefined));
+        return repository.entriesSince(...window);
+      },
+    }).board(JDOE, TODAY);
+    expect(board.since_last_visit).toEqual({ notes: 1, maintenances: 0 });
+    expect(windows).toEqual([[NOW - 7 * DAY]]);
+  });
+
   it('a board reaches back to the last visit and to the oldest time out', async () => {
     clock = NOW - 60 * DAY;
     await store.addNote(ALICE, ['c001'], 'waiting for a PSU');
