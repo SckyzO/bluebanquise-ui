@@ -173,6 +173,8 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/home-team': {
+    // Under 1920 px: the wider panel is too wide for the shape of the home page's pictures.
+    window: { width: 1440, height: 1440 },
     open: at('/operations?issue=c098'),
     part: (page) => [
       issue(page).getByRole('heading', { name: 'Nodes' }),
