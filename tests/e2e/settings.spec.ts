@@ -111,15 +111,15 @@ test('the banner of the demo has as much room above as below', async ({ page }) 
   await openSettings(page, 'general');
   const banner = page
     .getByText(/^Demo\. Changes are saved/)
-    .locator('xpath=ancestor::*[contains(@class,"mt-6")][1]');
+    .locator('xpath=ancestor::*[contains(@class,"mt-5")][1]');
   const [tabs, box, card] = await boxes(
     page,
     page.getByRole('tablist'),
     banner,
     page.getByRole('region', { name: 'Cluster', exact: true })
   );
-  expect(Math.round(box.y - (tabs.y + tabs.height))).toBe(24);
-  expect(Math.round(card.y - (box.y + box.height))).toBe(24);
+  expect(Math.round(box.y - (tabs.y + tabs.height))).toBe(20);
+  expect(Math.round(card.y - (box.y + box.height))).toBe(20);
 });
 
 // Adds two links in Settings, General; the row ids are those of the Repeater in GeneralTab.

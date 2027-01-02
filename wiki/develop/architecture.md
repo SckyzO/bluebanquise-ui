@@ -73,7 +73,7 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 ## The pages
 
-Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFrame` (`src/components/PageFrame.tsx`), so that the buttons and the spaces are the same from one page to another. `make lint` refuses the `PageHeader` of Cosmos anywhere else, and `tests/e2e/page-head.spec.ts` measures the pages.
+Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFrame` (`src/components/PageFrame.tsx`), so that the buttons and the spaces are the same from one page to another. The two that say there is nothing there, an unknown address and an unknown host, have neither. `make lint` refuses the `PageHeader` of Cosmos anywhere else, and `tests/e2e/page-head.spec.ts` measures the pages.
 
 | What they share      | The rule                                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,4 +1,4 @@
-import { IconButton, TimeRangeSelect } from '@sckyzo/cosmos-react';
+import { Button, TimeRangeSelect } from '@sckyzo/cosmos-react';
 import { Pause, Play } from 'lucide-react';
 import { RANGES } from '../app/timeRange';
 import { useRangeUrlSync, useTimeRange } from '../app/timeRangeContext';
@@ -31,14 +31,14 @@ export function TimeRangeControls({
         {...(!phone && { paused, onPausedChange: onPaused })}
       />
       {phone && (
-        <IconButton
-          variant="outline"
+        <Button
+          variant="secondary"
+          shape="square"
+          icon={Icon}
           aria-label={word}
           title={word}
           onClick={() => onPaused(!paused)}
-        >
-          <Icon aria-hidden />
-        </IconButton>
+        />
       )}
     </>
   );

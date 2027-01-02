@@ -4,17 +4,25 @@ import { boxes, switchRole } from './helpers';
 // Every page has one head and one set of spaces (src/components/PageHead.tsx and PageFrame.tsx).
 
 // The Overview keeps 20 px under its head and between its rows, to be whole at 2560x1440.
-const PAGES: { url: string; under?: number }[] = [
+// `controls` are those of the head, in order, and `filled` says that the last is filled.
+const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolean }[] = [
   { url: '/', under: 20 },
-  { url: '/operations' },
-  { url: '/hosts' },
+  { url: '/operations', controls: ['Plan a maintenance', 'Add a note'], filled: true },
+  { url: '/hosts', controls: ['Saved', 'Save filter', 'Add a probe'], filled: true },
   { url: '/hosts?tab=groups' },
-  { url: '/hosts/c330' },
+  {
+    url: '/hosts/c330',
+    controls: ['Time range', 'Pause', 'Power', 'Actions', 'Probe now'],
+    filled: true,
+  },
   { url: '/hosts/c330/metrics' },
   { url: '/slurm' },
   { url: '/alerts' },
   { url: '/alerts?tab=rules' },
-  { url: '/logs' },
+  {
+    url: '/logs',
+    controls: ['Time range', 'Pause', 'Saved', 'Save filter', 'Open in Explore'],
+  },
   { url: '/profile' },
   { url: '/settings' },
 ];
@@ -37,7 +45,15 @@ const headOf = (page: Page) =>
       controls: shown.map((el) => {
         const { x, y, width, height } = el.getBoundingClientRect();
         const name = el.getAttribute('aria-label') ?? el.textContent.trim();
-        return { name, x, y, width, height, filled: el.classList.contains('bg-brand-500') };
+        return {
+          name,
+          text: el.textContent.trim(),
+          x,
+          y,
+          width,
+          height,
+          filled: el.classList.contains('bg-brand-500'),
+        };
       }),
       under:
         head.nextElementSibling!.getBoundingClientRect().top - head.getBoundingClientRect().bottom,
@@ -45,7 +61,7 @@ const headOf = (page: Page) =>
   });
 
 for (const width of [1440, 390]) {
-  for (const { url, under = 24 } of PAGES) {
+  for (const { url, under = 24, controls, filled = false } of PAGES) {
     test(`at ${width} px the head of ${url} is that of every page`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
@@ -58,31 +74,25 @@ for (const width of [1440, 390]) {
       for (const [i, c] of head.controls.entries()) {
         expect(c.height, c.name).toBe(36);
         const next = head.controls[i + 1];
-        if (next === undefined || next.y !== c.y) continue;
+        // On one line when they share some of their height, whatever it is.
+        if (next === undefined || next.y >= c.y + c.height) continue;
         // The state of the services is a word, further from the buttons.
         const gap = Math.round(next.x - (c.x + c.width));
         if (!/^\d+ services?|^All services/.test(c.name)) expect(gap, c.name).toBe(8);
       }
-      // One filled button at most, and the last.
-      const filled = head.controls.flatMap((c, i) => (c.filled ? [i] : []));
-      expect(filled).toEqual(filled.length === 0 ? [] : [head.controls.length - 1]);
+      if (controls) {
+        const names = head.controls.map((c) => c.name.replace(/, \d+ to handle$/, ''));
+        expect(names).toEqual(controls);
+        expect(head.controls.at(-1)!.filled).toBe(filled);
+      }
+      // No other is filled.
+      expect(head.controls.slice(0, -1).filter((c) => c.filled)).toEqual([]);
+      // On a phone Pause is its icon alone.
+      const pause = head.controls.find((c) => c.name === 'Pause');
+      if (pause && width === 390) expect([pause.text, pause.width]).toEqual(['', 36]);
     });
   }
 }
-
-test('the head of a host ends with Probe now, the one filled button', async ({ page }) => {
-  await page.goto('/hosts/c330');
-  await expect(page.getByRole('heading', { level: 1, name: 'c330' })).toBeVisible();
-  const { controls } = await headOf(page);
-  expect(controls.map((c) => c.name.replace(/, \d+ to handle$/, ''))).toEqual([
-    'Time range',
-    'Pause',
-    'Power',
-    'Actions',
-    'Probe now',
-  ]);
-  expect(controls.at(-1)!.filled).toBe(true);
-});
 
 test('there are 20 px under the tabs, and 24 between two cards', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
