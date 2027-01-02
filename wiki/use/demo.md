@@ -60,9 +60,11 @@ The Director is the panel at the bottom right. It makes things happen on the clu
 2. Choose "Start", then "Next step" for each step. "Autoplay" runs them for you, 7 seconds apart.
 3. Watch the page. With "Follow" on, BBUI opens the page of each step.
 
+You can pick another scenario before the end of one. The cluster stays as the first one left it: "Reset cluster" puts it back in order.
+
 ### GPU failure on g042
 
-One failure from start to end. A GPU overheats and then stops answering, the checks fail and the node is drained. `jdoe` takes it, swaps the GPU and brings the node back.
+One failure from start to end. A GPU overheats and then stops answering, the checks fail and the node is drained. `jdoe` acknowledges the node, swaps the GPU and brings the node back.
 
 Look at the page of `g042`: the GPU's temperature, the alerts, and "Back to production", where the steps get done one after the other. After the last step, wait up to half a minute: the node is Resuming, then in production.
 
@@ -76,13 +78,13 @@ Look at the Overview: "Rack r05 is down" comes first in "What needs someone", th
 
 `jdoe` plans an update of four nodes. The plan drains them, starts their maintenance, checks them at the end and brings them back without anyone.
 
-Look at Operations: the plan in Planned, the nodes in Now while the maintenance runs, then "Back today".
+Look at Operations: the plan in Planned, the nodes in Now while the maintenance runs, then "Back today". To play it again before the plan has ended, choose "Reset cluster" first.
 
 ### Missed plan
 
 BBUI was stopped when the maintenance of `c[033-064]` was due, and is back 80 minutes later. The plan waits for someone.
 
-Look at Now and Planned in Operations: the banner, then the panel of the plan, which says why. The second step starts it. You can also start or cancel it yourself.
+Look at Now and Planned in Operations: the banner, then the panel of the plan, which says why. The second step starts it. You can also start or cancel it yourself. The scenario plays once: to play it again, choose "Reset cluster" first.
 
 ## What the demo does its own way
 
