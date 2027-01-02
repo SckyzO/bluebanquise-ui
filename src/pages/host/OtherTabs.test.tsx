@@ -151,13 +151,19 @@ describe('HostLogs', () => {
   /** The section on a Loki that answers `answer`; `tails` are the followings it was asked for. */
   async function show(
     answer: (q: LogQuery) => Promise<LogLine[]> = () => Promise.resolve([line(1)]),
-    { times = 'local', url = '/hosts/c017/logs' }: { times?: 'local' | 'utc'; url?: string } = {}
+    {
+      times = 'local',
+      url = '/hosts/c017/logs',
+      count = async () => ({ error: 2, warning: 0, info: 12_480 }),
+    }: { times?: 'local' | 'utc'; url?: string; count?: DataSource['countLogs'] } = {}
   ) {
     const queryLogs = vi.fn(answer);
+    const countLogs = vi.fn(count);
     const tails: Parameters<DataSource['tailLogs']>[1][] = [];
     const loki: DataSource = {
       ...source,
       queryLogs,
+      countLogs,
       tailLogs: (_, on) => {
         tails.push(on);
         return () => {};
@@ -182,7 +188,7 @@ describe('HostLogs', () => {
     );
     const view = render(at(false));
     await act(async () => {});
-    return { ...view, queryLogs, tails, onPaused, pause: () => view.rerender(at(true)) };
+    return { ...view, queryLogs, countLogs, tails, onPaused, pause: () => view.rerender(at(true)) };
   }
   const log = () => screen.getByRole('log', { name: 'Logs of c017' });
   const status = () => screen.getByRole('status', { name: 'Lines shown' });
@@ -245,13 +251,57 @@ describe('HostLogs', () => {
 
   it('asks again without a level that is turned off, and keeps the last one on', async () => {
     const { queryLogs } = await show();
-    const level = (name: string) => screen.getByRole('button', { name });
+    const level = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
     await act(async () => fireEvent.click(level('info')));
     expect(queryLogs.mock.lastCall![0].levels).toEqual(['error', 'warning']);
     await act(async () => fireEvent.click(level('warning')));
     await act(async () => fireEvent.click(level('error')));
     expect(level('error')).toHaveAttribute('aria-pressed', 'true');
     expect(queryLogs.mock.lastCall![0].levels).toEqual(['error']);
+  });
+
+  const counted = () =>
+    within(screen.getByRole('group', { name: 'Level' }))
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+
+  it('counts the lines of each level for the range and the filters, whatever the levels', async () => {
+    const { countLogs } = await show(undefined, {
+      url: '/hosts/c017/logs?range=24h&unit=sshd&level=error&contains=refused',
+    });
+    expect(countLogs.mock.calls.map(([q]) => q)).toEqual([
+      expect.objectContaining({
+        only: 'c017',
+        unit: 'sshd',
+        contains: 'refused',
+        windowMs: 24 * 3_600_000,
+      }),
+    ]);
+    expect(screen.getByRole('button', { name: 'error, 2 lines' })).toBeInTheDocument();
+    const info = screen.getByRole('button', { name: 'info, 12\u00a0480 lines', pressed: false });
+    await act(async () => fireEvent.click(info));
+    expect(countLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts again every 30 s, and has no count when Loki gives none', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    try {
+      const count = vi
+        .fn<DataSource['countLogs']>()
+        .mockResolvedValueOnce({ error: 2, warning: 0, info: 1 })
+        .mockRejectedValue(new Error('Loki does not answer.'));
+      await show(undefined, { count });
+      expect(screen.getByRole('button', { name: 'info, 1 line' })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(29_999));
+      expect(count).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(count).toHaveBeenCalledTimes(2);
+      expect(counted()).toEqual(['error', 'warning', 'info']);
+      // The lines are there all the same.
+      expect(log()).toHaveTextContent('line 1.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens a line, and filters on its unit from there', async () => {

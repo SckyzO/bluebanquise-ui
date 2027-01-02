@@ -1,4 +1,6 @@
 import { SearchInput, Select } from '@sckyzo/cosmos-react';
+import type { LogCounts } from '../../data/logLevels';
+import type { PolledAnswer } from '../../data/usePolledQuery';
 import { LevelChoice } from './LevelChoice';
 import type { LogFilters } from './lines';
 import { everyOption } from './options';
@@ -8,10 +10,13 @@ export function LineFilters({
   filters,
   onChange,
   units,
+  counts,
 }: {
   filters: LogFilters;
   onChange: (next: LogFilters) => void;
   units: string[];
+  /** How many lines each level has, where they are counted. */
+  counts?: PolledAnswer<LogCounts>;
 }) {
   return (
     <>
@@ -25,6 +30,7 @@ export function LineFilters({
       <div className="pb-1">
         <LevelChoice
           levels={filters.levels}
+          counts={counts}
           onChange={(levels) => onChange({ ...filters, levels })}
         />
       </div>

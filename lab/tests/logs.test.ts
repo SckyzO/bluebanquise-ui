@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, validateConfig, type LogsConfig } from '../../src/config';
-import { hostsOfIn, logQueries } from '../../src/data/logql';
+import { LOG_LEVELS } from '../../src/data/logLevels';
+import { countOf, hostsOfIn, logQueries } from '../../src/data/logql';
 import {
   compileLogQuery,
   LOG_QUERY_LIMIT,
@@ -11,9 +12,9 @@ import {
 import type { LogLine } from '../../src/data/model';
 import { fold } from '../../src/data/nodeset';
 import { fromFederator } from '../../src/data/normalize/federator';
-import { fromLoki } from '../../src/data/normalize/loki';
+import { countsFromLoki, fromLoki } from '../../src/data/normalize/loki';
 import { DEFAULT_GROUP_PREFIXES } from '../../src/data/racks';
-import type { FederatorHosts, LokiQueryResponse } from '../../src/data/wire';
+import type { FederatorHosts, LokiCountResponse, LokiQueryResponse } from '../../src/data/wire';
 import { call, control, HTTP, lokiLines, PASSWORDS, resetWorld } from './lab';
 
 // Test 4 of the lab: the site's lines reach Loki through Alloy, as the loki role's rsyslog sends
@@ -215,6 +216,29 @@ describe('the queries of the Logs filters', () => {
     expect(kept.length).toBeLessThan(all.length);
     expect(await linesOf(filter())).toEqual(kept);
   });
+
+  it.each(cases.filter(({ filter }) => filter().levels === undefined))(
+    'count by level the lines that the filters keep, on $name',
+    async ({ filter }) => {
+      const kept = all.filter(compileLogQuery({ ...ALL, ...filter() }, placesOf(hosts)));
+      const { run } = logQueries({ ...ALL, ...filter() }, logs, hostsOfIn(hosts));
+      const answers: LokiCountResponse[] = [];
+      for (const query of run) {
+        const params = new URLSearchParams({
+          query: countOf(query, logs, `${end - start}ms`),
+          start: `${end}000000`,
+          end: `${end}000000`,
+          step: '1s',
+        });
+        answers.push(await answer(`bbui/relay/loki/loki/api/v1/query_range?${params}`));
+      }
+      expect(countsFromLoki(answers, logs.labels)).toEqual(
+        Object.fromEntries(
+          LOG_LEVELS.map((level) => [level, kept.filter((l) => l.level === level).length])
+        )
+      );
+    }
+  );
 
   it('give the same lines of a group with the label of the site and without it', async () => {
     expect(logs.labels.group).toBe('fn');

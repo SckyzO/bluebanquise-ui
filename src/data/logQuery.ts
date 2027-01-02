@@ -30,6 +30,9 @@ export interface LogQuery {
   oldest?: boolean;
 }
 
+/** What lines to count, by level: whatever their level, over the whole window. */
+export type LogCountQuery = Omit<LogQuery, 'levels' | 'limit' | 'oldest'>;
+
 /** The text as a regex that matches it literally, for JavaScript and for Loki's RE2 alike. */
 export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

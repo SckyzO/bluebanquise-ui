@@ -1001,6 +1001,7 @@ export function createLiveSource({
     },
     tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
     queryLogs: loki.query,
+    countLogs: loki.count,
     queryLogUnits: loki.units,
     tailLogs: (q, on) => follow(loki.tail(q, on)),
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost, hasNoGpu }),
