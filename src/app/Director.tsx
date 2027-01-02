@@ -48,11 +48,11 @@ function Steps({ scenario, step }: { scenario: Scenario; step: number }) {
   }, [scenario, step]);
   return (
     // As tall as the rest of the card leaves on a low screen: a panel taller than the screen would
-    // have its Close button out of it.
+    // have its Close button out of it. On a phone it also leaves the top bar clear, for the notices.
     <ol
       ref={list}
       aria-label="Steps"
-      className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto"
+      className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto max-[50rem]:max-h-[clamp(6rem,100dvh-38rem,14rem)]"
     >
       {scenario.steps.map((s, i) => (
         <li
