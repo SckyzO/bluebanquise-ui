@@ -8,8 +8,12 @@ import { boxes, switchRole } from './helpers';
 const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolean }[] = [
   { url: '/', under: 20 },
   { url: '/operations', controls: ['Plan a maintenance', 'Add a note'], filled: true },
-  { url: '/hosts', controls: ['Saved', 'Save filter', 'Add a probe'], filled: true },
-  { url: '/hosts?tab=groups' },
+  { url: '/hosts', controls: ['Saved', 'Save filter'] },
+  {
+    url: '/hosts?tab=groups',
+    controls: ['Saved', 'Save filter', 'Add a probe'],
+    filled: true,
+  },
   {
     url: '/hosts/c330',
     controls: ['Time range', 'Pause', 'Power', 'Actions', 'Probe now'],
@@ -68,6 +72,10 @@ for (const width of [1440, 390]) {
       if (url === '/settings') await switchRole(page, 'Admin');
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const namesOf = (head: Awaited<ReturnType<typeof headOf>>) =>
+        head.controls.map((c) => c.name.replace(/, \d+ to handle$/, ''));
+      // Some wait for what the page reads first.
+      if (controls) await expect.poll(async () => namesOf(await headOf(page))).toEqual(controls);
       const head = await headOf(page);
       // On a phone the Overview has its rows closer, in a head of its own.
       expect(Math.round(head.under)).toBe(under);
@@ -80,11 +88,7 @@ for (const width of [1440, 390]) {
         const gap = Math.round(next.x - (c.x + c.width));
         if (!/^\d+ services?|^All services/.test(c.name)) expect(gap, c.name).toBe(8);
       }
-      if (controls) {
-        const names = head.controls.map((c) => c.name.replace(/, \d+ to handle$/, ''));
-        expect(names).toEqual(controls);
-        expect(head.controls.at(-1)!.filled).toBe(filled);
-      }
+      if (controls) expect(head.controls.at(-1)!.filled).toBe(filled);
       // No other is filled.
       expect(head.controls.slice(0, -1).filter((c) => c.filled)).toEqual([]);
       // On a phone Pause is its icon alone.
@@ -119,4 +123,15 @@ test('there are 20 px under the tabs, and 24 between two cards', async ({ page }
   await page.goto('/alerts');
   const list = page.getByRole('tabpanel').locator('.grid').first();
   expect(await under(list.locator('xpath=preceding-sibling::*[1]'), list)).toBe(16);
+});
+
+test('on a narrow phone the services and the buttons of the Overview share one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '6 services OK' })).toBeVisible();
+  const { controls } = await headOf(page);
+  expect(controls.map((c) => c.name)).toEqual(['6 services OK', 'Add', 'Display']);
+  expect(new Set(controls.map((c) => c.y)).size).toBe(1);
 });
