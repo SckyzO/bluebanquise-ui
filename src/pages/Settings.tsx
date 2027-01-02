@@ -7,7 +7,7 @@ import { usePageAccess } from '../app/pages';
 import { useRole } from '../app/role';
 import { LeaveGuard } from './settings/LeaveGuard';
 import { ReadOnlySettings } from './settings/ReadOnlySettings';
-import { SaveControls } from './settings/SaveControls';
+import { SaveBar } from './settings/SaveBar';
 import { SettingsForm } from './settings/SettingsForm';
 import {
   SETTINGS_TABS,
@@ -74,7 +74,10 @@ function SettingsPage({
   setTab: (next: SettingsTab) => void;
   configDraft: ReturnType<typeof useConfigDraft>;
 }) {
-  const { changed } = configDraft;
+  const { changed, changeCount } = configDraft;
+  const changedTabs = SETTINGS_TABS.keys.filter((key) =>
+    changed.some((f) => tabOfField(f) === key)
+  );
   const session = useSaveSession(configDraft, tab, setTab);
   return (
     <PageContainer>
@@ -83,7 +86,6 @@ function SettingsPage({
           as="h1"
           title="Settings"
           description="The site configuration, for everyone who uses this UI"
-          actions={<SaveControls {...session.controls} />}
         />
         <Tabs value={tab} onChange={(next) => setTab(SETTINGS_TABS.of(next))}>
           <Tabs.List>
@@ -92,7 +94,7 @@ function SettingsPage({
                 key={key}
                 value={key}
                 icon={TAB_ICONS[key]}
-                dirty={changed.some((f) => tabOfField(f) === key)}
+                dirty={changedTabs.includes(key)}
               >
                 {SETTINGS_TAB_LABELS[key]}
               </Tabs.Trigger>
@@ -104,6 +106,16 @@ function SettingsPage({
             <code>config.json</code>, so download it when you are done.
           </AlertBanner>
           <SettingsForm configDraft={configDraft} session={session} />
+          {changed.length > 0 && (
+            <SaveBar
+              changes={changeCount}
+              tabs={changedTabs.map((key) => SETTINGS_TAB_LABELS[key])}
+              reason={session.reason}
+              lastUsed={session.lastUsed}
+              onSave={session.onSave}
+              onDiscard={session.onDiscard}
+            />
+          )}
         </Tabs>
       </div>
     </PageContainer>
