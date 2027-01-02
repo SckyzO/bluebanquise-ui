@@ -97,3 +97,5 @@ make check                 # before each commit
 ## License
 
 MIT, see [LICENSE](LICENSE). The image also holds other people's packages and fonts, each under its own license: their texts are in `/app/dist/licenses.txt` and `/app/dist-server/licenses.txt`. The fonts of the wiki, in `wiki/fonts/`, are under the SIL Open Font License.
+
+A line to try the CI.
