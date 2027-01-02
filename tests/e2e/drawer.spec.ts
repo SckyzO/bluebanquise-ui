@@ -168,6 +168,8 @@ test('the two columns scroll apart, and a narrow window has one', async ({ page 
 });
 
 test('the page stays in use behind it, and a rack opens above it', async ({ page }) => {
+  // Wide enough for the map to be in sight beside the drawer.
+  await page.setViewportSize({ width: 3840, height: 1270 });
   await open(page);
   const map = card(page, 'Cluster map');
   await map.getByRole('radio', { name: 'Racks', exact: true }).click();

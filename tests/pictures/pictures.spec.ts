@@ -238,7 +238,11 @@ const VIEWS: Record<string, View> = {
       await expect(firstNeed(page)).toBeVisible();
       await page.getByRole('button', { name: 'Add widget', exact: true }).click();
       const panel = widgetsPanel(page);
-      for (const title of ADDED_WIDGETS) {
+      // The four together, and not the first beside "What happened".
+      const [first, ...others] = ADDED_WIDGETS;
+      await panel.getByRole('button', { name: `Where to add ${first}`, exact: true }).click();
+      await page.getByRole('menuitem', { name: 'On a new line' }).click();
+      for (const title of others) {
         await panel.getByRole('button', { name: `Add ${title}`, exact: true }).click();
       }
       await panel.getByRole('button', { name: 'Done', exact: true }).click();

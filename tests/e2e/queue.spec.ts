@@ -17,7 +17,7 @@ test('a person adds the queue and draws it by reason, and it stays so', async ({
   await page.goto('/');
   await page.getByRole('button', { name: 'Add widget', exact: true }).click();
   await expect(queue(page)).toHaveCount(0);
-  await drawer(page).getByRole('button', { name: 'Add Slurm queue' }).click();
+  await drawer(page).getByRole('button', { name: 'Add Slurm queue', exact: true }).click();
   const partitions = queue(page).getByRole('table');
   await expect(partitions.getByRole('row', { name: /^cpu / })).toBeVisible();
   await expect(partitions.getByRole('row', { name: /^gpu / })).toBeVisible();
