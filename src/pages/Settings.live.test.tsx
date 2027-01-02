@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configFile } from '../app/configOverrides';
 import { LIVE_DEFAULTS, validateConfig } from '../config';
 import { down, hang, HOSTS, json } from '../live/fixtures/site';
 import { openLive } from './fixtures/livePage';
@@ -101,11 +102,25 @@ const cards = () =>
     .getAllByRole('heading', { level: 2 })
     .map((h) => h.textContent);
 const card = (name: string) => screen.getByRole('region', { name });
-/** The rows of a card, each as its name and its value. */
+/** What a screen reader says after a value that the site leaves as BBUI came. */
+const DEFAULT = ' (default)';
+/** The rows of a card, each as its name and its value, whether the site set it or not. */
 const rows = (name: string) =>
   within(card(name))
     .getAllByRole('term')
-    .map((term) => [term.textContent, term.nextElementSibling!.textContent]);
+    .map((term) => [term.textContent, term.nextElementSibling!.textContent!.replace(DEFAULT, '')]);
+/** The names of the values shown as set by the site, or as BBUI came, for the eye and the ear. */
+function named(set: boolean) {
+  return within(main())
+    .getAllByRole('term')
+    .filter((term) => {
+      const value = term.nextElementSibling!;
+      const gray = value.querySelector('[data-default]') !== null;
+      expect(value.textContent!.endsWith(DEFAULT), term.textContent!).toBe(gray);
+      return gray !== set;
+    })
+    .map((term) => term.textContent);
+}
 
 describe('the settings of a live site', () => {
   it('shows an admin each setting, with the value in use', async () => {
@@ -113,13 +128,17 @@ describe('the settings of a live site', () => {
     await openLive('/settings', {}, 'admin', CONFIG);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     expect(main()).toHaveTextContent(
-      "These settings come from the site's config.json. To change one, edit its template or the BBUI_* variables on the server, then restart BBUI."
+      "These settings come from the site's config.json. To change one, edit its template or the BBUI_* variables on the server, then restart BBUI. In gray, what the site leaves as BBUI came."
     );
     // A fixed sentence: a screen reader does not announce it.
     expect(within(main()).queryByRole('alert')).toBeNull();
     expect(cards()).toEqual([
       'General',
-      'Pages',
+      'Overview',
+      'Cluster map',
+      'Slurm',
+      'Alerts',
+      'Host page',
       'Node map',
       'Operations',
       'Alerts and hosts',
@@ -143,7 +162,7 @@ describe('the settings of a live site', () => {
       /^Ticketing ?Operators only ?https:\/\/tickets\.example\.org$/
     );
     expect(others).toEqual([]);
-    expect(rows('Pages')).toEqual([
+    expect(rows('Overview')).toEqual([
       ['The nodes tile turns red at', '10 % of the nodes down'],
       ['Red too when a whole rack is down', 'No'],
       ['Charts in the tiles', 'Rings compact'],
@@ -155,17 +174,21 @@ describe('the settings of a live site', () => {
       ['Cluster map on the Overview', 'No'],
       ['Widgets of the Overview', 'Line 2: What happenedLine 3: Load and power'],
       ['Forms of the widgets', 'Slurm queue: ReasonsMaintenances: ListStorage: Curves'],
-      ['Cluster map layout', 'Bars'],
+    ]);
+    expect(rows('Cluster map')).toEqual([
+      ['Layout', 'Bars'],
       ['A tile per host up to', '20 hosts'],
       ['A mark per host up to', '500 hosts'],
+    ]);
+    expect(rows('Slurm')).toEqual([
       ['Nodes of a small cluster', 'Tiles'],
       ['Partitions layout', 'Table'],
       ['Cards limit', '7, with Auto'],
       ['Nodes out of production', 'By reason'],
       ['Slurm time zone', 'Europe/Paris'],
-      ['Group the alerts', 'By cause'],
-      ['Color of a host out of production', 'Worst system'],
     ]);
+    expect(rows('Alerts')).toEqual([['Group the alerts', 'By cause']]);
+    expect(rows('Host page')).toEqual([['Color of a host out of production', 'Worst system']]);
     expect(rows('Node map')).toEqual([
       ['Preset', 'High contrast'],
       ['Edited states', expect.any(String)],
@@ -224,7 +247,7 @@ describe('the settings of a live site', () => {
       ...['Grafana', 'Loki', 'Alertmanager', 'Prometheus', 'Thanos'].map((l) => [l, 'Not set']),
       ['Custom links', 'None'],
     ]);
-    expect(rows('Pages')).toEqual([
+    expect(rows('Overview')).toEqual([
       ['The nodes tile turns red at', '5 % of the nodes down'],
       ['Red too when a whole rack is down', 'Yes'],
       ['Charts in the tiles', 'Bars'],
@@ -236,17 +259,21 @@ describe('the settings of a live site', () => {
       ['Cluster map on the Overview', 'Yes'],
       ['Widgets of the Overview', 'Line 2: Load and power, What happened'],
       ['Forms of the widgets', 'Slurm queue: PartitionsMaintenances: TimelineStorage: Bars'],
-      ['Cluster map layout', 'Auto'],
+    ]);
+    expect(rows('Cluster map')).toEqual([
+      ['Layout', 'Auto'],
       ['A tile per host up to', '60 hosts'],
       ['A mark per host up to', '1000 hosts'],
+    ]);
+    expect(rows('Slurm')).toEqual([
       ['Nodes of a small cluster', 'Auto'],
       ['Partitions layout', 'Auto'],
       ['Cards limit', '4, with Auto'],
       ['Nodes out of production', 'Auto'],
       ['Slurm time zone', "Not set, the browser's own"],
-      ['Group the alerts', 'By name'],
-      ['Color of a host out of production', 'By risk'],
     ]);
+    expect(rows('Alerts')).toEqual([['Group the alerts', 'By name']]);
+    expect(rows('Host page')).toEqual([['Color of a host out of production', 'By risk']]);
     expect(rows('Node map')).toEqual([
       ['Preset', 'BlueBanquise'],
       ['Edited states', 'None'],
@@ -265,6 +292,34 @@ describe('the settings of a live site', () => {
       ['Loki in Grafana', 'Not set'],
     ]);
     expect(main()).not.toHaveTextContent(/demo|simulated|phase 2|mg1|:3100/i);
+  });
+
+  it('tells the values of the site from the ones BBUI came with', async () => {
+    await openLive('/settings', {}, 'admin', CONFIG);
+    // The file gives these no value of its own.
+    expect(named(false)).toEqual(['Loki', 'Thanos', 'Storage free']);
+  });
+
+  it('tells them apart inside a part that the site set by halves', async () => {
+    const file = {
+      overview: { downRedPercent: 10 },
+      operations: { stormRackPercent: 80 },
+      logs: { labels: { unit: 'service' } },
+      nodeMapStyle: { preset: 'contrast' },
+    };
+    await openLive('/settings', {}, 'admin', validateConfig(file, LIVE_DEFAULTS).config);
+    expect(named(true)).toEqual([
+      'The nodes tile turns red at',
+      'Preset',
+      'A rack counts as whole past',
+      'Label of the unit',
+    ]);
+  });
+
+  it('shows as BBUI came what the file writes with the same value', async () => {
+    const file: unknown = JSON.parse(JSON.stringify(configFile(LIVE_DEFAULTS)));
+    await openLive('/settings', {}, 'admin', validateConfig(file, LIVE_DEFAULTS).config);
+    expect(named(true)).toEqual([]);
   });
 
   it('says that the instance label alone names the host when the site lists no other', async () => {
