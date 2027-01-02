@@ -217,9 +217,9 @@ describe('ActionDialog', () => {
     );
     expect(dialog).toHaveAccessibleDescription(lead!.text);
     fireEvent.click(button('Power reset c001'));
-    expect(screen.getByRole('dialog', { name: /^Power reset c001: / })).toHaveAccessibleDescription(
-      /^Sent at .+ by jdoe$/
-    );
+    expect(
+      screen.getByRole('dialog', { name: 'Power reset: running on c001' })
+    ).toHaveAccessibleDescription('Operation · asked by you · now');
   });
 
   it('a warning line says it is one', () => {
@@ -484,11 +484,8 @@ describe('ActionDialog', () => {
       'jdoe'
     );
     // Alertmanager starts no job: the result is done at once, with what it answered.
-    expect(
-      screen.getByRole('dialog', { name: 'Expire silence on svc4: 1 of 1 done' })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Nodes' })).toHaveTextContent(
-      `svc4Done: Silence ${short} expired`
+    expect(screen.getByRole('dialog', { name: 'Expire silence: svc4 done' })).toHaveTextContent(
+      `Silence ${short} expired: svc4`
     );
     // The result says it: no toast repeats it.
     expect(toast.success).not.toHaveBeenCalled();
@@ -541,7 +538,7 @@ describe('ActionDialog', () => {
       'jdoe'
     );
     expect(
-      screen.getByRole('dialog', { name: 'Take 4 nodes out of production: 0 of 4 done' })
+      screen.getByRole('dialog', { name: 'Take out of production: running on 4 nodes' })
     ).toBeInTheDocument();
     unmount();
 
@@ -606,7 +603,7 @@ describe('ActionDialog', () => {
         jobOf('j-drain-1', four, { c301: drained, c302: drained, c303: refused, c304: refused }),
       ])
     );
-    fireEvent.click(button('Retry the 2 failed'));
+    fireEvent.click(button('Retry the 2'));
     expect(onSent).toHaveBeenCalledTimes(2);
     expect(onSent).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'j-drain-2', hosts: ['c303', 'c304'] })

@@ -1,6 +1,6 @@
 // What the action dialog and its result say of an action: its title, its system, the limits of its
-// reason and where the reason goes, the nodes it leaves out, and its journal line. Pure.
-import { PACK_NAMES } from '../../data/actionNames';
+// reason and where the reason goes, and the nodes it leaves out. Pure.
+import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import {
@@ -143,6 +143,15 @@ const SYSTEMS: Record<DialogKey, System[]> = {
 export const systemsOf = (key: DialogKey): string[] =>
   SYSTEMS[key].map((system) => SYSTEM_NAMES[system]);
 
+/**
+ * What sends again the action of a job, whoever started it; null for one that no dialog asks, such as
+ * Probe now. The drain of a take-out is a drain here: its job does not say more.
+ */
+export function keyOfJob(job: Pick<ActionJob, 'pack' | 'action'>): DialogKey | null {
+  const name = actionName(job.pack, job.action);
+  return (Object.keys(SYSTEMS) as DialogKey[]).find((key) => nameOf(key) === name) ?? null;
+}
+
 /** Under the reason: where it goes. Take out drains first, so Slurm shows it too. */
 export function reasonHint(key: DialogKey, user: string): string {
   if (key === 'drain' || key === 'takeOut')
@@ -170,33 +179,4 @@ export function leftOutText(leftOut: readonly { host: string; why: string }[]): 
       `${hosts.length > TYPED_COUNT_ABOVE ? fold(hosts) : hosts.join(', ')} (${why})`
   );
   return `Left out: ${groups.join('; ')}`;
-}
-
-const VERBS: Record<DialogKey, string> = {
-  ack: 'acknowledged the error of',
-  maintStart: 'started maintenance on',
-  maintStop: 'ended maintenance on',
-  takeOut: 'took out of production',
-  drain: 'drained',
-  resume: 'resumed',
-  powerOn: 'powered on',
-  powerOff: 'powered off',
-  powerReset: 'reset',
-  bootPxe: 'set the next boot to network (PXE) on',
-  bootDisk: 'set the next boot to disk on',
-  bootBios: 'set the next boot to BIOS setup on',
-  expireSilence: 'expired the silences on',
-};
-
-/** Who did what to which nodes, as the journal line of the result says it: "jdoe drained c[301-304]". */
-export function journalLead({
-  key,
-  hosts,
-  by,
-}: {
-  key: DialogKey;
-  hosts: string[];
-  by: string;
-}): string {
-  return `${by} ${VERBS[key]} ${fold(hosts)}`;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneHosts, failedHosts, failuresOf, hasNoResult, tallyOf } from './jobResult';
+import { byReason, doneHosts, failedHosts, hasNoResult, reasonOf, tallyOf } from './jobResult';
 import type { ActionJob } from './model';
 
 type Results = ActionJob['results'];
@@ -28,7 +28,10 @@ const refused = (host: string) => ({
 });
 const OK = { ok: true, detail: 'resumed' };
 
-describe('failuresOf', () => {
+const failuresOf = (one: ActionJob) =>
+  byReason(failedHosts(one).map((host) => ({ host, reason: reasonOf(one, host) })));
+
+describe('byReason', () => {
   it('puts together the nodes whose reasons differ by their name alone, the most first', () => {
     const down = { ok: false, detail: 'Unable to contact slurm controller' };
     const failures = failuresOf(

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OptionalTool } from '../../app/mode';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { ToolsContext } from '../../app/site';
+import { BatchRunner } from '../../components/actions/BatchRunner';
 import type { ActionJob, ClusterEvent, ReadFailure, ReadState, Snapshot } from '../../data/model';
 import { HOUR, MINUTE, NOW, errorEvent, makeSnapshot } from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../operations/fixtures/source';
@@ -53,7 +54,9 @@ function draw(
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Now>
       <PreferencesProvider>
-        <ToolsContext value={new Set(tools)}>{children}</ToolsContext>
+        <ToolsContext value={new Set(tools)}>
+          <BatchRunner>{children}</BatchRunner>
+        </ToolsContext>
       </PreferencesProvider>
     </Now>
   );

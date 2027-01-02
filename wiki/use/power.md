@@ -45,7 +45,7 @@ Select them in Hosts, then open "Power". BBUI does not start them all together, 
 - **On and reset:** 50 hosts every 10 seconds, spread over the racks.
 - **Off:** 200 hosts at a time.
 
-Keep BBUI open until the end: it is your browser that sends each part. "Stop the rest" keeps back the parts that have not gone yet. If your computer slept for more than 5 minutes, BBUI asks before it sends the rest.
+Keep BBUI open until the end: it is your browser that sends each part. "Stop the rest" keeps back the parts that have not gone yet: their hosts are "Not sent", which is not a failure, and "Send them" sends them after all. If your computer slept for more than 5 minutes, BBUI asks before it sends the rest.
 
 The rest is as for [any action on many hosts](act-on-hosts.md#read-before-you-confirm).
 

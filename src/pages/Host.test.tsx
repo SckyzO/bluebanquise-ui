@@ -526,7 +526,7 @@ describe('the host page', () => {
     });
     fireEvent.click(fromCard.getByRole('button', { name: 'End maintenance on io01' }));
     expect(acts.maintStop).toHaveBeenCalledWith(['io01'], 'RAID rebuilt', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('End maintenance io01', expect.anything());
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(/^End maintenance: /);
   });
 
   it("Resume… from the card asks a reason, prefilled with the first problem's title, as the menu's does", () => {
@@ -541,7 +541,7 @@ describe('the host page', () => {
     fireEvent.change(reason, { target: { value: 'Slurm: drained, node repaired' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Resume c098' }));
     expect(acts.resume).toHaveBeenCalledWith(['c098'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Resume c098', expect.anything());
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(/^Resume: /);
   });
 
   it('Resume… from the Actions menu goes through while a probe not checked holds the steps', () => {
@@ -576,7 +576,7 @@ describe('the host page', () => {
     });
     fireEvent.click(dialog.getByRole('button', { name: 'Resume c098' }));
     expect(acts.resume).toHaveBeenCalledWith(['c098'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Resume c098', expect.anything());
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(/^Resume: /);
   });
 
   it.each(['/hosts/c330', '/hosts/c330/logs'])(
@@ -598,7 +598,7 @@ describe('the host page', () => {
         });
         fireEvent.click(dialog.getByRole('button', { name: 'Power reset c330' }));
         play(5_000);
-        expect(screen.getByRole('dialog')).toHaveAccessibleName('Power reset c330: 0 of 1 done');
+        expect(screen.getByRole('dialog')).toHaveAccessibleName('Power reset: c330 failed');
         expect(dialog.getByRole('button', { name: 'Retry c330' })).toBeInTheDocument();
         expect(dialog.queryByRole('button', { name: 'Open c330' })).toBeNull();
         expect(dialog.getByRole('button', { name: 'Close' })).toBeInTheDocument();
