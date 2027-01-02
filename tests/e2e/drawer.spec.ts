@@ -151,6 +151,40 @@ test('one range and one pause for the three cards, and the range is the default'
   await expect(range(cards[0]!, 'Last 6 hours')).toBeVisible();
 });
 
+test('on a phone, another range or a pause leaves the cards where they are', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const widgets = [['load'], ['allocated', 'power']];
+  await page.route('**/config.json', (route) => route.fulfill({ json: { overview: { widgets } } }));
+  await page.goto('/');
+  const cards = [load(page), card(page, 'Load'), card(page, 'Power')];
+  const parts = cards.flatMap((one) => [
+    one,
+    one.getByRole('heading', { level: 2 }),
+    one.getByRole('button', { name: /^Time range: / }),
+    one.getByRole('button', { name: /^(Pause|Resume)$/ }),
+  ]);
+  /** From the top of the first card, since a click scrolls the page. */
+  const tops = async () => {
+    const all = await boxes(page, ...parts);
+    return all.map(({ y }) => Math.round(y - all[0]!.y));
+  };
+  const range = cards[1]!.getByRole('button', { name: /^Time range: / });
+  await expect(range).toHaveText('Last 30 minutes');
+  await expect(page.getByRole('application', { name: /last 30 minutes/ })).toHaveCount(4);
+  const before = await tops();
+  for (const [at, title] of before.filter((_, i) => i % 4 === 1).entries()) {
+    expect(before[at * 4 + 2]).toBeGreaterThan(title + 20);
+  }
+  await range.click();
+  await page.getByRole('menuitemradio', { name: 'Last 6 hours' }).click();
+  await expect(range).toHaveText('Last 6 hours');
+  await expect(page.getByRole('application', { name: /last 6 hours/ })).toHaveCount(4);
+  expect(await tops()).toEqual(before);
+  await cards[2]!.getByRole('button', { name: 'Pause' }).click();
+  await expect(cards[0]!.getByRole('button', { name: 'Resume' })).toBeVisible();
+  expect(await tops()).toEqual(before);
+});
+
 test('the two columns scroll apart, and a narrow window has one', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);

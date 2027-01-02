@@ -7,6 +7,7 @@ import { useTimeRange } from '../../app/timeRangeContext';
 import { ExpressionNote } from '../../components/ExpressionNote';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
+import { useWindow } from '../../components/table/widths';
 import { useTimeAxis } from '../../components/timeAxis';
 import { WIDGET_INFO } from '../../components/widgetLines';
 import { alignSeries } from '../../data/alignSeries';
@@ -235,40 +236,54 @@ function Controls({ small = false }: { small?: boolean }) {
   );
 }
 
+/** One of these cards. On a phone, another range has longer words, and the card would move. */
+function RangeCard({
+  id,
+  sub,
+  small,
+  children,
+}: {
+  id: 'allocated' | 'power' | 'load';
+  sub: string;
+  small?: boolean;
+  children: ReactNode;
+}) {
+  const { phone } = useWindow();
+  return (
+    <Panel
+      title={WIDGET_INFO[id].title}
+      sub={sub}
+      action={<Controls small={small} />}
+      wrap={phone ? 'always' : true}
+      fill
+    >
+      {children}
+    </Panel>
+  );
+}
+
 /** The CPUs and the GPUs that Slurm has given to jobs. */
 export const AllocatedCard = () => (
-  <Panel
-    title={WIDGET_INFO.allocated.title}
-    sub="Allocated by Slurm"
-    action={<Controls small />}
-    wrap
-    fill
-  >
+  <RangeCard id="allocated" sub="Allocated by Slurm" small>
     <AllocatedChart isAlone />
-  </Panel>
+  </RangeCard>
 );
 
 export const PowerCard = () => (
-  <Panel
-    title={WIDGET_INFO.power.title}
-    sub="The whole cluster"
-    action={<Controls small />}
-    wrap
-    fill
-  >
+  <RangeCard id="power" sub="The whole cluster" small>
     <PowerChart isAlone />
-  </Panel>
+  </RangeCard>
 );
 
 /** The two in one. */
 export function LoadCard() {
   const slurm = useSnapshot(hasSlurm);
   return (
-    <Panel title={WIDGET_INFO.load.title} sub="From Prometheus" action={<Controls />} wrap fill>
+    <RangeCard id="load" sub="From Prometheus">
       <div className={`grid grid-cols-1 gap-6 ${slurm ? 'sm:grid-cols-2' : ''}`}>
         {slurm && <AllocatedChart />}
         <PowerChart />
       </div>
-    </Panel>
+    </RangeCard>
   );
 }
