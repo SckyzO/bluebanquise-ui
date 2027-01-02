@@ -2,7 +2,8 @@
 // holds the node, else on the return to production of the window that holds it. Its header, the
 // nodes with Show these hosts, what they have in common and the thread; in its foot, the host page's
 // controls on the checked nodes, then its claim. The table stays in reach beside it. A viewer reads
-// states and names only: the public titles, the nodes as text, no thread, and every action disabled. An action the source cannot do is absent.
+// states and names only: the public titles, the nodes as text, no thread, and every action disabled.
+// An action the source cannot do is absent.
 import { EmptyState } from '@sckyzo/cosmos-react';
 import {
   useCallback,

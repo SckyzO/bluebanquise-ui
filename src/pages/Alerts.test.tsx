@@ -612,6 +612,21 @@ describe('the alert detail drawer', () => {
     expect(new URLSearchParams(search()!).get('x')).toBe('1');
   });
 
+  it('leaves the focus where it is when a pending alert starts firing', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    change((all) => all.map((a) => (a.fp === alert.fp ? { ...a, state: 'pending' } : a)));
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // On nothing, as after a click on a text of the drawer: the same alert does not go to its top.
+    act(() => (document.activeElement as HTMLElement).blur());
+    change((all) =>
+      all.map((a) => (a.fp === alert.fp ? { ...a, fp: 'of-alertmanager', state: 'firing' } : a))
+    );
+    expect(new URLSearchParams(search()!).get('alert')).toBe('of-alertmanager');
+    expect(document.body).toHaveFocus();
+  });
+
   it('does not guess when two alerts have the name and the host of the one that is gone', () => {
     const base = createSimulatorSource();
     const { source, change } = controllable(base);
@@ -1066,6 +1081,20 @@ describe('the alert detail drawer', () => {
     const drawer = screen.getByRole('dialog');
     expect(within(drawer).getByText(other.summary)).toBeInTheDocument();
     expect(related).not.toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus();
+  });
+
+  it('gives the focus to the title when a link from elsewhere leaves it on the page', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    const other = sections[0]!.alerts[0]!;
+    renderAlerts('operator', source, [`/?alert=${other.fp}`, `/?alert=${alert.fp}`]);
+    openGroups();
+    // The button of a notification gives the focus back to what had it, which stays.
+    rowButton(alert.name, alert.host).focus();
+    fireEvent.click(screen.getByText('Back in history'));
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByText(other.summary)).toBeInTheDocument();
     expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus();
   });
 

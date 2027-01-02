@@ -547,6 +547,21 @@ describe('PlannedTab', () => {
     expect(question()).toBeInTheDocument();
   });
 
+  it('says that a write went through once the drawer shows another plan', async () => {
+    const { cancelPlan } = renderTab(`/operations?tab=planned&plan=${seeded('rack r02 firmware')}`);
+    const { answer, resolve } = heldAnswer<void>();
+    cancelPlan.mockReturnValueOnce(answer);
+    fireEvent.click(within(panel('rack r02 firmware')).getByRole('button', { name: 'Cancel…' }));
+    const ask = within(panel('Cancel "rack r02 firmware"'));
+    fireEvent.change(ask.getByLabelText(/^Reason/), { target: { value: 'Postponed' } });
+    fireEvent.click(ask.getByRole('button', { name: 'Cancel the plan' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Keep the plan' }));
+    fireEvent.click(within(calendar()).getByRole('button', { name: /Storage move/ }));
+    expect(panel('Storage move')).toBeInTheDocument();
+    await act(async () => resolve());
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Cancelled: c[033-064]');
+  });
+
   it('a reason dialog closes, sending nothing, when the plan moves on', () => {
     const scheduled: Plan = {
       id: 'p-1',

@@ -22,7 +22,7 @@ import { OperatorButton } from '../../components/OperatorButton';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { AppTable } from '../../components/table/AppTable';
 import { CountedSet, HostName, Nothing } from '../../components/table/cells';
-import { useStoreQueue } from '../../components/useStoreWrite';
+import { useStoreQueue, type StoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Host, JournalQuery, Plan } from '../../data/model';
 import { namesText } from '../../data/nodeset';
@@ -96,6 +96,9 @@ const OFFERS: Record<
 export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
   const plans = useSnapshot(selectPlans);
   const plan = plans.find((p) => p.id === id);
+  // Start now… and Cancel… are both there: the second click waits for the answer to the first. Held
+  // here, so that a write still says that it went through once the drawer shows another plan.
+  const queue = useStoreQueue();
   if (plan === undefined) {
     return (
       <AppDrawer title={`Plan ${id}`} subject={id} onClose={onClose}>
@@ -107,14 +110,12 @@ export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
     );
   }
   // Another plan is another drawer: the journal read, and the question asked, were of the one before.
-  return <PlanDrawer key={id} plan={plan} onClose={onClose} />;
+  return <PlanDrawer key={id} plan={plan} queue={queue} onClose={onClose} />;
 }
 
-function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
+function PlanDrawer({ plan, queue, onClose }: { plan: Plan; queue: StoreQueue; onClose(): void }) {
   const { user, canRead, canWrite } = useRole();
   const { store } = useSource();
-  // Start now… and Cancel… are both there: the second click waits for the answer to the first.
-  const queue = useStoreQueue();
   const hosts = useSnapshot(selectHosts);
   const slurmKnown = useSnapshot(isSlurmKnown);
   const now = useSnapshot(selectNow);

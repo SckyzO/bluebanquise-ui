@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { focusableHeading, focusIfLost, focusIsLost, pageHeading } from '../../app/focus';
+import { focusableHeading, focusIfLost, pageHeading } from '../../app/focus';
 import { ALERTS_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
 import { withChanges, withParams } from '../../app/withParams';
@@ -86,35 +86,38 @@ export function AlertsTab() {
     [setParams]
   );
   // From an open drawer (a related alert, or the same alert under a new fingerprint), and from a row
-  // beside it: the entry is replaced and keeps its marker. `instance` says that it is another alert,
-  // which starts at its title; a rename keeps it.
-  const [instance, setInstance] = useState(0);
+  // beside it: the entry is replaced and keeps its marker.
   const replaceWith = useCallback(
     (fp: string) => setAlert(fp, { replace: true, state }),
     [setAlert, state]
   );
+  // `instance` says that the drawer shows another alert, which starts at its title, wherever the
+  // change came from: a row, a related alert, the button of a notification. A rename keeps it. Set
+  // while rendering, so that the alert that comes is never seen at the place of the one before.
+  const [shownFp, setShownFp] = useState(openFp);
+  const [instance, setInstance] = useState(0);
+  const [renamed, setRenamed] = useState<{ from: string; to: string } | null>(null);
+  if (openFp !== null && openFp !== shownFp) {
+    setShownFp(openFp);
+    if (renamed?.from !== shownFp || renamed.to !== openFp) setInstance(instance + 1);
+  }
   // A drawer that leaves does not come back under its new name.
   const rename = useCallback(
     (fp: string) => {
-      if (openFp !== null) replaceWith(fp);
-    },
-    [openFp, replaceWith]
-  );
-  const openRelated = useCallback(
-    (fp: string) => {
-      setInstance((n) => n + 1);
+      if (openFp === null) return;
+      setRenamed({ from: openFp, to: fp });
       replaceWith(fp);
     },
-    [replaceWith]
+    [openFp, replaceWith]
   );
   // From the list: one new entry, marked. Back from the drawer then returns to the list.
   const open = useCallback(
     (fp: string) => {
       // Beside an open drawer, another row takes its place: one step back still closes it.
       if (openFp === null) setAlert(fp, { replace: false, state: { alertDrawer: true } });
-      else if (openFp !== fp) openRelated(fp);
+      else if (openFp !== fp) replaceWith(fp);
     },
-    [openFp, setAlert, openRelated]
+    [openFp, setAlert, replaceWith]
   );
   const close = useCallback(() => {
     if (marked) void navigate(-1);
@@ -128,11 +131,6 @@ export function AlertsTab() {
   const list = useRef<SectionsHandle>(null);
   useEffect(() => {
     if (openFp !== null) {
-      // The button of a notification changes the alert under an open drawer: like a related one, it
-      // starts again when what had the focus went with the last alert.
-      if (lastFp.current !== null && lastFp.current !== openFp && focusIsLost()) {
-        setInstance((n) => n + 1);
-      }
       lastFp.current = openFp;
       return;
     }
@@ -258,7 +256,7 @@ export function AlertsTab() {
             fp={fp}
             subject={instance}
             onClose={close}
-            onOpen={openRelated}
+            onOpen={replaceWith}
             onRename={rename}
           />
         )}
