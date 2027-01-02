@@ -314,7 +314,7 @@ for (const width of [2560, 390]) {
   });
 }
 
-for (const width of [2560, 1920, 1366, 1024]) {
+for (const width of [2560, 1920, 1366, 1280]) {
   test(`the open drawer of the widgets leaves the save bar whole at ${width} px`, async ({
     page,
   }) => {

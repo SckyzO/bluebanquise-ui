@@ -4,8 +4,11 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 const REASON_ID = 'save-reason';
 /** What stays clear above the bar, in px: as much as under it. */
 const GAP = 16;
-/** The least that holds its two buttons. Beside a drawer that leaves less, it keeps its width. */
-const LEAST = 264;
+/**
+ * The least that holds its two buttons. Beside a drawer that leaves less, as in a window of 1024 px,
+ * it keeps its width, and the drawer covers it.
+ */
+const LEAST = 236;
 
 // Below these widths of the window the page reaches the Director, by the width of the page.
 const ABOVE_PILL = {
