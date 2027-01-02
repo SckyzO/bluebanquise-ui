@@ -43,7 +43,13 @@ New lines come in by themselves. Click "Pause" to hold them, and again to go on.
 
 ## The logs of one host
 
-The page of a host has a Logs tab, with the lines of that host alone.
+The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too.
+
+## Find a line in the console
+
+The Console tab of a host has what the machine wrote on its serial port, with the boot and the kernel's last words. Type a text in "Find in the console": "Previous" and "Next" go from one line that has it to another.
+
+The search reads the lines on the page, not the whole log of conman. On a phone, they are the last 50.
 
 ## What a viewer sees
 

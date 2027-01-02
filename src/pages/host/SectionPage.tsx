@@ -36,6 +36,7 @@ export type HostOutlet = {
   /** The host's actions, for the Journal. */
   actions: ActionJob[];
   paused: boolean;
+  onPaused: (paused: boolean) => void;
   /** The host's GPUs, null for a host with none. */
   gpus: GpuPresence | null;
   /** Why Prometheus could not say what GPUs the host has, null when it could. */
@@ -59,10 +60,9 @@ function ConsoleSection({ host }: { host: string }) {
   // An empty console would say that the log is empty: nothing says so before an answer.
   if (read.asOf === null) return <NoDataYet waiting={{ read, source }} />;
   return (
-    <>
-      <RefreshError error={heldError(read, source)} className="mb-2" />
-      <Console host={host} lines={read.lines} />
-    </>
+    <Console host={host} lines={read.lines}>
+      <RefreshError error={heldError(read, source)} />
+    </Console>
   );
 }
 
@@ -78,6 +78,7 @@ export function SectionPage() {
     jobsRead,
     actions,
     paused,
+    onPaused,
     gpus,
     gpusError,
     absent,
@@ -142,7 +143,7 @@ export function SectionPage() {
     case 'journal':
       return <JournalPage input={input} actions={actions} onLogbook={onLogbook} />;
     case 'logs':
-      return <HostLogs host={name} paused={paused} />;
+      return <HostLogs host={name} paused={paused} onPaused={onPaused} />;
     case 'console':
       return <ConsoleSection host={name} />;
     case 'inventory':

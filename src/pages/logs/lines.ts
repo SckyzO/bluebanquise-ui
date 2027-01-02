@@ -1,5 +1,5 @@
 import type { LogLine as ViewerLine } from '@sckyzo/cosmos-react';
-import type { LogLevel } from '../../data/logLevels';
+import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
 import type { LogLine } from '../../data/model';
 import { toViewerLevel } from './levels';
 
@@ -18,7 +18,21 @@ export interface LogFilters {
   contains: string;
 }
 
-/** The viewer's line: the host is its source, the unit leads the message, both are also fields. */
+/** The levels to ask Loki for: none is no filter, and the lines of no known level come too. */
+export const askedLevels = ({ levels }: LogFilters): LogLevel[] =>
+  LOG_LEVELS.every((l) => levels.has(l)) ? [] : LOG_LEVELS.filter((l) => levels.has(l));
+
+/** `filters` with that value of a field of a line, as the panel of the line gives it. */
+export function filterOn(filters: LogFilters, field: string, value: string): LogFilters {
+  if (field === 'host') return { ...filters, host: value };
+  if (field === 'unit') return { ...filters, unit: value };
+  if (field === 'level') {
+    return { ...filters, levels: new Set(LOG_LEVELS.filter((l) => l === value)) };
+  }
+  return filters;
+}
+
+/** The viewer's line on a page of every host: the host is its source, the unit leads the message, both are also fields. */
 export function toViewerLine(l: LogLine): ViewerLine {
   return {
     id: l.id,
@@ -28,6 +42,21 @@ export function toViewerLine(l: LogLine): ViewerLine {
     message: l.unit === null ? l.text : `${l.unit}: ${l.text}`,
     fields: {
       ...(l.host !== null && { host: l.host }),
+      ...(l.unit !== null && { unit: l.unit }),
+      ...(l.level !== null && { level: l.level }),
+    },
+  };
+}
+
+/** The viewer's line on the page of its host: the unit is its source. */
+export function toHostLine(l: LogLine): ViewerLine {
+  return {
+    id: l.id,
+    time: l.ts,
+    level: toViewerLevel(l.level),
+    source: l.unit ?? undefined,
+    message: l.text,
+    fields: {
       ...(l.unit !== null && { unit: l.unit }),
       ...(l.level !== null && { level: l.level }),
     },

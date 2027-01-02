@@ -6,8 +6,11 @@ const REFRESH_MS = 30_000;
 
 const NONE: string[] = [];
 
-/** The names of the units of the site, sorted: none until they answer. */
-export function useLogUnits(): string[] {
+/**
+ * The names of the units of the site, sorted: none until they answer. With `chosen`, the unit of a
+ * link, whatever the site has now.
+ */
+export function useLogUnits(chosen: string): string[] {
   const source = useSource();
   const { value } = usePolledQuery(
     'log-units',
@@ -18,5 +21,6 @@ export function useLogUnits(): string[] {
     () => null,
     REFRESH_MS
   );
-  return value ?? NONE;
+  const known = value ?? NONE;
+  return chosen === '' || known.includes(chosen) ? known : [...known, chosen].sort();
 }
