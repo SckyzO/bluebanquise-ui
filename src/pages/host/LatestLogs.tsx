@@ -3,12 +3,14 @@ import { useMemo, useState } from 'react';
 import { useTimeZone } from '../../app/time';
 import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
+import { JOURNAL_DAY_MS } from '../../data/hostJournal';
 import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
 import { linesOfHost } from '../../data/logQuery';
 import { LOG_FILTER_KEYS, logFilterParams } from '../logs/filterParams';
 import { LevelChoice } from '../logs/LevelChoice';
 import { toViewerLevel } from '../logs/levels';
 import { askedLevels } from '../logs/lines';
+import { useLogCounts } from '../logs/useLogCounts';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -24,6 +26,8 @@ export function LatestLogs({ host }: { host: string }) {
   const [levels, setLevels] = useState<ReadonlySet<LogLevel>>(new Set(LOG_LEVELS));
   const asked = askedLevels({ levels });
   const { value, error } = useHostLogs(host, asked);
+  // Not paused with the page: the lines of the card are not either.
+  const counts = useLogCounts({ ...linesOfHost(host), windowMs: JOURNAL_DAY_MS }, false);
   const rows = useMemo<LogViewerProps['lines']>(
     () =>
       (value?.lines ?? []).map((l) => ({
@@ -58,7 +62,7 @@ export function LatestLogs({ host }: { host: string }) {
     >
       <div className="flex h-full flex-col">
         <div className="mb-2 shrink-0">
-          <LevelChoice levels={levels} onChange={setLevels} />
+          <LevelChoice levels={levels} counts={counts} onChange={setLevels} />
         </div>
         {value !== null && <RefreshError isShort error={error} className="mb-1" />}
         {value === null ? (

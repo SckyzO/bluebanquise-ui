@@ -511,6 +511,7 @@ describe('LatestLogs', () => {
       ...createSimulatorSource(),
       getSnapshot: () => ({ now: NOW }),
       queryLogs,
+      countLogs: async () => ({ error: 356, warning: 30, info: 0 }),
     } as unknown as DataSource;
     render(
       <PreferencesContext
@@ -568,7 +569,9 @@ describe('LatestLogs', () => {
   });
 
   const level = (name: string) =>
-    within(screen.getByRole('group', { name: 'Level' })).getByRole('button', { name });
+    within(screen.getByRole('group', { name: 'Level' })).getByRole('button', {
+      name: new RegExp(`^${name}`),
+    });
   const press = async (name: string) => {
     fireEvent.click(level(name));
     await act(async () => {});
@@ -578,6 +581,7 @@ describe('LatestLogs', () => {
   it('shows the levels that are on, and its link opens the section with them', async () => {
     const queryLogs = await card(() => [line(1, 'one')]);
     for (const name of LOG_LEVELS) expect(level(name)).toHaveAttribute('aria-pressed', 'true');
+    expect(level('error')).toHaveAccessibleName('error, 356 lines');
     await press('info');
     expect(level('info')).toHaveAttribute('aria-pressed', 'false');
     expect(queryLogs.mock.lastCall![0]).toEqual({
