@@ -135,7 +135,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: 'true'
+      - run: test "$GITHUB_RUN_ATTEMPT" != 1
 
   # The one result of this file that the ruleset of main asks for, by its name. It always runs: GitHub
   # counts a job that is skipped as passed, and a run that is cancelled would skip this one.
