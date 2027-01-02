@@ -285,6 +285,19 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
+      test(`axe finds nothing on the open help of a section in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await openSettings(page, 'general');
+        await page.getByRole('button', { name: 'Help, Services' }).click();
+        await expect(page.getByRole('dialog', { name: 'Help, Services' })).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
       test(`axe finds nothing on the saved filters in the ${theme} theme`, async ({ page }) => {
         await page.addInitScript((theme) => {
           localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));

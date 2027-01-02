@@ -13,9 +13,9 @@ export default defineConfig({
       output: {
         // The big libraries get a chunk each, their dependencies included, so no chunk passes
         // Vite's 500 kB (tests/build/chunk-size.sh) and a release that changes only the app leaves
-        // them cached. The app's own code is cut in two for the same limit. Route splitting would
+        // them cached. The app's own code is cut in three for the same limit. Route splitting would
         // not do it: the Overview, the landing page, draws charts, and the shell needs React, React
-        // Router and Cosmos on every page. Six groups:
+        // Router and Cosmos on every page. Seven groups:
         // - react: React, React DOM, React Router;
         // - lucide: the lucide icons of the first load, Cosmos's included, and createLucideIcon.
         //   `$initial` keeps out the full set the link icons load on demand
@@ -26,11 +26,13 @@ export default defineConfig({
         //   date-fns. Cosmos in one chunk passed 500 kB once the plan dialog used DatePicker;
         // - cosmos: the rest of Cosmos;
         // - charts: Recharts and Cosmos's charts;
-        // - components: src/components and what it uses of the rest of src/, which leaves the pages
-        //   and the shell in the entry chunk. `$initial` keeps out what only a mode loads
-        //   (src/main.tsx).
+        // - components: src/components and what it uses of the rest of src/. `$initial` keeps out
+        //   what only a mode loads (src/main.tsx);
+        // - settings: Settings and Profile, which share their cards. The other pages and the shell
+        //   stay in the entry chunk.
         // A group takes the dependencies of what it matches, unless a group of higher priority
-        // matches them first: react comes first, so its modules stay in its chunk.
+        // matches them first: react comes first, so its modules stay in its chunk. At
+        // the same priority, the first of the list wins.
         codeSplitting: {
           groups: [
             {
@@ -58,6 +60,11 @@ export default defineConfig({
             {
               name: 'components',
               test: /[\\/]src[\\/]components[\\/]/,
+              tags: ['$initial'],
+            },
+            {
+              name: 'settings',
+              test: /[\\/]src[\\/]pages[\\/](settings|profile)[\\/]/,
               tags: ['$initial'],
             },
           ],

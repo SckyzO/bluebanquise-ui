@@ -37,6 +37,7 @@ The browser reads its settings from `/config.json`, which BBUI writes from a tem
         "prometheus": "${BBUI_PROMETHEUS_URL}",
         "thanos": "${BBUI_THANOS_URL}"
       },
+      "wikiUrl": "${BBUI_WIKI_URL}",
       "slurm": {
         "partitionsLayout": "${BBUI_SLURM_PARTITIONS_LAYOUT}",
         "partitionsCardsMax": "${BBUI_SLURM_PARTITIONS_CARDS_MAX}"
@@ -91,7 +92,7 @@ A template that BBUI cannot read stops it at the start, with a line such as `bbu
 
 ## See the values in use
 
-Settings shows them, for an admin only. In both modes, **Download config.json** there gives every value in use, in the shape of a template.
+[Settings](settings.md) shows them, for an admin only. In both modes, **Download config.json** there gives every value in use, in the shape of a template.
 
 - **On a live site**, Settings is read only. In gray, the values that your site leaves as BBUI came.
 - **In the demo**, you start as an operator: choose "Admin" in the user menu, at the top right. With [its login page](../use/demo.md#open-it-on-a-login-page), log in as `mlefevre`. You can then change most values, in your browser alone, until "Back to the deployed config". [The names of your site](names.md) have no field there: read them in the downloaded file.

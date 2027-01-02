@@ -15,9 +15,9 @@ mapfile -t vars < <(
     sed -nE '/^const DEMO_ENV/,/^}/s/^ +(BBUI_[A-Z_]+):.*/\1/p' "$config"
   } | sort -u
 )
-# Ten in DEMO_ENV and BBUI_BASE_PATH: fewer means that one of the two is no longer read.
-if [ "${#vars[@]}" -lt 11 ]; then
-  echo "FAIL: ${#vars[@]} BBUI_* variables found in the Dockerfile's ENV and in DEMO_ENV ($config), not 11 or more" >&2
+# Eleven in DEMO_ENV and BBUI_BASE_PATH: fewer means that one of the two is no longer read.
+if [ "${#vars[@]}" -lt 12 ]; then
+  echo "FAIL: ${#vars[@]} BBUI_* variables found in the Dockerfile's ENV and in DEMO_ENV ($config), not 12 or more" >&2
   exit 1
 fi
 # Its default is in the code of server/settings.ts, which neither of the two lists.

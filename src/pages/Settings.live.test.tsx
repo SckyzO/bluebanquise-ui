@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configFile } from '../app/configOverrides';
@@ -29,6 +30,7 @@ const FILE = {
     { name: 'Wiki', url: 'https://wiki.example.org/cluster' },
     { name: 'Ticketing', url: 'https://tickets.example.org', operatorsOnly: true },
   ],
+  wikiUrl: 'https://docs.example.org/bbui',
   slurm: {
     partitionsLayout: 'table',
     partitionsCardsMax: '7',
@@ -133,6 +135,7 @@ const LINES: Record<string, string> = {
   'links.prometheus': 'Prometheus',
   'links.thanos': 'Thanos',
   customLinks: 'Custom links',
+  wikiUrl: 'Wiki of BBUI',
   'overview.downRedPercent': 'The nodes tile turns red at',
   'overview.downRedRack': 'Red too when a whole rack is down',
   'overview.tilesLook': 'Charts in the tiles',
@@ -210,6 +213,8 @@ function withKey(key: string, value: unknown): Config {
   (valueAt(config, names.join('.')) as Record<string, unknown>)[last] = value;
   return config;
 }
+/** The anchor of a heading of the wiki. */
+const anchorOf = (title: string) => title.toLowerCase().replace('.', '').replaceAll(' ', '-');
 /** The values alone, with no site around them. */
 const showValues = (config: Config) =>
   render(
@@ -252,6 +257,7 @@ describe('the settings of a live site', () => {
       ['Prometheus', 'https://prometheus.example.org'],
       ['Thanos', 'Not set'],
       ['Custom links', expect.any(String)],
+      ['Wiki of BBUI', 'https://docs.example.org/bbui/'],
     ]);
     const links = within(card('General')).getByRole('list', { name: 'Custom links' });
     const [wiki, ticketing, ...others] = within(links).getAllByRole('listitem');
@@ -344,6 +350,7 @@ describe('the settings of a live site', () => {
       ['Cluster name', 'Cluster'],
       ...['Grafana', 'Loki', 'Alertmanager', 'Prometheus', 'Thanos'].map((l) => [l, 'Not set']),
       ['Custom links', 'None'],
+      ['Wiki of BBUI', 'https://sckyzo.github.io/bluebanquise-ui/'],
     ]);
     expect(rows('Overview')).toEqual([
       ['The nodes tile turns red at', '5 % of the nodes down'],
@@ -392,6 +399,43 @@ describe('the settings of a live site', () => {
     expect(main()).not.toHaveTextContent(/demo|simulated|phase 2|mg1|:3100/i);
   });
 
+  it('has a line in the wiki for each key, with its name on the page', () => {
+    const page = readFileSync('wiki/configure/settings.md', 'utf8');
+    const lines = page.split('\n').filter((line) => line.startsWith('| '));
+    for (const [key, label] of Object.entries(LINES)) {
+      const line = lines.filter((l) => l.split(' | ')[1]!.includes(`\`${key}\``));
+      expect(line, key).toHaveLength(1);
+      expect(line[0]!.split(' | ')[0], key).toContain(label);
+    }
+  });
+
+  it('has a "?" on each section, which opens its place in the copy of the wiki', () => {
+    showValues(CONFIG);
+    const keys: string[] = [];
+    for (const name of cards() as string[]) {
+      fireEvent.click(screen.getByRole('button', { name: `Help, ${name}` }));
+      const help = screen.getByRole('dialog', { name: `Help, ${name}` });
+      expect(within(help).getByRole('link')).toHaveAttribute(
+        'href',
+        `https://docs.example.org/bbui/configure/settings/#${anchorOf(name)}`
+      );
+      keys.push(...(help.querySelector('code')?.textContent.split(', ') ?? []));
+      fireEvent.keyDown(help, { key: 'Escape' });
+    }
+    // Together they name every key, or the object it is in.
+    const named = (key: string) => keys.some((k) => key === k || key.startsWith(`${k}.`));
+    expect(Object.keys(LINES).filter((key) => !named(key))).toEqual([]);
+  });
+
+  it('says None for the wiki, and takes the links away, with none', () => {
+    showValues(validateConfig({ wikiUrl: 'none' }, LIVE_DEFAULTS).config);
+    expect(rows('General')).toContainEqual(['Wiki of BBUI', 'None']);
+    fireEvent.click(screen.getByRole('button', { name: 'Help, Logs' }));
+    const help = screen.getByRole('dialog', { name: 'Help, Logs' });
+    expect(help).toHaveTextContent('In config.json: logs');
+    expect(within(help).queryByRole('link')).toBeNull();
+  });
+
   it('tells the values of the site from the ones BBUI came with', async () => {
     await openLive('/settings', {}, 'admin', CONFIG);
     // The file gives these no value of its own.
@@ -438,7 +482,8 @@ describe('the settings of a live site', () => {
     expect(
       within(main())
         .getAllByRole('button')
-        .map((b) => b.textContent)
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent)
+        .filter((name) => !name.startsWith('Help, '))
     ).toEqual(['Download config.json']);
   });
 

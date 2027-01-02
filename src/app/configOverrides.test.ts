@@ -24,6 +24,14 @@ describe('config overrides', () => {
     expect(merged.slurm).toEqual({ ...DEFAULT_CONFIG.slurm, partitionsCardsMax: 8 });
   });
 
+  it.each([null, 'https://docs.example/bbui/'])('keeps %j, the deployed wiki', (wikiUrl) => {
+    const deployed = { ...DEFAULT_CONFIG, wikiUrl };
+    const merged = applyOverrides(deployed, { clusterName: 'orion' });
+    expect(merged.wikiUrl).toBe(wikiUrl);
+    // And the downloaded file gives it back.
+    expect(validateConfig(JSON.parse(configFile(merged))).config.wikiUrl).toBe(wikiUrl);
+  });
+
   it('an invalid override keeps the deployed value', () => {
     const deployed = {
       ...DEFAULT_CONFIG,

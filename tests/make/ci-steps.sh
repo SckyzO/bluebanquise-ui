@@ -255,6 +255,7 @@ filter='every pull request and every merge'
 sees "$filter" "s,^    branches: \[main\],&\n    paths: ['**'\, '!**.md'],"
 sees "$filter" "s,^  push:,&\n    paths-ignore: ['**.md'],"
 sees 'SOURCE.md, which a test reads' "s,lab/config/rules/prod/,lab/none/,"
+sees 'wiki/configure/settings.md, which a test reads' "s,wiki/configure/settings,wiki/none/settings,"
 sees 'the code that comes with Markdown' 's,! grep -qvE,grep -qE,'
 sees 'no skip for Markdown alone' 's,code=false,code=true,'
 sees 'a name that only looks like Markdown' 's,\\\.md\$,md,'

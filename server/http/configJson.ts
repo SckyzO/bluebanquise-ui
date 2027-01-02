@@ -17,6 +17,8 @@ const DEMO_ENV: Readonly<Record<string, string>> = {
   BBUI_SLURM_PARTITIONS_CARDS_MAX: '4',
   BBUI_HOST_VERDICT_COLOR: 'risk',
   BBUI_NODE_MAP_PRESET: 'bluebanquise',
+  // Empty: the wiki of BBUI, whose address the browser has.
+  BBUI_WIKI_URL: '',
 };
 
 /** The variables a template is rendered with. In live mode, one of `DEMO_ENV` not set is empty. */

@@ -19,7 +19,7 @@ import { PreferencesProvider } from '../app/PreferencesProvider';
 import { useRole, type Role } from '../app/role';
 import { RoleProvider } from '../app/RoleProvider';
 import { applyOverrides, loadOverrides } from '../app/configOverrides';
-import { DEFAULT_CONFIG, useConfig } from '../config';
+import { DEFAULT_CONFIG, useConfig, WIKI } from '../config';
 import { createSimulatorSource } from '../sim';
 import { Settings } from './Settings';
 
@@ -265,6 +265,34 @@ describe('the Settings page', () => {
       open(label);
       expect(cards(), key).toEqual(names);
     }
+  });
+
+  it('has a "?" on each section but Reset, which leads to the wiki', () => {
+    show();
+    for (const [, label, names] of TABS) {
+      open(label);
+      const helped = names.filter((name) => name !== 'Reset');
+      const helps = screen.getAllByRole('button', { name: /^Help, / });
+      expect(helps.map((b) => b.getAttribute('aria-label'))).toEqual(
+        helped.map((name) => `Help, ${name}`)
+      );
+      for (const name of helped) {
+        fireEvent.click(screen.getByRole('button', { name: `Help, ${name}` }));
+        const help = screen.getByRole('dialog', { name: `Help, ${name}` });
+        const anchor =
+          name === 'Node map style'
+            ? 'node-map'
+            : name.toLowerCase().replace('.', '').replaceAll(' ', '-');
+        expect(within(help).getByRole('link', { name: /^Read more in the wiki/ })).toHaveAttribute(
+          'href',
+          `${WIKI}configure/settings/#${anchor}`
+        );
+        fireEvent.keyDown(help, { key: 'Escape' });
+      }
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Help, Metrics' }));
+    const help = screen.getByRole('dialog', { name: 'Help, Metrics' });
+    expect(help).toHaveTextContent('In config.json: kpis');
   });
 
   it('shows the demo banner on every tab', () => {

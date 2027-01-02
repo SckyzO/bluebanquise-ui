@@ -22,6 +22,7 @@ export function NodeMapTab({
     <SettingsSection
       id="node-map-style"
       title="Node map style"
+      help="node-map"
       description="How the maps, their legends, the partition bars and the host badges draw each state, for everyone. Each person can pick their own in Profile."
       headingRef={headingRef}
     >

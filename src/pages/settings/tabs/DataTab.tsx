@@ -42,6 +42,7 @@ export function DataTab({
       <SettingsSection
         id="tile-expressions"
         title={METRICS}
+        help="tile-expressions"
         description="What BBUI asks Prometheus. The demo answers the default expressions only."
         headingRef={headingRef}
       >

@@ -125,6 +125,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
     clusterName: merged.clusterName === valid.clusterName ? valid.clusterName : config.clusterName,
     links,
     customLinks,
+    // Settings has no field for it.
+    wikiUrl: config.wikiUrl,
     slurm: {
       partitionsLayout:
         merged.slurm.partitionsLayout === valid.slurm.partitionsLayout
@@ -181,6 +183,7 @@ export function configFile(config: Config): string {
       clusterName: config.clusterName,
       links: Object.fromEntries(Object.entries(config.links).map(([key, url]) => [key, url ?? ''])),
       customLinks: config.customLinks,
+      wikiUrl: config.wikiUrl ?? 'none',
       slurm: {
         partitionsLayout: config.slurm.partitionsLayout,
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),

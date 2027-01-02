@@ -26,6 +26,7 @@ import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
 import type { ServiceJobs } from '../../data/servicesDay';
 import { ConfigFileCard } from './ConfigFileCard';
+import type { HelpId } from './help';
 import {
   AGES,
   GROUPING,
@@ -46,6 +47,7 @@ import {
   TILES_COLOR_OPTIONS,
   VERDICT_COLOR_LABEL,
   VERDICT_COLOR_OPTIONS,
+  WIKI_LABEL,
   YES_NO,
 } from './labels';
 import { SettingsSection } from './SettingsSection';
@@ -56,6 +58,7 @@ export function ReadOnlySettings() {
     clusterName,
     links,
     customLinks,
+    wikiUrl,
     slurm,
     hosts,
     kpis,
@@ -94,6 +97,7 @@ export function ReadOnlySettings() {
             <Item label="Custom links" of={(c) => c.customLinks}>
               <CustomLinks links={customLinks} />
             </Item>
+            <Written label={WIKI_LABEL} of={(c) => c.wikiUrl} text={wikiUrl} />
           </ValuesCard>
           <ValuesCard id="overview" title="Overview">
             <Item label={OVERVIEW.downRedPercent} of={(c) => c.overview.downRedPercent}>
@@ -284,9 +288,9 @@ const jobsText = (jobs: ServiceJobs) =>
     .filter((job) => job !== null)
     .join(', ');
 
-function ValuesCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function ValuesCard({ id, title, children }: { id: HelpId; title: string; children: ReactNode }) {
   return (
-    <SettingsSection id={id} title={title}>
+    <SettingsSection id={id} title={title} help={id}>
       <DescriptionList layout="columns">{children}</DescriptionList>
     </SettingsSection>
   );

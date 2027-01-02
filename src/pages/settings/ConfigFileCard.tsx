@@ -28,7 +28,12 @@ export function ConfigFileCard({
 }) {
   const config = useConfig();
   return (
-    <SettingsSection id="config-file" title="config.json" description={description}>
+    <SettingsSection
+      id="config-file"
+      title="config.json"
+      help="config-file"
+      description={description}
+    >
       <FormRow label="Download config.json" description={holds}>
         <div className="flex flex-col items-start gap-1 sm:items-end">
           {/* The file holds what is saved: with a draft open, it would not be what is on screen. */}
