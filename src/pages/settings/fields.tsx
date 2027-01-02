@@ -39,7 +39,7 @@ export function TextField({
   const shown = expression ? value.replace(/\s*\n\s*/g, ' ') : value;
   return (
     // Small and in monospace, a PromQL expression fits on its line.
-    <div className={expression ? `${width} [&_input]:font-mono [&_input]:text-xs` : width}>
+    <div className={expression ? `${width} [&_input]:text-ellipsis [&_input]:font-mono [&_input]:text-xs` : width}>
       <Input id={id} value={shown} error={error} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
