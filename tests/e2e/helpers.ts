@@ -199,8 +199,8 @@ export async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
 }
 
 /**
- * From Hosts, sets the next boot of `nodes`, a set of several, to the network, waits for the result,
- * and closes it: how to get a job that fails, on the nodes whose BMC does not answer (c330 in the
+ * From Hosts, sets the next boot of `nodes`, a set of several, to the network, waits for the result
+ * unless `isOver` is false, and closes it: how to get a job that fails, on the nodes whose BMC does not answer (c330 in the
  * seed).
  * The nodes are ticked at 1440 px, as a phone has a box per card; the page ends at the size it had.
  */
@@ -218,7 +218,7 @@ export async function bootFromNetwork(page: Page, nodes: string, isOver = true):
     .getByRole('button', { name: /^Power/ })
     .click();
   await page.getByRole('menuitem', { name: /^Network \(PXE\)/ }).click();
-  const dialog = page.getByRole('dialog', { name: /^Next boot: network \(PXE\) on / });
+  const dialog = page.getByRole('dialog', { name: /^Next boot: network \(PXE\)/ });
   await dialog.getByRole('textbox', { name: /^Reason/ }).fill('reinstall');
   // Many nodes ask for their count.
   const count = /(\d+) nodes/.exec((await dialog.getByRole('heading').first().textContent())!)![1]!;
