@@ -90,24 +90,60 @@ const DRAWERS: {
 /** The drawer of BBUI: Customize, closed, is on every page too. */
 const drawer = (page: Page) => page.getByRole('dialog').filter({ visible: true });
 
-/** Each place the left edge of the drawer has had, from a picture to the next. */
+/**
+ * From now on, each slide of a drawer, once it ends, and each place its left edge has had.
+ * A slide is read from its transition, not from the places: a slow machine may draw three pictures
+ * of it.
+ */
 const watch = (page: Page) =>
   page.evaluate(() => {
-    const seen = window as unknown as { places: Set<number>; watching: number };
-    cancelAnimationFrame(seen.watching);
-    seen.places = new Set();
+    const seen = window as unknown as Seen;
+    seen.stop?.();
+    const slides: string[] = [];
+    const places = new Set<number>();
+    const known = new Set<Animation>();
+    const panels = () => document.querySelectorAll('[role="dialog"]');
+    // As soon as the page changes, before the next picture: a transition has started by then.
+    const changes = new MutationObserver(() => {
+      for (const slide of [...panels()].flatMap((el) => el.getAnimations())) {
+        if (known.has(slide) || !(slide instanceof CSSTransition)) continue;
+        known.add(slide);
+        if (slide.transitionProperty !== 'translate') continue;
+        const [from, to] = (slide.effect as KeyframeEffect).getKeyframes();
+        const isSeen = Number(slide.effect!.getComputedTiming().duration) >= 100;
+        const way = `${String(from!.translate)} to ${String(to!.translate)}${isSeen ? '' : ', too fast'}`;
+        // A drawer taken away on its way cancels its slide.
+        slide.finished.then(
+          () => slides.push(way),
+          () => slides.push(`${way}, cut`)
+        );
+      }
+    });
+    changes.observe(document.body, { subtree: true, childList: true, attributeFilter: ['class'] });
+    let next = 0;
     const look = () => {
-      for (const el of document.querySelectorAll('[role="dialog"]')) {
+      for (const el of panels()) {
         const { left } = el.getBoundingClientRect();
         // Customize stays out of the window.
-        if (left < innerWidth) seen.places.add(Math.round(left));
+        if (left < innerWidth) places.add(Math.round(left));
       }
-      seen.watching = requestAnimationFrame(look);
+      next = requestAnimationFrame(look);
     };
     look();
+    seen.slides = slides;
+    seen.places = places;
+    seen.stop = () => {
+      changes.disconnect();
+      cancelAnimationFrame(next);
+    };
   });
-const places = (page: Page) =>
-  page.evaluate(() => (window as unknown as { places: Set<number> }).places.size);
+interface Seen {
+  slides: string[];
+  places: Set<number>;
+  stop?: () => void;
+}
+const slides = (page: Page) => page.evaluate(() => (window as unknown as Seen).slides);
+const places = (page: Page) => page.evaluate(() => (window as unknown as Seen).places.size);
 
 for (const { name, url, open } of DRAWERS) {
   test(`${name} slides in and out, and goes at once without motion`, async ({ page }) => {
@@ -122,14 +158,16 @@ for (const { name, url, open } of DRAWERS) {
       await watch(page);
       await open(page);
       await expect(drawer(page).getByRole('heading', { level: 2 })).toBeVisible();
-      if (isStill) expect(await places(page)).toBe(1);
-      else await expect.poll(() => places(page)).toBeGreaterThan(3);
+      if (!isStill) await expect.poll(() => slides(page)).toEqual(['100% to 0px']);
       await expect.poll(() => drawer(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+      if (isStill) {
+        await expect.poll(() => places(page)).toBe(1);
+        expect(await slides(page)).toEqual([]);
+      }
       await watch(page);
       await page.keyboard.press('Escape');
-      // While it leaves, it is no more a dialog for who looks by role.
-      if (!isStill) await expect.poll(() => places(page)).toBeGreaterThan(3);
       await expect(panels).toHaveCount(others);
+      expect(await slides(page)).toEqual(isStill ? [] : ['0px to 100%']);
       if (isStill) expect(await places(page)).toBeLessThanOrEqual(1);
     }
   });
