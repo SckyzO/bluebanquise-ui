@@ -1,8 +1,9 @@
-import { Button, Input, Select } from '@sckyzo/cosmos-react';
+import { Button, Select } from '@sckyzo/cosmos-react';
 import { MessageSquare, NotebookPen, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
+import { LineField } from '../../components/LineField';
 import { useFormWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import { validateNote } from '../../data/validate';
@@ -21,12 +22,12 @@ const FIELD: Record<Kind, { name: string; placeholder: string }> = {
 };
 
 /**
- * The Journal's add field: a kind, a line of text and Add. The field stays on one line, for a note
- * too: a logbook entry has one line, and a note of several is written in the dialog of Add note…
- * (`NoteDialog`). A note is written here, checked as the store does. A logbook entry opens its
- * dialog with the text. The field keeps the text until the store has the note or the entry, so
- * Cancel or a refusal leaves it as it was, and then empties unless something else was typed
- * meanwhile.
+ * The Journal's add field: a kind, a text and Add. The field grows with its text, which stays one
+ * line, for a note too: a logbook entry has one line, and a note of several is written in the dialog
+ * of Add note… (`NoteDialog`). A note is written here, checked as the store does. A logbook entry
+ * opens its dialog with the text. The field keeps the text until the store has the note or the
+ * entry, so Cancel or a refusal leaves it as it was, and then empties unless something else was
+ * typed meanwhile.
  */
 export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenLogbook }) {
   const { store } = useSource();
@@ -35,7 +36,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
   const [text, setText] = useState('');
   const [error, setError] = useState<string | undefined>();
   const form = useRef<HTMLFormElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const { sending, storeWrite } = useFormWrite(addButton);
 
@@ -72,15 +73,15 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
         }}
       />
       <div className="grow">
-        <Input
+        <LineField
           size="sm"
           aria-label={FIELD[kind].name}
           placeholder={FIELD[kind].placeholder}
           value={text}
           error={error}
           ref={field}
-          onChange={(e) => {
-            setText(e.target.value);
+          onChange={(value) => {
+            setText(value);
             setError(undefined);
           }}
         />

@@ -79,4 +79,4 @@ They see the state of every host, but not its page. See [Roles](roles.md).
 
 ## A state never depends on color alone
 
-Each state also has its own fill or shape on the map. You can make your own style in Profile, Node map. The editor warns you when two states differ by color alone.
+Each state also has its own fill or shape on the map. Profile, Node map, shows the style of your site on a few sample nodes, and there you can make your own. The editor warns you when two states differ by color alone.

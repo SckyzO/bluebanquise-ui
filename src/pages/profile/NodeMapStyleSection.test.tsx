@@ -111,6 +111,27 @@ describe('NodeMapStyleSection', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows what the site style is, layer by layer, with nothing to change', () => {
+    show(EDITED_SITE);
+    const preview = () => screen.getByRole('region', { name: 'Preview' });
+    // Without the ids, which React numbers anew.
+    const look = () => preview().innerHTML.replace(/_r_\w+_/g, '');
+    const drawn = look();
+    fireEvent.click(screen.getByRole('radio', { name: 'Power' }));
+    expect(within(preview()).getByText('Node map, Power layer')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Slurm' }));
+    // The site's own look, as one's own style starts from it.
+    own();
+    expect(look()).toBe(drawn);
+  });
+
+  it("the preview of the site style follows the admin's changes", () => {
+    show(EDITED_SITE);
+    const drawn = screen.getByRole('region', { name: 'Preview' }).innerHTML;
+    fireEvent.click(screen.getByRole('button', { name: 'admin changes the site' }));
+    expect(screen.getByRole('region', { name: 'Preview' }).innerHTML).not.toBe(drawn);
+  });
+
   it('My own style starts from the site style', () => {
     show(EDITED_SITE);
     own();

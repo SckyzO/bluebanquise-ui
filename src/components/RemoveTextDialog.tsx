@@ -1,4 +1,4 @@
-import { Button, Input, Modal, RelativeTime } from '@sckyzo/cosmos-react';
+import { Button, Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { focusIsLost } from '../app/focus';
 import { useRole } from '../app/role';
@@ -9,6 +9,7 @@ import { STORE_TEXT_MAX, validateReason } from '../data/validate';
 import { StoreError } from '../store/errors';
 import { alreadyRemovedBy } from '../store/removal';
 import { breakable } from './breakable';
+import { LineField } from './LineField';
 import type { RemovableEntry } from './useRemoveText';
 import { useFormWrite } from './useStoreWrite';
 
@@ -37,7 +38,7 @@ export function RemoveTextDialog({
   const timeZone = useTimeZone();
   const removeButton = useRef<HTMLButtonElement>(null);
   const { sending, storeWrite } = useFormWrite(removeButton);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [reason, setReason] = useState('');
   const effectId = useId();
   // After Cosmos's own return, which finds nothing when the opener leaves in the same update.
@@ -90,15 +91,11 @@ export function RemoveTextDialog({
               <RelativeTime value={entry.at} now={now} timeZone={timeZone} />
             </p>
           </div>
-          <Input
+          <LineField
             ref={field}
             label="Reason"
             required
-            labelTrailing={
-              <span className="font-mono text-xs text-(--color-text-secondary)">
-                {[...reason.trim()].length}/{STORE_TEXT_MAX}
-              </span>
-            }
+            max={STORE_TEXT_MAX}
             description="Operators read it in the journal: do not write the secret again."
             value={reason}
             autoComplete="off"
@@ -106,7 +103,7 @@ export function RemoveTextDialog({
             // An empty field is not an error yet: the button is disabled, and the label says what is
             // expected.
             error={reason.trim() === '' ? undefined : (error ?? undefined)}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={setReason}
           />
           <p id={effectId} className={`${BOX} font-medium`}>
             The {isNote ? 'note' : 'entry'} stays, with its author and its time. You cannot undo

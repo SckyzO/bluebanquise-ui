@@ -285,6 +285,27 @@ describe('IssuePanel', () => {
     expect(nodesTable(panel()).closest('[data-density]')).toBeNull();
   });
 
+  it('from 1920 px, a wider panel with a column for the causes; under, the causes under the names', () => {
+    renderAt('/operations?issue=c301');
+    const headers = () =>
+      within(nodesTable(panel()))
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent);
+    const node = () => within(nodesTable(panel())).getByText('c301').closest('td')!;
+    expect(panel()).toHaveClass('w-[64rem]');
+    expect(headers()).toContain('Cause');
+    expect(node()).toHaveTextContent(/^c301$/);
+
+    act(() => setWindowWidth(1919));
+    expect(panel()).toHaveClass('w-[45rem]');
+    expect(headers()).toEqual([expect.anything(), 'Node', 'Slurm', 'Jobs', 'Power', 'Who']);
+    expect(node()).toHaveTextContent(/^c301HostPhysicalComponentTooHot$/);
+    expect(node().lastElementChild).toHaveAttribute(
+      'title',
+      'HostPhysicalComponentTooHot: CPU temperature 91 °C'
+    );
+  });
+
   it('has a Node column as wide as its longest name', () => {
     renderAt('/operations?issue=login3', { world: createWorld(NOW) });
     // After the checkbox's.
@@ -1138,6 +1159,8 @@ describe('IssuePanel', () => {
         .getAllByRole('columnheader')
         .map((th) => th.textContent)
     ).not.toContain('Cause');
+    // Nor the room for it.
+    expect(dialog).toHaveClass('w-[45rem]');
     // Its thread covers the time out: the fan, then the return.
     const thread = await within(dialog).findByRole('list', { name: 'Thread' });
     expect(

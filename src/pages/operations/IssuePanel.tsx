@@ -28,6 +28,7 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
+import { useWindow } from '../../components/table/widths';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Board, Snapshot } from '../../data/model';
@@ -60,9 +61,11 @@ const CLAIMS_NOTHING: ReadonlySet<SendKey> = new Set<SendKey>(['silence', 'expir
 
 const NONE_CHECKED: ReadonlySet<string> = new Set();
 
-// The panel's width, past the largest size of a drawer. The screen caps it: at 390 px the panel
-// takes the whole width. The end-to-end test measures it.
+// The panel's widths, past the largest size of a drawer: with the causes under the names, and with a
+// column for them. The screen caps them: at 390 px the panel takes the whole width. The end-to-end
+// tests measure them.
 const PANEL_WIDTH = 'w-[45rem]';
+const PANEL_WIDTH_WITH_CAUSES = 'w-[64rem]';
 
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
@@ -144,6 +147,11 @@ export function IssuePanel({
     const hosts = item?.hosts ?? back?.hosts ?? null;
     return { item, back, hosts, held: new Set(hosts) };
   }, [ops.items, ops.stages.rows, node]);
+
+  // From 1920 px, the list keeps enough room beside a wider panel. The one rule for the panel's width
+  // and for the column of the causes: neither goes without the other.
+  const { phone, widest } = useWindow();
+  const causeColumn = widest && !phone && item !== null;
 
   // The last title it showed on this node, for "This issue is over": the public one for a viewer.
   const titles =
@@ -313,7 +321,7 @@ export function IssuePanel({
         open
         onClose={onClose}
         side="end"
-        width={PANEL_WIDTH}
+        width={causeColumn ? PANEL_WIDTH_WITH_CAUSES : PANEL_WIDTH}
         withBackdrop={false}
         returnFocus={backToRow}
       >
@@ -386,6 +394,7 @@ export function IssuePanel({
                   hosts={hosts}
                   board={board}
                   details={ops.details}
+                  causeColumn={causeColumn}
                   unchecked={off}
                   onUncheck={(left) => setUnchecked({ node, hosts: left })}
                 />

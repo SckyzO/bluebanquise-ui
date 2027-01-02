@@ -101,12 +101,14 @@ function ByReason({ reasons, now }: { reasons: readonly Waiting[]; now: number }
         {reasons.slice(0, MOST_REASONS).map(({ name, jobs, oldest }) => (
           <li key={name} className="text-sm">
             <p className="flex items-baseline justify-between gap-3">
+              {/* A finger has no hover: the words go under a long name rather than be cut. Three lines
+                  at most, for a reason in which Slurm lists nodes. */}
               <span
-                className="min-w-0 truncate"
+                className="line-clamp-3 min-w-0 wrap-anywhere"
                 title={[name, knownReason(name)?.words].filter(Boolean).join(' ')}
               >
                 <span className="font-medium">{name}</span>{' '}
-                <span className={`text-xs ${SOFT}`}>{knownReason(name)?.words}</span>
+                <span className={`inline-block text-xs ${SOFT}`}>{knownReason(name)?.words}</span>
               </span>
               <span className="shrink-0 tabular-nums">
                 <strong>{countText(jobs)}</strong>{' '}
@@ -216,7 +218,7 @@ function ByPartition({
         {reasons.slice(0, MOST_REASONS).map(({ name, jobs }) => (
           <li key={name} className="flex max-w-full min-w-0 items-center gap-1.5">
             <span aria-hidden className={`size-2 shrink-0 rounded-xs ${colorOf(name)}`} />
-            <span className="min-w-0 truncate" title={name}>
+            <span className="line-clamp-3 min-w-0 wrap-anywhere" title={name}>
               {name}
             </span>{' '}
             <strong className="text-(--color-text-primary)">{countText(jobs)}</strong>

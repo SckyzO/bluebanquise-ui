@@ -1,7 +1,8 @@
-import { Button, Input, Modal } from '@sckyzo/cosmos-react';
+import { Button, Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
+import { LineField } from '../../components/LineField';
 import { useFormWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import {
@@ -53,7 +54,7 @@ export function LogbookDialog({
   const { sending, storeWrite } = useFormWrite(addButton);
   const { user } = useRole();
   const [values, setValues] = useState({ ...EMPTY, text: initialText ?? '' });
-  const first = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLTextAreaElement>(null);
   // When the opener went with the write (step 1's buttons, once the entry ticks it) and nothing
   // took the focus, the page heading takes it, as `ReasonDialog` does.
   useEffect(() => focusIfLost, []);
@@ -86,18 +87,14 @@ export function LogbookDialog({
         description="Kept by BBUI with your name and the time."
         onClose={onClose}
       />
-      <form onSubmit={add}>
+      <form onSubmit={add} noValidate>
         <Modal.Body className="space-y-4">
           {FIELDS.map(({ field, label, max }) => (
-            <Input
+            <LineField
               key={field}
               label={label}
               required={field === 'text'}
-              labelTrailing={
-                <span className="font-mono text-xs text-(--color-text-secondary)">
-                  {[...values[field].trim()].length}/{max}
-                </span>
-              }
+              max={max}
               value={values[field]}
               readOnly={sending}
               // An empty field is not an error yet: Add entry is disabled, and the label says
@@ -105,10 +102,7 @@ export function LogbookDialog({
               error={values[field].trim() === '' ? undefined : (errors[field] ?? undefined)}
               // Text already in: the first thing left to ask is the part.
               ref={field === (initialText ? 'part' : 'text') ? first : undefined}
-              onChange={(e) => {
-                const { value } = e.target;
-                setValues((v) => ({ ...v, [field]: value }));
-              }}
+              onChange={(value) => setValues((v) => ({ ...v, [field]: value }))}
             />
           ))}
         </Modal.Body>

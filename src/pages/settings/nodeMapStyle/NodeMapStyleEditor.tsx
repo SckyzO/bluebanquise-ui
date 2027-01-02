@@ -6,7 +6,6 @@ import {
   IconButton,
   MarkStylePicker,
   OptionPicker,
-  SegmentedControl,
 } from '@sckyzo/cosmos-react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -27,6 +26,7 @@ import {
   type PresetId,
 } from '../../../components/nodeMapStyle';
 import { StateMark } from '../../../components/StateMark';
+import { LayerControl } from './LayerControl';
 import { NodeMapStylePreview } from './NodeMapStylePreview';
 import { STATE_MEANINGS } from './stateMeanings';
 
@@ -180,27 +180,13 @@ export function NodeMapStyleEditor({
         }}
       />
 
-      {/* Five layers do not fit a phone's width as a segmented control: a menu there, which shows
-          no badge, so the warning is in its words, and as wide as the section. */}
-      <div className="sm:w-fit">
-        <SegmentedControl
-          id={`${idPrefix}-layer`}
-          aria-label="Layer"
-          narrow="select"
-          fullWidth
-          value={layer}
-          onChange={setLayer}
-          ref={layerControl}
-          options={LAYERS.map((l) => ({
-            value: l,
-            label: LAYER_LABELS[l],
-            ...(all[l].length > 0 && {
-              badge: <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />,
-              narrowLabel: `${LAYER_LABELS[l]} (warning)`,
-            }),
-          }))}
-        />
-      </div>
+      <LayerControl
+        id={`${idPrefix}-layer`}
+        value={layer}
+        onChange={setLayer}
+        warned={(l) => all[l].length > 0}
+        ref={layerControl}
+      />
 
       <div className="@container">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">

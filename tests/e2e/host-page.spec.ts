@@ -99,6 +99,31 @@ test('a logbook entry written from the Journal shows its part and ticket', async
   await expect(field).toHaveValue('');
 });
 
+test('the field of the Journal and that of a logbook entry grow with a long text', async ({
+  page,
+}) => {
+  await page.goto('/hosts/c017');
+  const journal = page.getByRole('region', { name: 'Journal', exact: true });
+  await journal.getByLabel('Kind of line').selectOption({ label: 'Logbook entry' });
+  const whole = (field: Locator) => field.evaluate((el) => el.scrollHeight <= el.clientHeight);
+  const field = journal.getByLabel('What was done');
+  const height = async (of: Locator) => (await of.boundingBox())!.height;
+  // Empty, as high as the kind beside it.
+  expect(await height(field)).toBe(await height(journal.getByLabel('Kind of line')));
+  const text = 'PSU 2 swapped, the fan of the first one was blocked by a cable. '.repeat(2).trim();
+  await field.fill(text);
+  expect(await height(field)).toBeGreaterThan(50);
+  expect(await whole(field)).toBe(true);
+  await field.press('Enter');
+  const done = page.getByRole('dialog').getByLabel('What was done');
+  await expect(done).toHaveValue(text);
+  expect(await whole(done)).toBe(true);
+  // Past eight lines it scrolls, and Add entry stays in view.
+  await done.fill('x'.repeat(1000));
+  expect(await whole(done)).toBe(false);
+  await expect(page.getByRole('button', { name: 'Add entry' })).toBeInViewport();
+});
+
 // Bookmarks and links shared in tickets carry ?tab=: they land on the section, and replace the
 // entry, so Back goes to the page before.
 test('a bookmarked ?tab=probes link lands on /probes, replacing its entry', async ({ page }) => {
