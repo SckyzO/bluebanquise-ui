@@ -65,12 +65,15 @@ export function ProbesSummary({
   supervision,
   read,
   now,
+  oneLineEach,
 }: {
   host: Host;
   supervision: HostDetail['supervision'];
   /** The read that gives `supervision`. */
   read: ReadState;
   now: number;
+  /** One check a line on a wide Overview, which has the height for it: two otherwise. */
+  oneLineEach: boolean;
 }) {
   if (supervision === null) {
     return (
@@ -78,7 +81,6 @@ export function ProbesSummary({
         title="Probes"
         icon={SECTION_ICONS.probes}
         action={<SectionLink section="probes">All</SectionLink>}
-        fill
       >
         <NoHostData host={host} read={read} />
       </OverviewCard>
@@ -94,7 +96,7 @@ export function ProbesSummary({
   const action = <SectionLink section="probes">{all}</SectionLink>;
   if (lastProbe === null) {
     return (
-      <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action} fill>
+      <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action}>
         <RefreshError error={heldError(read, 'Supervision')} className="mb-1" />
         <NeverProbed />
       </OverviewCard>
@@ -105,7 +107,6 @@ export function ProbesSummary({
     <OverviewCard
       title="Probes"
       icon={SECTION_ICONS.probes}
-      fill
       meta={
         <>
           {failed.length > 0 ? (
@@ -129,22 +130,22 @@ export function ProbesSummary({
     >
       <RefreshError error={heldError(read, 'Supervision')} className="mb-1" />
       {noFault ? (
-        <div className="@container">
-          <ul
-            aria-label="Checks"
-            className="grid grid-cols-2 gap-x-2.5 gap-y-1 text-sm @xl:grid-cols-3"
-          >
-            {passed.map((p) => (
-              <li key={p.id} className="flex items-baseline gap-1.5">
-                <Check
-                  aria-hidden
-                  className="size-3.5 shrink-0 self-center text-green-600 dark:text-green-400"
-                />
-                {p.label}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul
+          aria-label="Checks"
+          className={`grid grid-cols-2 gap-x-2.5 gap-y-1.5 text-sm ${
+            oneLineEach ? '@min-[117.5rem]/overview:grid-cols-1' : ''
+          }`}
+        >
+          {passed.map((p) => (
+            <li key={p.id} className="flex items-baseline gap-1.5">
+              <Check
+                aria-hidden
+                className="size-3.5 shrink-0 self-center text-green-600 dark:text-green-400"
+              />
+              {p.label}
+            </li>
+          ))}
+        </ul>
       ) : (
         <>
           <ul className="divide-y divide-(--color-border)">

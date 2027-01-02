@@ -132,6 +132,7 @@ class FocusLoss {
  * nothing. `view` is the run the page holds. Its line, the page's one live region for the run
  * while the card shows, takes the place of the blocked reason under Run; while a run goes, Run
  * turns into the line's Stop, and a Back to production run shows the step in flight's spinner.
+ * Run is beside the title, and under the steps in a card with no room for both (`isNarrow`).
  */
 export function TodoCard({
   input,
@@ -143,6 +144,7 @@ export function TodoCard({
   onRun,
   onStop,
   headingRef,
+  isNarrow,
 }: {
   input: HostInput;
   steps: ProductionStep[];
@@ -153,6 +155,7 @@ export function TodoCard({
   onRun: () => void;
   onStop: () => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  isNarrow: boolean;
 }) {
   const reasonId = useId();
   const reasonBase = useId();
@@ -341,10 +344,32 @@ export function TodoCard({
   // takes a Supervision that is there to start one.
   const maintOptional = canAct && steps.some((s) => s.id === 'endMaint' && s.state === 'done');
 
+  const run = canAct ? (
+    <div className="flex flex-wrap-reverse items-center justify-end gap-x-3 gap-y-1">
+      {blocked !== null && view?.going !== true && (
+        <p id={reasonId} className="text-xs text-(--color-text-secondary)">
+          {blocked}
+        </p>
+      )}
+      {!going && (
+        <Button
+          variant="soft"
+          size="sm"
+          data-run
+          disabled={blocked !== null}
+          aria-describedby={blocked === null || view?.going === true ? undefined : reasonId}
+          onClick={onRun}
+        >
+          Run the remaining steps
+        </Button>
+      )}
+      <RunLine view={view} onStop={onStop} afterStop={afterStop} />
+    </div>
+  ) : undefined;
+
   return (
-    <div ref={sectionRef} className="h-full">
+    <div ref={sectionRef}>
       <SectionCard
-        className="h-full"
         id="back-to-production"
         as="h2"
         title="Back to production"
@@ -357,30 +382,7 @@ export function TodoCard({
             <StepProgress done={done} total={steps.length} />
           </span>
         }
-        action={
-          canAct ? (
-            <div className="flex flex-wrap-reverse items-center justify-end gap-x-3 gap-y-1">
-              {blocked !== null && view?.going !== true && (
-                <p id={reasonId} className="text-xs text-(--color-text-secondary)">
-                  {blocked}
-                </p>
-              )}
-              {!going && (
-                <Button
-                  variant="soft"
-                  size="sm"
-                  data-run
-                  disabled={blocked !== null}
-                  aria-describedby={blocked === null || view?.going === true ? undefined : reasonId}
-                  onClick={onRun}
-                >
-                  Run the remaining steps
-                </Button>
-              )}
-              <RunLine view={view} onStop={onStop} afterStop={afterStop} />
-            </div>
-          ) : undefined
-        }
+        action={isNarrow ? undefined : run}
       >
         <Checklist
           steps={steps.map((step, i) => {
@@ -465,6 +467,9 @@ export function TodoCard({
             )
           }
         />
+        {isNarrow && run !== undefined && (
+          <div className="mt-2 border-t border-gray-100 pt-3 dark:border-white/5">{run}</div>
+        )}
       </SectionCard>
     </div>
   );

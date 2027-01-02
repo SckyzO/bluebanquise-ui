@@ -8,6 +8,11 @@ import { boxes, scrollWidths } from './helpers';
 // A link of the row of section links: a section is a route, the current link is aria-current.
 const box = async (l: Locator) => (await l.boundingBox())!;
 
+/** A card, or a part of the page, by its name. */
+const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+
+const bottom = (b: { y: number; height: number }) => b.y + b.height;
+
 const tab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Host sections' })
@@ -257,15 +262,15 @@ test('a ctrl-click on Logs opens a new page, and this one stays on the Overview'
   await expect(tab(page, 'Overview')).toHaveAttribute('aria-current', 'page');
 });
 
-// A sparkline leaves out a reference line that falls outside its scale: only a real render says
-// the lines are there. The demo's memory rule covers mg1 and leaves the compute nodes out.
+// A chart leaves out a reference line that falls outside its scale: only a real render says the
+// lines are there. The demo's memory rule covers mg1 and leaves the compute nodes out.
 for (const { host, memory } of [
   { host: 'c004', memory: 0 },
   { host: 'mg1', memory: 2 },
 ]) {
   const THRESHOLDS = { cpu: 0, memory, temperature: 2, powerW: 0 };
 
-  test(`${host}'s tiles draw the thresholds of its alert rules, dashed: ${memory} on Memory, 2 on Temperature`, async ({
+  test(`${host}'s Overview draws four charts with axes, and the thresholds of its alert rules, dashed`, async ({
     page,
   }) => {
     await page.goto(`/hosts/${host}`);
@@ -276,12 +281,14 @@ for (const { host, memory } of [
       ['Temperature', THRESHOLDS.temperature],
       ['Power (BMC)', THRESHOLDS.powerW],
     ] as const) {
-      const spark = metrics.getByRole('img', { name: `${name}, last 30 minutes` });
-      await expect(spark, name).toBeVisible();
-      const lines = spark.locator('.recharts-reference-line line');
+      const chart = metrics.getByLabel(`${name}, last 30 minutes`);
+      await expect(chart, name).toBeVisible();
+      await expect(chart.locator('.recharts-yAxis'), name).toHaveCount(1);
+      await expect(chart.locator('.recharts-xAxis'), name).toHaveCount(1);
+      const lines = chart.locator('.recharts-reference-line line');
       await expect(lines, name).toHaveCount(count);
       for (const line of await lines.all()) {
-        await expect(line, name).toHaveAttribute('stroke-dasharray', '3 3');
+        await expect(line, name).toHaveAttribute('stroke-dasharray', '6 4');
       }
     }
     await expect(metrics.getByText('warning 75 °C, critical 85 °C')).toBeVisible();
@@ -399,6 +406,18 @@ test.describe('at 390 px', () => {
     ).toBe(true);
 
     expect(await brokenLabels(page), 'c330 labels whole').toEqual([]);
+
+    // One column of cards, in the reading order.
+    const cards = await boxes(
+      page,
+      ...['Back to production', 'Probes', 'Jobs', 'Identity', 'Metrics', 'Journal', 'Logs'].map(
+        (name) => region(page, name)
+      )
+    );
+    expect(new Set(cards.map((b) => Math.round(b.x))).size, 'one column of cards').toBe(1);
+    for (const [i, b] of cards.slice(1).entries()) {
+      expect(b.y, `card ${i + 1} under the one before`).toBeGreaterThanOrEqual(bottom(cards[i]!));
+    }
     await page.goto('/hosts/c211');
     await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
     for (const n of TILE_NAMES) expect(await clippedIn(tileOf(page, n)), n).toEqual([]);
@@ -702,31 +721,35 @@ for (const width of [1280, 1440]) {
       expect(clipped).toEqual([]);
     });
 
-    test('the links row is under the tiles, the card under the links row, and the columns are 1.72 to 1', async ({
+    test('the links row is under the tiles, then two equal columns, then Journal and Logs in a row', async ({
       page,
     }) => {
       await page.goto('/hosts/c017');
-      await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
-      const [tiles, todo, nav, left, right] = await boxes(
+      await expect(region(page, 'Probes')).toBeVisible();
+      const [tiles, nav, todo, probes, metrics, journal, logs] = await boxes(
         page,
-        page.getByRole('region', { name: 'Systems' }),
-        page.getByRole('region', { name: 'Back to production', exact: true }),
+        region(page, 'Systems'),
         page.getByRole('navigation', { name: 'Host sections' }),
-        page.getByRole('region', { name: 'Probes', exact: true }),
-        page.getByRole('region', { name: 'Journal', exact: true })
+        ...['Back to production', 'Probes', 'Metrics', 'Journal', 'Logs'].map((name) =>
+          region(page, name)
+        )
       );
       expect(nav.y, 'the links row under the tiles').toBeGreaterThanOrEqual(
         tiles.y + tiles.height - 1
       );
       expect(todo.y, 'the card under the links row').toBeGreaterThanOrEqual(nav.y + nav.height - 1);
       expect(Math.abs(todo.x - tiles.x), 'the card at the tiles x').toBeLessThanOrEqual(1);
-      expect(
-        Math.abs(todo.width - tiles.width),
-        'the card as wide as the tiles'
-      ).toBeLessThanOrEqual(1);
-      expect(todo.y + todo.height, 'the cards under the card').toBeLessThanOrEqual(left.y + 1);
-      expect(Math.abs(left.width / right.width - 1.72)).toBeLessThanOrEqual(0.06);
-      expect(right.width).toBeGreaterThanOrEqual(288);
+      expect(Math.abs(todo.y - metrics.y), 'the measures beside the card').toBeLessThanOrEqual(1);
+      expect(Math.abs(todo.width - metrics.width)).toBeLessThanOrEqual(1);
+      expect(metrics.x).toBeGreaterThanOrEqual(todo.x + todo.width);
+      expect(Math.abs(probes.x - todo.x)).toBeLessThanOrEqual(1);
+      expect(journal.y, 'the row under the columns').toBeGreaterThanOrEqual(
+        metrics.y + metrics.height
+      );
+      expect(Math.abs(journal.x - todo.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(logs.x - metrics.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(logs.y - journal.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(bottom(logs) - bottom(journal))).toBeLessThanOrEqual(1);
     });
   });
 }
@@ -773,11 +796,53 @@ const jobsScrollsSideways = (page: Page, host: string) =>
     return false;
   });
 
-for (const width of [1280, 1440, 2560]) {
-  test(`c004's Jobs table shows all six columns at ${width} px`, async ({ page }) => {
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 1366, height: 768 },
+  { width: 1920, height: 800 },
+]) {
+  test(`Prometheus down before the page opens: each metric says why, in its place, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.goto('/hosts?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'Stop Prometheus' }).click();
+    await expect(director.getByRole('button', { name: 'Start Prometheus' })).toBeVisible();
+    await director.getByRole('button', { name: 'Close' }).click();
+    // In the page, without a reload: that would start the simulator again. c001 is well: its left
+    // column is short, and the card has its least height.
+    await page.getByRole('searchbox').fill('c001');
+    await page.getByRole('main').getByRole('link', { name: 'c001', exact: true }).click();
+    await page.setViewportSize({ width, height });
+    const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
+    const reasons = metrics.getByText(/Prometheus (does|did) not answer/);
+    await expect(reasons).toHaveCount(4);
+    const [card, ...found] = await boxes(
+      page,
+      metrics,
+      ...(await reasons.all()),
+      ...(await metrics.getByRole('heading', { level: 3 }).all())
+    );
+    const ends = [...found.slice(5).map((b) => b.y), card.y + card.height];
+    found.slice(0, 4).forEach((b, i) => {
+      expect(b.y + b.height, `reason ${i}`).toBeLessThanOrEqual(ends[i]!);
+    });
+  });
+}
+
+// A narrow card leaves out the partition, and its table still shows its last column.
+for (const { width, columns } of [
+  { width: 1280, columns: 5 },
+  { width: 1366, columns: 5 },
+  { width: 1440, columns: 5 },
+  { width: 1920, columns: 5 },
+  { width: 2560, columns: 6 },
+]) {
+  test(`c004's Jobs table shows its ${columns} columns whole at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1440 });
     await page.goto('/hosts/c004');
-    await expect(page.getByRole('table', { name: 'Jobs on c004' })).toBeVisible();
+    const table = page.getByRole('table', { name: 'Jobs on c004' });
+    await expect(table.getByRole('columnheader')).toHaveCount(columns);
     expect(await jobsScrollsSideways(page, 'c004')).toBe(false);
   });
 }
@@ -790,14 +855,14 @@ test("c004's Jobs cells keep their text inside, and a clipped one carries its fu
   const row = page.getByRole('table', { name: 'Jobs on c004' }).locator('tbody tr').first();
   await expect(row).toBeVisible();
   const cells = await row.locator('td').count();
-  expect(cells).toBe(6);
-  // The first four columns carry text: each has a title equal to its text.
-  for (let i = 0; i < 4; i++) {
+  expect(cells).toBe(5);
+  // The first three columns carry text: each has a title equal to its text.
+  for (let i = 0; i < 3; i++) {
     const text = row.locator('td').nth(i).locator('> span');
     expect(await text.getAttribute('title'), `column ${i}`).toBe(await text.textContent());
   }
   // Long values, as a job id of 8 digits or a long name would be.
-  const long = ['12345678', 'openfoam_les_restart', 'adupont_longname', 'partition_long_name'];
+  const long = ['12345678', 'openfoam_les_restart', 'adupont_longname'];
   const crossing = await row.evaluate((tr, values) => {
     const out: string[] = [];
     values.forEach((v, i) => {
@@ -812,100 +877,150 @@ test("c004's Jobs cells keep their text inside, and a clipped one carries its fu
   expect(crossing, 'text crossing its cell').toEqual([]);
 });
 
-test.describe('at 2560 px', () => {
-  test.use({ viewport: { width: 2560, height: 1440 } });
-
-  test('c017: one row of tiles, the links row, the card at full width, then three columns of cards', async ({
-    page,
-  }) => {
-    await page.goto('/hosts/c017');
-    const probes = page.getByRole('region', { name: 'Probes', exact: true });
-    await expect(probes).toBeVisible();
-    const [tiles, todo, nav, ...rest] = await boxes(
-      page,
-      page.getByRole('region', { name: 'Systems' }),
-      page.getByRole('region', { name: 'Back to production', exact: true }),
-      page.getByRole('navigation', { name: 'Host sections' }),
-      ...tileCards(page),
-      ...['Probes', 'Metrics', 'Journal', 'Jobs', 'Logs', 'Identity'].map((name) =>
-        page.getByRole('region', { name, exact: true })
-      )
-    );
-    const four = rest.slice(0, TILE_NAMES.length);
-    const [pr, me, jo, jobs, logs, id] = rest.slice(TILE_NAMES.length);
-    expect(new Set(four.map((b) => Math.round(b.y))).size, 'one row').toBe(1);
-    expect(nav.y).toBeGreaterThanOrEqual(tiles.y + tiles.height - 1);
-    expect(todo.y, 'the card under the links row').toBeGreaterThanOrEqual(nav.y + nav.height - 1);
-    expect(Math.abs(todo.x - tiles.x), 'the card at the tiles x').toBeLessThanOrEqual(1);
-    expect(Math.abs(todo.width - tiles.width), 'the card at full width').toBeLessThanOrEqual(1);
-
-    expect(pr.x).toBeLessThan(me.x);
-    expect(me.x).toBeLessThan(jo.x);
-    expect(Math.abs(pr.width - me.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(me.width - jo.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(jobs.x - pr.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(logs.x - me.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(id.x - jo.x)).toBeLessThanOrEqual(1);
-    expect(jobs.y).toBeGreaterThanOrEqual(pr.y + pr.height - 1);
-
-    // The Logs card is as tall as its lines and cuts the long ones: its viewer scrolls neither way.
-    const scroller = page.getByRole('region', { name: 'Logs', exact: true }).getByRole('log');
-    expect(
-      await scroller.evaluate((el) => ({
-        sideways: el.scrollWidth - el.clientWidth,
-        down: el.scrollHeight - el.clientHeight,
-        cut: [...el.querySelectorAll<HTMLElement>('*')].some(
-          (c) => getComputedStyle(c).textOverflow === 'ellipsis' && c.scrollWidth > c.clientWidth
-        ),
-      }))
-    ).toEqual({ sideways: 0, down: 0, cut: true });
-
-    const wide = await page.evaluate(() => {
-      const out: string[] = [];
-      if (document.documentElement.scrollWidth > window.innerWidth) out.push('html');
-      for (let el = document.querySelector('main'); el; el = el.parentElement) {
-        if (el.scrollWidth > window.innerWidth) out.push(el.tagName.toLowerCase());
-      }
-      return out;
-    });
-    expect(wide).toEqual([]);
+/** What is wider than the screen, from `main` up. */
+const wider = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = [];
+    if (document.documentElement.scrollWidth > window.innerWidth) out.push('html');
+    for (let el = document.querySelector('main'); el; el = el.parentElement) {
+      if (el.scrollWidth > window.innerWidth) out.push(el.tagName.toLowerCase());
+    }
+    return out;
   });
 
-  test('c004: one row of tiles, the links row under it, the same three columns', async ({
-    page,
-  }) => {
-    await page.goto('/hosts/c004');
-    await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
-    const [nav, pr, me, jo, ...four] = await boxes(
-      page,
-      page.getByRole('navigation', { name: 'Host sections' }),
-      page.getByRole('region', { name: 'Probes', exact: true }),
-      page.getByRole('region', { name: 'Metrics', exact: true }),
-      page.getByRole('region', { name: 'Journal', exact: true }),
-      ...tileCards(page)
-    );
-    expect(new Set(four.map((b) => Math.round(b.y))).size, 'one row').toBe(1);
-    expect(nav.y).toBeGreaterThanOrEqual(Math.max(...four.map((b) => b.y + b.height)) - 1);
-    expect(pr.x).toBeLessThan(me.x);
-    expect(me.x).toBeLessThan(jo.x);
-    expect(Math.abs(pr.width - me.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(me.width - jo.width)).toBeLessThanOrEqual(2);
-  });
+for (const { width, height } of [
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+]) {
+  test.describe(`the three columns at ${width} px`, () => {
+    test.use({ viewport: { width, height } });
 
-  for (const host of ['c330', 'c098']) {
-    test(`${host}: the card is under the links row, at full width`, async ({ page }) => {
-      await page.goto(`/hosts/${host}`);
-      const [tiles, nav, todo] = await boxes(
+    // Where the measures and what happened start and end, on each host: it is the same everywhere.
+    const COLUMNS = ['Metrics', 'Journal'];
+
+    for (const host of ['c001', 'c017', 'c330', 'g042']) {
+      test(`${host}: three equal columns that start and end together, at the end of the screen or under it`, async ({
         page,
-        page.getByRole('region', { name: 'Systems' }),
-        page.getByRole('navigation', { name: 'Host sections' }),
-        page.getByRole('region', { name: 'Back to production', exact: true })
-      );
-      expect(todo.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1);
-      expect(Math.abs(todo.width - tiles.width)).toBeLessThanOrEqual(1);
+      }) => {
+        await page.goto(`/hosts/${host}`);
+        await expect(region(page, 'Logs')).toBeVisible();
+        const isOut = (await region(page, 'Back to production').count()) > 0;
+        const hasGpus = host === 'g042';
+        if (hasGpus) await expect(region(page, 'GPUs').getByRole('listitem')).toHaveCount(4);
+        const [main, nav, first, metrics, journal, ...last] = await boxes(
+          page,
+          page.locator('main'),
+          page.getByRole('navigation', { name: 'Host sections' }),
+          region(page, isOut ? 'Back to production' : 'Probes'),
+          ...COLUMNS.map((name) => region(page, name)),
+          ...['Identity', hasGpus ? 'GPUs' : 'Metrics', 'Logs'].map((name) => region(page, name))
+        );
+        expect(first.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1);
+        for (const b of [metrics, journal]) {
+          expect(Math.abs(b.y - first.y), 'one top').toBeLessThanOrEqual(1);
+          expect(Math.abs(b.width - first.width), 'one width').toBeLessThanOrEqual(1);
+        }
+        expect(first.x + first.width).toBeLessThan(metrics.x);
+        expect(metrics.x + metrics.width).toBeLessThan(journal.x);
+        // The end of main less its padding, or lower when the left column needs more.
+        const ends = last.map(bottom);
+        expect(Math.max(...ends)).toBeGreaterThanOrEqual(bottom(main) - 40);
+        if (!isOut) {
+          expect(Math.max(...ends) - Math.min(...ends), 'one end').toBeLessThanOrEqual(1);
+        } else {
+          expect(Math.abs(ends[1]! - ends[2]!), 'one end').toBeLessThanOrEqual(1);
+        }
+        expect(await wider(page)).toEqual([]);
+      });
+    }
+
+    test('Metrics and Journal are at one height on a healthy host and on one that fails', async ({
+      page,
+    }) => {
+      const places = [];
+      for (const host of ['c001', 'c017']) {
+        await page.goto(`/hosts/${host}`);
+        await expect(region(page, 'Logs')).toBeVisible();
+        // From the links row: the tiles above it are a line taller where they say why it is out.
+        const [nav, ...found] = await boxes(
+          page,
+          page.getByRole('navigation', { name: 'Host sections' }),
+          ...COLUMNS.map((name) => region(page, name))
+        );
+        places.push(found.map((b) => [b.x, b.y - bottom(nav), b.width].map(Math.round)));
+      }
+      expect(places[1]).toEqual(places[0]);
     });
-  }
-});
+
+    test('c017: the log cuts its long lines and scrolls down only', async ({ page }) => {
+      await page.goto('/hosts/c017');
+      const log = region(page, 'Logs').getByRole('log');
+      await expect(log).toBeVisible();
+      expect(
+        await log.evaluate((el) => ({
+          sideways: el.scrollWidth - el.clientWidth,
+          cut: [...el.querySelectorAll<HTMLElement>('*')].some(
+            (c) => getComputedStyle(c).textOverflow === 'ellipsis' && c.scrollWidth > c.clientWidth
+          ),
+        }))
+      ).toEqual({ sideways: 0, cut: true });
+      const [card, lines] = await boxes(page, region(page, 'Logs'), log);
+      expect(bottom(lines), 'the log ends in its card').toBeLessThanOrEqual(bottom(card));
+    });
+
+    test('c017: a log of 50 lines scrolls in its card', async ({ page }) => {
+      await page.goto('/hosts/c017');
+      const log = region(page, 'Logs').getByRole('log');
+      await expect(log).toBeVisible();
+      // A host of the demo has a few lines: the same again, as many as the card asks for.
+      await log.evaluate((el) => {
+        // Its last child holds the lines; the first is the hidden line that Cosmos measures.
+        const list = el.lastElementChild!;
+        const lines = [...list.children];
+        for (let i = list.children.length; i < 50; i++) {
+          list.append(lines[i % lines.length]!.cloneNode(true));
+        }
+      });
+      const hidden = await log.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+      expect(hidden, 'what the log scrolls').toBeGreaterThan(200);
+      const [card, lines] = await boxes(page, region(page, 'Logs'), log);
+      expect(bottom(lines), 'the log ends in its card').toBeLessThanOrEqual(bottom(card));
+    });
+
+    test('g042 with eight GPUs: a line each, all in the card, and charts still high enough', async ({
+      page,
+    }) => {
+      await page.goto('/hosts/g042');
+      const gpus = region(page, 'GPUs');
+      await expect(gpus.getByRole('listitem')).toHaveCount(4);
+      // The demo's hosts have four: the same lines again, as tight as the card draws them from five.
+      await gpus.getByRole('list').evaluate((list) => {
+        for (const line of [...list.children]) list.append(line.cloneNode(true));
+        for (const line of list.children) {
+          line.classList.remove('py-2.25');
+          line.classList.add('h-7');
+        }
+      });
+      const lines = gpus.getByRole('listitem');
+      await expect(lines).toHaveCount(8);
+      const [card, metrics, logs, ...eight] = await boxes(
+        page,
+        gpus,
+        region(page, 'Metrics'),
+        region(page, 'Logs'),
+        ...(await lines.all())
+      );
+      expect(new Set(eight.map((b) => Math.round(b.x))).size, 'one column').toBe(1);
+      for (const b of eight) expect(bottom(b)).toBeLessThanOrEqual(bottom(card));
+      expect(Math.abs(bottom(card) - bottom(logs)), 'one end').toBeLessThanOrEqual(1);
+      expect(metrics.height, '35rem at least').toBeGreaterThanOrEqual(560);
+      expect(await gpus.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    });
+  });
+}
 
 // Just above the medium step: 1120 px less the sidebar, the page's padding and the scrollbar's
 // room, which a host page keeps (index.css), leaves the Overview 772 px.
@@ -1182,40 +1297,38 @@ test.describe('the to-do card at 390 px', () => {
   });
 });
 
-test.describe('the to-do card at 1920 px', () => {
-  test.use({ viewport: { width: 1920, height: 1000 } });
+test.describe('the to-do card at 2560 px', () => {
+  test.use({ viewport: { width: 2560, height: 1440 } });
 
-  test('c017: the sub-line is on its title line, the reason is left of Run on one row', async ({
-    page,
-  }) => {
+  test('c017: the reason is left of Run, on the title line of the card', async ({ page }) => {
     await page.goto('/hosts/c017');
-    await expect(card(page)).toBeVisible();
-    const rows = stepsOf(page).getByRole('listitem');
-    const n = await rows.count();
-    expect(n).toBeGreaterThan(0);
-    for (let i = 0; i < n; i++) {
-      const row = rows.nth(i);
-      const [title, line] = await boxes(
-        page,
-        row.locator('bdi').first(),
-        row.locator('span[id]').first()
-      );
-      expect(
-        line.y + line.height / 2,
-        `row ${i}: the sub-line's middle in the title's box`
-      ).toBeGreaterThanOrEqual(title.y);
-      expect(line.y + line.height / 2).toBeLessThanOrEqual(title.y + title.height);
-    }
-    const [reason, run] = await boxes(
+    const [title, reason, run] = await boxes(
       page,
+      card(page).getByRole('heading', { name: 'Back to production' }),
       card(page).getByText('Write down what was done first (step 2).'),
       card(page).getByRole('button', { name: 'Run the remaining steps' })
     );
+    expect(title.x + title.width).toBeLessThanOrEqual(reason.x);
     expect(reason.x + reason.width, 'the reason ends left of Run').toBeLessThanOrEqual(run.x + 1);
     expect(
       Math.abs(reason.y + reason.height / 2 - (run.y + run.height / 2)),
       'on one row'
     ).toBeLessThanOrEqual(4);
+    expect(run.y).toBeLessThan(title.y + title.height);
+  });
+});
+
+test.describe('the to-do card at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test('c017: Run is under the steps, and nothing runs under the title', async ({ page }) => {
+    await page.goto('/hosts/c017');
+    const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
+    const [last, button] = await boxes(page, stepsOf(page).getByRole('listitem').last(), run);
+    expect(button.y).toBeGreaterThanOrEqual(bottom(last) - 1);
+    // The blocked steps keep their buttons, disabled.
+    await expect(card(page).getByRole('button', { name: /^Acknowledge error/ })).toBeDisabled();
+    await expect(card(page).getByRole('button', { name: /^Resume/ })).toBeDisabled();
   });
 });
 

@@ -23,8 +23,8 @@ import { SECTION_ICONS } from './sections';
 
 const SHOWN = 3;
 
-// The columns of the card and their widths: what each holds, and Name what is left. The card is
-// 560 px wide on a laptop, so the shared widths, made for a page, do not fit.
+// The columns of the card and their widths: what each holds, and Name what is left. The shared
+// widths, made for a page, do not fit a card.
 const WIDTHS = new Map([
   ['id', '6rem'],
   ['name', undefined],
@@ -34,16 +34,21 @@ const WIDTHS = new Map([
   ['runtime', '5.5rem'],
 ]);
 
+// A narrow card is 460 px wide on a laptop of 1280 px. It has no room for the six columns: it leaves
+// out the partition, which the Jobs section has.
+const NARROW_WIDTHS = new Map([...WIDTHS, ['id', '5.5rem'], ['user', '5.5rem']]);
+NARROW_WIDTHS.delete('partition');
+
 /** Three rows need no sort and no filter. */
-const cardColumns = (now: number): ColumnDef<SlurmJob>[] =>
+const cardColumns = (now: number, widths: typeof WIDTHS): ColumnDef<SlurmJob>[] =>
   jobColumns('running', now)
-    .filter(({ key }) => WIDTHS.has(key))
+    .filter(({ key }) => widths.has(key))
     .map(({ key, label, align, render }) => ({
       key,
       label,
       align,
       render,
-      width: WIDTHS.get(key),
+      width: widths.get(key),
       minWidth: '6rem',
     }));
 
@@ -101,6 +106,7 @@ export function JobsCard({
   jobs,
   read,
   now,
+  isNarrow = false,
 }: {
   input: HostDetailInput;
   /** The running jobs on the host, newest start first (`createJobsOn`). */
@@ -108,16 +114,21 @@ export function JobsCard({
   /** The read that gives `jobs`. */
   read: ReadState;
   now: number;
+  /** In a column too narrow for every column of the table. */
+  isNarrow?: boolean;
 }) {
   const { name } = input.detail.host;
   const rows = useMemo(() => jobs.slice(0, SHOWN), [jobs]);
-  const columns = useMemo(() => cardColumns(now), [now]);
+  const columns = useMemo(
+    () => cardColumns(now, isNarrow ? NARROW_WIDTHS : WIDTHS),
+    [now, isNarrow]
+  );
   const phone = useMemo(() => jobPhone('host', now), [now]);
   const action = <SectionLink section="jobs">Jobs</SectionLink>;
   const old = <RefreshError error={readRefreshError(read, SLURMRESTD)} className="mb-1" />;
   if (jobs.length === 0) {
     return (
-      <OverviewCard title="Jobs" icon={SECTION_ICONS.jobs} action={action} fill>
+      <OverviewCard title="Jobs" icon={SECTION_ICONS.jobs} action={action}>
         {old}
         {read.asOf === null ? (
           <NoDataYet waiting={{ read, source: SLURMRESTD }} />
@@ -133,7 +144,6 @@ export function JobsCard({
       icon={SECTION_ICONS.jobs}
       meta={<CardMeta>{`running on ${name}`}</CardMeta>}
       action={action}
-      fill
     >
       {old}
       <AppTable

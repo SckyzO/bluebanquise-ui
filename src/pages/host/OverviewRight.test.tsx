@@ -97,6 +97,7 @@ const identity = (
   known: ReadonlySet<InventoryFact> = ALL_FACTS
 ) => (
   <IdentityCard
+    isFolded
     host={HOST}
     inventory={inventory}
     known={known}
@@ -200,10 +201,35 @@ describe('IdentityCard', () => {
     });
   });
 
+  it('is open, with a link to the Inventory section, where its column has the room', () => {
+    const { inventory, supervision } = detailOf('c017');
+    render(
+      <InUtc now={Date.now()}>
+        <IdentityCard
+          host={HOST}
+          inventory={inventory}
+          known={ALL_FACTS}
+          supervision={supervision}
+          read={READ}
+          partitions={PARTITIONS}
+          isFolded={false}
+        />
+      </InUtc>
+    );
+    const region = within(screen.getByRole('region', { name: 'Identity' }));
+    expect(region.queryByRole('button')).toBeNull();
+    expect(region.getByText('gpu, debug')).toBeInTheDocument();
+    expect(region.getByRole('link', { name: 'Inventory' })).toHaveAttribute(
+      'href',
+      '/hosts/c017/inventory'
+    );
+  });
+
   it('says why there is no drift to say, and leaves the row out without Supervision', () => {
     const { inventory } = detailOf('c017');
     const card = (read: ReadState | null) => (
       <IdentityCard
+        isFolded
         host={HOST}
         inventory={inventory}
         known={ALL_FACTS}
@@ -438,6 +464,7 @@ describe('the right column', () => {
     render(
       <InUtc now={Date.now()}>
         <IdentityCard
+          isFolded
           host={HOST}
           inventory={detail.inventory}
           known={ALL_FACTS}

@@ -44,7 +44,7 @@ export type HostOutlet = {
   absent: ReadonlySet<HostSection>;
   onLogbook: OpenLogbook;
   /** The to-do card, while the host is out of production. */
-  todo: ReactNode | undefined;
+  todo: ((isNarrow: boolean) => ReactNode) | undefined;
 };
 
 const selectOperation = (s: Snapshot) => s.reads.operationSummary;

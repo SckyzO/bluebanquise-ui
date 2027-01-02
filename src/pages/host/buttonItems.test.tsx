@@ -155,6 +155,7 @@ function cardKinds(input: HostInput): string[] {
   const { container, unmount } = render(
     <InUtc now={T + 2 * MIN}>
       <TodoCard
+        isNarrow={false}
         input={input}
         steps={steps}
         view={null}
