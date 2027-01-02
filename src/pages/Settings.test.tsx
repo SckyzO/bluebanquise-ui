@@ -1271,7 +1271,7 @@ describe('the map and the widgets that the Overview starts with', () => {
   it('says what is there, and opens the drawer on the draft', () => {
     openDrawer();
     expect(choose()).toHaveAccessibleDescription('The map, Load and power, What happened');
-    expect(drawer()).toHaveTextContent('For whoever has not changed it, once you save.');
+    expect(drawer()).toHaveTextContent('For everyone, once you save.');
     expect(drawer()).not.toHaveTextContent('for you alone');
     press('Take What happened off the page');
     fireEvent.click(within(drawer()).getByRole('switch', { name: 'Cluster map' }));

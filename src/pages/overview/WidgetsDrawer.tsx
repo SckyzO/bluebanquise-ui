@@ -1,5 +1,5 @@
-// What "Add widget" opens, and "Choose…" in Settings: the widgets that the page can have, beside those that it has, line by
-// line. In a narrow window, one list after the other.
+// What "Add widget" opens, and "Choose…" in Settings: the widgets that the page can have, beside
+// those that it has, line by line. In a narrow window, one list after the other.
 import { IconButton, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { ArrowDown, ArrowUp, Check, Lock, X } from 'lucide-react';
 import {

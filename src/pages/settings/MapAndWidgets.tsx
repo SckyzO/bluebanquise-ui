@@ -58,7 +58,7 @@ export function MapAndWidgets({ fields: { draft, pick } }: { fields: SettingsFie
         {() => (
           <WidgetsPanel
             choices={choices}
-            description="For whoever has not changed it, once you save."
+            description="For everyone, once you save."
             reset="Back to the saved widgets"
             onClose={() => setOpen(false)}
             returnFocus={opens}
