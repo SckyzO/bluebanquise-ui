@@ -216,7 +216,13 @@ export function ItemsTable({
         key: 'update',
         label: 'Last update',
         minWidth: SHARED_MIN,
-        render: (row) => <LastUpdateCell row={row} now={now} />,
+        // "Assign to me" with its icon is wider than the 96 px of its column, and goes over the end of
+        // this one.
+        render: (row) => (
+          <div className="pe-3">
+            <LastUpdateCell row={row} now={now} />
+          </div>
+        ),
         sortable: true,
         sortValue: updateAt,
       },

@@ -1096,3 +1096,23 @@ test.describe('Remove text…', () => {
     expect(await scrollWidths(page, 390)).toEqual([]);
   });
 });
+
+test('at 1280 px, the button of a row leaves its last update readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/operations');
+  const rows = page.getByRole('table', { name: 'Items' }).locator('tbody tr');
+  await expect(rows.getByRole('button', { name: /^Assign to me/ }).first()).toBeVisible();
+  // The room of the text, whatever it says: that of a short one is as wide.
+  const over = await rows.evaluateAll((all) =>
+    all.flatMap((row) => {
+      const button = row.querySelector('td:last-child button');
+      const cell = row.querySelector('td:nth-last-child(2)');
+      if (!button || !cell?.firstElementChild) return [];
+      const box = cell.firstElementChild;
+      const end =
+        box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
+      return end > button.getBoundingClientRect().left ? [button.textContent] : [];
+    })
+  );
+  expect(over).toEqual([]);
+});
