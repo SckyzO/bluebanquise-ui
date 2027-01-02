@@ -191,16 +191,17 @@ export function Notifications() {
             ping={!open && unread.length > 0}
             aria-describedby={runs.length > 0 ? runningId : undefined}
           />
+          {/* Open, its lines say it. */}
+          {runs.length > 0 && !open && (
+            <LoaderCircle
+              aria-hidden="true"
+              className="pointer-events-none absolute right-[3px] bottom-[3px] size-3.5 animate-spin rounded-full bg-white p-px text-blue-600 motion-reduce:animate-none dark:bg-gray-900 dark:text-blue-400"
+            />
+          )}
           {runs.length > 0 && (
-            <>
-              <LoaderCircle
-                aria-hidden="true"
-                className="pointer-events-none absolute right-[3px] bottom-[3px] size-3.5 animate-spin rounded-full bg-white p-px text-blue-600 motion-reduce:animate-none dark:bg-gray-900 dark:text-blue-400"
-              />
-              <span id={runningId} className="sr-only">
-                {runs.length === 1 ? '1 action running' : `${runs.length} actions running`}
-              </span>
-            </>
+            <span id={runningId} className="sr-only">
+              {runs.length === 1 ? '1 action running' : `${runs.length} actions running`}
+            </span>
           )}
         </span>
         <NotificationsPanel.Content>

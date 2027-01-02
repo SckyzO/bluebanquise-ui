@@ -4,8 +4,9 @@ import { PACK_NAMES } from '../data/actionNames';
 import { countText } from '../data/clusterSize';
 import { namesText } from '../data/nodeset';
 import type { RunningAction } from '../data/runningActions';
+import { useSnapshot } from '../data/source';
 import { useRole } from './role';
-import { formatClock, useTimeZone, zoneSuffix } from './time';
+import { formatWhen, useTimeZone } from './time';
 
 const Turning = ({ className }: { className?: string }) => (
   <LoaderCircle className={`${className} animate-spin motion-reduce:animate-none`} />
@@ -18,6 +19,24 @@ function sentText({ by, hosts, total }: RunningAction, user: string): string {
   return `${who} · ${hosts.length === 1 ? hosts[0] : `${countText(hosts.length)} nodes: ${namesText(hosts)}`}`;
 }
 
+function RunningLine({ action, onOpen }: { action: RunningAction; onOpen(): void }) {
+  const { user } = useRole();
+  const timeZone = useTimeZone();
+  // The text, not the time: a line of 10,000 nodes is not written again at each tick.
+  const since = useSnapshot((s) => formatWhen(action.since, s.now, timeZone));
+  return (
+    <NotificationsPanel.Item
+      intent="info"
+      icon={Turning}
+      badgeLabel="RUNNING"
+      title={`${PACK_NAMES[action.pack]}: ${action.name}`}
+      subtitle={sentText(action, user)}
+      time={`since ${since}`}
+      onClick={onOpen}
+    />
+  );
+}
+
 /** The actions that run, over the notifications of the bell: neither counted nor read. */
 export function RunningLines({
   actions,
@@ -26,18 +45,7 @@ export function RunningLines({
   actions: readonly RunningAction[];
   onOpen(action: RunningAction): void;
 }) {
-  const { user } = useRole();
-  const timeZone = useTimeZone();
   return actions.map((action) => (
-    <NotificationsPanel.Item
-      key={action.id}
-      intent="info"
-      icon={Turning}
-      badgeLabel="Running"
-      title={`${PACK_NAMES[action.pack]}: ${action.name}`}
-      subtitle={sentText(action, user)}
-      time={`since ${formatClock(action.since, timeZone)}${zoneSuffix(timeZone)}`}
-      onClick={() => onOpen(action)}
-    />
+    <RunningLine key={action.id} action={action} onOpen={() => onOpen(action)} />
   ));
 }

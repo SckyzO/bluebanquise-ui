@@ -653,7 +653,7 @@ describe('the notifications bell', () => {
       expect(toast.success).not.toHaveBeenCalled();
       fireEvent.click(trigger());
       expect(line()).toHaveTextContent('by mlefevre · 24 nodes: c[041-064]');
-      expect(line()).toHaveTextContent('Running');
+      expect(line()).toHaveTextContent('RUNNING');
       const rows = within(screen.getByRole('dialog')).getAllByRole('button');
       expect(rows.indexOf(line()!)).toBeLessThan(
         rows.findIndex((row) => row.textContent?.includes(note(1).title))

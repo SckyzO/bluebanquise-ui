@@ -102,7 +102,7 @@ test('an action that runs has a line in the bell, which opens its window until t
   await expect(bell).toHaveAccessibleDescription('1 action running');
   await bell.click();
   const line = page.getByRole('button', {
-    name: /^Operation: Next boot: network \(PXE\).*Running/,
+    name: /^Operation: Next boot: network \(PXE\).*RUNNING/,
   });
   await expect(line).toContainText('by you · 3 nodes: c[328-330]');
   await line.click();
