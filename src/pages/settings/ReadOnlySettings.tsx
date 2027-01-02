@@ -314,9 +314,7 @@ function Item({
     <DescriptionList.Item label={label} mono={mono}>
       {isDefault ? (
         <>
-          <div data-default className="font-normal text-(--color-text-secondary)">
-            {children}
-          </div>
+          <div className="font-normal text-(--color-text-secondary)">{children}</div>
           {/* Left out of what one copies. */}
           <span className="sr-only select-none"> (default)</span>
         </>
