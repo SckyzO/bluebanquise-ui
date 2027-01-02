@@ -116,7 +116,7 @@ make docs-demo       # the demo beside it, in dist-wiki/demo/
 make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
 ```
 
-The pictures are not in git: run `make docs-pictures` before the first `make docs`, which asks for it when one is missing. It takes the machine lock, and each picture twice, light and dark. The CI takes them all again for each build of the site. The pictures are taken on a window of 2560x1440 px. A view of `tests/pictures/pictures.spec.ts` with a `part` keeps only that part of the page, at double density. One view has a `window` of its own, `shots/home-host`, 1440 px wide: at 2560 px, the cards of a host's page are too wide for their place on the first page.
+The pictures are not in git: run `make docs-pictures` before the first `make docs`, which asks for it when one is missing. It takes the machine lock, and each picture twice, light and dark. The CI takes them all again for each build of the site. The pictures are taken on a window of 2560x1440 px. A view of `tests/pictures/pictures.spec.ts` with a `part` keeps only that part of the page, at double density. A view with a `window` is taken on that window instead, often 1440 px wide: at 2560 px, its part would be too wide for its place.
 
 A new page needs two things: its line in the menu, `nav` in `zensical.toml`, and an icon at its top, with the name of one of [Lucide's](https://lucide.dev/icons/):
 

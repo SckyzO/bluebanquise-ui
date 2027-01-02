@@ -1,6 +1,6 @@
 # The real sources: BBUI on a live cluster
 
-Status: approved by the maintainer (2026-12-22), with its mockup.
+Status: approved by the maintainer (2026-12-22), with its mockup. The reads are built (#258 to #263). Section 11 is left: the actions on the packs (#264) and the silences (#265).
 
 Issue #131. BBUI stops reading the simulator and reads a real BlueBanquise site: the packs, the federator, Alertmanager, Prometheus, Loki and slurmrestd. The in-browser demo stays as it is.
 
@@ -29,7 +29,7 @@ It follows two approved specs and completes them:
 
 - The database, notes, claims, the logbook, the journal, plans, the last visit (#132, #133).
 - Editing the settings from the UI (#135). In live mode the Settings page is read only (maintainer).
-- Alert thresholds read from Prometheus rules (#122, lot 2). The relay does not open `api/v1/rules` before that.
+- Alert thresholds read from Prometheus rules (#122, lot 2).
 - Thanos specifics (#139). `BBUI_PROMETHEUS_API` may point at Thanos Query, but nothing here tests it.
 - Installing BBUI on a site with Ansible (S8).
 - Several clusters in one BBUI.
@@ -132,7 +132,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 | Tool | Path | Level |
 |---|---|---|
 | `alertmanager` | `api/v2/alerts`, `api/v2/silences` | viewer |
-| `prometheus` | `api/v1/query`, `api/v1/query_range`, `api/v1/alerts` | viewer |
+| `prometheus` | `api/v1/query`, `api/v1/query_range`, `api/v1/alerts`, `api/v1/rules` | viewer |
 | `loki` | `loki/api/v1/query_range`, `loki/api/v1/label/<name>/values` | operator |
 | `slurmrestd` | `jobs`, which becomes `slurm/<version>/jobs` | operator |
 
@@ -444,7 +444,6 @@ Each pull request leaves a working app. `#132` is the store spec's S3.
 
 ### 14. Unverified
 
-- The relay's behavior, all of it: nothing is built.
 - slurmrestd's two headers and its 30-minute token come from its documentation, checked on 2026-12-22. The lab has a stand-in, so no test here runs against a real slurmrestd.
 - The packs' and the federator's routes are read in their sources, not seen on a site. So is the 80 ms of a password check, measured in the lab's site and not in the packs.
 - 512m for the lab's `bbui`.

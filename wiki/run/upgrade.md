@@ -120,6 +120,18 @@ BBUI makes no copy, and the message ends with `restore your own copy`: the dump 
 
 A [text removed](remove-a-secret.md) since the upgrade is back on the pages here too: remove it again after the next upgrade. The newer database is still on the server. Drop it once you no longer need it.
 
+## From v0.4.0
+
+There is nothing to change: your variables and your `config.json.template` still work. The database stays at schema 5, so to go back you only need the old image.
+
+If the container has a memory limit, give it [1 GB](../install/requirements.md): a large journal needs up to 600 MB.
+
+After the upgrade, reload the pages that were open. Until then, they are still those of v0.4.0.
+
+[`overview.widgets`](../configure/tiles.md#the-map-and-the-widgets) takes two new names, `allocated` and `power`. v0.4.0 does not know them: if you go back, it leaves them out, and a banner says so.
+
+For your scripts, the calls and the answers keep their form. Only the `text` of a `not started` entry changes: it can give several reasons, each with the nodes it held, such as `already in a running job (c003)`.
+
 ## From v0.3.1
 
 Your variables and your `config.json.template` still work, with nothing to add. v0.3.1 ignores the new settings, so you can make them before the upgrade, and leave them if you go back.
@@ -153,7 +165,7 @@ Your variables still work, and so does your `config.json.template` if you have o
 Before the upgrade:
 
 - **Make the backup.** The database moves from schema 2 to 5. With PostgreSQL, BBUI makes no copy of its own.
-- **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana. v0.2.0 took `loki` for it. Without this key, the links that open the logs in Explore are gone: "Open in Loki" on the Overview and on a host, and "Open in Explore". It has no variable: if you have no `config.json.template` yet, [make one](../configure/index.md#use-a-template).
+- **If you set `BBUI_EXPLORE_URL`,** give [`logs.datasource`](../configure/names.md#logs), the uid of Loki in your Grafana. v0.2.0 took `loki` for it. Without this key, the links that open the logs in Explore are gone: "Open in Loki" on the page of a host, and "Open in Explore" on the logs. It has no variable: if you have no `config.json.template` yet, [make one](../configure/index.md#use-a-template).
 - **Check `BBUI_PACKS_URL`.** BBUI now needs it each time somebody writes on a page. With a wrong address, the page says "Not saved". [Connect the packs](../install/packs.md#check-it) says how to check it.
 - **If BBUI listens on another address than `127.0.0.1`,** [tell it which proxy to trust](logins.md#tell-bbui-which-proxy-to-trust). Until then, it does not limit the failed logins.
 - **If you have an account called `logout`,** rename it. BBUI now keeps this name for itself, ignores the account and says so in its log.

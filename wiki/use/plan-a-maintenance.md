@@ -19,12 +19,13 @@ This works in the demo and on a live site, for an [operator](roles.md). A live s
 4. Give the reason. It goes with the drain in Slurm, so that users know why the node is out.
 5. Choose the start and the end. A plan lasts 7 days at most.
 6. In "Drain from", say how long before the start the nodes stop taking new jobs. Take longer than your usual jobs: BBUI kills none, and a job that still runs at the start goes on.
-7. Click "Plan maintenance".
+7. "Who intervenes" has your name. Change it if somebody else does the work.
+8. Click "Plan maintenance".
 
 [![The form of a maintenance, planned for the next morning on four nodes](../images/shots/task-plan-light.png#only-light)](../images/shots/task-plan-light.png)
 [![The form of a maintenance, planned for the next morning on four nodes](../images/shots/task-plan-dark.png#only-dark)](../images/shots/task-plan-dark.png)
 
-A node can be in one plan at a time. If another plan already has it, the form says which one.
+Two plans cannot have the same node at the same time. A plan has its nodes from the start of its drain to its end. If another plan has one of yours then, the form says which one.
 
 ## Follow it
 

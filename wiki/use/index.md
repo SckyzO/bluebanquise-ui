@@ -35,15 +35,15 @@ Beside the title, a counter such as "10 new" says how much is [new since your la
 - **Jobs running**: those that run, then those that wait. An array of jobs that waits counts as one.
 - **CPU and GPU allocated**: the share of the cluster that Slurm has given to jobs, and what is free.
 
-The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from. The last tile has no arrow and leads nowhere. Four tiles take [the color of their state](#the-colors-of-the-tiles).
+The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from, if you may open it. The tile of the CPUs and the GPUs leads nowhere. On a phone it has no arrow either, except on a site without GPUs. Four tiles take [the color of their state](#the-colors-of-the-tiles).
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
 "What needs someone" has the first rows of [Operations](#operations), as many as your window holds, from 5 to 10, or at most 6 on a phone. [You can also choose 5 or 10](#the-display-button). They come in [the same order](#the-order-of-the-list), without the nodes that are back in production. Click a row to open its issue there. The links under the list lead to all the alerts that fire, to the nodes in an unknown state, and to the next plan. On a live site, the nodes in maintenance can share one row until you open Operations, which says who started each maintenance and why.
 
-The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
+The map follows the size of the cluster: [see its views](#the-map). The switch beside it starts with "Federated", [the one state that BBUI makes from the packs](states.md). It also shows the hosts by Supervision, power, Slurm or alerts.
 
-"Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. A site without Slurm has the power alone. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now. "Load" and "Power" are its two halves, [each a widget that you can add](#the-add-widget-button). The three share one range and one pause.
+"Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. A site without Slurm has the power alone. "Pause" in its header holds these charts alone, and the [time range](shortcuts.md#choose-the-time-range) is also that of a host's page and of Logs. The numbers at the top are always of now. "Load" and "Power" are its two halves, [each a widget that you can add](#the-add-widget-button). The three share one range and one pause.
 
 For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone. A live site has the alerts since you opened the page, and [not the errors of Supervision yet](../install/live-site.md).
 
@@ -120,7 +120,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 ### The "Add widget" button
 
-"Add widget", at the top right, opens a drawer with the widgets of the Overview: on the left those that you can add, on the right those on the page, line by line. On a phone the button is under the title, and says "Add". Each change applies at once, for you alone, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
+"Add widget", at the top right, opens a drawer with the widgets of the Overview: on the left all of them, each with "Add" or the line it is on, on the right those on the page, line by line. On a phone the button is under the title, and says "Add". Each change applies at once, for you alone, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
 
 [![The drawer of the Add widget button: the widgets to add on the left, the lines of the page on the right, with their arrows](../images/shots/add-widget-light.png#only-light)](../images/shots/add-widget-light.png)
 [![The drawer of the Add widget button: the widgets to add on the left, the lines of the page on the right, with their arrows](../images/shots/add-widget-dark.png#only-dark)](../images/shots/add-widget-dark.png)
@@ -137,7 +137,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 | Change its form   | Press one of the names under its title, on a widget that has several forms                                                                             |
 | Undo everything   | Press "Back to the site's widgets". The look of the page stays as it is                                                                                |
 
-From 1400 to 1880 px of window, a line takes two rows or more when its widgets need more than two places. Under 1400 px, each widget has a row of its own: the line that you choose then only shows in a wider window. Under 820 px, the drawer has one list and no lines, and the arrows change the order.
+From 1400 to 1880 px of window, a line takes two rows or more when its widgets need more than two places. Under 1400 px, each widget has a row of its own: the line that you choose then only shows in a wider window. Under 820 px, the drawer has one column and no lines: first the widgets on the page, whose arrows change the order, then the others.
 
 #### The widgets
 
@@ -344,7 +344,7 @@ Everything about one host: its probes, charts, jobs, logs, console and journal. 
 The Overview tab has three columns on a wide screen, in the same place on every host:
 
 - **Left**: what there is to do. The steps to bring the host back when it is out of production, then its probes, its jobs and its identity.
-- **Middle**: the measures. Load, memory, temperature and power, each on a chart with the limits of your alert rules as dashed lines, then a line per GPU.
+- **Middle**: the measures. Load, memory, temperature and power, each on a chart, then a line per GPU. Memory and temperature have the limits of your alert rules as dashed lines.
 - **Right**: what happened. The journal, then the last log lines of 24 hours, whatever the time range of the page. Choose their levels there: each button says [how many lines it has](search-the-logs.md#the-logs-of-one-host), and the link of the card opens the Logs tab on the same lines. The time range is then 24 hours on the other pages too, until you choose another: their charts change, and the Logs page [has no numbers](search-the-logs.md#find-a-line) beyond 1 hour.
 
 When a host fails, only the left column grows. On a narrower screen there are two columns, with the journal and the logs under them, and on a phone one.
@@ -411,7 +411,7 @@ The logs of every host, filtered by host, group, rack, unit, level or text. The 
 
 ## Profile
 
-Your own preferences: theme, where the news shows, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
+Your photo and your own preferences: theme, where the news shows, time zone, the time range that the charts start with, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
 
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
 [![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
