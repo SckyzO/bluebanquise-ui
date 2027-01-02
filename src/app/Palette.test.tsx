@@ -471,7 +471,7 @@ describe('the command palette', () => {
     fireEvent.change(textbox(dialog, /^Reason/), { target: { value: 'disk swap' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain 2 nodes' }));
     expect(acts.drain).toHaveBeenCalledWith(['c001', 'c002'], 'disk swap', 'jdoe');
-    expect(within(dialog).getByRole('heading', { name: /^Drain 2 nodes: / })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: /^Drain: / })).toBeInTheDocument();
   });
 
   it('Drain… on c[001-004] writes "Drain" and its reason in the journal', () => {
@@ -547,7 +547,9 @@ describe('the command palette', () => {
     expect(acts.power).toHaveBeenCalledTimes(1);
     const [first] = vi.mocked(acts.power).mock.lastCall!;
     expect(first).toHaveLength(50);
-    expect(within(dialog).getAllByText(/^Batch 2 of 2, at /)).toHaveLength(1);
+    expect(
+      within(dialog).getByRole('group', { name: /^Not sent yet: batch 2 at / })
+    ).toBeInTheDocument();
     // The job of these packs never ends: the next batch goes after the longest wait.
     act(() => vi.advanceTimersByTime(jobWaitMs(50)));
     const last = names(51).filter((name) => !first.includes(name));

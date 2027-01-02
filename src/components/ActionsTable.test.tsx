@@ -8,6 +8,7 @@ import type { ActionJob } from '../data/model';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { setWindowWidth } from '../test-window';
+import { BatchRunner } from './actions/BatchRunner';
 import { ActionsTable } from './ActionsTable';
 import { jobOf, names } from './actions/fixtures/dialog';
 
@@ -17,7 +18,7 @@ const Page = ({ children }: { children: ReactNode }) => (
     <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
       <MemoryRouter>
         <h1>Overview</h1>
-        {children}
+        <BatchRunner>{children}</BatchRunner>
       </MemoryRouter>
     </RoleContext>
   </DataSourceProvider>
@@ -132,7 +133,7 @@ describe('ActionsTable', () => {
     it('opens its result, which stays when the job leaves the table, and then gives the focus to the page', async () => {
       const job = failed('a', 44, 147);
       const { rerender } = render(table([job]));
-      const result = () => screen.queryByRole('dialog', { name: 'Resume: 44 of 147 nodes failed' });
+      const result = () => screen.queryByRole('dialog', { name: 'Resume: 44 of 147 failed' });
       fireEvent.click(screen.getByRole('button', { name: /^44 failed/ }));
       expect(result()).toBeInTheDocument();
       rerender(table([]));

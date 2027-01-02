@@ -439,8 +439,7 @@ describe('the notifications bell', () => {
         action: 'resume',
       }),
     };
-    const result147 = () =>
-      screen.queryByRole('dialog', { name: 'Resume: 44 of 147 nodes failed' });
+    const result147 = () => screen.queryByRole('dialog', { name: 'Resume: 44 of 147 failed' });
     const openResult = () => {
       fireEvent.click(trigger());
       fireEvent.click(screen.getByRole('button', { name: /Slurm: Resume failed/ }));
