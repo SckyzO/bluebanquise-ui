@@ -205,7 +205,7 @@ export function ResultView({
           );
         })}
         {notSent.map(({ why, hosts: on }) => {
-          const send = asking ? () => answer(resume) : sendAgain(on);
+          const send = sendAgain(on);
           return (
             <NodesBox
               key={why}
@@ -215,8 +215,13 @@ export function ResultView({
               isOnly={isOnly}
               onClose={onClose}
             >
-              {send !== null && (
-                <Button variant="secondary" size="xs" icon={Play} onClick={send}>
+              {(asking || send !== null) && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  icon={Play}
+                  onClick={asking ? () => answer(resume) : send!}
+                >
                   Send {on.length === 1 ? 'it' : 'them'}
                 </Button>
               )}

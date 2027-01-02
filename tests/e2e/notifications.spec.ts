@@ -82,7 +82,7 @@ test('the button of an action opens its result, with the focus in it, then on wh
     .getByRole('button', { name: 'See result' })
     .click({ timeout: 20_000 });
   const result = page.getByRole('dialog', {
-    name: 'Next boot: network (PXE): 1 of 3 nodes failed',
+    name: 'Next boot: network (PXE): 1 of 3 failed',
   });
   await expect(result.locator(':focus')).toHaveCount(1);
   await expect(toast(page, 'Next boot: network (PXE)')).toHaveCount(0);

@@ -47,12 +47,14 @@ Above 16 hosts, an action also asks you to type how many there are. If the numbe
 
 ## See the result
 
-For most actions, the dialog stays open and says how each host did. If one fails, its line gives the reason, with a "Retry" button for this host alone.
+For most actions, the dialog stays open and follows the hosts, in groups: the ones that failed, under each reason, the ones in progress, and the ones that are done. "Show" gives the names of these.
+
+A group that failed can be sent again with "Retry", once the action has ended. "Copy" and "Open in Hosts" take its names elsewhere.
 
 [![The result of an action on four nodes: one failed, with its reason and a Retry button](../images/shots/task-result-light.png#only-light)](../images/shots/task-result-light.png)
 [![The result of an action on four nodes: one failed, with its reason and a Retry button](../images/shots/task-result-dark.png#only-dark)](../images/shots/task-result-dark.png)
 
-You can close the dialog before the end: the action goes on, and [the bell](index.md#what-an-action-did) says when it is over. Two actions need BBUI to stay open until the end: a change of power [in several parts](power.md#many-hosts-at-once), and "Take out of production…", which starts the maintenance after the drain. When you take one host out from its own page, the dialog closes at once and [you stay on that page](out-and-back.md#take-it-out).
+You can close the dialog before the end: the action goes on, and [the bell](index.md#what-an-action-did) says when it is over. Its line opens the same window again. Two actions need BBUI to stay open until the end: a change of power [in several parts](power.md#many-hosts-at-once), and "Take out of production…", which starts the maintenance after the drain. When you take one host out from its own page, the dialog closes at once and [you stay on that page](out-and-back.md#take-it-out).
 
 ## What a viewer sees
 
