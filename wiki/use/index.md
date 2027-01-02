@@ -120,7 +120,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 
 ### The "Add widget" button
 
-"Add widget", at the top right, opens a drawer with the widgets of the Overview: on the left those that you can add, on the right those on the page, line by line. On a phone the button says "Add". Each change applies at once, for you alone, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
+"Add widget", at the top right, opens a drawer with the widgets of the Overview: on the left those that you can add, on the right those on the page, line by line. On a phone the button is under the title, and says "Add". Each change applies at once, for you alone, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
 
 [![The drawer of the Add widget button: the widgets to add on the left, the lines of the page on the right, with their arrows](../images/shots/add-widget-light.png#only-light)](../images/shots/add-widget-light.png)
 [![The drawer of the Add widget button: the widgets to add on the left, the lines of the page on the right, with their arrows](../images/shots/add-widget-dark.png#only-dark)](../images/shots/add-widget-dark.png)
@@ -137,7 +137,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 | Change its form   | Press one of the names under its title, on a widget that has several forms                                                                             |
 | Undo everything   | Press "Back to the site's widgets". The look of the page stays as it is                                                                                |
 
-From 1400 to 1880 px of window, a line takes two rows when its widgets need more than two places. Under 1400 px, each widget has a row of its own: the line that you choose then only shows in a wider window. Under 820 px, the drawer has one list and no lines, and the arrows change the order.
+From 1400 to 1880 px of window, a line takes two rows or more when its widgets need more than two places. Under 1400 px, each widget has a row of its own: the line that you choose then only shows in a wider window. Under 820 px, the drawer has one list and no lines, and the arrows change the order.
 
 #### The widgets
 
