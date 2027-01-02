@@ -60,6 +60,7 @@ import {
 import type { HostOutlet } from './host/SectionPage';
 import { UnknownHost } from './host/UnknownHost';
 import { useStepRun } from './host/useStepRun';
+import { PageFrame } from '../components/PageFrame';
 
 const selectEvents = (s: Snapshot) => s.events;
 
@@ -246,10 +247,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // they are.
   const filled = section === 'overview';
   return (
-    <div
-      className={`flex flex-col gap-4 ${filled ? HANDS_ON : ''}`}
-      data-fills-page={filled || undefined}
-    >
+    <PageFrame fills={filled}>
       <HostPageHeader
         input={input}
         verdict={verdict}
@@ -279,8 +277,12 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         gpus={gpus}
         absent={absent}
       />
-      {next}
-      <div data-host-section={section} className={filled ? HANDS_ON : undefined}>
+      {/* 20 px under the links, as under the tabs of the other pages: 24, less 4. */}
+      {next !== null && <div className="-mt-1">{next}</div>}
+      <div
+        data-host-section={section}
+        className={`${next === null ? '-mt-1' : ''} ${filled ? HANDS_ON : ''}`}
+      >
         <Outlet
           context={
             {
@@ -325,7 +327,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         onClose={close}
         onRun={run.start}
       />
-    </div>
+    </PageFrame>
   );
 }
 

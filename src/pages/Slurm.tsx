@@ -1,4 +1,4 @@
-import { PageHeader, SegmentedControl } from '@sckyzo/cosmos-react';
+import { SegmentedControl } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
@@ -26,6 +26,8 @@ import { WhyWaiting } from './slurm/WhyWaiting';
 import { selectReads, useSnapshot } from '../data/source';
 import { useSizeClass } from '../data/useSizeClass';
 import { selectNodesState, selectPartitionRows, selectSlurmGroups } from './slurm/selectors';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 /** Each reason once why what the page shows may be old. A silence is left to the banner. */
 function OldData() {
@@ -143,20 +145,20 @@ export function Slurm() {
     map: large ? [mapAndForm, out, partitionsCard] : [partitionsCard, mapAndForm, out],
   };
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        as="h1"
+    <PageFrame>
+      <PageHead
         title="Slurm"
         // Once nothing is waited for, the pack has answered, and given its period.
         description={
           waiting ??
           `${partitions.length} ${partitions.length === 1 ? 'partition' : 'partitions'}, read every ${every(refresh!)} by the Slurm pack`
         }
-        actions={
+        settings={
           offered.length > 1 ? (
             <SegmentedControl
               aria-label="Nodes view"
-              size="sm"
+              // Cosmos has it 30 or 38 px high: 36, as the buttons of a head.
+              className="h-ctrl-36"
               options={NODES_VIEWS.filter(({ value }) => offered.includes(value))}
               value={view}
               onChange={setView}
@@ -172,6 +174,6 @@ export function Slurm() {
         <Jobs />
       </Needs>
       <SlurmActions />
-    </div>
+    </PageFrame>
   );
 }

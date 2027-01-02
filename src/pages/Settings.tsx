@@ -1,4 +1,4 @@
-import { AlertBanner, PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { AlertBanner, Tabs } from '@sckyzo/cosmos-react';
 import { Database, Gauge, LayoutGrid, PanelsTopLeft, Settings2 } from 'lucide-react';
 import type { ElementType } from 'react';
 import { Navigate, useLocation } from 'react-router';
@@ -20,6 +20,8 @@ import {
 import { useConfigDraft } from './settings/useConfigDraft';
 import { useSaveSession } from './settings/useSaveSession';
 import { useTabParam } from './tabParam';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 const TAB_ICONS: Record<SettingsTab, ElementType> = {
   general: Settings2,
@@ -83,9 +85,8 @@ function SettingsPage({
   const session = useSaveSession(configDraft, tab, setTab);
   return (
     <FormPage wide={wide}>
-      <div className="flex flex-col gap-4">
-        <PageHeader
-          as="h1"
+      <PageFrame>
+        <PageHead
           title="Settings"
           description="The site configuration, for everyone who uses this UI"
         />
@@ -121,7 +122,7 @@ function SettingsPage({
             />
           )}
         </Tabs>
-      </div>
+      </PageFrame>
     </FormPage>
   );
 }

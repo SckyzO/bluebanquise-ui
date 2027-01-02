@@ -8,13 +8,14 @@ type DataAttributes = { [name: `data-${string}`]: string | undefined };
 /**
  * A deep link to a tool, or nothing when its `url` is null: the site has not set that link. A ghost
  * button with the icon last by default; `secondary` draws it as the buttons beside it, the icon
- * first. With an `icon`, an outline icon-only button named `aria-label`, or else `label`, with a
+ * first, and so does `isInHead`, with the size of the head of a page. With an `icon`, an outline icon-only button named `aria-label`, or else `label`, with a
  * tooltip that says `tooltip`, or else that name.
  */
 export function ExternalLinkButton({
   label,
   url,
-  variant = 'ghost',
+  isInHead = false,
+  variant = isInHead ? 'secondary' : 'ghost',
   icon: Icon,
   tooltip,
   'aria-label': ariaLabel,
@@ -27,11 +28,14 @@ export function ExternalLinkButton({
 } & (
   | {
       variant?: 'ghost' | 'secondary';
+      /** Among the buttons of the head of a page (PageHead). */
+      isInHead?: boolean;
       icon?: undefined;
       tooltip?: undefined;
     }
   | {
       variant?: undefined;
+      isInHead?: undefined;
       /** Draws the button as this icon alone, outlined, in place of the label. */
       icon: LucideIcon;
       /** What the tooltip says of the icon button; the button's name by default. */
@@ -59,8 +63,8 @@ export function ExternalLinkButton({
   return (
     <Button
       {...data}
-      variant={variant ?? 'ghost'}
-      size="sm"
+      variant={variant}
+      size={isInHead ? 'md' : 'sm'}
       aria-label={ariaLabel}
       icon={ExternalLink}
       iconPosition={variant === 'secondary' ? 'start' : 'end'}

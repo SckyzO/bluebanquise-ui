@@ -1,4 +1,4 @@
-import { EmptyState, PageHeader } from '@sckyzo/cosmos-react';
+import { EmptyState } from '@sckyzo/cosmos-react';
 import { Server } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { exploreUrl } from '../app/links';
@@ -21,6 +21,8 @@ import { LogView } from './logs/LogView';
 import { COUNT_LIMIT_MS, COUNTED_MS, useLogCounts } from './logs/useLogCounts';
 import { useLogFilters } from './logs/useLogFilters';
 import { useLogUnits } from './logs/useLogUnits';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 export function Logs() {
   const hosts = useSnapshot(selectHosts);
@@ -76,20 +78,22 @@ export function Logs() {
   );
   const { run: typedParts, shown: logql } = logQueries(query, logs, hostsOf);
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        as="h1"
+    <PageFrame>
+      <PageHead
         title="Logs"
         description="Loki, with the logs of every host"
-        actions={
+        settings={
           <>
             <TimeRangeControls paused={paused} onPaused={setPaused} />
             <SavedFilters page="logs" />
-            <ExternalLinkButton
-              label="Open in Explore"
-              url={exploreUrl(links, logs, waiting === null ? typedParts : [], range)}
-            />
           </>
+        }
+        links={
+          <ExternalLinkButton
+            isInHead
+            label="Open in Explore"
+            url={exploreUrl(links, logs, waiting === null ? typedParts : [], range)}
+          />
         }
       />
       <Panel
@@ -120,6 +124,6 @@ export function Logs() {
           />
         </div>
       </Panel>
-    </div>
+    </PageFrame>
   );
 }

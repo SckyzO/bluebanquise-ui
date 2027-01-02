@@ -1,4 +1,3 @@
-import { PageHeader } from '@sckyzo/cosmos-react';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { SourceBanner } from '../app/SourceBanner';
@@ -23,6 +22,8 @@ import { ServicesLine } from './overview/ServicesLine';
 import { placeOf } from './overview/widgets/registry';
 import { WidgetLines } from './overview/widgets/WidgetLines';
 import { WidgetsDrawer } from './overview/WidgetsDrawer';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 // Under the provider, which the page is not.
 const Counter = () => <NewsCounter now={useNowData()} />;
@@ -61,8 +62,7 @@ export function Overview() {
   const adds = useRef<HTMLButtonElement>(null);
   const displays = useRef<HTMLButtonElement>(null);
   const title = (
-    <PageHeader
-      as="h1"
+    <PageHead
       title="Cluster overview"
       description={
         hostCount === null ? clusterName : `${clusterName}, ${countText(hostCount)} hosts`
@@ -89,8 +89,7 @@ export function Overview() {
     <OverviewChoicesProvider>
       <NowDataProvider>
         <AllocatedProvider>
-          {/* 20 px between the rows, 24 on the other pages: the page is whole in a window of 2560x1440. */}
-          <div className="flex flex-col gap-5">
+          <PageFrame isTight>
             {phone ? (
               <div className="flex flex-col gap-3">
                 {title}
@@ -113,7 +112,7 @@ export function Overview() {
             <Banner onHeight={setNewsHeight} />
             <Kpis />
             <Cards newsHeight={newsHeight} />
-          </div>
+          </PageFrame>
           <DrawerSlot of={opened}>
             {(drawer) =>
               drawer === 'widgets' ? (

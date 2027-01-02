@@ -1,4 +1,4 @@
-import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { Tabs } from '@sckyzo/cosmos-react';
 import { MessageSquare, Wrench } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
@@ -18,6 +18,8 @@ import { PlanDialog } from './operations/PlanDialog';
 import { upcomingPlans } from './operations/planned';
 import { PlannedTab } from './operations/PlannedTab';
 import { useOperations } from './operations/useOperations';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 export function Operations() {
   const { clusterName } = useConfig();
@@ -66,9 +68,8 @@ export function Operations() {
       : `${clusterName}, ${countText(snapshot.hosts.length)} hosts`;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        as="h1"
+    <PageFrame>
+      <PageHead
         title="Operations"
         description={`${cluster}. You are ${user} (${role}).`}
         badge={
@@ -78,21 +79,21 @@ export function Operations() {
           </>
         }
         actions={
-          <>
-            {can.plans && (
-              <OperatorButton
-                ref={planButton}
-                variant="secondary"
-                icon={Wrench}
-                onClick={() => setPlanning(true)}
-              >
-                Plan a maintenance
-              </OperatorButton>
-            )}
-            <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
-              Add a note
+          can.plans && (
+            <OperatorButton
+              ref={planButton}
+              variant="secondary"
+              icon={Wrench}
+              onClick={() => setPlanning(true)}
+            >
+              Plan a maintenance
             </OperatorButton>
-          </>
+          )
+        }
+        main={
+          <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
+            Add a note
+          </OperatorButton>
         }
       />
       <NewsBanner now={ops} />
@@ -124,6 +125,6 @@ export function Operations() {
       {planning && canWrite && (
         <PlanDialog at={null} onClose={() => setPlanning(false)} returnFocus={planOpener} />
       )}
-    </div>
+    </PageFrame>
   );
 }

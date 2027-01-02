@@ -1,4 +1,4 @@
-import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { Tabs } from '@sckyzo/cosmos-react';
 import { useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router';
 import { alertmanagerUrl, prometheusAlertsUrl } from '../app/links';
@@ -13,6 +13,8 @@ import { AlertsTab } from './alerts/AlertsTab';
 import { ALERT_FILTER_KEYS } from './alerts/filterParams';
 import { RulesTab } from './alerts/RulesTab';
 import { defineTabs } from './tabParam';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 const TABS = defineTabs(['alerts', RULES_TAB]);
 
@@ -51,20 +53,17 @@ export function Alerts() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        as="h1"
+    <PageFrame>
+      <PageHead
         title="Alerts"
         description="Alertmanager, with the Prometheus rules and the BlueBanquise Supervision exporter"
-        actions={
-          <>
-            <SavedFilters page="alerts" />
-            {onRules ? (
-              <ExternalLinkButton label="Prometheus" url={prometheusAlertsUrl(links)} />
-            ) : (
-              <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />
-            )}
-          </>
+        settings={<SavedFilters page="alerts" />}
+        links={
+          onRules ? (
+            <ExternalLinkButton isInHead label="Prometheus" url={prometheusAlertsUrl(links)} />
+          ) : (
+            <ExternalLinkButton isInHead label="Alertmanager" url={alertmanagerUrl(links)} />
+          )
         }
       />
       <Tabs value={tab} onChange={setTab}>
@@ -86,6 +85,6 @@ export function Alerts() {
           <RulesTab rules={rules} onRetry={source.refresh} />
         </Tabs.Panel>
       </Tabs>
-    </div>
+    </PageFrame>
   );
 }
