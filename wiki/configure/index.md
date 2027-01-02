@@ -93,7 +93,7 @@ A template that BBUI cannot read stops it at the start, with a line such as `bbu
 
 Settings shows them, for an admin only. In both modes, **Download config.json** there gives every value in use, in the shape of a template.
 
-- **On a live site**, Settings is read only.
+- **On a live site**, Settings is read only. In gray, the values that your site leaves as BBUI came.
 - **In the demo**, you start as an operator: choose "Admin" in the user menu, at the top right. With [its login page](../use/demo.md#open-it-on-a-login-page), log in as `mlefevre`. You can then change most values, in your browser alone, until "Back to the deployed config". [The names of your site](names.md) have no field there: read them in the downloaded file.
 
 The file is named `config.json`. To use it, mount it at the path of the template, `/etc/bluebanquise-ui/config.json.template`. Two things to do first:
