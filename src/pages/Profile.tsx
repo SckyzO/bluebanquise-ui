@@ -12,10 +12,12 @@ import { AccountTab } from './profile/AccountTab';
 import { AppearanceTab } from './profile/AppearanceTab';
 import { BrowserDataTab } from './profile/BrowserDataTab';
 import { useOwnStyleDraft } from './profile/useOwnStyleDraft';
+import { useOwnStyleSession } from './profile/useOwnStyleSession';
 import { PROFILE_TABS, type ProfileTab } from './profile/profileTabs';
 import { KeyboardSection } from './profile/KeyboardSection';
 import { FormPage } from './settings/FormPage';
 import { LeaveGuard } from './settings/LeaveGuard';
+import { SaveBar } from './settings/SaveBar';
 import { NewsSection } from './profile/NewsSection';
 import { NodeMapStyleSection } from './profile/NodeMapStyleSection';
 import { NotificationsSection } from './profile/NotificationsSection';
@@ -36,9 +38,15 @@ export function Profile() {
   const [tab, setTab] = useTabParam(PROFILE_TABS);
   // The draft lives here, above the tabs, so that a tab switch keeps it.
   const own = useOwnStyleDraft();
+  const { page, panels, choices, lastUsed, used, reason, onSave, onDiscard } = useOwnStyleSession(
+    own,
+    tab,
+    setTab
+  );
+  const wide = tab === 'node-map';
   return (
-    <FormPage wide={tab === 'node-map'}>
-      <div>
+    <FormPage wide={wide}>
+      <div ref={page}>
         <PageHeader
           as="h1"
           title="Profile"
@@ -58,7 +66,12 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          <div className="pt-6">
+          <div
+            ref={panels}
+            className="pt-6"
+            onFocus={(e) => used(e.target)}
+            onClick={(e) => used(e.target)}
+          >
             <Tabs.Panel value="account">
               <AccountTab />
             </Tabs.Panel>
@@ -72,7 +85,12 @@ export function Profile() {
               <KeyboardSection id="keyboard" title="Keyboard" />
             </Tabs.Panel>
             <Tabs.Panel value="node-map">
-              <NodeMapStyleSection id="node-map-style" title="Node map style" own={own} />
+              <NodeMapStyleSection
+                id="node-map-style"
+                title="Node map style"
+                own={own}
+                choices={choices}
+              />
             </Tabs.Panel>
             <Tabs.Panel value="saved-filters">
               <SavedFiltersSection id="saved-filters" title="Saved filters" />
@@ -81,6 +99,17 @@ export function Profile() {
               <BrowserDataTab onReset={own.discard} />
             </Tabs.Panel>
           </div>
+          {own.dirty && (
+            <SaveBar
+              wide={wide}
+              changes={own.changeCount}
+              tabs={[TABS['node-map'].label]}
+              reason={reason}
+              lastUsed={lastUsed}
+              onSave={onSave}
+              onDiscard={onDiscard}
+            />
+          )}
         </Tabs>
       </div>
       <LeaveGuard dirty={own.dirty} onDiscard={own.discard} tabs={PROFILE_TABS} />

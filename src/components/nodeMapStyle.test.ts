@@ -13,6 +13,7 @@ import {
   lookWords,
   resetLayer,
   presetLook,
+  styleChanges,
   validateNodeMapStyle,
   withLook,
   type NodeMapStyle,
@@ -150,6 +151,17 @@ describe('node map style edits', () => {
     s = resetLayer(s, 'slurm');
     expect(editedCount(s)).toBe(1);
     expect(s.states).not.toHaveProperty('slurm');
+  });
+
+  it('counts another preset as one change, and each state edited as one', () => {
+    const l = look('teal', 'solid', 'square');
+    const edited = withLook(withLook(DEFAULT_NODE_MAP_STYLE, 'slurm', 'mix', l), 'power', 'ok', l);
+    expect(styleChanges(edited, edited)).toBe(0);
+    expect(styleChanges(DEFAULT_NODE_MAP_STYLE, edited)).toBe(2);
+    expect(styleChanges(edited, DEFAULT_NODE_MAP_STYLE)).toBe(2);
+    const shapes: NodeMapStyle = { preset: 'shapes', states: {} };
+    expect(styleChanges(edited, shapes)).toBe(1);
+    expect(styleChanges(edited, withLook(shapes, 'slurm', 'mix', l))).toBe(2);
   });
 
   it('finds a color-alone pair, flags it alike, and finds an identical pair', () => {

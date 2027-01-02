@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { usePreferences } from '../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../app/role';
@@ -9,8 +9,7 @@ import { CAN_ALL } from '../../data/fixtures/can';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { NodeMapStyle } from '../../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
-import { useOwnStyleDraft } from './useOwnStyleDraft';
-import { NodeMapStyleSection } from './NodeMapStyleSection';
+import { Profile } from '../Profile';
 
 const EDITED_SITE: NodeMapStyle = {
   preset: 'colorblind',
@@ -44,30 +43,28 @@ function OtherTab() {
   );
 }
 
-// The page owns the draft: the section gets it as a prop.
-function WithDraft() {
-  const own = useOwnStyleDraft();
-  return <NodeMapStyleSection id="node-map-style" title="Node map style" own={own} />;
-}
-
 function Harness({ site, role }: { site: NodeMapStyle; role: Role }) {
   const [current, setCurrent] = useState(site);
   const router = useState(() =>
-    createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <>
-            <WithDraft />
-            <Probe />
-            <OtherTab />
-            <button type="button" onClick={() => setCurrent(SHAPES)}>
-              admin changes the site
-            </button>
-          </>
-        ),
-      },
-    ])
+    createMemoryRouter(
+      [
+        {
+          path: '/profile',
+          // The page owns the draft and its Save.
+          element: (
+            <>
+              <Profile />
+              <Probe />
+              <OtherTab />
+              <button type="button" onClick={() => setCurrent(SHAPES)}>
+                admin changes the site
+              </button>
+            </>
+          ),
+        },
+      ],
+      { initialEntries: ['/profile?tab=node-map'] }
+    )
   )[0];
   return (
     <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
@@ -91,7 +88,25 @@ const preset = (name: RegExp) =>
     within(screen.getByRole('radiogroup', { name: 'Preset' })).getByRole('radio', { name })
   );
 
-beforeEach(() => localStorage.clear());
+const bar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+const mixedAsAllocated = () => {
+  fireEvent.click(screen.getByRole('radio', { name: /^Slurm/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Mixed\b/ }));
+  fireEvent.click(
+    within(screen.getByRole('radiogroup', { name: 'Fill' })).getByRole('radio', { name: 'Solid' })
+  );
+};
+
+// jsdom has no scrollIntoView, which the tab list calls.
+const realScrollIntoView = Element.prototype.scrollIntoView;
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  localStorage.clear();
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
+});
 
 describe('NodeMapStyleSection', () => {
   it('follows the site style by default, and names the site preset', () => {
@@ -139,37 +154,76 @@ describe('NodeMapStyleSection', () => {
     expect(within(presets).getByRole('radio', { name: /Colorblind-safe/ })).toBeChecked();
     expect(screen.getByText('Edited: 1 state')).toBeInTheDocument();
     // No own style is saved yet: the copy is waiting for Save.
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(bar()).toBeInTheDocument();
   });
 
   it('Save without editing keeps a copy of the site style, which a new site style does not change', () => {
     show(EDITED_SITE);
     own();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     expect(screen.getByTestId('personal')).toHaveTextContent('colorblind');
-    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(bar()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'admin changes the site' }));
     expect(screen.getByTestId('drawn')).toHaveTextContent(/^colorblind.*diamond/);
     expect(screen.getByTestId('personal')).toHaveTextContent('colorblind');
   });
 
-  it('draws its Save bar in the flow, not sticky', () => {
+  it('the bar counts the choice of an own style, another preset and each state edited', () => {
+    show();
+    expect(bar()).toBeNull();
+    own();
+    expect(bar()).toHaveTextContent('1 change not saved, on Node map');
+    preset(/High contrast/);
+    expect(bar()).toHaveTextContent('2 changes not saved, on Node map');
+    save();
+    expect(bar()).toBeNull();
+    preset(/Shapes only/);
+    expect(bar()).toHaveTextContent('1 change not saved, on Node map');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    // One state, edited twice.
+    fireEvent.click(screen.getByRole('button', { name: /^Mixed\b/ }));
+    for (const shape of ['Diamond', 'Circle'])
+      fireEvent.click(
+        within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', {
+          name: shape,
+        })
+      );
+    expect(bar()).toHaveTextContent('1 change not saved, on Node map');
+  });
+
+  it('the bar stays on the other tabs, and its Save there keeps the focus on the page', () => {
     show();
     own();
-    expect(screen.getByRole('button', { name: 'Save' }).closest('.sticky')).toBeNull();
+    preset(/High contrast/);
+    fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
+    expect(bar()).toHaveTextContent('2 changes not saved, on Node map');
+    save();
+    expect(bar()).toBeNull();
+    expect(screen.getByTestId('personal')).toHaveTextContent('contrast');
+    expect(screen.getByRole('tab', { name: 'Account' })).toHaveFocus();
+  });
+
+  it('a blocked Save on another tab opens Node map, with the focus on the checked choice', () => {
+    show();
+    own();
+    mixedAsAllocated();
+    fireEvent.click(screen.getByRole('tab', { name: 'Account' }));
+    save();
+    expect(screen.getByRole('radio', { name: /^My own style/ })).toHaveFocus();
+    expect(screen.getByTestId('personal')).toHaveTextContent('none');
   });
 
   it('Save keeps the own style, and the map follows it', () => {
     show();
     own();
     preset(/High contrast/);
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(bar()).toBeInTheDocument();
     // Not applied before Save.
     expect(screen.getByTestId('drawn')).toHaveTextContent(/^bluebanquise/);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     expect(screen.getByTestId('drawn')).toHaveTextContent(/^contrast/);
     expect(screen.getByTestId('personal')).toHaveTextContent('contrast');
-    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(bar()).toBeNull();
   });
 
   it('Discard returns to the saved style', () => {
@@ -177,32 +231,32 @@ describe('NodeMapStyleSection', () => {
     own();
     preset(/High contrast/);
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(bar()).toBeNull();
     // Nothing was saved: back to following the site.
     expect(siteRadio()).toBeChecked();
     expect(screen.getByTestId('personal')).toHaveTextContent('none');
   });
 
-  it('an identical pair disables Save', () => {
+  it('an identical pair blocks Save, and the bar says why', () => {
     show();
     own();
-    fireEvent.click(screen.getByRole('radio', { name: /^Slurm/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Mixed\b/ }));
-    fireEvent.click(
-      within(screen.getByRole('radiogroup', { name: 'Fill' })).getByRole('radio', { name: 'Solid' })
-    );
+    mixedAsAllocated();
     expect(screen.getByRole('status').textContent).toContain('look the same');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     const reason = 'Two node map states look the same: change one of them to save.';
-    expect(screen.getByText(reason)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription(reason);
+    expect(bar()).toHaveTextContent(reason);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toHaveAccessibleDescription(
+      reason
+    );
+    save();
+    expect(screen.getByTestId('personal')).toHaveTextContent('none');
+    expect(bar()).toBeInTheDocument();
   });
 
   it('back to Site style asks, then drops the own style', () => {
     show();
     own();
     preset(/High contrast/);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     fireEvent.click(siteRadio());
     const dialog = screen.getByRole('alertdialog', { name: 'Drop your own style?' });
     expect(within(dialog).getByText('The maps go back to the site style.')).toBeInTheDocument();
@@ -221,7 +275,7 @@ describe('NodeMapStyleSection', () => {
     show();
     own();
     preset(/High contrast/);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     fireEvent.click(screen.getByRole('button', { name: 'admin changes the site' }));
     expect(screen.getByTestId('personal')).toHaveTextContent('contrast');
     expect(screen.getByTestId('drawn')).toHaveTextContent(/^contrast/);
@@ -235,7 +289,7 @@ describe('NodeMapStyleSection', () => {
     own();
     expect(screen.getByRole('radiogroup', { name: 'Preset' })).toBeInTheDocument();
     preset(/Shapes only/);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     expect(screen.getByTestId('personal')).toHaveTextContent('shapes');
   });
 
@@ -247,11 +301,11 @@ describe('NodeMapStyleSection', () => {
     const dialog = screen.getByRole('alertdialog', { name: 'Drop your own style?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep my style' }));
     expect(screen.getByRole('radio', { name: /^My own style/ })).toBeChecked();
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(bar()).toBeInTheDocument();
     fireEvent.click(siteRadio());
     fireEvent.click(screen.getByRole('button', { name: 'Use the site style' }));
     expect(siteRadio()).toBeChecked();
-    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(bar()).toBeNull();
     expect(screen.getByTestId('personal')).toHaveTextContent('none');
   });
 
@@ -267,7 +321,7 @@ describe('NodeMapStyleSection', () => {
     show();
     own();
     preset(/High contrast/);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    save();
     expect(screen.getByRole('radio', { name: /^My own style/ })).toHaveFocus();
     preset(/Shapes only/);
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
@@ -300,7 +354,7 @@ describe('NodeMapStyleSection', () => {
     own();
     preset(/High contrast/);
     fireEvent.click(screen.getByRole('button', { name: 'another tab saves' }));
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(bar()).toBeInTheDocument();
     expect(
       within(screen.getByRole('radiogroup', { name: 'Preset' })).getByRole('radio', {
         name: /High contrast/,

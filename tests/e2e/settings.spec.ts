@@ -3,6 +3,7 @@ import { axeViolations } from './axe';
 import {
   boxes,
   expectNoSidewaysScroll,
+  chooseOwnStyle,
   openSettings,
   SETTINGS_TAB_LABELS,
   switchRole,
@@ -569,12 +570,15 @@ for (const width of [1920, 390]) {
 for (const [tab, width] of [
   ...[2560, 2000, 1920, 1366, 390].map((w) => ['pages', w] as const),
   ...[2560, 2400, 2100, 1366].map((w) => ['node-map', w] as const),
+  // The same bar, in Profile.
+  ...[2560, 1366, 390].map((w) => ['profile', w] as const),
 ]) {
   test(`the Director leaves Save and Discard in reach on ${tab} at ${width} px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    await openSettings(page, tab);
+    if (tab === 'profile') await page.goto('/profile?tab=node-map');
+    else await openSettings(page, tab);
     await page.keyboard.press('Shift+D');
     const card = page.getByRole('region', { name: 'Director' });
     await expect(card).toBeVisible();
@@ -582,11 +586,13 @@ for (const [tab, width] of [
     if (tab === 'node-map') await card.getByRole('button', { name: 'GPU failure on g042' }).click();
     // On a phone the open card takes the whole width: there, its pill alone leaves the bar free.
     if (width === 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
-    const first =
-      tab === 'pages'
-        ? page.getByRole('switch', { name: 'Red too when a whole rack is down' })
-        : page.getByRole('radio', { name: /^High contrast/ });
-    await first.click();
+    const first = {
+      pages: page.getByRole('switch', { name: 'Red too when a whole rack is down' }),
+      'node-map': page.getByRole('radio', { name: /^High contrast/ }),
+      profile: page.getByRole('radio', { name: /^My own style/ }),
+    }[tab];
+    if (tab === 'profile') await chooseOwnStyle(page);
+    else await first.click();
     // A trial click fails on a button that something covers.
     const bar = page.getByRole('region', { name: 'Unsaved changes' });
     const reachable = async () => {

@@ -159,6 +159,9 @@ test('Rename a saved filter, and the palette finds it by its new name', async ({
   await expect(dialog.getByRole('option', { name: /^Disk\b/ })).toHaveCount(0);
 });
 
+/** The bar at the bottom of the page. */
+const unsaved = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
+
 test('a personal style shows after a reload, and a fresh browser context still has the site style', async ({
   page,
   browser,
@@ -169,8 +172,8 @@ test('a personal style shows after a reload, and a fresh browser context still h
     .getByRole('radiogroup', { name: 'Preset' })
     .getByRole('radio', { name: /Shapes only/ })
     .click();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(unsaved(page)).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByRole('radio', { name: /^My own style/ })).toBeChecked();
@@ -190,10 +193,6 @@ test('a personal style shows after a reload, and a fresh browser context still h
   }
 });
 
-// The badge on the tab says it too, for screen readers: the text in the panel is the one to look at.
-const unsaved = (page: Page) =>
-  page.getByRole('tabpanel').getByText('Unsaved changes', { exact: true });
-
 test('leaving Profile with an unsaved own style asks first, and a tab switch does not', async ({
   page,
 }) => {
@@ -209,6 +208,7 @@ test('leaving Profile with an unsaved own style asks first, and a tab switch doe
   await page.getByRole('tab', { name: 'Account' }).click();
   await expect(page).toHaveURL(/tab=account/);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(unsaved(page)).toBeVisible();
   await page.getByRole('tab', { name: /^Node map/ }).click();
   await expect(unsaved(page)).toBeVisible();
 
@@ -225,6 +225,32 @@ test('leaving Profile with an unsaved own style asks first, and a tab switch doe
     .getByRole('button', { name: 'Discard' })
     .click();
   await expect(page).toHaveURL(/\/alerts/);
+});
+
+test('the save bar that changes its height leaves the page where it is, with the focus on its button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await page.goto('/profile?tab=node-map');
+  await expect(page.getByRole('radio', { name: /^Site style/ })).toBeChecked();
+  await page.keyboard.press('Shift+D');
+  const collapse = page.getByRole('button', { name: 'Collapse the Director' });
+  await expect(collapse).toBeVisible();
+  await chooseOwnStyle(page);
+  const title = page.getByRole('heading', { name: 'Profile', level: 1 });
+  const at = async () => (await title.boundingBox())!.y;
+  await unsaved(page).getByRole('button', { name: 'Discard' }).focus();
+  const before = await at();
+  const top = async () => (await unsaved(page).boundingBox())!.y;
+  const low = await top();
+  // The bar goes above the pill of the Director.
+  await collapse.click();
+  await expect.poll(top).toBeLessThan(low);
+  // Two frames: the bar has measured itself again.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
+  expect(await at()).toBe(before);
 });
 
 test.describe('on a phone', () => {
