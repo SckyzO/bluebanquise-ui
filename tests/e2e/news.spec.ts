@@ -89,11 +89,11 @@ test('on a phone, the cards are one under the other, and the panel of the bell i
   expect(await scrollWidths(page, 390)).toEqual([]);
 });
 
-test('the banner leads to what is new, and its cross empties both pages', async ({ page }) => {
+test('the banner leads to what is new, and its button empties both pages', async ({ page }) => {
   await keep(page, 'Banner');
   await page.goto('/');
   await expect(banner(page)).toContainText(
-    /: login3 NodeHighLoad, c145 .+, io07 .+ and 4 more issues; 2 back in production; 1 note\.$/
+    /: login3 NodeHighLoad, c145 .+, io07 .+ and 4 more issues; 2 back in production; 1 note\.Mark as seen$/
   );
   await banner(page).getByRole('link', { name: '4 more issues' }).click();
   await expect(page).toHaveURL(/\/operations\?since=visit$/);
