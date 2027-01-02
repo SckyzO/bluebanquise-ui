@@ -15,16 +15,16 @@ BBUI is one container, on the management node or on a machine that reaches it. I
 
 ## The sources
 
-| Source                                              | Needed   | What is missing without it                                                                                                               |
-| --------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The cluster's host list, `/webui/cluster/api/hosts` | yes      | The hosts, the map and every count of hosts. Nobody can write a note on a host                                                           |
-| Alertmanager                                        | yes      | The firing alerts and the silences                                                                                                       |
-| Prometheus                                          | yes      | Every chart, the CPU and GPU tiles, the pending alerts, the alert rules                                                                  |
-| The Supervision pack                                | optional | The probes of the hosts, and most of what says that a host is in error                                                                   |
-| The Operation pack                                  | optional | The power state and the console of the hosts                                                                                             |
-| The Slurm pack                                      | optional | The Slurm page, the Slurm state of the nodes, and the Jobs section of a host                                                             |
-| Loki                                                | optional | The Logs page, the logs of a host, the alerts and most actions in "What happened", and the actions of the packs in the Journal of a host |
-| slurmrestd                                          | optional | The Slurm jobs, running and pending. The Slurm page stays                                                                                |
+| Source                                              | Needed   | What is missing without it                                                                                                                             |
+| --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The cluster's host list, `/webui/cluster/api/hosts` | yes      | The hosts, the map and every count of hosts. Nobody can write a note on a host                                                                         |
+| Alertmanager                                        | yes      | The firing alerts and the silences                                                                                                                     |
+| Prometheus                                          | yes      | Every chart, the CPU and GPU tiles, the pending alerts, the alert rules                                                                                |
+| The Supervision pack                                | optional | The probes of the hosts, and most of what says that a host is in error                                                                                 |
+| The Operation pack                                  | optional | The power state and the console of the hosts                                                                                                           |
+| The Slurm pack                                      | optional | The Slurm page, the Slurm state of the nodes, and the Jobs section of a host                                                                           |
+| Loki                                                | optional | The Logs page, the logs of a host, the alerts and the actions of Supervision in "What happened", and the actions of the packs in the Journal of a host |
+| slurmrestd                                          | optional | The Slurm jobs, running and pending. The Slurm page stays                                                                                              |
 
 BBUI reads them. It acts on Slurm and Supervision in one case, the [planned maintenances](live-site.md#planned-maintenances). A pack that is not there says "Not installed on this site". When Alertmanager or Prometheus does not answer, a banner on every page says so.
 

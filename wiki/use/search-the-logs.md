@@ -35,7 +35,7 @@ Click a line, or press Enter on it. The panel has the whole text, its host, its 
 
 ## Stop the lines while you read
 
-New lines come in by themselves. Click "Pause" to hold them, and "Resume" to go on. They also stop when you scroll back, until you click "Resume" or "Jump to latest".
+New lines come in by themselves. Click "Pause" to hold them, and "Resume" to go on. They also stop when you scroll back, until you return to the newest line or click "Resume" or "Jump to latest".
 
 On a phone the newest line is at the top, so a new one would push down the one you read. The lines stop by themselves once you have scrolled past the newest, and go on when you come back to the top of the page.
 
@@ -49,7 +49,7 @@ On a phone the newest line is at the top, so a new one would push down the one y
 
 The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. The level buttons have their numbers for any range. The numbers are read again every 30 seconds, or every 5 minutes for a range of more than a day. A button has no number when Loki does not answer, or when it gives no level that BBUI knows.
 
-The lines stop when you scroll back, and the whole page of the host with them, until you click "Resume" or "Jump to latest", or open another tab of the host. On a phone, the top of the page also starts them again.
+The lines stop when you scroll back, and the whole page of the host with them, until you return to the newest line, click "Resume" or "Jump to latest", or open another tab of the host. On a phone, the top of the page also starts them again.
 
 ## Find a line in the console
 

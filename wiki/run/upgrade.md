@@ -124,6 +124,8 @@ A [text removed](remove-a-secret.md) since the upgrade is back on the pages here
 
 There is nothing to change: your variables and your `config.json.template` still work. The database stays at schema 5, so to go back you only need the old image.
 
+If the container has a memory limit, give it [1 GB](../install/requirements.md): a large journal needs up to 600 MB.
+
 After the upgrade, reload the pages that were open. Until then, they are still those of v0.4.0.
 
 [`overview.widgets`](../configure/tiles.md#the-map-and-the-widgets) takes two new names, `allocated` and `power`. v0.4.0 does not know them: if you go back, it leaves them out, and a banner says so.

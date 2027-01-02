@@ -29,7 +29,7 @@ Except `Ctrl` + `K` and `Esc`, these keys do nothing while you type in a field o
 
 To turn the single-key shortcuts off, open Profile, Preferences, Keyboard. `Ctrl` + `K` keeps working.
 
-In the search, an operator can type a host, such as `c017`, and press `Enter` to open its page. A set such as `c[001-004]` opens the list of these hosts. In the demo, the lines under it act on the whole set: "Probe now", which starts at once, a drain, a maintenance or a power reset. A viewer finds pages and saved filters only.
+In the search, an operator can type a host, such as `c017`, and press `Enter` to open its page. A set such as `c[001-004]` opens the list of these hosts. In the demo, other lines act on the whole set: "Probe now", which starts at once, a drain, a maintenance or, for an admin, a power reset. A viewer finds pages and saved filters only.
 
 ## Share a link with its filters
 

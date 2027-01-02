@@ -35,7 +35,7 @@ Beside the title, a counter such as "10 new" says how much is [new since your la
 - **Jobs running**: those that run, then those that wait. An array of jobs that waits counts as one.
 - **CPU and GPU allocated**: the share of the cluster that Slurm has given to jobs, and what is free.
 
-The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from, if you may open it. The last tile leads nowhere. It has no arrow either, except on a site without GPUs. Four tiles take [the color of their state](#the-colors-of-the-tiles).
+The bar of a tile is cut by state, and the words under it give the count of each. On a phone those words are hidden: tap the arrow in the corner of a tile to open them. The rest of the tile leads to the page it counts from, if you may open it. The tile of the CPUs and the GPUs leads nowhere. On a phone it has no arrow either, except on a site without GPUs. Four tiles take [the color of their state](#the-colors-of-the-tiles).
 
 A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile on the compute nodes, the jobs, the CPUs or the GPUs. A site without GPUs has "CPU allocated" alone in the last tile.
 
