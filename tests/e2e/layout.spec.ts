@@ -567,6 +567,108 @@ test.describe('the KPI tiles at 1 280 px', () => {
   }
 });
 
+test.describe('the top bar', () => {
+  const PAGES = ['/logs', '/operations', '/hosts/c330', '/hosts/login1/inventory'];
+  const bar = async (page: Page) => {
+    const header = page.getByRole('banner');
+    const [all, title, search, customize, person, badge] = await boxes(
+      page,
+      header,
+      header.locator('p'),
+      header.getByRole('button', { name: /Search pages and hosts/ }),
+      header.getByRole('button', { name: 'Customize' }),
+      header.getByRole('button', { name: /^User menu/ }),
+      header.getByRole('button', { name: /Simulated cluster/ })
+    );
+    return { all, title, search, customize, person, badge };
+  };
+
+  for (const width of [640, 768, 1024, 1366, 1920, 2560]) {
+    test(`at ${width} px keeps the search in one place, as high as the buttons`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const places: [number, number][] = [];
+      for (const url of PAGES) {
+        await page.goto(url);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const { all, title, search, customize, person, badge } = await bar(page);
+        expect([search.height, person.height], url).toEqual([customize.height, customize.height]);
+        expect(customize.height).toBe(40);
+        expect(search.x - (title.x + title.width), url).toBeGreaterThanOrEqual(8);
+        expect(badge.x - (search.x + search.width), url).toBeGreaterThanOrEqual(8);
+        // The badge is on one line, its short word where the search needs the room.
+        expect(badge.width, url)[width >= 1366 ? 'toBeGreaterThan' : 'toBeLessThan'](60);
+        expect(person.x + person.width, url).toBeLessThanOrEqual(all.x + all.width);
+        // The whole of the text of the search shows, its shortcut only where there is room for it.
+        const placeholder = page.getByRole('banner').getByText('Search pages and hosts');
+        const lost = await placeholder.evaluate((el) => {
+          const box = el.closest('span')!;
+          return box.scrollWidth - box.clientWidth;
+        });
+        expect(lost, url).toBe(0);
+        const shortcut = page.getByRole('banner').locator('kbd').first();
+        await expect(shortcut).toBeVisible({ visible: ![640, 1024].includes(width) });
+        // The whole of the title shows. Under 1024 px the longest ones are cut.
+        const cut = await page
+          .getByRole('banner')
+          .locator('p')
+          .evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (width >= 1024 || url === '/operations') expect(cut, url).toBe(0);
+        if (width >= 1366) {
+          const middle = (b: { x: number; width: number }) => b.x + b.width / 2;
+          expect(Math.abs(middle(search) - middle(all)), url).toBeLessThanOrEqual(1);
+          expect(search.width).toBe(448);
+        }
+        places.push([search.x, search.width]);
+      }
+      expect(places).toEqual(PAGES.map(() => places[0]));
+    });
+  }
+
+  for (const density of ['compact', 'comfortable']) {
+    test(`is as even in the ${density} density`, async ({ page }) => {
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await page.addInitScript(
+        (density) => localStorage.setItem('bbui.appearance', JSON.stringify({ density })),
+        density
+      );
+      await page.goto('/logs');
+      await expect(page.locator('html')).toHaveAttribute('data-density', density);
+      const { all, search, customize, person } = await bar(page);
+      expect([search.height, person.height]).toEqual([customize.height, customize.height]);
+      const middle = (b: { x: number; width: number }) => b.x + b.width / 2;
+      expect(Math.abs(middle(search) - middle(all))).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [390, 360, 320]) {
+    test(`at ${width} px the search is a square as high as the buttons`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      const header = page.getByRole('banner');
+      const [search, customize, person] = await boxes(
+        page,
+        header.getByRole('button', { name: /Search pages and hosts/ }),
+        header.getByRole('button', { name: 'Customize' }),
+        header.getByRole('button', { name: /^User menu/ })
+      );
+      expect([search.width, search.height]).toEqual([customize.width, customize.height]);
+      expect(person.height).toBe(customize.height);
+      // Nothing touches, and nothing goes out of the bar.
+      const all = await header
+        .getByRole('button')
+        .evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.right])
+        );
+      for (const [i, [left]] of all.entries()) {
+        expect(left - (all[i - 1]?.[1] ?? 0)).toBeGreaterThanOrEqual(8);
+      }
+      expect(all.at(-1)![1]).toBeLessThanOrEqual(width - 8);
+    });
+  }
+});
+
 test("the Customize button has the bell's size and border color", async ({ page }) => {
   await page.goto('/');
   const customize = page.getByRole('button', { name: 'Customize' });
