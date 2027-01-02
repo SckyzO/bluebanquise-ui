@@ -416,6 +416,9 @@ describe('the Director', () => {
     }
     // An icon alone: the name starts with the words of the button of the card.
     expect(buttons[0]).toHaveAccessibleName(/^Previous step/);
+    fireEvent.pointerEnter(buttons[0]!, { pointerType: 'mouse' });
+    fireEvent.mouseEnter(buttons[0]!);
+    expect(screen.getByText(/^Previous step/, { selector: '[role="tooltip"]' })).toBeVisible();
   });
 
   it('says each time that a step is refused, for the same reason too', () => {

@@ -1,5 +1,4 @@
 import { Button, Menu, SplitButton } from '@sckyzo/cosmos-react';
-import { LayoutGrid } from 'lucide-react';
 import { ACTION_ICONS } from '../../components/actionIcons';
 
 /**
@@ -57,7 +56,7 @@ export function AddButton({
             </Menu.Item>
           )}
           <Menu.Item
-            icon={LayoutGrid}
+            icon={ACTION_ICONS.newLine}
             description={`Line ${(last?.number ?? 1) + 1}, at the bottom of the page`}
             onSelect={onNewLine}
           >

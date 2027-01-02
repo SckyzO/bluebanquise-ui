@@ -8,6 +8,7 @@ import {
   RelativeTime,
   TimePicker,
 } from '@sckyzo/cosmos-react';
+import { TriangleAlert } from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -18,7 +19,6 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { TriangleAlert } from 'lucide-react';
 import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';

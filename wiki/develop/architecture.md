@@ -75,10 +75,10 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 An action has one icon, the same in the head of a page, a card, a row, a menu, a dialog and a foot. The icons are in one table, `ACTION_ICONS` (`src/components/actionIcons.ts`), and a button takes its own from there:
 
-- **A button that acts has an icon.** One that only closes ("Cancel", "Close") or only shows something ("Open the plan", "Finish") has none, nor does a choice among others. `actionIcons.test.ts` reads the code of every button: it holds the list of those without an icon, with the reason, and fails on any other.
-- **An icon alone has a name and the tooltip of Cosmos:** `tooltip` on an `IconButton`, or a `Tooltip` around it. The `title` of the browser does not show for the keyboard.
+- **A button that acts has an icon.** One that only closes ("Cancel", "Close") or only shows something ("Open the plan", "Finish") has none, nor does a choice among others. `actionIcons.test.ts` reads the code of the buttons: it holds the list of the words without an icon, with the reason, and fails on any other. It does not follow an icon that comes in a variable or a prop: check that one by eye.
+- **An icon alone has a name and a tooltip:** `tooltip` on an `IconButton`, or an `IconTip` around the button, which stays closed at a tap and when the focus comes from another button. The `title` of the browser does not show for the keyboard.
 - **"…" ends the word of a button that asks something first**, in a dialog or a drawer. Nothing is sent at the click.
-- **One button is filled in a foot, or in a step of "Back to production"**, and it is the last.
+- **One button is filled in a foot, or in a step of "Back to production"**, and it is the last. So is the "Close" of a window that only says an error.
 
 ## The drawers
 

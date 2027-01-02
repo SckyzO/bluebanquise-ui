@@ -1,5 +1,6 @@
-import { Link, Popover, Tooltip } from '@sckyzo/cosmos-react';
+import { Link, Popover } from '@sckyzo/cosmos-react';
 import { BookOpen, CircleHelp } from 'lucide-react';
+import { IconTip } from '../../components/IconTip';
 import { useConfig, WIKI } from '../../config';
 import { HELP, type Help, type HelpId } from './help';
 
@@ -10,14 +11,14 @@ export function SectionHelp({ id, title }: { id: HelpId; title: string }) {
   const name = `Help, ${title}`;
   return (
     <Popover>
-      <Tooltip content={name}>
+      <IconTip content={name}>
         <Popover.Trigger
           aria-label={name}
           className="focus-visible:focus-indicator inline-flex size-6 items-center justify-center rounded text-(--color-text-secondary)"
         >
           <CircleHelp aria-hidden className="size-4" />
         </Popover.Trigger>
-      </Tooltip>
+      </IconTip>
       <Popover.Content aria-label={name} width="w-[min(20rem,calc(100vw-2rem))]">
         <div className="flex flex-col gap-2 text-sm">
           <p>{text}</p>

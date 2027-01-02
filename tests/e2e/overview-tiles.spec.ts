@@ -107,3 +107,16 @@ test('on paper the tiles are three in a row, whatever the window', async ({ page
   const cells = await boxes(page, ...(await tiles(page).all()));
   expect(new Set(cells.map((b) => Math.round(b.y))).size).toBe(2);
 });
+
+test.describe('with a finger', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the arrow of a tile leaves no tooltip over the page', async ({ page }) => {
+    await page.goto('/');
+    const arrow = page.getByRole('button', { name: 'Numbers of Compute in production' });
+    await arrow.tap();
+    await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+    await expect(arrow).toBeFocused();
+    await expect(page.locator('[role="tooltip"].opacity-100')).toHaveCount(0);
+  });
+});

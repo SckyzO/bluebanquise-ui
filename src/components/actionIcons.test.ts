@@ -1,5 +1,6 @@
 // The rule of the icons, read in the code of the app: a button has the icon of its action, from
-// `ACTION_ICONS`, and an icon alone has the tooltip of Cosmos.
+// `ACTION_ICONS`, and an icon alone has a tooltip. It reads the words of the code, not the values: an
+// icon that comes in a variable or a prop is not followed.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
@@ -35,6 +36,11 @@ const OWN_ICONS: Record<string, string> = {
 };
 
 const BUTTONS = ['Button', 'OperatorButton', 'SplitButton', 'Menu.Trigger', 'DrawerButton'];
+
+/** What a person presses, which may be an icon alone. */
+const PRESSED = ['Button', 'IconButton', 'Menu.Trigger', 'Popover.Trigger', 'button'];
+
+const TOOLTIPS = ['IconTip', 'Tooltip'];
 
 const parse = (file: string, text: string) =>
   ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -74,7 +80,24 @@ function faultsOf(file: string, text: string, used = new Set<string>()): string[
       .trim();
     const say = (what: string) => faults.push(`${file}: ${tag} "${word}" ${what}`);
 
-    if (tag === 'IconButton' && !props.has('tooltip')) say('has no tooltip');
+    const element = ts.isJsxOpeningElement(node) ? node.parent : node;
+    const around = ts.isJsxElement(element.parent)
+      ? element.parent.openingElement.tagName.getText()
+      : '';
+    const isIcon = children.every((c) => {
+      if (!ts.isJsxSelfClosingElement(c)) return c.getText().trim() === '';
+      // A plain button may hold a drawing, such as a tile of the map.
+      const drawn = c.tagName.getText();
+      return tag !== 'button' || lucide.has(drawn) || drawn.startsWith('ACTION_ICONS.');
+    });
+    const hasTooltip = props.has('tooltip') || TOOLTIPS.includes(around);
+    if (PRESSED.includes(tag) && isIcon && !passesOn && !hasTooltip) say('has no tooltip');
+    if (
+      tag === 'Menu.Item' &&
+      (props.get('icon')?.match(/\w+/g) ?? []).some((n) => lucide.has(n))
+    ) {
+      say('takes its icon from lucide-react, not from ACTION_ICONS');
+    }
     // A trigger with no variant draws its own content; a button that passes its props on has theirs.
     if (!BUTTONS.includes(tag) || passesOn) return;
     if (tag === 'Menu.Trigger' && !props.has('variant')) return;
@@ -117,7 +140,10 @@ it.each([
   ['<Button icon={isHere ? ACTION_ICONS.save : undefined}>Save</Button>', 'has no icon at times'],
   ['<Button icon={Save}>Save</Button>', 'takes its icon from lucide-react, not from ACTION_ICONS'],
   ['<Menu.Trigger variant="secondary">Save</Menu.Trigger>', 'has no icon'],
-  ['<IconButton aria-label="Save">Save</IconButton>', 'has no tooltip'],
+  ['<IconButton aria-label="Save"><ACTION_ICONS.save /></IconButton>', 'has no tooltip'],
+  ['<Button icon={ACTION_ICONS.save} aria-label="Save" />', 'has no tooltip'],
+  ['<button aria-label="Save"><ACTION_ICONS.save /></button>', 'has no tooltip'],
+  ['<Menu.Item icon={Save}>Save</Menu.Item>', 'takes its icon from lucide-react'],
 ])('refuses %s', (button, fault) => {
   const text = `import { Save } from 'lucide-react';\nexport const a = ${button};`;
   expect(faultsOf('a.tsx', text)).toEqual([expect.stringContaining(fault)]);
@@ -128,6 +154,7 @@ it.each([
   '<Button variant="secondary">Cancel</Button>',
   '<Button {...props} />',
   '<IconButton aria-label="Save" tooltip><ACTION_ICONS.save /></IconButton>',
+  '<IconTip content="Save"><Button icon={ACTION_ICONS.save} aria-label="Save" /></IconTip>',
 ])('takes %s', (button) => {
   expect(faultsOf('a.tsx', `export const a = ${button};`)).toEqual([]);
 });

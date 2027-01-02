@@ -1,4 +1,4 @@
-import { Button, Card, Toggle, Tooltip } from '@sckyzo/cosmos-react';
+import { Button, Card, Toggle } from '@sckyzo/cosmos-react';
 import {
   Check,
   ChevronDown,
@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { IconTip } from '../components/IconTip';
 import type { Director as DirectorModel, DirectorState } from '../sim/director';
 import type { Scenario } from '../sim/scenarios';
 import { useDirectorState } from './directorContext';
@@ -177,7 +178,7 @@ export function Director({
       >
         {scenario !== null && (
           <>
-            <Tooltip content="Previous step: what was done by hand is lost">
+            <IconTip content="Previous step: what was done by hand is lost">
               <Button
                 variant="secondary"
                 icon={SkipBack}
@@ -185,7 +186,7 @@ export function Director({
                 onClick={() => director.previous()}
                 aria-label="Previous step: what was done by hand is lost"
               />
-            </Tooltip>
+            </IconTip>
             <Button
               ref={next}
               icon={SkipForward}
@@ -197,7 +198,7 @@ export function Director({
             </Button>
           </>
         )}
-        <Tooltip content="Expand the Director">
+        <IconTip content="Expand the Director">
           <Button
             ref={expand}
             variant="secondary"
@@ -207,7 +208,7 @@ export function Director({
           >
             {scenario === null ? 'Director' : undefined}
           </Button>
-        </Tooltip>
+        </IconTip>
       </div>
     );
   }
@@ -226,7 +227,7 @@ export function Director({
             <Clapperboard className="size-4 shrink-0" aria-hidden />
             <h2 className="flex-1 text-base font-semibold">Director</h2>
             <span className="text-xs text-(--color-text-secondary)">Presenter only</span>
-            <Tooltip content="Collapse the Director">
+            <IconTip content="Collapse the Director">
               <Button
                 ref={collapse}
                 variant="ghost"
@@ -235,10 +236,10 @@ export function Director({
                 aria-label="Collapse the Director"
                 onClick={() => onCollapse(true)}
               />
-            </Tooltip>
-            <Tooltip content="Close">
+            </IconTip>
+            <IconTip content="Close">
               <Button variant="ghost" size="sm" icon={X} aria-label="Close" onClick={onClose} />
-            </Tooltip>
+            </IconTip>
           </div>
         </Card.Header>
         <Card.Body>

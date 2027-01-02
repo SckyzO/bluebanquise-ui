@@ -23,6 +23,7 @@ import {
   HardDrive,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
   List,
   LogIn,
   LogOut,
@@ -96,6 +97,7 @@ export const ACTION_ICONS = {
   // What is written, kept and removed.
   logbook: NotebookPen,
   add: Plus,
+  newLine: LayoutGrid,
   saveFilter: Plus,
   savedFilters: Bookmark,
   save: Save,

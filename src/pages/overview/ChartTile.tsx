@@ -1,6 +1,7 @@
-import { KpiCard, type KpiCardIntent, Tooltip } from '@sckyzo/cosmos-react';
+import { KpiCard, type KpiCardIntent } from '@sckyzo/cosmos-react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { IconTip } from '../../components/IconTip';
 import { Legend, TileBar } from './TileBar';
 import type { TilePart } from './tileParts';
 import type { TileState } from './tileStates';
@@ -168,7 +169,7 @@ export function ChartTile({
       />
       {hasArrow && (
         <span className="absolute end-0 top-0">
-          <Tooltip content={`Numbers of ${name}`}>
+          <IconTip content={`Numbers of ${name}`}>
             <button
               type="button"
               aria-label={`Numbers of ${name}`}
@@ -181,7 +182,7 @@ export function ChartTile({
                 className={`size-4 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
               />
             </button>
-          </Tooltip>
+          </IconTip>
         </span>
       )}
     </div>

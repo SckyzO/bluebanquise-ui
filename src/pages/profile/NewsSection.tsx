@@ -67,7 +67,7 @@ const CHOICES: { place: NewsPlace; label: string; words: string; drawing: ReactN
     place: 'banner',
     label: 'Banner',
     words:
-      'A line across the page, with the newest by name. You close it, and it comes back when there is more.',
+      'A line across the page, with the newest by name. "Mark as seen" takes it away, and it comes back when there is more.',
     drawing: (
       <Page down={10}>
         <rect

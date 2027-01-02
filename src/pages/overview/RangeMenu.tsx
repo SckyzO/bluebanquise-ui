@@ -2,6 +2,7 @@
 // them.
 import { Button, IconButton, Menu } from '@sckyzo/cosmos-react';
 import { ACTION_ICONS } from '../../components/actionIcons';
+import { IconTip } from '../../components/IconTip';
 import { usePreferences } from '../../app/preferencesContext';
 import { findRange, rangePhrase, RANGES } from '../../app/timeRange';
 import { useRangeUrlSync, useTimeRange } from '../../app/timeRangeContext';
@@ -74,9 +75,11 @@ export function PauseButton({
   const word = paused ? 'Resume' : 'Pause';
   const toggle = () => onPaused(!paused);
   return small ? (
-    <IconButton size="sm" variant="outline" aria-label={word} tooltip onClick={toggle}>
-      <Icon aria-hidden />
-    </IconButton>
+    <IconTip content={word}>
+      <IconButton size="sm" variant="outline" aria-label={word} onClick={toggle}>
+        <Icon aria-hidden />
+      </IconButton>
+    </IconTip>
   ) : (
     <Button variant="secondary" size="sm" icon={Icon} onClick={toggle}>
       {word}

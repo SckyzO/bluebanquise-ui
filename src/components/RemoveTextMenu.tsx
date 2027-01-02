@@ -1,5 +1,6 @@
-import { Menu, Tooltip } from '@sckyzo/cosmos-react';
+import { Menu } from '@sckyzo/cosmos-react';
 import { useCallback, useRef } from 'react';
+import { IconTip } from './IconTip';
 import { ACTION_ICONS } from './actionIcons';
 import { formatWhen, useTimeZone } from '../app/time';
 import { selectNow, useSnapshot } from '../data/source';
@@ -33,7 +34,7 @@ export function RemoveTextMenu({
   const what = entry.kind === 'note' ? 'note' : 'logbook entry';
   return (
     <Menu align="end">
-      <Tooltip content="More">
+      <IconTip content="More">
         <Menu.Trigger
           ref={setTrigger}
           aria-label={`More on the ${what} by ${entry.by}, ${formatWhen(entry.at, now, timeZone)}`}
@@ -41,7 +42,7 @@ export function RemoveTextMenu({
         >
           <ACTION_ICONS.actions aria-hidden className="size-4" />
         </Menu.Trigger>
-      </Tooltip>
+      </IconTip>
       <Menu.Content width="w-44">
         <Menu.Item
           intent="danger"

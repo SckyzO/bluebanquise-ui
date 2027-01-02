@@ -223,10 +223,7 @@ const VIEWS: Record<string, View> = {
       await expect(firstNeed(page)).toBeVisible();
       await page.getByRole('button', { name: 'Add widget', exact: true }).click();
       await widgetsPanel(page).getByRole('button', { name: 'Add Power', exact: true }).click();
-      // The focus goes to the widget that came, and opens the tooltip of its button.
-      const up = widgetsPanel(page).getByRole('button', { name: 'Move Power up' });
-      await expect(up).toBeFocused();
-      await up.blur();
+      await expect(widgetsPanel(page).getByRole('button', { name: 'Move Power up' })).toBeFocused();
     },
     part: widgetsPanel,
     shows: (page) => [
