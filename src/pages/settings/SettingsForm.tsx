@@ -1,13 +1,12 @@
 import { Tabs } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { SOURCES, type SourceKey } from '../../app/sources';
 import { TextField, type SettingsFields } from './fields';
 import { DataTab } from './tabs/DataTab';
 import { GeneralTab } from './tabs/GeneralTab';
 import { NodeMapTab } from './tabs/NodeMapTab';
 import { OperationsTab } from './tabs/OperationsTab';
 import { PagesTab } from './tabs/PagesTab';
-import { sourceField, type useConfigDraft } from './useConfigDraft';
+import type { useConfigDraft } from './useConfigDraft';
 import { inputId, type useSaveSession } from './useSaveSession';
 
 // Inputs that are not typed into: Enter on one of them is not a Save.
@@ -24,21 +23,18 @@ export function SettingsForm({
   configDraft: ReturnType<typeof useConfigDraft>;
   session: ReturnType<typeof useSaveSession>;
 }) {
-  const { draft, style, set, errors, dirty } = configDraft;
+  const { draft, style, set, leave, errors, dirty } = configDraft;
   const { form, firstHeading, onSave, edited, backToDeployed } = session;
-  const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number | null>>>({});
 
   const edit = (field: string, value: string) => {
     edited(field);
-    // A result is the answer for the value it was asked of.
-    const source = SOURCES.find(({ key }) => sourceField(key) === field);
-    if (source) setLatencies((current) => ({ ...current, [source.key]: undefined }));
     set(field, value);
   };
   const fields: SettingsFields = {
     draft,
     errors,
     edit,
+    leave,
     pick: (field, value, focusField) => {
       edited(focusField ?? null);
       set(field, value);
@@ -55,7 +51,7 @@ export function SettingsForm({
     ),
   };
 
-  // Save is a plain button: Enter in a one-line field saves, while a text area keeps its new line.
+  // Save is a plain button: Enter in a field saves.
   // A number field commits what it shows on Enter, clamped, before the form hears the key: the Save
   // waits for the next render, which reads the committed draft.
   const [saveRequests, setSaveRequests] = useState(0);
@@ -96,10 +92,6 @@ export function SettingsForm({
           headingRef={firstHeading}
           dirty={dirty}
           backToDeployed={backToDeployed}
-          latencies={latencies}
-          onTested={(key, latencyMs) =>
-            setLatencies((current) => ({ ...current, [key]: latencyMs }))
-          }
         />
       </Tabs.Panel>
     </form>

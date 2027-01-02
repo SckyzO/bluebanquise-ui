@@ -7,7 +7,7 @@ import { SettingsSection } from '../SettingsSection';
 import { operationsField } from '../useConfigDraft';
 import { inputId } from '../useSaveSession';
 
-/** The thresholds of the Operations page, in two cards: how it groups, and when an age changes colour. */
+/** The thresholds of the Operations page, in two cards: how it groups, and when an age changes color. */
 export function OperationsTab({
   fields,
   headingRef,
@@ -20,14 +20,14 @@ export function OperationsTab({
       <SettingsSection
         id="grouping"
         title="Grouping"
-        description="How the Operations page gathers the alerts of one cause"
+        description="When alerts are one line, and when a rack counts as whole, on every page"
         headingRef={headingRef}
       >
         <Thresholds list={GROUPING} fields={fields} />
       </SettingsSection>
       <SettingsSection
         id="ages"
-        title="Age colours"
+        title="Age colors"
         description="When an open item turns amber, then red, and when it counts as stale"
       >
         <Thresholds list={AGES} fields={fields} />

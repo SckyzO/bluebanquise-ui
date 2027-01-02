@@ -112,6 +112,13 @@ describe('config overrides', () => {
     expect(JSON.parse(configFile(DEFAULT_CONFIG)).slurm.timeZone).toBeNull();
   });
 
+  it('a link that the admin emptied is no link, over a deployed one', () => {
+    const links = { thanos: null, grafana: 'ftp://x' };
+    const merged = applyOverrides(DEFAULT_CONFIG, { links });
+    expect(merged.links).toEqual({ ...DEFAULT_CONFIG.links, thanos: null });
+    expect(JSON.parse(configFile(merged)).links.thanos).toBe('');
+  });
+
   describe('over a configuration whose links are not set', () => {
     it('a link that is not set stays so, whatever is wrong in the overrides', () => {
       expect(applyOverrides(LIVE_DEFAULTS, {})).toEqual(LIVE_DEFAULTS);

@@ -53,6 +53,8 @@ export const OUT_OPTIONS: { value: OutOfProductionSetting; label: string }[] = [
   { value: 'reason', label: 'By reason' },
 ];
 
+export const VERDICT_COLOR_LABEL = 'Color of a host out of production';
+
 export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
   { value: 'risk', label: 'By risk' },
   { value: 'amber', label: 'Always amber' },
@@ -60,8 +62,8 @@ export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
 ];
 
 export const OVERVIEW: Record<keyof OverviewConfig, string> = {
-  downRedPercent: 'Overview turns red at',
-  downRedRack: 'A whole rack down turns it red',
+  downRedPercent: 'The nodes tile turns red at',
+  downRedRack: 'Red too when a whole rack is down',
   tilesLook: 'Charts in the tiles',
   cpuGpuTile: 'CPU and GPU tile',
   tilesColor: 'Colored tiles',
@@ -142,6 +144,9 @@ export const AGES: Threshold[] = [
   { key: 'ageRedMin', label: 'Age turns red at', unit: 'min' },
   { key: 'noUpdateMin', label: 'No update after', unit: 'min' },
 ];
+
+/** The title of the expressions of `TILES`. */
+export const METRICS = 'Metrics';
 
 export const TILES: { key: KpiKey; label: string }[] = [
   { key: 'cpuAllocated', label: 'CPU allocated' },

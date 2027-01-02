@@ -14,7 +14,6 @@ describe('tabOfField', () => {
     ['maps.layout', 'pages'],
     ['operations.ageRedMin', 'operations'],
     ['kpis.cpuAllocated', 'data'],
-    ['sources.prometheus', 'data'],
     ['somethingNew', 'general'],
   ])('%s is on %s', (field, tab) => {
     expect(tabOfField(field)).toBe(tab);

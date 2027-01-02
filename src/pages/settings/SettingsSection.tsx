@@ -2,7 +2,6 @@ import { SectionCard } from '@sckyzo/cosmos-react';
 import {
   Bell,
   Clock,
-  Database,
   FileJson,
   Filter,
   Gauge,
@@ -51,7 +50,6 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   links: [Link, 'blue'],
   'custom-links': [ListPlus, 'blue'],
   'tile-expressions': [Sigma, 'violet'],
-  'data-sources': [Database, 'green'],
   'config-file': [FileJson, 'gray'],
   reset: [RotateCcw, 'red'],
   account: [UserRound, 'brand'],

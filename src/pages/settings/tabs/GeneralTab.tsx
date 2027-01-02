@@ -1,5 +1,5 @@
 import { FormRow, IconPicker, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
-import type { Ref } from 'react';
+import type { FocusEvent, Ref } from 'react';
 import { DEFAULT_LINK_ICON, LINK_ICONS, loadAllIcons, useIconName } from '../../../app/linkIcons';
 import { CUSTOM_LINKS_MAX, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
@@ -8,6 +8,7 @@ import { SettingsSection } from '../SettingsSection';
 import {
   CLUSTER_NAME,
   CUSTOM_LINKS,
+  customLinkField,
   customLinksText,
   linkField,
   parseCustomLinks,
@@ -46,7 +47,7 @@ export function GeneralTab({
   fields: SettingsFields;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
-  const { text, draft, errors, pick } = fields;
+  const { text, draft, errors, pick, leave } = fields;
   const links = parseCustomLinks(draft[CUSTOM_LINKS]);
   // A typed field keeps the focus through Save and Discard, as the other fields do.
   const edit = (index: number, part: 'name' | 'url', value: string) =>
@@ -55,6 +56,10 @@ export function GeneralTab({
       customLinksText(links.map((link, i) => (i === index ? { ...link, [part]: value } : link))),
       `${CUSTOM_LINKS}-${index}-${part}`
     );
+  // Another window that takes the focus leaves the field the active element: it is not left.
+  const onLeave = (index: number, part: 'name' | 'url') => (e: FocusEvent) => {
+    if (document.activeElement !== e.currentTarget) leave(customLinkField(index, part));
+  };
   return (
     <>
       <SettingsSection id="cluster" title="Cluster" headingRef={headingRef}>
@@ -103,7 +108,8 @@ export function GeneralTab({
                     aria-label={`Name, ${label}`}
                     placeholder="Name"
                     value={link.name}
-                    error={errors[`${CUSTOM_LINKS}.${index}.name`]}
+                    error={errors[customLinkField(index, 'name')]}
+                    onBlur={onLeave(index, 'name')}
                     onChange={(e) => edit(index, 'name', e.target.value)}
                   />
                 </div>
@@ -113,7 +119,8 @@ export function GeneralTab({
                   id={`config-${CUSTOM_LINKS}-${index}-url`}
                   aria-label={`URL, ${label}`}
                   value={link.url}
-                  error={errors[`${CUSTOM_LINKS}.${index}.url`]}
+                  error={errors[customLinkField(index, 'url')]}
+                  onBlur={onLeave(index, 'url')}
                   onChange={(e) => edit(index, 'url', e.target.value)}
                 />
               </div>

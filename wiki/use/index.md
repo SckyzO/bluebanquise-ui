@@ -438,7 +438,7 @@ BBUI can show a notification of your system, or play a sound, when an alert star
 
 ## Settings
 
-The configuration of the site, for [admins](roles.md). You can try changes in the demo. On a live site the page is read only, and the values come from the [configuration](../configure/index.md).
+The configuration of the site, for [admins](roles.md). You can try changes in the demo: an empty field of "Services", for example, takes its link away. On a live site the page is read only, and the values come from the [configuration](../configure/index.md).
 
 [![The Settings page, open as an admin](../images/shots/settings-light.png#only-light)](../images/shots/settings-light.png)
 [![The Settings page, open as an admin](../images/shots/settings-dark.png#only-dark)](../images/shots/settings-dark.png)

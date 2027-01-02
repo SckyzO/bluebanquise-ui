@@ -21,7 +21,6 @@ const TAB_OF_PREFIX: readonly (readonly [string, SettingsTab])[] = [
   ['nodeMapStyle.', 'node-map'],
   ['operations.', 'operations'],
   ['kpis.', 'data'],
-  ['sources.', 'data'],
 ];
 
 export function tabOfField(field: string): SettingsTab {
@@ -43,7 +42,6 @@ const TAB_OF_ANCHOR: Record<string, SettingsTab> = {
   'node-map-style': 'node-map',
   operations: 'operations',
   'tile-expressions': 'data',
-  'data-sources': 'data',
   'config-file': 'data',
 };
 

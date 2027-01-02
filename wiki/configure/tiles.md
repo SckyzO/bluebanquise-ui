@@ -26,6 +26,8 @@ A key that you leave out keeps its default. None has a variable.
 
 ## Tile expressions
 
+Settings calls them "Metrics".
+
 | Key            | Where                                                                                                                       | Default                                         |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `cpuAllocated` | The tile "CPU and GPU allocated" and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
