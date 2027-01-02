@@ -14,7 +14,7 @@ export function ageTone(ms: number, config: OperationsConfig): 'success' | 'warn
 
 /**
  * How long nobody wrote about the item: since its last update, or since it started with none, once
- * that reaches `noUpdateMin`; null before. The caller asks it for a Taken item only.
+ * that reaches `noUpdateMin`; null before. The caller asks it for an Assigned item only.
  */
 export function noUpdateFor(
   item: Item,
@@ -26,7 +26,10 @@ export function noUpdateFor(
   return ms >= config.noUpdateMin * MINUTE ? ms : null;
 }
 
-/** The color of a Taken item nobody wrote about: its Last update, and the Taken counter's line. */
+/**
+ * The color of an Assigned item nobody wrote about: its Last update, and the Assigned counter's
+ * line.
+ */
 export const NO_UPDATE_TONE = 'text-amber-700 dark:text-amber-400';
 
 /** "No update for 2 h 10". */

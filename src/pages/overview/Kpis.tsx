@@ -160,7 +160,7 @@ function IssuesTile({ shape }: TileProps) {
   const fill = useFill();
   const { counters, rows } = stages;
   const { count } = counters.detected;
-  // Every issue is Detected or Taken: the Now tab's badge.
+  // Every issue is Detected or Assigned: the Now tab's badge.
   const issues = count + counters.taken.count;
   const detected = rows.filter((r) => r.stage === 'detected');
   // Before the store has said who is on what, every issue is among them, and none is known to be
@@ -177,17 +177,17 @@ function IssuesTile({ shape }: TileProps) {
       : awaited
         ? `${countText(issues)} ${issues === 1 ? 'issue' : 'issues'}. ${nodes}`
         : count === 0
-          ? 'all taken'
+          ? 'all assigned'
           : phone
-            ? `nobody on it${oldest === null ? '' : `, ${formatDuration(now - oldest.at)}`}`
+            ? `unassigned${oldest === null ? '' : `, ${formatDuration(now - oldest.at)}`}`
             : nodes;
   const hasNumber = !isNone && !awaited;
   const parts = hasNumber ? issueParts(rows) : undefined;
   const mixed = shape.look === 'mixed' ? parts : undefined;
   return (
     <ChartTile
-      label={phone ? 'Issues' : 'Issues, nobody on it'}
-      name="Issues, nobody on it"
+      label={phone ? 'Issues' : 'Unassigned issues'}
+      name="Unassigned issues"
       icon={Bell}
       href="/operations?stage=detected"
       value={isOld ? 'Stale' : hasNumber ? countText(count) : 'No data yet'}

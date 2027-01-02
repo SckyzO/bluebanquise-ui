@@ -50,8 +50,8 @@ const partsOf = (...parts: [label: string, value: number, tone: Tone, shape: Sha
 export function issueParts(rows: readonly Row[]): TilePart[] {
   const of = (stage: Row['stage']) => rows.filter((r) => r.stage === stage).length;
   return partsOf(
-    ['Nobody', of('detected'), 'bad', 'diamond'],
-    ['Taken', of('taken'), 'warn', 'square'],
+    ['Unassigned', of('detected'), 'bad', 'diamond'],
+    ['Assigned', of('taken'), 'warn', 'square'],
     ['Maint.', of('maintenance'), 'free', 'hatched']
   );
 }

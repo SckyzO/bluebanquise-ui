@@ -3,9 +3,9 @@ import { expand, fold } from '../../../src/data/nodeset';
 import type { PromAlertsResponse } from '../../../src/data/wire';
 import { ALICE, claimAs, fire, JDOE, MLEFEVRE, releaseAs, resolve } from './helpers';
 
-// A long set of nodes that does not fold, where only a live site can show it: the question of Take
-// over…, which needs nodes that others hold, and the band of Alerts, which needs a Prometheus and an
-// Alertmanager that disagree. The other places are in tests/e2e/long-sets.spec.ts.
+// A long set of nodes that does not fold, where only a live site can show it: the question of
+// Reassign…, which needs nodes that others hold, and the band of Alerts, which needs a Prometheus
+// and an Alertmanager that disagree. The other places are in tests/e2e/long-sets.spec.ts.
 
 /** Every other node of 293: 147, whose folded set has 590 characters. */
 const ODD = Array.from({ length: 147 }, (_, i) => `c${String(2 * i + 1).padStart(3, '0')}`);
@@ -25,7 +25,7 @@ const overrun = (box: Locator) =>
     return Math.max(0, ...past.map(Math.round));
   });
 
-test.describe('Take over… on 147 nodes', () => {
+test.describe('Reassign… on 147 nodes', () => {
   test.use({ httpCredentials: MLEFEVRE });
   const NAME = 'LabLongSet';
   const alerts = ODD.map((host) => ({
@@ -40,10 +40,11 @@ test.describe('Take over… on 147 nodes', () => {
   });
 
   for (const { holders, says } of [
-    { holders: [JDOE], says: (set: string) => `jdoe is on ${set} since` },
+    { holders: [JDOE], says: (set: string) => `${set} have been assigned to jdoe since` },
     {
       holders: [ALICE, JDOE],
-      says: (set: string) => `alice and jdoe are on these nodes: ${set}. Take over?`,
+      says: (set: string) =>
+        `These nodes are assigned to alice and jdoe: ${set}. Reassign them to you?`,
     },
   ]) {
     test(`counts them in its title and names them under it, held by ${holders.length}`, async ({
@@ -55,20 +56,20 @@ test.describe('Take over… on 147 nodes', () => {
       await page.setViewportSize(SIZES[0]!);
       await page.goto(`operations?q=${NAME}`);
       // The alerts, then the claims, each read every 10 s.
-      const takeOver = page.getByRole('button', { name: /^Take over…/ });
+      const takeOver = page.getByRole('button', { name: /^Reassign…/ });
       await expect(takeOver).toBeVisible({ timeout: 25_000 });
       // A few of the 147 can have another issue, more serious: they are in its row.
-      const set = (await takeOver.getAttribute('aria-label'))!.replace('Take over… ', '');
+      const set = (await takeOver.getAttribute('aria-label'))!.replace('Reassign… ', '');
       const count = expand(set).length;
       expect(count).toBeGreaterThan(100);
       await takeOver.click();
       const ask = page.getByRole('alertdialog');
       for (const size of SIZES) {
         await page.setViewportSize(size);
-        await expect.soft(ask.getByRole('heading')).toHaveText(`Take over ${count} nodes?`);
+        await expect.soft(ask.getByRole('heading')).toHaveText(`Reassign ${count} nodes to you?`);
         await expect.soft(ask).toContainText(says(set));
         expect.soft(await overrun(ask), `${size.width} px`).toBe(0);
-        for (const name of ['Cancel', 'Take over']) {
+        for (const name of ['Cancel', 'Reassign']) {
           const button = ask.getByRole('button', { name, exact: true });
           await expect.soft(button).toBeInViewport({ ratio: 1 });
         }

@@ -55,7 +55,7 @@ export const HELP = {
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#grouping',
   },
   ages: {
-    text: 'How old an open item is when its dot turns amber, then red, and when an item that someone took is flagged for having no update.',
+    text: 'How old an open item is when its dot turns amber, then red, and when an assigned item is flagged for having no update.',
     keys: ['operations.ageAmberMin', 'operations.ageRedMin', 'operations.noUpdateMin'],
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#age-colors',
   },

@@ -181,6 +181,9 @@ export function namesText(names: string[]): string {
     : `${fold(names.slice(0, NAMED))} and ${names.length - NAMED} more`;
 }
 
+/** The verb of a sentence about these nodes. */
+export const isOrAre = (names: readonly string[]) => (names.length === 1 ? 'is' : 'are');
+
 /** "c017", "4 nodes (c[301-304])", "147 nodes (c[003,007,012] and 144 more)". */
 export const countedNames = (names: string[]): string =>
   names.length === 1 ? names[0]! : `${names.length} nodes (${namesText(names)})`;

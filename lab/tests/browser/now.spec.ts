@@ -47,7 +47,7 @@ test.describe('an operator', () => {
     await expect(page.getByRole('tab')).toHaveText([/^Now/, 'Journal', /^Planned/]);
     await expect(page.getByRole('group', { name: 'Stages' }).getByRole('button')).toHaveText([
       /^Detected/,
-      /^Taken/,
+      /^Assigned/,
       /^In maintenance/,
     ]);
 
@@ -55,7 +55,7 @@ test.describe('an operator', () => {
     // The summary that names the host is read every 30 s.
     await expect(await cell(page, 'Stage')).toHaveText('Maintenance', { timeout: 45_000 });
     await expect(await cell(page, 'What')).toContainText(reason);
-    // Not "you": jdoe started it, and nobody has said "I'm on it".
+    // Not "you": jdoe started it, and nobody has clicked "Assign to me".
     await expect(await cell(page, 'Who')).toHaveText(/started by jdoe$/);
     // The host is drained from the start. Once written down, what is left is a pass later than the
     // note, which comes with the next board, read every 10 s.

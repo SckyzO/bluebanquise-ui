@@ -50,7 +50,7 @@ describe('Operations', () => {
     fireEvent.focus(badge);
     expect(
       await screen.findByText(
-        'Kept in this tab until reload. BBUI keeps claims, notes, the journal and the plans in its own database in phase 2, shared by the team.'
+        'Kept in this tab until reload. BBUI keeps assignments, notes, the journal and the plans in its own database in phase 2, shared by the team.'
       )
     ).toBeInTheDocument();
   });
@@ -66,8 +66,8 @@ describe('Operations', () => {
     for (const name of ['Plan a maintenance', 'Add a note']) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
-      // The tooltip describes the focusable wrapper of the disabled button: Now's disabled Take it
-      // buttons carry the same words.
+      // The tooltip describes the focusable wrapper of the disabled button: Now's disabled Assign
+      // to me buttons carry the same words.
       expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
     }
   });
@@ -193,7 +193,7 @@ describe('Operations, Now and the news', () => {
       wrapper: nowWrapper({ ...createSimulatorSource(createWorld(NOW)), can }, role, url),
     });
 
-  it('opens Now, its badge counting the Detected and Taken items, and keeps the news on every tab', () => {
+  it('opens Now, its badge counting the Detected and Assigned items, and keeps the news on every tab', () => {
     renderAt('/operations', 'operator');
     // jsdom names the tab and its badge with no space between them.
     const now = screen.getByRole('tab', { name: /^Now\s?8$/ });

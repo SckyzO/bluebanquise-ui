@@ -22,7 +22,7 @@ afterEach(() => vi.clearAllMocks());
 
 const MIN = 60_000;
 const DEMO =
-  'Kept in this tab until reload. BBUI keeps claims in its own database in phase 2, shared by the team.';
+  'Kept in this tab until reload. BBUI keeps assignments in its own database in phase 2, shared by the team.';
 
 /**
  * The line of c017 with `claim`, its store writes spied on. `since` is minutes before the
@@ -71,23 +71,23 @@ function renderLine(
 }
 
 describe('ClaimLine', () => {
-  it(`no claim: "I'm on it" with its tooltip`, async () => {
+  it(`no claim: 'Assign to me' with its tooltip`, async () => {
     const { store } = renderLine(null);
-    const button = screen.getByRole('button', { name: "I'm on it" });
+    const button = screen.getByRole('button', { name: 'Assign to me' });
     expect(button).toHaveAccessibleDescription(
       'Tells the team you handle this host. Kept by BBUI.'
     );
-    expect(screen.queryByText(/is on it|are on it/)).toBeNull();
+    expect(screen.queryByText(/Assigned to/)).toBeNull();
     fireEvent.click(button);
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('You are on c017'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('c017 is assigned to you'));
   });
 
   it('two clicks before the store answers send one claim, and the button keeps the focus', async () => {
     const { store } = renderLine(null);
     const { answer, resolve } = heldAnswer<string[]>();
     store.claim.mockReturnValueOnce(answer);
-    const button = screen.getByRole('button', { name: "I'm on it" });
+    const button = screen.getByRole('button', { name: 'Assign to me' });
     act(() => button.focus());
     fireEvent.click(button);
     fireEvent.click(button);
@@ -95,42 +95,44 @@ describe('ClaimLine', () => {
     expect(button).toBeEnabled();
     expect(button).toHaveFocus();
     await act(async () => resolve(['c017']));
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c017');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('c017 is assigned to you');
   });
 
   it("claims as the session's user, whose claim is yours", async () => {
     const { store } = renderLine(null, { user: 'alice' });
-    fireEvent.click(screen.getByRole('button', { name: "I'm on it" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assign to me' }));
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'alice', true);
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     cleanup();
 
     renderLine({ by: 'alice', minutesAgo: 20 }, { user: 'alice' });
-    expect(screen.getByText(/^You are on it since/)).toBeInTheDocument();
+    expect(screen.getByText(/^Assigned to you since/)).toBeInTheDocument();
   });
 
-  it(`your claim: your initials, "You are on it since HH:MM", "I'm done"`, async () => {
+  it(`your claim: your initials, "Assigned to you since HH:MM", 'Unassign'`, async () => {
     const { store, since } = renderLine({ by: 'jdoe', minutesAgo: 20 });
     // The avatar is for the eye: the sentence says who, so a screen reader hears it once.
     expect(screen.getByText('J')).toBeInTheDocument();
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.getByText(`You are on it since ${since}`)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "I'm done" }));
+    expect(screen.getByText(`Assigned to you since ${since}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unassign' }));
     expect(store.release).toHaveBeenCalledWith(['c017'], 'jdoe');
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('You are no longer on c017'));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('c017 is no longer assigned to you')
+    );
     expect(store.claim).not.toHaveBeenCalled();
   });
 
-  it(`another's claim: their initials, "mlefevre is on it since HH:MM", "Take over"`, () => {
+  it(`another's claim: their initials, "Assigned to mlefevre since HH:MM", "Reassign…"`, () => {
     const { store, onTakeOver, since } = renderLine({ by: 'mlefevre', minutesAgo: 20 });
     expect(screen.getByText('M')).toBeInTheDocument();
     // The sentence has an element of its own: its text, as a browser reads or copies it, does
     // not start with the initials.
-    expect(screen.getByText(`mlefevre is on it since ${since}`).textContent).toBe(
-      `mlefevre is on it since ${since}`
+    expect(screen.getByText(`Assigned to mlefevre since ${since}`).textContent).toBe(
+      `Assigned to mlefevre since ${since}`
     );
-    // Take over asks first: the page's confirmation, not a write.
-    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    // Reassign… asks first: the page's confirmation, not a write.
+    fireEvent.click(screen.getByRole('button', { name: 'Reassign…' }));
     expect(onTakeOver).toHaveBeenCalledTimes(1);
     expect(store.claim).not.toHaveBeenCalled();
     expect(store.release).not.toHaveBeenCalled();
@@ -159,7 +161,7 @@ describe('ClaimLine', () => {
   it('shows nothing while the host has nothing to handle', () => {
     renderLine({ by: 'mlefevre', minutesAgo: 20 }, { active: false });
     expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByText(/is on it/)).toBeNull();
+    expect(screen.queryByText(/Assigned to/)).toBeNull();
     expect(screen.queryByText('Demo')).toBeNull();
   });
 
@@ -169,6 +171,6 @@ describe('ClaimLine', () => {
     expect(screen.queryByText('Demo')).toBeNull();
     cleanup();
     renderLine(null, { can: CAN_NOTHING });
-    expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assign to me' })).toBeInTheDocument();
   });
 });

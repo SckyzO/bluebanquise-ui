@@ -35,7 +35,7 @@ test.describe('at 10,000 hosts', () => {
     // Each tile is the card that holds its label, the first on the page. The list under them ends
     // the row.
     const tiles = [
-      'Issues, nobody on it',
+      'Unassigned issues',
       'Firing alerts',
       'Infrastructure OK',
       'Compute in production',

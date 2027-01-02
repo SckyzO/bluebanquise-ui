@@ -172,7 +172,7 @@ describe.each([
     expect(rowOf('c330')!.Age).toBe('—unknown');
     expect(stages().map((s) => s.textContent)).toEqual([
       expect.stringMatching(/^Detected33 nodes, oldest 3 h 55 \(c018\)$/),
-      'Taken00 nodes',
+      'Assigned00 nodes',
       expect.stringMatching(/^In maintenance11 node$/),
     ]);
     expect(notices()).toEqual([]);
@@ -186,12 +186,12 @@ describe.each([
       expect(tabs()).toEqual(['Now', 'Journal']);
       expect(within(newsWindow()).getByRole('button', { name: 'Mark as seen' })).toBeVisible();
       expect(rows().map(({ Nodes, Who }) => [Nodes.split(' ')[0], Who])).toEqual([
-        ['c018', 'nobody'],
-        ['c017', 'nobody'],
-        ['c330', 'nobody'],
+        ['c018', 'unassigned'],
+        ['c017', 'unassigned'],
+        ['c330', 'unassigned'],
         ['c212', expect.stringMatching(role === 'viewer' ? /^—/ : /started by jdoe$/)],
       ]);
-      expect(screen.getByRole('option', { name: 'Unclaimed (4)' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Unassigned (4)' })).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Group by person' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add a note' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
@@ -290,7 +290,7 @@ describe.each([
         [routesOf('c212').detail]: () => json(hostDetail('c212', 'mlefevre')),
       });
       const row = rowOf('c212')!;
-      // Not "mlefevre" alone: nobody has said "I'm on it".
+      // Not "mlefevre" alone: nobody has said 'Assign to me'.
       expect(row).toMatchObject({
         Stage: 'Maintenance',
         Who: expect.stringMatching(/started by mlefevre$/),
@@ -518,7 +518,7 @@ describe.each([
     it('says why, and that nobody is on it', async () => {
       await open('/operations', DRAINED);
       expect(rowOf('c018')!.What).toBe('DrainedSlurm: drained, IB link');
-      expect(rowOf('c018')!.Who).toBe('nobody');
+      expect(rowOf('c018')!.Who).toBe('unassigned');
       expect(rowOf('c018')!['Last update']).toBe('2 h ago: "IB link"');
     });
 
@@ -712,22 +712,22 @@ describe.each([
       async (role) => {
         const { answers } = await open('/operations', { [BOARD]: hang }, role);
         expect(nodes()).toEqual(['c018', 'c017', 'c330', 'c212']);
-        expect(main()).not.toHaveTextContent('nobody');
+        expect(main()).not.toHaveTextContent('unassigned');
         expect(rowOf('c018')!.Who).toMatch(/^—/);
-        expect(stage('Taken')).toHaveTextContent("Taken—No answer yet from BBUI's store.");
+        expect(stage('Assigned')).toHaveTextContent("Assigned—No answer yet from BBUI's store.");
         // The last visit is not known: nothing says what is new.
         expect(screen.queryByRole('region', { name: /visit|24 hours/ })).toBeNull();
         delete answers[BOARD];
         await pass(MINUTE);
-        expect(rowOf('c018')!.Who).toBe('nobody');
-        expect(stage('Taken')).toHaveTextContent('Taken00 nodes');
+        expect(rowOf('c018')!.Who).toBe('unassigned');
+        expect(stage('Assigned')).toHaveTextContent('Assigned00 nodes');
       }
     );
 
     it('says in the panel of a row that who is on it is not known', async () => {
       await open('/operations?issue=c017', { [BOARD]: hang });
       expect(screen.getByRole('dialog')).toHaveTextContent('Kernel errors (dmesg)');
-      expect(screen.getByRole('dialog')).not.toHaveTextContent('nobody');
+      expect(screen.getByRole('dialog')).not.toHaveTextContent('unassigned');
     });
   });
 
@@ -879,7 +879,7 @@ describe.each([
       const jobs = role === 'operator' ? ['Jobs'] : [];
       expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', ...jobs, 'Power', 'Who']);
       expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
-      expect(panel()).toHaveTextContent('nobody on it');
+      expect(panel()).toHaveTextContent('unassigned');
       expect(within(panel()).queryAllByText('No running job')).toHaveLength(jobs.length);
       expect(panel()).not.toHaveTextContent(/Demo(?!Host)/);
       expect(within(panel()).getByRole('link', { name: 'Show these hosts' })).toBeVisible();
@@ -935,13 +935,13 @@ describe.each([
 
     it('is taken from its button, for all to see on its row', async () => {
       await open('/operations?issue=c017');
-      fireEvent.click(within(panel()).getByRole('button', { name: /Take it/ }));
+      fireEvent.click(within(panel()).getByRole('button', { name: /Assign to me/ }));
       await pass(SECOND);
       expect(rowOf('c017')).toMatchObject({
-        Stage: 'Taken, yours',
+        Stage: 'Assigned, yours',
         Who: expect.stringMatching(/you$/),
       });
-      expect(stage('Taken')).toHaveTextContent('Taken11 node');
+      expect(stage('Assigned')).toHaveTextContent('Assigned11 node');
     });
 
     it('has no thread for a viewer, and asks for none', async () => {
@@ -1014,9 +1014,9 @@ describe.each([
         { ...amAlert('DiskFull', { host: 'g042' }), startsAt: '2026-12-23T09:00:00.000Z' },
       ];
       const { source } = await open('/operations?issue=c018', { [ALERTS]: () => json(alerts) });
-      expect(panel()).toHaveTextContent('DiskFull also on g042, for 1 h, nobody on it');
+      expect(panel()).toHaveTextContent('DiskFull also on g042, for 1 h, unassigned');
       await act(() => source.store.claim(['g042'], 'jdoe', false));
-      expect(panel()).toHaveTextContent('DiskFull also on g042, for 1 h, you are on it');
+      expect(panel()).toHaveTextContent('DiskFull also on g042, for 1 h, assigned to you');
     });
 
     it('does not say that an issue is over before the sources have answered', OUTAGE, async () => {

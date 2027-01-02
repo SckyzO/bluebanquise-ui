@@ -166,7 +166,7 @@ describe.each([
 
   it('has what the store takes, no other control, and nothing of the demo', async () => {
     await open('c018');
-    expect(screen.getByRole('button', { name: /I'm on it/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Assign to me/ })).toBeEnabled();
     expect(within(card('Journal')!).getByRole('button', { name: 'Add' })).toBeVisible();
     for (const name of [/Probe now/, /^Power$/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();

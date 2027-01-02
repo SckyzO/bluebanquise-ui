@@ -1,7 +1,7 @@
 // The Now tab: the stage counters, what Now leaves out, the filters and the table of what
 // needs a person, and the issue panel of the row opened. The filters and the panel live in the
-// address, so a link opens the same view. Take it and Take over… claim nodes in the store, through
-// its queue (`useStoreQueue`).
+// address, so a link opens the same view. Assign to me and Reassign… claim nodes in the store,
+// through its queue (`useStoreQueue`).
 import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -33,7 +33,7 @@ type NowKey = 'stage' | 'who' | 'groupby' | 'q' | 'since' | 'issue';
 const WHO_LABELS: Record<NowFilters['who'], string> = {
   all: 'All',
   mine: 'Mine',
-  unclaimed: 'Unclaimed',
+  unclaimed: 'Unassigned',
 };
 
 const GROUP_OPTIONS: { value: NowFilters['groupby']; label: string }[] = [
@@ -81,7 +81,7 @@ export function NowTab({ ops }: { ops: NowData }) {
     badge: unanswered === null || value === 'all' ? counts[value] : undefined,
   }));
 
-  // Take over… asks about the row's nodes; who holds them is read live, so the question says the
+  // Reassign… asks about the row's nodes; who holds them is read live, so the question says the
   // board as it is. A role that cannot write, or nodes nobody else holds any more, closes it and
   // sends nothing. Set while rendering, as the page does for its note dialog. `from` had the focus
   // when it was asked.

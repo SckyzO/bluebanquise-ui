@@ -68,7 +68,7 @@ export function badgeOf(kind: string, action: string | null): string {
     case 'action':
       return isMaintenance(action) ? 'Maintenance' : 'Action';
     case 'claim':
-      return 'Claim';
+      return 'Assignment';
     case 'removal':
       return 'Removal';
     default:
@@ -77,11 +77,15 @@ export function badgeOf(kind: string, action: string | null): string {
 }
 
 const CLAIM_LABELS: Record<string, string> = {
-  take: 'Took it',
-  'take over': 'Took it over',
-  release: 'Released',
-  ended: 'Claim ended',
+  take: 'Assigned',
+  'take over': 'Reassigned',
+  release: 'Unassigned',
+  ended: 'Assignment ended',
 };
+
+/** An entry that gives the nodes to its author: "Assigned to jdoe", where others say "by". */
+export const isAssignment = (kind: string, action: string | null): boolean =>
+  kind === 'claim' && (action === 'take' || action === 'take over');
 
 const PLAN_LABELS: Record<string, string> = {
   created: 'Planned',

@@ -15,6 +15,7 @@ import { selectNow, useSnapshot, useSource, type Need } from '../../data/source'
 import { joinNames } from '../../data/joinNames';
 import type { Production, ProductionRecord, ProductionStep } from '../../data/production';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax, onOneLine } from '../../data/validate';
+import { assignedText } from '../operations/claim';
 import { LogbookDialog } from './LogbookDialog';
 import { stepName, type RunStepId } from './production';
 
@@ -131,7 +132,7 @@ export function HostActionDialogs({
   const name = detail.host.name;
   const left = stepsLeft(steps);
   const claim = detail.store.claim;
-  // Take over asks about one holder, the one on the host when the dialog opened: kept with the
+  // Reassign… asks about one holder, the one on the host when the dialog opened: kept with the
   // request it came with, and taken again for a new one.
   const [asked, setAsked] = useState<{ request: DialogRequest | null; holder: string | null }>({
     request: null,
@@ -227,14 +228,14 @@ export function HostActionDialogs({
       open
       intent="warning"
       layout="horizontal"
-      title={`Take over ${name}?`}
-      message={`${by} is on ${name} since ${formatWhen(since, now, timeZone)}. Take over?`}
+      title={`Reassign ${name} to you?`}
+      message={`${name} has been assigned to ${by} since ${formatWhen(since, now, timeZone)}. Reassign it to you?`}
       cancelLabel="Cancel"
-      labels={{ confirm: 'Take over' }}
+      labels={{ confirm: 'Reassign' }}
       onClose={onClose}
       onConfirm={() => {
         onClose();
-        void storeWrite(`You are on ${name}`, () => store.claim([name], user, true));
+        void storeWrite(assignedText([name]), () => store.claim([name], user, true));
       }}
     />
   );

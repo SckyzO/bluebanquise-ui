@@ -29,7 +29,7 @@ export function Operations() {
   const { sinceVisit, groupby } = nowParams(params, can);
   // Now's data, read once per snapshot on every tab: the tab's badge and the news need it too.
   const ops = useOperations(sinceVisit ? 'visit' : 'today', groupby);
-  // The issues, Detected and Taken: all of them, whatever window the counters count.
+  // The issues, Detected and Assigned: all of them, whatever window the counters count.
   const issues = ops.items.filter((item) => item.kind === 'issue').length;
   // No zero while what counts them has no fresh data, as the counters.
   const badge = issues === 0 && ops.waiting.detected ? undefined : issues;
@@ -74,7 +74,7 @@ export function Operations() {
         badge={
           <>
             <NewsCounter now={ops} />
-            <DemoBadge what="claims, notes, the journal and the plans" />
+            <DemoBadge what="assignments, notes, the journal and the plans" />
           </>
         }
         actions={

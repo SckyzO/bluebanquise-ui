@@ -143,7 +143,7 @@ A switch on the page lets each person choose the other one. The browser remember
 
 `BBUI_HOST_VERDICT_COLOR` sets the color of the verdict beside the name of a host that is out of production:
 
-- `risk`, the default: red when Slurm still gives the host jobs, or when a critical alert fires and nobody is on it. Amber otherwise.
+- `risk`, the default: red when Slurm still gives the host jobs, or when a critical alert fires and the node is unassigned. Amber otherwise.
 - `amber`: always amber.
 - `worst`: red when one of the four system tiles of the page is red. Amber otherwise.
 

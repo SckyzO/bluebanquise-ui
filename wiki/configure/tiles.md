@@ -121,11 +121,11 @@ With `auto`, the list has from 5 to 10 rows:
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
 
-[What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Issues, nobody on it" an orange one.
+[What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Unassigned issues" an orange one.
 
 Those are the colors of the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another preset, `tilesColor` still says which tiles tell their state, and the preset says how: [other colors, a shape, or both](../use/index.md#the-tiles-in-the-other-styles).
 
-While Prometheus does not answer, "Firing alerts" and "Issues, nobody on it" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
+While Prometheus does not answer, "Firing alerts" and "Unassigned issues" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
 
 `tilesColor` takes the place of `alertsRed`, which no release had. A `config.json` that still has it works: `false` gives `none`, and `true` gives `alerts`. When both are there, `tilesColor` wins. A later version will stop reading `alertsRed`, so write `tilesColor` instead.
 
@@ -257,7 +257,7 @@ On a live site, Settings shows the hosts. The demo lists the services of `mg1`.
 | `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which the rack has a row of its own, under its name. A rack of one node never counts as whole                                                                                                                                 |
 | `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which the dot of an item turns amber                                                                                                                                                                                                         |
 | `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which the dot of an item turns red, or the color of an error in [the style of the map](look.md#node-map-style)                                                                                                                               |
-| `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an item that somebody took is flagged                                                                                                                                                                                          |
+| `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an assigned item is flagged                                                                                                                                                                                                    |
 
 Write whole numbers, such as `10` or `"10"`.
 

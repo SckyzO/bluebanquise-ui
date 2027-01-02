@@ -78,7 +78,7 @@ const siteOf = (over: Partial<Config['overview']>): Config => ({
   overview: { ...DEFAULT_CONFIG.overview, ...over },
 });
 
-const ISSUES = 'Issues, nobody on it';
+const ISSUES = 'Unassigned issues';
 const ALERTS = 'Firing alerts';
 const INFRASTRUCTURE = 'Infrastructure OK';
 const COMPUTE = 'Compute in production';
@@ -195,7 +195,7 @@ describe('the tiles of the Overview', () => {
     // svc4's NodeClockSkew is the oldest nobody is on.
     expect(said(ISSUES)).toBe(`${ISSUES}55 nodes, oldest 3 h (svc4)`);
     expect(tone(ISSUES)).toBe('amber');
-    expect(spokenOf(ISSUES)).toBe('Nobody 5, Taken 3, Maint. 2');
+    expect(spokenOf(ISSUES)).toBe('Unassigned 5, Assigned 3, Maint. 2');
     expect(said(ALERTS)).toBe(`${ALERTS}91 about no host, 1 silenced`);
     expect(spokenOf(ALERTS)).toBe('Critical 5, Warning 3, Info 1');
     expect(tone(ALERTS)).toBe('red');
@@ -503,7 +503,7 @@ describe('Mixed', () => {
     expect(labels()).toEqual(LABELS);
     expect(has(ALERTS, 'columns')).toBe(true);
     expect(has(JOBS, 'curves')).toBe(true);
-    expect(wordsOf(ISSUES)).toBe('5 nobody3 taken2 maint.');
+    expect(wordsOf(ISSUES)).toBe('5 unassigned3 assigned2 maint.');
     expect(wordsOf(ALERTS)).toBe('5 critical3 warning1 info');
     expect(wordsOf(COMPUTE)).toMatch(/^1 down5 drained\d+ idle$/);
     expect(wordsOf(JOBS)).toMatch(/^running\d+ pending$/);
@@ -901,7 +901,7 @@ describe('the issues', () => {
     expect(tone(ISSUES)).toBe('green');
   });
 
-  it('are all taken when somebody is on each', () => {
+  it('are all assigned when somebody is on each', () => {
     const names = ['c001', 'c002', 'c003'];
     const hosts = names.map((name) => makeHost(name));
     const alerts = names.map((host, i) =>
@@ -911,9 +911,9 @@ describe('the issues', () => {
       claims: [{ id: 'k1', hosts: names, by: 'jdoe', since: NOW - MINUTE }],
     });
     renderKpis(sourceOf({ hosts, alerts, board }));
-    expect(said(ISSUES)).toBe(`${ISSUES}0all taken`);
+    expect(said(ISSUES)).toBe(`${ISSUES}0all assigned`);
     expect(tone(ISSUES)).toBe('green');
-    expect(spokenOf(ISSUES)).toMatch(/^Taken \d$/);
+    expect(spokenOf(ISSUES)).toMatch(/^Assigned \d$/);
   });
 
   it('are no zero with an old Slurm', () => {
@@ -927,7 +927,7 @@ describe('the issues', () => {
     renderKpis({ ...storeSource(seeded()), queryRange: () => new Promise(() => {}) });
     // Without the board, the issues date from their signals.
     expect(tile(ISSUES)).toHaveTextContent(
-      /^Issues, nobody on itNo data yet8 issues\. 8 nodes, oldest .+No answer yet from BBUI's store\.$/
+      /^Unassigned issuesNo data yet8 issues\. 8 nodes, oldest .+No answer yet from BBUI's store\.$/
     );
     expect(parts(ISSUES)).toBeNull();
     expect(tone(ISSUES)).toBeNull();
@@ -936,7 +936,7 @@ describe('the issues', () => {
   it('say so of no issue too', () => {
     renderKpis(sourceOf({ hosts: SITE, reads: reads({ board: NEVER }) }));
     expect(tile(ISSUES)).toHaveTextContent(
-      /^Issues, nobody on itNo data yetNo answer yet from BBUI's store\.$/
+      /^Unassigned issuesNo data yetNo answer yet from BBUI's store\.$/
     );
   });
 
@@ -1116,7 +1116,7 @@ describe('the tiles on a phone', () => {
   it('are two by two, with no icon, and a short line', () => {
     renderKpis();
     expect(rows()).toEqual([2, 2, 2]);
-    expect(said('Issues')).toBe('Issues5nobody on it, 3 h');
+    expect(said('Issues')).toBe('Issues5unassigned, 3 h');
     expect(said(ALERTS)).toBe(`${ALERTS}95 critical`);
     expect(said('Infra OK')).toBe('Infra OK39 / 40io07 in error');
     const drawn = [...document.querySelectorAll('svg')].filter((svg) => !svg.closest('button'));

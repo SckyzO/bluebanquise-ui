@@ -52,21 +52,21 @@ describe('useStoreWrite', () => {
   it('toasts what the write did, when `done` is computed from its result', async () => {
     const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
     const ok = await result.current(
-      (taken: string[]) => `You are on ${taken.join(', ')}`,
+      (taken: string[]) => `${taken.join(', ')} is assigned to you`,
       () => Promise.resolve(['c002'])
     );
     expect(ok).toBe(true);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('c002 is assigned to you');
   });
 
   it('warns, not succeeds, when `done` gives a warning: the write went through', async () => {
     const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
     const ok = await result.current(
-      (taken: string[]) => (taken.length === 0 ? { warning: 'Already taken' } : 'Taken'),
+      (taken: string[]) => (taken.length === 0 ? { warning: 'Already assigned' } : 'Assigned'),
       () => Promise.resolve<string[]>([])
     );
     expect(ok).toBe(true);
-    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken');
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already assigned');
     expect(toast.success).not.toHaveBeenCalled();
   });
 
@@ -273,10 +273,10 @@ describe('useStoreQueue', () => {
   it('cuts the long set that a refusal names', async () => {
     const { writes, ends } = three();
     const set = fold(Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`));
-    writes.a.reject(new Error(`There is no claim on ${set}.`));
+    writes.a.reject(new Error(`${set} are not assigned to anyone.`));
     expect(await ends[0]).toBe(false);
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
-      description: 'There is no claim on c[101,103,105] and 144 more.',
+      description: 'c[101,103,105] and 144 more are not assigned to anyone.',
     });
   });
 
@@ -341,7 +341,7 @@ describe('useFormWrite', () => {
 
   it.each([
     ['its text', NOTE, [[NOTE]], []],
-    ['its warning', { warning: 'Already taken' }, [], [['Already taken']]],
+    ['its warning', { warning: 'Already assigned' }, [], [['Already assigned']]],
     ['nothing for null', null, [], []],
   ])(
     'says a write that went through once its form has gone, and gives false: %s',

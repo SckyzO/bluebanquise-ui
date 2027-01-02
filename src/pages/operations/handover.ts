@@ -14,7 +14,7 @@ export interface Handover {
   since: number;
   /** `since` is the last visit, not 24 hours ago. */
   fromVisit: boolean;
-  /** The issues, Detected and Taken, that started after `since`. */
+  /** The issues, Detected and Assigned, that started after `since`. */
   newIssues: number;
   /** The Back today rows from `since`. */
   returned: number;
