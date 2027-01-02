@@ -9,6 +9,10 @@ BlueBanquise UI (BBUI) is a web page for the people who look after a cluster man
 
 This is a proof of concept. By default it is a demo, with a simulated cluster of 488 hosts that runs in your browser. The same image can also read a real cluster: that is live mode.
 
+<p align="center">
+  <a href="https://sckyzo.github.io/bluebanquise-ui/demo/"><img alt="Try Demo" src=".github/readme/try-demo.svg" width="264"></a>
+</p>
+
 <a href="https://sckyzo.github.io/bluebanquise-ui/use/#overview">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://sckyzo.github.io/bluebanquise-ui/images/readme/overview-dark.png">
