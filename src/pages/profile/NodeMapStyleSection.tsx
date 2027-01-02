@@ -1,18 +1,25 @@
 import { ConfirmationModal, FormFooter, RadioGroup, UnsavedIndicator } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
+import type { Layer } from '../../components/mapLayers';
 import { editedCount, PRESETS, SAME_LOOK_REASON } from '../../components/nodeMapStyle';
 import type { OwnStyleDraft } from './useOwnStyleDraft';
+import { LayerControl } from '../settings/nodeMapStyle/LayerControl';
 import { NodeMapStyleEditor } from '../settings/nodeMapStyle/NodeMapStyleEditor';
+import { NodeMapStylePreview } from '../settings/nodeMapStyle/NodeMapStylePreview';
 import { SettingsSection, type SectionIdentity } from '../settings/SettingsSection';
 
-/** Each person's own node map style. The draft comes from the page, which keeps it across tabs. */
+/**
+ * Each person's own node map style, edited beside its preview, or the site's, with its preview alone:
+ * only the site changes that one. The draft comes from the page, which keeps it across tabs.
+ */
 export function NodeMapStyleSection({
   own,
   ...identity
 }: SectionIdentity & { own: OwnStyleDraft }) {
   const { site } = useNodeMapStyle();
   const { choice, draft, dirty, blocked } = own;
+  const [siteLayer, setSiteLayer] = useState<Layer>('slurm');
 
   // Save and Discard remove the footer that has the focus: it goes to the checked radio.
   const radios = useRef<HTMLDivElement>(null);
@@ -48,6 +55,12 @@ export function NodeMapStyleSection({
           ]}
         />
       </div>
+      {choice === 'site' && (
+        <div className="flex flex-col gap-6">
+          <LayerControl id="site-layer" value={siteLayer} onChange={setSiteLayer} />
+          <NodeMapStylePreview style={site} layer={siteLayer} />
+        </div>
+      )}
       {choice === 'own' && (
         <form
           noValidate
