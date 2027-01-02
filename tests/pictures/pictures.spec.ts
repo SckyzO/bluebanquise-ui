@@ -563,7 +563,10 @@ const VIEWS: Record<string, View> = {
     window: { width: 1440, height: 1100 },
     open: async (page) => {
       await openG042(page);
-      await page.getByRole('main').getByRole('link', { name: /^Console/ }).click();
+      await page
+        .getByRole('main')
+        .getByRole('link', { name: /^Console/ })
+        .click();
       await field(consolePanel(page), 'Find in the console').fill('NVRM');
       await button(consolePanel(page), 'Next').click();
     },
