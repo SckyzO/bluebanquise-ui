@@ -499,8 +499,9 @@ export function endPlanNow(w: World, id: string): void {
 /**
  * The plans' part of the store's worker, a step of the tick just before `bbuiWorker`: the return of
  * a plan that ended or was cancelled runs once its jobs have ended, then the drain and the start that
- * waited for it. A plan that nobody started before its end is given up. The timers run first in a
- * tick: any other step due has run. Draws nothing while no plan returns or waits.
+ * waited for it. A plan that has not started before its end is given up, but for a Drain only plan
+ * that has drained: it starts and ends. The timers run first in a tick: any other step due has run.
+ * Draws nothing while no plan returns or waits.
  */
 export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {

@@ -1116,12 +1116,32 @@ describe('the planner', () => {
   );
 
   it(
+    'with its nodes given back, when it had drained them',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      for (const at of [DRAIN, DRAIN + MIN]) to(w, at);
+      const resuming = resumeOfAnother(w);
+      for (const at of [START, END - 1000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'scheduled', drained: NODES });
+      resuming.state = 'success';
+      for (const at of [0, 1000, 60_000]) to(w, END + at);
+      expect(plan).toMatchObject({ state: 'cancelled', maintained: [], held: [] });
+      expect(NODES.some((name) => drained(w, name))).toBe(false);
+      expect(steps(w, plan).slice(2)).toEqual([
+        ['cancelled', 'c[033-036]', 'bbui'],
+        ['Resume', 'c[033-036]', 'bbui'],
+      ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'but a Drain only plan that drained them gives them back, when it waits beyond its end',
     () => {
       const w = createWorld(NOW);
       const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
-      to(w, DRAIN);
-      to(w, DRAIN + MIN);
+      for (const at of [DRAIN, DRAIN + MIN]) to(w, at);
       expect(plan).toMatchObject({ state: 'scheduled', drained: NODES });
       const resuming = resumeOfAnother(w);
       for (const at of [START, END, END + MIN]) to(w, at);
