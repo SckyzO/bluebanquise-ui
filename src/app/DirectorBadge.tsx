@@ -47,9 +47,9 @@ export function DirectorBadge({
           appearance="outline"
           className="group-hover:bg-warning-50 dark:group-hover:bg-warning-500/10"
         >
-          {/* The whole of it leaves the search no room on a phone. */}
-          <span className="sm:hidden">Demo </span>
-          <span className="max-sm:sr-only">Simulated cluster</span>
+          {/* Under 1104 px the whole of it leaves the search no room for its text. */}
+          <span className="min-[69rem]:hidden">Demo </span>
+          <span className="max-[69rem]:sr-only">Simulated cluster</span>
         </Badge>
       </button>
     </Tooltip>
