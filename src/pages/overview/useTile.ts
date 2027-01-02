@@ -74,14 +74,20 @@ export function tileOf(
 /**
  * A Prometheus series over the range of the session, and its newest value from a second query of
  * the last 30 s, frozen where the first one ends, so a paused curve and its value show one instant.
- * A tile gives no `curve`: it is always live. A card that draws the series gives its pause.
+ * A tile gives no `curve`: it is always live. A card that draws the series gives its pause. Asks
+ * nothing while not `asked`.
  */
-export function useTile(kpi: KpiKey, scale: number, curve: Pause | null = null): Tile {
+export function useTile(
+  kpi: KpiKey,
+  scale: number,
+  curve: Pause | null = null,
+  asked = true
+): Tile {
   const pause = curve ?? LIVE;
   const refused = useContext(LoginRefusedContext);
-  const chart = useCurve(kpi, scale, pause);
+  const chart = useCurve(kpi, scale, pause, asked);
   const current = useRangeQuery(
-    KPI_METRIC[kpi],
+    asked ? KPI_METRIC[kpi] : null,
     undefined,
     CURRENT_RANGE_MS,
     pause.paused,

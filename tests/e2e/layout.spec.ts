@@ -361,7 +361,8 @@ test('6 hours on Overview carries to a host page and shows the generated-history
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Time range').selectOption('6h');
+  await page.getByRole('button', { name: 'Time range: Last 30 minutes' }).click();
+  await page.getByRole('menuitemradio', { name: 'Last 6 hours' }).click();
   const card = page.getByRole('region', { name: 'Load and power', exact: true });
   await expect(card.getByLabel('Power, last 6 hours, in kilowatts')).toBeVisible();
   const notes = card.getByRole('button', {

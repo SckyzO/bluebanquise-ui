@@ -37,44 +37,64 @@ describe('the registry', () => {
   const RACKS = { hosts: [makeHost('c1'), makeHost('c2', { rack: 'r01' })] };
   const UNREAD = { reads: { ...makeSnapshot().reads, inventory: { asOf: null, failure: null } } };
   const LOKI: readonly OptionalTool[] = ['loki'];
-  const BASE: WidgetId[] = ['load', 'happened'];
+  const LOADS: WidgetId[] = ['allocated', 'power', 'load'];
+  // The load is what Slurm has given to jobs.
+  const NO_SLURM: WidgetId[] = ['power', 'load'];
   it.each<[string, Partial<Snapshot>, readonly OptionalTool[], Role, WidgetId[]]>([
-    ['a site with it all', {}, LOKI, 'operator', [...BASE, 'queue', 'plans', 'mine', 'storage']],
-    ['no Loki', {}, [], 'operator', [...BASE, 'queue', 'plans', 'mine', 'storage']],
+    [
+      'a site with it all',
+      {},
+      LOKI,
+      'operator',
+      [...LOADS, 'happened', 'queue', 'plans', 'mine', 'storage'],
+    ],
+    ['no Loki', {}, [], 'operator', [...LOADS, 'happened', 'queue', 'plans', 'mine', 'storage']],
     [
       'no Loki, and Slurm alone',
       without('operation'),
       [],
       'operator',
-      [...BASE, 'queue', 'plans', 'mine', 'storage'],
+      [...LOADS, 'happened', 'queue', 'plans', 'mine', 'storage'],
     ],
     [
       'no Loki, and Operation alone',
       without('slurm'),
       [],
       'operator',
-      [...BASE, 'plans', 'mine', 'storage'],
+      [...NO_SLURM, 'happened', 'plans', 'mine', 'storage'],
     ],
-    ['no Operation, no Slurm', none, LOKI, 'operator', [...BASE, 'plans', 'mine', 'storage']],
-    ['none of the three', none, [], 'operator', ['load', 'plans', 'mine', 'storage']],
-    ['a viewer', {}, LOKI, 'viewer', ['load', 'queue', 'plans', 'storage']],
-    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', ['load', 'plans', 'storage']],
+    [
+      'no Operation, no Slurm',
+      none,
+      LOKI,
+      'operator',
+      [...NO_SLURM, 'happened', 'plans', 'mine', 'storage'],
+    ],
+    ['none of the three', none, [], 'operator', [...NO_SLURM, 'plans', 'mine', 'storage']],
+    ['a viewer', {}, LOKI, 'viewer', [...LOADS, 'queue', 'plans', 'storage']],
+    ['a viewer without Slurm', without('slurm'), LOKI, 'viewer', [...NO_SLURM, 'plans', 'storage']],
     [
       'racks',
       RACKS,
       LOKI,
       'operator',
-      [...BASE, 'queue', 'plans', 'mine', 'racks', 'mine-racks', 'storage'],
+      [...LOADS, 'happened', 'queue', 'plans', 'mine', 'racks', 'mine-racks', 'storage'],
     ],
-    ['racks, a viewer', RACKS, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks', 'storage']],
+    ['racks, a viewer', RACKS, LOKI, 'viewer', [...LOADS, 'queue', 'plans', 'racks', 'storage']],
     [
       'racks, and no pack',
       { ...RACKS, ...noPack },
       LOKI,
       'operator',
-      [...BASE, 'plans', 'mine', 'storage'],
+      [...NO_SLURM, 'happened', 'plans', 'mine', 'storage'],
     ],
-    ['hosts not read yet', UNREAD, LOKI, 'viewer', ['load', 'queue', 'plans', 'racks', 'storage']],
+    [
+      'hosts not read yet',
+      UNREAD,
+      LOKI,
+      'viewer',
+      [...LOADS, 'queue', 'plans', 'racks', 'storage'],
+    ],
   ])('offers what the site and the role have: %s', (_, over, tools, role, offered) => {
     const Now = nowWrapper(fakeSource(makeSnapshot(over)).source, role);
     const wrapper = ({ children }: { children: ReactNode }) => (

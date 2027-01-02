@@ -433,7 +433,7 @@ function Halves({ children }: { children: ReactNode }) {
 
 /**
  * The CPUs and the GPUs that Slurm has given to jobs, two numbers in one tile. It leads nowhere, and
- * the expressions are beside the curves of Load and power.
+ * the expressions are beside the curves of Load, and of Load and power.
  */
 function AllocatedTile({ shape }: TileProps) {
   const { phone } = useWindow();

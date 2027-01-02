@@ -1,13 +1,14 @@
-// The drawer of "Display": the lines of the Overview as a person arranges them.
-import { expect, test, type Page } from '@playwright/test';
+// The drawer of "Add widget": what a person adds to the Overview, and the lines as they arrange them.
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
 import { boxes, scrollWidths } from './helpers';
 
-const button = (page: Page) => page.getByRole('button', { name: 'Display', exact: true });
-const drawer = (page: Page) => page.getByRole('dialog', { name: 'Display' });
+/** "Add" alone on a phone. */
+const button = (page: Page) => page.getByRole('button', { name: /^Add( widget)?$/ });
+const drawer = (page: Page) => page.getByRole('dialog', { name: 'Widgets' });
 const act = (page: Page, name: string) => drawer(page).getByRole('button', { name, exact: true });
 const hidesMap = (page: Page) => drawer(page).getByRole('switch', { name: 'Cluster map' });
-const back = (page: Page) => act(page, "Back to the site's choice");
+const back = (page: Page) => act(page, "Back to the site's widgets");
 // The drawer has regions too, one a line.
 const card = (page: Page, name: string) =>
   page.getByRole('main').getByRole('region', { name, exact: true });
@@ -18,13 +19,19 @@ async function open(page: Page) {
   await page.goto('/');
   await expect(page.getByRole('list', { name: 'What happened' })).toBeVisible();
   await button(page).click();
-  await expect(drawer(page).getByRole('heading', { name: 'Display' })).toBeFocused();
+  await expect(drawer(page).getByRole('heading', { name: 'Widgets' })).toBeFocused();
 }
 /** Whether "Load and power" is beside "What happened", before it or after. */
 async function placeOfLoad(page: Page) {
   const [a, b] = await boxes(page, load(page), happened(page));
   if (Math.abs(a.y - b.y) < 1) return a.x < b.x ? 'before' : 'after';
   return a.y < b.y ? 'above' : 'below';
+}
+
+/** Whether the two cards are on one row, in this order. */
+async function isBeside(page: Page, first: Locator, second: Locator) {
+  const [a, b] = await boxes(page, first, second);
+  return Math.abs(a.y - b.y) < 1 && a.x < b.x;
 }
 
 test.use({ viewport: { width: 2560, height: 1270 } });
@@ -34,10 +41,15 @@ test('the keyboard alone arranges the page, and the focus follows', async ({ pag
   await expect(happened(page)).toBeVisible();
   await button(page).focus();
   await page.keyboard.press('Enter');
-  await expect(drawer(page).getByRole('heading', { name: 'Display' })).toBeFocused();
-  // One line of widgets has nowhere to go: its arrows are off.
+  await expect(drawer(page).getByRole('heading', { name: 'Widgets' })).toBeFocused();
+  // The list first: a stop for "Add" and one for its arrow.
   await page.keyboard.press('Tab');
-  await expect(hidesMap(page)).toBeFocused();
+  await expect(act(page, 'Add Load')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(act(page, 'Where to add Load')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  // Then the page. One line of widgets has nowhere to go: its arrows are off.
+  await hidesMap(page).focus();
   await page.keyboard.press('Space');
   await expect(card(page, 'Cluster map')).toHaveCount(0);
   await page.keyboard.press('Tab');
@@ -65,13 +77,13 @@ test('the keyboard alone arranges the page, and the focus follows', async ({ pag
     await expect(act(page, `Add ${name}`)).toBeFocused();
     await expect(card(page, name)).toHaveCount(0);
   }
-  await page.keyboard.press('Enter');
+  await act(page, 'Add What happened').press('Enter');
   await expect(happened(page)).toBeVisible();
   await expect(act(page, 'Take What happened off the page')).toBeFocused();
 
   await back(page).focus();
   await page.keyboard.press('Enter');
-  await expect(drawer(page).getByRole('heading', { name: 'Display' })).toBeFocused();
+  await expect(drawer(page).getByRole('heading', { name: 'Widgets' })).toBeFocused();
   await expect(back(page)).toBeDisabled();
   await expect.poll(() => placeOfLoad(page)).toBe('before');
   await expect(card(page, 'Cluster map')).toBeVisible();
@@ -80,7 +92,118 @@ test('the keyboard alone arranges the page, and the focus follows', async ({ pag
   await expect(button(page)).toBeFocused();
 });
 
+test('a widget goes after the others, or on a new line, and stays after a reload', async ({
+  page,
+}) => {
+  await open(page);
+  await act(page, 'Add Power').click();
+  await expect(act(page, 'Move Power up')).toBeFocused();
+  await expect.poll(() => isBeside(page, happened(page), card(page, 'Power'))).toBe(true);
+
+  // The arrow of "Add", from the keyboard.
+  await act(page, 'Where to add Storage').focus();
+  await page.keyboard.press('Enter');
+  const choice = (name: RegExp) => page.getByRole('menuitem', { name });
+  await expect(choice(/^At the end of line 2/)).toBeDisabled();
+  await expect(choice(/^On a new line/)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card(page, 'Storage')).toBeVisible();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(act(page, 'Move Storage up')).toBeFocused();
+  await act(page, 'Where to add Load').click();
+  await choice(/^At the end of line 3/).click();
+  await expect.poll(() => isBeside(page, card(page, 'Storage'), card(page, 'Load'))).toBe(true);
+  await act(page, 'Take What happened off the page').click();
+
+  const lines = async () => {
+    await expect(happened(page)).toHaveCount(0);
+    expect(await isBeside(page, load(page), card(page, 'Power'))).toBe(true);
+    expect(await isBeside(page, card(page, 'Storage'), card(page, 'Load'))).toBe(true);
+  };
+  await lines();
+  await page.reload();
+  await expect(card(page, 'Storage')).toBeVisible();
+  await lines();
+});
+
+test('one range and one pause for the three cards, and the range is the default', async ({
+  page,
+}) => {
+  const widgets = [['load'], ['allocated', 'power']];
+  await page.route('**/config.json', (route) => route.fulfill({ json: { overview: { widgets } } }));
+  await page.goto('/');
+  const cards = [load(page), card(page, 'Load'), card(page, 'Power')];
+  const range = (of: Locator, label: string) =>
+    of.getByRole('button', { name: `Time range: ${label}`, exact: true });
+  await range(cards[1]!, 'Last 30 minutes').click();
+  await page.getByRole('menuitemradio', { name: 'Last 6 hours' }).click();
+  for (const one of cards) await expect(range(one, 'Last 6 hours')).toBeVisible();
+  await expect(page).toHaveURL(/[?&]range=6h/);
+  await expect(page.getByRole('application', { name: /last 6 hours/ })).toHaveCount(4);
+
+  await cards[2]!.getByRole('button', { name: 'Pause' }).click();
+  for (const one of cards) await expect(one.getByRole('button', { name: 'Resume' })).toBeVisible();
+
+  await range(cards[0]!, 'Last 6 hours').click();
+  await page.getByRole('menuitem', { name: /^Make it my default/ }).click();
+  // Another session: nothing in the URL.
+  await page.goto('/');
+  await expect(range(cards[0]!, 'Last 6 hours')).toBeVisible();
+});
+
+test('on a phone, another range or a pause leaves the cards where they are', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const widgets = [['load'], ['allocated', 'power']];
+  await page.route('**/config.json', (route) => route.fulfill({ json: { overview: { widgets } } }));
+  await page.goto('/');
+  const cards = [load(page), card(page, 'Load'), card(page, 'Power')];
+  const parts = cards.flatMap((one) => [
+    one,
+    one.getByRole('heading', { level: 2 }),
+    one.getByRole('button', { name: /^Time range: / }),
+    one.getByRole('button', { name: /^(Pause|Resume)$/ }),
+  ]);
+  /** From the top of the first card, since a click scrolls the page. */
+  const tops = async () => {
+    const all = await boxes(page, ...parts);
+    return all.map(({ y }) => Math.round(y - all[0]!.y));
+  };
+  const range = cards[1]!.getByRole('button', { name: /^Time range: / });
+  await expect(range).toHaveText('Last 30 minutes');
+  await expect(page.getByRole('application', { name: /last 30 minutes/ })).toHaveCount(4);
+  const before = await tops();
+  for (const [at, title] of before.filter((_, i) => i % 4 === 1).entries()) {
+    expect(before[at * 4 + 2]).toBeGreaterThan(title + 20);
+  }
+  await range.click();
+  await page.getByRole('menuitemradio', { name: 'Last 6 hours' }).click();
+  await expect(range).toHaveText('Last 6 hours');
+  await expect(page.getByRole('application', { name: /last 6 hours/ })).toHaveCount(4);
+  expect(await tops()).toEqual(before);
+  await cards[2]!.getByRole('button', { name: 'Pause' }).click();
+  await expect(cards[0]!.getByRole('button', { name: 'Resume' })).toBeVisible();
+  expect(await tops()).toEqual(before);
+});
+
+test('the two columns scroll apart, and a narrow window has one', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  const [box] = await boxes(page, drawer(page));
+  expect(box.width).toBe(784);
+  const headings = (name: string) => drawer(page).getByRole('heading', { name, exact: true });
+  for (const name of ['Load', 'Power', 'Storage']) await act(page, `Add ${name}`).click();
+  // What was added is in sight, and the list has not moved away.
+  await expect(act(page, 'Take Storage off the page')).toBeInViewport({ ratio: 1 });
+  await expect(headings('Add')).toBeInViewport();
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(headings('Add')).toHaveCount(0);
+  await expect(headings('Not on the page')).toBeVisible();
+  expect(await scrollWidths(page, 700)).toEqual([]);
+});
+
 test('the page stays in use behind it, and a rack opens above it', async ({ page }) => {
+  // Wide enough for the map to be in sight beside the drawer.
+  await page.setViewportSize({ width: 3840, height: 1270 });
   await open(page);
   const map = card(page, 'Cluster map');
   await map.getByRole('radio', { name: 'Racks', exact: true }).click();
@@ -161,7 +284,7 @@ test('on a phone, it has the whole screen', async ({ page }) => {
 
 for (const theme of ['deep-blue', 'light']) {
   for (const width of [1440, 390]) {
-    test(`axe finds nothing with a widget off the page at ${width} px in ${theme}`, async ({
+    test(`axe finds nothing with a widget off the page, then one added, at ${width} px in ${theme}`, async ({
       page,
     }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -173,6 +296,14 @@ for (const theme of ['deep-blue', 'light']) {
       await open(page);
       await act(page, 'Take What happened off the page').click();
       await expect(act(page, 'Add What happened')).toBeFocused();
+      expect(await axeViolations(page)).toEqual([]);
+      // The one just added is marked.
+      await act(page, 'Add Power').click();
+      await expect(act(page, 'Move Power up')).toBeFocused();
+      expect(await axeViolations(page)).toEqual([]);
+      if (width === 390) return;
+      await act(page, 'Where to add What happened').click();
+      await expect(page.getByRole('menu')).toBeVisible();
       expect(await axeViolations(page)).toEqual([]);
     });
   }

@@ -1,27 +1,21 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Role } from '../../app/role';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import type { PresetId } from '../../components/nodeMapStyle';
-import { WIDGET_INFO } from '../../components/widgetLines';
+import type { WidgetLines } from '../../components/widgetLines';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
 import { setWindowWidth } from '../../test-window';
 import { makeSnapshot } from '../operations/fixtures/ops';
 import { fakeSource, nowWrapper } from '../operations/fixtures/source';
-import { DisplayButton } from './DisplayButton';
 import { DisplayDrawer } from './DisplayDrawer';
-import { OverviewChoicesProvider, useOverviewChoices } from './overviewChoices';
-import { placeOf } from './widgets/registry';
-
-// jsdom has none.
-const scrolled = vi.fn<(this: Element, options: ScrollIntoViewOptions) => void>();
-Element.prototype.scrollIntoView = scrolled as never;
+import { DrawerButton } from './DrawerButton';
+import { OverviewChoicesProvider } from './overviewChoices';
 
 beforeEach(() => {
   localStorage.clear();
   setWindowWidth(2560);
-  scrolled.mockClear();
 });
 
 const button = () => screen.getByRole('button', { name: 'Display' });
@@ -33,67 +27,48 @@ const rows = (n: 'Auto' | '5' | '10') =>
     { name: n }
   );
 const press = (name: string) => within(panel()).getByRole('button', { name });
-const back = () => press("Back to the site's choice");
+const back = () => press("Back to the site's look");
 
-/** The button and the drawer as on the page, with the lines that the page has, in text. */
+/** The button and the drawer as on the page. */
 function Page() {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
-  const { widgets, map } = useOverviewChoices();
   return (
     <>
-      <DisplayButton ref={ref} isOpen={isOpen} onClick={() => setIsOpen((was) => !was)} />
-      <output data-testid="page">
-        {[map ? 'map' : 'no map', ...widgets.map((line) => line.join(' '))].join(' | ')}
-      </output>
-      <p id={placeOf('load')} />
-      <p id={placeOf('happened')} />
-      <p id={placeOf('queue')} />
-      <p id={placeOf('map')} />
+      <DrawerButton
+        ref={ref}
+        icon={SlidersHorizontal}
+        isOpen={isOpen}
+        onClick={() => setIsOpen((was) => !was)}
+      >
+        Display
+      </DrawerButton>
       {isOpen && <DisplayDrawer onClose={() => setIsOpen(false)} returnFocus={ref} />}
     </>
   );
 }
-function open(role: Role = 'operator', preset: PresetId = 'bluebanquise') {
-  const config = { ...DEFAULT_CONFIG, nodeMapStyle: { preset, states: {} } };
+function open({
+  preset = 'bluebanquise',
+  widgets = DEFAULT_CONFIG.overview.widgets,
+}: { preset?: PresetId; widgets?: WidgetLines } = {}) {
+  const config = {
+    ...DEFAULT_CONFIG,
+    nodeMapStyle: { preset, states: {} },
+    overview: { ...DEFAULT_CONFIG.overview, widgets },
+  };
   const page = render(
     <ConfigContext value={{ config, warning: null }}>
       <OverviewChoicesProvider>
         <Page />
       </OverviewChoicesProvider>
     </ConfigContext>,
-    { wrapper: nowWrapper(fakeSource(makeSnapshot()).source, role) }
+    { wrapper: nowWrapper(fakeSource(makeSnapshot()).source) }
   );
   button().focus();
   fireEvent.click(button());
   return page;
 }
-const onPage = () => screen.getByTestId('page').textContent;
 const said = () => within(panel()).getByRole('status').textContent;
-/** A click with the focus on it, as a mouse or a key does. */
-const click = (name: string) => {
-  press(name).focus();
-  fireEvent.click(press(name));
-};
-/** The ids that the page has scrolled to. */
-const wentTo = () => scrolled.mock.contexts.map((el) => el.id);
-const PARTS = [
-  ...['What needs someone', 'Cluster map'],
-  ...Object.values(WIDGET_INFO).map(({ title }) => title),
-];
-/** The widgets of each frame of the drawer, by its title. */
-const frames = () =>
-  within(panel())
-    .getAllByRole('region')
-    .map((frame) => [
-      within(frame).getByRole('heading').textContent,
-      ...PARTS.filter((name) => within(frame).queryByText(name)),
-    ]);
-const FIRST_LINE = ['Line 1, always first', 'What needs someone', 'Cluster map'];
-/** What an operator may add to the page at the start: no host here has a rack. */
-const OFF = ['Slurm queue', 'Maintenances', 'My nodes', 'Storage'];
-/** And a viewer, who takes no node. */
-const OFF_VIEWER = OFF.filter((title) => title !== 'My nodes');
 
 const LOOKS = ['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact'];
 const WORDS = [
@@ -120,13 +95,12 @@ describe('the look of the page', () => {
     ['contrast', 'Red or orange, by their state'],
     ['shapes', 'A shape, by their state'],
   ] as const)('says how the tiles tell their state with %s', (preset, words) => {
-    open('operator', preset);
+    open({ preset });
     expect(colors()).toHaveAccessibleDescription(words);
     for (const name of LOOKS) {
       const drawing = look(name).closest('label, [role=radio]')!.querySelector('svg')!;
       expect(drawing.innerHTML).toMatch(/--color-blue-500|--tile-gray-fine/);
     }
-    // The drawings of the widgets too.
     expect(panel().innerHTML).not.toContain('--color-green-');
   });
 
@@ -205,7 +179,7 @@ describe('the look of the page', () => {
     expect(rows('Auto')).toBeChecked();
     expect(back()).toBeDisabled();
     expect(within(panel()).getByRole('heading', { name: 'Display' })).toHaveFocus();
-    expect(said()).toBe("Back to the site's choice");
+    expect(said()).toBe("Back to the site's look");
   });
 });
 
@@ -213,7 +187,7 @@ describe('the drawer', () => {
   it('starts on its title, and gives the focus back to the button', async () => {
     for (const close of [
       () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' }),
-      () => click('Done'),
+      () => fireEvent.click(press('Done')),
     ]) {
       const { unmount } = open();
       expect(button()).toHaveAttribute('aria-expanded', 'true');
@@ -234,176 +208,24 @@ describe('the drawer', () => {
     expect(panel()).toHaveAttribute('aria-modal', 'true');
   });
 
-  it('has the lines of the page, then what is not on it', () => {
-    open();
-    expect(frames()).toEqual([
-      FIRST_LINE,
-      ['Line 2', 'Load and power', 'What happened'],
-      ['Not on the page', ...OFF],
-    ]);
-    expect(within(panel()).getByText('Always here')).toBeVisible();
-    expect(press('Move line 2 up')).toBeDisabled();
-    expect(press('Move line 2 down')).toBeDisabled();
+  it.each([
+    [[['load']], 'Load and power has both numbers too'],
+    [[['happened', 'allocated']], 'Load has both numbers too'],
+    [[['allocated'], ['load']], 'Load and power has both numbers too'],
+    [[['power']], ''],
+  ] as const)('says which widget has the CPUs and the GPUs too: %j', (widgets, words) => {
+    open({ widgets });
+    expect(toggle(CPU_GPU)).toHaveAccessibleDescription(words);
   });
 
-  it('hides the map, and shows it again', () => {
+  it('leaves the widgets kept as they are, which have a drawer of their own', () => {
+    const { widgets } = DEFAULT_CONFIG.overview;
+    keepChoice(OVERVIEW_CHOICE_KEYS.widgets, '[["happened"]]', JSON.stringify(widgets));
     open();
-    fireEvent.click(toggle('Cluster map'));
-    expect(onPage()).toBe('no map | load happened');
-    expect(toggle('Cluster map')).not.toBeChecked();
-    fireEvent.click(toggle('Cluster map'));
-    expect(onPage()).toBe('map | load happened');
+    expect(within(panel()).queryByText('What happened')).toBeNull();
     expect(back()).toBeDisabled();
-    expect(wentTo()).toEqual(['overview-map', 'overview-map']);
-  });
-
-  it('moves a widget, with the focus, the words and the page', () => {
-    open();
-    click('Move Load and power down');
-    expect(onPage()).toBe('map | happened load');
-    expect(said()).toBe('Load and power: line 2, place 2 of 2');
-    expect(press('Move Load and power down')).toHaveFocus();
-    click('Move Load and power down');
-    expect(onPage()).toBe('map | happened | load');
-    expect(said()).toBe('Load and power: line 3, place 1 of 1');
-    // At the end of its way, the other arrow has the focus.
-    expect(press('Move Load and power down')).toBeDisabled();
-    expect(press('Move Load and power up')).toHaveFocus();
-    expect(wentTo()).toEqual(['overview-load', 'overview-load']);
-    click('Move Load and power up');
-    click('Move Load and power up');
-    expect(onPage()).toBe('map | load happened');
-    expect(back()).toBeDisabled();
-  });
-
-  it('says the same words again as new ones', () => {
-    open();
-    const words = () => within(panel()).getByRole('status').firstElementChild;
-    fireEvent.click(toggle('Cluster map'));
-    click("Back to the site's choice");
-    const first = words();
-    fireEvent.click(toggle('Cluster map'));
-    click("Back to the site's choice");
-    expect(words()).toHaveTextContent("Back to the site's choice");
-    expect(words()).not.toBe(first);
-  });
-
-  it('says that Load and power has the CPUs and the GPUs while it is on the page', () => {
-    open();
-    expect(toggle(CPU_GPU)).toHaveAccessibleDescription('Load and power has both numbers too');
-    click('Take Load and power off the page');
-    expect(toggle(CPU_GPU)).not.toHaveAccessibleDescription();
-  });
-
-  it('moves a whole line', () => {
-    keepChoice(
-      OVERVIEW_CHOICE_KEYS.widgets,
-      '[["load"],["happened"]]',
-      JSON.stringify([['load', 'happened']])
-    );
-    open();
-    click('Move line 2 down');
-    expect(onPage()).toBe('map | happened | load');
-    expect(said()).toBe('Line 2 is now line 3');
-    expect(press('Move line 3 up')).toHaveFocus();
-    expect(wentTo()).toEqual(['overview-load']);
-  });
-
-  it('takes widgets off, and adds them again on an empty page', () => {
-    open();
-    click('Take Load and power off the page');
-    expect(onPage()).toBe('map | happened');
-    expect(said()).toBe('Load and power: not on the page');
-    expect(press('Add Load and power')).toHaveFocus();
-    expect(frames().slice(1)).toEqual([
-      ['Line 2', 'What happened'],
-      ['Not on the page', 'Load and power', ...OFF],
-    ]);
-    click('Take What happened off the page');
-    expect(onPage()).toBe('map');
-    expect(frames().slice(1)).toEqual([
-      ['Not on the page', 'Load and power', 'What happened', ...OFF],
-    ]);
-
-    // Alone on the page, it has nowhere to go: the focus is on its cross.
-    click('Add Load and power');
-    expect(onPage()).toBe('map | load');
-    expect(press('Take Load and power off the page')).toHaveFocus();
-    // Never beside "Load and power", which it would squeeze.
-    click('Add What happened');
-    expect(onPage()).toBe('map | load | happened');
-    expect(said()).toBe('What happened: line 3, place 1 of 1');
-    expect(press('Move What happened up')).toHaveFocus();
-    expect(wentTo()).toEqual(['overview-happened', 'overview-load', 'overview-happened']);
-
-    click("Back to the site's choice");
-    expect(onPage()).toBe('map | load happened');
-  });
-
-  it('neither shows nor loses a widget that the role does not have', () => {
-    const viewer = open('viewer');
-    expect(frames()).toEqual([
-      FIRST_LINE,
-      ['Line 2', 'Load and power'],
-      ['Not on the page', ...OFF_VIEWER],
-    ]);
-    click('Take Load and power off the page');
-    expect(onPage()).toBe('map | happened');
-    expect(frames().slice(1)).toEqual([['Not on the page', 'Load and power', ...OFF_VIEWER]]);
-    click('Add Load and power');
-    expect(onPage()).toBe('map | load | happened');
-    viewer.unmount();
-    open();
-    expect(frames().slice(1)).toEqual([
-      ['Line 2', 'Load and power'],
-      ['Line 3', 'What happened'],
-      ['Not on the page', ...OFF],
-    ]);
-  });
-
-  it('has nothing more to add once all is on the page', () => {
-    open();
-    for (const name of OFF) click(`Add ${name}`);
-    expect(onPage()).toBe('map | load happened | queue plans mine storage');
-    expect(frames().at(-1)).toEqual(['Line 3', ...OFF]);
-  });
-
-  it('offers the forms of a widget in the place of its words, once it is on the page', () => {
-    open();
-    const forms = () =>
-      within(panel()).queryByRole('radiogroup', { name: 'Slurm queue, its form' });
-    const form = (name: string) => within(forms()!).getByRole('radio', { name });
-    expect(within(panel()).getByText('Why jobs wait')).toBeVisible();
-    expect(forms()).toBeNull();
-    click('Add Slurm queue');
-    expect(within(panel()).queryByText('Why jobs wait')).toBeNull();
-    expect(
-      within(forms()!)
-        .getAllByRole('radio')
-        .map((one) => one.textContent)
-    ).toEqual(['Partitions', 'Reasons']);
-    expect(form('Partitions')).toBeChecked();
-    scrolled.mockClear();
-    fireEvent.click(form('Reasons'));
-    expect(form('Reasons')).toBeChecked();
-    expect(wentTo()).toEqual(['overview-queue']);
-
-    // It stays when the widget goes, and comes back with it.
-    click('Take Slurm queue off the page');
-    click('Add Slurm queue');
-    expect(form('Reasons')).toBeChecked();
-    click("Back to the site's choice");
-    click('Add Slurm queue');
-    expect(form('Partitions')).toBeChecked();
-  });
-
-  it('scrolls at once with reduced motion', () => {
-    open();
-    fireEvent.click(toggle('Cluster map'));
-    expect(scrolled.mock.lastCall![0]).toEqual({ block: 'nearest', behavior: 'smooth' });
-    document.documentElement.dataset.motion = 'reduced';
-    fireEvent.click(toggle('Cluster map'));
-    delete document.documentElement.dataset.motion;
-    expect(scrolled.mock.lastCall![0]).toEqual({ block: 'nearest', behavior: 'instant' });
+    fireEvent.click(rows('5'));
+    fireEvent.click(back());
+    expect(localStorage.getItem(OVERVIEW_CHOICE_KEYS.widgets)).toContain('happened');
   });
 });
