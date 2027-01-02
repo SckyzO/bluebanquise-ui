@@ -874,8 +874,13 @@ for (const { width, height } of [
       for (const host of ['c001', 'c017']) {
         await page.goto(`/hosts/${host}`);
         await expect(region(page, 'Logs')).toBeVisible();
-        const found = await boxes(page, ...COLUMNS.map((name) => region(page, name)));
-        places.push(found.map((b) => [b.x, b.y, b.width].map(Math.round)));
+        // From the links row: the tiles above it are a line taller where they say why it is out.
+        const [nav, ...found] = await boxes(
+          page,
+          page.getByRole('navigation', { name: 'Host sections' }),
+          ...COLUMNS.map((name) => region(page, name))
+        );
+        places.push(found.map((b) => [b.x, b.y - bottom(nav), b.width].map(Math.round)));
       }
       expect(places[1]).toEqual(places[0]);
     });
@@ -1203,40 +1208,38 @@ test.describe('the to-do card at 390 px', () => {
   });
 });
 
-test.describe('the to-do card at 1920 px', () => {
-  test.use({ viewport: { width: 1920, height: 1000 } });
+test.describe('the to-do card at 2560 px', () => {
+  test.use({ viewport: { width: 2560, height: 1440 } });
 
-  test('c017: the sub-line is on its title line, the reason is left of Run on one row', async ({
-    page,
-  }) => {
+  test('c017: the reason is left of Run, on the title line of the card', async ({ page }) => {
     await page.goto('/hosts/c017');
-    await expect(card(page)).toBeVisible();
-    const rows = stepsOf(page).getByRole('listitem');
-    const n = await rows.count();
-    expect(n).toBeGreaterThan(0);
-    for (let i = 0; i < n; i++) {
-      const row = rows.nth(i);
-      const [title, line] = await boxes(
-        page,
-        row.locator('bdi').first(),
-        row.locator('span[id]').first()
-      );
-      expect(
-        line.y + line.height / 2,
-        `row ${i}: the sub-line's middle in the title's box`
-      ).toBeGreaterThanOrEqual(title.y);
-      expect(line.y + line.height / 2).toBeLessThanOrEqual(title.y + title.height);
-    }
-    const [reason, run] = await boxes(
+    const [title, reason, run] = await boxes(
       page,
+      card(page).getByRole('heading', { name: 'Back to production' }),
       card(page).getByText('Write down what was done first (step 2).'),
       card(page).getByRole('button', { name: 'Run the remaining steps' })
     );
+    expect(title.x + title.width).toBeLessThanOrEqual(reason.x);
     expect(reason.x + reason.width, 'the reason ends left of Run').toBeLessThanOrEqual(run.x + 1);
     expect(
       Math.abs(reason.y + reason.height / 2 - (run.y + run.height / 2)),
       'on one row'
     ).toBeLessThanOrEqual(4);
+    expect(run.y).toBeLessThan(title.y + title.height);
+  });
+});
+
+test.describe('the to-do card at 1920 px', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test('c017: Run is under the steps, and nothing runs under the title', async ({ page }) => {
+    await page.goto('/hosts/c017');
+    const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
+    const [last, button] = await boxes(page, stepsOf(page).getByRole('listitem').last(), run);
+    expect(button.y).toBeGreaterThanOrEqual(bottom(last) - 1);
+    // The blocked steps keep their buttons, disabled.
+    await expect(card(page).getByRole('button', { name: /^Acknowledge error/ })).toBeDisabled();
+    await expect(card(page).getByRole('button', { name: /^Resume/ })).toBeDisabled();
   });
 });
 
