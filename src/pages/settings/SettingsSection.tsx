@@ -14,8 +14,8 @@ import {
   ListPlus,
   Map as MapIcon,
   Palette,
-  PanelsTopLeft,
   RotateCcw,
+  ScrollText,
   Server,
   Settings2,
   Sigma,
@@ -55,10 +55,10 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   account: [UserRound, 'brand'],
   'browser-data': [HardDrive, 'gray'],
   general: [Settings2, 'brand'],
-  pages: [PanelsTopLeft, 'blue'],
   'node-map': [LayoutGrid, 'green'],
   operations: [Gauge, 'amber'],
   'alerts-and-hosts': [TriangleAlert, 'red'],
+  logs: [ScrollText, 'gray'],
 };
 
 /** What a tab says once about a section: its card takes the `id` and the title. */
