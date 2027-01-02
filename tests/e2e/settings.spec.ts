@@ -578,19 +578,30 @@ for (const width of [2560, 2000, 1920, 1366, 390]) {
     const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
     await first.click();
     // A trial click fails on a button that something covers.
+    const bar = page.getByRole('region', { name: 'Unsaved changes' });
     const reachable = async () => {
       for (const name of ['Discard', 'Save changes'])
         await page.getByRole('button', { name }).click({ trial: true });
     };
     await reachable();
+    // At the end of the page the whole last card is above the bar, which is in its own place.
+    const last = page.getByRole('region', { name: 'Host page' });
+    const toTheEnd = async () => {
+      await bar.evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+      });
+      await expect(async () => {
+        const [whole, over] = await boxes(page, last, bar);
+        expect(whole.y + whole.height).toBeLessThanOrEqual(over.y);
+      }).toPass();
+    };
+    await toTheEnd();
+    await reachable();
     if (width !== 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
     const pill = page.getByRole('group', { name: 'Director controls' });
-    const bar = page.getByRole('region', { name: 'Unsaved changes' });
     for (const end of [false, true]) {
-      if (end)
-        await bar.evaluate((el) => {
-          for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
-        });
+      if (end) await toTheEnd();
+      else await first.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await expect(async () => {
         const [over, under] = await boxes(page, bar, pill);
         const above = over.y + over.height <= under.y;
