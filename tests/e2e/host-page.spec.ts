@@ -1131,7 +1131,7 @@ test('c211 back to production: a note, then the remaining steps, followed from L
   await writeNote(page, 'replaced the DIMM, memtest clean', 'menu');
   await expect(cardDone(page)).toContainText('by jdoe: replaced the DIMM, memtest clean');
 
-  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await card(page).getByRole('button', { name: 'Run the remaining steps…' }).click();
   const dialog = page.getByRole('dialog');
   // The reason is prefilled from step 1's record.
   await expect(dialog.getByLabel(/^Reason/)).toHaveValue('replaced the DIMM, memtest clean');
@@ -1166,7 +1166,7 @@ test('c017: Run is disabled until a note is written, the record then shows "by j
 }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
-  const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
+  const run = card(page).getByRole('button', { name: 'Run the remaining steps…' });
   await expect(run).toBeDisabled();
   await expect(card(page)).toContainText('Write down what was done first (step 2).');
 
@@ -1212,7 +1212,7 @@ test('c001 taken out of production, then brought back', async ({ page }) => {
 
   // And back: write the record, run the steps.
   await writeNote(page, 'PSU swapped');
-  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await card(page).getByRole('button', { name: 'Run the remaining steps…' }).click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^Run \d+ steps?$/ })
@@ -1237,7 +1237,7 @@ test('Stop from the next line: start on c211, open Journal, press Stop, then rea
   // The seeded logbook entry ticks step 1. A newer note asks for a new pass, so the run starts
   // with Probe now.
   await writeNote(page, 'replaced the DIMM', 'menu');
-  await card(page).getByRole('button', { name: 'Run the remaining steps' }).click();
+  await card(page).getByRole('button', { name: 'Run the remaining steps…' }).click();
   // pauseAt refuses a time already past: 5 s ahead leaves room for a slow round trip, and the
   // jump only moves the world on before the run starts.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
@@ -1306,7 +1306,7 @@ test.describe('the to-do card at 2560 px', () => {
       page,
       card(page).getByRole('heading', { name: 'Back to production' }),
       card(page).getByText('Write down what was done first (step 2).'),
-      card(page).getByRole('button', { name: 'Run the remaining steps' })
+      card(page).getByRole('button', { name: 'Run the remaining steps…' })
     );
     expect(title.x + title.width).toBeLessThanOrEqual(reason.x);
     expect(reason.x + reason.width, 'the reason ends left of Run').toBeLessThanOrEqual(run.x + 1);
@@ -1323,7 +1323,7 @@ test.describe('the to-do card at 1920 px', () => {
 
   test('c017: Run is under the steps, and nothing runs under the title', async ({ page }) => {
     await page.goto('/hosts/c017');
-    const run = card(page).getByRole('button', { name: 'Run the remaining steps' });
+    const run = card(page).getByRole('button', { name: 'Run the remaining steps…' });
     const [last, button] = await boxes(page, stepsOf(page).getByRole('listitem').last(), run);
     expect(button.y).toBeGreaterThanOrEqual(bottom(last) - 1);
     // The blocked steps keep their buttons, disabled.

@@ -1,5 +1,6 @@
 import { Button } from '@sckyzo/cosmos-react';
 import { useMemo, type RefObject } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { menuItems, type MenuItem } from '../../components/actions/menuItems';
@@ -52,6 +53,7 @@ export function IssueFacts({
                 <Button
                   variant="link"
                   size="sm"
+                  icon={ACTION_ICONS.expireSilence}
                   onClick={(e) => onExpire(expire, { current: e.currentTarget })}
                 >
                   Expire…

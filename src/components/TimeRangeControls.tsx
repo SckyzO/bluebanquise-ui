@@ -1,7 +1,8 @@
 import { Button, TimeRangeSelect } from '@sckyzo/cosmos-react';
-import { Pause, Play } from 'lucide-react';
 import { RANGES } from '../app/timeRange';
 import { useRangeUrlSync, useTimeRange } from '../app/timeRangeContext';
+import { ACTION_ICONS } from './actionIcons';
+import { IconTip } from './IconTip';
 import { useWindow } from './table/widths';
 
 /**
@@ -20,7 +21,7 @@ export function TimeRangeControls({
   const { range, setRange } = useTimeRange();
   const { phone } = useWindow();
   useRangeUrlSync();
-  const Icon = paused ? Play : Pause;
+  const Icon = paused ? ACTION_ICONS.unpause : ACTION_ICONS.pause;
   const word = paused ? 'Resume' : 'Pause';
   return (
     <>
@@ -31,14 +32,15 @@ export function TimeRangeControls({
         {...(!phone && { paused, onPausedChange: onPaused })}
       />
       {phone && (
-        <Button
-          variant="secondary"
-          shape="square"
-          icon={Icon}
-          aria-label={word}
-          title={word}
-          onClick={() => onPaused(!paused)}
-        />
+        <IconTip content={word}>
+          <Button
+            variant="secondary"
+            shape="square"
+            icon={Icon}
+            aria-label={word}
+            onClick={() => onPaused(!paused)}
+          />
+        </IconTip>
       )}
     </>
   );

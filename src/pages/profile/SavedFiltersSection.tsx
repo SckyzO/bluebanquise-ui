@@ -2,6 +2,7 @@ import { Badge, Button, EmptyState, Input } from '@sckyzo/cosmos-react';
 import { Bookmark } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { usePageAccess } from '../../app/pages';
 import { usePreferences } from '../../app/preferencesContext';
 import {
@@ -99,7 +100,7 @@ export function SavedFiltersSection(identity: SectionIdentity) {
       ) : (
         <ul ref={list} className="flex flex-col divide-y divide-(--color-border)">
           {savedFilters.map((f, at) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
               <Badge size="sm">{FILTER_PAGE_LABELS[f.page]}</Badge>
               {editing?.id === f.id ? (
                 <Input
@@ -130,33 +131,38 @@ export function SavedFiltersSection(identity: SectionIdentity) {
               {closed(f.page) !== null && (
                 <span className="text-xs text-(--color-text-secondary)">{closed(f.page)}</span>
               )}
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label={`Open ${f.name}`}
-                disabled={closed(f.page) !== null}
-                onClick={() => void navigate(filterUrl(f))}
-              >
-                Open
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                data-rename={f.id}
-                aria-label={`Rename ${f.name}`}
-                onClick={() => setEditing({ id: f.id, draft: f.name })}
-              >
-                Rename
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                intent="danger"
-                aria-label={`Delete ${f.name}`}
-                onClick={() => remove(f.id, at)}
-              >
-                Delete
-              </Button>
+              {/* On a phone, under the name: beside it, they would leave it a letter. */}
+              <span className="flex gap-3 max-sm:w-full">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Open ${f.name}`}
+                  disabled={closed(f.page) !== null}
+                  onClick={() => void navigate(filterUrl(f))}
+                >
+                  Open
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={ACTION_ICONS.rename}
+                  data-rename={f.id}
+                  aria-label={`Rename ${f.name}`}
+                  onClick={() => setEditing({ id: f.id, draft: f.name })}
+                >
+                  Rename
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  intent="danger"
+                  icon={ACTION_ICONS.remove}
+                  aria-label={`Delete ${f.name}`}
+                  onClick={() => remove(f.id, at)}
+                >
+                  Delete
+                </Button>
+              </span>
             </li>
           ))}
         </ul>

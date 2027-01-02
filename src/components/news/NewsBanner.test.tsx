@@ -75,7 +75,7 @@ describe('NewsBanner', () => {
   it('names the three newest, and counts the rest with a link each', () => {
     renderBanner(newsOf(7, OTHERS));
     expect(banner()).toHaveTextContent(
-      /^New since 10 Dec 17:00 UTC: c001 Alert1, c002 Alert2, c003 Alert3 and 4 more issues; 2 back in production; 3 notes; 1 maintenance started\.$/
+      /^New since 10 Dec 17:00 UTC: c001 Alert1, c002 Alert2, c003 Alert3 and 4 more issues; 2 back in production; 3 notes; 1 maintenance started\.Mark as seen$/
     );
     expect(links()).toEqual([
       ['4 more issues', '/operations?since=visit'],

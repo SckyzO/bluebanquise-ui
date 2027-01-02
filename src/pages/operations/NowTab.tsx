@@ -5,6 +5,7 @@
 import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -216,6 +217,7 @@ export function NowTab({ ops }: { ops: NowData }) {
             <Button
               variant="secondary"
               size="sm"
+              icon={ACTION_ICONS.clearFilters}
               onClick={() => change({ stage: null, who: null, q: null })}
             >
               Clear filters

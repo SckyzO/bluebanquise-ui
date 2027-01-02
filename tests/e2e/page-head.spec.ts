@@ -6,11 +6,11 @@ import { boxes, switchRole } from './helpers';
 // `controls` are those of the head, in order, and `filled` says that the last is filled.
 const PAGES: { url: string; controls?: string[]; filled?: boolean }[] = [
   { url: '/' },
-  { url: '/operations', controls: ['Plan a maintenance', 'Add a note'], filled: true },
-  { url: '/hosts', controls: ['Saved', 'Save filter'] },
+  { url: '/operations', controls: ['Plan a maintenance…', 'Add a note…'], filled: true },
+  { url: '/hosts', controls: ['Saved', 'Save filter…'] },
   {
     url: '/hosts?tab=groups',
-    controls: ['Saved', 'Save filter', 'Add a probe'],
+    controls: ['Saved', 'Save filter…', 'Add a probe…'],
     filled: true,
   },
   {
@@ -24,7 +24,7 @@ const PAGES: { url: string; controls?: string[]; filled?: boolean }[] = [
   { url: '/alerts?tab=rules' },
   {
     url: '/logs',
-    controls: ['Time range', 'Pause', 'Saved', 'Save filter', 'Open in Explore'],
+    controls: ['Time range', 'Pause', 'Saved', 'Save filter…', 'Open in Explore'],
   },
   { url: '/profile' },
   { url: '/settings' },

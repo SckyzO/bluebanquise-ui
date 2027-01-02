@@ -2,6 +2,7 @@
 // calendar: a person starts one or cancels it. A viewer reads the same, and has nothing to press.
 import { AlertBanner, Button } from '@sckyzo/cosmos-react';
 import { useEffect, useState } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -77,7 +78,7 @@ function NotStartedBanner({
             Open the plan
           </Button>
           {onStart !== null && (
-            <Button size="sm" variant="secondary" onClick={onStart}>
+            <Button size="sm" variant="secondary" icon={ACTION_ICONS.maintStart} onClick={onStart}>
               Start now…
             </Button>
           )}

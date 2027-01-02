@@ -1,4 +1,5 @@
 import { AlertBanner, Button } from '@sckyzo/cosmos-react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusPageHeading } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import type { LogLine } from '../../data/model';
@@ -37,6 +38,7 @@ export function MissingLines({
         <Button
           variant="secondary"
           size="sm"
+          icon={ACTION_ICONS.readAgain}
           onClick={() => {
             // The banner goes with the answer: the focus would be lost with its button.
             focusPageHeading();

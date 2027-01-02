@@ -1,5 +1,6 @@
 import { Button, Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { LineField } from '../../components/LineField';
@@ -110,7 +111,12 @@ export function LogbookDialog({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button ref={addButton} type="submit" disabled={!valid || sending}>
+          <Button
+            ref={addButton}
+            type="submit"
+            icon={ACTION_ICONS.logbook}
+            disabled={!valid || sending}
+          >
             Add entry
           </Button>
         </Modal.Footer>

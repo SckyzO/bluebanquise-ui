@@ -13,9 +13,7 @@ export function PanelNotLoaded({ title, onClose, returnFocus }: PanelProps & { t
         onClose={onClose}
       />
       <Modal.Footer>
-        <Button variant="secondary" onClick={onClose}>
-          Close
-        </Button>
+        <Button onClick={onClose}>Close</Button>
       </Modal.Footer>
     </Modal>
   );

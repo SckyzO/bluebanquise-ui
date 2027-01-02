@@ -1,5 +1,4 @@
 import { Tabs } from '@sckyzo/cosmos-react';
-import { MessageSquare, Wrench } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
@@ -18,6 +17,7 @@ import { PlanDialog } from './operations/PlanDialog';
 import { upcomingPlans } from './operations/planned';
 import { PlannedTab } from './operations/PlannedTab';
 import { useOperations } from './operations/useOperations';
+import { ACTION_ICONS } from '../components/actionIcons';
 import { PageHead } from '../components/PageHead';
 import { PageFrame } from '../components/PageFrame';
 
@@ -83,16 +83,20 @@ export function Operations() {
             <OperatorButton
               ref={planButton}
               variant="secondary"
-              icon={Wrench}
+              icon={ACTION_ICONS.plan}
               onClick={() => setPlanning(true)}
             >
-              Plan a maintenance
+              Plan a maintenance…
             </OperatorButton>
           )
         }
         main={
-          <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
-            Add a note
+          <OperatorButton
+            variant="primary"
+            icon={ACTION_ICONS.note}
+            onClick={() => setNoting(true)}
+          >
+            Add a note…
           </OperatorButton>
         }
       />

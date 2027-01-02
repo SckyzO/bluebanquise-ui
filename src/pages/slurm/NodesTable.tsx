@@ -1,8 +1,8 @@
 // The nodes of a small cluster, a row each: its state, its jobs or why it is out, and the action on
 // it, in place of the partitions, the map and Out of production.
 import { AlertBanner, Button, type ColumnDef } from '@sckyzo/cosmos-react';
-import { CirclePlay } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusableHeading } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { useHasTool } from '../../app/site';
@@ -98,7 +98,7 @@ export function NodesTable() {
         <Button
           size="xs"
           variant="secondary"
-          icon={out ? CirclePlay : undefined}
+          icon={out ? ACTION_ICONS.resume : ACTION_ICONS.drain}
           // No higher than the line it is on: its row is as high as one without it.
           className="-my-1"
           aria-label={`${out ? RESUME : `${menuLabel('drain')} `}${h.name}`}

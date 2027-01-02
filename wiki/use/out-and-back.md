@@ -39,7 +39,7 @@ A step with nothing to do is already ticked, and a node that is not in Slurm has
 [![The card "Back to production" of c017: it is drained, and the next step is to write down the repair](../images/shots/task-back-light.png#only-light)](../images/shots/task-back-light.png)
 [![The card "Back to production" of c017: it is drained, and the next step is to write down the repair](../images/shots/task-back-dark.png#only-dark)](../images/shots/task-back-dark.png)
 
-Each step has its button. To do the rest in one go, click "Run the remaining steps" and give a reason. BBUI needs the repair written down first. It stops at the first step that fails, and "Stop" ends it between two steps. Stay on the page until the end: the steps stop when you leave it.
+Each step has its button. To do the rest in one go, click "Run the remaining steps…" and give a reason. BBUI needs the repair written down first. It stops at the first step that fails, and "Stop" ends it between two steps. Stay on the page until the end: the steps stop when you leave it.
 
 [![The dialog that runs the last two steps for c211](../images/shots/task-run-light.png#only-light)](../images/shots/task-run-light.png)
 [![The dialog that runs the last two steps for c211](../images/shots/task-run-dark.png#only-dark)](../images/shots/task-run-dark.png)

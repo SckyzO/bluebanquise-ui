@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { drainReasonMax } from '../data/validate';
+import { ACTION_ICONS } from './actionIcons';
 import { ReasonDialog } from './ReasonDialog';
 
 function renderDialog(props: Partial<Parameters<typeof ReasonDialog>[0]> = {}) {
@@ -13,6 +14,7 @@ function renderDialog(props: Partial<Parameters<typeof ReasonDialog>[0]> = {}) {
       text="The error stops being latched."
       max={1000}
       confirmLabel="Acknowledge"
+      confirmIcon={ACTION_ICONS.ack}
       onConfirm={onConfirm}
       onClose={onClose}
       {...props}
@@ -129,6 +131,7 @@ describe('ReasonDialog', () => {
               text="No probes."
               max={100}
               confirmLabel="Start"
+              confirmIcon={ACTION_ICONS.maintStart}
               onConfirm={() => {
                 setOpen(false);
                 if (removeOpener) setGone(true);

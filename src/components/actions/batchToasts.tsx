@@ -4,6 +4,7 @@
 import { Button, toast } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 import { focusIfLost } from '../../app/focus';
+import { ACTION_ICONS } from '../actionIcons';
 
 /** The stack of these toasts, which `BatchRunner` holds. */
 export const BATCH_TOASTS = 'batches';
@@ -47,7 +48,12 @@ export function toastSending(action: string, title: string, onStop: () => void):
     className: idOf(action),
     description: undefined,
     action: (
-      <Button size="sm" variant="secondary" onClick={leaving(action, onStop)}>
+      <Button
+        size="sm"
+        variant="secondary"
+        icon={ACTION_ICONS.stopSending}
+        onClick={leaving(action, onStop)}
+      >
         Stop the rest
       </Button>
     ),
@@ -68,10 +74,15 @@ export function toastAsking(
     description,
     action: (
       <span className="flex shrink-0 gap-2">
-        <Button size="sm" onClick={leaving(action, onSend)}>
+        <Button size="sm" icon={ACTION_ICONS.sendRest} onClick={leaving(action, onSend)}>
           Send them
         </Button>
-        <Button size="sm" variant="secondary" onClick={leaving(action, onLeave)}>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={ACTION_ICONS.leaveRest}
+          onClick={leaving(action, onLeave)}
+        >
           Leave them
         </Button>
       </span>

@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import { ACTION_ICONS } from './actionIcons';
 import { focusIfLost } from '../app/focus';
 import { useRole } from '../app/role';
 import { countedNames, fold } from '../data/nodeset';
@@ -144,6 +145,7 @@ export function NoteDialog({
           <Button
             ref={addButton}
             type="submit"
+            icon={ACTION_ICONS.note}
             disabled={set === null || noteError !== null || sending}
           >
             {NOTE_ASK.confirm}

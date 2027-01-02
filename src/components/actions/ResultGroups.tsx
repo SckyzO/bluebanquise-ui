@@ -1,11 +1,12 @@
 // What the result of an action is drawn with: the bar and its counts, a box per group of nodes, and
 // the line of the nodes that are done.
 import { Badge, Button, Clipboard, NodeStateBar, Tag } from '@sckyzo/cosmos-react';
-import { Check, ChevronDown, Clock, List, LoaderCircle, type LucideProps } from 'lucide-react';
+import { Check, Clock, LoaderCircle, type LucideProps } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
 import { countText } from '../../data/clusterSize';
 import { fold, namesText } from '../../data/nodeset';
+import { ACTION_ICONS } from '../actionIcons';
 import { breakable } from '../breakable';
 import { pageOf } from '../table/pageOf';
 import type { Group } from './sentResult';
@@ -212,7 +213,7 @@ export function NodesBox({
             />
           )}
           {open !== null && (
-            <Button variant="secondary" size="xs" icon={List} onClick={open}>
+            <Button variant="secondary" size="xs" icon={ACTION_ICONS.openNodes} onClick={open}>
               {many ? 'Open in Hosts' : `Open ${hosts[0]}`}
             </Button>
           )}
@@ -276,7 +277,7 @@ export function Done({
           variant="link"
           // Cosmos underlines a link button: here only under the pointer.
           className="not-hover:no-underline!"
-          icon={ChevronDown}
+          icon={ACTION_ICONS.showMore}
           onClick={() => setAsked(true)}
         >
           Show {hosts.length === 1 ? 'it' : `the ${countText(hosts.length)}`}

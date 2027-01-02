@@ -1,5 +1,6 @@
 import { Button } from '@sckyzo/cosmos-react';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 
 const REASON_ID = 'save-reason';
 /** What stays clear above the bar, in px: as much as under it. */
@@ -121,11 +122,12 @@ export function SaveBar({
               `${changes} ${changes === 1 ? 'change' : 'changes'} not saved, on ${tabs.join(', ')}`}
           </span>
         </span>
-        <Button variant="secondary" onClick={onDiscard}>
+        <Button variant="secondary" icon={ACTION_ICONS.discard} onClick={onDiscard}>
           Discard
         </Button>
         <Button
           className="max-sm:flex-1"
+          icon={ACTION_ICONS.save}
           aria-describedby={reason === null ? undefined : REASON_ID}
           onClick={onSave}
         >

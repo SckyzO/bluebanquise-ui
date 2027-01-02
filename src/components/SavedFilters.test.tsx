@@ -76,7 +76,7 @@ beforeEach(() => localStorage.clear());
 describe('saving filters', () => {
   it('saves the current filters under a name', () => {
     show('/alerts?state=firing&q=disk');
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     const dialog = screen.getByRole('dialog');
     const name = within(dialog).getByLabelText('Name');
     expect(name).toHaveValue('Firing, "disk"');
@@ -91,7 +91,7 @@ describe('saving filters', () => {
   it('refuses a name already used on the page, and leaves the existing filter alone', () => {
     seed({ name: 'Disk problems', search: 'q=old' });
     show('/alerts?q=disk');
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Disk problems' } });
     expect(within(dialog).getByText('This name is already used')).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('saving filters', () => {
 
   it('refuses an empty name', () => {
     show('/alerts');
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: '  ' } });
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -110,7 +110,7 @@ describe('saving filters', () => {
   it('says to delete one when the page has 50', () => {
     seed(...Array.from({ length: 50 }, (_, i) => ({ name: `n${i}` })));
     show('/alerts');
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     const dialog = screen.getByRole('dialog');
     expect(
       within(dialog).getByText('You have 50 saved filters on this page: delete one first')
@@ -120,11 +120,11 @@ describe('saving filters', () => {
 
   it('saves the Hosts and Logs filters through their own parameters', () => {
     const hosts = show('/hosts?state=error&q=cn&foo=1');
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     hosts.unmount();
     show('/logs?host=cn01&range=1h&level=error');
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     expect(stored().map((f) => [f.page, f.search])).toEqual([
       ['hosts', 'state=error&q=cn'],
@@ -135,7 +135,7 @@ describe('saving filters', () => {
 
 describe('saving a Logs filter keeps the range in effect', () => {
   const saveLogs = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
   };
   const withDefault = (defaultRange: string) =>
@@ -230,7 +230,7 @@ describe('opening saved filters', () => {
 
 describe('the Save dialog and the focus', () => {
   const openDialog = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Save filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save filter…' }));
     return screen.getByRole('dialog');
   };
 
@@ -246,7 +246,7 @@ describe('the Save dialog and the focus', () => {
     fireEvent.keyDown(name, { key: 'Enter' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(stored()).toMatchObject([{ name: 'Disk' }]);
-    expect(screen.getByRole('button', { name: 'Save filter' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Save filter…' })).toHaveFocus();
   });
 
   it('leaves Enter alone while an input method is composing', () => {
@@ -260,11 +260,11 @@ describe('the Save dialog and the focus', () => {
   it('returns the focus to Save filter on Cancel and on Escape', () => {
     show('/alerts?q=disk');
     fireEvent.click(within(openDialog()).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Save filter' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Save filter…' })).toHaveFocus();
     openDialog();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save filter' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Save filter…' })).toHaveFocus();
   });
 
   it('ties the refusal to the field', () => {

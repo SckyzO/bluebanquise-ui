@@ -1,5 +1,4 @@
 import { AlertBanner, Button, Modal, RelativeTime } from '@sckyzo/cosmos-react';
-import { CircleStop, List, Play, RefreshCw, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
@@ -7,6 +6,7 @@ import { PACK_NAMES } from '../../data/actionNames';
 import { countText } from '../../data/clusterSize';
 import type { ActionJob } from '../../data/model';
 import { selectActions, selectNow, useSnapshot } from '../../data/source';
+import { ACTION_ICONS } from '../actionIcons';
 import type { callName } from './guards';
 import { Counted, Done, NodesBox } from './ResultGroups';
 import {
@@ -174,7 +174,11 @@ export function ResultView({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p className="min-w-55 flex-1 text-sm">{next}</p>
               {left && (
-                <Button variant="secondary" icon={CircleStop} onClick={() => answer(stop)}>
+                <Button
+                  variant="secondary"
+                  icon={ACTION_ICONS.stopSending}
+                  onClick={() => answer(stop)}
+                >
                   Stop the rest
                 </Button>
               )}
@@ -217,7 +221,7 @@ export function ResultView({
               onClose={onClose}
             >
               {retry !== null && (
-                <Button variant="secondary" size="xs" icon={RefreshCw} onClick={retry}>
+                <Button variant="secondary" size="xs" icon={ACTION_ICONS.retry} onClick={retry}>
                   Retry {on.length === 1 ? on[0] : `the ${countText(on.length)}`}
                 </Button>
               )}
@@ -239,14 +243,19 @@ export function ResultView({
                 <Button
                   variant="secondary"
                   size="xs"
-                  icon={Play}
+                  icon={ACTION_ICONS.sendRest}
                   onClick={asking ? () => answer(resume) : send!}
                 >
                   Send {on.length === 1 ? 'it' : 'them'}
                 </Button>
               )}
               {asking && (
-                <Button variant="secondary" size="xs" icon={X} onClick={() => answer(stop)}>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  icon={ACTION_ICONS.leaveRest}
+                  onClick={() => answer(stop)}
+                >
                   Leave {on.length === 1 ? 'it' : 'them'}
                 </Button>
               )}
@@ -287,12 +296,12 @@ export function ResultView({
         }
       >
         {openFailed !== null && (
-          <Button variant="secondary" icon={List} onClick={openFailed}>
+          <Button variant="secondary" icon={ACTION_ICONS.openNodes} onClick={openFailed}>
             Open the {countText(failed.length)} in Hosts
           </Button>
         )}
         {retryFailed !== null && (
-          <Button variant="secondary" icon={RefreshCw} onClick={retryFailed}>
+          <Button variant="secondary" icon={ACTION_ICONS.retry} onClick={retryFailed}>
             Retry the {countText(failed.length)} failed
           </Button>
         )}

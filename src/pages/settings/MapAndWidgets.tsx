@@ -1,6 +1,6 @@
 import { Button, FormRow } from '@sckyzo/cosmos-react';
-import { LayoutDashboard } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { DrawerSlot } from '../../components/AppDrawer';
 import { WIDGET_INFO, type WidgetForms } from '../../components/widgetLines';
 import { useConfig } from '../../config';
@@ -43,7 +43,7 @@ export function MapAndWidgets({ fields: { draft, pick, onDrawer } }: { fields: S
           <Button
             ref={opens}
             variant="secondary"
-            icon={LayoutDashboard}
+            icon={ACTION_ICONS.widgets}
             aria-label="Choose the map and the widgets"
             aria-describedby={descriptionId}
             aria-haspopup="dialog"

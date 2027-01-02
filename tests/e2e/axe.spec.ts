@@ -410,7 +410,7 @@ for (const viewport of VIEWPORTS) {
           await page.getByRole('radio', { name: by, exact: true }).click();
           const group = by === 'By name' ? 'NodeDown' : 'Rack r202 is down';
           await page.locator(`[data-group="${group}"]`).click();
-          await expect(page.getByRole('button', { name: 'Silence rack r202 2 h' })).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Silence rack r202 2 h…' })).toBeVisible();
           await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
           expect(await axeViolations(page)).toEqual([]);
         });

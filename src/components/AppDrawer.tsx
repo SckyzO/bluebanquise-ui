@@ -14,6 +14,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { ACTION_ICONS } from './actionIcons';
 import { focusHeading, focusIfLost, focusIsLost } from '../app/focus';
 import { useDrawerWidths, type DrawerWidth } from './drawerWidths';
 import { useWindow } from './table/widths';
@@ -123,7 +124,7 @@ export function AppDrawer({
   notice?: ReactNode;
   /** At the start of the foot: gives the choices back to the site. */
   reset?: { isOn: boolean; onReset: () => void };
-  /** At the end of the foot: buttons alone, with no icon, the main one last. */
+  /** At the end of the foot: buttons alone, each with its icon, the main one last. */
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -204,7 +205,12 @@ export function AppDrawer({
         // One line, on a phone too: the same height in every drawer. Two on the narrowest phones.
         <Drawer.Footer className="flex-nowrap whitespace-nowrap max-[24rem]:flex-wrap">
           {reset && (
-            <Button variant="secondary" disabled={!reset.isOn} onClick={reset.onReset}>
+            <Button
+              variant="secondary"
+              icon={ACTION_ICONS.reset}
+              disabled={!reset.isOn}
+              onClick={reset.onReset}
+            >
               Reset
             </Button>
           )}

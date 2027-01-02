@@ -1,6 +1,7 @@
 import { KpiCard, type KpiCardIntent } from '@sckyzo/cosmos-react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { IconTip } from '../../components/IconTip';
 import { Legend, TileBar } from './TileBar';
 import type { TilePart } from './tileParts';
 import type { TileState } from './tileStates';
@@ -167,18 +168,22 @@ export function ChartTile({
         className={`${fill.filled ? DARKER_MUTED : ''} ${fill.className} ${nameMark === null ? '' : SHAPE_BESIDE} ${shape.narrow ? 'p-3.5!' : ''} ${shape.small ? '[&_.text-3xl]:text-2xl!' : ''}`}
       />
       {hasArrow && (
-        <button
-          type="button"
-          aria-label={`Numbers of ${name}`}
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen(!isOpen)}
-          className="focus-visible:focus-indicator absolute end-0 top-0 flex size-11 items-center justify-center rounded-2xl text-(--color-text-muted)"
-        >
-          <ChevronDown
-            aria-hidden="true"
-            className={`size-4 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
-          />
-        </button>
+        <span className="absolute end-0 top-0">
+          <IconTip content={`Numbers of ${name}`}>
+            <button
+              type="button"
+              aria-label={`Numbers of ${name}`}
+              aria-expanded={isOpen}
+              onClick={() => setIsOpen(!isOpen)}
+              className="focus-visible:focus-indicator flex size-11 items-center justify-center rounded-2xl text-(--color-text-muted)"
+            >
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-4 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </IconTip>
+        </span>
       )}
     </div>
   );

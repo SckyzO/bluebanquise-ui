@@ -216,7 +216,7 @@ test('on a phone, a plan counts nodes that do not fold, and stays in its card, f
 }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto('/operations?tab=planned');
-  await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+  await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
   await dialog.getByLabel('Nodes').fill(FEWER);
   await dialog.getByLabel(/^Reason/).fill('fan swap');

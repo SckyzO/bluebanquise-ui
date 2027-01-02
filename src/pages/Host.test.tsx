@@ -92,7 +92,7 @@ function c211Repaired() {
 
 /** Runs the remaining steps from the card, with the reason the dialog is prefilled with. */
 function runSteps(confirm: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm }));
 }
 
@@ -971,7 +971,7 @@ describe('the host page', () => {
       const note = within(screen.getByRole('dialog'));
       fireEvent.change(note.getByRole('textbox', { name: /Note/ }), { target: { value: text } });
       fireEvent.click(note.getByRole('button', { name: 'Add note' }));
-      fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps' }));
+      fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps…' }));
       return within(screen.getByRole('dialog', { name: 'Back to production: c330' }));
     };
     const limit = drainReasonMax('jdoe');
@@ -994,7 +994,7 @@ describe('the host page', () => {
     // Without Drain among the steps (c211 is drained), the run's own limit holds.
     const { source } = c211Repaired();
     mount('/hosts/c211', { source });
-    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
     const reason = within(screen.getByRole('dialog')).getByRole('textbox', { name: /Reason/ });
     fireEvent.change(reason, { target: { value: '- fine here' } });
     expect(reason).toBeValid();
@@ -1008,7 +1008,7 @@ describe('the host page', () => {
       target: { value: 'BMC board swapped\n\nfirmware 2.14' },
     });
     fireEvent.click(note.getByRole('button', { name: 'Add note' }));
-    fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps…' }));
     const reason = screen.getByRole('textbox', { name: /Reason/ });
     expect(reason).toHaveValue('BMC board swapped firmware 2.14');
     expect(reason).toBeValid();
@@ -1017,7 +1017,7 @@ describe('the host page', () => {
   it('the run dialog is prefilled from step 1 and says whose record and when', () => {
     const { source, acts } = c211Repaired();
     mount('/hosts/c211', { source });
-    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
     const dialog = screen.getByRole('dialog', { name: 'Back to production: c211' });
     // It names the steps left only: c211 is not latched.
     expect(
@@ -1040,7 +1040,7 @@ describe('the host page', () => {
     real.act.maintStart(['c017'], 'disk swap', 'mlefevre');
     real.store.addNote(['c017'], 'Kernel updated', 'jdoe');
     mount('/hosts/c017', { source: real });
-    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
     const four = screen.getByRole('dialog', { name: 'Back to production: c017' });
     expect(
       within(four).getByText(
@@ -1057,7 +1057,7 @@ describe('the host page', () => {
     mount('/hosts/c017', { source: real });
     // c017 is drained and its note is written: both are in the folded line, Drain first.
     expect(doneLine()).toHaveTextContent(/Drained .* · Written .* by jdoe: Kernel updated/);
-    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
     const dialog = screen.getByRole('dialog', { name: 'Back to production: c017' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
     expect(reason).toHaveValue('Kernel updated');
@@ -1068,7 +1068,7 @@ describe('the host page', () => {
     // c211 as seeded: its repair is in the logbook, written by jdoe 90 minutes ago.
     mount('/hosts/c211');
     expect(doneLine()).toHaveTextContent(/Written .* ago by jdoe: DIMM B2 replaced/);
-    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
     const dialog = screen.getByRole('dialog', { name: 'Back to production: c211' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
     expect(reason).toHaveValue('DIMM B2 replaced');
@@ -1085,7 +1085,7 @@ describe('the host page', () => {
         const { source, acts, store } = spied();
         source.store.addNote(['c098'], 'IB cable reseated', 'jdoe');
         mount('/hosts/c098', { source });
-        fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
         const dialog = within(screen.getByRole('dialog', { name: 'Back to production: c098' }));
         expect(
           dialog.getByText(
@@ -1125,7 +1125,7 @@ describe('the host page', () => {
         const { source, acts } = spied();
         source.store.addNote(['c098'], 'IB cable reseated', 'jdoe');
         mount('/hosts/c098', { source });
-        fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         // A colleague probes it and resumes it from another page while the dialog is open.
         reactAct(() => {
@@ -1203,7 +1203,7 @@ describe('the host page', () => {
     try {
       const { source, acts } = c211Repaired();
       mount('/hosts/c211', { source });
-      fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       // A colleague resumes the node, then ends the maintenance, without probing: Probe now is
       // left, but the host is back in production.
@@ -1305,7 +1305,7 @@ describe('the host page', () => {
         });
         await click(note.getByRole('button', { name: 'Add note' }));
         expect(doneLine()).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
-        expect(card().getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+        expect(card().getByRole('button', { name: 'Run the remaining steps…' })).toBeDisabled();
         expect(card().getByRole('heading', { name: 'Back to production' })).toHaveFocus();
       } finally {
         vi.useRealTimers();

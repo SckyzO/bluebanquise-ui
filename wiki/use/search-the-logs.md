@@ -42,7 +42,7 @@ On a phone the newest line is at the top, so a new one would push down the one y
 ## Keep the search, or share it
 
 - Copy the address of the page: a colleague who opens it gets the same filters.
-- "Save filter" keeps it [under a name](shortcuts.md#save-a-filter).
+- "Save filter…" keeps it [under a name](shortcuts.md#save-a-filter).
 - "Open in Explore" opens the same search in Grafana, when your site has a link to it.
 
 ## The logs of one host

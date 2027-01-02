@@ -389,7 +389,7 @@ test.describe('Planned', () => {
     await expect(page).not.toHaveURL(/[?&]week=/);
 
     // The header's button opens the dialog on tomorrow, 08:00 to 12:00.
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Kind').selectOption('update');
     await dialog.getByLabel('Nodes').fill('c[065-068]');
@@ -410,7 +410,7 @@ test.describe('Planned', () => {
 
   test('Enter in a time field of a plan settles the time and sends nothing', async ({ page }) => {
     await page.goto('/operations?tab=planned');
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Nodes').fill('c[065-068]');
     await dialog.getByLabel(/^Reason/).fill('BIOS 2.4');
@@ -669,7 +669,7 @@ test.describe('Operations on the Overview', () => {
     // Planned on Saturday 06:00, ahead of the seeded rack r02 firmware at 08:00: the next plan.
     const reason = `Replace the spine switch firmware ${'and verify every uplink '.repeat(5)}end`; // 157 characters: under the dialog's cap of 173
     await page.goto('/operations?tab=planned');
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Kind').selectOption('update');
     await dialog.getByLabel('Nodes').fill('c[065-068]');
@@ -1092,4 +1092,24 @@ test.describe('Remove text…', () => {
     await expect(page.getByRole('button', { name: /^More on the note/ })).toBeVisible();
     expect(await scrollWidths(page, 390)).toEqual([]);
   });
+});
+
+test('at 1280 px, the button of a row leaves its last update readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/operations');
+  const rows = page.getByRole('table', { name: 'Items' }).locator('tbody tr');
+  await expect(rows.getByRole('button', { name: /^Assign to me/ }).first()).toBeVisible();
+  // The room of the text, whatever it says: that of a short one is as wide.
+  const over = await rows.evaluateAll((all) =>
+    all.flatMap((row) => {
+      const button = row.querySelector('td:last-child button');
+      const cell = row.querySelector('td:nth-last-child(2)');
+      if (!button || !cell?.firstElementChild) return [];
+      const box = cell.firstElementChild;
+      const end =
+        box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight);
+      return end > button.getBoundingClientRect().left ? [button.textContent] : [];
+    })
+  );
+  expect(over).toEqual([]);
 });

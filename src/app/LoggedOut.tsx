@@ -1,5 +1,6 @@
 import { Button } from '@sckyzo/cosmos-react';
 import { useEffect, useRef } from 'react';
+import { ACTION_ICONS } from '../components/actionIcons';
 import { focusHeading } from './focus';
 
 const CONFIRMED = {
@@ -50,7 +51,7 @@ export function LoggedOut({
       {!saved && (
         <p className="mt-2 max-w-104 text-sm text-(--color-text-secondary)">{NOT_SAVED}</p>
       )}
-      <Button className="mt-5" onClick={onLeave}>
+      <Button className="mt-5" icon={ACTION_ICONS.logIn} onClick={onLeave}>
         {button}
       </Button>
     </main>

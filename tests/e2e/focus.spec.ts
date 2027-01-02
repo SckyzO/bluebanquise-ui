@@ -6,7 +6,7 @@ import { boxes, openAtSize } from './helpers';
 
 test('the palette gives the focus back to what had it, on Escape', async ({ page }) => {
   await page.goto('/alerts');
-  const save = page.getByRole('button', { name: 'Save filter' });
+  const save = page.getByRole('button', { name: 'Save filter…' });
   await save.focus();
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('combobox')).toBeVisible();

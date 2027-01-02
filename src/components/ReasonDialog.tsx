@@ -1,4 +1,5 @@
 import { Button, Modal, Textarea, type ButtonProps } from '@sckyzo/cosmos-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { focusIfLost } from '../app/focus';
 import { validateReason } from '../data/validate';
@@ -10,6 +11,8 @@ type Props = {
   /** The longest reason the pack takes, in characters. */
   max: number;
   confirmLabel: string;
+  /** The icon of what it confirms, from `ACTION_ICONS`. */
+  confirmIcon: LucideIcon;
   /** The button that closes it and sends nothing. Default `Cancel`. */
   cancelLabel?: string;
   intent?: ButtonProps['intent'];
@@ -35,6 +38,7 @@ export function ReasonDialog({
   text,
   max,
   confirmLabel,
+  confirmIcon,
   cancelLabel = 'Cancel',
   intent,
   noLeadingDash,
@@ -82,7 +86,12 @@ export function ReasonDialog({
         <Button variant="secondary" onClick={onClose}>
           {cancelLabel}
         </Button>
-        <Button intent={intent} disabled={error !== null} onClick={() => onConfirm(value.trim())}>
+        <Button
+          intent={intent}
+          icon={confirmIcon}
+          disabled={error !== null}
+          onClick={() => onConfirm(value.trim())}
+        >
           {confirmLabel}
         </Button>
       </Modal.Footer>

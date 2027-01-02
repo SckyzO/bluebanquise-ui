@@ -94,6 +94,14 @@ test('the keyboard alone arranges the page, and the focus follows', async ({ pag
   await expect(button(page)).toBeFocused();
 });
 
+test('after a click on "Add", one Escape closes the drawer', async ({ page }) => {
+  await open(page);
+  await act(page, 'Add Power').click();
+  await expect(act(page, 'Move Power up')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toHaveCount(0);
+});
+
 test('a widget goes after the others, or on a new line, and stays after a reload', async ({
   page,
 }) => {

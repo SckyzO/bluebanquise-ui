@@ -1,5 +1,5 @@
 import { Avatar, Button, Tooltip } from '@sckyzo/cosmos-react';
-import { ArrowRightLeft, Check, Hand } from 'lucide-react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { usePortraitOf } from '../../app/portraits';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -44,20 +44,20 @@ export function ClaimLine({
     claim === null
       ? {
           label: 'Assign to me',
-          icon: Hand,
+          icon: ACTION_ICONS.assign,
           tooltip: 'Tells the team you handle this host. Kept by BBUI.',
           press: () => storeWrite(assignedText([host]), () => store.claim([host], user, true)),
         }
       : mine
         ? {
             label: 'Unassign',
-            icon: Check,
+            icon: ACTION_ICONS.unassign,
             tooltip: 'Tells the team you no longer handle this host.',
             press: () => storeWrite(unassignedText([host]), () => store.release([host], user)),
           }
         : {
             label: 'Reassign…',
-            icon: ArrowRightLeft,
+            icon: ACTION_ICONS.reassign,
             tooltip: `Tells the team you handle this host instead of ${claim.by}. Asks first.`,
             press: onTakeOver,
           };

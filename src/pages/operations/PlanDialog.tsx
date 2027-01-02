@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
@@ -313,7 +314,12 @@ export function PlanDialog({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button ref={planButton} type="submit" disabled={input === null || sending}>
+          <Button
+            ref={planButton}
+            type="submit"
+            icon={ACTION_ICONS.plan}
+            disabled={input === null || sending}
+          >
             Plan maintenance
           </Button>
         </Modal.Footer>

@@ -119,7 +119,7 @@ const consolePanel = (page: Page) => page.getByRole('region', { name: 'Console',
 /** "Add a probe", on that kind of probe. */
 async function openAddProbe(page: Page, kind: string) {
   await page.goto('/hosts?tab=groups');
-  await button(page, 'Add a probe').click();
+  await button(page, 'Add a probe…').click();
   await dialog(page, 'Add a probe').getByText(kind, { exact: true }).click();
 }
 /** The probe goes on every compute node. */
@@ -223,6 +223,7 @@ const VIEWS: Record<string, View> = {
       await expect(firstNeed(page)).toBeVisible();
       await page.getByRole('button', { name: 'Add widget', exact: true }).click();
       await widgetsPanel(page).getByRole('button', { name: 'Add Power', exact: true }).click();
+      await expect(widgetsPanel(page).getByRole('button', { name: 'Move Power up' })).toBeFocused();
     },
     part: widgetsPanel,
     shows: (page) => [
@@ -343,7 +344,7 @@ const VIEWS: Record<string, View> = {
     shows: (page) => [
       h1(page, 'Alerts'),
       page.locator('[data-group="NodeDown"]').getByText(/^whole rack r202 \(32\), and /),
-      page.getByRole('button', { name: 'Silence rack r202 2 h' }),
+      page.getByRole('button', { name: 'Silence rack r202 2 h…' }),
       page.getByRole('table', { name: 'NodeDown alerts' }),
     ],
   },
@@ -459,13 +460,13 @@ const VIEWS: Record<string, View> = {
     part: todo,
     shows: (page) => [
       todo(page).getByText('Resume in Slurm', { exact: true }),
-      button(todo(page), 'Run the remaining steps'),
+      button(todo(page), 'Run the remaining steps…'),
     ],
   },
   'shots/task-run': {
     open: async (page) => {
       await page.goto('/hosts/c211');
-      await button(todo(page), 'Run the remaining steps').click();
+      await button(todo(page), 'Run the remaining steps…').click();
     },
     part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [button(page.getByRole('dialog'), /^Run \d steps?$/)],
@@ -507,7 +508,7 @@ const VIEWS: Record<string, View> = {
   'shots/task-plan': {
     open: async (page) => {
       await page.goto('/operations?tab=planned');
-      await button(page, 'Plan a maintenance').click();
+      await button(page, 'Plan a maintenance…').click();
       const plan = dialog(page, 'Plan a maintenance');
       await plan.getByLabel('Nodes').fill('c[065-068]');
       await plan.getByLabel(/^Reason/).fill('BIOS 2.4');
@@ -520,7 +521,7 @@ const VIEWS: Record<string, View> = {
     open: at('/operations?tab=planned'),
     shows: (page) => [
       page.getByRole('tab', { name: /^Planned/ }),
-      button(page, 'Plan a maintenance'),
+      button(page, 'Plan a maintenance…'),
     ],
   },
   'shots/task-silence': {
@@ -582,7 +583,7 @@ const VIEWS: Record<string, View> = {
     window: { width: 1440, height: 800 },
     open: async (page) => {
       await page.goto('/hosts/c017/probes');
-      await button(page, 'Test a probe').click();
+      await button(page, 'Test a probe…').click();
       await button(page.getByRole('dialog'), 'Run').click();
       await freeze(page, 10 * SECOND);
       await expect(button(page.getByRole('dialog'), 'Run again')).toBeEnabled();

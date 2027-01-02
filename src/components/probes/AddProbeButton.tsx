@@ -1,12 +1,12 @@
 import { Button } from '@sckyzo/cosmos-react';
-import { Plus } from 'lucide-react';
 import { Suspense, useRef, useState } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { useRole } from '../../app/role';
 import { DrawerSlot } from '../AppDrawer';
 import { AddProbePanel } from './panels';
 
 /**
- * "Add a probe", with the panel it opens, for an operator: BBUI only prepares the lines, and what it
+ * "Add a probe…", with the panel it opens, for an operator: BBUI only prepares the lines, and what it
  * tries leaves nothing. A viewer has neither, and a panel already open closes with the role.
  */
 export function AddProbeButton() {
@@ -20,8 +20,8 @@ export function AddProbeButton() {
   }
   return (
     <>
-      <Button ref={button} variant="primary" icon={Plus} onClick={() => setOpen(true)}>
-        Add a probe
+      <Button ref={button} variant="primary" icon={ACTION_ICONS.add} onClick={() => setOpen(true)}>
+        Add a probe…
       </Button>
       <DrawerSlot of={open || null}>
         {() => (

@@ -1,6 +1,7 @@
 import { Button, Select } from '@sckyzo/cosmos-react';
-import { MessageSquare, NotebookPen, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { LineField } from '../../components/LineField';
@@ -12,8 +13,8 @@ import type { OpenLogbook } from './HostActionDialogs';
 type Kind = 'note' | 'logbook';
 
 const KINDS: { value: Kind; label: string; icon: LucideIcon }[] = [
-  { value: 'note', label: 'Note', icon: MessageSquare },
-  { value: 'logbook', label: 'Logbook entry', icon: NotebookPen },
+  { value: 'note', label: 'Note', icon: ACTION_ICONS.note },
+  { value: 'logbook', label: 'Logbook entry', icon: ACTION_ICONS.logbook },
 ];
 
 const FIELD: Record<Kind, { name: string; placeholder: string }> = {
@@ -86,7 +87,14 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
           }}
         />
       </div>
-      <Button ref={addButton} type="submit" variant="secondary" size="sm" disabled={sending}>
+      <Button
+        ref={addButton}
+        type="submit"
+        variant="secondary"
+        size="sm"
+        icon={ACTION_ICONS[kind]}
+        disabled={sending}
+      >
         Add
       </Button>
     </form>

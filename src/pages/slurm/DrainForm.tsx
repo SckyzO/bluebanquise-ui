@@ -1,6 +1,6 @@
 import { Button, Input, Textarea } from '@sckyzo/cosmos-react';
-import { CirclePause, CirclePlay } from 'lucide-react';
 import { useMemo, useRef } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { useRole } from '../../app/role';
 import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks';
 import { noticeTitle } from '../../components/actions/actionText';
@@ -91,7 +91,7 @@ export function DrainForm({
         <div className="flex flex-wrap gap-2">
           <Button
             intent="danger"
-            icon={CirclePause}
+            icon={ACTION_ICONS.drain}
             disabled={set === null || reasonError !== null}
             onClick={() => {
               if (set === null || reasonError !== null) return;
@@ -112,7 +112,7 @@ export function DrainForm({
           </Button>
           <Button
             variant="secondary"
-            icon={CirclePlay}
+            icon={ACTION_ICONS.resume}
             disabled={set === null}
             onClick={() => {
               if (set === null) return;

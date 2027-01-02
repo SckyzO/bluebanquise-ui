@@ -9,6 +9,7 @@ import {
 import { Info } from 'lucide-react';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import type { RulesFilter } from '../../app/rulesTab';
 import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
@@ -446,7 +447,12 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
           // The table offers it by itself for a search alone: it does not know the chip.
           emptyAction={
             none ? undefined : (
-              <Button variant="secondary" size="sm" onClick={clear}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={ACTION_ICONS.clearFilters}
+                onClick={clear}
+              >
                 Clear filters
               </Button>
             )

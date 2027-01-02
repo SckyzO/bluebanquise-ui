@@ -1,5 +1,6 @@
 import { Button, FormRow, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import type { NotifyFrom } from '../../app/notify/burst';
 import { playAlertSound, soundState, subscribeSound, unlockSound } from '../../app/notify/sound';
 import { notificationSupport, showNotification } from '../../app/notify/useAlertNotifier';
@@ -77,7 +78,7 @@ export function NotificationsSection(identity: SectionIdentity) {
       {...identity}
       description="For new firing alerts. Both are off until you turn them on."
       action={
-        <Button variant="secondary" onClick={sendTest}>
+        <Button variant="secondary" icon={ACTION_ICONS.sendTest} onClick={sendTest}>
           Send a test
         </Button>
       }

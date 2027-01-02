@@ -150,7 +150,7 @@ curl -u alice https://mgmt1.example.org/webui/cluster/api/hosts
 
 The answer has the list of your hosts under `"hosts"`. With a private authority, this check proves less: `curl` uses the machine's list of authorities and BBUI does not, so `curl` can pass where BBUI fails.
 
-Then log in to BBUI as an operator, open Operations, choose **Add a note** and write one on a host. When the note is saved, the address is right.
+Then log in to BBUI as an operator, open Operations, choose **Add a note…** and write one on a host. When the note is saved, the address is right.
 
 If the page says "Not saved" and `BBUI cannot read the cluster's host list. Try again later.`, look at `docker logs bbui`:
 

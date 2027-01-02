@@ -419,9 +419,11 @@ describe('the looks', () => {
     setWindowWidth(390);
     const phone = renderKpis(seeded(), 'operator', siteOf({ tilesLook }));
     expect(labels()).toEqual(PHONE);
-    const drawn = phone.container.innerHTML;
+    // Each render has ids of its own, for its tooltips.
+    const htmlOf = (el: HTMLElement) => el.innerHTML.replace(/_r_\w+_/g, 'id');
+    const drawn = htmlOf(phone.container);
     phone.unmount();
-    expect(renderKpis(seeded(), 'operator').container.innerHTML).toBe(drawn);
+    expect(htmlOf(renderKpis(seeded(), 'operator').container)).toBe(drawn);
   });
 
   it('say the same of the nodes, with a bar or with a ring', () => {

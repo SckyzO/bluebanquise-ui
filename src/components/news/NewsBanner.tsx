@@ -1,6 +1,7 @@
-import { IconButton, Link } from '@sckyzo/cosmos-react';
-import { Sparkles, TriangleAlert, X } from 'lucide-react';
+import { Button, Link } from '@sckyzo/cosmos-react';
+import { Sparkles, TriangleAlert } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import type { NowData } from '../../pages/operations/useOperations';
 import { Count } from './newsParts';
@@ -62,7 +63,7 @@ function Band({
 
 /**
  * What is new since the visit, in a line across the page under its title, when the reader chose it
- * in Profile: the newest by name, the rest as counts, and a cross that marks it all as seen.
+ * in Profile: the newest by name, the rest as counts, and a button that marks it all as seen.
  * `onHeight` hears its height in px before the page is painted, 0 while it is not there.
  */
 export function NewsBanner({
@@ -104,14 +105,15 @@ export function NewsBanner({
           .
         </p>
         {/* A finger has 44 px: `after` reaches past the button. */}
-        <IconButton
-          aria-label="Mark as seen"
-          tooltip
+        <Button
+          icon={ACTION_ICONS.markSeen}
+          size="sm"
+          variant="secondary"
           onClick={() => void news.markSeen()}
-          className="relative text-(--color-text-primary)! after:absolute after:-inset-1.5"
+          className="relative shrink-0 after:absolute after:-inset-1.5"
         >
-          <X aria-hidden />
-        </IconButton>
+          Mark as seen
+        </Button>
       </Band>
     </div>
   );

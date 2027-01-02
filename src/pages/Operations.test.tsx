@@ -63,7 +63,7 @@ describe('Operations', () => {
 
   it('Plan a maintenance and Add a note are disabled for a viewer, with "Operator role needed."', () => {
     renderPage('viewer');
-    for (const name of ['Plan a maintenance', 'Add a note']) {
+    for (const name of ['Plan a maintenance…', 'Add a note…']) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       // The tooltip describes the focusable wrapper of the disabled button: Now's disabled Assign
@@ -74,8 +74,8 @@ describe('Operations', () => {
 
   it('Plan a maintenance comes first, a secondary button with its icon', () => {
     renderPage('operator');
-    const plan = screen.getByRole('button', { name: 'Plan a maintenance' });
-    const note = screen.getByRole('button', { name: 'Add a note' });
+    const plan = screen.getByRole('button', { name: 'Plan a maintenance…' });
+    const note = screen.getByRole('button', { name: 'Add a note…' });
     expect(plan.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(plan.querySelector('svg')).not.toBeNull();
     // Each looks as Cosmos draws its variant.
@@ -103,7 +103,7 @@ describe('Operations', () => {
 
   it('opens the plan dialog for an operator, and gives the focus back to its button', async () => {
     renderPage('operator');
-    const button = screen.getByRole('button', { name: 'Plan a maintenance' });
+    const button = screen.getByRole('button', { name: 'Plan a maintenance…' });
     button.focus();
     fireEvent.click(button);
     const dialog = screen.getByRole('dialog', { name: 'Plan a maintenance' });
@@ -131,7 +131,7 @@ describe('Operations', () => {
       );
     }
     render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance…' }));
     fireEvent.change(screen.getByLabelText('Nodes'), { target: { value: 'c[065-068]' } });
     fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'BIOS 2.4' } });
     fireEvent.click(screen.getByText('Be a viewer'));
@@ -143,7 +143,7 @@ describe('Operations', () => {
 
   it('opens the note dialog for an operator', () => {
     renderPage('operator');
-    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note…' }));
     expect(within(screen.getByRole('dialog')).getByLabelText('Nodes')).toBeInTheDocument();
   });
 
@@ -166,7 +166,7 @@ describe('Operations', () => {
       );
     }
     render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note…' }));
     fireEvent.change(screen.getByLabelText('Nodes'), { target: { value: 'c001' } });
     fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: 'hello' } });
     fireEvent.click(screen.getByText('Be a viewer'));
@@ -236,8 +236,8 @@ describe('Operations, Now and the news', () => {
       ]);
       expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('table', { name: 'Items' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Add a note' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Plan a maintenance…' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add a note…' })).toBeInTheDocument();
       expect(newsCounter()).toHaveTextContent('8 new');
     }
   );
@@ -260,7 +260,7 @@ describe('Operations, Now and the news', () => {
 
   it('Add a note is the primary action, with its icon', () => {
     renderAt('/operations', 'operator');
-    const button = screen.getByRole('button', { name: 'Add a note' });
+    const button = screen.getByRole('button', { name: 'Add a note…' });
     expect(button.querySelector('svg')).not.toBeNull();
   });
 

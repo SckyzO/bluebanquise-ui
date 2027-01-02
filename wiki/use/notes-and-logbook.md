@@ -11,7 +11,7 @@ Both work in the demo and on a live site, for an [operator](roles.md). BBUI keep
 ## Write a note
 
 - **On one host:** open its page, go to the Journal card, type the note and click "Add".
-- **On several hosts:** in Operations, click "Add a note". Type the nodes, such as `c[001-004]`, then the note.
+- **On several hosts:** in Operations, click "Add a note…". Type the nodes, such as `c[001-004]`, then the note.
 - **On hosts that you selected:** in Hosts, tick them, then choose "Add note…" in the Actions menu.
 
 The field grows as you type, so you can read all your text. In the Journal card, `Enter` adds the note, which has one line there. In the "Add a note" dialogs, `Enter` adds it too, and `Shift` + `Enter` starts a new line. On a phone or a tablet, `Enter` starts a new line in these dialogs.

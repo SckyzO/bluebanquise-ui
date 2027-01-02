@@ -335,7 +335,7 @@ The Groups tab, for [operators](roles.md), has a line per group that sets someth
 
 The watch list, in the menu on the left, names the first hosts that need a look. Above 1,000 hosts, unless your site [says otherwise](../configure/look.md), it counts them by state instead: click "Error" to list the hosts in error.
 
-"Add a probe", at the top of the Groups tab, or of the list of hosts on a site without that tab, helps an operator to [prepare a new probe](add-a-probe.md) for Supervision.
+"Add a probe…", at the top of the Groups tab, or of the list of hosts on a site without that tab, helps an operator to [prepare a new probe](add-a-probe.md) for Supervision.
 
 ## A host's page
 
@@ -389,7 +389,7 @@ The alerts, grouped by name, and the silences. Click an alert to see its details
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-light.png#only-light)](../images/shots/alerts-light.png)
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-dark.png#only-dark)](../images/shots/alerts-dark.png)
 
-A group of more than 10 alerts starts closed. Its line says the racks where most nodes have the alert, then how many other hosts have it. Once it is open, each of these racks has one line, and the other alerts are in a table. "Silence rack r202 2 h" opens [the silence](silence-an-alert.md) of [an operator](roles.md) on the nodes of the rack that its line names, those that have the alert: you can change its length, and it asks for a comment. A node of the rack that gets the alert later is not silenced.
+A group of more than 10 alerts starts closed. Its line says the racks where most nodes have the alert, then how many other hosts have it. Once it is open, each of these racks has one line, and the other alerts are in a table. "Silence rack r202 2 h…" opens [the silence](silence-an-alert.md) of [an operator](roles.md) on the nodes of the rack that its line names, those that have the alert: you can change its length, and it asks for a comment. A node of the rack that gets the alert later is not silenced.
 
 [![The alert NodeDown on a cluster of 10,000 hosts, open: a line for the whole rack, then a table of the other alerts](../images/shots/alerts-storm-light.png#only-light)](../images/shots/alerts-storm-light.png)
 [![The alert NodeDown on a cluster of 10,000 hosts, open: a line for the whole rack, then a table of the other alerts](../images/shots/alerts-storm-dark.png#only-dark)](../images/shots/alerts-storm-dark.png)
@@ -421,7 +421,7 @@ Your photo and your own preferences: theme, where the news shows, time zone, the
 The Overview and Operations say [what is new since your visit](#what-is-new-since-your-visit). "New since your visit", in Preferences, has three cards, each with a drawing of the page. The choice holds for both pages.
 
 - **Counter**, the one you start with: a number beside the title. Click it for the list. It takes no room on the page.
-- **Banner**: a line under the title, with the three newest issues by name and how many others there are. The cross does what "Mark as seen" does: the line goes, and comes back when there is more. It adds a line to the page, so the list of the Overview may have fewer rows, or the page may go past your window.
+- **Banner**: a line under the title, with the three newest issues by name and how many others there are. "Mark as seen" is at its end: the line goes, and comes back when there is more. It adds a line to the page, so the list of the Overview may have fewer rows, or the page may go past your window.
 - **Bell**: at the top of the notifications, on every page, with the three newest issues by name. The number on the bell counts the news with the notifications. When you open the bell, the notifications are read. The news stays in the number until you click "Mark as seen". The bell beats for a notification that you have not read, never for the news alone.
 
 With nothing new, nothing shows. When nothing new came but a source has no fresh data, the banner turns orange and says which one. The bell says it too, with no number.

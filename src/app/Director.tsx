@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { IconTip } from '../components/IconTip';
 import type { Director as DirectorModel, DirectorState } from '../sim/director';
 import type { Scenario } from '../sim/scenarios';
 import { useDirectorState } from './directorContext';
@@ -177,14 +178,15 @@ export function Director({
       >
         {scenario !== null && (
           <>
-            <Button
-              variant="secondary"
-              icon={SkipBack}
-              disabled={step < 0}
-              onClick={() => director.previous()}
-              aria-label="Previous step: what was done by hand is lost"
-              title="Previous step: what was done by hand is lost"
-            />
+            <IconTip content="Previous step: what was done by hand is lost">
+              <Button
+                variant="secondary"
+                icon={SkipBack}
+                disabled={step < 0}
+                onClick={() => director.previous()}
+                aria-label="Previous step: what was done by hand is lost"
+              />
+            </IconTip>
             <Button
               ref={next}
               icon={SkipForward}
@@ -196,15 +198,17 @@ export function Director({
             </Button>
           </>
         )}
-        <Button
-          ref={expand}
-          variant="secondary"
-          icon={Clapperboard}
-          aria-label="Expand the Director"
-          onClick={() => onCollapse(false)}
-        >
-          {scenario === null ? 'Director' : undefined}
-        </Button>
+        <IconTip content="Expand the Director">
+          <Button
+            ref={expand}
+            variant="secondary"
+            icon={Clapperboard}
+            aria-label="Expand the Director"
+            onClick={() => onCollapse(false)}
+          >
+            {scenario === null ? 'Director' : undefined}
+          </Button>
+        </IconTip>
       </div>
     );
   }
@@ -223,15 +227,19 @@ export function Director({
             <Clapperboard className="size-4 shrink-0" aria-hidden />
             <h2 className="flex-1 text-base font-semibold">Director</h2>
             <span className="text-xs text-(--color-text-secondary)">Presenter only</span>
-            <Button
-              ref={collapse}
-              variant="ghost"
-              size="sm"
-              icon={ChevronDown}
-              aria-label="Collapse the Director"
-              onClick={() => onCollapse(true)}
-            />
-            <Button variant="ghost" size="sm" icon={X} aria-label="Close" onClick={onClose} />
+            <IconTip content="Collapse the Director">
+              <Button
+                ref={collapse}
+                variant="ghost"
+                size="sm"
+                icon={ChevronDown}
+                aria-label="Collapse the Director"
+                onClick={() => onCollapse(true)}
+              />
+            </IconTip>
+            <IconTip content="Close">
+              <Button variant="ghost" size="sm" icon={X} aria-label="Close" onClick={onClose} />
+            </IconTip>
           </div>
         </Card.Header>
         <Card.Body>

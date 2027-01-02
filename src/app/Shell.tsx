@@ -225,6 +225,7 @@ export function Shell() {
                     variant="outline"
                     size="lg"
                     aria-label="Customize"
+                    tooltip
                     onClick={() => setCustomizerOpen(true)}
                   >
                     <SlidersHorizontal aria-hidden />

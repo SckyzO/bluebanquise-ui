@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { IconTip } from '../../components/IconTip';
 import { useTwoColumns } from '../../components/table/widths';
 import {
   addWidget,
@@ -76,16 +77,17 @@ function Act({
   onClick: () => void;
 }) {
   return (
-    <IconButton
-      data-action={action}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      className="text-gray-600 disabled:pointer-events-none disabled:opacity-25 dark:text-gray-300"
-      onClick={onClick}
-    >
-      <Icon aria-hidden />
-    </IconButton>
+    <IconTip content={label}>
+      <IconButton
+        data-action={action}
+        aria-label={label}
+        disabled={disabled}
+        className="text-gray-600 disabled:pointer-events-none disabled:opacity-25 dark:text-gray-300"
+        onClick={onClick}
+      >
+        <Icon aria-hidden />
+      </IconButton>
+    </IconTip>
   );
 }
 
