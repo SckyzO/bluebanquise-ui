@@ -639,7 +639,7 @@ describe('the host page', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
-  it("the Overview starts with the to-do card, then the left column's cards, then the right column's", () => {
+  it('the Overview starts with the to-do card, then the cards of the left, middle and right columns', () => {
     mount('/hosts/c017');
     const panel = document.querySelector<HTMLElement>('[data-host-section="overview"]')!;
     const regions = within(panel)
@@ -650,11 +650,11 @@ describe('the host page', () => {
     expect(regions).toEqual([
       'Back to production',
       'Probes',
-      'Metrics',
       'Jobs',
-      'Logs',
-      'Journal',
       'Identity',
+      'Metrics',
+      'Journal',
+      'Logs',
     ]);
   });
 

@@ -75,7 +75,7 @@ test('the Drift findings draw no frame of their own', async ({ page }) => {
   // The steps follow their views: the probe that finds the drift brings the page back to g042's
   // Overview, where Identity says it, and its link opens the Inventory tab with the findings.
   const differs = page.getByRole('link', { name: /^Differs: / });
-  // Identity starts folded: its toggle is opened on each step, before looking for the drift.
+  // Identity may start folded: its toggle is opened on each step, before looking for the drift.
   const identity = page.getByRole('region', { name: 'Identity' }).getByRole('button', {
     name: /Toggle/,
   });
