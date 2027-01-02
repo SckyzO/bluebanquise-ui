@@ -32,7 +32,7 @@ export interface BatchState {
 }
 
 /** A take-out's second step: Start maintenance on the nodes the drain took, once its job ended. */
-export interface MaintenanceStep {
+interface MaintenanceStep {
   /** Its pack job; null until it is sent, and when it was not or had no node to go to. */
   job: string | null;
   /** Why it was not sent: the pack's refusal, or `NOT_SENT_ROLE`; null otherwise. */

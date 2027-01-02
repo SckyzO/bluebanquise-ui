@@ -75,7 +75,8 @@ test('the button of an action opens its result, with the focus in it, then on wh
   page,
 }) => {
   await page.goto('/hosts');
-  await bootFromNetwork(page, 'c[328-330]');
+  // No toast says what an open result shows: it is closed before the end.
+  await bootFromNetwork(page, 'c[328-330]', false);
   const search = page.getByRole('button', { name: /^Search/ }).first();
   await search.focus();
   await toast(page, 'Next boot: network (PXE)')
