@@ -57,8 +57,9 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: 'script', label: 'Your own script' },
 ];
 
-// The buttons of a foot have no icon, and Cosmos draws one in its copy button whatever it is asked.
-const NO_ICON = '[&>span:first-child]:hidden';
+// The buttons of a foot have no icon, and Cosmos draws one in its copy button whatever it is asked,
+// with "Failed" and "Copied" beside it: without it, they go to the middle.
+const NO_ICON = '[&>span]:text-center [&>span:first-child]:hidden';
 
 export function AddProbePanel({
   draft,
