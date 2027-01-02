@@ -82,17 +82,17 @@ function Labels({
     rows.every(([, value]) => value === undefined) ? null : (
       <DrawerSection title={title}>
         <DescriptionList compact>
-        {rows.map(([name, value]) =>
-          value === undefined ? null : (
-            <DescriptionList.Item key={name} label={name} mono>
-              {name === 'host' && host !== undefined && canOpen ? (
-                <Link href={`/hosts/${host.name}`}>{value}</Link>
-              ) : (
-                value
-              )}
-            </DescriptionList.Item>
-          )
-        )}
+          {rows.map(([name, value]) =>
+            value === undefined ? null : (
+              <DescriptionList.Item key={name} label={name} mono>
+                {name === 'host' && host !== undefined && canOpen ? (
+                  <Link href={`/hosts/${host.name}`}>{value}</Link>
+                ) : (
+                  value
+                )}
+              </DescriptionList.Item>
+            )
+          )}
         </DescriptionList>
       </DrawerSection>
     );
@@ -210,7 +210,7 @@ export function AlertDetail({
               </Button>
             )}
             <Button
-              variant="secondary"
+              variant="primary"
               icon={VolumeX}
               disabled={alert.state === 'silenced'}
               onClick={() => actions.silence(alert)}

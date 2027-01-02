@@ -190,12 +190,15 @@ export function NodeMenus({
   onOpen,
   running = null,
   probeVariant = 'primary',
+  isOneMenu = false,
 }: {
   hosts: readonly Host[];
   onOpen(item: MenuItem, returnFocus: RefObject<HTMLElement | null>): void;
   /** While the host page's run goes on its node, why Take out of production is disabled. */
   running?: string | null;
   probeVariant?: 'primary' | 'secondary';
+  /** On a phone: Probe now and Power are in the Actions menu. */
+  isOneMenu?: boolean;
 }) {
   const { role } = useRole();
   const { can } = useSource();
@@ -242,22 +245,24 @@ export function NodeMenus({
   return (
     <>
       {/* Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item. */}
-      <OperatorButton
-        needs="actions"
-        variant={probeVariant}
-        icon={RefreshCw}
-        loading={probing}
-        why={none ? NO_NODE_CHECKED : null}
-        tooltip={
-          one
-            ? PROBE_TOOLTIP
-            : `Runs the probes of these ${total} nodes now, outside the regular loop.`
-        }
-        onClick={() => send('probe', names, '')}
-      >
-        {probing ? 'Probing…' : menuLabel('probe')}
-      </OperatorButton>
-      {can.actions && (
+      {!isOneMenu && (
+        <OperatorButton
+          needs="actions"
+          variant={probeVariant}
+          icon={RefreshCw}
+          loading={probing}
+          why={none ? NO_NODE_CHECKED : null}
+          tooltip={
+            one
+              ? PROBE_TOOLTIP
+              : `Runs the probes of these ${total} nodes now, outside the regular loop.`
+          }
+          onClick={() => send('probe', names, '')}
+        >
+          {probing ? 'Probing…' : menuLabel('probe')}
+        </OperatorButton>
+      )}
+      {can.actions && !isOneMenu && (
         <Menu>
           <TriggerTooltip none={none} content={POWER_TOOLTIP}>
             <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
@@ -303,9 +308,22 @@ export function NodeMenus({
           width="w-[27rem]"
           className="max-w-[calc(100vw-1rem)]"
         >
+          {isOneMenu && can.actions && (
+            <>
+              <Menu.Item
+                icon={RefreshCw}
+                disabled={probing || role === 'viewer'}
+                description={PROBE_TOOLTIP}
+                onSelect={() => send('probe', names, '')}
+              >
+                {menuLabel('probe')}
+              </Menu.Item>
+              <Menu.Separator />
+            </>
+          )}
           <MenuGroups
             items={items}
-            groups={ACTION_GROUPS}
+            groups={isOneMenu ? [...POWER_GROUPS, ...ACTION_GROUPS] : ACTION_GROUPS}
             total={total}
             onPick={(item) => onOpen(item, actionsTrigger)}
           />

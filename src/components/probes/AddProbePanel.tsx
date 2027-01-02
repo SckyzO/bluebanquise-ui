@@ -195,20 +195,6 @@ export function AddProbePanel({
       hasForm
       onClose={onClose}
       returnFocus={returnFocus}
-      link={
-        copy !== null && (
-          <>
-            {copy.failed !== null && (
-              <p key={copy.n} role="alert" className="text-xs text-red-700 dark:text-red-400">
-                {copy.failed}
-              </p>
-            )}
-            <p role="status" className="sr-only">
-              {copy.failed === null && <span key={copy.n}>Copied</span>}
-            </p>
-          </>
-        )
-      }
       actions={
         isScript ? (
           <Clipboard
@@ -228,28 +214,6 @@ export function AddProbePanel({
                 {run === null ? 'Try it' : 'Try again'}
               </Button>
             )}
-            <Clipboard
-              variant="button"
-              buttonVariant="secondary"
-              size="md"
-              value={
-                probe.entry === null
-                  ? ''
-                  : wholeBlock(
-                      probe.entry,
-                      chosen.map((c) => c.name)
-                    )
-              }
-              labels={{ copy: 'Copy the whole block', copied: 'Copied', failed: 'Failed' }}
-              disabled={!ready}
-              onCopy={() => onCopy(true)}
-              onError={() =>
-                // That one block is not on the page: there is nothing to select.
-                several
-                  ? copied('The browser refused the copy. Copy each block instead.')
-                  : onCopy(false)
-              }
-            />
             {!several && (
               <Clipboard
                 variant="button"
@@ -266,6 +230,18 @@ export function AddProbePanel({
         )
       }
     >
+      {copy !== null && (
+        <>
+          {copy.failed !== null && (
+            <p key={copy.n} role="alert" className="text-xs text-red-700 dark:text-red-400">
+              {copy.failed}
+            </p>
+          )}
+          <p role="status" className="sr-only">
+            {copy.failed === null && <span key={copy.n}>Copied</span>}
+          </p>
+        </>
+      )}
       <div className="@container/probe">
         <div className="grid gap-x-9 gap-y-6 @min-[900px]/probe:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
@@ -452,13 +428,41 @@ export function AddProbePanel({
                     />
                   )}
                   {ready && (
-                    <p className="text-xs text-(--color-text-secondary)">
-                      “Copy the whole block” is only for a site that does not set{' '}
-                      <span className="font-mono wrap-anywhere">
-                        bluebanquise_supervision_checks
-                      </span>{' '}
-                      yet. Where it is set, it would replace every other probe.
-                    </p>
+                    <>
+                      <p className="text-xs text-(--color-text-secondary)">
+                        “Copy the whole block” is only for a site that does not set{' '}
+                        <span className="font-mono wrap-anywhere">
+                          bluebanquise_supervision_checks
+                        </span>{' '}
+                        yet. Where it is set, it would replace every other probe.
+                      </p>
+                      <Clipboard
+                        variant="button"
+                        buttonVariant="secondary"
+                        size="md"
+                        value={
+                          probe.entry === null
+                            ? ''
+                            : wholeBlock(
+                                probe.entry,
+                                chosen.map((c) => c.name)
+                              )
+                        }
+                        labels={{
+                          copy: 'Copy the whole block',
+                          copied: 'Copied',
+                          failed: 'Failed',
+                        }}
+                        disabled={!ready}
+                        onCopy={() => onCopy(true)}
+                        onError={() =>
+                          // That one block is not on the page: there is nothing to select.
+                          several
+                            ? copied('The browser refused the copy. Copy each block instead.')
+                            : onCopy(false)
+                        }
+                      />
+                    </>
                   )}
                 </div>
               </>

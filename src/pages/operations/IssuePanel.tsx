@@ -4,7 +4,7 @@
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
 // beside it. A viewer reads states and names only: the public titles, the nodes as text,
 // no thread, and every action disabled. An action the source cannot do is absent.
-import { EmptyState, Link } from '@sckyzo/cosmos-react';
+import { EmptyState } from '@sckyzo/cosmos-react';
 import {
   useCallback,
   useEffect,
@@ -18,7 +18,6 @@ import { focusHeading, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { AppDrawer } from '../../components/AppDrawer';
-import { proto } from '../../components/proto';
 import { breakable } from '../../components/breakable';
 import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
@@ -100,13 +99,6 @@ function itemLine(
 function backLine(back: BackRow, now: number, timeZone: string | undefined): string {
   const out = back.outSince === null ? '' : `, out ${formatDuration(back.at - back.outSince)}`;
   return `Back in production at ${formatWhen(back.at, now, timeZone)} by ${back.by}${out}`;
-}
-
-/** "On the 4 checked nodes: c[301-304].", which the controls act on. */
-function checkedLine(names: string[]): string {
-  if (names.length === 0) return 'No node checked.';
-  if (names.length === 1) return `On the checked node: ${names[0]}.`;
-  return `On the ${names.length} checked nodes: ${fold(names)}.`;
 }
 
 /** The panel on `node`'s item or return, or what it says once neither holds the node. */
@@ -326,9 +318,9 @@ export function IssuePanel({
       )}
     </span>
   );
-  const nodeControls = <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />;
-  const acting = breakable(checkedLine(checked.map((h) => h.name)));
-  const inBody = proto('issue') === 'body';
+  const nodeControls = (
+    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" isOneMenu={phone} />
+  );
 
   return (
     <>
@@ -350,17 +342,8 @@ export function IssuePanel({
         subject={node}
         onClose={onClose}
         returnFocus={backToRow}
-        note={hosts !== null && !inBody && acting}
-        link={
-          hosts !== null && (
-            <Link href={`/hosts?${new URLSearchParams({ nodes: fold(hosts) })}`}>
-              Show these hosts
-            </Link>
-          )
-        }
         actions={
-          hosts !== null &&
-          !inBody && (
+          hosts !== null && (
             <>
               {nodeControls}
               {claimControl}
@@ -383,15 +366,6 @@ export function IssuePanel({
             {/* The panel shows the jobs on a site with the Slurm pack alone. */}
             {hasSlurm(snapshot) && (
               <RefreshError error={readRefreshError(snapshot.reads.jobs, SLURMRESTD)} />
-            )}
-            {inBody && (
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  {claimControl}
-                  {nodeControls}
-                </div>
-                <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{acting}</p>
-              </div>
             )}
             <IssueNodes
               item={item}

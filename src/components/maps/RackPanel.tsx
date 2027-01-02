@@ -165,13 +165,12 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
         }
         subject={unit.kind === 'rack' ? unit.name : set}
         onClose={onClose}
-        link={to !== null && <CosmosLink href={to}>Show these hosts</CosmosLink>}
-        actions={actions.map((item) => (
+        actions={actions.map((item, i) => (
           <OperatorButton
             key={item.key}
             needs="actions"
             why={item.disabled}
-            variant="secondary"
+            variant={i === actions.length - 1 ? 'primary' : 'secondary'}
             onClick={act(item)}
           >
             {item.label}
@@ -179,7 +178,16 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
         ))}
       >
         <NodeStateBar states={states} counts={counts} labels={{ empty: 'No data yet' }} />
-        <DrawerSection title="Nodes">
+        <DrawerSection
+          title="Nodes"
+          end={
+            to !== null && (
+              <CosmosLink href={to} className="ms-auto font-normal">
+                Show these hosts
+              </CosmosLink>
+            )
+          }
+        >
           <NodeTiles hosts={hosts} layer={layer} snapshot={snapshot} />
         </DrawerSection>
         <DrawerSection title="What is wrong">

@@ -2,4 +2,4 @@
 const chosen = new URLSearchParams(
   typeof localStorage === 'undefined' ? '' : (localStorage.getItem('bbui.proto') ?? '')
 );
-export const proto = (name: 'veil' | 'widths' | 'issue') => chosen.get(name);
+export const proto = (name: 'veil' | 'widths' | 'foot') => chosen.get(name);

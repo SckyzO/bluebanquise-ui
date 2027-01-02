@@ -1,5 +1,5 @@
 // The one frame of every drawer: its width, its veil, its head, its foot, its focus and its slide.
-import { Drawer } from '@sckyzo/cosmos-react';
+import { Button, Drawer } from '@sckyzo/cosmos-react';
 import {
   createContext,
   Fragment,
@@ -108,8 +108,7 @@ export function AppDrawer({
   onClose,
   returnFocus,
   hasColumns = false,
-  note,
-  link,
+  reset,
   actions,
   children,
 }: {
@@ -127,10 +126,8 @@ export function AppDrawer({
   returnFocus?: RefObject<HTMLElement | null>;
   /** The columns have their own padding, and scroll apart. */
   hasColumns?: boolean;
-  /** Over the actions: what they act on, when that is not the whole drawer. */
-  note?: ReactNode;
-  /** At the start of the foot: a link to the page, or the way back to the site's choices. */
-  link?: ReactNode;
+  /** At the start of the foot: gives the choices back to the site. */
+  reset?: { isOn: boolean; onReset: () => void };
   /** At the end of the foot, the main one last. */
   actions?: ReactNode;
   children: ReactNode;
@@ -189,6 +186,7 @@ export function AppDrawer({
   }, [isOpen, findBack]);
 
   const veil = proto('veil');
+  const hasClose = proto('foot') === 'b';
   return (
     <Drawer
       open={isOpen}
@@ -203,12 +201,20 @@ export function AppDrawer({
       <Drawer.Body className={hasColumns ? 'overflow-hidden! p-0!' : undefined}>
         {hasColumns ? children : <div className="flex flex-col gap-6">{children}</div>}
       </Drawer.Body>
-      {(Boolean(link) || Boolean(actions)) && (
-        <Drawer.Footer className="flex-wrap">
-          {note && (
-            <p className="w-full text-sm wrap-anywhere text-(--color-text-secondary)">{note}</p>
+      {(hasClose || reset !== undefined || Boolean(actions)) && (
+        // One line, buttons alone, each with its words and no icon; the arrow says that one opens a menu.
+        <Drawer.Footer className="flex-nowrap whitespace-nowrap [&_button_svg:not(.lucide-chevron-down)]:hidden">
+          {hasClose && (
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
           )}
-          {link && <div className="me-auto flex items-center max-sm:w-full">{link}</div>}
+          {reset && (
+            <Button variant="secondary" disabled={!reset.isOn} onClick={reset.onReset}>
+              Reset
+            </Button>
+          )}
+          <span className="me-auto" />
           {actions}
         </Drawer.Footer>
       )}

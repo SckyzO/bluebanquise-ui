@@ -169,13 +169,6 @@ export function TestProbePanel({
       hasForm
       onClose={onClose}
       returnFocus={returnFocus}
-      link={
-        copyFailed && (
-          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
-            The browser refused the copy. Select the lines and copy them.
-          </p>
-        )
-      }
       actions={
         <>
           <Button variant="secondary" disabled={!isReady} onClick={() => onAdd(probe, args)}>
@@ -194,6 +187,11 @@ export function TestProbePanel({
         </>
       }
     >
+      {copyFailed && (
+        <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+          The browser refused the copy. Select the lines and copy them.
+        </p>
+      )}
       <PackProbeFields
         scripts={list}
         installed={list}
