@@ -1,6 +1,6 @@
 import { AlertBanner, Button, Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { CircleStop, List, Play, RefreshCw, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { PACK_NAMES } from '../../data/actionNames';
@@ -21,6 +21,13 @@ import {
 } from './sentResult';
 import { hasBatchesLeft, useBatches } from './useBatches';
 import { useOpen } from './useOpen';
+
+/** The most reasons with a box each; past it, one box holds the nodes of the others. */
+const REASONS_SHOWN = 50;
+
+/** The reason without its node: a second node that fails for it must not make another box. */
+const keyOf = (reason: string[], hosts: string[]) =>
+  (hosts.length === 1 ? reason.flatMap((part) => part.split(hosts[0]!)) : reason).join('\n');
 
 /**
  * The result of an action, the same as it goes, after it and from the bell: in the title, how many
@@ -110,7 +117,8 @@ export function ResultView({
   const close = useRef<HTMLButtonElement>(null);
   // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
   useEffect(() => close.current?.focus(), []);
-  useEffect(() => open(sent.id), [open, sent.id]);
+  // Before any other effect: an action that ends as it is sent would have its toast first.
+  useLayoutEffect(() => open(sent.id), [open, sent.id]);
   // The button pressed goes away with what it answers: Close takes the focus.
   const answer = (act: (id: string) => void) => {
     act(sent.id);
@@ -120,8 +128,20 @@ export function ResultView({
   // These buttons also go by themselves, with the last batch or after a long sleep.
   useEffect(() => {
     if (document.activeElement === document.body) close.current?.focus();
-  }, [left, asking]);
+  }, [left, asking, over]);
 
+  // A pack may give each node a reason of its own.
+  const others = failures.slice(REASONS_SHOWN);
+  const shownFailures =
+    others.length < 2
+      ? failures
+      : [
+          ...failures.slice(0, REASONS_SHOWN),
+          {
+            reason: [`${countText(others.length)} other reasons`],
+            hosts: others.flatMap((failure) => failure.hosts),
+          },
+        ];
   // With one reason, its box has the buttons.
   const failed = failures.length > 1 ? failures.flatMap((failure) => failure.hosts) : [];
   const openFailed = failed.length > 0 ? openPage(failed) : null;
@@ -146,7 +166,7 @@ export function ResultView({
           {!isOnly && (
             <Counted
               counts={counts}
-              isKnown={done.length + counts.failed > 0}
+              isKnown={result.isKnown}
               waitingLabel={maintenance === null ? 'Not sent yet' : 'Drained'}
             />
           )}
@@ -185,11 +205,11 @@ export function ResultView({
             />
           </div>
         ))}
-        {failures.map(({ reason, hosts: on }) => {
+        {shownFailures.map(({ reason, hosts: on }) => {
           const retry = sendAgain(on);
           return (
             <NodesBox
-              key={reason.join('\n')}
+              key={keyOf(reason, on)}
               look="failed"
               why={reason}
               hosts={on}

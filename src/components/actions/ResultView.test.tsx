@@ -513,6 +513,26 @@ describe('ResultView', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/hosts/c304');
   });
 
+  it('a reason per node makes 50 boxes, then one for the rest', () => {
+    const hosts = names(60);
+    const { publish, onRetry } = mountResult(sentDrain(hosts));
+    publish(Object.fromEntries(hosts.map((h, i) => [h, { ok: false, detail: `error ${i} here` }])));
+    expect(within(dialog()).getAllByRole('group')).toHaveLength(51);
+    fireEvent.click(within(box('10 other reasons')).getByRole('button', { name: 'Retry the 10' }));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(names(10, 51));
+  });
+
+  it('keeps the focus in a box when a second node fails for its reason', () => {
+    const { publish } = mountResult();
+    const detail = (host: string) => ({ ok: false, detail: `${host} is not a node` });
+    publish({ c302: detail('c302') });
+    button('Open c302').focus();
+    const before = within(dialog()).getByText(/is not a node/);
+    publish({ c302: detail('c302'), c303: detail('c303') });
+    expect(before).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('the reason given, and no line of the Journal', () => {
     mountResult();
     expect(dialog()).toHaveTextContent(`Reason given: "${REASON}"`);
@@ -671,7 +691,7 @@ describe('ResultView', () => {
     act(() => publish([again]));
     expect(packs.maintStart).toHaveBeenCalledTimes(2);
     expect(packs.maintStart).toHaveBeenLastCalledWith(['c302'], REASON, 'jdoe');
-    expect(box('Starting their maintenance')).toBeInTheDocument();
+    expect(box('Starting its maintenance')).toBeInTheDocument();
     act(() => publish([again, maintenance('j-maint-start-4', ['c302'])]));
     expect(dialog()).toHaveAccessibleName('Take out of production: c302 done');
   });

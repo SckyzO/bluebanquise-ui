@@ -10,9 +10,9 @@ import { useBatches } from './actions/useBatches';
 
 /**
  * What a finished job did, whoever asked for it, in the window that an action has as it is sent
- * (`ResultView`). A job that this tab started opens its whole action, with every batch of a power
- * change and both steps of a take-out; the packs do not say that two jobs go together, so the job of
- * anybody else opens alone.
+ * (`ResultView`). A job that a dialog of this tab started opens its whole action, with every batch of a
+ * power change and both steps of a take-out. The packs do not say that two jobs go together, so the
+ * job of anybody else opens alone, and so does each step that a host's page ran.
  */
 export function JobResultDialog({
   job,

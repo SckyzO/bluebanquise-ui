@@ -36,20 +36,25 @@ export interface ActionResult {
   waiting: Group[];
   /** Never sent, unless somebody asks for it again. */
   notSent: Group[];
+  /** Whether a pack has said something of a node: before it, no count is known. */
+  isKnown: boolean;
 }
 
 /** What a batch left unsent by BBUI says; any other text is the refusal of the pack. */
 const LEFT: ReadonlySet<string> = new Set([NOT_SENT_ROLE, NOT_SENT_STOPPED]);
 
-/** A take-out's nodes that the drain took, and whose maintenance a change of role kept back. */
-const ONLY_DRAINED = 'Drained, but their maintenance was not sent: your role changed.';
+const theirs = (hosts: readonly string[]) => (hosts.length === 1 ? 'its' : 'their');
 
-/** "batch 2", "batches 2 and 3", "batches 3 to 40": these batches, by their place, in order. */
+/** "batch 2", "batches 2 and 3", "batches 3 to 40", "batches 1, 3 and 4": by their place, in order. */
 function callsText(call: string, at: readonly number[]): string {
   const many = call === 'batch' ? 'batches' : `${call}s`;
   const first = at[0]! + 1;
   const last = at.at(-1)! + 1;
   if (at.length === 1) return `${call} ${first}`;
+  if (last - first >= at.length) {
+    const before = at.slice(0, -1).map((i) => i + 1);
+    return `${many} ${before.join(', ')} and ${last}`;
+  }
   return `${many} ${first} ${at.length === 2 ? 'and' : 'to'} ${last}`;
 }
 
@@ -121,6 +126,12 @@ function add(to: Tally, hosts: readonly string[], job: ActionJob | undefined): v
   for (const host of failedHosts(mine)) to.failed.push({ host, reason: reasonOf(job, host) });
 }
 
+/** Whether it has a key, without a list of them all. */
+function hasAny(results: object): boolean {
+  for (const _ in results) return true;
+  return false;
+}
+
 const group = (why: string, hosts: string[]): Group[] =>
   hosts.length === 0 ? [] : [{ why, hosts: hosts.sort(compare) }];
 
@@ -143,6 +154,13 @@ export function resultOf(
   let running: Group[] = [];
   let waiting: Group[] = [];
   const notSent: Group[] = [];
+  const isKnown =
+    answered !== null ||
+    sent.jobs.some((id) => {
+      const job = jobs.get(id);
+      if (job === undefined) return false;
+      return job.state === 'running' ? hasAny(job.results) : !hasNoResult(job);
+    });
   const jobOf = (id: string | null) => (id === null ? undefined : jobs.get(id));
 
   if (answered !== null) {
@@ -150,7 +168,10 @@ export function resultOf(
     const byText = new Map<string, string[]>();
     for (const host of hosts) {
       const text = answered[host];
-      if (text !== undefined) byText.set(text, [...(byText.get(text) ?? []), host]);
+      if (text === undefined) continue;
+      const on = byText.get(text);
+      if (on === undefined) byText.set(text, [host]);
+      else on.push(host);
     }
     for (const [why, on] of byText) answers.push({ why, hosts: on });
   } else if (maintenance !== null) {
@@ -164,14 +185,17 @@ export function resultOf(
     } else add(tally, rest, drain);
     const draining = tally.running;
     tally.running = [];
-    if (maintenance.refused === NOT_SENT_ROLE) notSent.push(...group(ONLY_DRAINED, drained));
-    else if (maintenance.refused !== null) {
+    if (maintenance.refused === NOT_SENT_ROLE) {
+      // The drain took them, and a change of role kept the rest back.
+      const why = `Drained, but ${theirs(drained)} maintenance was not sent: your role changed.`;
+      notSent.push(...group(why, drained));
+    } else if (maintenance.refused !== null) {
       for (const host of drained) tally.failed.push({ host, reason: maintenance.refused });
     } else if (maintenance.job !== null) add(tally, drained, jobOf(maintenance.job));
     else waiting = group('Drained, maintenance next', drained);
     running = [
       ...group('Draining in Slurm', draining),
-      ...group('Starting their maintenance', tally.running),
+      ...group(`Starting ${theirs(tally.running)} maintenance`, tally.running),
     ];
   } else if (batches !== null) {
     const at: number[] = [];
@@ -201,7 +225,6 @@ export function resultOf(
     else if (left.length > 0) waiting = group(waitingText(call, left, noTime, timeZone), names);
   } else {
     add(tally, hosts, jobOf(sent.jobs[0]!));
-    const isKnown = tally.done.length + tally.failed.length > 0;
     running = group(isKnown ? 'Running' : 'Running: the results come when it ends', tally.running);
   }
 
@@ -214,6 +237,7 @@ export function resultOf(
     running,
     waiting,
     notSent,
+    isKnown,
   };
 }
 
@@ -236,18 +260,17 @@ export function countOf(result: ActionResult, sent: Sent): string {
   const failed = sizeOf(result.failures);
   const lost = sizeOf(result.lost);
   const notSent = sizeOf(result.notSent);
-  const isKnown = result.done.length + failed + lost > 0;
   const over = isOver(result, sent);
   if (total === 1) {
     const host = sent.hosts[0]!;
     if (!over) return `running on ${host}`;
     if (lost > 0) return `no result for ${host}`;
-    if (notSent > 0) return `${host} not sent`;
+    if (notSent > 0) return `${host} ${sent.maintenance === null ? 'not sent' : 'drained only'}`;
     return `${host} ${failed > 0 ? 'failed' : 'done'}`;
   }
   const isStopped = notSent > 0 && !sent.asking;
   const stopped = isStopped ? 'stopped, ' : '';
-  if (!over && !isKnown) {
+  if (!over && !result.isKnown) {
     const asked = total - sizeOf(result.waiting) - notSent;
     if (sent.batches === null) return `running on ${countText(total)} nodes`;
     return `${isStopped ? stopped : 'running, '}${countText(asked)} ${of} nodes sent`;
@@ -288,9 +311,11 @@ export function nextText(
   const { batches, maintenance } = sent;
   if (maintenance !== null) {
     if (running.length === 0 && waiting.length === 0) return null;
-    return maintenance.job === null
-      ? 'Step 1 of 2: Slurm drains the nodes. Their maintenance starts when this ends.'
-      : 'Step 2 of 2: Supervision starts their maintenance.';
+    const isOne = sent.hosts.length === 1;
+    if (maintenance.job !== null) {
+      return `Step 2 of 2: Supervision starts ${isOne ? 'its' : 'their'} maintenance.`;
+    }
+    return `Step 1 of 2: Slurm drains the ${isOne ? 'node. Its' : 'nodes. Their'} maintenance starts when this ends.`;
   }
   const next = batches === null || sent.asking ? undefined : leftOf(batches)[0];
   if (batches === null || next === undefined) return null;
@@ -303,7 +328,8 @@ export function nextText(
   // Nothing runs: the last one sent has ended, or its pack refused it.
   if (at.length === 0) {
     const last = callsText(call, [next.at - 1]);
-    const ended = `${last[0]!.toUpperCase()}${last.slice(1)} of ${batches.length} has ended.`;
+    const how = batches[next.at - 1]!.refused === null ? 'has ended' : 'was refused';
+    const ended = `${last[0]!.toUpperCase()}${last.slice(1)} of ${batches.length} ${how}.`;
     return noTime ? ended : `${ended} ${goes}`;
   }
   const calls = callsText(call, at);

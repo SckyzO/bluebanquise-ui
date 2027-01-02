@@ -92,6 +92,9 @@ function JobWatch({ onJobs }: { onJobs(jobs: ActionJob[]): void }) {
   return null;
 }
 
+/** How many actions this tab holds, for their result to open again. */
+const KEPT = 50;
+
 /**
  * A step sent after the action's first call: its job, else why it did not go, the pack's message,
  * or null when the role lost the right to send it.
@@ -143,19 +146,40 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   const [sent, setSent] = useState<ReadonlyMap<string, SentAction>>(() => new Map());
   // The power changes whose batches are not all sent, by their first job's id.
   const sendings = useRef(new Map<string, Sending>());
-  // The actions whose result is open: it says what their toast would.
-  const opened = useRef(new Set<string>());
+  // The actions whose result is open, and how many times: it says what their toast would.
+  const opened = useRef(new Map<string, number>());
   // The take-outs whose drain job has not ended yet, by the drain's id: a ref, so that each is
   // followed up once. The jobs are watched while there is one.
   const draining = useRef(new Map<string, SentAction>());
-  // The jobs of the actions held, as last seen; null before any list shows one. They are watched until
-  // each has ended.
-  const held = useRef(new Map<string, ActionJob | null>());
+  // The jobs of the actions held, as last seen, with their action; no job before any list shows one.
+  // They are watched until each has ended.
+  const held = useRef(new Map<string, { action: string; job: ActionJob | null }>());
   const [watching, setWatching] = useState(false);
-  const watch = useCallback((job: string) => {
-    held.current.set(job, null);
+  const watch = useCallback((job: string, action: string) => {
+    held.current.set(job, { action, job: null });
     setWatching(true);
   }, []);
+  // Holds an action with its first job. Past KEPT the oldest go, but for those that run or are open.
+  const hold = useCallback(
+    (action: SentAction) => {
+      watch(action.id, action.id);
+      const busy = new Set([...opened.current.keys(), ...sendings.current.keys()]);
+      for (const id of draining.current.keys()) busy.add(id);
+      const ids = new Set<string>();
+      for (const { action: id, job } of held.current.values()) {
+        ids.add(id);
+        if (job === null || job.state === 'running') busy.add(id);
+      }
+      const gone = new Set([...ids].slice(0, -KEPT).filter((id) => !busy.has(id)));
+      for (const [job, { action: id }] of held.current) if (gone.has(id)) held.current.delete(job);
+      setSent((all) => {
+        const next = new Map(all).set(action.id, action);
+        for (const id of gone) next.delete(id);
+        return next;
+      });
+    },
+    [watch]
+  );
 
   // Another cluster numbers its jobs from the start again: what was sent on the last one is dropped
   // in the render that shows the new one, before its jobs are read.
@@ -372,7 +396,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
           next + n < count || opened.current.has(first) ? COUNTED : undefined
         );
         if ('job' in step) {
-          watch(step.job);
+          watch(step.job, first);
           const [from, sentAt] = [next, source.getSnapshot().now];
           change((now) => ({
             jobs: [...now.jobs, step.job],
@@ -488,23 +512,21 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         dismissBatchToast(first);
       };
 
-      setSent((all) => new Map(all).set(first, action));
       sendings.current.set(first, { wake, tell, stop, resume, leave, drop });
-      watch(first);
+      hold(action);
       tellSoon(first);
       wake();
       return action;
     },
-    [run, source, user, sendStep, recordNotSent, tellSoon, watch]
+    [run, source, user, sendStep, recordNotSent, tellSoon, watch, hold]
   );
 
   const follow = useCallback<Batches['follow']>(
     (action) => {
       if (action.maintenance !== null) draining.current.set(action.id, action);
-      setSent((all) => new Map(all).set(action.id, action));
-      watch(action.id);
+      hold(action);
     },
-    [watch]
+    [hold]
   );
 
   // A take-out's second step, on the nodes its drain took. Not sent, they stay drained: the result
@@ -534,7 +556,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
           maintenance: { job, refused },
         });
       });
-      if ('job' in step) return watch(step.job);
+      if ('job' in step) return watch(step.job, takeOut.id);
       recordNotSent(ask.name, hosts, step.refused ?? ROLE_CHANGED, takeOut.by);
       if (isOpen) return;
       if (step.refused === null) toastRoleLost('maintStart', hosts);
@@ -550,7 +572,10 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   // ends the take-out there.
   const jobsSeen = useCallback(
     (jobs: ActionJob[]) => {
-      for (const job of jobs) if (held.current.has(job.id)) held.current.set(job.id, job);
+      for (const job of jobs) {
+        const mine = held.current.get(job.id);
+        if (mine !== undefined) mine.job = job;
+      }
       for (const [id, takeOut] of draining.current) {
         const drain = jobs.find(
           (job) => job.id === id && job.pack === 'slurm' && job.action === 'drain'
@@ -562,7 +587,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       }
       for (const sending of [...sendings.current.values()]) sending.wake();
       const isRunning = [...held.current.values()].some(
-        (job) => job === null || job.state === 'running'
+        ({ job }) => job === null || job.state === 'running'
       );
       if (draining.current.size === 0 && sendings.current.size === 0 && !isRunning) {
         setWatching(false);
@@ -573,9 +598,11 @@ export function BatchRunner({ children }: { children: ReactNode }) {
 
   const open = useCallback<Batches['open']>(
     (id) => {
-      opened.current.add(id);
+      opened.current.set(id, (opened.current.get(id) ?? 0) + 1);
       if (sendings.current.has(id)) dismissBatchToast(id);
       return () => {
+        const left = opened.current.get(id)! - 1;
+        if (left > 0) return void opened.current.set(id, left);
         opened.current.delete(id);
         tellSoon(id);
       };
@@ -599,13 +626,13 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       resume: (id) => sendings.current.get(id)?.resume(),
       get: (id) => sent.get(id),
       of: actionOf,
-      seen: (id) => (sent.get(id)?.jobs ?? []).flatMap((job) => held.current.get(job) ?? []),
+      seen: (id) => (sent.get(id)?.jobs ?? []).flatMap((job) => held.current.get(job)?.job ?? []),
       counts: (job) => {
         const action = actionOf(job);
         return action !== undefined && hasBatchesLeft(action);
       },
       // An action of nobody here has one job, and its result opens under it.
-      isOpen: (job) => opened.current.has(actionOf(job)?.id ?? job),
+      isOpen: (job) => opened.current.has(held.current.get(job)?.action ?? job),
     }),
     [start, follow, open, sent, actionOf]
   );
