@@ -211,7 +211,7 @@ export function Shell() {
                     <UserMenu.Content width="w-72">
                       <UserMenu.Header
                         name={user}
-                        avatarSrc={portraitOf(user)}
+                        avatarSrc={avatar ?? portraitOf(user)}
                         badge={<Badge size="sm">{role}</Badge>}
                       />
                       <UserMenu.Items>

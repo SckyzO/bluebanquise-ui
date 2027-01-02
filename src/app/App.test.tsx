@@ -145,6 +145,15 @@ describe('App', () => {
     expect(trigger.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
   });
 
+  // No portraits here, as on a live site: the head has the photo or the initials.
+  it('shows the saved photo in the open user menu too', () => {
+    localStorage.setItem('bbui.avatar', 'data:image/png;base64,AAAA');
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: /jdoe/ }));
+    const photos = document.querySelectorAll('img[src="data:image/png;base64,AAAA"]');
+    expect(photos).toHaveLength(2);
+  });
+
   it('the Shell renders when localStorage.getItem throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
