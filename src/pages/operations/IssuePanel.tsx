@@ -14,7 +14,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { focusHeading, focusIsLost } from '../../app/focus';
+import { focusableHeading, focusHeading, focusIsLost, pageHeading } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { AppDrawer } from '../../components/AppDrawer';
@@ -183,7 +183,7 @@ export function IssuePanel({
   const backToRow = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
-        return rowHolding(node);
+        return rowHolding(node) ?? focusableHeading(pageHeading());
       },
       set current(_) {},
     }),
@@ -319,7 +319,7 @@ export function IssuePanel({
     </span>
   );
   const nodeControls = (
-    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" isOneMenu={phone} />
+    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" isInFoot />
   );
 
   return (

@@ -212,7 +212,7 @@ const VIEWS: Record<string, View> = {
         panel,
         panel.getByRole('radiogroup', { name: 'Charts in the tiles' }),
         panel.getByText('Rings compact', { exact: true }),
-        panel.getByRole('button', { name: "Back to the site's look" }),
+        panel.getByRole('button', { name: 'Reset' }),
       ];
     },
   },
@@ -229,7 +229,7 @@ const VIEWS: Record<string, View> = {
       widgetsPanel(page).getByText('Always here', { exact: true }),
       widgetsPanel(page).getByRole('button', { name: 'Where to add Load' }),
       widgetsPanel(page).getByRole('button', { name: 'Move Power up' }),
-      widgetsPanel(page).getByRole('button', { name: "Back to the site's widgets" }),
+      widgetsPanel(page).getByRole('button', { name: 'Reset' }),
     ],
   },
   'shots/widgets': {
@@ -247,7 +247,7 @@ const VIEWS: Record<string, View> = {
       for (const title of others) {
         await panel.getByRole('button', { name: `Add ${title}`, exact: true }).click();
       }
-      await panel.getByRole('button', { name: 'Done', exact: true }).click();
+      await panel.getByRole('button', { name: 'Close drawer' }).click();
       await expect(panel).toHaveCount(0);
     },
     part: (page) => ADDED_WIDGETS.map((title) => widget(page, title)),

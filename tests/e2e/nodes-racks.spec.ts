@@ -26,7 +26,7 @@ test('a person adds them from the drawer, and a name opens its nodes', async ({ 
   await drawer.getByRole('button', { name: 'Add Rack health', exact: true }).click();
   const worst = rows(page, 'Rack health').first();
   await expect(worst).toBeVisible();
-  await drawer.getByRole('button', { name: 'Done', exact: true }).click();
+  await drawer.getByRole('button', { name: 'Close drawer' }).click();
   await worst.getByRole('link').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Hosts' })).toBeVisible();
   expect(new URL(page.url()).searchParams.has('nodes')).toBe(true);

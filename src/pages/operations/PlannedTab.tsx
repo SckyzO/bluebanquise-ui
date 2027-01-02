@@ -37,6 +37,7 @@ import {
   upcomingPlans,
 } from './planned';
 import { DrawerSlot } from '../../components/AppDrawer';
+import { useDrawerWidths } from '../../components/drawerWidths';
 import { PlanPanel } from './PlanPanel';
 import { PlanRunnerBanner } from './PlanRunnerBanner';
 
@@ -142,13 +143,15 @@ export function PlannedTab() {
     [plans]
   );
 
+  const { room } = useDrawerWidths();
+
   return (
     <div className="flex flex-col gap-4">
       <PlanRunnerBanner />
       <NotStarted onOpen={(id) => change('plan', id)} />
       {/* The days make room for the plan's drawer: a plan of Sunday is not under it. */}
       <div
-        className={`hidden transition-[margin] duration-300 md:block ${plan !== null ? 'xl:me-110' : ''}`}
+        className={`hidden transition-[margin] duration-300 motion-reduce:transition-none md:block ${plan === null ? '' : room}`}
       >
         {/* The calendar's own title is an h3. */}
         <h2 className="sr-only">Calendar of the plans</h2>

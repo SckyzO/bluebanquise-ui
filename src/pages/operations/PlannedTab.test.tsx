@@ -391,10 +391,8 @@ describe('PlannedTab', () => {
     expect(screen.queryByRole('dialog', { name: /^Cancel "/ })).not.toBeInTheDocument();
     expect(source.getSnapshot().board.plans.find((p) => p.id === id)?.state).toBe('cancelled');
     const drawer = panel('rack r02 firmware');
-    // Cancel… went with the write: the focus goes to the drawer's Close button, not behind the
-    // drawer.
-    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
-    await waitFor(() => expect(document.activeElement).toBe(close));
+    // Cancel… went with the write: the focus goes to the drawer's title, not behind the drawer.
+    await waitFor(() => expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus());
     expect(field(drawer, 'State')).toHaveTextContent('Cancelled');
     expect(within(drawer).queryByRole('button', { name: 'Cancel…' })).not.toBeInTheDocument();
     expect(
@@ -406,6 +404,17 @@ describe('PlannedTab', () => {
     expect(
       within(calendar()).queryByRole('button', { name: /rack r02 firmware/ })
     ).not.toBeInTheDocument();
+  });
+
+  it('leaves the room of its drawer beside the calendar, and takes it back', () => {
+    setWindowWidth(1920);
+    renderTab(`/operations?tab=planned&plan=${seeded('rack r02 firmware')}`);
+    const days = calendar().closest('[class*="transition-[margin]"]')!;
+    expect(days).toHaveClass('xl:me-110');
+    act(() => setWindowWidth(2400));
+    expect(days).toHaveClass('xl:me-128');
+    fireEvent.click(screen.getByRole('button', { name: 'Close drawer' }));
+    expect(days.className).not.toContain('xl:me-');
   });
 
   it('End now… asks a reason, then the plan ends', async () => {
@@ -449,8 +458,7 @@ describe('PlannedTab', () => {
     expect(source.getSnapshot().board.plans.find((p) => p.id === plan.id)?.endsAt).toBe(world.now);
     expect(field(drawer, 'End')).toHaveTextContent('11 Dec 2026 09:06 UTC');
     expect(within(drawer).queryByRole('button', { name: 'End now…' })).not.toBeInTheDocument();
-    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
-    await waitFor(() => expect(document.activeElement).toBe(close));
+    await waitFor(() => expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus());
   });
 
   it('a reason dialog closed without a write gives the focus back to its button', async () => {

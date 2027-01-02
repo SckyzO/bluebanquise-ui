@@ -55,7 +55,7 @@ test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test('gives the lines for a group once its number is typed, and copies them', async ({ page }) => {
   await mountOnCompute(page);
   await expect(copyLines(page)).toBeDisabled();
-  await expect(copyBlock(page)).toBeDisabled();
+  await expect(copyBlock(page)).toHaveCount(0);
   await panel(page).getByRole('textbox', { name: 'Type 384 to see the lines' }).fill('384');
   await copyLines(page).click();
   await expectCopied(page, `      ssh_check_fs_mount: "${MOUNT}"\n`);
@@ -85,9 +85,9 @@ test('makes a group for some hosts, and copies it and its lines', async ({ page 
   );
 });
 
-test('gives the focus back to its button, on Close and on Escape', async ({ page }) => {
+test('gives the focus back to its button, on its cross and on Escape', async ({ page }) => {
   await open(page, '/hosts?tab=groups');
-  await panel(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Close drawer' }).click();
   await expect(panel(page)).toBeHidden();
   await expect(button(page)).toBeFocused();
   await page.keyboard.press('Enter');
@@ -123,9 +123,11 @@ for (const viewport of VIEWPORTS) {
       await panel(page).getByRole('textbox', { name: 'Type 384 to see the lines' }).fill('384');
       await expect(copyLines(page)).toBeEnabled();
       // By their place: the name of the one that copied is "Copied" for a moment.
-      const footer = panel(page).getByRole('button', { name: /^(Copy the .*|Copied)$/ });
-      await expect(footer).toHaveCount(2);
-      const [block, lines] = [footer.nth(0), footer.nth(1)];
+      const copies = panel(page).getByRole('button', { name: /^(Copy the .*|Copied)$/ });
+      await expect(copies).toHaveCount(2);
+      // The first is under the lines, which scroll, and the second in the foot, which does not.
+      const [block, lines] = [copies.nth(0), copies.nth(1)];
+      await block.scrollIntoViewIfNeeded();
       const before = await boxes(page, block, lines);
       for (const one of [lines, block]) {
         await one.click();

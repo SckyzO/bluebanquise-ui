@@ -3,7 +3,6 @@
 // inventory. For a script of their own, it gives one to start from. BBUI writes nothing itself, so
 // what was typed is lost when the panel closes.
 import { AlertBanner, Button, Clipboard, SegmentedControl } from '@sckyzo/cosmos-react';
-import { Play } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
 import { ON_QUERY } from '../../data/checks';
@@ -57,6 +56,9 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: 'query', label: 'Prometheus query' },
   { value: 'script', label: 'Your own script' },
 ];
+
+// The buttons of a foot have no icon, and Cosmos draws one in its copy button whatever it is asked.
+const NO_ICON = '[&>span:first-child]:hidden';
 
 export function AddProbePanel({
   draft,
@@ -193,6 +195,14 @@ export function AddProbePanel({
       description={`BBUI prepares it${isQuery || runsAlone ? ' and tries it' : ''}. The inventory holds it.`}
       width="wide"
       hasForm
+      notice={
+        copy !== null &&
+        copy.failed !== null && (
+          <p key={copy.n} role="alert" className="text-xs text-red-700 dark:text-red-400">
+            {copy.failed}
+          </p>
+        )
+      }
       onClose={onClose}
       returnFocus={returnFocus}
       actions={
@@ -203,6 +213,7 @@ export function AddProbePanel({
             size="md"
             value={skeleton === null ? '' : `${skeleton}\n`}
             labels={{ copy: 'Copy the script', copied: 'Copied', failed: 'Failed' }}
+            className={NO_ICON}
             disabled={skeleton === null}
             onCopy={() => onCopy(true)}
             onError={() => onCopy(false)}
@@ -210,7 +221,7 @@ export function AddProbePanel({
         ) : (
           <>
             {runsAlone && (
-              <Button variant="secondary" icon={Play} disabled={!canTry} onClick={tryIt}>
+              <Button variant="secondary" disabled={!canTry} onClick={tryIt}>
                 {run === null ? 'Try it' : 'Try again'}
               </Button>
             )}
@@ -221,6 +232,7 @@ export function AddProbePanel({
                 size="md"
                 value={pieces[0]?.copy ?? ''}
                 labels={{ copy: 'Copy the lines', copied: 'Copied', failed: 'Failed' }}
+                className={NO_ICON}
                 disabled={!ready}
                 onCopy={() => onCopy(true)}
                 onError={() => onCopy(false)}
@@ -231,16 +243,9 @@ export function AddProbePanel({
       }
     >
       {copy !== null && (
-        <>
-          {copy.failed !== null && (
-            <p key={copy.n} role="alert" className="text-xs text-red-700 dark:text-red-400">
-              {copy.failed}
-            </p>
-          )}
-          <p role="status" className="sr-only">
-            {copy.failed === null && <span key={copy.n}>Copied</span>}
-          </p>
-        </>
+        <p role="status" className="sr-only">
+          {copy.failed === null && <span key={copy.n}>Copied</span>}
+        </p>
       )}
       <div className="@container/probe">
         <div className="grid gap-x-9 gap-y-6 @min-[900px]/probe:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

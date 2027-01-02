@@ -29,7 +29,9 @@ beforeEach(() => {
 const button = () => screen.getByRole('button', { name: 'Add widget' });
 const panel = () => screen.getByRole('dialog', { name: 'Widgets' });
 const press = (name: string) => within(panel()).getByRole('button', { name });
-const RESET = "Back to the site's widgets";
+const RESET = 'Reset';
+/** What the drawer says once it is pressed. */
+const IS_RESET = "Back to the site's widgets";
 const mapToggle = () => within(panel()).getByRole('switch', { name: 'Cluster map' });
 
 /** The buttons and the drawers as on the page, with the lines that the page has, in text. */
@@ -151,7 +153,7 @@ describe('the drawer of the widgets', () => {
   it('starts on its title, and gives the focus back to the button', async () => {
     for (const close of [
       () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' }),
-      () => click('Done'),
+      () => click('Close drawer'),
     ]) {
       const { unmount } = open();
       expect(button()).toHaveAttribute('aria-expanded', 'true');
@@ -176,7 +178,7 @@ describe('the drawer of the widgets', () => {
     await waitFor(() =>
       expect(within(other).getByRole('heading', { name: 'Display' })).toHaveFocus()
     );
-    fireEvent.click(within(other).getByRole('button', { name: 'Done' }));
+    fireEvent.click(within(other).getByRole('button', { name: 'Close drawer' }));
     await waitFor(() => expect(display).toHaveFocus());
   });
 
@@ -272,7 +274,7 @@ describe('the drawer of the widgets', () => {
     expect(onPage()).toBe('map | load happened');
     expect(press(RESET)).toBeDisabled();
     expect(within(panel()).getByRole('heading', { name: 'Widgets' })).toHaveFocus();
-    expect(said()).toBe(RESET);
+    expect(said()).toBe(IS_RESET);
     expect(localStorage.getItem(OVERVIEW_CHOICE_KEYS.look)).toContain('rings');
   });
 
@@ -284,7 +286,7 @@ describe('the drawer of the widgets', () => {
     const first = words();
     fireEvent.click(mapToggle());
     click(RESET);
-    expect(words()).toHaveTextContent(RESET);
+    expect(words()).toHaveTextContent(IS_RESET);
     expect(words()).not.toBe(first);
   });
 });

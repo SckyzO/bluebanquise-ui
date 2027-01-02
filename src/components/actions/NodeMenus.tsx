@@ -32,7 +32,8 @@ import type { Host, Snapshot } from '../../data/model';
 import { selectSilences, selectSources, useSnapshot, useSource } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
 import { OperatorButton } from '../OperatorButton';
-import { NO_NODE_CHECKED } from './guards';
+import { useWindow } from '../table/widths';
+import { NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
 import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
@@ -190,17 +191,18 @@ export function NodeMenus({
   onOpen,
   running = null,
   probeVariant = 'primary',
-  isOneMenu = false,
+  isInFoot = false,
 }: {
   hosts: readonly Host[];
   onOpen(item: MenuItem, returnFocus: RefObject<HTMLElement | null>): void;
   /** While the host page's run goes on its node, why Take out of production is disabled. */
   running?: string | null;
   probeVariant?: 'primary' | 'secondary';
-  /** On a phone: Probe now and Power are in the Actions menu. */
-  isOneMenu?: boolean;
+  /** In the foot of a drawer: no icons, and on a phone, one menu that holds the three. */
+  isInFoot?: boolean;
 }) {
   const { role } = useRole();
+  const isOneMenu = useWindow().phone && isInFoot;
   const { can } = useSource();
   const sources = useSnapshot(selectSources);
   const silences = useSnapshot(selectSilences);
@@ -249,7 +251,7 @@ export function NodeMenus({
         <OperatorButton
           needs="actions"
           variant={probeVariant}
-          icon={RefreshCw}
+          icon={isInFoot ? undefined : RefreshCw}
           loading={probing}
           why={none ? NO_NODE_CHECKED : null}
           tooltip={
@@ -265,7 +267,12 @@ export function NodeMenus({
       {can.actions && !isOneMenu && (
         <Menu>
           <TriggerTooltip none={none} content={POWER_TOOLTIP}>
-            <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
+            <Menu.Trigger
+              ref={powerTrigger}
+              variant="secondary"
+              icon={isInFoot ? undefined : Power}
+              disabled={none}
+            >
               Power
             </Menu.Trigger>
           </TriggerTooltip>
@@ -289,7 +296,7 @@ export function NodeMenus({
           <Menu.Trigger
             ref={actionsTrigger}
             variant="secondary"
-            icon={Ellipsis}
+            icon={isInFoot ? undefined : Ellipsis}
             disabled={none}
             aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
@@ -313,7 +320,7 @@ export function NodeMenus({
               <Menu.Item
                 icon={RefreshCw}
                 disabled={probing || role === 'viewer'}
-                description={PROBE_TOOLTIP}
+                description={role === 'viewer' ? OPERATOR_NEEDED : PROBE_TOOLTIP}
                 onSelect={() => send('probe', names, '')}
               >
                 {menuLabel('probe')}

@@ -330,7 +330,7 @@ describe('Overview', () => {
       fireEvent.click(before);
       act(() => setWindowWidth(390));
       expect(button()).not.toBe(before);
-      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close drawer' }));
       await waitFor(() => expect(button()).toHaveFocus());
     }
   });

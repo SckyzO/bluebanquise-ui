@@ -8,7 +8,7 @@ const button = (page: Page) => page.getByRole('button', { name: /^Add( widget)?$
 const drawer = (page: Page) => page.getByRole('dialog', { name: 'Widgets' });
 const act = (page: Page, name: string) => drawer(page).getByRole('button', { name, exact: true });
 const hidesMap = (page: Page) => drawer(page).getByRole('switch', { name: 'Cluster map' });
-const back = (page: Page) => act(page, "Back to the site's widgets");
+const back = (page: Page) => act(page, 'Reset');
 // The drawer has regions too, one a line.
 const card = (page: Page, name: string) =>
   page.getByRole('main').getByRole('region', { name, exact: true });
@@ -189,7 +189,7 @@ test('the two columns scroll apart, and a narrow window has one', async ({ page 
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);
   const [box] = await boxes(page, drawer(page));
-  expect(box.width).toBe(784);
+  expect(box.width).toBe(720);
   const headings = (name: string) => drawer(page).getByRole('heading', { name, exact: true });
   for (const name of ['Load', 'Power', 'Storage']) await act(page, `Add ${name}`).click();
   // What was added is in sight, and the list has not moved away.
@@ -277,7 +277,7 @@ test('on a phone, it has the whole screen', async ({ page }) => {
   await act(page, 'Take Load and power off the page').click();
   await expect(act(page, 'Add Load and power')).toBeInViewport({ ratio: 1 });
   expect(await scrollWidths(page, 390)).toEqual([]);
-  await act(page, 'Done').click();
+  await act(page, 'Close drawer').click();
   await expect(load(page)).toHaveCount(0);
   await expect(button(page)).toBeFocused();
 });

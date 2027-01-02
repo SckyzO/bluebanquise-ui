@@ -566,16 +566,16 @@ describe('the alert detail drawer', () => {
     expect(search()).toBe('?x=1');
   });
 
-  it('?alert=unknown shows "This alert is no longer active" and Close', () => {
+  it('?alert=unknown shows "This alert is no longer active", and closes', () => {
     renderAlerts('operator', createSimulatorSource(), '/?alert=unknown');
     const drawer = screen.getByRole('dialog');
     expect(within(drawer).getByText(GONE)).toBeInTheDocument();
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close drawer' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(search()).toBe('');
   });
 
-  it('an open alert that resolves shows the same state, with the focus on Close', () => {
+  it('an open alert that resolves shows the same state, with the focus on the title', () => {
     const base = createSimulatorSource();
     const { source, change } = controllable(base);
     const { alert, sections } = pick(base);
@@ -588,7 +588,7 @@ describe('the alert detail drawer', () => {
       .focus();
     change((all) => all.filter((a) => a.fp !== alert.fp));
     expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { level: 2 })).toHaveFocus();
   });
 
   it('keeps the drawer open when a pending alert starts firing under a new fingerprint', () => {
@@ -1040,14 +1040,14 @@ describe('the alert detail drawer', () => {
   it('keeps the focus in the drawer when a link from elsewhere changes its alert', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
-    renderAlerts('operator', source, [`/?alert=${alert.fp}`, '/?alert=gone']);
-    // The body of an alert that is gone has its own Close, which leaves with it.
-    const own = within(screen.getByRole('dialog'))
-      .getAllByRole('button', { name: /close/i })
-      .at(-1)!;
+    renderAlerts('operator', source, ['/?alert=gone', `/?alert=${alert.fp}`]);
+    // An alert that is gone cannot be silenced: the button leaves with the other one.
+    const own = within(screen.getByRole('dialog')).getByRole('button', {
+      name: /^Silence this alert/,
+    });
     own.focus();
     fireEvent.click(screen.getByText('Back in history'));
-    expect(within(screen.getByRole('dialog')).getByText(alert.summary)).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
     expect(own).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
   });

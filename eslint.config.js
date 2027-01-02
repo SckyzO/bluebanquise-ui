@@ -21,6 +21,14 @@ const SIM_ON_DEMAND = {
   message: DEMO_ONLY,
 };
 
+// Every drawer has the same widths, head, foot, focus and slide: src/components/AppDrawer.tsx draws them.
+const ONE_FRAME = {
+  name: '@sckyzo/cosmos-react',
+  importNames: ['Drawer'],
+  message:
+    'Draw it with AppDrawer, in src/components/AppDrawer.tsx: every drawer has the same frame.',
+};
+
 // The simulator is deterministic: it runs on the world's clock, scheduler and seeded draws.
 // src/store/ is held to the same rules: its rules take now as an argument.
 const REAL_CLOCK =
@@ -194,8 +202,18 @@ export default tseslint.config(
     ignores: ['src/**/*.test.{ts,tsx}', 'src/**/fixtures/**', 'src/sim/**', 'src/app/startDemo.ts'],
     rules: {
       // Flat config replaces a rule's options instead of merging them: repeat the block's above.
-      'no-restricted-imports': ['error', { patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] }],
+      'no-restricted-imports': [
+        'error',
+        { paths: [ONE_FRAME], patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] },
+      ],
       'no-restricted-syntax': ['error', SIM_ON_DEMAND],
+    },
+  },
+  {
+    // The frame itself. Flat config replaces a rule's options: the block's above, without ONE_FRAME.
+    files: ['src/components/AppDrawer.tsx'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] }],
     },
   },
   {

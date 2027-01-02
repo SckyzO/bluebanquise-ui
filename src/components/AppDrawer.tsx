@@ -15,17 +15,8 @@ import {
   type RefObject,
 } from 'react';
 import { focusHeading, focusIfLost, focusIsLost } from '../app/focus';
-import { proto } from './proto';
+import { useDrawerWidths, type DrawerWidth } from './drawerWidths';
 import { useWindow } from './table/widths';
-
-/**
- * The widths: `read` one thing (a log line, an alert, a plan, a rack, the look of the Overview),
- * `work` on it (an issue, a probe to test, the widgets), `wide` for two columns.
- */
-const WIDTHS =
-  proto('widths') === 'b'
-    ? { read: 'w-[32.5rem]', work: 'w-[49rem]', wide: 'w-[80rem]' }
-    : { read: 'w-[28rem]', work: 'w-[45rem]', wide: 'w-[64rem]' };
 
 interface Slot {
   isOpen: boolean;
@@ -108,6 +99,7 @@ export function AppDrawer({
   onClose,
   returnFocus,
   hasColumns = false,
+  notice,
   reset,
   actions,
   children,
@@ -115,7 +107,7 @@ export function AppDrawer({
   title: string;
   /** One line under the title. */
   description?: ReactNode;
-  width?: keyof typeof WIDTHS;
+  width?: DrawerWidth;
   /** Something is filled in: the page behind is veiled. Else it stays in use. */
   hasForm?: boolean;
   /** What it shows. Another one takes its place in the open drawer, and the focus goes to the title. */
@@ -126,13 +118,16 @@ export function AppDrawer({
   returnFocus?: RefObject<HTMLElement | null>;
   /** The columns have their own padding, and scroll apart. */
   hasColumns?: boolean;
+  /** Above the foot, in sight wherever the body has scrolled to: what the last press did not do. */
+  notice?: ReactNode;
   /** At the start of the foot: gives the choices back to the site. */
   reset?: { isOn: boolean; onReset: () => void };
-  /** At the end of the foot, the main one last. */
+  /** At the end of the foot: buttons alone, with no icon, the main one last. */
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const { phone } = useWindow();
+  const widths = useDrawerWidths();
   const slot = useContext(SlotContext);
   const own = useRef<HTMLHeadingElement>(null);
   const heading = headingRef ?? own;
@@ -181,18 +176,17 @@ export function AppDrawer({
     if (!isOpen) return;
     return () => {
       if (focusIsLost()) findBack()?.focus();
-      focusIfLost();
+      // Once the effects of the page have run: it may know a better place than its heading.
+      queueMicrotask(focusIfLost);
     };
   }, [isOpen, findBack]);
 
-  const veil = proto('veil');
-  const hasClose = proto('foot') === 'b';
   return (
     <Drawer
       open={isOpen}
       onClose={onClose}
-      withBackdrop={phone || (veil === 'all' ? true : hasForm)}
-      width={phone ? 'w-full' : WIDTHS[width]}
+      withBackdrop={phone || hasForm}
+      width={phone ? 'w-full' : widths[width]}
       initialFocus="title"
       className={slidesIn ? 'starting:translate-x-full' : undefined}
       returnFocus={back}
@@ -201,14 +195,12 @@ export function AppDrawer({
       <Drawer.Body className={hasColumns ? 'overflow-hidden! p-0!' : undefined}>
         {hasColumns ? children : <div className="flex flex-col gap-6">{children}</div>}
       </Drawer.Body>
-      {(hasClose || reset !== undefined || Boolean(actions)) && (
-        // One line, buttons alone, each with its words and no icon; the arrow says that one opens a menu.
-        <Drawer.Footer className="flex-nowrap whitespace-nowrap [&_button_svg:not(.lucide-chevron-down)]:hidden">
-          {hasClose && (
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
-          )}
+      {Boolean(notice) && (
+        <div className="shrink-0 border-t border-(--color-border) px-5 py-2">{notice}</div>
+      )}
+      {(reset !== undefined || Boolean(actions)) && (
+        // One line, on a phone too: the same height in every drawer.
+        <Drawer.Footer className="flex-nowrap whitespace-nowrap">
           {reset && (
             <Button variant="secondary" disabled={!reset.isOn} onClick={reset.onReset}>
               Reset

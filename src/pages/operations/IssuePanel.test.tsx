@@ -95,6 +95,16 @@ const rowOf = (nodes: string) =>
     .getByText(nodes, { selector: '.font-mono' })
     .closest('tr') as HTMLElement;
 const nodesTable = (dialog: HTMLElement) => within(dialog).getByRole('table', { name: 'Nodes' });
+/** The nodes the menus act on: the checked ones. */
+const checkedIn = (dialog: HTMLElement) =>
+  // DataTable draws the table and the cards of a phone: each node has a box in both.
+  [
+    ...new Set(
+      within(dialog)
+        .queryAllByRole('checkbox', { name: /^Select row /, checked: true })
+        .map((box) => box.getAttribute('aria-label')!.replace('Select row ', ''))
+    ),
+  ];
 /** The Cause cell of `host`'s row: the third, after the checkbox and the node. */
 const causeCell = (table: HTMLElement, host: string) =>
   within(within(table).getByText(host).closest('tr')!).getAllByRole('cell')[2]!;
@@ -118,7 +128,7 @@ describe('IssuePanel', () => {
     // Non-modal: the table stays in reach beside it.
     expect(dialog).not.toHaveAttribute('aria-modal');
     expect(headingOf(dialog)).toHaveFocus();
-    expect(within(dialog).getByText('On the checked node: c330.')).toBeInTheDocument();
+    expect(checkedIn(dialog)).toEqual(['c330']);
 
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(where()).toBe('');
@@ -139,7 +149,7 @@ describe('IssuePanel', () => {
     expect(dialogs).toHaveLength(1);
     // The same panel, on c145's item now, its heading with the focus.
     expect(dialogs[0]).toHaveAttribute('aria-labelledby', first);
-    expect(within(dialogs[0]).getByText('On the checked node: c145.')).toBeInTheDocument();
+    expect(checkedIn(dialogs[0])).toEqual(['c145']);
     expect(headingOf(dialogs[0])).toHaveFocus();
 
     fireEvent.click(within(dialogs[0]).getByRole('button', { name: 'Close drawer' }));
@@ -153,7 +163,7 @@ describe('IssuePanel', () => {
     renderAt('/operations?groupby=person', { world });
     fireEvent.click(rowOf('c[302-304]'));
     expect(where()).toBe('?groupby=person&issue=c302');
-    expect(panel()).toHaveTextContent('On the 4 checked nodes: c[301-304].');
+    expect(checkedIn(panel())).toEqual(RACK);
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(rowOf('c[302-304]')).toHaveFocus();
   });
@@ -237,12 +247,12 @@ describe('IssuePanel', () => {
     for (const host of RACK) {
       expect(within(table).getByRole('checkbox', { name: `Select row ${host}` })).toBeChecked();
     }
-    expect(dialog).toHaveTextContent('On the 4 checked nodes: c[301-304].');
+    expect(checkedIn(dialog)).toEqual(RACK);
     const c301 = within(table).getByText('c301').closest('tr')!;
     expect(within(c301).getByRole('link', { name: 'c301' })).toHaveAttribute('href', '/hosts/c301');
 
     fireEvent.click(within(table).getByRole('checkbox', { name: 'Select row c302' }));
-    expect(dialog).toHaveTextContent('On the 3 checked nodes: c[301,303-304].');
+    expect(checkedIn(dialog)).toEqual(['c301', 'c303', 'c304']);
     fireEvent.click(openActions(dialog).getByRole('menuitem', { name: /^Drain…/ }));
     const drain = screen.getByRole('dialog', { name: 'Drain 3 nodes' });
     expect(
@@ -252,7 +262,7 @@ describe('IssuePanel', () => {
 
     // None checked: the controls say why they are disabled.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }));
-    expect(dialog).toHaveTextContent('No node checked.');
+    expect(checkedIn(dialog)).toEqual([]);
     for (const name of ['Probe now', 'Power', 'Actions']) {
       const control = within(dialog).getByRole('button', { name });
       expect(control).toBeDisabled();
@@ -293,6 +303,8 @@ describe('IssuePanel', () => {
         .map((th) => th.textContent);
     const node = () => within(nodesTable(panel())).getByText('c301').closest('td')!;
     expect(panel()).toHaveClass('w-[64rem]');
+    act(() => setWindowWidth(2400));
+    expect(panel()).toHaveClass('w-[80rem]');
     expect(headers()).toContain('Cause');
     expect(node()).toHaveTextContent(/^c301$/);
 
@@ -321,7 +333,7 @@ describe('IssuePanel', () => {
     expect(card).toHaveTextContent(/^c211\s*Drained\s*Step 5: End maintenance · 0 jobs · you$/);
     expect(within(card).getByRole('link', { name: 'c211' })).toHaveAttribute('href', '/hosts/c211');
     fireEvent.click(within(card).getByRole('checkbox', { name: 'Select row c211' }));
-    expect(panel('DIMM B2 swap')).toHaveTextContent('On the checked node: c212.');
+    expect(checkedIn(panel('DIMM B2 swap'))).toEqual(['c212']);
   });
 
   it('on a phone, a viewer reads no free text in the panel', () => {
@@ -339,7 +351,7 @@ describe('IssuePanel', () => {
     for (const host of ['c302', 'c304']) {
       fireEvent.click(within(table).getByRole('checkbox', { name: `Select row ${host}` }));
     }
-    expect(panel()).toHaveTextContent('On the 2 checked nodes: c[301,303].');
+    expect(checkedIn(panel())).toEqual(['c301', 'c303']);
     // c304 cools down, then heats up again: back in the item, checked.
     const c304 = world.alerts.find((a) => a.host === 'c304')!;
     world.alerts = world.alerts.filter((a) => a !== c304);
@@ -347,7 +359,7 @@ describe('IssuePanel', () => {
     expect(within(nodesTable(panel())).queryByText('c304')).toBeNull();
     world.alerts.push(c304);
     act(() => void source.store.markRead('alice'));
-    expect(panel()).toHaveTextContent('On the 3 checked nodes: c[301,303-304].');
+    expect(checkedIn(panel())).toEqual(['c301', 'c303', 'c304']);
   });
 
   it("in maintenance, a node's Cause is its first step back not done, by its name", () => {
@@ -939,7 +951,7 @@ describe('IssuePanel', () => {
 
     fireEvent.click(rowOf('c145'));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('On the checked node: c145.')).toBeInTheDocument();
+    expect(checkedIn(dialog)).toEqual(['c145']);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Comment' }));
     expect(added).not.toHaveBeenCalled();
     expect(await field()).toHaveValue('');

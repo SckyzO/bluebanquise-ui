@@ -82,7 +82,7 @@ test('a probe that fails in a trial leaves nothing on its host', async ({ page }
   await page.getByRole('button', { name: 'Add a probe' }).click();
   await tryMount(page);
   await expect(results(page).getByRole('row', { name: /c003 Critical/ })).toBeVisible();
-  await addPanel(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await addPanel(page).getByRole('button', { name: 'Close drawer' }).click();
   await expect(addPanel(page)).toBeHidden();
 
   // Neither the watch list nor the list of what came names it.

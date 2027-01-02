@@ -7,8 +7,8 @@ import {
   Link,
   RelativeTime,
 } from '@sckyzo/cosmos-react';
-import { VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { focusHeading, focusIsLost } from '../../app/focus';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
@@ -167,13 +167,20 @@ export function AlertDetail({
     [alert, alerts, byName]
   );
 
+  // An alert that ends under the drawer takes what had the focus with it: the title has it then.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isOver = alert === undefined;
+  useLayoutEffect(() => {
+    if (isOver && focusIsLost()) focusHeading(heading.current);
+  }, [isOver]);
+
   if (alert === undefined) {
     // An alert that was never shown may still come with the answers.
     const waiting =
       seen === null ? unanswered({ state: 'all' }, reads, 0, canRead, slurmInstalled) : null;
     const lost = unreached.some((a) => a.name === seen?.name && a.host === seen.host);
     return (
-      <AppDrawer title="Alert" subject={subject} onClose={onClose}>
+      <AppDrawer title="Alert" headingRef={heading} subject={subject} onClose={onClose}>
         {waiting === null ? (
           <EmptyState
             title={lost ? 'Not in Alertmanager' : 'This alert is over'}
@@ -194,6 +201,7 @@ export function AlertDetail({
   return (
     <AppDrawer
       title={alertTitle(alert, rules)}
+      headingRef={heading}
       description={alert.summary}
       subject={subject}
       onClose={onClose}
@@ -201,17 +209,12 @@ export function AlertDetail({
         canSilence && (
           <>
             {alert.host !== null && (
-              <Button
-                variant="secondary"
-                icon={VolumeX}
-                onClick={() => actions.silenceHost(alert.host!)}
-              >
+              <Button variant="secondary" onClick={() => actions.silenceHost(alert.host!)}>
                 Silence host {SILENCE_HOURS} h
               </Button>
             )}
             <Button
               variant="primary"
-              icon={VolumeX}
               disabled={alert.state === 'silenced'}
               onClick={() => actions.silence(alert)}
             >

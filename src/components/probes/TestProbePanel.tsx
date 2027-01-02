@@ -1,7 +1,6 @@
 // "Test a probe": an operator runs one probe of the site once on a host, with the arguments they
 // want, and reads what it answers. Supervision keeps nothing of it.
 import { AlertBanner, Button, RelativeTime } from '@sckyzo/cosmos-react';
-import { Play } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import type { ProbeScript } from '../../data/checks';
 import type { HostDetail } from '../../data/model';
@@ -167,6 +166,13 @@ export function TestProbePanel({
       description="One probe, once, with the arguments you want."
       width="work"
       hasForm
+      notice={
+        copyFailed && (
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+            The browser refused the copy. Select the lines and copy them.
+          </p>
+        )
+      }
       onClose={onClose}
       returnFocus={returnFocus}
       actions={
@@ -175,7 +181,6 @@ export function TestProbePanel({
             Add it to a group…
           </Button>
           <Button
-            icon={Play}
             disabled={!isReady}
             onClick={() => {
               setCopyFailed(false);
@@ -187,11 +192,6 @@ export function TestProbePanel({
         </>
       }
     >
-      {copyFailed && (
-        <p role="alert" className="text-xs text-red-700 dark:text-red-400">
-          The browser refused the copy. Select the lines and copy them.
-        </p>
-      )}
       <PackProbeFields
         scripts={list}
         installed={list}
