@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { boxes, openAtSize } from './helpers';
 
 test('Previous step shows the step before again, with its page, and says what it loses', async ({
@@ -27,55 +27,143 @@ test('Previous step shows the step before again, with its page, and says what it
   await expect(previous).toBeDisabled();
 });
 
-test('the GPU scenario runs to the end and g042 is back to OK', async ({ page }) => {
-  // The Slurm pack reads its data every 30 s: the federated state may follow the last step by up to
-  // that long, in real time, so the last check waits for it instead of sleeping.
-  test.setTimeout(60_000);
-  await page.goto('/hosts/g042');
-  await expect(page.getByRole('heading', { name: 'g042', level: 1 })).toBeVisible();
+// The four scenarios, played with Follow on and the page's clock: what the page of each step shows.
+test.describe('a scenario played to its end', () => {
+  test.setTimeout(120_000);
 
-  await page.keyboard.press('Shift+D');
-  await page.getByRole('button', { name: 'GPU failure on g042' }).click();
-  // Stay on g042 for the whole run: its page is where the incident ends.
-  await page.getByLabel('Follow').click();
-
-  // The Director's steps: out of production, the host's Back to production card has its own.
-  const steps = page
-    .getByRole('region', { name: 'Director' })
-    .getByRole('list', { name: 'Steps' })
-    .getByRole('listitem');
-  const total = await steps.count();
-  expect(total).toBeGreaterThan(1);
-
-  // Each click must move the step indicator, and no step may be refused. The steps are not spaced
-  // out: the Director owns the effects of a step (the on_fail drain too) and flushes them when the
-  // next one runs.
-  const next = page.getByRole('button', { name: /^(Start|Next step)$/ });
-  for (let i = 0; i < total; i++) {
-    await next.click();
-    await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
-    await expect(page.getByText('Step refused')).toHaveCount(0);
+  /** Its first step is not run. `next` runs one, then moves the clock past what the step starts. */
+  async function present(page: Page, title: string) {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+    await page.goto('/?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: title }).click();
+    const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+    let step = 0;
+    return {
+      async next(path: string | RegExp, ms = 8_000) {
+        await page.keyboard.press('PageDown');
+        await expect(steps.nth(step++)).toHaveAttribute('aria-current', 'step');
+        await page.clock.runFor(ms);
+        await expect(page).toHaveURL(path);
+      },
+      async isOver() {
+        await expect(steps).toHaveCount(step);
+        await expect(director.getByRole('button', { name: 'Next step' })).toBeDisabled();
+        expect(errors).toEqual([]);
+      },
+    };
   }
-  await expect(next).toBeDisabled();
 
-  await expect(page.getByRole('heading', { name: 'g042', level: 1 })).toBeVisible();
-  // Supervision's value is the only "OK" among the four tiles (Slurm says Idle, Power On, Alerts
-  // None firing), so this reads that tile's word.
-  await expect(
-    page.getByRole('region', { name: 'Systems' }).getByText('OK', { exact: true })
-  ).toBeVisible({
-    timeout: 40_000,
+  const needs = (page: Page) =>
+    page.getByRole('table', { name: 'What needs someone' }).getByRole('row');
+  const items = (page: Page, text: string) =>
+    page.getByRole('table', { name: 'Items' }).getByRole('row').filter({ hasText: text });
+  const compute = (page: Page) => page.locator('[data-tiles] > *').nth(3);
+
+  test('GPU failure: g042 fails, is drained, repaired, and back in production', async ({
+    page,
+  }) => {
+    const play = await present(page, 'GPU failure on g042');
+    const system = (name: string) =>
+      page.getByRole('region', { name: 'Systems' }).getByRole('group', { name });
+    const back = page.getByRole('region', { name: 'Back to production', exact: true });
+
+    await play.next('/hosts/g042', 20_000);
+    await expect(system('Alerts')).toContainText('GPUThermalThrottling, warning');
+    await play.next('/hosts/g042');
+    await expect(system('Alerts')).toContainText('GPUXidError, critical');
+    await expect(system('Supervision')).toContainText('OK');
+    await play.next('/');
+    await expect(needs(page).nth(1)).toContainText('g042');
+    await expect(needs(page).nth(1)).toContainText('GPUXidError');
+    await play.next('/hosts/g042');
+    await expect(system('Supervision')).toContainText('NVIDIA GPUs (gpu_nvidia) failed');
+    await expect(system('Slurm')).toContainText('Draining');
+    await expect(back).toBeVisible();
+    await play.next('/hosts/g042');
+    await expect(system('Supervision')).toContainText('by jdoe: GPU swap');
+    await expect(page.getByText(/^Assigned to you since /)).toBeVisible();
+    await play.next('/hosts/g042');
+    await expect(system('Alerts')).toContainText('None firing');
+    await expect(back).toContainText('by jdoe: GPU 2 swapped');
+    await play.next('/hosts/g042');
+    await expect(back).toContainText('every check passed');
+    await play.next('/hosts/g042', 0);
+    await expect(system('Slurm')).toContainText('Resuming');
+    await page.clock.runFor(30_000);
+    await expect(system('Supervision')).toContainText('Every probe passed');
+    await expect(page.getByText('In production', { exact: true }).first()).toBeVisible();
+    await expect(back).toHaveCount(0);
+    await play.isOver();
   });
 
-  // The host is back in production: the card is gone and the verdict says so. Resumed while it
-  // still boots from the GPU swap's reset, g042 does not respond in Slurm until its boot ends, a
-  // few seconds after the probe says OK.
-  await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
-    0,
-    { timeout: 40_000 }
-  );
-  await expect(page.getByText('In production', { exact: true }).first()).toBeVisible({
-    timeout: 40_000,
+  test('Rack power loss: r05 goes down in one line, and comes back but for c145', async ({
+    page,
+  }) => {
+    const play = await present(page, 'Rack r05 power loss');
+    await play.next('/?director=1');
+    await expect(needs(page).nth(1)).toContainText('Rack r05 is down');
+    await expect(compute(page)).toContainText('rack r05 is down');
+    await expect(compute(page)).toContainText('411 / 448');
+    await play.next('/alerts');
+    await expect(page.locator('[data-group="NodeDown"]')).toContainText('whole rack r05 (32)');
+    await play.next('/');
+    await expect(compute(page)).toContainText('37 out of production');
+    await expect(needs(page).filter({ hasText: 'Rack r05 is down' })).toHaveCount(0);
+    await play.next('/');
+    await expect(needs(page).filter({ hasText: '31 nodes in rack r05' })).toHaveCount(1);
+    await expect(needs(page).filter({ hasText: 'c145' })).toContainText('Services running');
+    await play.next('/slurm', 1_000);
+    // One node resumes after the other, for 5 s.
+    await expect(page.getByText('32 resuming', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await page.clock.runFor(60_000);
+    await expect(page.getByText('442 / 448', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Overview', exact: true }).click();
+    await expect(needs(page).filter({ hasText: 'c145' })).toContainText('Services running');
+    await expect(needs(page).filter({ hasText: 'nodes in rack r05' })).toHaveCount(0);
+    await play.isOver();
+  });
+
+  test('Planned maintenance: the plan takes its nodes out and brings them back', async ({
+    page,
+  }) => {
+    const play = await present(page, 'Planned maintenance on c[065-068]');
+    await play.next(/tab=planned$/);
+    await expect(page.getByText('BIOS 2.19 update, 4 nodes, jdoe').first()).toBeVisible();
+    await play.next(/stage=maintenance$/);
+    await expect(items(page, 'c[065-068]')).toContainText('BIOS 2.19 update');
+    await play.next(/tab=journal$/, 20_000);
+    const entry = (text: string) =>
+      page
+        .getByRole('table', { name: 'Journal' })
+        .getByRole('row')
+        .filter({ hasText: 'c[065-068]' })
+        .filter({ hasText: text });
+    for (const text of ['Planned:', 'Drained:', 'Start maintenance:', 'End maintenance:']) {
+      await expect(entry(text)).toHaveCount(1);
+    }
+    await expect(entry('Ended:')).toHaveCount(1);
+    await play.next(/stage=back$/);
+    await expect(items(page, 'c[065-068]')).toContainText('back 09:00');
+    await play.isOver();
+  });
+
+  test('Missed plan: it waits for someone, then runs', async ({ page }) => {
+    const play = await present(page, 'Missed plan');
+    const banner = page.getByText('rack r02 firmware did not start');
+    await play.next(/tab=planned$/);
+    await expect(banner).toBeVisible();
+    await page.getByRole('button', { name: 'Open the plan' }).click();
+    await expect(page.getByRole('dialog')).toContainText('BBUI was down from');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await play.next(/stage=maintenance$/);
+    await expect(items(page, 'c[033-064]')).toContainText('rack r02 firmware');
+    await expect(banner).toHaveCount(0);
+    await play.isOver();
   });
 });
 
