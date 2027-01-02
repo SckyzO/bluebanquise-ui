@@ -6,7 +6,7 @@ import { RefreshError } from '../../components/RefreshError';
 import { JOURNAL_DAY_MS } from '../../data/hostJournal';
 import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
 import { linesOfHost } from '../../data/logQuery';
-import { LOG_FILTER_KEYS, logFilterParams } from '../logs/filterParams';
+import { LOG_FILTER_KEYS, logFiltersToParams } from '../logs/filterParams';
 import { LevelChoice } from '../logs/LevelChoice';
 import { toViewerLevel } from '../logs/levels';
 import { askedLevels } from '../logs/lines';
@@ -18,7 +18,7 @@ import { useHostLogs } from './useHostLogs';
 
 /**
  * The last lines of the host in the last 24 h, of the levels chosen in the card: every one at each
- * visit. Its link opens the Logs section with those levels. The window is as high as its lines, and
+ * visit. Its link opens the Logs section with those levels, on 24 h. The window is as high as its lines, and
  * no higher than the card, in which it then scrolls.
  */
 export function LatestLogs({ host }: { host: string }) {
@@ -53,7 +53,11 @@ export function LatestLogs({ host }: { host: string }) {
           section="logs"
           // The lines of the card: no other filter that the address may keep of the section.
           toParams={(params) =>
-            withParams(params, LOG_FILTER_KEYS, logFilterParams({ ...linesOfHost(host), levels }))
+            withParams(
+              params,
+              [...LOG_FILTER_KEYS, 'range'],
+              logFiltersToParams({ ...linesOfHost(host), levels }, '24h')
+            )
           }
         >
           Logs

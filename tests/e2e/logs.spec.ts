@@ -276,14 +276,28 @@ test('the search of the console goes to its line, on a phone too', async ({ page
   }
 });
 
-test('the link of the Logs card opens the tab with the levels of the card', async ({ page }) => {
-  await page.goto('/hosts/c017?range=24h');
+test('on a phone the search of the console stays over the lines', async ({ page }) => {
+  // So low that the few lines of the demo are taller than the screen.
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.goto('/hosts/c017/console');
+  const panel = page.getByRole('region', { name: 'Console', exact: true });
+  await panel.getByRole('textbox', { name: 'Find in the console' }).fill('c017');
+  await panel.getByRole('log').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  const next = panel.getByRole('button', { name: 'Next' });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.click();
+  await expect(panel.getByRole('status', { name: 'Lines found' })).toHaveText(/^Line 1 of/);
+  await expect(next).toBeInViewport({ ratio: 1 });
+});
+
+test('the link of the Logs card opens the tab on the lines of the card', async ({ page }) => {
+  await page.goto('/hosts/c017');
   const card = page.getByRole('region', { name: 'Logs', exact: true });
   const info = card.getByRole('button', { name: 'info' });
   await info.click();
   await expect(info).toHaveAttribute('aria-pressed', 'false');
   await card.getByRole('link', { name: 'Logs' }).click();
-  await expect(page).toHaveURL(/\/hosts\/c017\/logs\?range=24h&level=error%2Cwarning$/);
+  await expect(page).toHaveURL(/\/hosts\/c017\/logs\?level=error%2Cwarning&range=24h$/);
   const level = (name: string) =>
     page.getByRole('group', { name: 'Level' }).getByRole('button', { name });
   await expect(level('info')).toHaveAttribute('aria-pressed', 'false');

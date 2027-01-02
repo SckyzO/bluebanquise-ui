@@ -552,7 +552,7 @@ describe('LatestLogs', () => {
     expect(within(log).getByText('WARN')).toBeInTheDocument();
     expect(
       within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
-    ).toHaveAttribute('href', '/hosts/c017/logs');
+    ).toHaveAttribute('href', '/hosts/c017/logs?range=24h');
     expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
       { ...NONE, levels: [], windowMs: DAY, limit: 50 },
     ]);
@@ -599,16 +599,16 @@ describe('LatestLogs', () => {
       windowMs: DAY,
       limit: 50,
     });
-    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?level=error%2Cwarning');
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?level=error%2Cwarning&range=24h');
     await press('warning');
     // The last one on stays on.
     await press('error');
     expect(queryLogs.mock.lastCall![0].levels).toEqual(['error']);
-    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?level=error');
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?level=error&range=24h');
     await press('warning');
     await press('info');
     expect(queryLogs.mock.lastCall![0].levels).toEqual([]);
-    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs');
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?range=24h');
   });
 
   it('says that the last 24 h have no error when Loki has older lines of another level', async () => {
@@ -624,8 +624,8 @@ describe('LatestLogs', () => {
   it('starts with every level, whatever the address keeps of the Logs section', async () => {
     await card(() => [line(1, 'one')], 'local', '/hosts/c017?range=6h&level=error&contains=oom');
     for (const name of LOG_LEVELS) expect(level(name)).toHaveAttribute('aria-pressed', 'true');
-    // The lines of the card, with no text looked for.
-    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?range=6h');
+    // The lines of the card: no text looked for, and its 24 h.
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?range=24h');
   });
 
   it('says which lines it has none of', async () => {
