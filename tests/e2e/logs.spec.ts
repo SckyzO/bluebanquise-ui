@@ -151,8 +151,9 @@ test('the search of the console goes to its line, on a phone too', async ({ page
 test('the link of the Logs card opens the tab with the levels of the card', async ({ page }) => {
   await page.goto('/hosts/c017?range=24h');
   const card = page.getByRole('region', { name: 'Logs', exact: true });
-  await card.getByRole('button', { name: 'info' }).click();
-  await expect(card.getByText('INFO', { exact: true })).toHaveCount(0);
+  const info = card.getByRole('button', { name: 'info' });
+  await info.click();
+  await expect(info).toHaveAttribute('aria-pressed', 'false');
   await card.getByRole('link', { name: 'Logs' }).click();
   await expect(page).toHaveURL(/\/hosts\/c017\/logs\?range=24h&level=error%2Cwarning$/);
   const level = (name: string) =>
