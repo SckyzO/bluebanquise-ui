@@ -1218,6 +1218,7 @@ describe('the size of the cluster', () => {
       frozen: false,
       prometheusDown: false,
       error: null,
+      refusals: 0,
     });
     expect(hosts()).toHaveLength(20);
     expect(source.getSnapshot().now).toBe(NOW + 5000);

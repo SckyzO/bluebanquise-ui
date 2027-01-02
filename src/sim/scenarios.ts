@@ -257,6 +257,10 @@ const gpu: Scenario = {
         delete h.faults.drift;
         h.heat = 0;
         h.xid[GPU] = 0;
+        // The rules no longer match the GPU that replaces it: Prometheus drops their alerts.
+        const gone = gpuAlerts(w);
+        w.alerts = w.alerts.filter((a) => !gone.includes(a));
+        keepEnded(w, gone, w.now);
         run(
           {
             name: actionName('operation', 'power reset'),
@@ -305,10 +309,6 @@ const gpu: Scenario = {
           );
         }
         resumeOut(w, run, [GPU_HOST], reason);
-        // The rule no longer matches once the GPU is back: Prometheus drops the alerts.
-        const gone = gpuAlerts(w);
-        w.alerts = w.alerts.filter((a) => !gone.includes(a));
-        keepEnded(w, gone, w.now);
       },
     },
   ],
@@ -520,7 +520,12 @@ const missed: Scenario = {
       },
       // Due 80 minutes ago, for 4 hours, while BBUI was down.
       run: ({ w }) => {
-        const { id } = missedPlan(w);
+        const { id, state } = missedPlan(w);
+        if (state !== 'scheduled') {
+          throw new Error(
+            'Its plan has already been missed, started or cancelled. "Reset cluster" brings it back.'
+          );
+        }
         const dueAt = w.now - 80 * MINUTE;
         movePlan(w, id, dueAt, dueAt + 240 * MINUTE);
         missPlan(w, id, { from: dueAt - 5 * MINUTE, to: w.now });
