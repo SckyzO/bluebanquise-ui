@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
  * A card of the Overview: the tight `xs` size of `SectionCard`, its icon in a tile, the title with
  * what qualifies it on the same line (a badge, the range, a help mark), which goes under it when the
  * card is too narrow, and the link to its section at the end of that line. `fill`: as tall as its
- * cell.
+ * cell. `holds`: as tall, and no taller for what it holds, which shrinks or scrolls in it.
  */
 export function OverviewCard({
   title,
@@ -14,6 +14,7 @@ export function OverviewCard({
   meta,
   action,
   fill,
+  holds,
   children,
 }: {
   title: string;
@@ -22,6 +23,7 @@ export function OverviewCard({
   meta?: ReactNode;
   action?: ReactNode;
   fill?: boolean;
+  holds?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -32,7 +34,9 @@ export function OverviewCard({
       icon={icon}
       badge={meta}
       action={action}
-      className={fill === true ? 'h-full' : undefined}
+      className={fill === true || holds === true ? 'h-full' : undefined}
+      // The body of the card is never smaller than its content without it.
+      minBodyHeight={holds === true ? 'min-h-0' : undefined}
     >
       {children}
     </SectionCard>

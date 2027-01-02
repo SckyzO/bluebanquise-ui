@@ -1,4 +1,3 @@
-import { ErrorState } from '@sckyzo/cosmos-react';
 import { useRef } from 'react';
 import { useTimeZone } from '../../app/time';
 import { rangePhrase } from '../../app/timeRange';
@@ -40,10 +39,9 @@ function MetricRow({
   const height = useSize(room, heightOf) ?? UNMEASURED;
   const points = chart.series?.points ?? [];
   const silent = last === undefined && current.series !== null;
-  // A question that failed before any answer: the value, or the curve, has nothing to show.
-  const failure =
-    (chart.series === null ? chart.error : null) ??
-    (current.series === null ? current.error : null);
+  // A question that failed before any answer: with no curve, or with a curve and no value.
+  const chartError = chart.series === null ? chart.error : null;
+  const valueError = current.series === null ? current.error : null;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-(--color-border) pt-2 first:border-t-0 first:pt-0">
       <div className="flex items-baseline gap-2">
@@ -61,9 +59,11 @@ function MetricRow({
           </Toned>
         </b>
       </div>
-      <RefreshError error={refreshErrorOf(chart, current)} />
-      {failure !== null && (
-        <ErrorState compact title="Could not read this series" description={failure} />
+      {/* In a line: the height of the card is given, and the next metric is just below. */}
+      {chartError !== null ? (
+        <RefreshError what="Could not read this series" error={chartError} />
+      ) : (
+        <RefreshError error={refreshErrorOf(chart, current) ?? valueError} />
       )}
       {/* The chart is out of the flow: its height follows its room, and never makes it. */}
       <div ref={room} className="relative min-h-0 flex-1">
@@ -96,7 +96,7 @@ export function MetricsCard({ host, paused }: { host: string; paused: boolean })
     <OverviewCard
       title="Metrics"
       icon={SECTION_ICONS.metrics}
-      fill
+      holds
       meta={
         // The note is about the range's history: on a narrow card the two wrap together.
         <span className="inline-flex items-center gap-1.5">

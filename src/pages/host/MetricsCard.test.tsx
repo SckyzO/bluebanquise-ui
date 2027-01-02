@@ -179,7 +179,9 @@ describe('the Metrics card, when a refresh fails', () => {
     try {
       await card();
       expect(screen.getAllByText('—')).toHaveLength(4);
-      expect(screen.getAllByText('Prometheus does not answer.')).toHaveLength(4);
+      expect(screen.getAllByText('Could not refresh: Prometheus does not answer.')).toHaveLength(4);
+      // The curves answered: they stay.
+      expect(screen.getByLabelText(/^Memory used, /)).toBeInTheDocument();
     } finally {
       Object.assign(failure, { message: null, noValue: false });
     }

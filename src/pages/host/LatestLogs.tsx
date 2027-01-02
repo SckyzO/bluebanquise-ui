@@ -34,7 +34,7 @@ export function LatestLogs({ host }: { host: string }) {
         <CardMeta>{`the last lines, every level${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}</CardMeta>
       }
       action={<SectionLink section="logs">Logs</SectionLink>}
-      fill
+      holds
     >
       <div className="flex h-full flex-col">
         {value !== null && <RefreshError error={error} className="mb-1" />}

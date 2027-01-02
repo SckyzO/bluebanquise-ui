@@ -288,7 +288,7 @@ for (const { host, memory } of [
       const lines = chart.locator('.recharts-reference-line line');
       await expect(lines, name).toHaveCount(count);
       for (const line of await lines.all()) {
-        await expect(line, name).toHaveAttribute('stroke-dasharray', '3 3');
+        await expect(line, name).toHaveAttribute('stroke-dasharray', '6 4');
       }
     }
     await expect(metrics.getByText('warning 75 °C, critical 85 °C')).toBeVisible();
@@ -796,11 +796,47 @@ const jobsScrollsSideways = (page: Page, host: string) =>
     return false;
   });
 
-for (const width of [1280, 1440, 2560]) {
-  test(`c004's Jobs table shows all six columns at ${width} px`, async ({ page }) => {
+for (const width of [390, 1366, 1920]) {
+  test(`Prometheus down before the page opens: each metric says why, in its place, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.goto('/?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'Stop Prometheus' }).click();
+    await expect(director.getByRole('button', { name: 'Start Prometheus' })).toBeVisible();
+    await director.getByRole('button', { name: 'Close' }).click();
+    // In the page, without a reload: that would start the simulator again.
+    await page.locator('a[href^="/hosts/"]:visible').first().click();
+    await page.setViewportSize({ width, height: 1080 });
+    const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
+    const reasons = metrics.getByText(/Prometheus (does|did) not answer/);
+    await expect(reasons).toHaveCount(4);
+    const [card, ...found] = await boxes(
+      page,
+      metrics,
+      ...(await reasons.all()),
+      ...(await metrics.getByRole('heading', { level: 3 }).all())
+    );
+    const ends = [...found.slice(5).map((b) => b.y), card.y + card.height];
+    found.slice(0, 4).forEach((b, i) => {
+      expect(b.y + b.height, `reason ${i}`).toBeLessThanOrEqual(ends[i]!);
+    });
+  });
+}
+
+// A narrow card leaves out the partition, and its table still shows its last column.
+for (const { width, columns } of [
+  { width: 1280, columns: 5 },
+  { width: 1366, columns: 5 },
+  { width: 1440, columns: 5 },
+  { width: 1920, columns: 5 },
+  { width: 2560, columns: 6 },
+]) {
+  test(`c004's Jobs table shows its ${columns} columns whole at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1440 });
     await page.goto('/hosts/c004');
-    await expect(page.getByRole('table', { name: 'Jobs on c004' })).toBeVisible();
+    const table = page.getByRole('table', { name: 'Jobs on c004' });
+    await expect(table.getByRole('columnheader')).toHaveCount(columns);
     expect(await jobsScrollsSideways(page, 'c004')).toBe(false);
   });
 }
@@ -813,14 +849,14 @@ test("c004's Jobs cells keep their text inside, and a clipped one carries its fu
   const row = page.getByRole('table', { name: 'Jobs on c004' }).locator('tbody tr').first();
   await expect(row).toBeVisible();
   const cells = await row.locator('td').count();
-  expect(cells).toBe(6);
-  // The first four columns carry text: each has a title equal to its text.
-  for (let i = 0; i < 4; i++) {
+  expect(cells).toBe(5);
+  // The first three columns carry text: each has a title equal to its text.
+  for (let i = 0; i < 3; i++) {
     const text = row.locator('td').nth(i).locator('> span');
     expect(await text.getAttribute('title'), `column ${i}`).toBe(await text.textContent());
   }
   // Long values, as a job id of 8 digits or a long name would be.
-  const long = ['12345678', 'openfoam_les_restart', 'adupont_longname', 'partition_long_name'];
+  const long = ['12345678', 'openfoam_les_restart', 'adupont_longname'];
   const crossing = await row.evaluate((tr, values) => {
     const out: string[] = [];
     values.forEach((v, i) => {
@@ -922,6 +958,28 @@ for (const { width, height } of [
           ),
         }))
       ).toEqual({ sideways: 0, cut: true });
+      const [card, lines] = await boxes(page, region(page, 'Logs'), log);
+      expect(bottom(lines), 'the log ends in its card').toBeLessThanOrEqual(bottom(card));
+    });
+
+    test('c017: a log of 50 lines scrolls in its card', async ({ page }) => {
+      await page.goto('/hosts/c017');
+      const log = region(page, 'Logs').getByRole('log');
+      await expect(log).toBeVisible();
+      // A host of the demo has a few lines: the same again, as many as the card asks for.
+      await log.evaluate((el) => {
+        // Its last child holds the lines; the first is the hidden line that Cosmos measures.
+        const list = el.lastElementChild!;
+        const lines = [...list.children];
+        for (let i = list.children.length; i < 50; i++) {
+          list.append(lines[i % lines.length]!.cloneNode(true));
+        }
+      });
+      const hidden = await log.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+      expect(hidden, 'what the log scrolls').toBeGreaterThan(200);
       const [card, lines] = await boxes(page, region(page, 'Logs'), log);
       expect(bottom(lines), 'the log ends in its card').toBeLessThanOrEqual(bottom(card));
     });
