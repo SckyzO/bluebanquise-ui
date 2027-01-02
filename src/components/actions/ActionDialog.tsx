@@ -45,6 +45,7 @@ import {
 import { impactOf, type ImpactLine } from './impact';
 import type { MenuItem } from './menuItems';
 import { ResultView } from './ResultView';
+import type { Sent } from './sentResult';
 import { useBatches, type SentAction } from './useBatches';
 import { useNodeAction } from './useNodeAction';
 
@@ -412,7 +413,7 @@ export function ActionDialog({
   /** A line the result shows under the reason. */
   resultNote?: ReactNode;
   /** An action sent before it opens, and its jobs as last seen. */
-  result?: { sent: SentAction; seen: readonly ActionJob[] };
+  result?: { sent: SentAction & Sent; seen: readonly ActionJob[] };
 }) {
   const send = useNodeAction();
   const { get } = useBatches();
@@ -498,7 +499,8 @@ export function ActionDialog({
         // at once is a new result, which takes the focus its Retry had.
         <ResultView
           key={sent.id}
-          sent={get(sent.id) ?? sent}
+          // An action of another page grows as it sends.
+          sent={get(sent.id) ?? (sent.id === result?.sent.id ? result.sent : sent)}
           name={nameOf(key)}
           systems={systemsOf(key)}
           call={callName(key)}

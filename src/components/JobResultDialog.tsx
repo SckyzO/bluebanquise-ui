@@ -1,8 +1,9 @@
 import { Modal } from '@sckyzo/cosmos-react';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { focusIfLost } from '../app/focus';
 import { PACK_NAMES, actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
+import type { RunningAction } from '../data/runningActions';
 import { ActionDialog } from './actions/ActionDialog';
 import { keyOfJob } from './actions/actionText';
 import { ResultView } from './actions/ResultView';
@@ -16,36 +17,47 @@ import { useBatches } from './actions/useBatches';
  */
 export function JobResultDialog({
   job,
+  running,
+  isSending = false,
   returnFocus,
   onClose,
 }: {
   job: ActionJob;
+  /** The action it started, when it was opened as it ran: its batches so far, and why. */
+  running?: RunningAction;
+  /** Whether more of its batches may come. */
+  isSending?: boolean;
   /** What takes the focus back; without it, what had it before. */
   returnFocus?: RefObject<HTMLElement | null>;
   onClose(): void;
 }) {
   const { of, get, seen } = useBatches();
-  const [{ sent, key, jobs }] = useState(() => {
+  const [{ mine, key, before }] = useState(() => {
     const mine = of(job.id);
-    const { id, hosts, by, reason, started } = job;
-    const alone = {
-      id,
-      hosts,
-      by,
-      reason,
-      sentAt: started,
-      jobs: [id],
-      batches: null,
-      asking: false,
-      maintenance: null,
-      answered: null,
-    };
     return {
-      sent: mine ?? alone,
+      mine,
       key: mine?.maintenance ? ('takeOut' as const) : keyOfJob(job),
-      jobs: [job, ...seen(id), ...(mine === undefined ? [] : seen(mine.id))],
+      before: [job, ...seen(job.id), ...(mine === undefined ? [] : seen(mine.id))],
     };
   });
+  // As first opened, or as it stands now when it runs: what another page sends grows.
+  const sent = useMemo(() => {
+    if (mine !== undefined) return mine;
+    const { id, hosts, by, reason, started } = job;
+    return {
+      ...{ id, hosts, by, reason, sentAt: started, jobs: [id] },
+      ...{ batches: null, asking: false, maintenance: null, answered: null },
+      ...(running !== undefined && {
+        hosts: running.hosts,
+        reason: running.reason,
+        jobs: running.jobs.map((one) => one.id),
+        ...(running.total !== null && {
+          elsewhere: { total: running.total, isSending },
+        }),
+      }),
+    };
+  }, [mine, job, running, isSending]);
+  const jobs = running === undefined ? before : [...before, ...running.jobs];
   // The badge that opened it can be gone: a new action pushed its row out.
   useEffect(() => focusIfLost, []);
 

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Notification, ServiceNews } from '../data/model';
+import type { ActionJob, Notification, ServiceNews } from '../data/model';
 import { expand, fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { jobOf } from '../components/actions/fixtures/dialog';
@@ -135,6 +135,12 @@ function bell(
   return {
     unmount: view.unmount,
     become: (as: Role) => view.rerender(ui(as)),
+    /** The jobs that the packs list now. */
+    list: (actions: ActionJob[]) =>
+      act(() => {
+        snapshot = { ...snapshot, actions };
+        listeners.forEach((l) => l());
+      }),
     push: (n: Notification) =>
       act(() => {
         snapshot = { ...snapshot, notifications: [n, ...snapshot.notifications] };
@@ -613,5 +619,59 @@ describe('the notifications bell', () => {
     expect(
       screen.getByText('Alerts and services that stop answering show up here.')
     ).toBeInTheDocument();
+  });
+
+  describe('the actions that run', () => {
+    const NOW = createSimulatorSource().getSnapshot().now;
+    const resume = (over: Partial<ActionJob> = {}): ActionJob => ({
+      ...jobOf('r1', expand('c[041-064]')),
+      ...{ pack: 'slurm', action: 'resume', by: 'mlefevre', reason: 'pump swap done' },
+      ...{ state: 'running', started: NOW - 4_000, ended: null, results: {}, done: 0 },
+      ...over,
+    });
+    const line = () => screen.queryByRole('button', { name: /Slurm: Resume/ });
+
+    it('are listed first, with who and on what, and count for nothing', () => {
+      const { list } = bell([note(1)]);
+      fireEvent.click(trigger());
+      fireEvent.click(trigger());
+      expect(trigger()).not.toHaveAccessibleDescription();
+      list([resume()]);
+      expect(trigger()).toHaveAccessibleDescription('1 action running');
+      expect(trigger()).toHaveAccessibleName(/^Notifications$/);
+      expect(toast.success).not.toHaveBeenCalled();
+      fireEvent.click(trigger());
+      expect(line()).toHaveTextContent('by mlefevre · 24 nodes: c[041-064]');
+      expect(line()).toHaveTextContent('Running');
+      const rows = within(screen.getByRole('dialog')).getAllByRole('button');
+      expect(rows.indexOf(line()!)).toBeLessThan(
+        rows.findIndex((row) => row.textContent?.includes(note(1).title))
+      );
+    });
+
+    it('are not for a viewer', () => {
+      const { list } = bell([], 'viewer');
+      list([resume()]);
+      expect(trigger()).not.toHaveAccessibleDescription();
+      fireEvent.click(trigger());
+      expect(line()).toBeNull();
+    });
+
+    it('open their window, which becomes the result, with no toast and nothing to stop', () => {
+      const { list } = bell([], 'operator');
+      list([resume()]);
+      fireEvent.click(trigger());
+      fireEvent.click(line()!);
+      const dialog = screen.getByRole('dialog', { name: 'Resume: running on 24 nodes' });
+      expect(dialog).toHaveAccessibleDescription(/^Slurm · asked by mlefevre · /);
+      expect(dialog).toHaveTextContent('Reason given: "pump swap done"');
+      expect(within(dialog).queryByRole('button', { name: 'Stop the rest' })).toBeNull();
+
+      const hosts = expand('c[041-064]');
+      const results = Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: '' }]));
+      list([resume({ state: 'success', ended: NOW, results, done: 24 })]);
+      expect(dialog).toHaveAccessibleName('Resume: 24 of 24 done');
+      expect(line()).toBeNull();
+    });
   });
 });
