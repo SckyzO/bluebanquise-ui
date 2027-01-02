@@ -209,7 +209,11 @@ export function Shell() {
                   <UserMenu>
                     <UserMenu.Trigger name={user} avatarSrc={avatar ?? portraitOf(user)} hideName />
                     <UserMenu.Content width="w-72">
-                      <UserMenu.Header name={user} badge={<Badge size="sm">{role}</Badge>} />
+                      <UserMenu.Header
+                        name={user}
+                        avatarSrc={portraitOf(user)}
+                        badge={<Badge size="sm">{role}</Badge>}
+                      />
                       <UserMenu.Items>
                         {setRole === null && director === null && (
                           <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">

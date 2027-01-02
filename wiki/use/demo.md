@@ -43,7 +43,7 @@ It then asks who you are. The password of everyone is `demo`, and the page says 
 | `mlefevre` | admin    |
 | `guest`    | viewer   |
 
-Each account has a portrait, wherever its name shows with an avatar. On a live site, the avatars have initials. To put a photo in place of your own portrait, open "Profile" in the user menu.
+Each account has a portrait, wherever its name shows with an avatar. On a live site, the avatars have initials. To put a photo in place of your own portrait, open "Profile" in the user menu. Your browser keeps one photo, for whichever account you log in with.
 
 "Log out", in the user menu, comes back to this page, and the cluster goes on: log in as `alice` to see what `jdoe` has just done. What `jdoe` had not sent yet, such as the last batches of a power reset, is not sent, and the Journal says so. A reload keeps you logged in, in this tab alone, and puts the cluster back as it was.
 

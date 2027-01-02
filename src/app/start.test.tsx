@@ -183,6 +183,18 @@ describe('the portraits of the demo', () => {
     }
     logIn('alice');
     expect(pictureIn(trigger('alice'))).toBe(PORTRAITS.get('alice'));
+    openMenu('alice');
+    expect(pictureIn(screen.getByRole('menu'))).toBe(PORTRAITS.get('alice'));
+  });
+
+  it('shows them in the thread of an issue', async () => {
+    await open('/operations?issue=c098');
+    logIn('jdoe');
+    const thread = await screen.findByRole('list', { name: 'Thread' });
+    const entries = await within(thread).findAllByRole('listitem');
+    const pictures = entries.map(pictureIn);
+    expect(pictures).toContain(PORTRAITS.get('alice'));
+    expect(pictures).not.toContain(undefined);
   });
 
   it('shows them where a name has an avatar', async () => {
