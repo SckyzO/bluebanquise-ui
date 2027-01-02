@@ -7,6 +7,8 @@ import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { MetricsCard } from './MetricsCard';
 
+/** How many times a chart was drawn. */
+const draws = vi.hoisted(() => ({ count: 0 }));
 /** What the chart named so was last given. */
 const charts = vi.hoisted(() => new Map<string, LineAreaChartProps>());
 
@@ -15,6 +17,7 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
   return {
     ...actual,
     LineAreaChart: (props: LineAreaChartProps) => {
+      draws.count += 1;
       charts.set(props.series[0]!.name, props);
       return <actual.LineAreaChart {...props} />;
     },
@@ -27,10 +30,18 @@ const VALUES = vi.hoisted(() => ({}) as Record<string, number>);
 /** `noValue`: the question of the value has never answered. */
 const failure = vi.hoisted(() => ({ message: null as string | null, noValue: false }));
 
+/** The same series as long as the value is the same, as a query keeps its last answer. */
+const answers = vi.hoisted(() => new Map<string, { points: { t: number; v: number }[] }>());
+const seriesOf = (key: string) => {
+  const id = `${key} ${VALUES[key]}`;
+  if (!answers.has(id)) answers.set(id, { points: [{ t: 0, v: VALUES[key]! }] });
+  return answers.get(id)!;
+};
+
 vi.mock('../../data/useRangeQuery', () => ({
   CURRENT_RANGE_MS: 60_000,
   useRangeQuery: (key: string, _host: string, rangeMs: number) => ({
-    series: failure.noValue && rangeMs === 60_000 ? null : { points: [{ t: 0, v: VALUES[key] }] },
+    series: failure.noValue && rangeMs === 60_000 ? null : seriesOf(key),
     error: failure.noValue && rangeMs !== 60_000 ? null : failure.message,
     start: 0,
     since: null,
@@ -47,14 +58,17 @@ const simulator = createSimulatorSource(createWorld(Date.UTC(2026, 11, 14, 9, 0,
 
 /** mg1's card, once the coverage of its rules has answered. */
 async function card(over: Partial<DataSource> = {}) {
-  render(
-    <DataSourceProvider source={{ ...simulator, ...over }}>
+  const source = { ...simulator, ...over };
+  const page = () => (
+    <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={['/hosts/mg1']}>
         <MetricsCard host="mg1" paused={false} />
       </MemoryRouter>
     </DataSourceProvider>
   );
+  const { rerender } = render(page());
   await act(async () => {});
+  return { again: () => rerender(page()) };
 }
 
 const intentOf = (value: string) =>
@@ -80,6 +94,16 @@ describe('the value of a metric', () => {
 });
 
 describe('the chart of a metric', () => {
+  it('is drawn again when its own points change, and not with the page or another metric', async () => {
+    const { again } = await card();
+    draws.count = 0;
+    again();
+    expect(draws.count).toBe(0);
+    VALUES.memory = 50;
+    again();
+    expect(draws.count).toBe(1);
+  });
+
   it('draws both thresholds of the rules on Memory and Temperature, dashed, none on the others', async () => {
     await card();
     expect([...charts.keys()]).toEqual([

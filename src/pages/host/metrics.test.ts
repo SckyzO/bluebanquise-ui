@@ -1,48 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { lineOf, type Thresholds } from '../../data/thresholds';
 import { axisFloor, bands, formatWithLimits, limitsOf, METRICS, rangeStats } from './metrics';
 
 const metric = (key: string) => METRICS.find((m) => m.key === key)!;
 
 describe('limitsOf', () => {
-  /** The line of a rule on the memory available, under `value`. */
-  const line = (severity: 'warning' | 'critical', value: number) =>
-    lineOf({
-      name: 'HostOutOfMemory',
-      severity,
-      query: '',
-      forMs: 0,
-      keepFiringMs: 0,
-      evaluated: true,
-      error: null,
-      condition: { measure: 'instance:node_memory_available:percent', op: '<', value },
-      ignored: false,
-    })!;
-  const thresholds = (warning: number | null, critical: number | null): Thresholds => ({
-    warning: warning === null ? null : line('warning', warning),
-    critical: critical === null ? null : line('critical', critical),
-    covering: [],
-  });
-
   it('gives the warning, then the critical, each as the page writes it', () => {
-    expect(limitsOf(metric('memory'), thresholds(10, 5))).toEqual([
+    expect(limitsOf(metric('memory'), { warning: 90, critical: 95 })).toEqual([
       { level: 'warning', intent: 'warning', at: 90, text: 'warning 90 %' },
       { level: 'critical', intent: 'danger', at: 95, text: 'critical 95 %' },
     ]);
   });
 
   it('writes a threshold with its own decimals, which a value has not', () => {
-    const [limit] = limitsOf(metric('memory'), thresholds(7.5, null));
+    const [limit] = limitsOf(metric('memory'), { warning: 92.5, critical: null });
     expect(limit!.text).toBe('warning 92.5 %');
     expect(metric('memory').format(92.5)).toBe('93 %');
   });
 
   it('gives one for one severity, and nothing for none', () => {
-    expect(limitsOf(metric('memory'), thresholds(null, 5)).map((l) => l.text)).toEqual([
+    expect(limitsOf(metric('memory'), { warning: null, critical: 95 }).map((l) => l.text)).toEqual([
       'critical 95 %',
     ]);
-    expect(limitsOf(metric('memory'), thresholds(null, null))).toEqual([]);
-    expect(limitsOf(metric('memory'), null)).toEqual([]);
+    expect(limitsOf(metric('memory'), { warning: null, critical: null })).toEqual([]);
   });
 });
 

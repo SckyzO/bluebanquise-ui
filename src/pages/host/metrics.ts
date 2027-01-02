@@ -1,5 +1,4 @@
 import type { HostMetric } from '../../data/range';
-import type { Thresholds } from '../../data/thresholds';
 
 // The four series of the Metrics section and of the Overview's Metrics card: one list for both.
 export type Metric = {
@@ -66,15 +65,18 @@ export type Limit = {
 /** The names of the thresholds in a chart's tooltip. */
 const LIMIT_NAMES = { warning: 'Warning', critical: 'Critical' };
 
-/** The thresholds of a metric's chart, the warning first; none while they are not known. */
-export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | null): Limit[] {
+/** The thresholds of a metric's chart, the warning first, from where each is: null for none. */
+export function limitsOf(
+  metric: Pick<Metric, 'unit'>,
+  ats: Record<Limit['level'], number | null>
+): Limit[] {
   const levels = [
     { level: 'warning', intent: 'warning' },
     { level: 'critical', intent: 'danger' },
   ] as const;
   return levels.flatMap(({ level, intent }) => {
-    const at = thresholds?.[level]?.at;
-    return at === undefined ? [] : [{ level, intent, at, text: `${level} ${at} ${metric.unit}` }];
+    const at = ats[level];
+    return at === null ? [] : [{ level, intent, at, text: `${level} ${at} ${metric.unit}` }];
   });
 }
 

@@ -18,7 +18,7 @@ import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { AboveThreshold } from './AboveThreshold';
 import { MetricChart } from './MetricChart';
-import { bands, METRICS, rangeStats, type Metric } from './metrics';
+import { METRICS, rangeStats, type Metric } from './metrics';
 import { useMetricCharts, useMetricValue } from './useMetric';
 import { useAtPause, type HostThresholds } from './useThresholds';
 
@@ -104,7 +104,7 @@ function MetricCard({
   const timeZone = useTimeZone();
   const refused = useContext(LoginRefusedContext);
   const value = useMetricValue(metric, host, chart, paused);
-  const { current, last, answer, thresholds, limits, level, intent } = value;
+  const { current, last, answer, limits, level, intent } = value;
   const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
   const data = useMemo(() => points.map((p) => p.v), [points]);
   const source = useSource();
@@ -200,10 +200,7 @@ function MetricCard({
                 phrase={phrase}
                 height={240}
                 xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
-                referenceBands={bands(metric, data, {
-                  warning: thresholds?.warning?.at ?? null,
-                  critical: thresholds?.critical?.at ?? null,
-                })}
+                hasZones
               />
             </div>
           )}
