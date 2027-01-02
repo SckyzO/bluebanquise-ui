@@ -91,12 +91,16 @@ missing() { # <workflow>
 # The lines of the job <name> of <workflow>.
 job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
 
-# The upload of the traces, when it is not in the job of the browser tests, after them.
+# The upload of the traces, when it is not in the job of the browser tests, after them, and the file that
+# it leaves out, when it does not: that line counts after the folder only.
 untraced() { # <workflow>
   local after
   after=$(job e2e-image "$1" | sed -n '/- run: make .* test-e2e-image /,$p')
   grep -qE '^ *uses: actions/upload-artifact@' <<< "$(grep -A1 -E '^ *- if: failure\(\)$' <<< "$after")" &&
-    grep -qE '^ *path: test-results/$' <<< "$after" || echo "the traces of the browser tests that fail"
+    grep -qE '^ *test-results/$' <<< "$(grep -A1 -E '^ *path: \|$' <<< "$after")" ||
+    echo "the traces of the browser tests that fail"
+  grep -qE '^ *!test-results/\*\*/error-context\.md$' <<< "$(grep -A1 -E '^ *test-results/$' <<< "$after")" ||
+    echo "the file that the traces leave out"
 }
 
 # What <workflow> leaves out of a target that runs whole, or once for each part of its job's matrix.
@@ -175,9 +179,13 @@ sees 'if: failure()' 's/^  unit:$/&\n    if: failure()/'
 sees 'if: failure()' 's/^( *)- (run: make .* test-e2e-image .*)/\1- if: failure()\n\1  \2/'
 sees 'the traces of the browser tests' '/^ *- if: failure\(\)$/d'
 sees 'the traces of the browser tests' '/uses: actions\/upload-artifact@/d'
-sees 'the traces of the browser tests' 's,path: test-results/$,path: dist/,'
+sees 'the traces of the browser tests' 's,^( *)test-results/$,\1dist/,'
+sees 'the file that the traces leave out' '/!test-results\/.*error-context\.md$/d'
+# Before the folder, it leaves nothing out.
+sees 'the file that the traces leave out' \
+  '/!test-results\/.*error-context\.md$/d; s,^( *)test-results/$,\1!test-results/**/error-context.md\n&,'
 # In another job, then before the tests.
-upload='      - if: failure()\n        uses: actions/upload-artifact@0\n        with:\n          path: test-results/'
+upload='      - if: failure()\n        uses: actions/upload-artifact@0\n        with:\n          path: |\n            test-results/\n            !test-results/**/error-context.md'
 sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days:/d; s,^ *- run: make .* test-pg\$,&\n$upload,"
 sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days:/d; s,^ *- run: make .* test-e2e-image .*,$upload\n&,"
 sees 'continue-on-error: true' 's/^  unit:$/&\n    continue-on-error: true/'
