@@ -22,6 +22,11 @@ The simulator does not hand its objects to the pages. It writes what the packs, 
 
 The UI began as a demo that had to become real. This way, connecting a real site changed the transport and not the screens, and each demo exercises the code that reads a site. When a page needs a new field, add it to the format first, then to the normalizer and the model.
 
+An open page makes its long lists again only when what they come from has changed (`src/data/normalize/keep.ts`). Two rules follow:
+
+- **Whatever a kept list reads, and that can change, is in its `from`.** If a new field comes from an answer that is not there yet, add that answer too, in `src/data/normalize/index.ts` or `src/live/index.ts`. Without it, the page keeps showing the old value.
+- **Nobody writes in a list of the snapshot.** The next snapshot may give the very same list. Copy it before you sort it.
+
 ## A simulator that repeats itself
 
 The same seed (`DEFAULT_SEED`, in `src/sim/world.ts`) and the same size, started at the same time, give the same cluster. The simulator takes the time from its own clock and its random draws from a seeded generator. Only `src/sim/index.ts` reads the real clock, to drive the rest.
