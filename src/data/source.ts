@@ -240,9 +240,10 @@ export interface DataSource {
   queryLogs(q: LogQuery, signal: AbortSignal): Promise<LogLine[]>;
   /**
    * How many lines of the window match, by level. Heavy for Loki on a large cluster: it reads them
-   * all.
+   * all. With `limitMs`, a question that takes it longer is given up, with a `ReadError` that is
+   * `late`.
    */
-  countLogs(q: LogCountQuery, signal: AbortSignal): Promise<LogCounts>;
+  countLogs(q: LogCountQuery, signal: AbortSignal, limitMs?: number): Promise<LogCounts>;
   /**
    * Follows a query: calls `onLines` with the lines that match and reach the source after this
    * call. It may give lines that `queryLogs` gave too, never the same one twice itself. `more`:
