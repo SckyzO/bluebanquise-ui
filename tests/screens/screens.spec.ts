@@ -93,9 +93,11 @@ const visits: Visit[] = [
         .first()
         .click();
       await expect(page.getByRole('dialog', { name: 'Log line' })).toBeVisible();
-      // Going up to the line stops the follow, and the text under the lines then takes a row less on a
-      // phone: a page measured before that would be pictured too tall.
-      await expect(page.getByRole('status', { name: 'Lines shown' })).toContainText('Stopped, ');
+      // On a wide screen the first line is the oldest: going up to it stops the follow, and the text
+      // under the lines changes with it. On a phone it is the newest, already in sight.
+      const status = page.getByRole('status', { name: 'Lines shown' });
+      const isPhone = page.viewportSize()!.width < 640;
+      await expect(status).toContainText(isPhone ? 'Following: ' : 'Stopped, ');
     },
   },
   ...SETTINGS_TABS.map((tab): Visit => ({

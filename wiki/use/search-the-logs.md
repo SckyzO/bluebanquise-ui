@@ -55,6 +55,9 @@ The lines stop when you scroll back, and the whole page of the host with them, u
 
 The Console tab of a host has what the machine wrote on its serial port, with the boot and the kernel's last words. Type a text in "Find in the console": "Previous" and "Next" go from one line that has it to another.
 
+[![The console of a host that has lost a GPU, on the second line that the NVIDIA driver wrote](../images/shots/task-console-light.png#only-light)](../images/shots/task-console-light.png)
+[![The console of a host that has lost a GPU, on the second line that the NVIDIA driver wrote](../images/shots/task-console-dark.png#only-dark)](../images/shots/task-console-dark.png)
+
 The search reads the lines on the page, not the whole log of conman. On a phone, they are the last 50, and the search stays at the top of the screen while you read them.
 
 ## What a viewer sees

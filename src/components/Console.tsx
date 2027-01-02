@@ -143,9 +143,8 @@ export function Console({
           lines={rows}
           columns={[]}
           order="newest-last"
-          // With no line to be on, the viewer would go to another one.
-          search={isOnNone && !phone ? '' : search}
-          activeMatch={active}
+          search={search}
+          activeMatch={isOnNone ? undefined : active}
           follow={follow}
           onFollowChange={setFollow}
         />
