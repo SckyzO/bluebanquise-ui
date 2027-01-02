@@ -572,7 +572,7 @@ describe('LatestLogs', () => {
     ],
   ])('says why when Loki does not give %s, and nothing of the lines', async (_, answer) => {
     await card(answer);
-    expect(screen.getByText('Loki does not answer.')).toBeInTheDocument();
+    expect(screen.getByText('Could not read the logs: Loki does not answer.')).toBeInTheDocument();
     expect(screen.queryByText('Loading lines…')).toBeNull();
     expect(screen.queryByText(NOTHING)).toBeNull();
   });

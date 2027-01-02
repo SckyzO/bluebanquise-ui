@@ -1,4 +1,4 @@
-import { ErrorState, LoadingState, LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
+import { LoadingState, LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
 import { useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
@@ -37,12 +37,12 @@ export function LatestLogs({ host }: { host: string }) {
       holds
     >
       <div className="flex h-full flex-col">
-        {value !== null && <RefreshError error={error} className="mb-1" />}
+        {value !== null && <RefreshError isShort error={error} className="mb-1" />}
         {value === null ? (
           error === null ? (
             <LoadingState compact title="Loading lines…" />
           ) : (
-            <ErrorState compact title="Could not read the logs" description={error} />
+            <RefreshError isShort what="Could not read the logs" error={error} />
           )
         ) : rows.length === 0 ? (
           <p className="text-sm text-(--color-text-secondary)">

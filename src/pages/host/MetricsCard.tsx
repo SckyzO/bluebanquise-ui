@@ -59,11 +59,11 @@ function MetricRow({
           </Toned>
         </b>
       </div>
-      {/* In a line: the height of the card is given, and the next metric is just below. */}
+      {/* Short: the height of the card is given, and the next metric is just below. */}
       {chartError !== null ? (
-        <RefreshError what="Could not read this series" error={chartError} />
+        <RefreshError isShort what="Could not read this series" error={chartError} />
       ) : (
-        <RefreshError error={refreshErrorOf(chart, current) ?? valueError} />
+        <RefreshError isShort error={refreshErrorOf(chart, current) ?? valueError} />
       )}
       {/* The chart is out of the flow: its height follows its room, and never makes it. */}
       <div ref={room} className="relative min-h-0 flex-1">

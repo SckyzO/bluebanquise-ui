@@ -27,8 +27,12 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
 const AT_REST: Record<string, number> = { cpu: 1e6, memory: 93, temperature: 75, powerW: 500 };
 const VALUES = vi.hoisted(() => ({}) as Record<string, number>);
 
-/** `noValue`: the question of the value has never answered. */
-const failure = vi.hoisted(() => ({ message: null as string | null, noValue: false }));
+/** `noValue`, `noCurve`: the question of the value, or of the curve, has never answered. */
+const failure = vi.hoisted(() => ({
+  message: null as string | null,
+  noValue: false,
+  noCurve: false,
+}));
 
 /** The same series as long as the value is the same, as a query keeps its last answer. */
 const answers = vi.hoisted(() => new Map<string, { points: { t: number; v: number }[] }>());
@@ -41,8 +45,8 @@ const seriesOf = (key: string) => {
 vi.mock('../../data/useRangeQuery', () => ({
   CURRENT_RANGE_MS: 60_000,
   useRangeQuery: (key: string, _host: string, rangeMs: number) => ({
-    series: failure.noValue && rangeMs === 60_000 ? null : seriesOf(key),
-    error: failure.noValue && rangeMs !== 60_000 ? null : failure.message,
+    series: (rangeMs === 60_000 ? failure.noValue : failure.noCurve) ? null : seriesOf(key),
+    error: failure.noValue && !failure.noCurve && rangeMs !== 60_000 ? null : failure.message,
     start: 0,
     since: null,
     end: 1,
@@ -171,6 +175,23 @@ describe('the Metrics card, when a refresh fails', () => {
       expect(screen.queryByText('Could not read this series')).toBeNull();
     } finally {
       failure.message = null;
+    }
+  });
+
+  it('says why in two lines at most when nothing has ever answered, the whole text as a title', async () => {
+    const message = `found duplicate series for the match group ${'{instance="mg1"} '.repeat(30)}`;
+    Object.assign(failure, { message, noValue: true, noCurve: true });
+    try {
+      await card();
+      const errors = screen.getAllByText(/^Could not read this series: found duplicate series/);
+      expect(errors).toHaveLength(4);
+      for (const error of errors) {
+        expect(error).toHaveClass('line-clamp-2');
+        expect(error).toHaveAttribute('title', `Could not read this series: ${message}`);
+      }
+      expect(screen.queryByLabelText(/^Memory used, /)).toBeNull();
+    } finally {
+      Object.assign(failure, { message: null, noValue: false, noCurve: false });
     }
   });
 

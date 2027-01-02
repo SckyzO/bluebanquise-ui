@@ -796,18 +796,24 @@ const jobsScrollsSideways = (page: Page, host: string) =>
     return false;
   });
 
-for (const width of [390, 1366, 1920]) {
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 1366, height: 768 },
+  { width: 1920, height: 800 },
+]) {
   test(`Prometheus down before the page opens: each metric says why, in its place, at ${width} px`, async ({
     page,
   }) => {
-    await page.goto('/?director=1');
+    await page.goto('/hosts?director=1');
     const director = page.getByRole('region', { name: 'Director' });
     await director.getByRole('button', { name: 'Stop Prometheus' }).click();
     await expect(director.getByRole('button', { name: 'Start Prometheus' })).toBeVisible();
     await director.getByRole('button', { name: 'Close' }).click();
-    // In the page, without a reload: that would start the simulator again.
-    await page.locator('a[href^="/hosts/"]:visible').first().click();
-    await page.setViewportSize({ width, height: 1080 });
+    // In the page, without a reload: that would start the simulator again. c001 is well: its left
+    // column is short, and the card has its least height.
+    await page.getByRole('searchbox').fill('c001');
+    await page.getByRole('main').getByRole('link', { name: 'c001', exact: true }).click();
+    await page.setViewportSize({ width, height });
     const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
     const reasons = metrics.getByText(/Prometheus (does|did) not answer/);
     await expect(reasons).toHaveCount(4);
