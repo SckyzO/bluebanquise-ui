@@ -102,7 +102,10 @@ export function Console({
           <span
             role="status"
             aria-label="Lines found"
-            className="text-sm text-(--color-text-secondary) tabular-nums"
+            // Empty, it would still take a row of its own on a phone.
+            className={
+              search === '' ? 'sr-only' : 'text-sm text-(--color-text-secondary) tabular-nums'
+            }
           >
             {search !== '' && foundText(active, found.length)}
           </span>

@@ -207,6 +207,17 @@ test('on a phone the lines hold still while one reads them', async ({ page }) =>
   await expect(status).toContainText('Following');
 });
 
+test('the console is right under its search on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hosts/c017/console');
+  const [search, log] = await boxes(
+    page,
+    page.getByLabel('Find in the console'),
+    page.getByRole('log')
+  );
+  expect(log!.y - search!.y - search!.height).toBeLessThan(20);
+});
+
 test('the lines of every host are counted up to a range of 1 h', async ({ page }) => {
   await page.goto('/logs?range=1h');
   const level = page.getByRole('group', { name: 'Level' });
