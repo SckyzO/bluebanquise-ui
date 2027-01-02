@@ -1,5 +1,5 @@
 import { nodeGridStateClass } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -307,21 +307,25 @@ describe('RackPanel', () => {
     expect(watchHosts).not.toHaveBeenCalled();
   });
 
-  it('gives a viewer See in Hosts alone', () => {
+  it('gives a viewer the way to Hosts, and no foot', () => {
     open(inRack('c[0033-0064]'), { role: 'viewer' });
-    expect(button('See in Hosts')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show these hosts' })).toBeInTheDocument();
     expect(button('Drain…')).not.toBeInTheDocument();
     expect(button('Start maintenance…')).not.toBeInTheDocument();
+    // The line of the buttons, which an operator has.
+    const foot = () => screen.getByRole('dialog').querySelector('.flex-nowrap');
+    expect(foot()).toBeNull();
+    cleanup();
+    open(inRack('c[0033-0064]'));
+    expect(foot()).not.toBeNull();
   });
 
-  it('goes to the list of these nodes, and leaves', () => {
-    const { onClose } = open(inRack('c[0033-0064]'));
-    fireEvent.click(button('See in Hosts')!);
-    expect(screen.getByTestId('location')).toHaveTextContent(
+  it('leads to the list of these nodes', () => {
+    open(inRack('c[0033-0064]'));
+    expect(screen.getByRole('link', { name: 'Show these hosts' })).toHaveAttribute(
+      'href',
       `/hosts?nodes=${encodeURIComponent('c[0033-0064]')}`
     );
-    expect(onClose).toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it.each(['Drain…', 'Start maintenance…'])(
@@ -379,7 +383,7 @@ describe('RackPanel', () => {
     expect(nodes().getByRole('link', { name: 'c0033, Down' })).toBeInTheDocument();
   });
 
-  it('gives the focus to See in Hosts when the button of the dialog is now disabled', () => {
+  it('gives the focus to the title when the button of the dialog is now disabled', () => {
     const { change } = open(inRack('c[0033-0034]'));
     const opener = button('Drain…')!;
     act(() => opener.focus());
@@ -387,7 +391,7 @@ describe('RackPanel', () => {
     change(inRack('c[0033-0034]', drained));
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(button('Drain…')).toBeDisabled();
-    expect(button('See in Hosts')).toHaveFocus();
+    expect(screen.getByRole('dialog').querySelector('h2')).toHaveFocus();
   });
 
   it.each(['click', 'Escape'])('closes on %s and gives the focus back to the tile', (how) => {

@@ -539,7 +539,7 @@ describe('a probe on a query', () => {
     expect(panel()).toHaveTextContent('No host would fail.');
     expect(panel()).toHaveTextContent(text);
     expect(lines()).toEqual([]);
-    expect(button('Copy the whole block')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Copy the whole block' })).toBeNull();
   });
 
   it('asks the scripts again after a failure', async () => {

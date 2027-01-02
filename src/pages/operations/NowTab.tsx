@@ -15,6 +15,7 @@ import { noDataText, waitingForStore } from '../../data/noData';
 import { MAINTENANCE_MAX } from '../../data/production';
 import { selectHosts, selectNow, selectReads, useSnapshot, useSource } from '../../data/source';
 import { focusMoved, othersOn, useClaim } from './claim';
+import { DrawerSlot } from '../../components/AppDrawer';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
 import { missingTitle } from './missing';
@@ -240,9 +241,9 @@ export function NowTab({ ops }: { ops: NowData }) {
           }}
         />
       )}
-      {filters.issue !== null && (
-        <IssuePanel node={filters.issue} ops={ops} onClose={() => change({ issue: null })} />
-      )}
+      <DrawerSlot of={filters.issue}>
+        {(node) => <IssuePanel node={node} ops={ops} onClose={() => change({ issue: null })} />}
+      </DrawerSlot>
     </div>
   );
 }

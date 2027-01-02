@@ -530,7 +530,7 @@ describe('Add a probe', () => {
     await held.answer();
     const panel = await openProbePanel();
     expect(panel.getByRole('radio', { name: 'Groups' })).toBeChecked();
-    fireEvent.click(panel.getByRole('button', { name: 'Close' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Close drawer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(button()).toHaveFocus();
   });

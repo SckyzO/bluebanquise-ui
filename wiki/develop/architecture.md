@@ -71,6 +71,23 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 `src/components/table/` holds what the tables share: the density, the common cells and the widths of the window where columns leave. A page writes its columns with them, so a new table looks like the others, and a rule changes in one place.
 
+## The drawers
+
+Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they all look and act alike. `make lint` refuses the `Drawer` of Cosmos anywhere else. "Customize" is the exception: Cosmos draws it whole.
+
+| What they share  | The rule                                                                                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Width            | `read` for one thing, such as an alert or a plan, `work` to act on it, `wide` for two columns. Each has two sizes: 448, 720 and 1024 px, then 520, 784 and 1280 px in a window of 2400 px or more. On a phone, a drawer takes the whole screen                                      |
+| The page behind  | It stays in use, and a click on another row shows that row in the open drawer. It is veiled under "Test a probe" and "Add a probe" (`hasForm`), where a form is being filled in, and on a phone                                                                                     |
+| Foot             | One line of buttons (two on the narrowest phones), without icons, the main one filled and last. "Reset", at the start, gives the choices back to the site. No "Close": the cross does it. A drawer with nothing to do has no foot. A link goes in the body, beside what it is about |
+| Focus            | On the title when it opens and when it shows another row. Then back to the row that was clicked last, or to the heading of the page                                                                                                                                                 |
+| Keys of the page | They do nothing while the focus is in the drawer. Those of the whole application still work                                                                                                                                                                                         |
+| Slide            | In and out from the side, and at once when the person asks for less motion                                                                                                                                                                                                          |
+
+`src/components/drawerWidths.ts` alone chooses the widths. An issue takes `work` up to 1920 px and `wide` from there, where its table has room for one more column. It also gives the margin that the calendar of Planned takes beside the drawer of a plan, so that the days at the end of the week stay in sight. No other page makes room.
+
+Draw a drawer inside a `DrawerSlot`, with what it is `of`, or null when it is closed. The slot keeps the last one while it slides out, then unmounts it: a closed drawer asks for nothing, and a form starts empty the next time. Give the drawer its `subject` too, such as the id of the plan: when it changes, the drawer shows another thing, so it goes back to its top and the focus to its title.
+
 ## Views that follow the size of the cluster
 
 At 10,000 hosts, a mark or a row per host makes a page ten screens tall, and a rack without power is one red line among 300. At 20, the marks are squares with no name. So the size changes what a mark or a row stands for: a host in a small cluster, a rack in a large one. `src/data/clusterSize.ts` cuts the sizes with the two numbers of [`maps`](../configure/look.md#the-map-of-the-cluster), always from the number of hosts in the inventory, so that two pages never disagree.

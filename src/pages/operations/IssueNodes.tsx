@@ -1,4 +1,4 @@
-import type { ColumnDef } from '@sckyzo/cosmos-react';
+import { Link, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo } from 'react';
 import { useRole } from '../../app/role';
 import { cellState, shownSlurmState } from '../../components/mapLayers';
@@ -9,7 +9,7 @@ import { nameWidth } from '../../components/table/widths';
 import { formatDuration } from '../../data/age';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
-import { expand } from '../../data/nodeset';
+import { expand, fold } from '../../data/nodeset';
 import { waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
@@ -225,7 +225,12 @@ export function IssueNodes({
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">Nodes</h3>
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <h3 className="font-semibold">Nodes</h3>
+        <Link href={`/hosts?${new URLSearchParams({ nodes: fold([...hosts]) })}`}>
+          Show these hosts
+        </Link>
+      </div>
       <AppTable
         place="card"
         aria-label="Nodes"

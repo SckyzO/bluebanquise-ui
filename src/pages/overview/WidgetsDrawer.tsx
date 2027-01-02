@@ -369,7 +369,7 @@ export function WidgetsDrawer(props: DrawerProps) {
     <OverviewDrawer
       title="Widgets"
       description="Kept in this browser, for you alone."
-      width={hasColumns ? 'w-[49rem]' : 'w-[32.5rem]'}
+      width={hasColumns ? 'work' : 'read'}
       voice={voice}
       reset="Back to the site's widgets"
       of={ofWidgets}

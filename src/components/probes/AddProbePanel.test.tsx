@@ -54,6 +54,8 @@ const hostsField = () => screen.getByRole('textbox', { name: 'Hosts' });
 const newName = () => screen.getByRole('textbox', { name: 'Name of the new group' });
 const count = () => screen.queryByRole('textbox', { name: /^Type \d+ to see the lines$/ });
 const button = (name: string) => screen.getByRole('button', { name });
+/** There once the lines are. */
+const wholeBlock = () => screen.queryByRole('button', { name: 'Copy the whole block' });
 const block = (name: string) => screen.getByRole('group', { name });
 const blocks = () => screen.queryAllByRole('group');
 
@@ -86,7 +88,7 @@ describe('a probe of the pack on a group', () => {
     ]);
     expect(panel()).toHaveTextContent(FILL_IN);
     expect(button('Copy the lines')).toBeDisabled();
-    expect(button('Copy the whole block')).toBeDisabled();
+    expect(wholeBlock()).toBeNull();
 
     fireEvent.focus(probe());
     expect(screen.queryByRole('option', { name: /ssh_gather/ })).toBeNull();
@@ -130,7 +132,7 @@ describe('a probe of the pack on a group', () => {
     );
     expect(panel()).toHaveTextContent('To take it back: remove these lines and apply the role');
     expect(panel()).toHaveTextContent(
-      'The whole block is only for a site that does not set bluebanquise_supervision_checks yet. Where it is set, it would replace every other probe.'
+      '“Copy the whole block” is only for a site that does not set bluebanquise_supervision_checks yet. Where it is set, it would replace every other probe.'
     );
 
     await click(button('Copy the lines'));
@@ -150,7 +152,7 @@ describe('a probe of the pack on a group', () => {
     type(args(), `${MOUNT}2`);
     expect(count()).toHaveValue('');
     expect(blocks()).toEqual([]);
-    expect(button('Copy the whole block')).toBeDisabled();
+    expect(wholeBlock()).toBeNull();
   });
 
   it('asks the count again after each change of the form', async () => {
@@ -216,6 +218,18 @@ describe('a probe of the pack on a group', () => {
         '  fn_login:\n    probes:\n      ssh_check_pcie_aer_errors:\n' +
         '  fn_service:\n    probes:\n      ssh_check_pcie_aer_errors:\n'
     );
+  });
+
+  it('has no foot with several groups where a probe cannot run alone', async () => {
+    await renderPanel({ probe: 'ssh_check_pcie_aer_errors' }, (real) => ({
+      can: { ...real.can, testProbe: false },
+    }));
+    // The line of the buttons, which one group has.
+    const foot = () => panel().querySelector('.flex-nowrap');
+    addGroup('fn_login');
+    expect(foot()).not.toBeNull();
+    addGroup('fn_service');
+    expect(foot()).toBeNull();
   });
 
   it('takes a script and a group that nobody knows, and says so', async () => {
@@ -323,7 +337,7 @@ describe('a probe of the pack on a group', () => {
     expect(groupsField()).toHaveAccessibleDescription(/^Press Enter or comma to add a tag\./);
     expect(blocks()).toEqual([]);
     expect(button('Copy the lines')).toBeDisabled();
-    expect(button('Copy the whole block')).toBeDisabled();
+    expect(wholeBlock()).toBeNull();
     type(groupsField(), '');
     expect(blocks()).toHaveLength(1);
     type(groupsField(), 'fn_service');
@@ -342,7 +356,7 @@ describe('a probe of the pack on a group', () => {
     expect(panel()).toHaveTextContent('Correct the groups to see the lines.');
     expect(blocks()).toEqual([]);
     expect(button('Copy the lines')).toBeDisabled();
-    expect(button('Copy the whole block')).toBeDisabled();
+    expect(wholeBlock()).toBeNull();
     type(groupsField(), '');
     expect(blocks()).toHaveLength(1);
   });
@@ -735,7 +749,7 @@ describe('a copy', () => {
 });
 
 describe('the way out', () => {
-  it('closes on Close and on Escape, but Escape closes an open list first', async () => {
+  it('closes on its cross and on Escape, but Escape closes an open list first', async () => {
     const { onClose } = await renderPanel();
     for (const field of [probe(), groupsField()]) {
       onClose.mockClear();
@@ -748,10 +762,8 @@ describe('the way out', () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     }
     onClose.mockClear();
-    const closes = screen.getAllByRole('button', { name: /^Close/ });
-    expect(closes).toHaveLength(2);
-    closes.forEach((close) => fireEvent.click(close));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: /^Close/ }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('writes a count of thousands with a space', async () => {

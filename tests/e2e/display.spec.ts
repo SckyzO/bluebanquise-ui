@@ -340,6 +340,8 @@ test('the keyboard alone picks a look and turns an option', async ({ page }) => 
   await page.keyboard.press('Enter');
   const look = (name: string) => panel(page).getByRole('radio', { name, exact: true });
   await expect(panel(page).getByRole('heading', { name: 'Display' })).toBeFocused();
+  // The cross, then the looks.
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(look('Bars')).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -366,7 +368,7 @@ test('the keyboard alone picks a look and turns an option', async ({ page }) => 
 test('a look holds after a reload, until the way back to that of the site', async ({ page }) => {
   await page.goto('/');
   await button(page).click();
-  const back = panel(page).getByRole('button', { name: "Back to the site's look" });
+  const back = panel(page).getByRole('button', { name: 'Reset' });
   await expect(back).toBeDisabled();
   await panel(page).getByRole('radio', { name: 'Rings', exact: true }).click();
   await page.reload();

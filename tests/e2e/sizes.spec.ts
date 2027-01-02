@@ -60,7 +60,7 @@ test.describe('at 10,000 hosts', () => {
     await slow(page.getByText('CPU and GPU allocated', { exact: true })).toHaveCount(0);
     await slow(page.getByRole('list', { name: 'What happened' })).toBeVisible();
     await slow.poll(() => belowFold(page)).toBe(0);
-    await panel.getByRole('button', { name: "Back to the site's look" }).click();
+    await panel.getByRole('button', { name: 'Reset' }).click();
     await page.keyboard.press('Escape');
     await slow(panel).toHaveCount(0);
   });

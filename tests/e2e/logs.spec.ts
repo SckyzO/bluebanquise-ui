@@ -25,7 +25,7 @@ test('Enter on a line of the Logs page opens it, and it stays open', async ({ pa
   await lines.first().focus();
   await page.keyboard.press('Enter');
   const drawer = page.getByRole('dialog', { name: 'Log line' });
-  await expect(drawer.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(drawer.getByRole('heading', { name: 'Log line' })).toBeFocused();
   // The same key must not press what it has just opened.
   await page.keyboard.press('Shift');
   await expect(drawer).toBeVisible();

@@ -335,6 +335,19 @@ describe('PlannedTab', () => {
     expect(text.closest('li')).toHaveTextContent(/9 Dec 09:00 UTC · mlefevre$/);
   });
 
+  it('does not show the journal of the plan before while that of the next one is read', async () => {
+    const { queryJournal } = renderTab('/operations?tab=planned');
+    fireEvent.click(within(calendar()).getByRole('button', { name: /^rack r02 firmware/ }));
+    await within(panel('rack r02 firmware')).findByText(/^Planned: rack r02 firmware/);
+    queryJournal.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(within(calendar()).getByRole('button', { name: /Storage move/ }));
+    const next = panel('Storage move');
+    expect(within(next).queryByText(/^Planned: rack r02 firmware/)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(next).getByRole('heading', { name: 'Storage move' })).toHaveFocus()
+    );
+  });
+
   it("keeps the rows of a plan's journal when a refresh fails, and says why", async () => {
     const id = seeded('rack r02 firmware');
     const { source, queryJournal } = renderTab(`/operations?tab=planned&plan=${id}`);
@@ -391,10 +404,8 @@ describe('PlannedTab', () => {
     expect(screen.queryByRole('dialog', { name: /^Cancel "/ })).not.toBeInTheDocument();
     expect(source.getSnapshot().board.plans.find((p) => p.id === id)?.state).toBe('cancelled');
     const drawer = panel('rack r02 firmware');
-    // Cancel… went with the write: the focus goes to the drawer's Close button, not behind the
-    // drawer.
-    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
-    await waitFor(() => expect(document.activeElement).toBe(close));
+    // Cancel… went with the write: the focus goes to the drawer's title, not behind the drawer.
+    await waitFor(() => expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus());
     expect(field(drawer, 'State')).toHaveTextContent('Cancelled');
     expect(within(drawer).queryByRole('button', { name: 'Cancel…' })).not.toBeInTheDocument();
     expect(
@@ -406,6 +417,17 @@ describe('PlannedTab', () => {
     expect(
       within(calendar()).queryByRole('button', { name: /rack r02 firmware/ })
     ).not.toBeInTheDocument();
+  });
+
+  it('leaves the room of its drawer beside the calendar, and takes it back', () => {
+    setWindowWidth(1920);
+    renderTab(`/operations?tab=planned&plan=${seeded('rack r02 firmware')}`);
+    const days = calendar().closest('[class*="transition-[margin]"]')!;
+    expect(days).toHaveClass('xl:me-110');
+    act(() => setWindowWidth(2400));
+    expect(days).toHaveClass('xl:me-128');
+    fireEvent.click(screen.getByRole('button', { name: 'Close drawer' }));
+    expect(days.className).not.toContain('xl:me-');
   });
 
   it('End now… asks a reason, then the plan ends', async () => {
@@ -449,8 +471,7 @@ describe('PlannedTab', () => {
     expect(source.getSnapshot().board.plans.find((p) => p.id === plan.id)?.endsAt).toBe(world.now);
     expect(field(drawer, 'End')).toHaveTextContent('11 Dec 2026 09:06 UTC');
     expect(within(drawer).queryByRole('button', { name: 'End now…' })).not.toBeInTheDocument();
-    const close = within(drawer).getByRole('button', { name: 'Close drawer' });
-    await waitFor(() => expect(document.activeElement).toBe(close));
+    await waitFor(() => expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus());
   });
 
   it('a reason dialog closed without a write gives the focus back to its button', async () => {
@@ -526,6 +547,21 @@ describe('PlannedTab', () => {
     expect(question()).toBeInTheDocument();
   });
 
+  it('says that a write went through once the drawer shows another plan', async () => {
+    const { cancelPlan } = renderTab(`/operations?tab=planned&plan=${seeded('rack r02 firmware')}`);
+    const { answer, resolve } = heldAnswer<void>();
+    cancelPlan.mockReturnValueOnce(answer);
+    fireEvent.click(within(panel('rack r02 firmware')).getByRole('button', { name: 'Cancel…' }));
+    const ask = within(panel('Cancel "rack r02 firmware"'));
+    fireEvent.change(ask.getByLabelText(/^Reason/), { target: { value: 'Postponed' } });
+    fireEvent.click(ask.getByRole('button', { name: 'Cancel the plan' }));
+    fireEvent.click(ask.getByRole('button', { name: 'Keep the plan' }));
+    fireEvent.click(within(calendar()).getByRole('button', { name: /Storage move/ }));
+    expect(panel('Storage move')).toBeInTheDocument();
+    await act(async () => resolve());
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Cancelled: c[033-064]');
+  });
+
   it('a reason dialog closes, sending nothing, when the plan moves on', () => {
     const scheduled: Plan = {
       id: 'p-1',
@@ -558,6 +594,17 @@ describe('PlannedTab', () => {
     render(<PlannedTab />, {
       wrapper: nowWrapper(source, 'operator', '/operations?tab=planned&plan=p-1'),
     });
+
+    // Cancel… was asked, then left for the page behind: the plan that starts leaves the focus there.
+    fireEvent.click(within(panel('Fan swap')).getByRole('button', { name: 'Cancel…' }));
+    fireEvent.click(
+      within(panel('Cancel "Fan swap"')).getByRole('button', { name: 'Keep the plan' })
+    );
+    const behind = screen.getByRole('button', { name: 'Next week' });
+    act(() => behind.focus());
+    act(() => fake.publish(at(running, NOW + HOUR)));
+    expect(behind).toHaveFocus();
+    act(() => fake.publish(at(scheduled, NOW)));
 
     // Cancel… is open as the plan starts: it cannot be cancelled any more.
     fireEvent.click(within(panel('Fan swap')).getByRole('button', { name: 'Cancel…' }));

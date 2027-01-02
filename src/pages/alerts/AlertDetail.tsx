@@ -3,15 +3,16 @@ import {
   Button,
   DateTime,
   DescriptionList,
-  Drawer,
+  EmptyState,
   Link,
   RelativeTime,
 } from '@sckyzo/cosmos-react';
-import { VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { focusHeading, focusIsLost } from '../../app/focus';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
+import { AppDrawer, DrawerSection } from '../../components/AppDrawer';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { NoDataYet } from '../../components/NoDataYet';
@@ -46,10 +47,12 @@ function Labels({
   alert,
   host,
   known,
+  canOpen,
 }: {
   alert: Alert;
   host: Host | undefined;
   known: ReadonlySet<InventoryFact>;
+  canOpen: boolean;
 }) {
   const fact = (name: InventoryFact) =>
     (host === undefined ? null : factText(host, name, known)) ?? undefined;
@@ -77,34 +80,26 @@ function Labels({
   ];
   const list = (title: string, rows: [string, string | undefined][]) =>
     rows.every(([, value]) => value === undefined) ? null : (
-      <DescriptionList title={title} compact>
-        {rows.map(([name, value]) =>
-          value === undefined ? null : (
-            <DescriptionList.Item key={name} label={name} mono>
-              {value}
-            </DescriptionList.Item>
-          )
-        )}
-      </DescriptionList>
+      <DrawerSection title={title}>
+        <DescriptionList compact>
+          {rows.map(([name, value]) =>
+            value === undefined ? null : (
+              <DescriptionList.Item key={name} label={name} mono>
+                {name === 'host' && host !== undefined && canOpen ? (
+                  <Link href={`/hosts/${host.name}`}>{value}</Link>
+                ) : (
+                  value
+                )}
+              </DescriptionList.Item>
+            )
+          )}
+        </DescriptionList>
+      </DrawerSection>
     );
   return (
     <div className="flex flex-col gap-4">
       {list('Labels', labels)}
       {list('Host', facts)}
-    </div>
-  );
-}
-
-// The focus lands on Close: what had it (a related alert) went away with the alert.
-function Gone({ why, onClose }: { why: string; onClose: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => close.current?.focus(), []);
-  return (
-    <div className="flex flex-col items-start gap-4">
-      <p>{why}</p>
-      <Button ref={close} variant="secondary" onClick={onClose}>
-        Close
-      </Button>
     </div>
   );
 }
@@ -122,16 +117,19 @@ function isSameAlert(a: Alert, b: Alert): boolean {
 /**
  * One alert in a drawer: what it says, its labels, the silences and the host's page for an
  * operator, the links and the alerts that share a label with it. An alert that no longer exists, or
- * that resolves while the drawer is open, gives a drawer that says so with a Close button, and so
+ * that resolves while the drawer is open, gives a drawer that says so, and so
  * does one that fires without reaching Alertmanager.
  */
 export function AlertDetail({
   fp,
+  subject,
   onClose,
   onOpen,
   onRename,
 }: {
   fp: string;
+  /** Changes with the alert, not with its fingerprint alone. */
+  subject: number;
   onClose: () => void;
   /** A related alert was clicked. */
   onOpen: (fp: string) => void;
@@ -169,138 +167,127 @@ export function AlertDetail({
     [alert, alerts, byName]
   );
 
+  // An alert that ends under the drawer takes what had the focus with it: the title has it then.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isOver = alert === undefined;
+  useLayoutEffect(() => {
+    if (isOver && focusIsLost()) focusHeading(heading.current);
+  }, [isOver]);
+
   if (alert === undefined) {
     // An alert that was never shown may still come with the answers.
     const waiting =
       seen === null ? unanswered({ state: 'all' }, reads, 0, canRead, slurmInstalled) : null;
     const lost = unreached.some((a) => a.name === seen?.name && a.host === seen.host);
     return (
-      <Drawer open onClose={onClose} ariaLabel="Alert">
-        <Drawer.Header title="Alert" onClose={onClose} />
-        <Drawer.Body>
-          {waiting === null ? (
-            <Gone
-              why={
-                lost
-                  ? 'This alert fires in Prometheus and has not reached Alertmanager'
-                  : 'This alert is no longer active'
-              }
-              onClose={onClose}
-            />
-          ) : (
-            <NoDataYet waiting={waiting} />
-          )}
-        </Drawer.Body>
-      </Drawer>
+      <AppDrawer title="Alert" headingRef={heading} subject={subject} onClose={onClose}>
+        {waiting === null ? (
+          <EmptyState
+            title={lost ? 'Not in Alertmanager' : 'This alert is over'}
+            description={
+              lost
+                ? 'This alert fires in Prometheus and has not reached Alertmanager'
+                : 'This alert is no longer active'
+            }
+          />
+        ) : (
+          <NoDataYet waiting={waiting} />
+        )}
+      </AppDrawer>
     );
   }
 
   const host = alert.host === null ? undefined : byName.get(alert.host);
   return (
-    <Drawer open onClose={onClose}>
-      <Drawer.Header title={alertTitle(alert, rules)} onClose={onClose} />
-      <Drawer.Body>
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <SeverityBadge severity={alert.severity} />
-              <AlertStateBadge state={alert.state} />
-            </div>
-            <p>{alert.summary}</p>
-            <p className="text-sm text-(--color-text-secondary)">
-              Since{' '}
-              <DateTime
-                value={alert.since}
-                timeZone={timeZone}
-                hour12={false}
-                showZone={timeZone === 'UTC'}
-              />{' '}
-              (
-              <RelativeTime value={alert.since} now={now} />)
-            </p>
-          </div>
-
-          <Labels alert={alert} host={host} known={known} />
-
-          <div className="flex flex-wrap items-center gap-2">
-            {canSilence && (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={VolumeX}
-                  disabled={alert.state === 'silenced'}
-                  onClick={() => actions.silence(alert)}
-                >
-                  Silence this alert {SILENCE_HOURS} h
-                </Button>
-                {alert.host !== null && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={VolumeX}
-                    onClick={() => actions.silenceHost(alert.host!)}
-                  >
-                    Silence host {SILENCE_HOURS} h
-                  </Button>
-                )}
-              </>
+    <AppDrawer
+      title={alertTitle(alert, rules)}
+      headingRef={heading}
+      description={alert.summary}
+      subject={subject}
+      onClose={onClose}
+      actions={
+        canSilence && (
+          <>
+            {alert.host !== null && (
+              <Button variant="secondary" onClick={() => actions.silenceHost(alert.host!)}>
+                Silence host {SILENCE_HOURS} h
+              </Button>
             )}
-            {canRead && host !== undefined && (
-              <Link href={`/hosts/${host.name}`} variant="underline" className="text-sm">
-                {host.name}
-              </Link>
-            )}
+            <Button
+              variant="primary"
+              disabled={alert.state === 'silenced'}
+              onClick={() => actions.silence(alert)}
+            >
+              Silence this alert {SILENCE_HOURS} h
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SeverityBadge severity={alert.severity} />
+          <AlertStateBadge state={alert.state} />
+          <div className="ms-auto">
             <ExternalLinkButton
               label="Alertmanager"
               url={alertmanagerAlertUrl(links, alert, rules)}
             />
           </div>
-
-          {sections.map((s) => (
-            <section
-              key={`${s.label}:${s.value}`}
-              aria-label={`${SECTION_TITLES[s.label]}: ${s.value}`}
-              className="flex flex-col gap-2"
-            >
-              <h3 className="flex items-center gap-2 text-sm font-semibold">
-                {SECTION_TITLES[s.label]}
-                <span className="font-mono font-normal">{s.value}</span>
-                <Badge size="sm">{s.total}</Badge>
-              </h3>
-              <ul className="flex flex-col">
-                {s.alerts.map((a) => (
-                  <li key={a.fp}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(a.fp)}
-                      className="focus-visible:focus-indicator flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded px-2 py-1 text-start text-sm hover:bg-(--color-bg-elevated)"
-                    >
-                      <span className="sr-only">{alertTitle(a, rules)}: </span>
-                      <span className="font-mono">{a.host ?? '—'}</span>
-                      <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                      <span className="text-xs text-(--color-text-secondary)">
-                        <RelativeTime value={a.since} now={now} />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <Link
-                href={alertsFilteredOn(s.label, s.value)}
-                variant="underline"
-                className="text-sm"
-              >
-                Show all
-                <span className="sr-only">
-                  {' '}
-                  {s.all} alerts of {s.value}
-                </span>
-              </Link>
-            </section>
-          ))}
         </div>
-      </Drawer.Body>
-    </Drawer>
+        <p className="text-sm text-(--color-text-secondary)">
+          Since{' '}
+          <DateTime
+            value={alert.since}
+            timeZone={timeZone}
+            hour12={false}
+            showZone={timeZone === 'UTC'}
+          />{' '}
+          (
+          <RelativeTime value={alert.since} now={now} />)
+        </p>
+      </div>
+
+      <Labels alert={alert} host={host} known={known} canOpen={canRead} />
+
+      {sections.map((s) => (
+        <section
+          key={`${s.label}:${s.value}`}
+          aria-label={`${SECTION_TITLES[s.label]}: ${s.value}`}
+          className="flex flex-col gap-2"
+        >
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            {SECTION_TITLES[s.label]}
+            <span className="font-mono font-normal">{s.value}</span>
+            <Badge size="sm">{s.total}</Badge>
+          </h3>
+          <ul className="flex flex-col">
+            {s.alerts.map((a) => (
+              <li key={a.fp}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(a.fp)}
+                  className="focus-visible:focus-indicator flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded px-2 py-1 text-start text-sm hover:bg-(--color-bg-elevated)"
+                >
+                  <span className="sr-only">{alertTitle(a, rules)}: </span>
+                  <span className="font-mono">{a.host ?? '—'}</span>
+                  <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                  <span className="text-xs text-(--color-text-secondary)">
+                    <RelativeTime value={a.since} now={now} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Link href={alertsFilteredOn(s.label, s.value)} variant="underline" className="text-sm">
+            Show all
+            <span className="sr-only">
+              {' '}
+              {s.all} alerts of {s.value}
+            </span>
+          </Link>
+        </section>
+      ))}
+    </AppDrawer>
   );
 }

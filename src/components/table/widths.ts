@@ -7,7 +7,7 @@ import { usePreferences } from '../../app/preferencesContext';
  * the paper: `onScreen` stays the screen's answer meanwhile, or a print would take columns away, and
  * the reader's filters with them. `now` is the paper's.
  */
-function widerThan(px: number) {
+export function widerThan(px: number) {
   const query = `(min-width: ${px}px)`;
   const now = () => window.matchMedia(query).matches;
   let last: boolean | undefined;

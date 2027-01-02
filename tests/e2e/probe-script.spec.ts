@@ -30,6 +30,8 @@ async function openScript(page: Page) {
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 test('copies the script and its command, by the keyboard', async ({ page }) => {
+  // Wide enough for the whole script: one that scrolls sideways is a stop of its own.
+  await page.setViewportSize({ width: 2560, height: 1440 });
   await openScript(page);
   const { keyboard } = page;
   await keyboard.press('Tab');

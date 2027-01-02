@@ -2,6 +2,7 @@ import { Button } from '@sckyzo/cosmos-react';
 import { Plus } from 'lucide-react';
 import { Suspense, useRef, useState } from 'react';
 import { useRole } from '../../app/role';
+import { DrawerSlot } from '../AppDrawer';
 import { AddProbePanel } from './panels';
 
 /**
@@ -22,11 +23,13 @@ export function AddProbeButton() {
       <Button ref={button} variant="primary" icon={Plus} onClick={() => setOpen(true)}>
         Add a probe
       </Button>
-      {open && (
-        <Suspense>
-          <AddProbePanel onClose={() => setOpen(false)} returnFocus={button} />
-        </Suspense>
-      )}
+      <DrawerSlot of={open || null}>
+        {() => (
+          <Suspense>
+            <AddProbePanel onClose={() => setOpen(false)} returnFocus={button} />
+          </Suspense>
+        )}
+      </DrawerSlot>
     </>
   );
 }

@@ -428,7 +428,7 @@ describe('the drawer of an alert on a live site', () => {
       drawer().getByText('This alert fires in Prometheus and has not reached Alertmanager')
     ).toBeVisible();
     expect(screen.queryByText('This alert is no longer active')).toBeNull();
-    expect(drawer().getAllByRole('button', { name: 'Close' }).at(-1)).toHaveFocus();
+    expect(drawer().getByRole('heading', { level: 2 })).toHaveFocus();
     answers[PENDING] = () => json(firing());
     await pass(16 * SECOND);
     expect(drawer().getByText('This alert is no longer active')).toBeVisible();

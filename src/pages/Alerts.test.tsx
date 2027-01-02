@@ -566,16 +566,16 @@ describe('the alert detail drawer', () => {
     expect(search()).toBe('?x=1');
   });
 
-  it('?alert=unknown shows "This alert is no longer active" and Close', () => {
+  it('?alert=unknown shows "This alert is no longer active", and closes', () => {
     renderAlerts('operator', createSimulatorSource(), '/?alert=unknown');
     const drawer = screen.getByRole('dialog');
     expect(within(drawer).getByText(GONE)).toBeInTheDocument();
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close drawer' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(search()).toBe('');
   });
 
-  it('an open alert that resolves shows the same state, with the focus on Close', () => {
+  it('an open alert that resolves shows the same state, with the focus on the title', () => {
     const base = createSimulatorSource();
     const { source, change } = controllable(base);
     const { alert, sections } = pick(base);
@@ -588,7 +588,7 @@ describe('the alert detail drawer', () => {
       .focus();
     change((all) => all.filter((a) => a.fp !== alert.fp));
     expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { level: 2 })).toHaveFocus();
   });
 
   it('keeps the drawer open when a pending alert starts firing under a new fingerprint', () => {
@@ -610,6 +610,21 @@ describe('the alert detail drawer', () => {
     expect(within(drawer).getByText('Firing')).toBeInTheDocument();
     expect(new URLSearchParams(search()!).get('alert')).toBe('fingerprint-from-alertmanager');
     expect(new URLSearchParams(search()!).get('x')).toBe('1');
+  });
+
+  it('leaves the focus where it is when a pending alert starts firing', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    change((all) => all.map((a) => (a.fp === alert.fp ? { ...a, state: 'pending' } : a)));
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // On nothing, as after a click on a text of the drawer: the same alert does not go to its top.
+    act(() => (document.activeElement as HTMLElement).blur());
+    change((all) =>
+      all.map((a) => (a.fp === alert.fp ? { ...a, fp: 'of-alertmanager', state: 'firing' } : a))
+    );
+    expect(new URLSearchParams(search()!).get('alert')).toBe('of-alertmanager');
+    expect(document.body).toHaveFocus();
   });
 
   it('does not guess when two alerts have the name and the host of the one that is gone', () => {
@@ -1040,16 +1055,47 @@ describe('the alert detail drawer', () => {
   it('keeps the focus in the drawer when a link from elsewhere changes its alert', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
-    renderAlerts('operator', source, [`/?alert=${alert.fp}`, '/?alert=gone']);
-    // The body of an alert that is gone has its own Close, which leaves with it.
-    const own = within(screen.getByRole('dialog'))
-      .getAllByRole('button', { name: /close/i })
-      .at(-1)!;
+    renderAlerts('operator', source, ['/?alert=gone', `/?alert=${alert.fp}`]);
+    // An alert that is gone cannot be silenced: the button leaves with the other one.
+    const own = within(screen.getByRole('dialog')).getByRole('button', {
+      name: /^Silence this alert/,
+    });
     own.focus();
     fireEvent.click(screen.getByText('Back in history'));
-    expect(within(screen.getByRole('dialog')).getByText(alert.summary)).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
     expect(own).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('gives the focus to the title when a link from elsewhere leads to another alert', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    const other = sections[0]!.alerts[0]!;
+    renderAlerts('operator', source, [`/?alert=${other.fp}`, `/?alert=${alert.fp}`]);
+    // The alert that comes is not related to itself: its button leaves with the one before.
+    const related = within(screen.getByRole('dialog')).getAllByRole('button', {
+      name: namedLike(other.name, other.host),
+    })[0]!;
+    related.focus();
+    fireEvent.click(screen.getByText('Back in history'));
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByText(other.summary)).toBeInTheDocument();
+    expect(related).not.toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus();
+  });
+
+  it('gives the focus to the title when a link from elsewhere leaves it on the page', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    const other = sections[0]!.alerts[0]!;
+    renderAlerts('operator', source, [`/?alert=${other.fp}`, `/?alert=${alert.fp}`]);
+    openGroups();
+    // The button of a notification gives the focus back to what had it, which stays.
+    rowButton(alert.name, alert.host).focus();
+    fireEvent.click(screen.getByText('Back in history'));
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByText(other.summary)).toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus();
   });
 
   it('gives the focus back to the row of the related alert last shown, once closed', () => {
@@ -1872,7 +1918,7 @@ describe('the filters in the URL', () => {
     expect(screen.getByRole('radio', { name: 'Firing' })).toBeChecked();
   });
 
-  it('changing a filter keeps ?alert= and the drawer marker', () => {
+  it('a filter changed beside an open drawer stays once the drawer is closed', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
     renderAlerts('operator', source);
@@ -1881,12 +1927,14 @@ describe('the filters in the URL', () => {
     fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: alert.name } });
     expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
     expect(new URLSearchParams(search()!).get('q')).toBe(alert.name);
-    // The marker is kept: Close still goes back, to the entry before the drawer.
+    // Close does not go back: the entry before the drawer has the filters of then.
     fireEvent.click(
       within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(new URLSearchParams(search()!).get('alert')).toBeNull();
+    expect(new URLSearchParams(search()!).get('q')).toBe(alert.name);
+    expect(screen.getByLabelText('Filter alerts')).toHaveValue(alert.name);
   });
 
   it('?rack= shows only that rack, as a tag, and removing the tag clears it', () => {

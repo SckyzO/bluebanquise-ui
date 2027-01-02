@@ -218,7 +218,7 @@ describe('the panel that tests a probe', () => {
     // The one given up answers all the same: it says nothing here.
     await act(async () => first.resolve(FAILED));
     expect(screen.getByRole('status')).toHaveTextContent('Running on c017…');
-    await click('Close');
+    await click('Close drawer');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(signals.map((s) => s.aborted)).toEqual([true, true]);
     expect(button('Test a probe')).toHaveFocus();
@@ -271,7 +271,7 @@ describe('the panel that tests a probe', () => {
       'Kernel errors ssh_check_dmesg_errors'
     );
     expect(added.getByRole('textbox', { name: 'Arguments' })).toHaveValue('err');
-    fireEvent.click(added.getByRole('button', { name: 'Close' }));
+    fireEvent.click(added.getByRole('button', { name: 'Close drawer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(button('Test a probe')).toHaveFocus();
     cleanup();

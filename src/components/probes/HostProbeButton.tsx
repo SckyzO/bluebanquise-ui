@@ -1,10 +1,11 @@
 import { Button } from '@sckyzo/cosmos-react';
 import { Play, Plus } from 'lucide-react';
-import { Suspense, useRef, useState } from 'react';
+import { startTransition, Suspense, useRef, useState } from 'react';
 import { useRole } from '../../app/role';
 import type { ProbeScript } from '../../data/checks';
 import type { HostDetail } from '../../data/model';
 import { useSource } from '../../data/source';
+import { DrawerSlot } from '../AppDrawer';
 import type { ProbeDraft } from './form';
 import { AddProbePanel, TestProbePanel } from './panels';
 import { useProbeScripts } from './useProbeScripts';
@@ -50,22 +51,27 @@ export function HostProbeButton({
       >
         {tests ? 'Test a probe' : 'Add a probe'}
       </Button>
-      {opened !== null && (
-        <Suspense>
-          {'scripts' in opened ? (
-            <TestProbePanel
-              host={host}
-              supervision={supervision}
-              scripts={opened.scripts}
-              onAdd={(probe, args) => setOpened({ draft: { probe, args } })}
-              onClose={close}
-              returnFocus={button}
-            />
-          ) : (
-            <AddProbePanel draft={opened.draft} onClose={close} returnFocus={button} />
-          )}
-        </Suspense>
-      )}
+      <DrawerSlot of={opened}>
+        {(panel) => (
+          <Suspense>
+            {'scripts' in panel ? (
+              <TestProbePanel
+                host={host}
+                supervision={supervision}
+                scripts={panel.scripts}
+                onAdd={(probe, args) =>
+                  // The panel stays until the code of the other is there.
+                  startTransition(() => setOpened({ draft: { probe, args } }))
+                }
+                onClose={close}
+                returnFocus={button}
+              />
+            ) : (
+              <AddProbePanel draft={panel.draft} onClose={close} returnFocus={button} />
+            )}
+          </Suspense>
+        )}
+      </DrawerSlot>
     </>
   );
 }

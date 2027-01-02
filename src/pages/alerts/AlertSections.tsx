@@ -161,7 +161,9 @@ export function AlertSections({
   };
   // Roving focus: from a row (or any element of the list) to the next or previous row; with the
   // focus elsewhere, to the first or the last. At the ends it stays put.
+  // From an open drawer they do nothing, as the others, which need the focus in the list.
   const move = (step: 1 | -1) => {
+    if (document.activeElement?.closest('[role="dialog"]')) return;
     const all = rows();
     if (all.length === 0) return;
     const anchor =

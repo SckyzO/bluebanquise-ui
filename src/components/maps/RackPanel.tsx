@@ -1,8 +1,8 @@
 // A rack or a slice opened from the map, at the side: its nodes with their state, what is wrong on
 // them in the words of Operations, and the way to act on them.
-import { Button, Drawer, NodeStateBar } from '@sckyzo/cosmos-react';
+import { Link as CosmosLink, NodeStateBar } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { useConfig } from '../../config';
@@ -16,12 +16,13 @@ import { missingTitle } from '../../pages/operations/missing';
 import { nodeCount } from '../../pages/operations/planned';
 import { titleOf } from '../../pages/operations/rows';
 import { useOperations } from '../../pages/operations/useOperations';
+import { AppDrawer, DrawerSection } from '../AppDrawer';
+import { breakable } from '../breakable';
 import { backToOpener } from '../actions/backToOpener';
 import { menuItems, type MenuItem } from '../actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../actions/NodeActionDialogs';
 import { hostLook, LAYER_MARKERS, stateLabel, type Layer } from '../mapLayers';
 import { OperatorButton } from '../OperatorButton';
-import { NodeSet } from '../table/cells';
 import { listOf } from '../table/pageOf';
 import { NodeMark } from './NodeMark';
 import { inSentence, stateOn, unitLook, WAITING } from './unitLook';
@@ -98,12 +99,11 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
   const { can } = useSource();
   const { role, canRead } = useRole();
   const timeZone = useTimeZone();
-  const navigate = useNavigate();
   const whole = useConfig().operations.stormRackPercent;
   const { states } = useLayerMarks(layer);
   const [request, setRequest] = useState<NodeActionRequest | null>(null);
   const closeRequest = useCallback(() => setRequest(null), []);
-  const see = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   // The hosts it was opened with, as they are now: one that left the rack is not shown, and a slice
   // loses the one that got a rack.
@@ -143,77 +143,78 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
     : [];
 
   const act = (item: MenuItem) => (e: MouseEvent<HTMLButtonElement>) => {
-    // The action may leave its button disabled, a new element: the focus then goes to See in Hosts.
+    // The action may leave its button disabled, a new element: the focus then goes to the title.
     const opener = { current: e.currentTarget };
-    setRequest({ item, returnFocus: backToOpener(opener, () => see.current) });
+    setRequest({ item, returnFocus: backToOpener(opener, () => heading.current) });
   };
 
   return (
     <>
-      <Drawer open onClose={onClose} size="lg">
-        <Drawer.Header title={unit.kind === 'rack' ? `Rack ${unit.name}` : set} onClose={onClose} />
-        <Drawer.Body>
-          <div className="flex flex-col gap-4">
-            <p className="flex min-w-0 text-sm">
-              <NodeSet hosts={names} />
-              <span>
-                , {nodeCount(names.length)}, {groups}
-              </span>
-            </p>
-            <NodeStateBar states={states} counts={counts} labels={{ empty: 'No data yet' }} />
-            <NodeTiles hosts={hosts} layer={layer} snapshot={snapshot} />
-            <section aria-labelledby="rack-wrong" className="flex flex-col gap-2 text-sm">
-              <h3 id="rack-wrong" className="font-semibold">
-                What is wrong
-              </h3>
-              {causes.length > 0 ? (
-                <ul className="flex flex-col gap-2">
-                  {causes.map(({ row, chip, here }) => (
-                    <li key={row.hosts.join(' ')} className="flex flex-wrap items-center gap-2">
-                      <ChipBadge chip={chip} />
-                      <span className="wrap-anywhere">
-                        {titleOf(row, canRead)}, {nodeCount(here)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-(--color-text-secondary)">
-                  {/* With a source that has no fresh data, none found is not none. */}
-                  {waiting.detected
-                    ? missingTitle(waiting.detected, snapshot.now, timeZone)
-                    : 'Nothing is wrong on these nodes.'}
-                </p>
-              )}
-            </section>
-          </div>
-        </Drawer.Body>
-        <Drawer.Footer className="flex-wrap">
-          {to !== null && (
-            <Button
-              ref={see}
-              variant="secondary"
-              onClick={() => {
-                onClose();
-                void navigate(to);
-              }}
-            >
-              See in Hosts
-            </Button>
-          )}
-          {actions.map((item) => (
+      <AppDrawer
+        title={unit.kind === 'rack' ? `Rack ${unit.name}` : set}
+        headingRef={heading}
+        description={
+          <>
+            {unit.kind === 'rack' && (
+              <>
+                <span className="font-mono">{breakable(set)}</span>,{' '}
+              </>
+            )}
+            {nodeCount(names.length)}, {groups}
+          </>
+        }
+        subject={unit.name}
+        onClose={onClose}
+        actions={
+          actions.length > 0 &&
+          actions.map((item, i) => (
             <OperatorButton
               key={item.key}
               needs="actions"
               why={item.disabled}
-              variant="secondary"
+              variant={i === actions.length - 1 ? 'primary' : 'secondary'}
               onClick={act(item)}
             >
               {item.label}
             </OperatorButton>
-          ))}
-        </Drawer.Footer>
-      </Drawer>
+          ))
+        }
+      >
+        <NodeStateBar states={states} counts={counts} labels={{ empty: 'No data yet' }} />
+        <DrawerSection
+          title="Nodes"
+          end={
+            to !== null && (
+              <CosmosLink href={to} className="ms-auto font-normal">
+                Show these hosts
+              </CosmosLink>
+            )
+          }
+        >
+          <NodeTiles hosts={hosts} layer={layer} snapshot={snapshot} />
+        </DrawerSection>
+        <DrawerSection title="What is wrong">
+          {causes.length > 0 ? (
+            <ul className="flex flex-col gap-2 text-sm">
+              {causes.map(({ row, chip, here }) => (
+                <li key={row.hosts.join(' ')} className="flex flex-wrap items-center gap-2">
+                  <ChipBadge chip={chip} />
+                  <span className="wrap-anywhere">
+                    {titleOf(row, canRead)}, {nodeCount(here)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-(--color-text-secondary)">
+              {/* With a source that has no fresh data, none found is not none. */}
+              {waiting.detected
+                ? missingTitle(waiting.detected, snapshot.now, timeZone)
+                : 'Nothing is wrong on these nodes.'}
+            </p>
+          )}
+        </DrawerSection>
+      </AppDrawer>
       <NodeActionDialogs request={request} context={null} prefill="" onClose={closeRequest} />
     </>
   );

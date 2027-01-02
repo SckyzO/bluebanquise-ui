@@ -66,7 +66,7 @@ test('on a phone, the drawer has the choice of the form', async ({ page }) => {
   await expect(form(page, 'Reasons')).toBeChecked();
   expect(await scrollWidths(page, 390)).toEqual([]);
   expect(await axeViolations(page)).toEqual([]);
-  await drawer(page).getByRole('button', { name: 'Done', exact: true }).click();
+  await drawer(page).getByRole('button', { name: 'Close drawer' }).click();
   await expect(queue(page)).toContainText('behind other jobs');
 });
 

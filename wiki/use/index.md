@@ -135,7 +135,7 @@ The bars, the rings and the charts take the colors of the style too, even when y
 | Move a whole line | Press the arrows beside its name                                                                                                                       |
 | Take a widget off | Press its cross                                                                                                                                        |
 | Change its form   | Press one of the names under its title, on a widget that has several forms                                                                             |
-| Undo everything   | Press "Back to the site's widgets". The look of the page stays as it is                                                                                |
+| Undo everything   | Press "Reset", at the bottom of the drawer: the widgets of the site come back. The look of the page stays as it is                                     |
 
 From 1400 to 1880 px of window, a line takes two rows or more when its widgets need more than two places. Under 1400 px, each widget has a row of its own: the line that you choose then only shows in a wider window. Under 820 px, the drawer has one column and no lines: first the widgets on the page, whose arrows change the order, then the others.
 
@@ -165,7 +165,7 @@ The drawer only offers the widgets that your site and your role have. "Storage" 
 
 ### The "Display" button
 
-"Display", beside "Add widget", opens a drawer where you choose how the Overview looks, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's look" undoes them all, and leaves your widgets. When your site changes [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
+"Display", beside "Add widget", opens a drawer where you choose how the Overview looks, for you alone. Each choice applies at once, and your browser keeps it. "Reset", at the bottom, undoes them all and leaves your widgets. When your site changes [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
 
 [![The drawer of the Display button: the looks of the tiles, their colors, and the rows of the list](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
 [![The drawer of the Display button: the looks of the tiles, their colors, and the rows of the list](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
@@ -225,7 +225,7 @@ Racks, Bars and Dots draw lines of racks, so they need one. A site without Slurm
 
 **Racks.** Each island has its line, with a tile per rack. A function group of nodes with no island has one too. A tile has the mark of a state when most of the rack is in it, more than 75 % unless your site [says otherwise](../configure/tiles.md). It is amber, with a number, when at least two of its nodes and 10 % of them are out. Otherwise it is in the color of a node that works, with the number of nodes out when there is one. A tile with a mark has the most frequent of the states that are out, when only several of them together are most of the rack. Nodes with no rack are cut in tiles of 32 names, also on a cluster with racks. A function group with no Slurm node and at most 200 hosts keeps a mark per host, under the lines.
 
-A click on a tile opens the rack at the side: its nodes, what is wrong on them, "See in Hosts" and, for operators, "Drain" and "Start maintenance".
+A click on a tile opens the rack at the side: its nodes, what is wrong on them, "Show these hosts" and, for operators, "Drain" and "Start maintenance".
 
 [![The map of a cluster of 10,000 hosts, with a tile for each rack on the line of its island](../images/shots/map-racks-light.png#only-light)](../images/shots/map-racks-light.png)
 [![The map of a cluster of 10,000 hosts, with a tile for each rack on the line of its island](../images/shots/map-racks-dark.png#only-dark)](../images/shots/map-racks-dark.png)
@@ -384,7 +384,7 @@ On a cluster of more than 1,000 hosts, the map is right under the numbers, and t
 
 ## Alerts
 
-The alerts, grouped by name, and the silences. Click an alert to see its details and the alerts related to it. The Rules tab lists the alert rules that Prometheus runs.
+The alerts, grouped by name, and the silences. Click an alert to see its details and the alerts related to it. The list stays in use beside it: click another alert to see that one instead. The Rules tab lists the alert rules that Prometheus runs.
 
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-light.png#only-light)](../images/shots/alerts-light.png)
 [![The Alerts page, with the alerts grouped by name](../images/shots/alerts-dark.png#only-dark)](../images/shots/alerts-dark.png)

@@ -32,7 +32,8 @@ import type { Host, Snapshot } from '../../data/model';
 import { selectSilences, selectSources, useSnapshot, useSource } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
 import { OperatorButton } from '../OperatorButton';
-import { NO_NODE_CHECKED } from './guards';
+import { useWindow } from '../table/widths';
+import { NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
 import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
@@ -190,14 +191,18 @@ export function NodeMenus({
   onOpen,
   running = null,
   probeVariant = 'primary',
+  isInFoot = false,
 }: {
   hosts: readonly Host[];
   onOpen(item: MenuItem, returnFocus: RefObject<HTMLElement | null>): void;
   /** While the host page's run goes on its node, why Take out of production is disabled. */
   running?: string | null;
   probeVariant?: 'primary' | 'secondary';
+  /** In the foot of a drawer: no icons, and on a phone, one menu that holds the three. */
+  isInFoot?: boolean;
 }) {
   const { role } = useRole();
+  const isOneMenu = useWindow().phone && isInFoot;
   const { can } = useSource();
   const sources = useSnapshot(selectSources);
   const silences = useSnapshot(selectSilences);
@@ -233,6 +238,9 @@ export function NodeMenus({
   const none = total === 0;
   const one = total === 1;
   const toHandle = n > 0 ? ` ${n} to handle: their items carry a dot.` : '';
+  const probeDoes = one
+    ? PROBE_TOOLTIP
+    : `Runs the probes of these ${total} nodes now, outside the regular loop.`;
   let does = one
     ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
     : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`;
@@ -242,25 +250,28 @@ export function NodeMenus({
   return (
     <>
       {/* Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item. */}
-      <OperatorButton
-        needs="actions"
-        variant={probeVariant}
-        icon={RefreshCw}
-        loading={probing}
-        why={none ? NO_NODE_CHECKED : null}
-        tooltip={
-          one
-            ? PROBE_TOOLTIP
-            : `Runs the probes of these ${total} nodes now, outside the regular loop.`
-        }
-        onClick={() => send('probe', names, '')}
-      >
-        {probing ? 'Probing…' : menuLabel('probe')}
-      </OperatorButton>
-      {can.actions && (
+      {!isOneMenu && (
+        <OperatorButton
+          needs="actions"
+          variant={probeVariant}
+          icon={isInFoot ? undefined : RefreshCw}
+          loading={probing}
+          why={none ? NO_NODE_CHECKED : null}
+          tooltip={probeDoes}
+          onClick={() => send('probe', names, '')}
+        >
+          {probing ? 'Probing…' : menuLabel('probe')}
+        </OperatorButton>
+      )}
+      {can.actions && !isOneMenu && (
         <Menu>
           <TriggerTooltip none={none} content={POWER_TOOLTIP}>
-            <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
+            <Menu.Trigger
+              ref={powerTrigger}
+              variant="secondary"
+              icon={isInFoot ? undefined : Power}
+              disabled={none}
+            >
               Power
             </Menu.Trigger>
           </TriggerTooltip>
@@ -284,7 +295,7 @@ export function NodeMenus({
           <Menu.Trigger
             ref={actionsTrigger}
             variant="secondary"
-            icon={Ellipsis}
+            icon={isInFoot ? undefined : Ellipsis}
             disabled={none}
             aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
@@ -303,9 +314,22 @@ export function NodeMenus({
           width="w-[27rem]"
           className="max-w-[calc(100vw-1rem)]"
         >
+          {isOneMenu && can.actions && (
+            <>
+              <Menu.Item
+                icon={RefreshCw}
+                disabled={probing || role === 'viewer'}
+                description={role === 'viewer' ? OPERATOR_NEEDED : probeDoes}
+                onSelect={() => send('probe', names, '')}
+              >
+                {menuLabel('probe')}
+              </Menu.Item>
+              <Menu.Separator />
+            </>
+          )}
           <MenuGroups
             items={items}
-            groups={ACTION_GROUPS}
+            groups={isOneMenu ? [...POWER_GROUPS, ...ACTION_GROUPS] : ACTION_GROUPS}
             total={total}
             onPick={(item) => onOpen(item, actionsTrigger)}
           />

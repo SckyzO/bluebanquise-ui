@@ -36,6 +36,8 @@ import {
   shortSet,
   upcomingPlans,
 } from './planned';
+import { DrawerSlot } from '../../components/AppDrawer';
+import { useDrawerWidths } from '../../components/drawerWidths';
 import { PlanPanel } from './PlanPanel';
 import { PlanRunnerBanner } from './PlanRunnerBanner';
 
@@ -141,11 +143,16 @@ export function PlannedTab() {
     [plans]
   );
 
+  const { room } = useDrawerWidths();
+
   return (
     <div className="flex flex-col gap-4">
       <PlanRunnerBanner />
       <NotStarted onOpen={(id) => change('plan', id)} />
-      <div className="hidden md:block">
+      {/* The days make room for the plan's drawer: a plan of Sunday is not under it. */}
+      <div
+        className={`hidden transition-[margin] duration-300 motion-reduce:transition-none md:block ${plan === null ? '' : room}`}
+      >
         {/* The calendar's own title is an h3. */}
         <h2 className="sr-only">Calendar of the plans</h2>
         <EventCalendar
@@ -171,7 +178,9 @@ export function PlannedTab() {
         timeZone={timeZone}
         onOpen={(id) => change('plan', id)}
       />
-      {plan !== null && <PlanPanel id={plan} onClose={() => change('plan', null)} />}
+      <DrawerSlot of={plan}>
+        {(id) => <PlanPanel id={id} onClose={() => change('plan', null)} />}
+      </DrawerSlot>
       {slot !== null && canWrite && (
         <PlanDialog at={slot} onClose={() => setSlot(null)} returnFocus={grid} />
       )}

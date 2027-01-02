@@ -62,7 +62,7 @@ If you chose some hosts rather than groups, there is a second block, which makes
 
 Then apply the `bluebanquise_supervision` role on the management host.
 
-"Copy the whole block" is only for a site that does not set this variable yet. Anywhere else, it would replace all your other probes.
+"Copy the whole block", under the lines, is only for a site that does not set this variable yet. Anywhere else, it would replace all your other probes.
 
 To go back, remove the lines and apply the role again. A host that the probe stopped stays out until you [bring it back](out-and-back.md#bring-it-back).
 

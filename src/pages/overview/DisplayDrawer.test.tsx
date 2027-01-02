@@ -27,7 +27,7 @@ const rows = (n: 'Auto' | '5' | '10') =>
     { name: n }
   );
 const press = (name: string) => within(panel()).getByRole('button', { name });
-const back = () => press("Back to the site's look");
+const back = () => press('Reset');
 
 /** The button and the drawer as on the page. */
 function Page() {
@@ -187,7 +187,7 @@ describe('the drawer', () => {
   it('starts on its title, and gives the focus back to the button', async () => {
     for (const close of [
       () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' }),
-      () => fireEvent.click(press('Done')),
+      () => fireEvent.click(press('Close drawer')),
     ]) {
       const { unmount } = open();
       expect(button()).toHaveAttribute('aria-expanded', 'true');
