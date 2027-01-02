@@ -13,6 +13,7 @@ import {
   type NodeActionRequest,
 } from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
+import { ListSearch } from '../../components/table/ListSearch';
 import { AppTable } from '../../components/table/AppTable';
 import { useFramed, useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
@@ -31,7 +32,7 @@ import { useHostReasons } from './hostReasons';
 import { HostSelection } from './HostSelection';
 import { NodesField } from './NodesField';
 import { linkText, shorten } from './nodesText';
-import { shownBy } from './shownBy';
+import { shownBy } from '../../components/table/shownBy';
 import { StaleNotes } from './StaleNotes';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -169,6 +170,10 @@ export function HostsTab({
       ),
     [setParams]
   );
+  const clearSearch = useCallback(() => {
+    setSearch('');
+    onColumnFiltersChange({});
+  }, [setSearch, onColumnFiltersChange]);
 
   // Cosmos's keys may be numbers: these are the names that `nameOf` gives.
   const select = useCallback(
@@ -201,7 +206,7 @@ export function HostsTab({
   useLayoutEffect(() => {
     const box = list.current?.querySelector('table')?.parentElement;
     if (box) box.scrollTop = 0;
-  }, [narrowing]);
+  }, [narrowing, search]);
 
   const toggle = (state: PackState) => {
     const next = new Set(states);
@@ -302,6 +307,12 @@ export function HostsTab({
             )}
           </div>
         )}
+        <ListSearch
+          aria-label="Search the hosts"
+          placeholder="Search…"
+          value={search}
+          onChange={setSearch}
+        />
       </div>
       {/* The bar comes, changes and goes with no word to a screen reader. */}
       <p role="status" aria-label="Selected hosts" className="sr-only">
@@ -330,14 +341,13 @@ export function HostsTab({
             // From `lg` up the rows scroll in the frame, and under it with the page.
             stickyHeader={framed ? 'box' : 'page'}
             className="lg:min-h-0"
-            data-shortcut-filter=""
             rows={shown ?? NO_HOSTS}
             columns={columns}
             phone={phone}
             rowKey={nameOf}
             rowHref={canRead ? pageOf : undefined}
-            searchValue={search}
-            onSearchChange={setSearch}
+            search={search}
+            onClear={clearSearch}
             sort={sort}
             onSortChange={onSortChange}
             page={page}

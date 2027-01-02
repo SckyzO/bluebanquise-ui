@@ -85,7 +85,9 @@ const setNodes = (text: string) => {
   fireEvent.blur(field);
 };
 const search = (text: string) =>
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
+  fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+    target: { value: text },
+  });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 /** "4 selected", or null when there is no bar. */
 const count = () => inBar(/^\d+ selected$/);
@@ -178,7 +180,6 @@ describe('the bar of the selected hosts', () => {
       bar().getByRole('button', { name: 'Probe now' }),
       bar().getByRole('button', { name: 'Power' }),
       bar().getByRole('button', { name: 'Actions, 2 to handle' }),
-      bar().getByRole('searchbox'),
     ];
     for (const [i, el] of inOrder.slice(1).entries()) {
       expect(inOrder[i]!.compareDocumentPosition(el)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

@@ -2,7 +2,8 @@
 // needs a person, and the issue panel of the row opened. The filters and the panel live in the
 // address, so a link opens the same view. Assign to me and Reassign… claim nodes in the store,
 // through its queue (`useStoreQueue`).
-import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
+import { Button, Link, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
+import { ListSearch } from '../../components/table/ListSearch';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
@@ -191,10 +192,9 @@ export function NowTab({ ops }: { ops: NowData }) {
           onChange={(e) => setGroup(e.target.value)}
           fullWidth={false}
         />
-        <SearchInput
+        <ListSearch
           aria-label="Filter nodes, causes, people"
           placeholder="Filter nodes, causes, people…"
-          className="w-full sm:ms-auto sm:w-64"
           value={filters.q}
           onChange={(q) => change({ q })}
         />

@@ -13,6 +13,7 @@ import type { RulesFilter } from '../../app/rulesTab';
 import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
 import { SEVERITY } from '../../components/severity';
+import { ListSearch } from '../../components/table/ListSearch';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
 import { NodeSet, Nothing } from '../../components/table/cells';
 import { useWindow } from '../../components/table/widths';
@@ -383,7 +384,7 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div role="group" aria-label="Rules" className="flex flex-wrap gap-2">
           {RULE_CHIPS.map((of) => (
             <ToggleChip
@@ -404,6 +405,12 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
             <RefreshError error={holds(failure) && !failure.unsure ? why : null} />
           </div>
         )}
+        <ListSearch
+          aria-label="Search the rules"
+          placeholder="Search rules and measures…"
+          value={search}
+          onChange={(q) => set({ q })}
+        />
       </div>
       <div className="flex gap-2.5 rounded-lg border border-(--color-border) bg-(--color-bg-panel) px-3.5 py-3 text-sm">
         <Info aria-hidden className="text-brand-600 dark:text-brand-400 mt-0.5 size-4 shrink-0" />
@@ -420,17 +427,11 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
         <AppTable
           place="page"
           aria-label="Rules"
-          data-shortcut-filter=""
           rows={shown}
           columns={wide ? COLUMNS.wide : COLUMNS.narrow}
           phone={phone}
           rowKey={keyOf}
-          searchValue={search}
-          onSearchChange={(q) => set({ q })}
-          // No column filters: only the table's "Clear filters" calls this, after it has emptied the
-          // search. The router keeps the last of two changes, so this one empties both.
-          onFiltersChange={clear}
-          labels={{ searchPlaceholder: 'Search rules and measures…' }}
+          search={search}
           pagination={false}
           loading={rows === null}
           emptyTitle={
@@ -443,7 +444,6 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
           emptyDescription={
             none ? undefined : (noneFires ?? 'Clear the search or the chip to see more.')
           }
-          // The table offers it by itself for a search alone: it does not know the chip.
           emptyAction={
             none ? undefined : (
               <Button variant="secondary" size="sm" onClick={clear}>

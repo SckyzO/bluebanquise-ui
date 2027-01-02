@@ -133,7 +133,7 @@ describe('the filter the / key reaches', () => {
     renderHosts();
     const input = filterInput();
     expect(input).toBeInstanceOf(HTMLInputElement);
-    expect(input).toBe(screen.getByRole('searchbox'));
+    expect(input).toBe(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }));
   });
 });
 
@@ -169,7 +169,7 @@ describe('Hosts', () => {
     const location = () => screen.getByRole('status', { name: 'Location' });
     expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]&state=ok&q=c00');
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('searchbox')).toHaveValue('c00');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('c00');
     const names = cellsOf('Host');
     expect(names.length).toBeGreaterThan(0);
     expect(names.length).toBeLessThanOrEqual(4);
@@ -177,7 +177,7 @@ describe('Hosts', () => {
     setNodes('');
     expect(location()).toHaveTextContent(/^\/hosts\?(state=ok&q=c00|q=c00&state=ok)$/);
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('searchbox')).toHaveValue('c00');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('c00');
   });
 
   it('writes the picked states in the URL', () => {
@@ -191,7 +191,9 @@ describe('Hosts', () => {
 
   it('the search goes to ?q=, and ?q= fills the search', () => {
     renderHosts();
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'c001' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+      target: { value: 'c001' },
+    });
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/hosts?q=c001');
     fireEvent.click(chip('Error'));
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(
@@ -205,7 +207,7 @@ describe('Hosts', () => {
     fireEvent.click(page(3));
     expect(page(3)).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('button', { name: 'Set the search' }));
-    expect(screen.getByRole('searchbox')).toHaveValue('c');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('c');
     expect(page(1)).toHaveAttribute('aria-current', 'page');
   });
 
@@ -216,7 +218,9 @@ describe('Hosts', () => {
 
   it('opens on the search of the URL', () => {
     renderHosts('/hosts?q=c001');
-    expect(screen.getByRole('searchbox')).toHaveValue('c001');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue(
+      'c001'
+    );
     expect(bodyRows().length).toBeLessThan(50);
     expect(within(bodyRows()[0] as HTMLElement).getByText('c001')).toBeInTheDocument();
   });
@@ -626,7 +630,9 @@ describe('the table across the tabs, the filters and an error', () => {
     const groupNames = () => cellsOf('Group');
     await open('/hosts?tab=groups');
     fireEvent.click(chip('Function'));
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fn_' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+      target: { value: 'fn_' },
+    });
     sortOn('Group');
     sortOn('Group');
     const before = groupNames();
@@ -634,12 +640,14 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(before).toEqual([...before].sort().reverse());
     const kept = () => {
       expect(chip('Function')).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByRole('searchbox')).toHaveValue('fn_');
+      expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue(
+        'fn_'
+      );
       expect(groupNames()).toEqual(before);
     };
     fireEvent.click(tab(/^Hosts/));
     // The search of the hosts is another one.
-    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('');
     fireEvent.click(tab(/^Groups/));
     kept();
     fireEvent.click(screen.getAllByRole('link', { name: 'fn_gpu' })[0]!);
@@ -752,7 +760,9 @@ describe('the Racks tab', () => {
   const racks = () => cellsOf('Rack');
   const row = (name: string) => bodyRows()[racks().indexOf(name)]!;
   const search = (text: string) =>
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+      target: { value: text },
+    });
   const noGroups = () => Promise.reject(new ReadError('absent', 'Not found.'));
 
   async function open(
@@ -886,9 +896,9 @@ describe('the Racks tab', () => {
     const before = racks();
     expect(before).toHaveLength(50);
     fireEvent.click(tab(/^Hosts/));
-    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('');
     fireEvent.click(tab(/^Racks/));
-    expect(screen.getByRole('searchbox')).toHaveValue('r-c');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('r-c');
     expect(racks()).toEqual(before);
   });
 
@@ -1399,7 +1409,13 @@ describe('the box the rows scroll in', () => {
       ['sort', () => sortOn('Host')],
       ['every row', () => fireEvent.click(screen.getByRole('button', { name: 'Show all' }))],
       ['pages', () => fireEvent.click(screen.getByRole('button', { name: 'Show paginated' }))],
-      ['search', () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'c' } })],
+      [
+        'search',
+        () =>
+          fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+            target: { value: 'c' },
+          }),
+      ],
       [
         'column filter',
         () => {
@@ -1499,7 +1515,8 @@ describe('the Nodes field', () => {
   const goBack = () => fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
 
   /** Takes the focus to the search. */
-  const leave = () => act(() => screen.getByRole('searchbox').focus());
+  const leave = () =>
+    act(() => screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }).focus());
   /** What a screen reader is told, wherever the focus is. */
   const said = () =>
     screen

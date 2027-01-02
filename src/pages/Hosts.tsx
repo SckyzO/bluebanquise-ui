@@ -107,14 +107,16 @@ export function Hosts() {
     []
   );
   const narrowing = JSON.stringify([group, stateParam, nodeParam]);
-  const [seen, setSeen] = useState({ narrowing, tab });
-  if (seen.narrowing !== narrowing || seen.tab !== tab) {
-    setSeen({ narrowing, tab });
+  const search = params.get('q') ?? '';
+  const [seen, setSeen] = useState({ narrowing, search, tab });
+  if (seen.narrowing !== narrowing || seen.search !== search || seen.tab !== tab) {
+    setSeen({ narrowing, search, tab });
     // A link opens the hosts it counts from the first, with no filter left from before. A click on
     // the tab, which replaces the entry, and the back button give the table back as it was.
     const followed = seen.tab !== 'hosts' && tab === 'hosts' && navigation === 'PUSH';
-    // The table, while it shows, does so itself for its search, its sort and its column filters.
-    if (seen.narrowing !== narrowing || followed) setPage(1);
+    // The table, while it shows, does so itself for its sort and its column filters.
+    const searched = tab === 'hosts' && seen.search !== search;
+    if (seen.narrowing !== narrowing || searched || followed) setPage(1);
     if (followed) setColumnFilters({});
   }
 

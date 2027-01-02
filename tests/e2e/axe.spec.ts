@@ -431,7 +431,7 @@ for (const viewport of VIEWPORTS) {
             .locator('xpath=..')
             .click();
         }
-        await page.getByRole('searchbox').fill('c017');
+        await page.getByRole('textbox', { name: /^Search the/ }).fill('c017');
         const bar = page.locator('[data-selection-bar]');
         await expect(bar.getByText('2 selected')).toBeVisible();
         await expect(bar.getByText('1 not in this list')).toBeVisible();

@@ -81,7 +81,9 @@ const cell = (group: string, column: string) => {
 };
 const chip = (name: string) => screen.getByRole('button', { name });
 const search = (value: string) =>
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+  fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+    target: { value },
+  });
 const sortOn = (column: string) => fireEvent.click(screen.getByRole('button', { name: column }));
 /** Looked up each time: Cosmos mounts a tooltip anew when it opens and when it closes. */
 const tooltipOf = (el: Element) => document.getElementById(el.getAttribute('aria-describedby')!)!;
@@ -344,7 +346,9 @@ describe('the search', () => {
 
   it('is the filter the / key reaches', () => {
     renderTab();
-    expect(filterInput()).toBe(screen.getByRole('searchbox'));
+    expect(filterInput()).toBe(
+      screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })
+    );
     expect(filterInput()).toHaveAttribute('placeholder', 'Search groups and probes…');
   });
 
@@ -368,7 +372,7 @@ describe('Clear filters', () => {
     fireEvent.click(chip('OS (1)'));
     search('pcie');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('');
     expect(chip('All (12)')).toHaveAttribute('aria-pressed', 'true');
     expect(names()).toEqual(IN_MERGE_ORDER);
   });

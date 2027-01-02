@@ -224,7 +224,7 @@ describe('opening saved filters', () => {
     openSaved();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Down' }));
     expect(where()).toBe('/hosts?state=error&q=cn');
-    expect(screen.getByRole('searchbox')).toHaveValue('cn');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('cn');
   });
 });
 
@@ -309,7 +309,9 @@ describe('the Save dialog and the focus', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rules: critical, "memory"' }));
     expect(where()).toBe('/alerts?tab=rules&rule=critical&q=memory');
     expect(screen.getByRole('table', { name: 'Rules' })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox')).toHaveValue('memory');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue(
+      'memory'
+    );
     expect(screen.getByRole('button', { name: /^Critical/, pressed: true })).toBeInTheDocument();
   });
 

@@ -1,4 +1,5 @@
-import { SearchInput, SegmentedControl, Tag } from '@sckyzo/cosmos-react';
+import { SegmentedControl, Tag } from '@sckyzo/cosmos-react';
+import { ListSearch } from '../../components/table/ListSearch';
 import { useRef } from 'react';
 import { ToggleChip } from '../../components/ToggleChip';
 import { SEVERITY } from '../../components/severity';
@@ -104,9 +105,7 @@ export function AlertFilters({
           </Tag>
         );
       })}
-      <SearchInput
-        data-shortcut-filter=""
-        className="ms-auto w-full sm:w-72"
+      <ListSearch
         ref={search}
         aria-label="Filter alerts"
         placeholder="Filter by host, alert name or text"

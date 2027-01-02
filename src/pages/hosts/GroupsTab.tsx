@@ -9,6 +9,7 @@ import {
 import { ArrowRight, Info } from 'lucide-react';
 import { createContext, useContext, useMemo, useRef } from 'react';
 import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
+import { ListSearch } from '../../components/table/ListSearch';
 import { AppTable } from '../../components/table/AppTable';
 import { ToggleChip } from '../../components/ToggleChip';
 import type { GroupKind, Host, ProbeGroup } from '../../data/model';
@@ -251,7 +252,7 @@ export function GroupsTab({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div role="group" aria-label="Kind" className="flex flex-wrap gap-2">
           <ToggleChip
             label={counted('All', null)}
@@ -274,6 +275,12 @@ export function GroupsTab({
             {'bluebanquise_supervision_checks.<group>'}
           </span>
         </p>
+        <ListSearch
+          aria-label="Search the groups"
+          placeholder="Search groups and probes…"
+          value={search}
+          onChange={(next) => onViewChange({ search: next })}
+        />
       </div>
       <div className="flex gap-2.5 rounded-lg border border-(--color-border) bg-(--color-bg-panel) px-3.5 py-3 text-sm">
         <Info aria-hidden className="text-brand-600 dark:text-brand-400 mt-0.5 size-4 shrink-0" />
@@ -299,18 +306,14 @@ export function GroupsTab({
             <AppTable
               place="page"
               aria-label="Groups"
-              data-shortcut-filter=""
               rows={shown}
               columns={COLUMNS}
               rowKey={(g) => g.name}
               rowHref={hostsHref}
-              searchValue={search}
-              onSearchChange={(next) => onViewChange({ search: next })}
+              search={search}
+              onClear={() => onViewChange({ kind: null, search: '' })}
               sort={sort}
               onSortChange={(next) => onViewChange({ sort: next })}
-              // No column filters: only the table's "Clear filters" calls this, and it empties the search.
-              onFiltersChange={() => setPicked(null)}
-              labels={{ searchPlaceholder: 'Search groups and probes…' }}
               pagination={false}
               loading={groups === null}
               emptyTitle={

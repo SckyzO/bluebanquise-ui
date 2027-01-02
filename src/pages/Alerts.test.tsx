@@ -2047,7 +2047,9 @@ describe('the tabs', () => {
     fireEvent.click(tab(/^Rules/));
     expect(search()).toBe('?x=1&tab=rules');
     fireEvent.click(screen.getByRole('button', { name: /^Critical/ }));
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'memory' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+      target: { value: 'memory' },
+    });
     expect(search()).toBe('?x=1&tab=rules&rule=critical&q=memory');
     // The open tab, again, changes nothing.
     fireEvent.click(tab(/^Rules/));
@@ -2102,7 +2104,7 @@ describe('the tabs', () => {
     );
     const row = () => screen.getByRole('row', { name: /^HostOutOfMemory/ });
     expect(row()).toHaveTextContent('Warning< 10Critical< 5');
-    const field = screen.getByRole('searchbox');
+    const field = screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ });
     const data = part.data!.map((rule) =>
       rule.condition?.value === 10 ? { ...rule, condition: { ...rule.condition, value: 12 } } : rule
     );
@@ -2112,7 +2114,7 @@ describe('the tabs', () => {
     });
     expect(row()).toHaveTextContent('Warning< 12Critical< 5');
     // The same page: what was typed in it stays.
-    expect(screen.getByRole('searchbox')).toBe(field);
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toBe(field);
     expect(field).toHaveValue('HostOutOfMemory');
   });
 

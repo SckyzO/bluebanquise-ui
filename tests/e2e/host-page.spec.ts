@@ -811,7 +811,7 @@ for (const { width, height } of [
     await director.getByRole('button', { name: 'Close' }).click();
     // In the page, without a reload: that would start the simulator again. c001 is well: its left
     // column is short, and the card has its least height.
-    await page.getByRole('searchbox').fill('c001');
+    await page.getByRole('textbox', { name: /^Search the/ }).fill('c001');
     await page.getByRole('main').getByRole('link', { name: 'c001', exact: true }).click();
     await page.setViewportSize({ width, height });
     const metrics = page.getByRole('region', { name: 'Metrics', exact: true });

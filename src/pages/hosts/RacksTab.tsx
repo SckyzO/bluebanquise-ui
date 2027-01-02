@@ -1,6 +1,7 @@
 import type { ColumnDef, DataTableSort } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
+import { ListSearch } from '../../components/table/ListSearch';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
 import { Cut, Nothing } from '../../components/table/cells';
 import { listOf } from '../../components/table/pageOf';
@@ -24,8 +25,6 @@ type Row = RackRow & {
   /** Null for a set too long for an address. */
   href: string | null;
 };
-
-const LABELS = { searchPlaceholder: 'Search a rack' };
 
 const rowKey = (r: Row) => r.rack;
 const rowHref = (r: Row) => r.href ?? undefined;
@@ -196,7 +195,11 @@ export function RacksTab({
   const { sort } = view;
   const sorted = sort !== null && columns.some((c) => c.key === sort.key) ? sort : null;
 
-  const setSearch = useCallback((search: string) => onViewChange({ search }), [onViewChange]);
+  const setSearch = useCallback(
+    (search: string) => onViewChange({ search, page: 1 }),
+    [onViewChange]
+  );
+  const clearSearch = useCallback(() => setSearch(''), [setSearch]);
   const setSort = useCallback(
     (next: DataTableSort) => onViewChange({ sort: next }),
     [onViewChange]
@@ -206,25 +209,32 @@ export function RacksTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {/* The one filter of the tab, in a line of its own. */}
+      <div className="flex">
+        <ListSearch
+          aria-label="Search the racks"
+          placeholder="Search a rack"
+          value={view.search}
+          onChange={setSearch}
+        />
+      </div>
       <StaleNotes />
       <AppTable
         place="page"
         aria-label="Racks"
-        data-shortcut-filter=""
         rows={rows}
         columns={columns}
         phone={phone}
         rowKey={rowKey}
         rowHref={rowHref}
-        searchValue={view.search}
-        onSearchChange={setSearch}
+        search={view.search}
+        onClear={clearSearch}
         sort={sorted}
         onSortChange={setSort}
         page={view.page}
         onPageChange={setPage}
         showAll={view.showAll}
         onShowAllChange={setShowAll}
-        labels={LABELS}
         emptyTitle="No rack matches this search"
         emptyDescription="Clear the search to see every rack."
       />

@@ -27,7 +27,7 @@ test('the Logs line filter keeps the caret when typing in the middle', async ({ 
 
 test('the Hosts search keeps the caret when typing in the middle', async ({ page }) => {
   await page.goto('/hosts');
-  await typeInTheMiddle(page, page.getByRole('searchbox'), 'q');
+  await typeInTheMiddle(page, page.getByRole('textbox', { name: /^Search the/ }), 'q');
 });
 
 test('a saved Alerts filter survives a reload and opens from the Saved menu', async ({ page }) => {
@@ -123,7 +123,7 @@ test('a saved filter opens from the Saved menu with the keyboard, in one step', 
 
 test('/ focuses the search field of Hosts, Alerts and Logs', async ({ page }) => {
   const fields = [
-    ['/hosts', page.getByRole('searchbox')],
+    ['/hosts', page.getByRole('textbox', { name: /^Search the/ })],
     ['/alerts', page.getByLabel('Filter alerts')],
     ['/logs', page.getByLabel('Line contains')],
   ] as const;

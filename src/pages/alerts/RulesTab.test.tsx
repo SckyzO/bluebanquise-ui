@@ -133,7 +133,9 @@ const chips = () =>
     .getAllByRole('button')
     .map((b) => b.textContent);
 const search = (value: string) =>
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+  fireEvent.change(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ }), {
+    target: { value },
+  });
 const url = () => screen.getByTestId('search').textContent;
 const sortOn = (column: string) => fireEvent.click(screen.getByRole('button', { name: column }));
 
@@ -343,7 +345,9 @@ describe('the chips', () => {
   it('come back from the address, with the search', () => {
     open(undefined, {}, '/alerts?tab=rules&rule=critical&q=memory');
     expect(chip('Critical (7)')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('searchbox')).toHaveValue('memory');
+    expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue(
+      'memory'
+    );
     expect(names()).toEqual(['HostOutOfMemory', 'HostSwapUsageHigh']);
   });
 
@@ -369,7 +373,9 @@ describe('the search', () => {
 
   it('is the filter the / key reaches', () => {
     open();
-    expect(filterInput()).toBe(screen.getByRole('searchbox'));
+    expect(filterInput()).toBe(
+      screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })
+    );
     expect(filterInput()).toHaveAttribute('placeholder', 'Search rules and measures…');
   });
 });

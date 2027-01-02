@@ -124,19 +124,18 @@ test.describe('at 1280x720, too low for the least frame', () => {
     await expect(bar(page).getByText('488 selected')).toBeVisible();
     await expect(away).toBeVisible();
     const probe = bar(page).getByRole('button', { name: 'Probe now' });
-    const [whole, set, count, button, search] = await boxes(
+    const [whole, set, count, button] = await boxes(
       page,
       bar(page),
       bar(page).locator('span[title]'),
       away,
-      probe,
-      bar(page).getByRole('searchbox')
+      probe
     );
     expect(whole.height).toBeLessThan(60);
     expect(set.width).toBeGreaterThanOrEqual(64);
     expect(count.x - (set.x + set.width)).toBeCloseTo(12, 0);
     expect(button.x - (count.x + count.width)).toBeCloseTo(8, 0);
-    expect(search.x + search.width).toBeLessThanOrEqual(whole.x + whole.width);
+    expect(button.x + button.width).toBeLessThanOrEqual(whole.x + whole.width);
   });
 
   test('a reason that is cut has its title under the pointer, and opens the host', async ({
@@ -240,8 +239,8 @@ test.describe('at 1440x900', () => {
       await page.keyboard.press('Escape');
     });
     await expectBackToTop(page, async () => {
-      await page.getByRole('searchbox').fill('c');
-      await expect(page.getByRole('searchbox')).toBeFocused();
+      await page.getByRole('textbox', { name: /^Search the/ }).fill('c');
+      await expect(page.getByRole('textbox', { name: /^Search the/ })).toBeFocused();
     });
     await expectBackToTop(page, () => page.getByRole('button', { name: /^OK \(/ }).click());
   });
@@ -386,7 +385,7 @@ test.describe('at 1440x900', () => {
   }) => {
     await open(page);
     const box = page.getByRole('region', { name: 'Hosts', exact: true });
-    await page.getByRole('searchbox').focus();
+    await page.getByRole('textbox', { name: /^Search the/ }).focus();
     await page.keyboard.press('Tab');
     await expect(box).toBeFocused();
     await page.keyboard.press('PageDown');
