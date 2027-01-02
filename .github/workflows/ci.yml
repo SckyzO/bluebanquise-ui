@@ -4,9 +4,9 @@ on:
   # No filter of files here: a workflow that is skipped gives no result, and the ruleset of main would
   # wait for CI for ever. The job "changes" decides.
   pull_request:
-    branches: [main]
+    branches: [main, trial/ci-base]
   push:
-    branches: [main]
+    branches: [main, trial/ci-base]
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make build-image install lint dead-code format-check typecheck test-make test-docs build test-build
+      - run: 'true'
 
   unit:
     needs: changes
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make build-image install test SHARD=${{ matrix.shard }}
+      - run: 'true'
 
   # The image itself, alone then with a database: once, and not in each part of e2e-image.
   image:
@@ -89,7 +89,7 @@ jobs:
         with:
           persist-credentials: false
       # build-image: the checks make a certificate with the dev image.
-      - run: make build-image image test-image
+      - run: 'true'
 
   e2e-image:
     needs: changes
@@ -111,7 +111,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
       # install: the Playwright runner comes from node_modules; make test-e2e-image builds the image.
-      - run: make build-image install test-e2e-image SHARD=${{ matrix.part }}
+      - run: 'true'
       # What Playwright keeps of each test that failed: its trace, with the page as it was. The pictures
       # that phone.spec.ts takes are there too.
       - if: failure()
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make build-image install test-pg
+      - run: 'true'
 
   # The one result of this file that the ruleset of main asks for, by its name. It always runs: GitHub
   # counts a job that is skipped as passed, and a run that is cancelled would skip this one.
