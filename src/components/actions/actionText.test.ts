@@ -3,7 +3,7 @@ import { drainReasonMax, STORE_TEXT_MAX, SUPERVISION_MAX } from '../../data/vali
 import {
   actionTitle,
   confirmLabel,
-  journalLead,
+  keyOfJob,
   leftOutText,
   noticeTitle,
   nodesText,
@@ -128,24 +128,13 @@ describe('actionText', () => {
     expect(leftOutText(many)).toBe('Left out: c[001-017] (already drained)');
   });
 
-  it('says who did what in the journal, with every verb', () => {
-    const verbs: Record<DialogKey, string> = {
-      ack: 'acknowledged the error of',
-      maintStart: 'started maintenance on',
-      maintStop: 'ended maintenance on',
-      takeOut: 'took out of production',
-      drain: 'drained',
-      resume: 'resumed',
-      powerOn: 'powered on',
-      powerOff: 'powered off',
-      powerReset: 'reset',
-      bootPxe: 'set the next boot to network (PXE) on',
-      bootDisk: 'set the next boot to disk on',
-      bootBios: 'set the next boot to BIOS setup on',
-      expireSilence: 'expired the silences on',
-    };
-    for (const [key, verb] of Object.entries(verbs) as [DialogKey, string][]) {
-      expect(journalLead({ key, hosts: four, by: 'jdoe' }), key).toBe(`jdoe ${verb} c[301-304]`);
-    }
+  it('finds the action of a job again, but for one that no dialog asks', () => {
+    expect(keyOfJob({ pack: 'operation', action: 'power reset' })).toBe('powerReset');
+    expect(keyOfJob({ pack: 'operation', action: 'boot pxe' })).toBe('bootPxe');
+    expect(keyOfJob({ pack: 'supervision', action: 'maintenance start' })).toBe('maintStart');
+    // The drain of a take-out does not say that it is one.
+    expect(keyOfJob({ pack: 'slurm', action: 'drain' })).toBe('drain');
+    expect(keyOfJob({ pack: 'supervision', action: 'probe' })).toBeNull();
+    expect(keyOfJob({ pack: 'operation', action: 'firmware update' })).toBeNull();
   });
 });

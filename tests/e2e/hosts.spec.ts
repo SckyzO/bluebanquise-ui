@@ -275,13 +275,12 @@ test.describe('at 1440x900', () => {
     };
     await expectAllSelected();
 
-    const outcomes = (dialog: Locator) =>
-      dialog.getByRole('list', { name: 'Nodes' }).getByRole('listitem');
     /** Picks `item` in `menu`, and sends its dialog, `title`, with `reason`. */
     async function send(menu: RegExp, item: RegExp, title: string, reason: string) {
       await bar(page).getByRole('button', { name: menu }).click();
       await page.getByRole('menuitem', { name: item }).click();
-      const dialog = page.getByRole('dialog', { name: title });
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toHaveAccessibleName(title);
       await dialog.getByRole('textbox', { name: /^Reason/ }).fill(reason);
       await dialog.getByRole('button', { name: title }).click();
       return dialog;
@@ -293,7 +292,7 @@ test.describe('at 1440x900', () => {
     }
 
     const drain = await send(/^Actions/, /^Drain…/, 'Drain 3 nodes', 'pump swap, drain');
-    await expect(drain.getByRole('heading', { name: 'Drain 3 nodes: 3 of 3 done' })).toBeVisible();
+    await expect(drain.getByRole('heading', { name: 'Drain: 3 of 3 done' })).toBeVisible();
     await close(drain);
 
     const boot = await send(
@@ -302,17 +301,13 @@ test.describe('at 1440x900', () => {
       'Next boot: network (PXE) on 3 nodes',
       'pump swap, reinstall'
     );
-    await expect(boot.getByRole('heading', { name: /: 2 of 3 done$/ })).toBeVisible();
-    const refused = outcomes(boot).filter({ hasText: 'Failed' });
-    await expect(refused).toHaveCount(1);
-    await expect(refused).toContainText('c330');
-    // The retry is an action of its own, on the one node, and the dialog takes its name.
-    await refused.getByRole('button', { name: 'Retry c330' }).click();
-    const again = page.getByRole('dialog', { name: 'Next boot: network (PXE) on c330' });
-    await expect(again.getByRole('heading', { name: / on c330: 0 of 1 done$/ })).toBeVisible();
-    await expect(outcomes(again)).toHaveCount(1);
-    await expect(again.getByRole('button', { name: 'Retry c330' })).toBeVisible();
-    await close(again);
+    await expect(boot.getByRole('heading', { name: /: 1 of 3 failed$/ })).toBeVisible();
+    await expect(boot.getByText('2 nodes done')).toBeVisible();
+    // The retry is an action of its own, on the one node.
+    await boot.getByRole('button', { name: 'Retry c330' }).click();
+    await expect(boot.getByRole('heading', { name: / c330 failed$/ })).toBeVisible();
+    await expect(boot.getByRole('button', { name: 'Retry c330' })).toBeVisible();
+    await close(boot);
 
     const maintenance = await send(
       /^Actions/,

@@ -25,7 +25,8 @@ export interface Failure {
   hosts: string[];
 }
 
-function reasonOf(job: ActionJob, host: string): string {
+/** Why a node of a finished job failed: the words of its pack, or that it gave none. */
+export function reasonOf(job: ActionJob, host: string): string {
   const result = job.results[host];
   if (result === undefined) return 'The job ended with no result for this node.';
   return result.detail === '' ? 'The pack gave no reason.' : result.detail;
@@ -33,25 +34,28 @@ function reasonOf(job: ActionJob, host: string): string {
 
 /** `text` cut at each place where it says `name`, as a whole word. */
 function cutAt(name: string, text: string): string[] {
+  // Most reasons name no node, and a whole cluster can fail.
+  if (!text.includes(name)) return [text];
   const written = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return text.split(new RegExp(`(?<![\\w-])${written}(?![\\w-])`));
 }
 
 /**
- * The failures of a finished job, one per reason, the one of the most nodes first. Slurm writes the
- * name of the node in its reason: the name is taken out, or each node would have a reason of its own.
+ * The nodes that failed, with why, one group per reason, the one of the most nodes first. Slurm
+ * writes the name of the node in its reason: the name is taken out, or each node would have a reason
+ * of its own.
  */
-export function failuresOf(job: ActionJob): Failure[] {
-  const byReason = new Map<string, Failure>();
-  for (const host of failedHosts(job)) {
-    const reason = cutAt(host, reasonOf(job, host));
+export function byReason(failed: readonly { host: string; reason: string }[]): Failure[] {
+  const groups = new Map<string, Failure & { first: string }>();
+  for (const { host, reason: text } of failed) {
+    const reason = cutAt(host, text);
     const key = JSON.stringify(reason);
-    const failure = byReason.get(key);
-    if (failure === undefined) byReason.set(key, { reason, hosts: [host] });
-    else failure.hosts.push(host);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { reason, hosts: [host], first: text });
+    else group.hosts.push(host);
   }
-  return [...byReason.values()]
-    .map((f) => (f.hosts.length === 1 ? { ...f, reason: [reasonOf(job, f.hosts[0]!)] } : f))
+  return [...groups.values()]
+    .map(({ reason, hosts, first }) => ({ reason: hosts.length === 1 ? [first] : reason, hosts }))
     .sort((a, b) => b.hosts.length - a.hosts.length);
 }
 

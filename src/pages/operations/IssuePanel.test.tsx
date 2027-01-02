@@ -442,13 +442,13 @@ describe('IssuePanel', () => {
       target: { value: `${TITLE}, checking the cooling` },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
-    dialog = await screen.findByRole('dialog', { name: 'Drain 4 nodes: 0 of 4 done' });
+    dialog = await screen.findByRole('dialog', { name: 'Drain: 4 of 4 failed' });
     expect(
       await within(dialog).findByText('c[301-304] are now assigned to you.')
     ).toBeInTheDocument();
     expect(claimsOf(source)).toEqual(['jdoe', 'jdoe', 'jdoe', 'jdoe']);
     // A Retry is a new action: nothing is left to take, and the result still says it.
-    await click(within(dialog).getByRole('button', { name: 'Retry the 4 failed' }));
+    await click(within(dialog).getByRole('button', { name: 'Retry the 4' }));
     expect(drain).toHaveBeenCalledTimes(2);
     expect(screen.getByText('c[301-304] are now assigned to you.')).toBeInTheDocument();
     cleanup();
@@ -472,8 +472,9 @@ describe('IssuePanel', () => {
       let n = 0;
       const drain = vi.fn((hosts: string[]) => {
         const id = `j-drain-${++n}`;
+        // A reason each: each node then has its own Retry.
         const results = Object.fromEntries(
-          hosts.map((host) => [host, { ok: false, detail: 'Slurm refused' }])
+          hosts.map((host) => [host, { ok: false, detail: `Slurm refused: reason ${host.at(-1)}` }])
         );
         world.actions.unshift(
           drains === 'failed'
@@ -509,13 +510,13 @@ describe('IssuePanel', () => {
       });
       return click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
     };
-    const result = () => screen.getByRole('dialog', { name: /^Drain .+: \d of \d done$/ });
+    const result = () => screen.getByRole('dialog', { name: /^Drain: / });
     const yours = () => screen.queryByText(/now assigned to you\.$/);
 
     it("an action's result shows first, and says the nodes are yours once the claim is in", async () => {
       const { answer } = renderHeld();
       await drainAll();
-      expect(result()).toHaveAccessibleName('Drain 4 nodes: 0 of 4 done');
+      expect(result()).toHaveAccessibleName('Drain: 4 of 4 failed');
       expect(yours()).toBeNull();
       await answer(0, RACK);
       expect(yours()).toHaveTextContent('c[301-304] are now assigned to you.');
@@ -529,7 +530,7 @@ describe('IssuePanel', () => {
       const done = Object.fromEntries(RACK.map((host) => [host, { ok: true, detail: '' }]));
       world.actions[0] = jobOf('j-drain-1', RACK, done, { started: AT, ended: AT, by: 'jdoe' });
       await act(async () => void source.store.markRead('alice'));
-      expect(result()).toHaveAccessibleName('Drain 4 nodes: 4 of 4 done');
+      expect(result()).toHaveAccessibleName('Drain: 4 of 4 done');
       expect(yours()).toHaveTextContent('c301 is now assigned to you.');
     });
 
@@ -750,7 +751,7 @@ describe('IssuePanel', () => {
     fireEvent.click(within(panel()).getByRole('button', { name: 'Expire…' }));
     const dialog = screen.getByRole('dialog', { name: 'Expire silence on 4 nodes' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Expire silence on 4 nodes' }));
-    await screen.findByRole('dialog', { name: 'Expire silence on 4 nodes: 4 of 4 done' });
+    await screen.findByRole('dialog', { name: 'Expire silence: 4 of 4 done' });
     expect(claimsOf(source)).toEqual([null, null, null, null]);
     expect(screen.queryByText(/are now assigned to you/)).toBeNull();
   });
@@ -1207,7 +1208,7 @@ describe('IssuePanel', () => {
     fireEvent.click(openActions(panel('Fan replaced')).getByRole('menuitem', { name: /^Drain…/ }));
     const dialog = screen.getByRole('dialog', { name: 'Drain c088' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain c088' }));
-    await screen.findByRole('dialog', { name: /^Drain c088: / });
+    await screen.findByRole('dialog', { name: /^Drain: / });
     expect(drain).toHaveBeenCalledOnce();
     expect(source.getSnapshot().board.claimByHost.has('c088')).toBe(false);
     expect(screen.queryByText(/now assigned to you/)).toBeNull();

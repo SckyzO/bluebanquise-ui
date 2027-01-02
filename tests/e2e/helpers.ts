@@ -199,12 +199,12 @@ export async function expectNoSidewaysScroll(section: Locator, panel: Locator) {
 }
 
 /**
- * From Hosts, sets the next boot of `nodes`, a set of several, to the network, waits for the result,
- * and closes it: how to get a job that fails, on the nodes whose BMC does not answer (c330 in the
+ * From Hosts, sets the next boot of `nodes`, a set of several, to the network, waits for the result
+ * unless `isOver` is false, and closes it: how to get a job that fails, on the nodes whose BMC does not answer (c330 in the
  * seed).
  * The nodes are ticked at 1440 px, as a phone has a box per card; the page ends at the size it had.
  */
-export async function bootFromNetwork(page: Page, nodes: string): Promise<void> {
+export async function bootFromNetwork(page: Page, nodes: string, isOver = true): Promise<void> {
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 1440, height: 900 });
   // By the field: a load would build the world again.
@@ -218,7 +218,7 @@ export async function bootFromNetwork(page: Page, nodes: string): Promise<void> 
     .getByRole('button', { name: /^Power/ })
     .click();
   await page.getByRole('menuitem', { name: /^Network \(PXE\)/ }).click();
-  const dialog = page.getByRole('dialog', { name: /^Next boot: network \(PXE\) on / });
+  const dialog = page.getByRole('dialog', { name: /^Next boot: network \(PXE\)/ });
   await dialog.getByRole('textbox', { name: /^Reason/ }).fill('reinstall');
   // Many nodes ask for their count.
   const count = /(\d+) nodes/.exec((await dialog.getByRole('heading').first().textContent())!)![1]!;
@@ -227,9 +227,11 @@ export async function bootFromNetwork(page: Page, nodes: string): Promise<void> 
   await dialog.getByRole('button', { name: /^Next boot: network \(PXE\) on / }).click();
   // Retry comes with the results, which Operation gives at the end: 16 nodes every 1.3 s, so 13 s
   // for 147.
-  await expect(dialog.getByRole('button', { name: /^Retry/ }).first()).toBeVisible({
-    timeout: 30_000,
-  });
+  if (isOver) {
+    await expect(dialog.getByRole('button', { name: /^Retry/ }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+  }
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize(size);

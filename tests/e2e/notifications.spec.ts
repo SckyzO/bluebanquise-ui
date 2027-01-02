@@ -75,14 +75,15 @@ test('the button of an action opens its result, with the focus in it, then on wh
   page,
 }) => {
   await page.goto('/hosts');
-  await bootFromNetwork(page, 'c[328-330]');
+  // No toast says what an open result shows: it is closed before the end.
+  await bootFromNetwork(page, 'c[328-330]', false);
   const search = page.getByRole('button', { name: /^Search/ }).first();
   await search.focus();
   await toast(page, 'Next boot: network (PXE)')
     .getByRole('button', { name: 'See result' })
     .click({ timeout: 20_000 });
   const result = page.getByRole('dialog', {
-    name: 'Next boot: network (PXE): 1 of 3 nodes failed',
+    name: 'Next boot: network (PXE): 1 of 3 failed',
   });
   await expect(result.locator(':focus')).toHaveCount(1);
   await expect(toast(page, 'Next boot: network (PXE)')).toHaveCount(0);

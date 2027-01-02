@@ -38,6 +38,7 @@ async function expectFramed(page: Page, title: Locator, button: Locator) {
 test('an action on many nodes keeps its title and its buttons on a short screen, to ask and to answer', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   // A page with nothing below its fold.
   await page.goto('/no-such-page');
   await expect(page.getByText('Page not found', { exact: true })).toBeVisible();
@@ -55,8 +56,13 @@ test('an action on many nodes keeps its title and its buttons on a short screen,
   const count = dialog.getByRole('textbox', { name: /^Type \d+ to confirm$/ });
   await count.fill((await count.getAttribute('placeholder'))!);
   await confirm.click();
-  await expect(title).toHaveText(/: \d+ of \d+ done$/);
-  await expectFramed(page, title, dialog.getByRole('button', { name: 'Close', exact: true }));
+  // Slurm takes 16 nodes every 1.3 s.
+  await expect(title).toHaveText(/: \d+ of \d+ done$/, { timeout: 30_000 });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test('a plan longer than a week keeps its title and its buttons on a phone held sideways', async ({
