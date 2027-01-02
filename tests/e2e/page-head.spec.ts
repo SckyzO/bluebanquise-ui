@@ -3,10 +3,9 @@ import { boxes, switchRole } from './helpers';
 
 // Every page has one head and one set of spaces (src/components/PageHead.tsx and PageFrame.tsx).
 
-// The Overview and a host keep 20 px under their head, to be seen whole.
 // `controls` are those of the head, in order, and `filled` says that the last is filled.
-const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolean }[] = [
-  { url: '/', under: 20 },
+const PAGES: { url: string; controls?: string[]; filled?: boolean }[] = [
+  { url: '/' },
   { url: '/operations', controls: ['Plan a maintenance', 'Add a note'], filled: true },
   { url: '/hosts', controls: ['Saved', 'Save filter'] },
   {
@@ -16,11 +15,10 @@ const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolea
   },
   {
     url: '/hosts/c330',
-    under: 20,
     controls: ['Time range', 'Pause', 'Power', 'Actions', 'Probe now'],
     filled: true,
   },
-  { url: '/hosts/c330/metrics', under: 20 },
+  { url: '/hosts/c330/metrics' },
   { url: '/slurm' },
   { url: '/alerts' },
   { url: '/alerts?tab=rules' },
@@ -66,7 +64,7 @@ const headOf = (page: Page) =>
   });
 
 for (const width of [1440, 390]) {
-  for (const { url, under = 24, controls, filled = false } of PAGES) {
+  for (const { url, controls, filled = false } of PAGES) {
     test(`at ${width} px the head of ${url} is that of every page`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
@@ -79,7 +77,7 @@ for (const width of [1440, 390]) {
       if (controls) await expect.poll(async () => namesOf(await headOf(page))).toEqual(controls);
       const head = await headOf(page);
       // On a phone the Overview has its rows closer, in a head of its own.
-      expect(Math.round(head.under)).toBe(under);
+      expect(Math.round(head.under)).toBe(20);
       for (const [i, c] of head.controls.entries()) {
         expect(c.height, c.name).toBe(36);
         const next = head.controls[i + 1];

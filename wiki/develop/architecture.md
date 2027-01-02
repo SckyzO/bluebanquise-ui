@@ -75,13 +75,14 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFrame` (`src/components/PageFrame.tsx`), so that the buttons and the spaces are the same from one page to another. The two that say there is nothing there, an unknown address and an unknown host, have neither. `make lint` refuses the `PageHeader` of Cosmos anywhere else, and `tests/e2e/page-head.spec.ts` measures the pages.
 
-| What they share      | The rule                                                                                                                                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Buttons of the head  | 36 px high, 8 px apart. The order is what sets the page (`settings`), the links to a tool (`links`), then what acts (`actions`)                                                                                                                  |
-| The filled button    | One at most, and the last (`main`): what is done the most on this page                                                                                                                                                                           |
-| Space between blocks | 24 px, under the head and between two cards. The Overview has 20 (`isTight`), to be seen whole in more windows. So has the page of a host under its head, which must not move from one tab to another, and between the cards of its Overview tab |
-| Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                                                                                                                                          |
-| Space under a filter | 16 px between the filters and the list they filter                                                                                                                                                                                               |
+| What they share      | The rule                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Buttons of the head  | 36 px high, 8 px apart. The order is what sets the page (`settings`), the links to a tool (`links`), then what acts (`actions`) |
+| The filled button    | One at most, and the last (`main`): what is done the most on this page                                                          |
+| Space under the head | 20 px on every page, and on every tab of a host, whose top must not move from one to another                                    |
+| Space between blocks | 24 px, as between two cards. The Overview and the Overview tab of a host have 20 (`isTight`), to be seen whole in more windows  |
+| Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                         |
+| Space under a filter | 16 px between the filters and the list they filter                                                                              |
 
 ## The drawers
 
