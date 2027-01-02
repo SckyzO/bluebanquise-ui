@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { axeViolations } from './axe';
 import {
   boxes,
   expectNoSidewaysScroll,
@@ -496,6 +497,137 @@ test('with a dirty draft, the last row of the preview table is not covered', asy
       return top === null || !el.contains(top);
     });
     expect(covered).toBe(false);
+  }).toPass();
+});
+
+for (const width of [1920, 390]) {
+  test.describe(`the save bar at ${width} px`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 1080 } });
+
+    const bar = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
+    const color = (page: Page) =>
+      page.getByRole('radiogroup', { name: 'Color of a host out of production' });
+
+    test('shows on the screen with a change at the bottom of Pages, and covers none of it', async ({
+      page,
+    }) => {
+      await openSettings(page, 'pages');
+      await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+      await color(page).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      await color(page).getByText('Always amber').click();
+      await expect(bar(page)).toBeInViewport({ ratio: 1 });
+      await expect(bar(page)).toContainText('1 change not saved, on Pages');
+      await expect(async () => {
+        const [choice, over] = await boxes(page, color(page), bar(page));
+        expect(choice.y + choice.height).toBeLessThanOrEqual(over.y);
+      }).toPass();
+
+      // At the end of the page, it is under the last card.
+      const card = page.getByRole('region', { name: 'Host page' });
+      await bar(page).evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+      });
+      await expect(async () => {
+        const [last, over] = await boxes(page, card, bar(page));
+        expect(last.y + last.height).toBeLessThanOrEqual(over.y);
+      }).toPass();
+      expect(await axeViolations(page)).toEqual([]);
+
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(bar(page)).toHaveCount(0);
+    });
+
+    test('never covers a control that Tab reaches', async ({ page }) => {
+      await openSettings(page, 'pages');
+      const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
+      await first.click();
+      await expect(bar(page)).toBeVisible();
+      await first.focus();
+      let reached = 0;
+      for (; reached < 60; reached++) {
+        await page.keyboard.press('Tab');
+        const at = await page.evaluate(() => {
+          const el = document.activeElement!;
+          const over = document.querySelector('[role="region"][aria-label="Unsaved changes"]')!;
+          return {
+            inBar: over.contains(el),
+            name: el.getAttribute('aria-label') ?? el.textContent,
+            bottom: el.getBoundingClientRect().bottom,
+            top: over.getBoundingClientRect().top,
+          };
+        });
+        if (at.inBar) break;
+        expect(at.bottom, at.name ?? '').toBeLessThanOrEqual(at.top);
+      }
+      // The controls of five cards, then Discard.
+      expect(reached).toBeGreaterThan(10);
+      await expect(page.getByRole('button', { name: 'Discard' })).toBeFocused();
+    });
+  });
+}
+
+for (const width of [2560, 2000, 1920, 1366, 390]) {
+  test(`the Director leaves Save and Discard in reach at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openSettings(page, 'pages');
+    await page.keyboard.press('Shift+D');
+    const card = page.getByRole('region', { name: 'Director' });
+    await expect(card).toBeVisible();
+    // On a phone the open card takes the whole width: there, its pill alone leaves the bar free.
+    if (width === 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
+    const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
+    await first.click();
+    // A trial click fails on a button that something covers.
+    const bar = page.getByRole('region', { name: 'Unsaved changes' });
+    const reachable = async () => {
+      for (const name of ['Discard', 'Save changes'])
+        await page.getByRole('button', { name }).click({ trial: true });
+    };
+    await reachable();
+    // At the end of the page the whole last card is above the bar, which is in its own place.
+    const last = page.getByRole('region', { name: 'Host page' });
+    const toTheEnd = async () => {
+      await bar.evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+      });
+      await expect(async () => {
+        const [whole, over] = await boxes(page, last, bar);
+        expect(whole.y + whole.height).toBeLessThanOrEqual(over.y);
+      }).toPass();
+    };
+    await toTheEnd();
+    await reachable();
+    if (width !== 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
+    const pill = page.getByRole('group', { name: 'Director controls' });
+    for (const end of [false, true]) {
+      if (end) await toTheEnd();
+      else await first.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await expect(async () => {
+        const [over, under] = await boxes(page, bar, pill);
+        const above = over.y + over.height <= under.y;
+        expect(above || over.x + over.width <= under.x).toBe(true);
+      }).toPass();
+      await reachable();
+    }
+  });
+}
+
+test('the bar that takes one more line stays under the control just changed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSettings(page, 'data');
+  await page.getByRole('textbox', { name: 'Power' }).fill('up');
+  await page.getByRole('tab', { name: 'Pages' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  const choice = page.getByRole('switch', { name: 'CPU and GPU tile' });
+  const [{ height: before }] = await boxes(page, bar);
+  // Just above the bar.
+  await choice.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await choice.click();
+  await expect(bar).toContainText('2 changes not saved, on Pages, Data & deployment');
+  await expect(async () => {
+    const [control, over] = await boxes(page, choice, bar);
+    expect(over.height).toBeGreaterThan(before);
+    expect(control.y + control.height).toBeLessThanOrEqual(over.y);
   }).toPass();
 });
 
