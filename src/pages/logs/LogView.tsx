@@ -29,7 +29,6 @@ const NOT_READ = { noLines: '' };
 export function LogView({
   label,
   asked,
-  search,
   instead,
   toLine,
   paused,
@@ -38,10 +37,8 @@ export function LogView({
   onFilter,
 }: {
   label: string;
-  /** What Loki is asked. */
-  asked: LogQuery;
-  /** The text to mark in the lines, as it is typed. */
-  search: string;
+  /** What Loki is asked. Null when nothing can match: there is no line, and it is not asked. */
+  asked: LogQuery | null;
   /** Shown in place of the lines, when Loki is not asked. */
   instead?: ReactNode;
   /** The line as the viewer draws it. Keep the same function from one render to the next. */
@@ -131,7 +128,10 @@ export function LogView({
             lines={viewerLines}
             follow={!paused}
             onFollowChange={(follow) => onPaused(!follow)}
-            search={search}
+            search={asked?.contains}
+            // The viewer goes to its active match, the first one by default, and so leaves the end
+            // and stops: the last one is the newest line.
+            activeMatch={MAX_LINES}
             onLineClick={setOpened}
           />
         </>

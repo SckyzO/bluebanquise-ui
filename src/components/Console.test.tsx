@@ -62,6 +62,29 @@ describe('the search of the console', () => {
     press('Next');
     expect(where()).toBe('Line 2 of 3');
   });
+
+  it('goes to no other line when its own has left', () => {
+    const view = render(<Console host="c017" lines={LINES} />);
+    type('eth0');
+    expect(log().querySelectorAll('mark')).toHaveLength(3);
+    view.rerender(<Console host="c017" lines={LINES.slice(2)} />);
+    // The viewer scrolls to the line that is marked as the one it is on.
+    expect(where()).toBe('2 lines');
+    expect(log().querySelectorAll('mark')).toHaveLength(0);
+    press('Previous');
+    expect(where()).toBe('Line 2 of 2');
+    expect(log().querySelectorAll('mark')).toHaveLength(2);
+  });
+
+  it('goes back to the only line found, when the reader has scrolled away', () => {
+    render(<Console host="c017" lines={LINES} />);
+    type('login');
+    const before = log();
+    press('Next');
+    // A new viewer, which goes to its line.
+    expect(log()).not.toBe(before);
+    expect(where()).toBe('Line 1 of 1');
+  });
 });
 
 describe('the console on a phone', () => {
@@ -78,7 +101,11 @@ describe('the console on a phone', () => {
     expect(steps[0]).toHaveTextContent('boot step 11.');
     expect(screen.getByText(/^The last 50 lines of the console\./)).toBeInTheDocument();
     type('step 2');
+    // The page stays where the text is typed.
+    expect(where()).toBe('10 lines');
     press('Next');
-    expect(scrolled.mock.calls).toEqual([['boot step 21.']]);
+    expect(where()).toBe('Line 1 of 10');
+    press('Next');
+    expect(scrolled.mock.calls).toEqual([['boot step 20.'], ['boot step 21.']]);
   });
 });

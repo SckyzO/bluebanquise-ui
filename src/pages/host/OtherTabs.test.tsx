@@ -304,6 +304,19 @@ describe('HostLogs', () => {
     }
   });
 
+  it('counts again every 5 minutes past a day, a week being heavy to read', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    try {
+      const { countLogs } = await show(undefined, { url: '/hosts/c017/logs?range=7d' });
+      await act(() => vi.advanceTimersByTimeAsync(299_999));
+      expect(countLogs).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(countLogs).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens a line, and filters on its unit from there', async () => {
     const { queryLogs } = await show();
     fireEvent.click(within(log()).getByRole('button', { name: /line 1\./ }));

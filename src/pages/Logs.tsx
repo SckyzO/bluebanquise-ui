@@ -51,7 +51,7 @@ export function Logs() {
   // The query shown follows every key.
   const asked = { ...query, ...settled };
   const hostsOf = useMemo(() => hostsOfIn(hosts), [hosts]);
-  const { shown: askedLogql, error: tooMany } = logQueries(asked, logs, hostsOf);
+  const { run: parts, shown: askedLogql, error: tooMany } = logQueries(asked, logs, hostsOf);
   // The names of its hosts stand for a rack, and for a group on a site with no label for it.
   const byNames = filters.rack !== '' || (filters.group !== '' && logs.labels.group === null);
   const waiting = byNames ? waitingForHosts(reads) : null;
@@ -103,8 +103,7 @@ export function Logs() {
           {logql !== null && <LogQueryLine logql={logql} range={range} />}
           <LogView
             label="Host logs"
-            asked={asked}
-            search={filters.contains}
+            asked={parts.length > 0 ? asked : null}
             instead={instead}
             toLine={toViewerLine}
             paused={paused}

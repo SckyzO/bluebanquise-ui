@@ -61,6 +61,7 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 | On a host's page: its probes and its events                             | 30 seconds                                              |
 | On a host's page: its console, while you look at it                     | 5 seconds                                               |
 | The new lines of the logs, while you look at them                       | 5 seconds                                               |
+| How many log lines a host has of each level, in its Logs tab            | 30 seconds, or 5 minutes for more than a day            |
 
 A tab in the background reads Alertmanager alone, for the notifications.
 

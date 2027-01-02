@@ -117,6 +117,20 @@ test('a paused log stays paused, and at its newest line, when the screen changes
   expect(await toEnd(log)).toBeLessThan(60);
 });
 
+for (const url of ['/logs', '/hosts/c001/logs']) {
+  test(`a text looked for does not stop the lines on ${url}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(url);
+    const log = page.getByRole('log');
+    await expect(linesOf(log).first()).toBeVisible();
+    await page.getByRole('textbox', { name: 'Line contains' }).fill('e');
+    await expect(log.locator('mark').first()).toBeVisible();
+    expect(await toEnd(log)).toBeLessThanOrEqual(1);
+    await frames(page, 2);
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  });
+}
+
 test('a phone turned on its side keeps a paused log near its newest line', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/logs');
