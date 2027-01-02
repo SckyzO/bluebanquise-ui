@@ -1,4 +1,4 @@
-import { Input, Textarea } from '@sckyzo/cosmos-react';
+import { Input } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 
 /** What a Settings tab needs of the page's one draft to draw and edit its fields. */
@@ -13,6 +13,8 @@ export type SettingsFields = {
    * (`customLinks-0-url` for `config-customLinks-0-url`).
    */
   pick: (field: string, value: string, focusField?: string) => void;
+  /** The reader left a field: the error of a new one shows from now on. */
+  leave: (field: string) => void;
   /** One text field, `expression` for a PromQL one. */
   text: (field: string, width?: string, expression?: boolean) => ReactNode;
 };
@@ -33,22 +35,18 @@ export function TextField({
   width?: string;
   expression?: boolean;
 }) {
-  const shared = { id, value, error };
+  // config.json may have an expression on several lines, which an input would join without a space.
+  const shown = expression ? value.replace(/\s*\n\s*/g, ' ') : value;
   return (
-    <div className={width}>
-      {expression ? (
-        // A PromQL expression is long and may span lines: a few rows, in monospace.
-        <Textarea
-          {...shared}
-          className="font-mono"
-          rows={2}
-          autoResize
-          maxRows={3}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      ) : (
-        <Input {...shared} onChange={(e) => onChange(e.target.value)} />
-      )}
+    // Small and in monospace, a PromQL expression fits on its line.
+    <div
+      className={
+        expression
+          ? `${width} [&_input]:font-mono [&_input]:text-xs [&_input]:text-ellipsis`
+          : width
+      }
+    >
+      <Input id={id} value={shown} error={error} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }

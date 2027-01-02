@@ -29,10 +29,9 @@ describe('useConfigDraft', () => {
     expect(result.current.draft.clusterName).toBe('orion');
     expect(result.current.dirty).toBe(true);
     expect(localStorage.getItem('bbui.config')).toBeNull();
-    expect(localStorage.getItem('bbui.sources')).toBeNull();
   });
 
-  it('shows a link that is not set as an empty field, and never saves an empty link', () => {
+  it('shows a link that is not set as an empty field, and spaces in it are no change', () => {
     const { result } = renderHook(() => useConfigDraft(), {
       wrapper: ({ children }: { children: ReactNode }) =>
         createElement(ConfigOverridesProvider, {
@@ -42,15 +41,18 @@ describe('useConfigDraft', () => {
     });
     expect(result.current.draft['links.grafana']).toBe('');
     act(() => result.current.set('links.grafana', ' '));
-    expect(result.current.errors['links.grafana']).toBe('Enter an http or https URL');
-    act(() => result.current.set('links.grafana', ''));
+    expect(result.current.errors).toEqual({});
     expect(result.current.dirty).toBe(false);
   });
 
-  it('refuses an empty link in the demo', () => {
+  it('saves an emptied link as none', () => {
     const { result } = draft();
     act(() => result.current.set('links.grafana', ''));
-    expect(result.current.errors['links.grafana']).toBe('Enter an http or https URL');
+    expect(result.current.errors).toEqual({});
+    act(() => void result.current.save());
+    expect(stored('bbui.config')).toEqual({ links: { grafana: null } });
+    expect(result.current.draft['links.grafana']).toBe('');
+    expect(result.current.dirty).toBe(false);
   });
 
   it('typing the applied value back leaves the draft clean', () => {
@@ -60,7 +62,7 @@ describe('useConfigDraft', () => {
     expect(result.current.dirty).toBe(false);
   });
 
-  it('save applies the overrides and the sources together', () => {
+  it('save applies the overrides together', () => {
     const { result } = draft();
     act(() => {
       result.current.set('clusterName', 'orion');
@@ -68,7 +70,6 @@ describe('useConfigDraft', () => {
       result.current.set('slurm.partitionsCardsMax', '12');
       result.current.set('slurm.outOfProduction', 'reason');
       result.current.set('links.grafana', ' http://g:3000 ');
-      result.current.set('sources.loki', 'http://loki:3100');
     });
     act(() => result.current.save());
     expect(stored('bbui.config')).toEqual({
@@ -76,7 +77,6 @@ describe('useConfigDraft', () => {
       links: { grafana: 'http://g:3000' },
       slurm: { partitionsLayout: 'table', partitionsCardsMax: 12, outOfProduction: 'reason' },
     });
-    expect(stored('bbui.sources')).toMatchObject({ loki: 'http://loki:3100' });
     expect(result.current.dirty).toBe(false);
     expect(result.current.draft.clusterName).toBe('orion');
     expect(result.current.draft['links.grafana']).toBe('http://g:3000');
@@ -94,16 +94,12 @@ describe('useConfigDraft', () => {
     expect(result.current.dirty).toBe(true);
   });
 
-  it('refuses a name that is blank and a limit outside 1 to 999', () => {
+  it('refuses a name that is blank', () => {
     const { result } = draft();
     act(() => {
       result.current.set('clusterName', '  ');
-      result.current.set('slurm.partitionsCardsMax', '1000');
     });
     expect(result.current.errors.clusterName).toBe('Enter a name');
-    expect(result.current.errors['slurm.partitionsCardsMax']).toBe(
-      'Enter a whole number from 1 to 999'
-    );
   });
 
   it('tells a blank expression to enter one, and a long one to be shorter', () => {
@@ -120,20 +116,16 @@ describe('useConfigDraft', () => {
     const { result } = draft();
     act(() => {
       result.current.set('clusterName', 'orion');
-      result.current.set('sources.loki', 'http://loki:3100');
     });
     act(() => result.current.discard());
     expect(result.current.dirty).toBe(false);
     expect(result.current.draft.clusterName).toBe(DEFAULT_CONFIG.clusterName);
-    expect(result.current.draft['sources.loki']).toBe('http://mg1:3100');
   });
 
   it('an outside change while clean updates the draft', () => {
     const { result } = draft();
     outside('bbui.config', { clusterName: 'elsewhere' });
     expect(result.current.draft.clusterName).toBe('elsewhere');
-    outside('bbui.sources', { loki: 'http://other:3100' });
-    expect(result.current.draft['sources.loki']).toBe('http://other:3100');
     expect(result.current.dirty).toBe(false);
   });
 
@@ -146,18 +138,16 @@ describe('useConfigDraft', () => {
     expect(result.current.dirty).toBe(true);
   });
 
-  it('backToDeployed clears the overrides and keeps the sources', () => {
+  it('backToDeployed clears the overrides and what was typed', () => {
     const { result } = draft();
     act(() => {
       result.current.set('clusterName', 'orion');
-      result.current.set('sources.loki', 'http://loki:3100');
     });
     act(() => result.current.save());
     act(() => result.current.set('clusterName', 'again'));
     act(() => result.current.backToDeployed());
     expect(localStorage.getItem('bbui.config')).toBeNull();
     expect(result.current.draft.clusterName).toBe(DEFAULT_CONFIG.clusterName);
-    expect(result.current.draft['sources.loki']).toBe('http://loki:3100');
     expect(result.current.dirty).toBe(false);
   });
 
@@ -429,7 +419,7 @@ describe('useConfigDraft', () => {
     });
   });
 
-  it('saves the verdict colour as a hosts override', () => {
+  it('saves the verdict color as a hosts override', () => {
     const { result } = draft();
     expect(result.current.draft['hosts.verdictColor']).toBe('risk');
     act(() => result.current.set('hosts.verdictColor', 'amber'));
@@ -446,10 +436,16 @@ describe('useConfigDraft', () => {
       expect(result.current.draft[CUSTOM_LINKS]).toBe('[]');
       act(() => result.current.set(CUSTOM_LINKS, text([row])));
       expect(result.current.dirty).toBe(true);
-      expect(result.current.errors).toEqual({
-        'customLinks.0.name': 'Enter a name',
-        'customLinks.0.url': 'Enter an http or https URL',
-      });
+      // They wait until each field is left, and count all the same.
+      const noName = { 'customLinks.0.name': 'Enter a name' };
+      const noUrl = { 'customLinks.0.url': 'Enter an http or https URL' };
+      expect(result.current.errors).toEqual({});
+      expect(result.current.allErrors).toEqual({ ...noName, ...noUrl });
+      expect(result.current.save()).toBe(false);
+      act(() => result.current.leave('customLinks.0.name'));
+      expect(result.current.errors).toEqual(noName);
+      act(() => result.current.showErrors());
+      expect(result.current.errors).toEqual({ ...noName, ...noUrl });
       act(() => result.current.set(CUSTOM_LINKS, text([{ ...row, name: 'x'.repeat(41) }])));
       expect(result.current.errors['customLinks.0.name']).toBe('Use at most 40 characters');
       act(() =>

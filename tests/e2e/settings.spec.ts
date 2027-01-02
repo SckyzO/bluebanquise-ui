@@ -35,6 +35,67 @@ test('an admin saves a new cluster name, and the sidebar shows it', async ({ pag
   await expect(brand).toContainText('orion');
 });
 
+test('an emptied link leaves the sidebar, and stays out after a reload', async ({ page }) => {
+  await openSettings(page, 'general');
+  const tools = page.getByRole('navigation', { name: 'Main navigation' });
+  const thanos = tools.getByText('Thanos', { exact: true });
+  await expect(thanos).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Thanos' }).fill('');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Configuration saved')).toBeVisible();
+  await expect(thanos).toHaveCount(0);
+
+  await page.reload();
+  await expect(tools.getByText('Prometheus', { exact: true })).toBeVisible();
+  await expect(thanos).toHaveCount(0);
+});
+
+test('a new link is not in error until a field of it is left', async ({ page }) => {
+  await openSettings(page, 'general');
+  const card = page.getByRole('region', { name: 'Custom links' });
+  await card.getByRole('button', { name: 'Add a link' }).click();
+  const name = card.locator('#config-customLinks-0-name');
+  await expect(name).toBeVisible();
+  await expect(card.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await name.focus();
+  await page.keyboard.press('Tab');
+  await expect(card.getByText('Enter a name')).toBeVisible();
+  await expect(card.getByText('Enter an http or https URL')).toHaveCount(0);
+});
+
+test('a slow click that leaves a new link still lands', async ({ page }) => {
+  await openSettings(page, 'general');
+  const card = page.getByRole('region', { name: 'Custom links' });
+  const add = card.getByRole('button', { name: 'Add a link' });
+  await add.click();
+  await card.locator('#config-customLinks-0-name').focus();
+  await add.scrollIntoViewIfNeeded();
+  const [before] = await boxes(page, add);
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await expect(add).toBeFocused();
+  await expect(card.getByText('Enter a name')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(card.locator('#config-customLinks-1-name')).toBeVisible();
+  await expect(card.getByText('Enter a name')).toHaveCount(1);
+});
+
+test('the banner of the demo has as much room above as below', async ({ page }) => {
+  await openSettings(page, 'general');
+  const banner = page
+    .getByText(/^Demo\. Changes are saved/)
+    .locator('xpath=ancestor::*[contains(@class,"mt-6")][1]');
+  const [tabs, box, card] = await boxes(
+    page,
+    page.getByRole('tablist'),
+    banner,
+    page.getByRole('region', { name: 'Cluster', exact: true })
+  );
+  expect(Math.round(box.y - (tabs.y + tabs.height))).toBe(24);
+  expect(Math.round(card.y - (box.y + box.height))).toBe(24);
+});
+
 // Adds two links in Settings, General; the row ids are those of the Repeater in GeneralTab.
 async function addLinks(page: Page) {
   const card = page.getByRole('region', { name: 'Custom links' });
@@ -409,12 +470,12 @@ test('two identical states: Save says why and leaves the style unsaved', async (
   // Mixed and Allocated are both green: the fill alone tells them apart.
   await pickLook(section, 'Mixed', 'Fill', 'Solid');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Save Changes' })).toHaveAccessibleDescription(
+  await expect(page.getByRole('button', { name: 'Save changes' })).toHaveAccessibleDescription(
     'Two node map states look the same: change one of them to save.'
   );
   await expect(section.getByRole('status')).toContainText('Mixed and Allocated look the same');
 
-  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
   await expect(page.getByText('Configuration saved')).toHaveCount(0);
 });

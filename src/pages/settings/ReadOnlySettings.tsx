@@ -35,6 +35,7 @@ import {
   GROUP_BY_OPTIONS,
   MAP_LAYOUT_OPTIONS,
   MAPS,
+  METRICS,
   NODES_LAYOUT_LABEL,
   NODES_LAYOUT_OPTIONS,
   OUT_OPTIONS,
@@ -43,6 +44,7 @@ import {
   TILES,
   NEEDS_ROWS_OPTIONS,
   TILES_COLOR_OPTIONS,
+  VERDICT_COLOR_LABEL,
   VERDICT_COLOR_OPTIONS,
   YES_NO,
 } from './labels';
@@ -142,7 +144,7 @@ export function ReadOnlySettings() {
             <DescriptionList.Item label={GROUP_BY_LABEL}>
               {labelOf(GROUP_BY_OPTIONS, alerts.groupBy)}
             </DescriptionList.Item>
-            <DescriptionList.Item label="Verdict colour out of production">
+            <DescriptionList.Item label={VERDICT_COLOR_LABEL}>
               {labelOf(VERDICT_COLOR_OPTIONS, hosts.verdictColor)}
             </DescriptionList.Item>
           </ValuesCard>
@@ -182,7 +184,7 @@ export function ReadOnlySettings() {
             <Written label="Label of the group" text={logs.labels.group} none="Not set" />
             <Written label="Loki in Grafana" text={logs.datasource} none="Not set" />
           </ValuesCard>
-          <ValuesCard id="tile-expressions" title="Tile expressions">
+          <ValuesCard id="tile-expressions" title={METRICS}>
             {TILES.map(({ key, label }) => (
               <Written key={key} label={label} text={kpis[key]} />
             ))}

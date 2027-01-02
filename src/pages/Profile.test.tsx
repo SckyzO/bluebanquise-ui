@@ -969,7 +969,6 @@ describe('the Browser data tab', () => {
     localStorage.setItem('bbui.notified', '{"a":1}');
     localStorage.setItem('bbui.slurm.partitionsLayout', 'table');
     localStorage.setItem('bbui.config', '{"x":1}');
-    localStorage.setItem('bbui.sources', '{"y":1}');
   };
   const ask = (title: string) => screen.getByRole('alertdialog', { name: title });
 
@@ -1044,13 +1043,15 @@ describe('the Browser data tab', () => {
     const message = ask('Clear the browser data?').textContent ?? '';
     expect(message).toContain('Forgets which alerts were already notified');
     expect(message).not.toContain('notified again');
-    expect(message).toContain('and the views chosen for the maps and the lists.');
+    expect(message).toContain(
+      'and the views chosen for the maps and the lists. The site config stays.'
+    );
     expect(document.body.textContent).toContain(
       'Forgets the alerts already notified and the views chosen for the maps and the lists.'
     );
   });
 
-  it('Clear browser data asks first, then removes what the UI wrote for itself, and keeps the config and the sources', () => {
+  it('Clear browser data asks first, then removes what the UI wrote for itself, and keeps the config', () => {
     seed();
     for (const key of CHOICE_KEYS) localStorage.setItem(key, '{}');
     show('admin', PATH);
@@ -1061,7 +1062,6 @@ describe('the Browser data tab', () => {
     for (const key of CHOICE_KEYS) expect(localStorage.getItem(key)).toBeNull();
     expect(JSON.parse(localStorage.getItem('bbui.preferences')!).news).toBe('banner');
     expect(localStorage.getItem('bbui.config')).toBe('{"x":1}');
-    expect(localStorage.getItem('bbui.sources')).toBe('{"y":1}');
     expect(toast.success).toHaveBeenCalledWith('Browser data cleared');
   });
 

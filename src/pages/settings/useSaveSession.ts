@@ -21,7 +21,7 @@ export function useSaveSession(
   tab: SettingsTab,
   setTab: (next: SettingsTab) => void
 ) {
-  const { errors, dirty, save, discard, backToDeployed } = configDraft;
+  const { errors, allErrors, showErrors, dirty, save, discard, backToDeployed } = configDraft;
   const [outcome, setOutcome] = useState<Outcome>(null);
   const form = useRef<HTMLFormElement>(null);
   // Save and Discard leave the focus where it was, or remove the button that has it. It goes to
@@ -46,10 +46,11 @@ export function useSaveSession(
 
   const onSave = () => {
     // A style error has no red field to focus: a field in error elsewhere is opened first.
-    const fields = Object.fromEntries(Object.entries(errors).filter(([f]) => !isStyleField(f)));
-    const target = firstErrorTab(Object.keys(fields).length > 0 ? fields : errors);
+    const fields = Object.fromEntries(Object.entries(allErrors).filter(([f]) => !isStyleField(f)));
+    const target = firstErrorTab(Object.keys(fields).length > 0 ? fields : allErrors);
     if (target !== null) {
       focusOn.current = target;
+      showErrors();
       setOutcome({ failedOn: target });
       if (target !== tab) setTab(target);
       return;

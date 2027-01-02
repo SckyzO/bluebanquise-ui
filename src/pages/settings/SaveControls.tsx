@@ -37,7 +37,7 @@ export function SaveControls({
         state={state}
         aria-describedby={reason === null ? undefined : REASON_ID}
         onClick={onSave}
-        labels={{ retry: 'Save Changes' }}
+        labels={{ save: 'Save changes', retry: 'Save changes' }}
       />
     </>
   );

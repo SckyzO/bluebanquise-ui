@@ -98,7 +98,8 @@ function SettingsPage({
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          <AlertBanner intent="warning" className="my-6">
+          {/* 24 px on both sides: Tabs already leaves 20 under it. */}
+          <AlertBanner intent="warning" className="mt-6 mb-1">
             Demo. Changes are saved in this browser only. A real deployment reads{' '}
             <code>config.json</code>, so download it when you are done.
           </AlertBanner>

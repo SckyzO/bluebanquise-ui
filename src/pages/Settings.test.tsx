@@ -11,7 +11,6 @@ import {
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
-import { DirectorProvider, useDirector } from '../app/directorContext';
 import { Palette } from '../app/Palette';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useGlobalShortcuts } from '../app/shortcuts';
@@ -93,11 +92,9 @@ function RoleButtons() {
   );
 }
 
-// The ways the tests move: open the page under test, Back, and two links within Settings. And the
-// Director's switch of Prometheus.
+// The ways the tests move: open the page under test, Back, and two links within Settings.
 function Links({ path }: { path: string }) {
   const navigate = useNavigate();
-  const director = useDirector();
   return (
     <>
       <button type="button" onClick={() => void navigate(path)}>
@@ -111,9 +108,6 @@ function Links({ path }: { path: string }) {
       </button>
       <button type="button" onClick={() => void navigate('/settings?tab=general&x=1')}>
         go to x=1
-      </button>
-      <button type="button" onClick={() => director?.stopPrometheus(true)}>
-        stop Prometheus
       </button>
     </>
   );
@@ -136,11 +130,9 @@ function Navigation() {
 
 function Harness({
   path,
-  withDirector,
   previous,
 }: {
   path: string;
-  withDirector: boolean;
   /** A page visited before: Back from the form leads to it. */
   previous?: string;
 }) {
@@ -177,11 +169,7 @@ function Harness({
       <RoleProvider>
         <PreferencesProvider>
           <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-            {withDirector ? (
-              <DirectorProvider director={source.director}>{page}</DirectorProvider>
-            ) : (
-              page
-            )}
+            {page}
           </ConfigOverridesProvider>
         </PreferencesProvider>
       </RoleProvider>
@@ -192,13 +180,8 @@ function Harness({
 const become = (role: Role) =>
   fireEvent.click(screen.getByRole('button', { name: `become ${role}` }));
 
-function show(
-  role: Role = 'admin',
-  path = '/settings?tab=general',
-  withDirector = true,
-  previous?: string
-) {
-  const view = render(<Harness path={path} withDirector={withDirector} previous={previous} />);
+function show(role: Role = 'admin', path = '/settings?tab=general', previous?: string) {
+  const view = render(<Harness path={path} previous={previous} />);
   become(role);
   fireEvent.click(screen.getByRole('button', { name: 'open the page' }));
   return view;
@@ -212,8 +195,8 @@ const tab = (label: string) => screen.getByRole('tab', { name: (name) => name.st
 // The header's indicator, apart from the tabs that also say "Unsaved changes".
 const unsaved = () =>
   screen.queryAllByText('Unsaved changes').filter((el) => el.closest('[role="tab"]') === null);
-// Save reads Save Changes, then Saved after a save.
-const saveButton = () => screen.getByRole('button', { name: /^(Save Changes|Saved)$/ });
+// Save reads Save changes, then Saved after a save.
+const saveButton = () => screen.getByRole('button', { name: /^(Save changes|Saved)$/ });
 const discardButton = () => screen.queryByRole('button', { name: 'Discard' });
 const FIX = 'Fix the fields in red to save';
 const selected = (label: string) => tab(label).getAttribute('aria-selected') === 'true';
@@ -226,8 +209,8 @@ const TABS: [key: string, label: string, cards: string[]][] = [
   ['general', 'General', ['Cluster', 'Services', 'Custom links']],
   ['pages', 'Pages', ['Overview', 'Cluster map', 'Slurm', 'Alerts', 'Host page']],
   ['node-map', 'Node map', ['Node map style']],
-  ['operations', 'Operations', ['Grouping', 'Age colours']],
-  ['data', 'Data & deployment', ['Tile expressions', 'Data sources', 'config.json', 'Reset']],
+  ['operations', 'Operations', ['Grouping', 'Age colors']],
+  ['data', 'Data & deployment', ['Metrics', 'config.json', 'Reset']],
 ];
 
 const partitionsTable = () =>
@@ -350,7 +333,7 @@ describe('the Settings page', () => {
       .parentElement!;
     expect(unsaved()).toHaveLength(0);
     expect(discardButton()).not.toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'Save Changes' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
     type('Cluster name', 'orion');
     expect(unsaved()).toHaveLength(1);
     expect(header).toContainElement(unsaved()[0]);
@@ -403,11 +386,11 @@ describe('the Settings page', () => {
 
   it('Discard keeps the focus on the field last edited', () => {
     show('admin', '/settings?tab=data');
-    type('Loki API', 'http://loki:3100');
+    type('Power', 'sum(my_watts)');
     const discard = screen.getByRole('button', { name: 'Discard' });
     discard.focus();
     fireEvent.click(discard);
-    expect(document.activeElement).toBe(field('Loki API'));
+    expect(document.activeElement).toBe(field('Power'));
   });
 
   it('Enter in a field saves, but not while an input method composes', () => {
@@ -474,7 +457,7 @@ describe('the Settings page', () => {
     expect(localStorage.getItem('bbui.config')).toBeNull();
     expect(toast.success).not.toHaveBeenCalled();
     // The error state names what the click does next, not "Try again".
-    expect(saveButton()).toHaveAccessibleName('Save Changes');
+    expect(saveButton()).toHaveAccessibleName('Save changes');
   });
 
   it('Save is described by the reason, which names the tab once Save opened it', () => {
@@ -512,14 +495,14 @@ describe('the Settings page', () => {
     expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on General to save');
   });
 
-  it('Save reads Saved after a save, and Save Changes after the next edit', () => {
+  it('Save reads Saved after a save, and Save changes after the next edit', () => {
     show('admin');
-    expect(saveButton()).toHaveAccessibleName('Save Changes');
+    expect(saveButton()).toHaveAccessibleName('Save changes');
     type('Cluster name', 'orion');
     fireEvent.click(saveButton());
     expect(saveButton()).toHaveAccessibleName('Saved');
     type('Cluster name', 'orion2');
-    expect(saveButton()).toHaveAccessibleName('Save Changes');
+    expect(saveButton()).toHaveAccessibleName('Save changes');
     fireEvent.click(saveButton());
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion2');
     expect(saveButton()).toHaveAccessibleName('Saved');
@@ -604,45 +587,56 @@ describe('the Settings page', () => {
   it('trims a URL when it is saved', () => {
     show('admin');
     type('Alertmanager', ' http://am:9093 ');
-    open('Data & deployment');
-    type('Prometheus API', '  http://p:9090  ');
     fireEvent.click(saveButton());
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       links: { alertmanager: 'http://am:9093' },
     });
-    expect(JSON.parse(localStorage.getItem('bbui.sources') ?? '{}')).toMatchObject({
-      prometheus: 'http://p:9090',
-    });
   });
 
-  it('refuses a Cards limit above 999 and saves one of 999', () => {
+  const cardsLimit = () => screen.getByRole('spinbutton', { name: 'Cards limit' });
+
+  it('brings a Cards limit above 999 back to 999, and saves it', () => {
     show('admin', '/settings?tab=pages');
-    type('Cards limit', '1000');
-    expect(screen.getByText('Enter a whole number from 1 to 999')).toBeInTheDocument();
-    fireEvent.click(saveButton());
-    expect(localStorage.getItem('bbui.config')).toBeNull();
-    type('Cards limit', '999');
+    expect(cardsLimit()).toHaveAttribute('min', '1');
+    fireEvent.change(cardsLimit(), { target: { value: '1000' } });
+    fireEvent.blur(cardsLimit());
+    expect(cardsLimit()).toHaveValue(999);
     fireEvent.click(saveButton());
     expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
       slurm: { partitionsCardsMax: 999 },
     });
   });
 
-  it('never blocks the form on a deployed value it did not edit', () => {
-    // config.json takes any positive integer: the form's own 999 limit applies to what is typed.
+  it('leaves a Cards limit in use above 999 as it is', () => {
+    // config.json takes any positive integer.
     localStorage.setItem('bbui.config', JSON.stringify({ slurm: { partitionsCardsMax: 1000 } }));
     show('admin', '/settings?tab=pages');
-    expect(field('Cards limit')).toHaveValue('1000');
-    expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
-    open('General');
-    type('Cluster name', 'orion');
-    open('Pages');
-    expect(screen.queryByText('Enter a whole number from 1 to 999')).not.toBeInTheDocument();
+    expect(cardsLimit()).toHaveValue(1000);
+    fireEvent.focus(cardsLimit());
+    fireEvent.blur(cardsLimit());
+    expect(cardsLimit()).toHaveValue(1000);
+    expect(discardButton()).not.toBeInTheDocument();
+  });
+
+  it('a link can be emptied: it is saved as no link, and stays so after a reload', () => {
+    const first = show('admin');
+    type('Grafana', ' ');
+    expect(screen.queryByText('Enter an http or https URL')).not.toBeInTheDocument();
     fireEvent.click(saveButton());
-    expect(JSON.parse(localStorage.getItem('bbui.config') ?? '{}')).toMatchObject({
-      clusterName: 'orion',
-      slurm: { partitionsCardsMax: 1000 },
-    });
+    expect(toast.success).toHaveBeenCalledWith('Configuration saved');
+    expect(screen.getByTestId('grafana')).toBeEmptyDOMElement();
+    expect(loadOverrides().links).toEqual({ grafana: null });
+    first.unmount();
+    show('admin');
+    expect(field('Grafana')).toHaveValue('');
+    expect(screen.getByTestId('grafana')).toBeEmptyDOMElement();
+  });
+
+  it('opens in a browser that still keeps the data sources of an earlier version', () => {
+    localStorage.setItem('bbui.sources', JSON.stringify({ loki: 'http://loki:3100' }));
+    show('admin', '/settings?tab=data');
+    expect(cards()).toEqual(['Metrics', 'config.json', 'Reset']);
+    expect(discardButton()).not.toBeInTheDocument();
   });
 
   it('another tab saving updates a clean form, and keeps what is typed in a dirty one', () => {
@@ -662,72 +656,13 @@ describe('the Settings page', () => {
     expect(field('Grafana')).toHaveValue('http://g:3000');
   });
 
-  // The row of a data source: its field, Test and the result of Test.
-  const sourceRow = (label: string) =>
-    screen.getByRole('textbox', { name: label }).closest<HTMLElement>('[data-source]')!;
-
-  it('announces a source latency in a status that is there before the test runs', () => {
-    show('admin', '/settings?tab=data');
-    const status = within(sourceRow('Prometheus API')).getByRole('status');
-    expect(status).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    expect(status).toHaveTextContent(/\d+ ms, simulated/);
-  });
-
-  it('puts the Test result under the field, so that the row keeps its width', () => {
-    show('admin', '/settings?tab=data');
-    const test = screen.getByRole('button', { name: 'Test Prometheus API' });
-    const status = within(sourceRow('Prometheus API')).getByRole('status');
-    // The field and Test share a line: the result is on a line of its own.
-    expect(test.parentElement).not.toContainElement(status);
-  });
-
-  it('Test checks the value in the field, saved or not', () => {
-    show('admin', '/settings?tab=data');
-    const test = screen.getByRole('button', { name: 'Test Prometheus API' });
-    const status = within(sourceRow('Prometheus API')).getByRole('status');
-    fireEvent.click(test);
-    const before = status.textContent;
-    type('Prometheus API', 'http://other-host:9090');
-    expect(test).toBeEnabled();
-    fireEvent.click(test);
-    expect(status.textContent).not.toBe(before);
-    expect(localStorage.getItem('bbui.sources')).toBeNull();
-    type('Prometheus API', 'nope');
-    expect(test).toBeDisabled();
-  });
-
-  it('Test says that a stopped Prometheus does not answer, and still times the others', () => {
-    show('admin', '/settings?tab=data');
-    fireEvent.click(screen.getByRole('button', { name: 'stop Prometheus' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Test Loki API' }));
-    expect(within(sourceRow('Prometheus API')).getByRole('status')).toHaveTextContent(
-      /^Prometheus does not answer, simulated$/
-    );
-    expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
-  });
-
-  it('clears a Test result once the field is edited', () => {
-    show('admin', '/settings?tab=data');
-    const status = within(sourceRow('Prometheus API')).getByRole('status');
-    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
-    expect(status).toHaveTextContent(/ms, simulated/);
-    type('Prometheus API', 'http://other-host:9090');
-    expect(status).toBeEmptyDOMElement();
-    // Another source keeps its own result.
-    fireEvent.click(screen.getByRole('button', { name: 'Test Loki API' }));
-    type('Prometheus API', 'http://again:9090');
-    expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
-  });
-
   it('a field is named by its row and described by its description, with no hidden copy', () => {
     show('admin');
     expect(field('Cluster name')).toHaveAccessibleDescription('Shown in the sidebar');
     // Said once: no element is there only to be pointed at.
     expect(field('Cluster name').closest('form')!.querySelectorAll('[hidden]')).toHaveLength(0);
     open('Pages');
-    expect(field('Cards limit')).toHaveAccessibleDescription(
+    expect(cardsLimit()).toHaveAccessibleDescription(
       'With Auto, the most partitions shown as cards. More than that, a table.'
     );
   });
@@ -764,7 +699,7 @@ describe('the Settings page', () => {
     type('Power', 'sum(my_watts)');
     fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'This clears every change saved in this browser, and the changes not saved yet. The data sources stay.'
+      'This clears every change saved in this browser, and the changes not saved yet.'
     );
   });
 
@@ -827,18 +762,15 @@ describe('the Settings page', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('Back to the deployed config asks first, clears the overrides and keeps the sources', () => {
+  it('Back to the deployed config asks first, and clears the overrides', () => {
     show('admin');
     type('Cluster name', 'orion');
     open('Data & deployment');
-    type('Loki API', 'http://loki:3100');
     fireEvent.click(saveButton());
     fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Back to the deployed config?' });
     expect(
-      within(dialog).getByText(
-        'This clears every change saved in this browser. The data sources stay.'
-      )
+      within(dialog).getByText('This clears every change saved in this browser.')
     ).toBeInTheDocument();
     expect(localStorage.getItem('bbui.config')).not.toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -851,10 +783,6 @@ describe('the Settings page', () => {
     );
     expect(screen.getByTestId('cluster')).toHaveTextContent(DEFAULT_CONFIG.clusterName);
     expect(localStorage.getItem('bbui.config')).toBeNull();
-    expect(field('Loki API')).toHaveValue('http://loki:3100');
-    expect(JSON.parse(localStorage.getItem('bbui.sources') ?? '{}')).toMatchObject({
-      loki: 'http://loki:3100',
-    });
     open('General');
     expect(field('Cluster name')).toHaveValue(DEFAULT_CONFIG.clusterName);
   });
@@ -872,67 +800,44 @@ describe('the Settings page', () => {
     const file = JSON.parse(await calls[0][0].text()) as { clusterName: string };
     expect(file.clusterName).toBe('orion');
   });
-
-  it('has no Test button when the data does not come from the simulator', () => {
-    show('admin', '/settings?tab=data', false);
-    expect(screen.getByRole('heading', { name: 'Data sources' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Test / })).not.toBeInTheDocument();
-  });
-
-  it('the data sources card says phase 2 and simulated', () => {
-    show('admin', '/settings?tab=data');
-    const card = screen.getByRole('heading', { name: 'Data sources' }).closest('section')!;
-    expect(within(card).getByText('Phase 2')).toBeInTheDocument();
-    expect(within(card).getByText(/Simulated/)).toBeInTheDocument();
-    expect(
-      within(card).getByText(/stay when you go back to the deployed config/)
-    ).toBeInTheDocument();
-  });
 });
 
-describe('the Tile expressions section', () => {
+describe('the Metrics section', () => {
   const ROWS = [
-    ['CPU allocated', 'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)'],
-    ['GPU allocated', 'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)'],
-    ['Power', 'sum(ipmi_dcmi_power_consumption_watts)'],
-    ['Jobs running', 'sum(slurm_jobs_running)'],
-    ['Jobs pending', 'sum(slurm_jobs_pending)'],
+    [
+      'CPU allocated',
+      'sum(slurm_cpus_alloc) / sum(slurm_cpus_total)',
+      'The CPU and GPU tile, Load and power, Slurm',
+    ],
+    [
+      'GPU allocated',
+      'sum(slurm_gpus_alloc) / sum(slurm_gpus_total)',
+      'The CPU and GPU tile, Load and power, Slurm',
+    ],
+    ['Power', 'sum(ipmi_dcmi_power_consumption_watts)', 'Load and power'],
+    ['Jobs running', 'sum(slurm_jobs_running)', 'The first row, with the Mixed look'],
+    ['Jobs pending', 'sum(slurm_jobs_pending)', 'The first row, with the Mixed look'],
   ] as const;
   const stored = () => JSON.parse(localStorage.getItem('bbui.config') ?? '{}');
   const DATA = '/settings?tab=data';
 
-  it('lists five rows, each described by its default expression', () => {
+  it('lists five rows, each with its expression and where it shows', () => {
     show('admin', DATA);
-    const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
+    const section = screen.getByRole('heading', { name: 'Metrics' }).closest('section')!;
     expect(within(section).getAllByRole('textbox')).toHaveLength(5);
-    for (const [label, expression] of ROWS) {
-      expect(within(section).getByRole('textbox', { name: label })).toHaveValue(expression);
-      expect(within(section).getByRole('textbox', { name: label })).toHaveAccessibleDescription(
-        `The default is ${expression}`
-      );
+    expect(section).toHaveTextContent('The demo answers the default expressions only.');
+    for (const [label, expression, where] of ROWS) {
+      expect(field(label)).toHaveValue(expression);
+      expect(field(label)).toHaveAccessibleDescription(where);
     }
   });
 
-  it('edits each expression in a monospace textarea of two rows', () => {
+  it('gives the default of an expression that is not the default', () => {
     show('admin', DATA);
-    for (const [label] of ROWS) {
-      const box = field(label);
-      expect(box.tagName).toBe('TEXTAREA');
-      expect(box).toHaveClass('font-mono');
-      expect(box).toHaveAttribute('rows', '2');
-    }
-    // The name fields stay one line.
-    open('General');
-    expect(field('Cluster name').tagName).toBe('INPUT');
-  });
-
-  it('says that it is for phase 2, and that the demo answers the defaults only', () => {
-    show('admin', DATA);
-    const section = screen.getByRole('heading', { name: 'Tile expressions' }).closest('section')!;
-    expect(within(section).getByText('Phase 2')).toBeInTheDocument();
-    expect(
-      within(section).getByText(/draws its own data and answers the default expressions only/)
-    ).toBeInTheDocument();
+    type('Power', 'sum(my_watts)');
+    expect(field('Power')).toHaveAccessibleDescription(`The default is ${ROWS[2][1]}`);
+    type('Power', ROWS[2][1]);
+    expect(field('Power')).toHaveAccessibleDescription(ROWS[2][2]);
   });
 
   it('a blank row shows an error and blocks Save', () => {
@@ -946,11 +851,17 @@ describe('the Tile expressions section', () => {
     expect(saveButton()).not.toHaveAccessibleDescription();
   });
 
-  it('Enter in an expression is a new line, not a Save', () => {
+  it('Enter in an expression saves, as in the other fields', () => {
     show('admin', DATA);
     type('GPU allocated', 'avg(gpu_util)');
-    expect(fireEvent.keyDown(field('GPU allocated'), { key: 'Enter' })).toBe(true);
-    expect(localStorage.getItem('bbui.config')).toBeNull();
+    fireEvent.keyDown(field('GPU allocated'), { key: 'Enter' });
+    expect(stored()).toEqual({ kpis: { gpuAllocated: 'avg(gpu_util)' } });
+  });
+
+  it('shows an expression of several lines on one, its words apart', () => {
+    localStorage.setItem('bbui.config', JSON.stringify({ kpis: { clusterPower: 'a\n  and\nb' } }));
+    show('admin', DATA);
+    expect(field('Power')).toHaveValue('a and b');
   });
 
   it('Save stores the override, trimmed, and the others stay unset', () => {
@@ -1016,9 +927,9 @@ describe('the Operations thresholds', () => {
   const saved = () =>
     (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { operations?: object }).operations;
 
-  it('Grouping then Age colours: five NumberInputs with their unit, range in words and defaults', () => {
+  it('Grouping then Age colors: five NumberInputs with their unit, range in words and defaults', () => {
     show('admin', OPERATIONS);
-    expect(cards()).toEqual(['Grouping', 'Age colours']);
+    expect(cards()).toEqual(['Grouping', 'Age colors']);
     const rows: [
       label: string,
       card: string,
@@ -1038,9 +949,9 @@ describe('the Operations thresholds', () => {
         '75',
         'From 50 to 99 percent of the rack',
       ],
-      [AMBER, 'Age colours', 'min', '1', '1440', '30', 'From 1 to 1440 minutes, below the red age'],
-      [RED, 'Age colours', 'min', '2', '2880', '120', 'From 2 to 2880 minutes'],
-      ['No update after', 'Age colours', 'min', '10', '2880', '120', 'From 10 to 2880 minutes'],
+      [AMBER, 'Age colors', 'min', '1', '1440', '30', 'From 1 to 1440 minutes, below the red age'],
+      [RED, 'Age colors', 'min', '2', '2880', '120', 'From 2 to 2880 minutes'],
+      ['No update after', 'Age colors', 'min', '10', '2880', '120', 'From 10 to 2880 minutes'],
     ];
     for (const [label, card, unit, min, max, value, description] of rows) {
       const input = number(label);
@@ -1212,12 +1123,8 @@ describe('the Operations thresholds', () => {
 
 describe('when the Overview turns red', () => {
   const PAGES = '/settings?tab=pages';
-  const percent = () => screen.getByRole('spinbutton', { name: 'Overview turns red at' });
-  const rack = (name: 'Yes' | 'No') =>
-    within(screen.getByRole('radiogroup', { name: 'A whole rack down turns it red' })).getByRole(
-      'radio',
-      { name }
-    );
+  const percent = () => screen.getByRole('spinbutton', { name: 'The nodes tile turns red at' });
+  const rack = () => screen.getByRole('switch', { name: 'Red too when a whole rack is down' });
   const saved = () =>
     (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { overview?: object }).overview;
 
@@ -1228,7 +1135,7 @@ describe('when the Overview turns red', () => {
     expect(percent()).toHaveAttribute('min', '1');
     expect(percent()).toHaveAttribute('max', '100');
     expect(percent()).toHaveAccessibleDescription('From 1 to 100 percent of the nodes down');
-    expect(rack('Yes')).toBeChecked();
+    expect(rack()).toBeChecked();
   });
 
   it('saves 1 for Enter on 0', () => {
@@ -1243,13 +1150,13 @@ describe('when the Overview turns red', () => {
   it('keeps both through a reload, and gives back the deployed ones on Reset', () => {
     const first = show('admin', PAGES);
     fireEvent.change(percent(), { target: { value: '20' } });
-    fireEvent.click(rack('No'));
+    fireEvent.click(rack());
     fireEvent.click(saveButton());
     expect(saved()).toEqual({ downRedPercent: 20, downRedRack: false });
     first.unmount();
     show('admin', PAGES);
     expect(percent()).toHaveValue(20);
-    expect(rack('No')).toBeChecked();
+    expect(rack()).not.toBeChecked();
     open('Data & deployment');
     fireEvent.click(screen.getByRole('button', { name: 'Back to the deployed config' }));
     fireEvent.click(
@@ -1259,13 +1166,14 @@ describe('when the Overview turns red', () => {
     );
     open('Pages');
     expect(percent()).toHaveValue(5);
-    expect(rack('Yes')).toBeChecked();
+    expect(rack()).toBeChecked();
   });
 });
 
 describe('how the first row of the Overview starts', () => {
   const PAGES = '/settings?tab=pages';
   const look = () => screen.getByRole('combobox', { name: 'Charts in the tiles' });
+  const cpuGpu = () => screen.getByRole('switch', { name: 'CPU and GPU tile' });
   const choice = (group: string, name: string) =>
     within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', { name });
   const saved = () =>
@@ -1279,6 +1187,20 @@ describe('how the first row of the Overview starts', () => {
     expect(screen.getByText('Red or orange, by their state')).toBeInTheDocument();
   });
 
+  it('has no CPU and GPU tile to choose with a compact look, and keeps the choice for another', () => {
+    show('admin', PAGES);
+    expect(cpuGpu()).toBeEnabled();
+    fireEvent.change(look(), { target: { value: 'bars-compact' } });
+    expect(cpuGpu()).toBeDisabled();
+    expect(cpuGpu()).not.toBeChecked();
+    expect(cpuGpu()).toHaveAccessibleDescription(
+      'Not in a compact look, where Load and power says both'
+    );
+    fireEvent.change(look(), { target: { value: 'rings' } });
+    expect(cpuGpu()).toBeEnabled();
+    expect(cpuGpu()).toBeChecked();
+  });
+
   it('is saved, downloaded in config.json, and given back on Reset', async () => {
     const create = stubObjectUrls();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -1289,12 +1211,12 @@ describe('how the first row of the Overview starts', () => {
         .getAllByRole('option')
         .map((o) => o.textContent)
     ).toEqual(['Bars', 'Rings', 'Mixed', 'Bars compact', 'Rings compact']);
-    expect(choice('CPU and GPU tile', 'Yes')).toBeChecked();
+    expect(cpuGpu()).toBeChecked();
     expect(choice('Colored tiles', 'All')).toBeChecked();
     expect(choice('Rows in What needs someone', 'Auto')).toBeChecked();
 
     fireEvent.change(look(), { target: { value: 'rings' } });
-    fireEvent.click(choice('CPU and GPU tile', 'No'));
+    fireEvent.click(cpuGpu());
     fireEvent.click(choice('Colored tiles', 'Alerts'));
     fireEvent.click(choice('Rows in What needs someone', '5'));
     fireEvent.click(saveButton());
@@ -1530,7 +1452,7 @@ describe('leaving Settings with unsaved changes', () => {
   });
 
   it('Back asks first, and Keep editing stays', async () => {
-    show('admin', '/settings?tab=general', true, '/alerts');
+    show('admin', '/settings?tab=general', '/alerts');
     type('Cluster name', 'orion');
     fireEvent.click(screen.getByRole('button', { name: 'go back' }));
     expect(asked()).toBeInTheDocument();
@@ -1568,7 +1490,7 @@ describe('the Host page setting', () => {
   it('shows its three options and its help text to an admin', () => {
     show('admin', '/settings?tab=pages');
     expect(screen.getByRole('heading', { name: 'Host page' })).toBeInTheDocument();
-    const group = screen.getByRole('radiogroup', { name: 'Verdict colour out of production' });
+    const group = screen.getByRole('radiogroup', { name: 'Color of a host out of production' });
     for (const name of ['By risk', 'Always amber', 'Worst system']) {
       expect(within(group).getByRole('radio', { name })).toBeInTheDocument();
     }
@@ -1604,14 +1526,69 @@ describe('the Custom links card', () => {
     expect(add()).toBeDisabled();
   });
 
-  it("a row's errors show under its fields, and Save opens General", () => {
+  const nameOf = (row: string) => screen.getByRole('textbox', { name: `Name, ${row}` });
+  const urlOf = (row: string) => screen.getByRole('textbox', { name: `URL, ${row}` });
+  const NO_NAME = 'Enter a name';
+  const NO_URL = 'Enter an http or https URL';
+
+  it('a new row has no error until one of its fields is left empty', async () => {
+    show('admin');
+    fireEvent.click(add());
+    expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_URL)).not.toBeInTheDocument();
+    expect(screen.queryByText(FIX)).not.toBeInTheDocument();
+    expect(unsaved()).toHaveLength(1);
+    act(() => nameOf('Link 1').focus());
+    act(() => urlOf('Link 1').focus());
+    expect(await screen.findByText(NO_NAME)).toBeInTheDocument();
+    // The URL is not left yet.
+    expect(screen.queryByText(NO_URL)).not.toBeInTheDocument();
+    expect(saveButton()).toHaveAccessibleDescription(FIX);
+    act(() => add().focus());
+    expect(await screen.findByText(NO_URL)).toBeInTheDocument();
+  });
+
+  it('the press that leaves a new row moves nothing until it is released', async () => {
+    show('admin');
+    fireEvent.click(add());
+    act(() => nameOf('Link 1').focus());
+    fireEvent.pointerDown(add());
+    act(() => add().focus());
+    await act(() => new Promise((done) => setTimeout(done)));
+    expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
+    fireEvent.pointerUp(add());
+    expect(await screen.findByText(NO_NAME)).toBeInTheDocument();
+  });
+
+  it('a new row stays quiet while another window has the focus', async () => {
+    show('admin');
+    fireEvent.click(add());
+    act(() => nameOf('Link 1').focus());
+    // The field is still the active element: the browser left, not the reader.
+    fireEvent.blur(nameOf('Link 1'));
+    await act(() => new Promise((done) => setTimeout(done)));
+    expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
+  });
+
+  it('a row before the new one keeps its error, and a removed row leaves none hidden', () => {
+    show('admin');
+    fireEvent.click(add());
+    fireEvent.click(add());
+    // Another row: the first one is left.
+    expect(screen.getAllByText(NO_NAME)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /^Remove.*Link 2/ }));
+    expect(screen.getAllByText(NO_NAME)).toHaveLength(1);
+    expect(screen.getAllByText(NO_URL)).toHaveLength(1);
+  });
+
+  it('an untouched new row blocks Save, which opens General and shows its errors', () => {
     show('admin', '/settings?tab=general');
     fireEvent.click(add());
-    expect(screen.getByText('Enter a name')).toBeInTheDocument();
-    expect(screen.getByText('Enter an http or https URL')).toBeInTheDocument();
     open('Pages');
     fireEvent.click(saveButton());
     expect(selected('General')).toBe(true);
+    expect(screen.getByText(NO_NAME)).toBeInTheDocument();
+    expect(screen.getByText(NO_URL)).toBeInTheDocument();
     expect(document.activeElement).toBe(document.getElementById('config-customLinks-0-name'));
     expect(localStorage.getItem('bbui.config')).toBeNull();
   });

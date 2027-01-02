@@ -1,5 +1,5 @@
 import { FormRow, IconPicker, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
-import type { Ref } from 'react';
+import { useEffect, useRef, type FocusEvent, type Ref } from 'react';
 import { DEFAULT_LINK_ICON, LINK_ICONS, loadAllIcons, useIconName } from '../../../app/linkIcons';
 import { CUSTOM_LINKS_MAX, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
@@ -8,6 +8,7 @@ import { SettingsSection } from '../SettingsSection';
 import {
   CLUSTER_NAME,
   CUSTOM_LINKS,
+  customLinkField,
   customLinksText,
   linkField,
   parseCustomLinks,
@@ -38,6 +39,36 @@ function LinkIconPicker({
   );
 }
 
+/**
+ * Runs what it is given once no button of the mouse is down and the click is over: an error that
+ * shows as a field is left moves what is under it, and the press that left the field would miss.
+ */
+function useAfterPress() {
+  const pressed = useRef(false);
+  const waiting = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    const down = () => {
+      pressed.current = true;
+    };
+    const up = () => {
+      pressed.current = false;
+      for (const run of waiting.current.splice(0)) setTimeout(run);
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, []);
+  return (run: () => void) => {
+    if (pressed.current) waiting.current.push(run);
+    else setTimeout(run);
+  };
+}
+
 /** The cluster's name, the services the UI links to, and the custom links of the sidebar. */
 export function GeneralTab({
   fields,
@@ -46,8 +77,9 @@ export function GeneralTab({
   fields: SettingsFields;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
-  const { text, draft, errors, pick } = fields;
+  const { text, draft, errors, pick, leave } = fields;
   const links = parseCustomLinks(draft[CUSTOM_LINKS]);
+  const afterPress = useAfterPress();
   // A typed field keeps the focus through Save and Discard, as the other fields do.
   const edit = (index: number, part: 'name' | 'url', value: string) =>
     pick(
@@ -55,6 +87,11 @@ export function GeneralTab({
       customLinksText(links.map((link, i) => (i === index ? { ...link, [part]: value } : link))),
       `${CUSTOM_LINKS}-${index}-${part}`
     );
+  // Another window that takes the focus leaves the field the active element: it is not left.
+  const onLeave = (index: number, part: 'name' | 'url') => (e: FocusEvent) => {
+    if (document.activeElement === e.currentTarget) return;
+    afterPress(() => leave(customLinkField(index, part)));
+  };
   return (
     <>
       <SettingsSection id="cluster" title="Cluster" headingRef={headingRef}>
@@ -103,7 +140,8 @@ export function GeneralTab({
                     aria-label={`Name, ${label}`}
                     placeholder="Name"
                     value={link.name}
-                    error={errors[`${CUSTOM_LINKS}.${index}.name`]}
+                    error={errors[customLinkField(index, 'name')]}
+                    onBlur={onLeave(index, 'name')}
                     onChange={(e) => edit(index, 'name', e.target.value)}
                   />
                 </div>
@@ -113,7 +151,8 @@ export function GeneralTab({
                   id={`config-${CUSTOM_LINKS}-${index}-url`}
                   aria-label={`URL, ${label}`}
                   value={link.url}
-                  error={errors[`${CUSTOM_LINKS}.${index}.url`]}
+                  error={errors[customLinkField(index, 'url')]}
+                  onBlur={onLeave(index, 'url')}
                   onChange={(e) => edit(index, 'url', e.target.value)}
                 />
               </div>

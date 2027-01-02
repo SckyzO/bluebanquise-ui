@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ConfigOverrides } from '../../app/configOverrides';
 import { useConfigOverrides } from '../../app/configOverridesContext';
-import { SOURCES, loadSources, saveSources, type SourceKey } from '../../app/sources';
 import type { MarkStyle } from '@sckyzo/cosmos-react';
 import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../components/mapLayers';
 import {
@@ -61,13 +60,13 @@ export const CUSTOM_LINKS = 'customLinks';
 export const linkField = (key: keyof Config['links']) => `links.${key}`;
 export const kpiField = (key: KpiKey) => `kpis.${key}`;
 export const operationsField = (key: keyof OperationsConfig) => `operations.${key}`;
-export const sourceField = (key: SourceKey) => `sources.${key}`;
 
 const STYLE_PRESET = 'nodeMapStyle.preset';
 const styleField = (layer: Layer, state: string) =>
   `nodeMapStyle.${PUBLIC_LAYER[layer]}.${publicState(layer, state)}`;
 
-const customLinkField = (index: number, part: 'name' | 'url') => `${CUSTOM_LINKS}.${index}.${part}`;
+export const customLinkField = (index: number, part: 'name' | 'url') =>
+  `${CUSTOM_LINKS}.${index}.${part}`;
 
 /**
  * The custom links as the draft's one text field, as typed: a name is trimmed when it is compared,
@@ -96,7 +95,6 @@ const trimmedCustomLinks = (text: string) =>
   );
 
 const LINK_PREFIX = 'links.';
-const SOURCE_PREFIX = 'sources.';
 const KPI_PREFIX = 'kpis.';
 const OPERATIONS_PREFIX = 'operations.';
 const AMBER_AGE = operationsField('ageAmberMin');
@@ -159,18 +157,14 @@ function styleErrors(style: NodeMapStyle, styleChanged: boolean): Record<string,
   return out;
 }
 
-const isUrlField = (field: string) =>
-  field.startsWith(LINK_PREFIX) || field.startsWith(SOURCE_PREFIX);
-
-// A URL or an expression is trimmed when it is applied. A limit is read as a number; the range of a
-// threshold (Overview, cluster map, Operations) is the input's, only the amber-below-red rule is
-// checked here.
+// A URL or an expression is trimmed when it is applied. The range of a number is the input's, only
+// the amber-below-red rule is checked here.
 const normalize = (field: string, text: string) =>
   field === CUSTOM_LINKS
     ? trimmedCustomLinks(text)
-    : isUrlField(field) || field.startsWith(KPI_PREFIX)
+    : field.startsWith(LINK_PREFIX) || field.startsWith(KPI_PREFIX)
       ? text.trim()
-      : (field === CARDS_MAX && check(field, text) === null) ||
+      : field === CARDS_MAX ||
           field === DOWN_RED_PERCENT ||
           field === HOSTS_MAX ||
           field === MARKS_MAX ||
@@ -179,7 +173,10 @@ const normalize = (field: string, text: string) =>
         : text;
 
 function check(field: string, text: string): string | null {
-  if (isUrlField(field)) return isHttpUrl(text.trim()) ? null : 'Enter an http or https URL';
+  if (field.startsWith(LINK_PREFIX)) {
+    // An empty one is no link.
+    return text.trim() === '' || isHttpUrl(text.trim()) ? null : 'Enter an http or https URL';
+  }
   if (field.startsWith(KPI_PREFIX)) {
     if (toExpression(text) !== null) return null;
     return text.trim() === ''
@@ -187,11 +184,6 @@ function check(field: string, text: string): string | null {
       : `Use an expression of at most ${KPI_EXPRESSION_MAX_LENGTH} characters`;
   }
   if (field === CLUSTER_NAME) return text.trim() === '' ? 'Enter a name' : null;
-  if (field === CARDS_MAX) {
-    return /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 999
-      ? null
-      : 'Enter a whole number from 1 to 999';
-  }
   return null;
 }
 
@@ -208,7 +200,7 @@ function customLinkErrors(text: string): Record<string, string> {
   return out;
 }
 
-function appliedValues(config: Config, sources: Record<SourceKey, string>) {
+function appliedValues(config: Config) {
   const values: Record<string, string> = {
     [CLUSTER_NAME]: config.clusterName,
     [PARTITIONS_LAYOUT]: config.slurm.partitionsLayout,
@@ -237,44 +229,36 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   for (const key of Object.keys(config.operations) as (keyof OperationsConfig)[]) {
     values[operationsField(key)] = String(config.operations[key]);
   }
-  for (const { key } of SOURCES) values[sourceField(key)] = sources[key];
   return { ...values, ...draftFromStyle(config.nodeMapStyle) };
 }
 
 /**
  * The admin configuration as a draft: the overrides of `bbui.config` (the cluster, Slurm, the alerts, the links,
- * the tile expressions, the cluster map, the thresholds of the Overview and of Operations) and the
- * data sources of `bbui.sources`, edited as text and applied together by `save`. A field the admin
- * has not touched follows what is applied, also when another tab saves; one typed in keeps its text.
+ * the metrics, the cluster map, the thresholds of the Overview and of Operations), edited as text
+ * and applied together by `save`. A field the admin has not touched follows what is applied, also
+ * when another tab saves; one typed in keeps its text.
  */
 export function useConfigDraft() {
   const config = useConfig();
   const { overrides, setOverrides, clear } = useConfigOverrides();
-  const [sources, setSources] = useState(loadSources);
   // Only the fields that differ from what was applied when they were typed.
   const [edits, setEdits] = useState<Record<string, string>>({});
 
-  // Another tab saved the sources. The overrides follow through the provider.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'bbui.sources') setSources(loadSources());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  // The fields of a custom link just added, until each is left: their errors wait.
+  const [fresh, setFresh] = useState<readonly string[]>([]);
 
-  const applied = useMemo(() => appliedValues(config, sources), [config, sources]);
+  const applied = useMemo(() => appliedValues(config), [config]);
   const draft = useMemo(() => ({ ...applied, ...edits }), [applied, edits]);
 
-  // Only what was typed: a value from config.json is the deployer's choice, and the form's own
-  // limits (999 cards, say) do not block saving the rest.
   const style = useMemo(() => styleFromDraft(draft), [draft]);
   // In the order of the draft's fields, so that the list does not depend on the order of the edits.
   const changed = Object.keys(applied).filter(
     (field) => field in edits && normalize(field, edits[field]) !== applied[field]
   );
   const styleChanged = changed.some((field) => field.startsWith(STYLE_PREFIX));
-  const errors = useMemo(() => {
+  // Only of what was typed: a value from config.json is the deployer's choice, and does not block
+  // saving the rest.
+  const allErrors = useMemo(() => {
     const out: Record<string, string> = {};
     for (const [field, text] of Object.entries(edits)) {
       if (field === CUSTOM_LINKS) {
@@ -300,31 +284,45 @@ export function useConfigDraft() {
   }, [edits, draft, style, styleChanged]);
 
   const dirty = changed.length > 0;
-  const valid = Object.keys(errors).length === 0;
+  const valid = Object.keys(allErrors).length === 0;
+  const errors = Object.fromEntries(
+    Object.entries(allErrors).filter(([field]) => !fresh.includes(field))
+  );
 
-  const set = (field: string, text: string) =>
+  const set = (field: string, text: string) => {
+    if (field === CUSTOM_LINKS) {
+      const before = parseCustomLinks(draft[CUSTOM_LINKS]).length;
+      const { length } = parseCustomLinks(text);
+      if (length > before) {
+        setFresh([customLinkField(length - 1, 'name'), customLinkField(length - 1, 'url')]);
+      } else if (length < before) setFresh([]);
+    }
     setEdits((current) => {
       const rest = { ...current };
       delete rest[field];
       return text === applied[field] ? rest : { ...rest, [field]: text };
     });
+  };
+
+  /** The reader left a field: its error shows from now on. */
+  const leave = (field: string) =>
+    setFresh((current) => (current.includes(field) ? current.filter((f) => f !== field) : current));
+  /** Every error shows from now on. */
+  const showErrors = () => setFresh([]);
+
+  /** Drops what was typed. */
+  const discard = () => {
+    setEdits({});
+    setFresh([]);
+  };
 
   /** Applies the draft. False when there was nothing to apply, or a field is in error. */
   const save = () => {
     if (!dirty || !valid) return false;
     let nextOverrides: ConfigOverrides = overrides;
-    const nextSources = { ...sources };
-    let overridesChanged = false;
-    let sourcesChanged = false;
     for (const field of changed) {
       if (field.startsWith(STYLE_PREFIX)) continue;
       const value = normalize(field, edits[field]);
-      if (field.startsWith(SOURCE_PREFIX)) {
-        nextSources[field.slice(SOURCE_PREFIX.length) as SourceKey] = value;
-        sourcesChanged = true;
-        continue;
-      }
-      overridesChanged = true;
       if (field === CLUSTER_NAME) {
         nextOverrides = { ...nextOverrides, clusterName: value };
       } else if (field === PARTITIONS_LAYOUT) {
@@ -420,36 +418,36 @@ export function useConfigDraft() {
       } else {
         nextOverrides = {
           ...nextOverrides,
-          links: { ...nextOverrides.links, [field.slice(LINK_PREFIX.length)]: value },
+          links: { ...nextOverrides.links, [field.slice(LINK_PREFIX.length)]: value || null },
         };
       }
     }
     // The style is one value: what is saved is the whole style, the preset and its edits.
-    if (styleChanged) {
-      nextOverrides = { ...nextOverrides, nodeMapStyle: style };
-      overridesChanged = true;
-    }
-    if (overridesChanged) setOverrides(nextOverrides);
-    if (sourcesChanged) {
-      saveSources(nextSources);
-      setSources(nextSources);
-    }
-    setEdits({});
+    if (styleChanged) nextOverrides = { ...nextOverrides, nodeMapStyle: style };
+    setOverrides(nextOverrides);
+    discard();
     return true;
   };
 
-  const discard = () => setEdits({});
-
-  // The overrides go, and so do the edits to them. The sources are not part of config.json: they
-  // stay, with what was typed in them.
+  // The overrides go, and so do the edits to them.
   const backToDeployed = () => {
     clear();
-    setEdits((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(([field]) => field.startsWith(SOURCE_PREFIX))
-      )
-    );
+    discard();
   };
 
-  return { draft, style, set, errors, changed, dirty, save, discard, backToDeployed };
+  return {
+    draft,
+    style,
+    set,
+    leave,
+    /** What shows: those of `allErrors`, but for a custom link just added. */
+    errors,
+    allErrors,
+    showErrors,
+    changed,
+    dirty,
+    save,
+    discard,
+    backToDeployed,
+  };
 }

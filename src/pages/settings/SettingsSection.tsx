@@ -2,7 +2,6 @@ import { SectionCard } from '@sckyzo/cosmos-react';
 import {
   Bell,
   Clock,
-  Database,
   FileJson,
   Filter,
   Gauge,
@@ -51,7 +50,6 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   links: [Link, 'blue'],
   'custom-links': [ListPlus, 'blue'],
   'tile-expressions': [Sigma, 'violet'],
-  'data-sources': [Database, 'green'],
   'config-file': [FileJson, 'gray'],
   reset: [RotateCcw, 'red'],
   account: [UserRound, 'brand'],
@@ -74,7 +72,6 @@ export function SettingsSection({
   id,
   title,
   description,
-  badge,
   action,
   headingRef,
   children,
@@ -82,7 +79,6 @@ export function SettingsSection({
   id: string;
   title: string;
   description?: string;
-  badge?: ReactNode;
   /** A control in the card header, at the right of the title. */
   action?: ReactNode;
   /** The title, for a page that moves the focus to it. Cosmos gives it `tabIndex={-1}`. */
@@ -97,7 +93,6 @@ export function SettingsSection({
       title={title}
       titleRef={headingRef}
       desc={description}
-      badge={badge}
       action={action}
       icon={icon}
       iconTone={iconTone}
