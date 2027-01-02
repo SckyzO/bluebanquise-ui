@@ -80,7 +80,7 @@ const matchers = () =>
   within(screen.getByRole('list', { name: 'Matchers' }))
     .getAllByRole('listitem')
     .map((li) => li.textContent);
-const comment = () => screen.getByRole('textbox', { name: /^Comment/ }) as HTMLInputElement;
+const comment = () => screen.getByRole('textbox', { name: /^Comment/ }) as HTMLTextAreaElement;
 const confirm = () => screen.getByRole('button', { name: 'Create silence' });
 const type = (name: string | RegExp, value: string) =>
   fireEvent.change(within(dialog()).getByLabelText(name), { target: { value } });

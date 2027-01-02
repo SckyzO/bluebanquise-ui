@@ -62,7 +62,7 @@ describe('ActionDialog', () => {
     expect(within(dialog).getByText('Slurm')).toBeInTheDocument();
     expect(within(dialog).getByText(CONTEXT)).toBeInTheDocument();
     expect(tags()).toEqual(['c301', 'c302', 'c303', 'c304']);
-    const field = reason() as HTMLInputElement;
+    const field = reason() as HTMLTextAreaElement;
     expect(field).toHaveValue(PREFILL);
     expect(field).toHaveFocus();
     expect(field.selectionStart).toBe(PREFILL.length);

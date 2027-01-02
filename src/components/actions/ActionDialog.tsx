@@ -1,4 +1,4 @@
-import { AlertBanner, Badge, Button, Input, Modal, Tag } from '@sckyzo/cosmos-react';
+import { AlertBanner, Badge, Button, Modal, Tag } from '@sckyzo/cosmos-react';
 import { TriangleAlert } from 'lucide-react';
 import {
   useEffect,
@@ -17,6 +17,7 @@ import { useHasTool } from '../../app/site';
 import { fold } from '../../data/nodeset';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
+import { LineField } from '../LineField';
 import { TypedCount } from '../TypedCount';
 import { breakable } from '../breakable';
 import {
@@ -243,7 +244,7 @@ function ActionForm({
   context: string | null;
   start: FormStart;
   refused: string | null;
-  reasonField: RefObject<HTMLInputElement | null>;
+  reasonField: RefObject<HTMLTextAreaElement | null>;
   /** The id of the impact list, which describes the dialog. */
   impactId: string;
   /** The id of the warning of a large power change, which describes it too. */
@@ -320,23 +321,19 @@ function ActionForm({
           </AlertBanner>
         )}
         <div>
-          <Input
+          <LineField
             ref={reasonField}
             label="Reason"
             required
             autoComplete="off"
-            labelTrailing={
-              <span className="font-mono text-xs text-(--color-text-secondary)">
-                {[...reason.trim()].length}/{rule.max}
-              </span>
-            }
+            max={rule.max}
             value={reason}
             // An empty field is not an error yet: Confirm is disabled, and the label says it is
             // required.
             error={reason.trim() === '' ? undefined : (error ?? undefined)}
             description={reasonHint(key, user)}
-            onChange={(e) => {
-              setReason(e.target.value);
+            onChange={(value) => {
+              setReason(value);
               onEdit();
             }}
           />
@@ -409,7 +406,7 @@ export function ActionDialog({
   const send = useNodeAction();
   const { get } = useBatches();
   const { key } = item;
-  const reasonField = useRef<HTMLInputElement>(null);
+  const reasonField = useRef<HTMLTextAreaElement>(null);
   const impactId = useId();
   const warningId = useId();
   const [start, setStart] = useState<FormStart>({

@@ -1,6 +1,6 @@
 // The silence dialog: the action dialog's frame, with what Alertmanager asks of a
 // silence, its scope, its matchers, how long it lasts and a comment; then the silence it made.
-import { Button, DatePicker, Input, Modal, RadioGroup, TimePicker } from '@sckyzo/cosmos-react';
+import { Button, DatePicker, Modal, RadioGroup, TimePicker } from '@sckyzo/cosmos-react';
 import { TriangleAlert } from 'lucide-react';
 import {
   Fragment,
@@ -33,6 +33,7 @@ import { selectNow, selectSnapshot, useSnapshot, useSource } from '../../data/so
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
 import { breakable } from '../breakable';
+import { LineField } from '../LineField';
 import { useFormWrite } from '../useStoreWrite';
 import { ConfirmCount, DialogContext, ImpactList, NodeTags, Refusal } from './ActionDialog';
 import { ALERTMANAGER, nodesText, shortId } from './actionText';
@@ -253,7 +254,7 @@ export function SilenceDialog({
   const { hosts: inventory, alerts, now } = snapshot;
   const { hostDown } = useConfig().alerts;
   const timeZone = useTimeZone();
-  const commentField = useRef<HTMLInputElement>(null);
+  const commentField = useRef<HTMLTextAreaElement>(null);
   const impactId = useId();
   const matchersId = useId();
   const timesId = useId();
@@ -491,23 +492,19 @@ export function SilenceDialog({
               )}
             </div>
             <div>
-              <Input
+              <LineField
                 ref={commentField}
                 label="Comment"
                 required
                 autoComplete="off"
-                labelTrailing={
-                  <span className="font-mono text-xs text-(--color-text-secondary)">
-                    {[...comment.trim()].length}/{SILENCE_ASK.max}
-                  </span>
-                }
+                max={SILENCE_ASK.max}
                 value={comment}
                 // An empty field is not an error yet: Confirm is disabled, and the label says it
                 // is required.
                 error={comment.trim() === '' ? undefined : (commentError ?? undefined)}
                 description={`Alertmanager keeps it, signed ${user}.`}
-                onChange={(e) => {
-                  setComment(e.target.value);
+                onChange={(value) => {
+                  setComment(value);
                   edited();
                 }}
               />

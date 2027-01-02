@@ -16,6 +16,7 @@ import { parseNodeset, validateNote } from '../data/validate';
 import { NOTE_ASK } from './actionAsks';
 import { nodesText } from './actions/actionText';
 import { breakable } from './breakable';
+import { endsWord } from './endsWord';
 import { ScrollRegion } from './ScrollRegion';
 import { useFormWrite } from './useStoreWrite';
 
@@ -25,8 +26,7 @@ import { useFormWrite } from './useStoreWrite';
  * a line there. Ctrl+Enter or Cmd+Enter sends everywhere.
  */
 function sendOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
-  // The Enter that ends a word of an input method; Safari sends it late, with the key code 229.
-  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+  if (e.key !== 'Enter' || endsWord(e)) return;
   const addsLine = e.shiftKey || window.matchMedia?.('(pointer: coarse)').matches;
   if (addsLine && !e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
@@ -126,6 +126,8 @@ export function NoteDialog({
               </span>
             }
             rows={3}
+            autoResize
+            maxRows={8}
             value={text}
             readOnly={sending}
             onKeyDown={sendOnEnter}

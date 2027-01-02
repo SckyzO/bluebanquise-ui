@@ -14,6 +14,8 @@ Both work in the demo and on a live site, for an [operator](roles.md). BBUI keep
 - **On several hosts:** in Operations, click "Add a note". Type the nodes, such as `c[001-004]`, then the note.
 - **On hosts that you selected:** in Hosts, tick them, then choose "Add note…" in the Actions menu.
 
+The field grows as you type, so you can read all your text. In the Journal card, `Enter` adds the note, which has one line there. In the "Add a note" dialogs, `Enter` adds it too, and `Shift` + `Enter` starts a new line. On a phone or a tablet, `Enter` starts a new line in these dialogs.
+
 A note has 1000 characters at most. If it is about an issue, you can also write it in [the thread of the issue](take-an-issue.md#say-where-you-are).
 
 ## Write down a repair
@@ -21,7 +23,7 @@ A note has 1000 characters at most. If it is about an issue, you can also write 
 1. Open the page of the host.
 2. In the Journal card, change "Note" to "Logbook entry", type what was done and click "Add". A dialog opens with your text.
 3. Add the part, its serial number, and the ticket or RMA number. You can leave these three empty.
-4. Click "Add entry".
+4. Click "Add entry", or press `Enter`. An entry has one line, 1000 characters at most: if you paste several lines, they become one.
 
 In the demo, "Logbook entry…" under "Back to production" opens the same dialog.
 
