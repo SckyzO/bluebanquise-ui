@@ -52,7 +52,7 @@ function Steps({ scenario, step }: { scenario: Scenario; step: number }) {
     <ol
       ref={list}
       aria-label="Steps"
-      className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto max-[50rem]:max-h-[clamp(6rem,100dvh-38rem,14rem)]"
+      className="flex max-h-[clamp(6rem,100dvh-34rem,14rem)] flex-col gap-1 overflow-y-auto max-[50rem]:max-h-[clamp(3.5rem,100dvh-38rem,14rem)]"
     >
       {scenario.steps.map((s, i) => (
         <li

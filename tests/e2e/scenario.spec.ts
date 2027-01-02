@@ -274,6 +274,7 @@ for (const { width, height } of [
   { width: 1366, height: 768 },
   { width: 800, height: 900 },
   { width: 390, height: 740 },
+  { width: 390, height: 664 },
 ]) {
   test(`at ${width} x ${height}, a notice covers neither the Director nor the Save bar`, async ({
     page,
@@ -303,7 +304,7 @@ for (const { width, height } of [
     await page.getByRole('button', { name: 'GPU failure on g042' }).click();
     await page.getByRole('button', { name: 'Stop Prometheus' }).click();
     await expect(async () => {
-      await page.clock.runFor(5_000);
+      await page.clock.runFor(1_000);
       await expect(notice).toBeVisible({ timeout: 200 });
     }).toPass({ timeout: 20_000 });
     // The pointer on it keeps it there.
@@ -311,6 +312,8 @@ for (const { width, height } of [
     await clear(director);
     await page.getByRole('main').getByRole('textbox').first().fill('another name');
     await expect(bar).toBeVisible();
+    // It has moved from under the pointer.
+    await notice.hover();
     await clear(director, ...(width < 800 ? [] : [bar]));
     await page.getByRole('button', { name: 'Collapse the Director' }).click();
     await notice.hover();
