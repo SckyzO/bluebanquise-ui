@@ -77,6 +77,25 @@ describe('LogbookDialog', () => {
     });
   });
 
+  it('takes a long text on several lines, which Enter sends and a paste keeps on one', async () => {
+    const { addLogbookEntry, field, type } = renderDialog();
+    const text = field(/^What was done/);
+    expect(text.tagName).toBe('TEXTAREA');
+    type(/^What was done/, 'DIMM B2 replaced\nmemtest clean');
+    expect(text).toHaveValue('DIMM B2 replaced memtest clean');
+    fireEvent.keyDown(text, { key: 'Enter', isComposing: true });
+    expect(addLogbookEntry).not.toHaveBeenCalled();
+    fireEvent.keyDown(text, { key: 'Enter' });
+    await waitFor(() => expect(addLogbookEntry).toHaveBeenCalledOnce());
+    expect(addLogbookEntry.mock.calls[0]![1].text).toBe('DIMM B2 replaced memtest clean');
+  });
+
+  it('Enter in an empty entry sends nothing', () => {
+    const { addLogbookEntry, field } = renderDialog();
+    fireEvent.keyDown(field(/^What was done/), { key: 'Enter' });
+    expect(addLogbookEntry).not.toHaveBeenCalled();
+  });
+
   it('shows a refused field in the dialog and sends nothing', () => {
     const { addLogbookEntry, onClose, field, type, add } = renderDialog();
     type(/^What was done/, 'DIMM B2 replaced');

@@ -17,6 +17,7 @@ import {
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
+import { LineField } from '../../components/LineField';
 import { useFormWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import { countedNames } from '../../data/nodeset';
@@ -221,20 +222,16 @@ export function PlanDialog({
             error={nodesError ?? undefined}
             onChange={(e) => setNodes(e.target.value)}
           />
-          <Input
+          <LineField
             label="Reason"
-            labelTrailing={
-              <span className="font-mono text-xs text-(--color-text-secondary)">
-                {[...reason.trim()].length}/{reasonMax}
-              </span>
-            }
+            max={reasonMax}
             value={reason}
             readOnly={sending}
             autoComplete="off"
             // An empty field is not an error yet: the button is disabled, and the label says what
             // is expected.
             error={reason.trim() === '' ? undefined : (reasonError ?? undefined)}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={setReason}
           />
           <div>
             {/* Lined up at the top: the End date's error goes under it, not under its time. */}
