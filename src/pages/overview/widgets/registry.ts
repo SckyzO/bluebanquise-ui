@@ -1,15 +1,17 @@
-// The widgets of the Overview: what each one needs, its card, and its row in the drawer of "Display". Their ids and their places are in
-// src/components/widgetLines.ts.
+// The widgets of the Overview: what each one needs, its card, and its row in the
+// drawer of "Add widget". Their ids and their places are in src/components/widgetLines.ts.
 import type { ComponentType } from 'react';
 import type { WidgetId } from '../../../components/widgetLines';
 import { HappenedCard } from '../HappenedCard';
-import { LoadCard } from '../LoadCard';
+import { AllocatedCard, LoadCard, PowerCard } from '../LoadCard';
 import {
+  AllocatedDrawing,
   HappenedDrawing,
   LoadDrawing,
   MyNodesAndRacksDrawing,
   MyNodesDrawing,
   PlansDrawing,
+  PowerDrawing,
   QueueDrawing,
   RacksDrawing,
   StorageDrawing,
@@ -31,10 +33,22 @@ export interface Widget {
 }
 
 export const WIDGETS: Record<WidgetId, Widget> = {
+  allocated: {
+    isOffered: (site) => site.hasSlurm,
+    Body: AllocatedCard,
+    words: 'CPU and GPU, in %',
+    Drawing: AllocatedDrawing,
+  },
+  power: {
+    isOffered: () => true,
+    Body: PowerCard,
+    words: 'The cluster, in kW',
+    Drawing: PowerDrawing,
+  },
   load: {
     isOffered: () => true,
     Body: LoadCard,
-    words: 'CPU, GPU, kW',
+    words: 'The two in one',
     Drawing: LoadDrawing,
   },
   happened: {

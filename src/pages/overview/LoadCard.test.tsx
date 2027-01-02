@@ -1,5 +1,6 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
@@ -14,8 +15,9 @@ import { createSimulatorSource } from '../../sim';
 import type { Director } from '../../sim/director';
 import { clusterSeries } from '../../sim/metrics';
 import { createWorld } from '../../sim/world';
+import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../../app/keptChoice';
 import { AllocatedProvider } from './allocated';
-import { LoadCard } from './LoadCard';
+import { AllocatedCard, LoadCard, PowerCard } from './LoadCard';
 import { OverviewChoicesProvider } from './overviewChoices';
 import { TONE_COLOR } from './tileParts';
 
@@ -62,11 +64,13 @@ function mount(
     director = null,
     kpis = {},
     times = 'local',
+    cards = <LoadCard />,
   }: {
     url?: string;
     director?: Pick<Director, 'measuredSince' | 'runStart' | 'subscribe'> | null;
     kpis?: Partial<Record<KpiKey, string>>;
     times?: 'local' | 'utc';
+    cards?: ReactNode;
   } = {}
 ) {
   const card = (
@@ -87,9 +91,7 @@ function mount(
         <DataSourceProvider source={source}>
           <MemoryRouter initialEntries={[url]}>
             <OverviewChoicesProvider>
-              <AllocatedProvider>
-                <LoadCard />
-              </AllocatedProvider>
+              <AllocatedProvider>{cards}</AllocatedProvider>
             </OverviewChoicesProvider>
           </MemoryRouter>
         </DataSourceProvider>
@@ -122,6 +124,11 @@ const part = (title: string) =>
   screen.getByRole('heading', { name: title, level: 3 }).closest<HTMLElement>('[data-chart]')!;
 const slurm = () => part('Allocated by Slurm');
 const power = () => part('Power');
+/** The menu of the range, in the head of each card: the first of them. */
+function pickRange(label: string) {
+  fireEvent.click(screen.getAllByRole('button', { name: /^Time range: / })[0]!);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: label }));
+}
 const director = (since: number) => ({
   measuredSince: () => since,
   runStart: () => 0,
@@ -141,7 +148,7 @@ describe('Load and power', () => {
     const card = within(screen.getByRole('region', { name: 'Load and power' }));
     expect(card.getByRole('heading', { name: 'Load and power', level: 2 })).toBeInTheDocument();
     expect(card.getByText('From Prometheus')).toBeInTheDocument();
-    expect(card.getByLabelText('Time range')).toHaveValue('30m');
+    expect(card.getByRole('button', { name: 'Time range: Last 30 minutes' })).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
@@ -208,7 +215,7 @@ describe('Load and power', () => {
     mount(source);
     await findChart(SLURM);
     queryRange.mockClear();
-    fireEvent.change(screen.getByLabelText('Time range'), { target: { value: '6h' } });
+    pickRange('Last 6 hours');
     await findChart('Allocated by Slurm, last 6 hours, in percent');
     await findChart('Power, last 6 hours, in kilowatts');
     const curves = queryRange.mock.calls.map(([q]) => q).filter((q) => !isNumber(q));
@@ -481,7 +488,7 @@ describe('Load and power', () => {
 
     // A range picked meanwhile ends there too.
     queryRange.mockClear();
-    fireEvent.change(screen.getByLabelText('Time range'), { target: { value: '6h' } });
+    pickRange('Last 6 hours');
     await findChart('Power, last 6 hours, in kilowatts');
     expect(new Set(queryRange.mock.calls.map(([q]) => q.end))).toEqual(new Set([now]));
   });
@@ -533,5 +540,95 @@ describe('Load and power', () => {
     const newest = clusterSeries(world, 'clusterPowerW').at(-1)![1] / 1000;
     mount(createSimulatorSource(world), { url: '/?range=7d' });
     expect(await screen.findByText(`${newest.toFixed(1)} kW`)).toBeInTheDocument();
+  });
+});
+
+describe('Load, and Power', () => {
+  const region = (name: string) => screen.getByRole('region', { name });
+  const mountBoth = (source: DataSource) => {
+    const { widgets } = DEFAULT_CONFIG.overview;
+    keepChoice(OVERVIEW_CHOICE_KEYS.widgets, '[["allocated","power"]]', JSON.stringify(widgets));
+    return mount(source, {
+      cards: (
+        <>
+          <AllocatedCard />
+          <PowerCard />
+        </>
+      ),
+    });
+  };
+  afterEach(() => localStorage.clear());
+
+  it('are the halves of Load and power, each with its own title and no other', async () => {
+    mountBoth(fixed().source);
+    await findChart(SLURM);
+    await findChart(POWER);
+    const load = within(region('Load'));
+    expect(load.getByText('Allocated by Slurm')).toBeInTheDocument();
+    expect(await load.findByText('CPU 80.7 %')).toBeInTheDocument();
+    expect(await load.findByText('GPU 68.4 %')).toBeInTheDocument();
+    const power = within(region('Power'));
+    expect(power.getByText('The whole cluster')).toBeInTheDocument();
+    expect(await power.findByText('535.8 kW')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+  });
+
+  it('follow one range and one pause, from the head of either', async () => {
+    mountBoth(fixed().source);
+    await findChart(SLURM);
+    pickRange('Last 6 hours');
+    await findChart('Allocated by Slurm, last 6 hours, in percent');
+    await findChart('Power, last 6 hours, in kilowatts');
+    for (const name of ['Load', 'Power']) {
+      const card = within(region(name));
+      expect(card.getByRole('button', { name: 'Time range: Last 6 hours' })).toBeInTheDocument();
+    }
+    fireEvent.click(within(region('Power')).getByRole('button', { name: 'Pause' }));
+    expect(screen.getAllByRole('button', { name: 'Resume' })).toHaveLength(2);
+    fireEvent.click(within(region('Load')).getByRole('button', { name: 'Resume' }));
+    expect(screen.getAllByRole('button', { name: 'Pause' })).toHaveLength(2);
+  });
+
+  it('stop together at the pause of one, Load and power with them', async () => {
+    vi.useFakeTimers();
+    const start = Date.now();
+    // Each value grows with the clock.
+    const { source } = fixed(async (q) => {
+      const s = (q.end - start) / 1000;
+      return { points: [{ t: q.end, v: q.metric === 'clusterPowerW' ? s * 1000 : s / 1000 }] };
+    });
+    const { widgets } = DEFAULT_CONFIG.overview;
+    const lines = '[["load"],["allocated","power"]]';
+    keepChoice(OVERVIEW_CHOICE_KEYS.widgets, lines, JSON.stringify(widgets));
+    const cards = (
+      <>
+        <LoadCard />
+        <AllocatedCard />
+        <PowerCard />
+      </>
+    );
+    mount({ ...source, refreshMs: () => 15_000 }, { cards });
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const shown = () =>
+      ['Load and power', 'Load', 'Power'].map((name) =>
+        within(region(name))
+          .getAllByText(/^[CG]PU [\d.]+ %$|^[\d.]+ kW$/)
+          .map((value) => value.textContent)
+      );
+    await pass(60_000);
+    expect(shown().map((values) => values.length)).toEqual([3, 2, 1]);
+    fireEvent.click(within(region('Power')).getByRole('button', { name: 'Pause' }));
+    await pass(1000);
+    const held = shown();
+    const curves = () => [SLURM, POWER].map((name) => drawn(name).series.map((s) => s.data));
+    const heldCurves = curves();
+    await pass(120_000);
+    expect(shown()).toEqual(held);
+    expect(curves()).toEqual(heldCurves);
+    fireEvent.click(within(region('Load')).getByRole('button', { name: 'Resume' }));
+    await pass(16_000);
+    for (const [at, values] of shown().entries()) {
+      for (const [n, value] of values.entries()) expect(value).not.toBe(held[at]![n]);
+    }
   });
 });

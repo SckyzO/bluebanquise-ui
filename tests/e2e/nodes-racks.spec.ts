@@ -21,8 +21,8 @@ test('a person adds them from the drawer, and a name opens its nodes', async ({ 
   await page.goto('/');
   await expect(card(page, 'What happened')).toBeVisible();
   for (const title of TITLES) await expect(card(page, title)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'Display' });
+  await page.getByRole('button', { name: 'Add widget', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Widgets' });
   await drawer.getByRole('button', { name: 'Add Rack health', exact: true }).click();
   const worst = rows(page, 'Rack health').first();
   await expect(worst).toBeVisible();
