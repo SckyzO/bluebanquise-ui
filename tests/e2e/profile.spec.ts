@@ -119,20 +119,24 @@ const PNG = Buffer.from(
   'base64'
 );
 
+/** The address of a photo, which the portraits of the demo do not have. */
+const PHOTO = /^data:image\/(?!svg)/;
+
 test('a photo uploaded in Account shows in the user menu after a reload', async ({ page }) => {
   await page.goto('/profile?tab=account');
   const photo = page.getByRole('button', { name: 'jdoe' }).locator('img');
-  await expect(photo).toHaveCount(0);
+  // The portrait of the demo, which the photo takes the place of.
+  await expect(photo).toHaveAttribute('src', /^data:image\/svg/);
   await page.locator('input[type="file"]').setInputFiles({
     name: 'me.png',
     mimeType: 'image/png',
     buffer: PNG,
   });
-  await expect(photo).toHaveAttribute('src', /^data:image\//);
+  await expect(photo).toHaveAttribute('src', PHOTO);
   await page.reload();
   await expect(page.getByRole('button', { name: 'jdoe' }).locator('img')).toHaveAttribute(
     'src',
-    /^data:image\//
+    PHOTO
   );
 });
 
