@@ -80,7 +80,7 @@ BBUI starts all the same, and a yellow banner on every page says what is wrong:
 - **A value is wrong**: it takes its default, and the rest applies. For example, "config.json has invalid values (links.grafana must be an http(s) URL): the defaults are used for them."
 - **A key is unknown inside an object**: "config.json has unknown keys (kpis.cpu): they are ignored."
 
-If BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims), its log also names the wrong values of `hosts` and `alerts` when it starts, since they decide [what ends a claim](names.md#what-ends-a-claim). It does not name an unknown key, nor `hosts.verdictColor`, which ends no claim:
+If BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims), its log also names the wrong values of `hosts` and `alerts` when it starts, since they decide [what ends an assignment](names.md#what-ends-a-claim). It does not name an unknown key, nor `hosts.verdictColor`, which ends no assignment:
 
 ```text
 config.json: alerts.ignore must be Prometheus matchers, such as alertname="Watchdog"

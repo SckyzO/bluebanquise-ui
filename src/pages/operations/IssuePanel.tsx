@@ -33,13 +33,13 @@ import { useWindow } from '../../components/table/widths';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import type { Board, Snapshot } from '../../data/model';
-import { countedNames, fold } from '../../data/nodeset';
+import { fold } from '../../data/nodeset';
 import { noDataText, SLURMRESTD, waitingForStore } from '../../data/noData';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { alertOf } from '../../data/signals';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
-import { claimKey, focusMoved, othersOn, useClaim } from './claim';
+import { claimKey, focusMoved, othersOn, unassignedText, useClaim } from './claim';
 import { whoIsOn } from './facts';
 import { IssueFacts } from './IssueFacts';
 import { IssueNodes } from './IssueNodes';
@@ -63,9 +63,9 @@ const CLAIMS_NOTHING: ReadonlySet<SendKey> = new Set<SendKey>(['silence', 'expir
 const NONE_CHECKED: ReadonlySet<string> = new Set();
 
 /**
- * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
- * holds; with someone on it, "mlefevre is on 3 of 4 nodes since 09:10", from the first claim. A
- * start that is the snapshot's time is no age to say. Before the store has answered, or on a
+ * "4 nodes, since 11:08 (12 min), unassigned", "started by alice" for a maintenance nobody
+ * holds; with someone on it, "3 of 4 nodes assigned to mlefevre since 09:10", from the first claim.
+ * A start that is the snapshot's time is no age to say. Before the store has answered, or on a
  * maintenance whose detail is not read, the line does not say that nobody is.
  */
 function itemLine(
@@ -91,8 +91,7 @@ function itemLine(
       : held.length === total
         ? nodeCount(total)
         : `${held.length} of ${nodeCount(total)}`;
-  const verb = holders.length === 1 && !holders[0].mine ? 'is' : 'are';
-  return `${holderNames(holders)} ${verb} on ${on} since ${formatWhen(first, now, timeZone)}`;
+  return `${on} assigned to ${holderNames(holders)} since ${formatWhen(first, now, timeZone)}`;
 }
 
 /** "Back in production at 10:41 by alice, out 3 h 12"; with no time out known, without it. */
@@ -214,7 +213,7 @@ export function IssuePanel({
   };
   // Acting claims the nodes it acted on that nobody holds; a retry, nothing more, and the
   // result keeps saying what the action took. A Back row is nobody's. These claims have a queue of
-  // their own: I'm done does not wait for them.
+  // their own: Unassign does not wait for them.
   const queueSent = useStoreQueue();
   const onSent = async (sent: SentAction) => {
     if (item === null || CLAIMS_NOTHING.has(sent.key)) return;
@@ -236,10 +235,12 @@ export function IssuePanel({
   const note =
     yours.request !== request || yours.hosts.length === 0
       ? undefined
-      : breakable(`${fold(yours.hosts)} ${yours.hosts.length === 1 ? 'is' : 'are'} now yours.`);
+      : breakable(
+          `${fold(yours.hosts)} ${yours.hosts.length === 1 ? 'is' : 'are'} now assigned to you.`
+        );
 
-  // Take it, Take over… and I'm done. A claim takes its button with it: the button now in its
-  // place takes the focus, from the panel or from the question Take over… asked. `from` had the
+  // Assign to me, Reassign… and Unassign. A claim takes its button with it: the button now in its
+  // place takes the focus, from the panel or from the question Reassign… asked. `from` had the
   // focus at the click, or when the question was asked.
   const [askedOver, setAskedOver] = useState<{ from: Element | null } | null>(null);
   const holders = askedOver !== null && item !== null ? othersOn(item.hosts, board) : [];
@@ -285,7 +286,7 @@ export function IssuePanel({
   const release = async (mine: string[]) => {
     const from = document.activeElement;
     const write = () => store.release(mine, user);
-    if (await queue(`release ${fold(mine)}`, `You are no longer on ${countedNames(mine)}`, write)) {
+    if (await queue(`release ${fold(mine)}`, unassignedText(mine), write)) {
       setClaimed({ node, from });
     }
   };
@@ -300,12 +301,12 @@ export function IssuePanel({
     <span ref={claimBox} className="contents">
       {mine.length > 0 && (
         <OperatorButton ref={claimButton} variant="secondary" onClick={() => release(mine)}>
-          I'm done
+          Unassign
         </OperatorButton>
       )}
       {free.length > 0 && (
         <OperatorButton ref={claimButton} onClick={() => take(free, false)}>
-          Take it
+          Assign to me
         </OperatorButton>
       )}
       {free.length === 0 && mine.length === 0 && (
@@ -313,7 +314,7 @@ export function IssuePanel({
           ref={claimButton}
           onClick={() => setAskedOver({ from: document.activeElement })}
         >
-          Take over…
+          Reassign…
         </OperatorButton>
       )}
     </span>

@@ -326,8 +326,8 @@ for (const size of [DESKTOP, PHONE]) {
     await expect(drained).toBeVisible();
     // The other issues are older: once taken, they leave Detected to this one.
     for (const node of ['c330', 'io07', 'c145', 'svc4', 'login3']) {
-      await items.getByRole('button', { name: `Take it ${node}`, exact: true }).click();
-      await expect(items.getByRole('button', { name: `Take it ${node}` })).toHaveCount(0);
+      await items.getByRole('button', { name: `Assign to me ${node}`, exact: true }).click();
+      await expect(items.getByRole('button', { name: `Assign to me ${node}` })).toHaveCount(0);
     }
 
     await page.setViewportSize(size);
@@ -341,10 +341,10 @@ for (const size of [DESKTOP, PHONE]) {
     await page.setViewportSize(DESKTOP);
     await openPage(page, 'Overview');
     await page.setViewportSize(size);
-    const tile = page.locator('a').filter({ has: page.getByText(/^Issues(, nobody on it)?$/) });
+    const tile = page.locator('a').filter({ has: page.getByText(/^Issues(, unassigned)?$/) });
     // On a phone its line names no node.
     await expect(tile).toContainText(
-      size.width < 640 ? /nobody on it, / : /24 nodes, oldest .+ \(24 nodes\)/
+      size.width < 640 ? /unassigned, / : /24 nodes, oldest .+ \(24 nodes\)/
     );
     expect(await overrun(tile)).toBe(0);
     if (size.width >= 640) expect(await overrunOfLongName(tile)).toBe(0);

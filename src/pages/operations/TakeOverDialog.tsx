@@ -13,7 +13,7 @@ import { nodeCount } from './planned';
 const TITLE_SET_MAX = 24;
 
 /**
- * The question before Take over, for one holder or several. A long set is counted in the
+ * The question before Reassign…, for one holder or several. A long set is counted in the
  * title, and whole in the text.
  */
 export function TakeOverDialog({
@@ -33,20 +33,21 @@ export function TakeOverDialog({
   useEffect(() => focusIfLost, []);
   const nodes = fold(hosts);
   const counted = hosts.length > 1 && nodes.length > TITLE_SET_MAX;
+  const one = hosts.length === 1;
   const [only] = holders;
   const message =
     holders.length === 1
-      ? `${only.user} is on ${nodes} since ${formatWhen(only.since, now, timeZone)}. Take over?`
-      : `${joinNames(holders.map((h) => h.user))} are on these nodes${counted ? `: ${nodes}` : ''}. Take over?`;
+      ? `${nodes} ${one ? 'has' : 'have'} been assigned to ${only.user} since ${formatWhen(only.since, now, timeZone)}. Reassign ${one ? 'it' : 'them'} to you?`
+      : `These nodes are assigned to ${joinNames(holders.map((h) => h.user))}${counted ? `: ${nodes}` : ''}. Reassign them to you?`;
   return (
     <Modal.Alert
       open
       intent="warning"
       layout="horizontal"
-      title={`Take over ${counted ? nodeCount(hosts.length) : nodes}?`}
+      title={`Reassign ${counted ? nodeCount(hosts.length) : nodes} to you?`}
       message={<span className="wrap-anywhere">{breakable(message)}</span>}
       cancelLabel="Cancel"
-      labels={{ confirm: 'Take over' }}
+      labels={{ confirm: 'Reassign' }}
       onClose={onClose}
       onConfirm={onConfirm}
     />

@@ -121,11 +121,11 @@ With `auto`, the list has from 5 to 10 rows:
 
 When you change a value, the choice that a person had made for it goes, and they see yours.
 
-[What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Issues, nobody on it" an orange one.
+[What each color means](../use/index.md#the-colors-of-the-tiles) is the same on every site, but for the red of the compute nodes, which follows [the two keys above](#when-the-overview-turns-red). With `alerts` or `none`, the other tiles keep a red border and a red number when they turn red, and "Unassigned issues" an orange one.
 
 Those are the colors of the `bluebanquise` preset of [the node map style](look.md#node-map-style). With another preset, `tilesColor` still says which tiles tell their state, and the preset says how: [other colors, a shape, or both](../use/index.md#the-tiles-in-the-other-styles).
 
-While Prometheus does not answer, "Firing alerts" and "Issues, nobody on it" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
+While Prometheus does not answer, "Firing alerts" and "Unassigned issues" are never green: BBUI can no longer tell whether their number is complete. Red and orange stay.
 
 `tilesColor` takes the place of `alertsRed`, which no release had. A `config.json` that still has it works: `false` gives `none`, and `true` gives `alerts`. When both are there, `tilesColor` wins. A later version will stop reading `alertsRed`, so write `tilesColor` instead.
 

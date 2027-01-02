@@ -14,10 +14,10 @@ describe('journal kinds', () => {
       ['action', 'Drain', 'actions', 'Action'],
       ['action', 'Power reset', 'actions', 'Action'],
       ['action', 'Silence', 'actions', 'Action'],
-      ['claim', 'take', 'actions', 'Claim'],
-      ['claim', 'take over', 'actions', 'Claim'],
-      ['claim', 'release', 'actions', 'Claim'],
-      ['claim', 'ended', 'actions', 'Claim'],
+      ['claim', 'take', 'actions', 'Assignment'],
+      ['claim', 'take over', 'actions', 'Assignment'],
+      ['claim', 'release', 'actions', 'Assignment'],
+      ['claim', 'ended', 'actions', 'Assignment'],
       ['removal', 'Removed the text of a note by mlefevre', 'actions', 'Removal'],
     ];
     for (const [kind, action, chip, badge] of cases) {
@@ -34,10 +34,10 @@ describe('journal kinds', () => {
 
   it('names a claim event in words, an action by itself, and leaves the rest to its text', () => {
     const cases: [string, string | null, string | null][] = [
-      ['claim', 'take', 'Took it'],
-      ['claim', 'take over', 'Took it over'],
-      ['claim', 'release', 'Released'],
-      ['claim', 'ended', 'Claim ended'],
+      ['claim', 'take', 'Assigned'],
+      ['claim', 'take over', 'Reassigned'],
+      ['claim', 'release', 'Unassigned'],
+      ['claim', 'ended', 'Assignment ended'],
       ['action', 'Drain', 'Drain'],
       ['removal', 'Removed the text of a note by jdoe', 'Removed the text of a note by jdoe'],
       ['note', null, null],

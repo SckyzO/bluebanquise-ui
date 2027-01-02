@@ -467,14 +467,14 @@ describe('a write', () => {
     const { store, log, last, write } = await running();
     const sent = store.actions.release(['c001'], USER);
     write(sent);
-    await last('claims/release').answer(409, { error: 'alice is on c001, not jdoe.' });
+    await last('claims/release').answer(409, { error: 'c001 is assigned to alice, not to jdoe.' });
     expect(log).toEqual(['claims/release', 'board']);
     await last('board').answer(200, board(2));
     expect(log).toEqual(['claims/release', 'board', 'dependents', 'publish', 'failed']);
     expect(await outcome(sent)).toMatchObject({
       name: 'StoreError',
       kind: 'conflict',
-      message: 'alice is on c001, not jdoe.',
+      message: 'c001 is assigned to alice, not to jdoe.',
     });
     expect(store.board.part().data).toMatchObject({ revision: 2 });
   });
@@ -482,7 +482,7 @@ describe('a write', () => {
   it('in conflict waits 5 s for the board, no more, and asks for it once', async () => {
     const { store, log, last, write } = await running();
     write(store.actions.release(['c001'], USER));
-    await last('claims/release').answer(409, { error: 'alice is on c001, not jdoe.' });
+    await last('claims/release').answer(409, { error: 'c001 is assigned to alice, not to jdoe.' });
     await pass(REREAD_MS - 1);
     expect(log).toEqual(['claims/release', 'board']);
     await pass(1);

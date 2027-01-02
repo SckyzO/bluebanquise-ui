@@ -31,8 +31,8 @@ const PAGE_SIZE = 25;
 const SHARED_MIN = '10rem';
 
 const ACTION_LABELS: Record<NonNullable<Row['action']>, string> = {
-  take: 'Take it',
-  takeOver: 'Take over…',
+  take: 'Assign to me',
+  takeOver: 'Reassign…',
   finish: 'Finish',
 };
 
@@ -108,7 +108,7 @@ function Action({
 
 /**
  * The rows, 25 a page, each column sortable; with no sort, the default order of `stagesOf`. Take
- * it hands over the nodes nobody holds, Take over… the row, for its dialog; Finish opens the host
+ * it hands over the nodes nobody holds, Reassign… the row, for its dialog; Finish opens the host
  * page. A click, or Enter, on a row hands it to `onOpen`, for its panel; a click on its action does
  * not. `canRead` false shows no free text, `canWrite` false disables the actions. With no row, the
  * empty state says why: the filters are the caller's, so `DataTable` cannot tell nothing to show

@@ -63,7 +63,7 @@ The thresholds on a host's memory and temperature charts are those of [the alert
 
 ## Issues are computed, not filed
 
-Nobody opens or closes an issue on the Now tab of Operations. It exists while the packs or Alertmanager say that something is wrong with a node, and its stage follows from the state: a claim makes it Taken, a maintenance moves it.
+Nobody opens or closes an issue on the Now tab of Operations. It exists while the packs or Alertmanager say that something is wrong with a node, and its stage follows from the state: a claim makes it Assigned, a maintenance moves it.
 
 A node is in one issue at most. The first of these names it: a maintenance, a host down, a failed probe, another alert, Slurm down, Slurm drained. The others are listed with it, because most often they follow from the first. Nodes with the same cause that fail together are one issue, and whole racks have their own, with [thresholds the site can set](../configure/tiles.md#operations-thresholds). The code is `src/pages/operations/issues.ts`.
 

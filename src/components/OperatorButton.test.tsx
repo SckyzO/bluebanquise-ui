@@ -22,25 +22,25 @@ describe('OperatorButton', () => {
   it.each(['primary', 'secondary'] as const)(
     'a refused %s button keeps its variant, which Cosmos greys',
     (variant) => {
-      const button = <OperatorButton variant={variant}>Take it</OperatorButton>;
+      const button = <OperatorButton variant={variant}>Assign to me</OperatorButton>;
       const operator = as('operator', button);
-      const enabled = classesOf('Take it').split(' ');
+      const enabled = classesOf('Assign to me').split(' ');
       operator.unmount();
       as('viewer', button);
-      expect(classesOf('Take it').split(' ')).toEqual(expect.arrayContaining(enabled));
+      expect(classesOf('Assign to me').split(' ')).toEqual(expect.arrayContaining(enabled));
     }
   );
 
   it('a refused button stays disabled, reachable by its wrapper, and an operator `why` refuses too', () => {
-    as('operator', <OperatorButton why="Check a node to act on it.">Take it</OperatorButton>);
-    const button = screen.getByRole('button', { name: 'Take it' });
+    as('operator', <OperatorButton why="Check a node to act on it.">Assign to me</OperatorButton>);
+    const button = screen.getByRole('button', { name: 'Assign to me' });
     expect(button).toBeDisabled();
     expect(button.parentElement).toHaveAttribute('tabindex', '0');
   });
 
   it('a viewer gets it disabled, with why in its tooltip', () => {
-    as('viewer', <OperatorButton>Take it</OperatorButton>);
-    const button = screen.getByRole('button', { name: 'Take it' });
+    as('viewer', <OperatorButton>Assign to me</OperatorButton>);
+    const button = screen.getByRole('button', { name: 'Assign to me' });
     expect(button).toBeDisabled();
     expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
   });
@@ -56,8 +56,8 @@ describe('OperatorButton', () => {
       );
       expect(container).toBeEmptyDOMElement();
       unmount();
-      as(role, <OperatorButton>Take it</OperatorButton>, can);
-      expect(screen.getByRole('button', { name: 'Take it' })).toBeInTheDocument();
+      as(role, <OperatorButton>Assign to me</OperatorButton>, can);
+      expect(screen.getByRole('button', { name: 'Assign to me' })).toBeInTheDocument();
     }
   );
 });

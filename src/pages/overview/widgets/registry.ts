@@ -75,7 +75,7 @@ export const WIDGETS: Record<WidgetId, Widget> = {
     // A viewer takes no node.
     isOffered: (site) => site.canRead,
     Body: MyNodesCard,
-    words: 'What I took',
+    words: 'Assigned to me',
     Drawing: MyNodesDrawing,
   },
   racks: {

@@ -646,9 +646,9 @@ describe('claimHosts and releaseHosts', () => {
     expect(w.bbui).toEqual(kept);
   });
 
-  it('a Take it on an item someone just claimed takes only what is still free', () => {
+  it('a Assign to me on an item someone just claimed takes only what is still free', () => {
     const w = createWorld(NOW);
-    // jdoe's Now shows c[018-021] with nobody on it; mlefevre takes c019 from its host page first.
+    // jdoe's Now shows c[018-021] with unassigned; mlefevre takes c019 from its host page first.
     claimHosts(w, ['c019'], 'mlefevre', true);
     w.now += 5000;
     expect(claimHosts(w, expand('c[018-021]'), 'jdoe', false)).toEqual(['c018', 'c020', 'c021']);
@@ -658,7 +658,8 @@ describe('claimHosts and releaseHosts', () => {
       action: 'take',
       by: 'jdoe',
     });
-    // alice's Take it on the same item, a moment later, finds nothing free: no claim, no entry.
+    // alice's Assign to me on the same item, a moment later, finds nothing free: no claim, no
+    // entry.
     const before = structuredClone(w.bbui);
     expect(claimHosts(w, expand('c[018-021]'), 'alice', false)).toEqual([]);
     expect(w.bbui).toEqual(before);
@@ -696,9 +697,11 @@ describe('claimHosts and releaseHosts', () => {
 
     // jdoe holds none of these: 9.5's 409, and nothing changes.
     const before = structuredClone(w.bbui);
-    expect(() => releaseHosts(w, ['c017'], 'jdoe')).toThrow('mlefevre is on c017, not jdoe.');
+    expect(() => releaseHosts(w, ['c017'], 'jdoe')).toThrow(
+      'c017 is assigned to mlefevre, not to jdoe.'
+    );
     expect(() => releaseHosts(w, ['c018', 'c019'], 'jdoe')).toThrow(
-      'There is no claim on c[018-019].'
+      'c[018-019] are not assigned to anyone.'
     );
     expect(() => releaseHosts(w, ['nope'], 'jdoe')).toThrow('nope');
     expect(() => releaseHosts(w, [], 'jdoe')).toThrow();
@@ -725,7 +728,7 @@ describe('claimHosts and releaseHosts on one host, as the host page calls them',
     const w = createWorld(NOW);
     const before = structuredClone(w.bbui);
     expect(() => releaseHosts(w, ['c017'], 'jdoe')).toThrow('mlefevre');
-    expect(() => releaseHosts(w, ['c018'], 'jdoe')).toThrow('no claim');
+    expect(() => releaseHosts(w, ['c018'], 'jdoe')).toThrow('c018 is not assigned to anyone.');
     expect(w.bbui).toEqual(before);
     releaseHosts(w, ['c017'], 'mlefevre');
     expect(claimOf(w, 'c017')).toBeUndefined();

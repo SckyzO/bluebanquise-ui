@@ -13,7 +13,7 @@ export const NODES_COLUMN_WIDEST = { width: '13rem', setMax: 16 };
 
 export const STAGE_LABELS: Record<Stage, string> = {
   detected: 'Detected',
-  taken: 'Taken',
+  taken: 'Assigned',
   maintenance: 'Maintenance',
   back: 'Back',
 };
@@ -79,11 +79,12 @@ export function whoText(row: Row): string | null {
   }
   if (startedBy !== null) return `started by ${startedBy}`;
   // Someone did start a maintenance: with no name, Supervision has not said who.
-  return unknown || row.stage === 'maintenance' ? null : 'nobody';
+  return unknown || row.stage === 'maintenance' ? null : 'unassigned';
 }
 
 /**
- * "25 min ago: "rebooting it"", or, with no text to show, "25 min ago: note by jdoe". The text of a
+ * "25 min ago: "rebooting it"", or, with no text to show, "25 min ago: note by jdoe" and
+ * "25 min ago: Assigned to jdoe". The text of a
  * plan's entry is mostly the reason of the plan: what happened comes first, "Failed: "PDU swap"",
  * unless the text says it by itself.
  */
@@ -95,5 +96,5 @@ export function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: n
     return `${ago}: ${lead}"${update.text}"`;
   }
   const what = update.label ?? KIND_WORDS[update.entryKind] ?? update.entryKind;
-  return `${ago}: ${what} by ${update.by}`;
+  return `${ago}: ${what} ${update.isToAuthor ? 'to' : 'by'} ${update.by}`;
 }

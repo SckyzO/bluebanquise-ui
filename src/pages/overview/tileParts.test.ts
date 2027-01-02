@@ -45,8 +45,8 @@ describe('the parts of the issues', () => {
   it('leave out those that are back', () => {
     const rows = rowsOf({ detected: 5, taken: 3, maintenance: 2, back: 4 });
     expect(said(issueParts(rows))).toEqual([
-      'Nobody 5 bad diamond',
-      'Taken 3 warn square',
+      'Unassigned 5 bad diamond',
+      'Assigned 3 warn square',
       'Maint. 2 free hatched',
     ]);
   });
@@ -174,7 +174,7 @@ describe('the parts on the demo', () => {
     const { rows, counters } = stagesOf(stagesInput({ items, board, snapshot, details }));
     expect(counters.detected.count).toBeGreaterThan(0);
     expect(issueParts(rows)[0]).toMatchObject({
-      label: 'Nobody',
+      label: 'Unassigned',
       value: counters.detected.count,
     });
   };

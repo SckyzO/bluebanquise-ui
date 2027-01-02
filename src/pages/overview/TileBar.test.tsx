@@ -53,7 +53,7 @@ describe('TileBar', () => {
 describe('in another style of the node map', () => {
   const PARTS: TilePart[] = [
     { label: 'Nobody', value: 5, tone: 'bad', shape: 'diamond' },
-    { label: 'Taken', value: 3, tone: 'warn', shape: 'square' },
+    { label: 'Assigned', value: 3, tone: 'warn', shape: 'square' },
     { label: 'Maint.', value: 2, tone: 'free', shape: 'hatched' },
   ];
   const drawn = (preset: PresetId) => {

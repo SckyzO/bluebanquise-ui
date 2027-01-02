@@ -458,7 +458,7 @@ describe('a write', () => {
       seen(error.message, holders(site));
     });
     await pass(0);
-    expect(seen).toHaveBeenCalledExactlyOnceWith('alice is on c017, not jdoe.', [
+    expect(seen).toHaveBeenCalledExactlyOnceWith('c017 is assigned to alice, not to jdoe.', [
       ['c017', 'alice'],
     ]);
     const requests = () => site.asked.filter((path) => path.startsWith(API));

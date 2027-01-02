@@ -7,7 +7,7 @@ icon: lucide/package
 BBUI meets the packs in three ways:
 
 - **The browser** asks them for what the pages show, at `/webui/<pack>/api/` on the address of the page. There is nothing to set, as long as Apache serves BBUI and the packs under the same name.
-- **BBUI's server** asks for the cluster's host list when somebody writes a note, a claim or a repair, to check that the host exists. It needs an address, `BBUI_PACKS_URL`.
+- **BBUI's server** asks for the cluster's host list when somebody writes a note, an assignment or a repair, to check that the host exists. It needs an address, `BBUI_PACKS_URL`.
 - **BBUI's server works with them by itself.** It asks every 30 seconds whether the nodes that somebody took are back in production, and it drains and brings back the nodes of the planned maintenances. It needs [an account of its own](#let-bbui-end-the-claims), and does neither if you give it none.
 
 ```bash
@@ -39,11 +39,11 @@ Then add this option:
 
 BBUI reads the file when it starts, and uses it for every tool it calls in https. When the certificate of the authority changes, restart BBUI.
 
-## Let BBUI end the claims
+## Let BBUI end the assignments {#let-bbui-end-the-claims}
 
-Somebody who takes a node can forget to say "I'm done". With an account on the packs, BBUI ends the claim once the nodes are back in production. The same account runs the [planned maintenances](#what-bbui-does-for-a-planned-maintenance). Its name is always `bbui`.
+Somebody who takes a node can forget to click "Unassign". With an account on the packs, BBUI ends the assignment once the nodes are back in production. The same account runs the [planned maintenances](#what-bbui-does-for-a-planned-maintenance). Its name is always `bbui`.
 
-1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). The planned maintenances need this role, and so does [the age of a failure](#when-failures-began): a `viewer` can end the claims, and no more. Choose a long password that nobody uses elsewhere, since it lets its holder act on the whole cluster:
+1. **Make the account,** with the role `operator`, as you do [for a person](../run/logins.md#add-an-account-or-change-a-password). The planned maintenances need this role, and so does [the age of a failure](#when-failures-began): a `viewer` can end the assignments, and no more. Choose a long password that nobody uses elsewhere, since it lets its holder act on the whole cluster:
 
     ```yaml
     users:
@@ -81,9 +81,9 @@ Somebody who takes a node can forget to say "I'm done". With an account on the p
 
 To change the password, write the new hash in `users.yml` and the new password in the file. BBUI reads the file again by itself.
 
-### When a claim ends
+### When an assignment ends {#when-a-claim-ends}
 
-All the nodes of the claim must be in production for 2 minutes in a row:
+All the nodes of the assignment must be in production for 2 minutes in a row:
 
 - Supervision finds no error on the node, and it is not in maintenance.
 - Slurm has the node up and hears from it. This is for the nodes of Slurm alone.
@@ -91,20 +91,20 @@ All the nodes of the claim must be in production for 2 minutes in a row:
 
 BBUI also waits until 2 minutes after you took the node, which leaves the time to drain it. What the packs say of the node must be that recent too:
 
-- **Supervision** must have probed the node at least 2 minutes after you took it, so a repair is always checked. Its regular pass comes every 30 minutes by default, so the claim can last up to 30 minutes more. To end it sooner, choose **Probe now** once the node is repaired and 2 minutes have passed since you took it. A host that Supervision has never probed does not wait for this.
+- **Supervision** must have probed the node at least 2 minutes after you took it, so a repair is always checked. Its regular pass comes every 30 minutes by default, so the assignment can last up to 30 minutes more. To end it sooner, choose **Probe now** once the node is repaired and 2 minutes have passed since you took it. A host that Supervision has never probed does not wait for this.
 - **Slurm** must have been read again, for a node of Slurm.
 
-A claim on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
+An assignment on nodes that have nothing wrong ends too: drain them, or put them in maintenance, to keep it.
 
 BBUI writes the end in the Journal: "Back in production", by `bbui`.
 
 BBUI ends nothing while a pack, Alertmanager or Prometheus does not answer, or while the Slurm pack cannot read Slurm. The 2 minutes start again after that. A few cases to know:
 
-- **You remove a pack from the site.** Restart BBUI, or it waits for that pack and no claim ends. For Slurm, see also [the planned maintenances](#if-you-remove-slurm-from-the-site).
-- **BBUI starts while a pack answers 404.** A pack that has never answered BBUI, and gives a 404 twice in a row, counts as not installed. Its nodes are then judged without it, and a claim on a node that only this pack held can end. The log says `the worker takes slurm as not installed: it answers 404`.
+- **You remove a pack from the site.** Restart BBUI, or it waits for that pack and no assignment ends. For Slurm, see also [the planned maintenances](#if-you-remove-slurm-from-the-site).
+- **BBUI starts while a pack answers 404.** A pack that has never answered BBUI, and gives a 404 twice in a row, counts as not installed. Its nodes are then judged without it, and an assignment on a node that only this pack held can end. The log says `the worker takes slurm as not installed: it answers 404`.
 - **Prometheus restarts.** Its alerts come back once its rules have run again. The 2 minutes are enough when it collects and runs its rules every minute or more often. A rule that runs less often, or that needs several values, may come too late.
-- **`BBUI_PROMETHEUS_API` leads to a Thanos that has no rules.** It gives no list of alerts, so no claim ends by itself.
-- **A node has left the inventory, or Supervision does not list it.** Release its claim by hand.
+- **`BBUI_PROMETHEUS_API` leads to a Thanos that has no rules.** It gives no list of alerts, so no assignment ends by itself.
+- **A node has left the inventory, or Supervision does not list it.** Click "Unassign" yourself.
 
 ### When failures began
 
@@ -126,7 +126,7 @@ An operator plans it [in Operations](../use/index.md#planned-maintenances) or [w
 
 The reason names the plan and its author, such as `PDU swap (plan p-1, alice)`, so whoever meets a drained node in the packs knows whose it is.
 
-A plan waits for Slurm and Supervision only. When Alertmanager or Prometheus is down, the claims stay and the plans go on.
+A plan waits for Slurm and Supervision only. When Alertmanager or Prometheus is down, the assignments stay and the plans go on.
 
 BBUI checks the role of its account even when no plan is due. If it is too low, `fault` says `bbui needs the operator level.` before a plan needs it.
 

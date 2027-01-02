@@ -610,8 +610,8 @@ describe('the host page', () => {
 
   it("the controls come in the order they are drawn: time range, Pause, Probe now, Power, Actions, then the meta line under them (claim button, Open in), the Alerts tile, the row of section links, then the next line's link", () => {
     mount('/hosts/c017/logs');
-    // mlefevre is on c017: the claim button is Take over, the first stop of the meta line.
-    const claim = screen.getByRole('button', { name: 'Take over' });
+    // mlefevre is on c017: the claim button is Reassign…, the first stop of the meta line.
+    const claim = screen.getByRole('button', { name: 'Reassign…' });
     const openIn = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((tool) =>
       screen.getByRole('button', { name: `Open in ${tool}` })
     );
@@ -1374,22 +1374,22 @@ describe('the host page', () => {
 
   it('the claim line shows only while the host has something to handle', () => {
     const claimButton = () =>
-      screen.queryByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ });
+      screen.queryByRole('button', { name: /^(Assign to me|Unassign|Reassign…)$/ });
     const source = createSimulatorSource();
     // c017 is latched and drained, and mlefevre is on it.
     mount('/hosts/c017', { source });
-    expect(screen.getByText(/^mlefevre is on it since /)).toBeInTheDocument();
-    expect(claimButton()).toHaveAccessibleName('Take over');
+    expect(screen.getByText(/^Assigned to mlefevre since /)).toBeInTheDocument();
+    expect(claimButton()).toHaveAccessibleName('Reassign…');
     cleanup();
 
     // An alert fires on login3, and nothing else: there is something to be on. svc4's is
     // silenced, and holds a claim all the same.
     mount('/hosts/login3', { source });
     expect(screen.getByText('In production')).toBeInTheDocument();
-    expect(claimButton()).toHaveAccessibleName("I'm on it");
+    expect(claimButton()).toHaveAccessibleName('Assign to me');
     cleanup();
     mount('/hosts/svc4', { source });
-    expect(claimButton()).toHaveAccessibleName("I'm on it");
+    expect(claimButton()).toHaveAccessibleName('Assign to me');
     cleanup();
 
     // mg1's alert is pending, c001 has none: nothing to be on.
@@ -1422,22 +1422,24 @@ describe('the host page', () => {
         .sort()
     ).toEqual(['inhibited', 'silenced']);
     mount('/hosts/c001', { source: inhibited });
-    expect(claimButton()).toHaveAccessibleName("I'm on it");
+    expect(claimButton()).toHaveAccessibleName('Assign to me');
   });
 
-  it('Take over asks first, then claims as jdoe', async () => {
+  it('Reassign… asks first, then claims as jdoe', async () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
     const { since } = wholeDetail(source.hostDetail('c017')).store.claim!;
     const at = formatWhen(since, source.getSnapshot().now, undefined);
-    const takeOver = screen.getByRole('button', { name: 'Take over' });
+    const takeOver = screen.getByRole('button', { name: 'Reassign…' });
 
-    // Cancel writes nothing, and gives the focus back to Take over.
+    // Cancel writes nothing, and gives the focus back to Reassign….
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     const ask = within(screen.getByRole('alertdialog'));
-    expect(ask.getByText('Take over c017?')).toBeInTheDocument();
-    expect(ask.getByText(`mlefevre is on c017 since ${at}. Take over?`)).toBeInTheDocument();
+    expect(ask.getByText('Reassign c017 to you?')).toBeInTheDocument();
+    expect(
+      ask.getByText(`c017 has been assigned to mlefevre since ${at}. Reassign it to you?`)
+    ).toBeInTheDocument();
     expect(store.claim).not.toHaveBeenCalled();
     fireEvent.click(ask.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -1445,38 +1447,38 @@ describe('the host page', () => {
     expect(takeOver).toHaveFocus();
 
     fireEvent.click(takeOver);
-    await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' }));
+    await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reassign' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
-    expect(toast.success).toHaveBeenCalledWith('You are on c017');
-    expect(screen.getByText(/^You are on it since /)).toBeInTheDocument();
-    // The line's one button stays where it was, now "I'm done", and keeps the focus.
-    expect(screen.getByRole('button', { name: "I'm done" })).toHaveFocus();
+    expect(toast.success).toHaveBeenCalledWith('c017 is assigned to you');
+    expect(screen.getByText(/^Assigned to you since /)).toBeInTheDocument();
+    // The line's one button stays where it was, now "Unassign", and keeps the focus.
+    expect(screen.getByRole('button', { name: 'Unassign' })).toHaveFocus();
   });
 
-  it('closes the Take over confirmation, writing nothing, when mlefevre is done meanwhile', () => {
+  it('closes the Reassign… confirmation, writing nothing, when mlefevre is done meanwhile', () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
-    const takeOver = screen.getByRole('button', { name: 'Take over' });
+    const takeOver = screen.getByRole('button', { name: 'Reassign…' });
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     reactAct(() => void source.store.release(['c017'], 'mlefevre'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
-    // The line is still there, its one button now "I'm on it", and it keeps the focus.
-    expect(screen.getByRole('button', { name: "I'm on it" })).toHaveFocus();
+    // The line is still there, its one button now "Assign to me", and it keeps the focus.
+    expect(screen.getByRole('button', { name: 'Assign to me' })).toHaveFocus();
   });
 
-  it('closes the Take over confirmation, writing nothing, when someone else takes the claim meanwhile', () => {
+  it('closes the Reassign… confirmation, writing nothing, when someone else takes the claim meanwhile', () => {
     const real = createSimulatorSource();
     const { source, store } = spied(real);
     mount('/hosts/c017', { source });
-    const takeOver = screen.getByRole('button', { name: 'Take over' });
+    const takeOver = screen.getByRole('button', { name: 'Reassign…' });
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     expect(
-      within(screen.getByRole('alertdialog')).getByText(/^mlefevre is on c017 since /)
+      within(screen.getByRole('alertdialog')).getByText(/^c017 has been assigned to mlefevre since /)
     ).toBeInTheDocument();
     // akim takes it over from another page: the question was about mlefevre.
     reactAct(() => void real.store.claim(['c017'], 'akim', true));
@@ -1487,7 +1489,7 @@ describe('the host page', () => {
     expect(takeOver).toHaveFocus();
   });
 
-  it('hands the focus to the h1 when the store ends the claim, with nothing left to handle, under Take over', () => {
+  it('hands the focus to the h1 when the store ends the claim, with nothing left to handle, under Reassign…', () => {
     vi.useFakeTimers();
     try {
       // mlefevre is on c001, which has nothing to handle: the store ends the claim at its next tick.
@@ -1495,7 +1497,7 @@ describe('the host page', () => {
       real.store.claim(['c001'], 'mlefevre', true);
       const { source, store } = spied(real);
       mount('/hosts/c001', { source });
-      const takeOver = screen.getByRole('button', { name: 'Take over' });
+      const takeOver = screen.getByRole('button', { name: 'Reassign…' });
       reactAct(() => takeOver.focus());
       fireEvent.click(takeOver);
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
@@ -1504,17 +1506,17 @@ describe('the host page', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(store.claim).not.toHaveBeenCalled();
       // The line went with its button: the page's heading takes the focus, not <body>.
-      expect(screen.queryByRole('button', { name: /^(I'm on it|Take over)$/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^(Assign to me|Reassign…)$/ })).toBeNull();
       expect(screen.getByRole('heading', { name: 'c001', level: 1 })).toHaveFocus();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('a downgrade with the Take over confirmation open closes it and writes nothing', () => {
+  it('a downgrade with the Reassign… confirmation open closes it and writes nothing', () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
-    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reassign…' }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Become viewer'));

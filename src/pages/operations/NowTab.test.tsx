@@ -88,7 +88,7 @@ describe('NowTab', () => {
     expect(shown()).toEqual(['c017', 'io11', 'c098']);
     // The who counts are those of the stage picked.
     expect(who('All', 3)).toBeChecked();
-    expect(who('Unclaimed', 0)).toBeInTheDocument();
+    expect(who('Unassigned', 0)).toBeInTheDocument();
 
     fireEvent.click(who('Mine', 1));
     expect(where()).toBe('?stage=taken&groupby=person&who=mine');
@@ -117,7 +117,7 @@ describe('NowTab', () => {
     expect(shown()).toEqual(['io11', 'c[211-212]']);
     expect(who('Mine', 2)).toBeChecked();
     expect(who('All', 12)).not.toBeChecked();
-    expect(who('Unclaimed', 5)).not.toBeChecked();
+    expect(who('Unassigned', 5)).not.toBeChecked();
     // The menu a phone shows says the same.
     const menu = screen.getByRole('combobox', { name: 'Who' });
     expect(menu).toHaveValue('mine');
@@ -134,14 +134,14 @@ describe('NowTab', () => {
       /^Returned since your visit2/
     );
     // A stage counts the rows it filters to; its line says how many are new. The 10 of the news are
-    // Detected's 5, Taken's 2, as c098 was Taken before the visit, the 2 returns and a note.
+    // Detected's 5, Assigned's 2, as c098 was Assigned before the visit, the 2 returns and a note.
     expect(newsCounter()).toHaveTextContent('10 new');
     expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
       /^Detected55 new since your visit$/
     );
-    const taken = screen.getByRole('button', { name: /^Taken/ });
-    expect(taken).toHaveTextContent(/^Taken32 new since your visit$/);
-    // Picking Taken shows as many rows as it says.
+    const taken = screen.getByRole('button', { name: /^Assigned/ });
+    expect(taken).toHaveTextContent(/^Assigned32 new since your visit$/);
+    // Picking Assigned shows as many rows as it says.
     fireEvent.click(taken);
     expect(shown()).toEqual(['c017', 'io11', 'c098']);
     fireEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
@@ -165,44 +165,46 @@ describe('NowTab', () => {
     expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
       /^Detected55 new in the last 24 hours$/
     );
-    expect(screen.getByRole('button', { name: /^Taken/ })).toHaveTextContent(
-      /^Taken32 new in the last 24 hours$/
+    expect(screen.getByRole('button', { name: /^Assigned/ })).toHaveTextContent(
+      /^Assigned32 new in the last 24 hours$/
     );
   });
 
-  it('Take it on c145 claims it and toasts "You are on c145"', async () => {
+  it('Assign to me on c145 claims it and toasts "c145 is assigned to you"', async () => {
     const source = seededSource();
     const claim = vi.spyOn(source.store, 'claim');
     renderNow('/operations', { source });
-    await click(within(rowOf('c145')).getByRole('button', { name: 'Take it c145' }));
+    await click(within(rowOf('c145')).getByRole('button', { name: 'Assign to me c145' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c145'], 'jdoe', false);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c145');
-    // Taken now, and mine.
-    expect(within(rowOf('c145')).getByText('Taken')).toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('c145 is assigned to you');
+    // Assigned now, and mine.
+    expect(within(rowOf('c145')).getByText('Assigned')).toBeInTheDocument();
     expect(rowOf('c145')).toHaveTextContent(/, yours/);
   });
 
-  it('after Take it, the focus goes to the row that holds the node, as the button goes with it', async () => {
+  it('after Assign to me, the focus goes to the row that holds the node, as the button goes with it', async () => {
     renderNow();
-    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Assign to me c145' });
     button.focus();
     await click(button);
-    expect(screen.queryByRole('button', { name: 'Take it c145' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign to me c145' })).not.toBeInTheDocument();
     expect(rowOf('c145')).toHaveFocus();
   });
 
-  it('after Take over…, the focus goes to the row too', async () => {
+  it('after Reassign…, the focus goes to the row too', async () => {
     renderNow();
-    const button = within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' });
+    const button = within(rowOf('c017')).getByRole('button', { name: 'Reassign… c017' });
     button.focus();
     fireEvent.click(button);
-    await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' }));
+    await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reassign' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(rowOf('c017')).toHaveFocus();
   });
 
   describe('while the store has not answered the claim', () => {
-    /** Take it on c145, or Take over… on c017 and its answer, from a button that has the focus. */
+    /**
+     * Assign to me on c145, or Reassign… on c017 and its answer, from a button that has the focus.
+     */
     const claimHeld = async (node: 'c145' | 'c017') => {
       const { answer, resolve } = heldAnswer<string[]>();
       const source = seededSource();
@@ -214,12 +216,12 @@ describe('NowTab', () => {
         </BatchRunner>
       );
       renderNow('/operations', { source }, page);
-      const button = within(rowOf(node)).getByRole('button', { name: /^Take / });
+      const button = within(rowOf(node)).getByRole('button', { name: /^(Assign to me|Reassign…) / });
       act(() => button.focus());
       await click(button);
       if (node === 'c017') {
         await click(
-          within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
+          within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reassign' })
         );
       }
       expect(claim).toHaveBeenCalledTimes(1);
@@ -234,12 +236,12 @@ describe('NowTab', () => {
         const { button, answered } = await claimHeld(node);
         expect(button).toHaveFocus();
         await answered();
-        expect(toast.success).toHaveBeenCalledExactlyOnceWith(`You are on ${node}`);
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith(`${node} is assigned to you`);
         expect(rowOf(node)).toHaveFocus();
       }
     );
 
-    /** Take it on `nodes`, one after the other, on a store that has answered none of them. */
+    /** Assign to me on `nodes`, one after the other, on a store that has answered none of them. */
     const takeAll = async (...nodes: string[]) => {
       const answers = nodes.map(() => heldAnswer<string[]>());
       const source = seededSource();
@@ -247,23 +249,23 @@ describe('NowTab', () => {
       for (const { answer } of answers) claim.mockReturnValueOnce(answer);
       renderNow('/operations', { source });
       for (const node of nodes) {
-        const button = within(rowOf(node)).getByRole('button', { name: `Take it ${node}` });
+        const button = within(rowOf(node)).getByRole('button', { name: `Assign to me ${node}` });
         act(() => button.focus());
         await click(button);
       }
       return { claim, answers };
     };
 
-    it('Take it on another row goes once the first has answered, and its row takes the focus', async () => {
+    it('Assign to me on another row goes once the first has answered, and its row takes the focus', async () => {
       const { claim, answers } = await takeAll('c145', 'c330');
       expect(claim).toHaveBeenCalledExactlyOnceWith(['c145'], 'jdoe', false);
       await act(async () => answers[0]!.resolve(['c145']));
       expect(claim).toHaveBeenCalledTimes(2);
       expect(claim).toHaveBeenLastCalledWith(['c330'], 'jdoe', false);
-      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c145');
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('c145 is assigned to you');
       expect(rowOf('c145')).not.toHaveFocus();
       await act(async () => answers[1]!.resolve(['c330']));
-      expect(toast.success).toHaveBeenLastCalledWith('You are on c330');
+      expect(toast.success).toHaveBeenLastCalledWith('c330 is assigned to you');
       expect(rowOf('c330')).toHaveFocus();
     });
 
@@ -275,7 +277,7 @@ describe('NowTab', () => {
       });
       expect(claim).toHaveBeenLastCalledWith(['c330'], 'jdoe', false);
       await act(async () => answers[1]!.resolve(['c330']));
-      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c330');
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('c330 is assigned to you');
     });
 
     it('a second click on a button sends one claim, under way or waiting', async () => {
@@ -312,17 +314,17 @@ describe('NowTab', () => {
     });
   });
 
-  it('after Take it, a row the filters no longer show leaves the focus to the page heading', async () => {
+  it('after Assign to me, a row the filters no longer show leaves the focus to the page heading', async () => {
     renderNow('/operations?stage=detected');
-    const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
+    const button = within(rowOf('c145')).getByRole('button', { name: 'Assign to me c145' });
     button.focus();
     await click(button);
-    // Taken now: out of Detected.
+    // Assigned now: out of Detected.
     expect(shown()).not.toContain('c145');
     expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
   });
 
-  it('Take it on the part of an item nobody holds takes those nodes and names them', async () => {
+  it('Assign to me on the part of an item nobody holds takes those nodes and names them', async () => {
     // c001 and c002 fail the same check at the same time: one item; alice is on c001.
     const hosts = ['c001', 'c002'].map((name) =>
       makeHost(name, {
@@ -341,12 +343,12 @@ describe('NowTab', () => {
     const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
     renderNow('/operations?groupby=person', { source });
     expect(shown()).toEqual(['c001', 'c002']);
-    await click(within(rowOf('c002')).getByRole('button', { name: 'Take it c002' }));
+    await click(within(rowOf('c002')).getByRole('button', { name: 'Assign to me c002' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c002'], 'jdoe', false);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('c002 is assigned to you');
   });
 
-  it('Take it toasts the nodes the store took: a race left one to someone else', async () => {
+  it('Assign to me toasts the nodes the store took: a race left one to someone else', async () => {
     const hosts = ['c001', 'c002'].map((name) =>
       makeHost(name, {
         packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
@@ -363,50 +365,58 @@ describe('NowTab', () => {
     const claim = vi.fn(() => Promise.resolve(['c002']));
     const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
     renderNow('/operations', { source });
-    await click(within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' }));
+    await click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Assign to me c[001-002]' })
+    );
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'jdoe', false);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('c002 is assigned to you');
 
     // Nothing left to take: the toast does not say "You are on", and it warns, it does not succeed.
     claim.mockResolvedValueOnce([]);
-    await click(within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' }));
-    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken: 2 nodes (c[001-002])');
+    await click(
+      within(rowOf('c[001-002]')).getByRole('button', { name: 'Assign to me c[001-002]' })
+    );
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already assigned: 2 nodes (c[001-002])');
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
-  it('Take over… asks first, then takes every node', async () => {
+  it('Reassign… asks first, then takes every node', async () => {
     const source = seededSource();
     const claim = vi.spyOn(source.store, 'claim');
     renderNow('/operations', { source });
-    fireEvent.click(within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' }));
+    fireEvent.click(within(rowOf('c017')).getByRole('button', { name: 'Reassign… c017' }));
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('mlefevre is on c017 since 08:40 UTC. Take over?');
+    expect(dialog).toHaveTextContent(
+      'c017 has been assigned to mlefevre since 08:40 UTC. Reassign it to you?'
+    );
     expect(claim).not.toHaveBeenCalled();
 
-    await click(within(dialog).getByRole('button', { name: 'Take over' }));
+    await click(within(dialog).getByRole('button', { name: 'Reassign' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c017'], 'jdoe', true);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c017');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('c017 is assigned to you');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(rowOf('c017')).toHaveTextContent(/, yours/);
   });
 
-  it('Take over… names every holder, and Cancel sends nothing', async () => {
+  it('Reassign… names every holder, and Cancel sends nothing', async () => {
     const source = seededSource();
     source.store.claim(['c211'], 'alice', true);
     source.store.claim(['c212'], 'mlefevre', true);
     const claim = vi.spyOn(source.store, 'claim');
     renderNow('/operations', { source });
     fireEvent.click(
-      within(rowOf('c[211-212]')).getByRole('button', { name: 'Take over… c[211-212]' })
+      within(rowOf('c[211-212]')).getByRole('button', { name: 'Reassign… c[211-212]' })
     );
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent('alice and mlefevre are on these nodes. Take over?');
+    expect(dialog).toHaveTextContent(
+      'These nodes are assigned to alice and mlefevre. Reassign them to you?'
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(claim).not.toHaveBeenCalled();
   });
 
-  it('a role change closes Take over… and sends nothing', async () => {
+  it('a role change closes Reassign… and sends nothing', async () => {
     const source = seededSource();
     const claim = vi.spyOn(source.store, 'claim');
     function Harness() {
@@ -420,7 +430,7 @@ describe('NowTab', () => {
       );
     }
     renderNow('/operations', { source }, <Harness />);
-    fireEvent.click(within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' }));
+    fireEvent.click(within(rowOf('c017')).getByRole('button', { name: 'Reassign… c017' }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Be a viewer'));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -429,11 +439,11 @@ describe('NowTab', () => {
     expect(claim).not.toHaveBeenCalled();
   });
 
-  it('a viewer reads no free text, and their Take it is disabled', () => {
+  it('a viewer reads no free text, and their Assign to me is disabled', () => {
     renderNow('/operations', { role: 'viewer' });
     expect(rowOf('c098')).toHaveTextContent('Slurm: drained');
     expect(rowOf('c098')).not.toHaveTextContent(/IB link flapping/);
-    expect(within(rowOf('c145')).getByRole('button', { name: 'Take it c145' })).toBeDisabled();
+    expect(within(rowOf('c145')).getByRole('button', { name: 'Assign to me c145' })).toBeDisabled();
     // A search for the hidden reason finds nothing.
     fireEvent.change(screen.getByLabelText('Filter nodes, causes, people'), {
       target: { value: 'flapping' },
@@ -448,7 +458,7 @@ describe('NowTab', () => {
       const stages = within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
       expect(stages.map((stage) => stage.textContent)).toEqual([
         expect.stringMatching(/^Detected5/),
-        expect.stringMatching(/^Taken3/),
+        expect.stringMatching(/^Assigned3/),
         expect.stringMatching(/^In maintenance2/),
       ]);
       // No stage is picked, and no row is of a stage that has no counter.
@@ -463,7 +473,7 @@ describe('NowTab', () => {
     const whoCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[4]!;
     const updateCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[5]!;
     const noTake = () =>
-      expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
+      expect(within(table()).queryByRole('button', { name: /^(Assign to me|Reassign…) / })).toBeNull();
 
     it('before its board has answered, says of no row that nobody is on it', () => {
       renderNow('/operations', { source: storeSource(seededSource()) });
@@ -472,7 +482,7 @@ describe('NowTab', () => {
       expect(updateCell('c330')).toHaveTextContent('—unknown');
       // Who started a maintenance comes from Supervision.
       expect(whoCell('g013')).toHaveTextContent(/started by/);
-      expect(within(table()).queryByText('nobody')).toBeNull();
+      expect(within(table()).queryByText('unassigned')).toBeNull();
       noTake();
       // No counter beside the title: it would count from no visit.
       expect(queryCounter()).toBeNull();
@@ -487,16 +497,16 @@ describe('NowTab', () => {
       expect(shown()).toEqual([]);
       expect(within(table()).getByText("No data yet from BBUI's store")).toBeInTheDocument();
       expect(within(table()).getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Unclaimed' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Unassigned' })).toBeChecked();
       expect(screen.getByRole('radio', { name: 'Mine' })).toBeInTheDocument();
       expect(who('All', 2)).toBeInTheDocument();
       expect(
         within(screen.getByRole('combobox', { name: 'Who' }))
           .getAllByRole('option')
           .map((o) => o.textContent)
-      ).toEqual(['All (2)', 'Mine', 'Unclaimed']);
-      expect(screen.getByRole('button', { name: /^Taken/ })).toHaveTextContent(
-        "Taken—No answer yet from BBUI's store."
+      ).toEqual(['All (2)', 'Mine', 'Unassigned']);
+      expect(screen.getByRole('button', { name: /^Assigned/ })).toHaveTextContent(
+        "Assigned—No answer yet from BBUI's store."
       );
     });
 
@@ -552,9 +562,11 @@ describe('NowTab', () => {
         source: storeSource(seededSource(), { asOf: NOW - 2 * MINUTE, failure }),
       });
       expect(whoCell('io11')).toHaveTextContent('you');
-      expect(whoCell('c330')).toHaveTextContent('nobody');
-      expect(within(rowOf('c330')).getByRole('button', { name: 'Take it c330' })).toBeEnabled();
-      expect(who('Unclaimed', 5)).toBeInTheDocument();
+      expect(whoCell('c330')).toHaveTextContent('unassigned');
+      expect(
+        within(rowOf('c330')).getByRole('button', { name: 'Assign to me c330' })
+      ).toBeEnabled();
+      expect(who('Unassigned', 5)).toBeInTheDocument();
       expect(newsCounter()).toBeInTheDocument();
     });
   });
@@ -633,7 +645,7 @@ describe('NowTab', () => {
       (role) => {
         renderWith(CAN_NOTHING, role);
         // Taking over is the store's: it stays on the node someone else holds.
-        expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Take over… c302'], []]);
+        expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Reassign… c302'], []]);
         // The row with nothing to offer ends as any other with no action.
         const last = (nodes: string) => rowOf(nodes).lastElementChild!.outerHTML;
         expect(last('c301')).toBe(last('c303'));
@@ -670,12 +682,12 @@ describe('NowTab', () => {
     renderNow(`/operations${query}`, { source: fakeSource({ ...snapshot, sources }).source });
     expect(within(table()).getByText(title)).toBeInTheDocument();
     expect(screen.queryByText('Nothing to handle')).toBeNull();
-    const counts = ['Detected', 'Taken', 'In maintenance', 'Back today'].map(
+    const counts = ['Detected', 'Assigned', 'In maintenance', 'Back today'].map(
       (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) }).textContent
     );
     expect(counts).toEqual([
       'Detected—Slurm data is stale',
-      'Taken—Slurm data is stale',
+      'Assigned—Slurm data is stale',
       'In maintenance00 nodes',
       'Back today00 nodes',
     ]);

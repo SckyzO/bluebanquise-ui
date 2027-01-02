@@ -147,11 +147,11 @@ After it:
 - Reload the pages that were open. Until then, they are still those of v0.3.1.
 - Look at the Overview. Its tiles now take the color of their state: [`overview.tilesColor`](../configure/tiles.md#how-the-first-row-starts) turns it off.
 - Look at the racks, if your packs give the groups of the hosts. A group called `rack1` is now a rack, and `iceberg2` an island: [`hosts.rackPrefix` and `hosts.islandPrefix`](../configure/names.md#racks-and-islands) change it.
-- To let BBUI end the claims and run the [planned maintenances](../install/live-site.md#planned-maintenances), [make its account](../install/packs.md#let-bbui-end-the-claims). Until then, both stay off.
+- To let BBUI end the assignments and run the [planned maintenances](../install/live-site.md#planned-maintenances), [make its account](../install/packs.md#let-bbui-end-the-claims). Until then, both stay off.
 
 For your scripts, the calls and what they send stay the same. The answers change a little, mostly once BBUI has its account:
 
-- A claim can end before your script releases it. The release then gets a 409: nothing is left to release.
+- An assignment can end before your script releases it. The release then gets a 409: nothing is left to release.
 - `GET /status` has a new field, `worker`. It is `null` without the account.
 - In the journal, an entry made by a plan has the id of the plan in `plan`, which was always `null`.
 - A node set can have up to 30,000 nodes, in place of 10,000.

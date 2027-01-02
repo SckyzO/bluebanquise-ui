@@ -586,7 +586,7 @@ describe('NeedsCard', () => {
     setWindowWidth(390);
     renderCard();
     expect(cards()[0]).toHaveTextContent(
-      /^Error\s*BMC answers \(bmc\)\s*Detected · c330 · 2 h 12 · nobody/
+      /^Error\s*BMC answers \(bmc\)\s*Detected · c330 · 2 h 12 · unassigned/
     );
   });
 
@@ -657,13 +657,13 @@ describe('NeedsCard', () => {
     expect(container.innerHTML).not.toContain('rack r02 firmware');
   });
 
-  it('says nobody only once the store has answered', () => {
+  it('says unassigned only once the store has answered', () => {
     const { unmount } = renderCard();
-    expect(cell(rowOf('c330'), 'Who')).toHaveTextContent('nobody');
+    expect(cell(rowOf('c330'), 'Who')).toHaveTextContent('unassigned');
     unmount();
     renderCard(storeSource(seeded()));
     expect(bodyRows().length).toBeGreaterThan(0);
-    expect(screen.queryByText('nobody')).toBeNull();
+    expect(screen.queryByText('unassigned')).toBeNull();
   });
 
   describe('with no row', () => {

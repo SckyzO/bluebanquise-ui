@@ -71,11 +71,11 @@ Take a problem so that the others know, and leave a note for the next shift.
 - [Install it](install/requirements.md) on your site, starting with what the site needs.
 - [Run it](run/logins.md): accounts, monitoring, backups and upgrades.
 - [Configure it](configure/index.md) to match your site.
-- [Write from a script](scripts/index.md) to its notes, claims and logbook, or plan a maintenance.
+- [Write from a script](scripts/index.md) to its notes, assignments and logbook, or plan a maintenance.
 - [Work on the code](develop/index.md): get started, how it is built, the tests and the lab.
 
 </div>
 
 ## Good to know
 
-BlueBanquise UI (BBUI) shows what the Supervision, Operation and Slurm packs know, next to the alerts of Alertmanager, the metrics of Prometheus and the logs of Loki. On a live site, BBUI reads the cluster and keeps your team's claims, notes and logbook. It also runs the [maintenances you plan](use/index.md#planned-maintenances). Its pages do not send actions such as probe, drain or power yet: those work in the demo alone.
+BlueBanquise UI (BBUI) shows what the Supervision, Operation and Slurm packs know, next to the alerts of Alertmanager, the metrics of Prometheus and the logs of Loki. On a live site, BBUI reads the cluster and keeps your team's assignments, notes and logbook. It also runs the [maintenances you plan](use/index.md#planned-maintenances). Its pages do not send actions such as probe, drain or power yet: those work in the demo alone.

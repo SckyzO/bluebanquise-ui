@@ -141,7 +141,7 @@ const VIEWS: Record<string, View> = {
     open: at('/'),
     shows: (page) => [
       h1(page, 'Overview'),
-      page.getByText('Issues, nobody on it', { exact: true }),
+      page.getByText('Unassigned issues', { exact: true }),
       page.getByText('Compute in production', { exact: true }),
       firstNeed(page),
       clusterMap(page),
@@ -190,12 +190,12 @@ const VIEWS: Record<string, View> = {
     part: (page) => [
       issue(page).getByRole('heading', { name: 'Nodes' }),
       issue(page).getByRole('table', { name: 'Nodes' }),
-      issue(page).getByText('Took it'),
+      issue(page).getByText('Assigned'),
     ],
     shows: (page) => [
       issue(page).getByRole('heading', { name: 'What they have in common' }),
       issue(page).getByText('IB port 1 errors climb, cable to check'),
-      issue(page).getByText('Took it'),
+      issue(page).getByText('Assigned'),
     ],
   },
   'shots/display': {
@@ -385,12 +385,12 @@ const VIEWS: Record<string, View> = {
     window: { width: 1440, height: 860 },
     open: at('/operations?issue=c145'),
     part: (page) => page.getByRole('dialog'),
-    shows: (page) => [button(page.getByRole('dialog'), 'Take it')],
+    shows: (page) => [button(page.getByRole('dialog'), 'Assign to me')],
   },
   'shots/task-take-over': {
     open: async (page) => {
       await page.goto('/operations?issue=c098');
-      await button(issue(page), 'Take over…').click();
+      await button(issue(page), 'Reassign…').click();
     },
     part: (page) => box(page.getByRole('alertdialog')),
     shows: (page) => [button(page.getByRole('alertdialog'), 'Take over')],

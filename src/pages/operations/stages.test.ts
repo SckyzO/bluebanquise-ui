@@ -90,7 +90,7 @@ describe('the last update of a row whose nodes failed days apart', () => {
 });
 
 describe('stages and who', () => {
-  it('Detected and Taken follow the claims; a partial claim reads "jdoe, on 21 of 32 nodes"; a maintenance with no claim reads "started by mlefevre"', () => {
+  it('Detected and Assigned follow the claims; a partial claim reads "jdoe, on 21 of 32 nodes"; a maintenance with no claim reads "started by mlefevre"', () => {
     const rack = makeItem({ hosts: expand('c[129-160]') });
     const free = makeItem({ hosts: ['c001'] });
     const quiet = makeItem({
@@ -202,14 +202,14 @@ describe('a whole rack and the nodes elsewhere, down for the same cause', () => 
     ]);
   });
 
-  it('another takes the rack: two rows Taken, one holder each', () => {
+  it('another takes the rack: two rows Assigned, one holder each', () => {
     expect(rowsWith([elsewhere, makeClaim('c-2', expand('c[129-160]'), 'alice')])).toEqual([
       ['c[129-160]', 'taken', ['alice'], 32],
       ['c[161-163]', 'taken', ['jdoe'], 3],
     ]);
   });
 
-  it('taken as one row before the last nodes of the rack fell, both stay Taken', () => {
+  it('taken as one row before the last nodes of the rack fell, both stay Assigned', () => {
     const taken = makeClaim('c-1', expand('c[129-152,161-163]'), 'jdoe');
     const sinceOf = (host: string) => NOW - (host >= 'c161' ? 10 : host >= 'c153' ? 4 : 6) * MINUTE;
     expect(rowsWith([taken], sinceOf)).toEqual([
@@ -295,7 +295,7 @@ describe('the counters', () => {
         overdue: false,
       },
       // The one line that warns: someone owes news.
-      taken: { label: 'Taken', count: 3, line: '1 without news for 2 h', overdue: true },
+      taken: { label: 'Assigned', count: 3, line: '1 without news for 2 h', overdue: true },
       maintenance: {
         label: 'In maintenance',
         count: 2,
@@ -335,7 +335,7 @@ describe('the counters', () => {
     );
     const quiet = { overdue: false };
     expect(counters.detected).toEqual({ label: 'Detected', count: 2, line: '3 nodes', ...quiet });
-    expect(counters.taken).toEqual({ label: 'Taken', count: 1, line: '2 nodes', ...quiet });
+    expect(counters.taken).toEqual({ label: 'Assigned', count: 1, line: '2 nodes', ...quiet });
     // Its detail is not read: nothing says it is ready.
     expect(counters.maintenance).toEqual({
       label: 'In maintenance',
@@ -361,7 +361,7 @@ describe('the counters', () => {
     expect(lineOf([long])).toBe(`1 node, oldest 1 h (${long})`);
   });
 
-  it('with ?since=visit, a counter still counts the rows it filters to; Detected and Taken say how many are new', () => {
+  it('with ?since=visit, a counter still counts the rows it filters to; Detected and Assigned say how many are new', () => {
     const visit = NOW - 2 * HOUR;
     const items = [
       makeItem({ hosts: ['c001'], start: visit + MINUTE }),
@@ -386,7 +386,7 @@ describe('the counters', () => {
       overdue: false,
     });
     expect(visitView.counters.taken).toEqual({
-      label: 'Taken',
+      label: 'Assigned',
       count: 2,
       line: '1 new since your visit',
       overdue: false,
@@ -761,6 +761,7 @@ describe('last update', () => {
       by: 'jdoe',
       entryKind: 'note',
       label: null,
+      isToAuthor: false,
       text: 'rebooting it',
     });
     expect(read('c002')).toEqual({
@@ -769,6 +770,7 @@ describe('last update', () => {
       by: 'mlefevre',
       entryKind: 'drain',
       label: 'Drain',
+      isToAuthor: false,
       text: 'IB link flapping',
     });
     expect(read('c003')).toBeNull();
@@ -778,7 +780,8 @@ describe('last update', () => {
       at: NOW - 10 * MINUTE,
       by: 'alice',
       entryKind: 'claim',
-      label: 'Took it',
+      label: 'Assigned',
+      isToAuthor: true,
       text: null,
     });
     expect(read('c005')).toMatchObject({ label: 'Power reset', text: 'Hung on an NFS mount' });
@@ -792,7 +795,7 @@ describe('last update', () => {
       text: null,
     });
     expect(viewer('c002')).toMatchObject({ entryKind: 'drain', label: 'Drain', text: null });
-    expect(viewer('c004')).toMatchObject({ entryKind: 'claim', label: 'Took it', text: null });
+    expect(viewer('c004')).toMatchObject({ entryKind: 'claim', label: 'Assigned', text: null });
     expect(viewer('c005')).toMatchObject({ label: 'Power reset', text: null });
   });
 
@@ -819,7 +822,8 @@ describe('last update', () => {
       at: NOW - 10 * MINUTE,
       by: 'alice',
       entryKind: 'claim',
-      label: 'Took it',
+      label: 'Assigned',
+      isToAuthor: true,
       text: null,
     });
   });
@@ -846,12 +850,13 @@ describe('last update', () => {
       at: NOW - MINUTE,
       by: 'bbui',
       entryKind: 'claim',
-      label: 'Claim ended',
+      label: 'Assignment ended',
+      isToAuthor: false,
       text: null,
     });
   });
 
-  it('"No update for 2 h 40" on Taken only', () => {
+  it('"No update for 2 h 40" on Assigned only', () => {
     const { rows } = stagesOf(seeded());
     const quiet = rows.filter((r) => r.noUpdateFor !== null);
     expect(quiet.map((r) => [r.stage, r.hosts])).toEqual([['taken', ['c098']]]);
@@ -979,7 +984,7 @@ describe('group by', () => {
         false,
         'takeOver',
       ],
-      // Nobody holds the rest: Take it, on those nodes.
+      // Nobody holds the rest: Assign to me, on those nodes.
       [5, [], false, 'take'],
     ]);
     for (const r of people.rows) {
@@ -1003,7 +1008,7 @@ describe('group by', () => {
     expect(stagesOf(input('cause')).rows.map((r) => r.hosts)).toEqual([item.hosts]);
   });
 
-  it('a part reads its own Last update; the free part of a Taken item reads Unclaimed, with no "No update"', () => {
+  it('a part reads its own Last update; the free part of an Assigned item reads Unassigned, with no "No update"', () => {
     const item = makeItem({
       hosts: expand('c[129-160]'),
       start: NOW - 4 * HOUR,
@@ -1037,7 +1042,7 @@ describe('group by', () => {
 
     const parts = stagesOf(stagesInput({ items: [item], board, groupby: 'person' })).rows;
     const [mine, alices, free] = parts;
-    expect(mine.lastUpdate).toMatchObject({ by: 'jdoe', label: 'Took it' });
+    expect(mine.lastUpdate).toMatchObject({ by: 'jdoe', label: 'Assigned' });
     expect(mine.noUpdateFor).toBe(3 * HOUR);
     expect(alices.lastUpdate).toMatchObject({ by: 'alice', text: 'reseating the PDU' });
     expect(alices.noUpdateFor).toBeNull();
@@ -1108,7 +1113,7 @@ describe('group by', () => {
     });
   });
 
-  it('the free part of a split Taken item offers Take it on its nodes, the whole item does not', () => {
+  it('the free part of a split Assigned item offers Assign to me on its nodes, the whole item does not', () => {
     // c[129-144] in r05, nobody on them; c[145-160] in r06, alice on c[145-150].
     const item = makeItem({ hosts: expand('c[129-160]') });
     const input = (groupby: StagesInput['groupby']) =>
@@ -1131,7 +1136,7 @@ describe('group by', () => {
       ['c[129-144]', 'taken', 'take'],
       ['c[145-160]', 'taken', null],
     ]);
-    // What Take it claims is the part's nodes: nobody holds any of them.
+    // What Assign to me claims is the part's nodes: nobody holds any of them.
     const free = stagesOf(input('person')).rows[1];
     expect(freeHosts(free)).toEqual(free.hosts);
   });

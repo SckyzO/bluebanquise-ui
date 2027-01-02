@@ -327,7 +327,7 @@ async function serveLive(
   }
   if (live.worker === null) {
     io.err(
-      'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves, and nobody can plan a maintenance'
+      'bbui: BBUI_SERVICE_PASSWORD_FILE is not set: assignments do not end by themselves, and nobody can plan a maintenance'
     );
   }
   live.worker?.start();

@@ -73,6 +73,8 @@ export function takeOf(
   return { hosts: taken, action: over ? 'take over' : 'take' };
 }
 
+const isOrAre = (names: readonly string[]) => (names.length === 1 ? 'is' : 'are');
+
 /**
  * The user's own hosts among these, each once, in the order given: what a release lets go of.
  * Throws, `conflict`, when the user holds none of them: nobody holds them, or others do.
@@ -88,11 +90,11 @@ export function releaseOf(
   if (mine.length === 0) {
     const others = names.filter((name) => held.has(name));
     if (others.length === 0)
-      throw new StoreError('conflict', `There is no claim on ${fold(names)}.`);
+      throw new StoreError('conflict', `${fold(names)} ${isOrAre(names)} not assigned to anyone.`);
     const by = [...new Set(others.map((name) => held.get(name)!.by))];
     throw new StoreError(
       'conflict',
-      `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
+      `${fold(others)} ${isOrAre(others)} assigned to ${by.join(', ')}, not to ${user}.`
     );
   }
   return mine;

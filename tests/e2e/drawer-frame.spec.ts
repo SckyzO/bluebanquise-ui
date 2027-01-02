@@ -49,8 +49,8 @@ const DRAWERS: {
       await row.first().focus();
       await page.keyboard.press('Enter');
     },
-    foot: ['Probe now', 'Power', /^Actions/, 'Take it'],
-    phone: [/^Actions/, 'Take it'],
+    foot: ['Probe now', 'Power', /^Actions/, 'Assign to me'],
+    phone: [/^Actions/, 'Assign to me'],
   },
   {
     name: 'a rack',
