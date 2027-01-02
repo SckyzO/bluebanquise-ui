@@ -120,8 +120,11 @@ The plan is `waiting`: its drain or its start was more than 15 minutes late. The
 | `Slurm's pack is not found, though it answered on … UTC`                                                 | Put the pack back. If the site no longer has Slurm, [wait until the date it gives](../install/packs.md#if-you-remove-slurm-from-the-site) |
 | `BBUI cannot read the node set of job …, which Slurm's pack still runs`                                  | Wait for the end of this job                                                                                                              |
 | `BBUI was frozen, or cut off from its database`                                                          | Look at the machine and at the database                                                                                                   |
+| `already in a running job`                                                                               | Slurm's pack was draining or resuming these nodes for somebody else. Wait for the end of that job                                         |
 | Another sentence                                                                                         | Usually what the pack said when it refused the nodes                                                                                      |
 | Nothing after the time                                                                                   | BBUI does not know, for example because it restarted meanwhile. Look at the log                                                           |
+
+The nodes in brackets after a reason, as in `already in a running job (c003)`, are those it held. With no brackets, it held them all.
 
 Then start the plan now or cancel it, [in Operations](../use/index.md#when-a-plan-did-not-start) or [with curl](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
 

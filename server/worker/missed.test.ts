@@ -228,6 +228,56 @@ describe('the entry of a plan that was not started', () => {
     expect(await texts()).toEqual([`${DUE_AT}, ${error}`]);
   });
 
+  it('names the nodes that were refused, and what holds each of them', async () => {
+    const id = await cluster.plan(NODES, LATER);
+    const others = {
+      job: 'j9',
+      action: 'drain',
+      by: 'jdoe',
+      reason: 'Kernel',
+      hosts: 'c001',
+      state: 'running',
+      started: DUE / 1000,
+      ended: null,
+    };
+    cluster.site.intercept = ({ path }) => {
+      if (path === 'slurm/api/jobs') return Response.json({ jobs: [others] });
+      if (path !== 'slurm/api/drain') return;
+      return Response.json({ error: 'The controller is in backup mode.' }, { status: 409 });
+    };
+    await runTo(16 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'waiting', step: null, failed: [] });
+    expect(await texts()).toEqual([
+      `${DUE_AT}, already in a running job (c001), and the controller is in backup mode (c[002-004])`,
+    ]);
+  });
+
+  it('names those of a start that the job of somebody else holds', async () => {
+    const id = await cluster.plan(NODES, DRAINED);
+    await runTo(-2 * MINUTE);
+    const theirs = {
+      job: 'j9',
+      action: 'resume',
+      by: 'jdoe',
+      reason: '',
+      hosts: 'c[001-002]',
+      state: 'running',
+      started: (DUE - MINUTE) / 1000,
+      ended: null,
+    };
+    cluster.site.intercept = ({ path }) => {
+      if (path === 'slurm/api/jobs') return Response.json({ jobs: [theirs] });
+      if (!/^supervision\/api\/hosts\/c00[34]\/maintenance$/.test(path)) return;
+      return new Response('', { status: 500 });
+    };
+    await runTo(16 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'waiting', drained: NODES });
+    expect((await said()).at(-1)).toEqual([
+      'not started',
+      `${DUE_AT}, already in a running job (c[001-002]), and Supervision did not answer (c[003-004])`,
+    ]);
+  });
+
   it('forgets a silence that is over', async () => {
     await cluster.plan(NODES, LATER);
     const speak = cluster.played.silence('slurm');

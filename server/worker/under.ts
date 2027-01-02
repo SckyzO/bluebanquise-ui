@@ -181,9 +181,9 @@ export function putBehind({ open }: Under, host: string): void {
   open.set(host, why);
 }
 
-/** What a pack last said of the open hosts of a step, or why it did not: the first that has it. */
-export const whyOpen = ({ open }: Under): string | undefined =>
-  [...open.values()].find((why) => why !== NOT_ASKED && why !== WAS_DOWN);
+/** By host, what a pack last said of those that a step has not taken, or why it said nothing. */
+export const holdsOf = ({ failed, open }: Under): Map<string, string> =>
+  new Map([...failed, ...open].filter(([, why]) => why !== NOT_ASKED && why !== WAS_DOWN));
 
 /** Counts from `at` a call given up later than that: the clock was set back since. */
 export function countFrom({ lost }: Under, at: number): void {
