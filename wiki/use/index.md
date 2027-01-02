@@ -43,7 +43,7 @@ A site without Slurm has "Hosts OK" in place of the infrastructure, and no tile 
 
 The map follows the size of the cluster: [see its views](#the-map). The switch beside it shows the hosts by Supervision, power, Slurm or alerts.
 
-"Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. A site without Slurm has the power alone. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now.
+"Load and power" draws what Slurm has given to jobs, CPUs and GPUs in percent, beside the power of the cluster in kilowatts. A site without Slurm has the power alone. The time range and "Pause" in its header change these charts alone: the numbers at the top are always of now. "Load" and "Power" are its two halves, [each a widget that you can add](#the-add-widget-button). The three share one range and one pause.
 
 For operators, "What happened" lists the errors, the alerts and the actions of the last 24 hours, newest first, at most 30. Each action has one line, with who asked for it and how it went. When nodes failed, click the red text to see [which ones](#what-an-action-did). "Actions" keeps only what someone did. A site without Loki has the actions of Operation and Slurm alone. A live site has the alerts since you opened the page, and [not the errors of Supervision yet](../install/live-site.md).
 
@@ -118,30 +118,35 @@ The tiles follow [the style of the node map](../configure/look.md#node-map-style
 
 The bars, the rings and the charts take the colors of the style too, even when you chose no color for the tiles. The CPUs and the GPUs keep their two colors, which say no state. With High contrast, what is fine is gray. With Shapes only, every state is, and the worst one stands out the most from the tile.
 
-### The "Display" button
+### The "Add widget" button
 
-"Display", at the top right, opens a drawer where you choose what is on the Overview and how it looks, for you alone. Each choice applies at once, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
+"Add widget", at the top right, opens a drawer with the widgets of the Overview: on the left those that you can add, on the right those on the page, line by line. On a phone the button is under the title, and says "Add". Each change applies at once, for you alone, and your browser keeps it. The page stays in use behind the drawer, except on a phone, where the drawer takes the whole screen.
 
-[![The drawer of the Display button: the lines of widgets with their arrows, then the looks of the tiles](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
-[![The drawer of the Display button: the lines of widgets with their arrows, then the looks of the tiles](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
+[![The drawer of the Add widget button: the widgets to add on the left, the lines of the page on the right, with their arrows](../images/shots/add-widget-light.png#only-light)](../images/shots/add-widget-light.png)
+[![The drawer of the Add widget button: the widgets to add on the left, the lines of the page on the right, with their arrows](../images/shots/add-widget-dark.png#only-dark)](../images/shots/add-widget-dark.png)
 
-#### The widgets
-
-"What needs someone" is always on the first line. The cluster map beside it can be hidden: the list then takes the whole width. Under them, each line holds one to four widgets, and "Load and power" counts for two.
+"What needs someone" is always on the first line. The cluster map beside it can be hidden: the list then takes the whole width. Under them, each line has four places. A widget takes one, and "Load and power" two.
 
 | To                | Do this                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Add a widget      | Press "Add". It goes at the end of the last line, or on a new one when that line has no room                                                           |
+| Choose its line   | Press the arrow beside "Add", then "At the end of line 2" or "On a new line"                                                                           |
 | Move a widget     | Press its arrows. It changes place with the one beside it, then goes on a line of its own, then joins the next line. It passes a line that has no room |
 | Move a whole line | Press the arrows beside its name                                                                                                                       |
-| Take a widget off | Press its cross. It goes under "Not on the page"                                                                                                       |
-| Put a widget back | Press "Add". It goes at the end of the last line, or on a new one when there is no room or when "Load and power" is there                              |
+| Take a widget off | Press its cross                                                                                                                                        |
 | Change its form   | Press one of the names under its title, on a widget that has several forms                                                                             |
-| Undo everything   | Press "Back to the site's choice", which also gives back the look of the page                                                                          |
+| Undo everything   | Press "Back to the site's widgets". The look of the page stays as it is                                                                                |
 
-These widgets are not on the page until you or your site put them there:
+From 1400 to 1880 px of window, a line takes two rows or more when its widgets need more than two places. Under 1400 px, each widget has a row of its own: the line that you choose then only shows in a wider window. Under 820 px, the drawer has one list and no lines, and the arrows change the order.
+
+#### The widgets
 
 | Widget          | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Load            | The CPUs and the GPUs that Slurm has given to jobs, in percent                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Power           | The power of the cluster, in kilowatts                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Load and power  | The two in one, side by side. It takes two places. Without Slurm, it has the power alone                                                                                                                                                                                                                                                                                                                                                                                |
+| What happened   | [The last 24 hours](#overview), for an operator or an admin                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Slurm queue     | How many jobs wait, and why. "Partitions" has a row for each partition with a job, five at most: the jobs that run, those that wait, a bar of the reasons, and how long the oldest has waited. A job submitted to two partitions counts in both. "Reasons" has a row for each reason, four at most, with a few words on the common ones. The other reasons show as Slurm gives them, in gray. A viewer has the two totals alone, and so does a site without slurmrestd. |
 | Maintenances    | Those that run and those planned in the next 7 days, on a week or in a list. Click one to open it in Operations, where you [plan them](plan-a-maintenance.md). A red one was not started, and waits for somebody. The list also says the kind of each one, such as "Update", and when one is late: "Due since 08:00", or "was due to end 08:00" for one that still runs. The week says it under the days, when it shows every maintenance                               |
 | My nodes        | The lines of [Operations](#operations) that you took, and the nodes of a maintenance that you started and that nobody took: their state, the cause, and how old it is or how many nodes are ready to go back. A name opens its line in Operations. A node that you took and that Operations no longer lists has a line too                                                                                                                                              |
@@ -149,12 +154,21 @@ These widgets are not on the page until you or your site put them there:
 | Nodes and racks | Both in one widget, with fewer lines                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Storage         | The four fullest file systems, as bars or as curves over 7 days, once your site has written [its expression](../configure/tiles.md#storage). With the bars, "full in about 9 days" follows the pace of the last 7 days: a purge or a large copy changes it                                                                                                                                                                                                              |
 
+"Load" and "Power" can be on the page with "Load and power": the list only says that it has them already.
+
 Here are four of them in the demo:
 
 [![Four widgets of the Overview: the Slurm queue by partition, the maintenances on a week, nodes and racks, and the storage](../images/shots/widgets-light.png#only-light)](../images/shots/widgets-light.png)
 [![Four widgets of the Overview: the Slurm queue by partition, the maintenances on a week, nodes and racks, and the storage](../images/shots/widgets-dark.png#only-dark)](../images/shots/widgets-dark.png)
 
-The drawer only offers the widgets that your site and your role have. "Storage" is always there: until your site has written its expression, it says which setting is missing. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets) or [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
+The drawer only offers the widgets that your site and your role have. "Storage" is always there: until your site has written its expression, it says which setting is missing. When your site changes [its own lines](../configure/tiles.md#the-map-and-the-widgets), your choice of lines goes.
+
+### The "Display" button
+
+"Display", beside "Add widget", opens a drawer where you choose how the Overview looks, for you alone. Each choice applies at once, and your browser keeps it. "Back to the site's look" undoes them all, and leaves your widgets. When your site changes [its own look](../configure/tiles.md#how-the-first-row-starts), your choice on that point goes.
+
+[![The drawer of the Display button: the looks of the tiles, their colors, and the rows of the list](../images/shots/display-light.png#only-light)](../images/shots/display-light.png)
+[![The drawer of the Display button: the looks of the tiles, their colors, and the rows of the list](../images/shots/display-dark.png#only-dark)](../images/shots/display-dark.png)
 
 #### The look of the tiles
 
@@ -166,7 +180,7 @@ The drawer only offers the widgets that your site and your role have. "Storage" 
 | Bars compact  | The bar beside the number, in a lower tile                                               |
 | Rings compact | A small ring beside the number, in a lower tile                                          |
 
-The two compact looks have no tile for the CPUs and GPUs. "Load and power" still draws both, while it is on the page.
+The two compact looks have no tile for the CPUs and GPUs. "Load" and "Load and power" still draw both, while one of them is on the page.
 
 Where the tiles have less room, the ring or the compact bar goes under the number, and a compact tile keeps its words behind an arrow. A phone always has the bars, so its drawer does not offer the looks.
 

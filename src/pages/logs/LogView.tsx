@@ -74,7 +74,8 @@ export function LogView({
   // The run the view was on when it last followed: a run past it started while paused.
   const [followedRun, setFollowedRun] = useState(run);
   if (!paused && followedRun !== run) setFollowedRun(run);
-  const most = useWindow().phone ? PHONE_LINES : MAX_LINES;
+  const { phone } = useWindow();
+  const most = phone ? PHONE_LINES : MAX_LINES;
   const lines = useMemo(() => held.slice(-most), [held, most]);
   const viewerLines = useMemo(() => lines.map(toLine), [lines, toLine]);
   // Where the window of the answer starts. The query is asked once, so its lines are measured
@@ -123,6 +124,8 @@ export function LogView({
           <LogLines
             key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
             aria-label={label}
+            phone={phone}
+            isLoading={loading}
             timeZone={timeZone}
             labels={loading ? NOT_READ : undefined}
             lines={viewerLines}

@@ -1,6 +1,7 @@
 import { OptionPicker, Toggle } from '@sckyzo/cosmos-react';
 import { useId } from 'react';
 import { useWindow } from '../../components/table/widths';
+import { WIDGET_INFO, type WidgetId } from '../../components/widgetLines';
 import { TILES_LOOKS, type TilesLook } from '../../config';
 import { LOOK_LABELS } from '../settings/labels';
 import { LookThumb } from './LookThumb';
@@ -28,6 +29,8 @@ export function DisplayLook() {
   const title = useId();
   // The look changes nothing on a phone.
   const { phone } = useWindow();
+  const has = (id: WidgetId) => widgets.some((line) => line.includes(id));
+  const other = (['load', 'allocated'] as const).find(has);
   const noAllocated = !phone && isCompact(look);
   return (
     <div className="flex flex-col gap-4">
@@ -51,9 +54,7 @@ export function DisplayLook() {
         description={
           noAllocated
             ? 'Not in a compact look'
-            : widgets.some((line) => line.includes('load'))
-              ? 'Load and power has both numbers too'
-              : undefined
+            : other && `${WIDGET_INFO[other].title} has both numbers too`
         }
         disabled={noAllocated}
         checked={cpuGpuTile && !noAllocated}

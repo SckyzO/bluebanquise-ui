@@ -120,6 +120,7 @@ export function Console({
         {children}
         <LogLines
           aria-label={`Console of ${host}`}
+          phone={phone}
           lines={rows}
           columns={[]}
           order="newest-last"

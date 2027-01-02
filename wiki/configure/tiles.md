@@ -30,7 +30,7 @@ A key that you leave out keeps its default. None has a variable.
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `cpuAllocated` | The tile "CPU and GPU allocated" and the CPU line of "Allocated by Slurm" on the Overview, CPUs allocated on the Slurm page | `sum(slurm_cpus_alloc) / sum(slurm_cpus_total)` |
 | `gpuAllocated` | The same tile and the GPU line of "Allocated by Slurm" on the Overview, GPUs allocated on the Slurm page                    | `sum(slurm_gpus_alloc) / sum(slurm_gpus_total)` |
-| `clusterPower` | The Power chart of the Overview                                                                                             | `sum(ipmi_dcmi_power_consumption_watts)`        |
+| `clusterPower` | The Power charts of the Overview                                                                                            | `sum(ipmi_dcmi_power_consumption_watts)`        |
 | `jobsRunning`  | The running curve of the tile "Jobs running" on the Overview, with the Mixed look                                           | `sum(slurm_jobs_running)`                       |
 | `jobsPending`  | The pending curve of the same tile                                                                                          | `sum(slurm_jobs_pending)`                       |
 
@@ -42,11 +42,11 @@ Each is a PromQL expression of 1 to 1000 characters that gives one series:
 
 If an expression gives several series, BBUI takes the first. If the one of the GPUs gives none, the Overview has the CPUs alone in its tile, with no GPU line, and the Slurm page has no GPU tile.
 
-An expression that Prometheus refuses gives no banner. The tile says "The query failed", and "Load and power" on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay. For the jobs, the tile keeps its bar and does not say why: a bar in "Jobs running" with the Mixed look can mean an expression that is refused or gives nothing.
+An expression that Prometheus refuses gives no banner. The tile says "The query failed", and the card of the chart on the Overview names what it lacks, such as "Could not read the power", with the answer of Prometheus. The other lines stay. For the jobs, the tile keeps its bar and does not say why: a bar in "Jobs running" with the Mixed look can mean an expression that is refused or gives nothing.
 
 PromQL has double quotes, and so does JSON: write each one as `\"`, and each backslash as `\\`. See [the quoting traps](index.md#quoting-traps).
 
-The help icon of a line, of the Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load and power". Those of the jobs show only in Settings. The demo draws its own data whatever the expression. When it is not the default, it marks it "Simulated", but for the jobs.
+The help icon of a line, of a Power chart or of a tile of the Slurm page shows its expression. The tile of the Overview has none: its two expressions are beside the lines of "Load" and "Load and power". Those of the jobs show only in Settings. The demo draws its own data whatever the expression. When it is not the default, it marks it "Simulated", but for the jobs.
 
 ## Storage
 
@@ -131,7 +131,7 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## The map and the widgets
 
-The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Display" button](../use/index.md#the-display-button):
+The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Add widget" button](../use/index.md#the-add-widget-button):
 
 | Key       | Default                                                             | What it sets                                                                                            |
 | --------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -141,7 +141,9 @@ The first line of the Overview has "What needs someone", with the cluster map be
 
 | Widget       | What it is                                                                                                                                                                                                              | Places |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `load`       | "Load and power"                                                                                                                                                                                                        | 2      |
+| `allocated`  | "Load": the CPUs and the GPUs that Slurm has given to jobs. Only on a site with the Slurm pack                                                                                                                          | 1      |
+| `power`      | "Power": the power of the cluster                                                                                                                                                                                       | 1      |
+| `load`       | "Load and power": the two in one. Without the Slurm pack, it has the power alone                                                                                                                                        | 2      |
 | `happened`   | "What happened". A viewer does not have it, nor does a site with neither Loki nor the Operation or Slurm pack: the other widgets take its room                                                                          | 1      |
 | `queue`      | "Slurm queue": how many jobs wait, and why. Only on a site with the Slurm pack. A viewer has the totals alone, and so does a site without [slurmrestd](../install/slurmrestd.md)                                        | 1      |
 | `plans`      | "Maintenances": those planned in the next 7 days. Only on a site where BBUI has [an account on the packs](../install/packs.md#let-bbui-end-the-claims). A viewer reads their kind and their nodes, and not their reason | 1      |
@@ -172,7 +174,7 @@ A site that shows the queue by reason, on a line of its own:
 }
 ```
 
-A line has four places, and its widgets share its width by their places. "Load and power" beside one other widget takes three fifths of it, in line with the map. From 1400 to 1880 px of window, a row has two places, so "Load and power" is alone on its own. On a narrower window, each widget has a row. The order never changes.
+A line has four places, and its widgets share its width by their places. "Load and power" beside one widget of one place takes three fifths of it, in line with the map. From 1400 to 1880 px of window, a row has two places, so "Load and power" is alone on its own. On a narrower window, each widget has a row. The order never changes.
 
 "What happened" beside another widget scrolls in the height of its row. Alone, it is as tall as its list.
 
@@ -189,7 +191,7 @@ BBUI corrects what it cannot use, and the banner of the configuration says it:
 
 When you change the map, the lines or the form of a widget, the choice that a person had made for it goes, and they see yours.
 
-A widget that is on no line asks nothing of any source. Without "Load and power" and without the tile of the CPUs and the GPUs, BBUI does not ask Prometheus for their numbers on the Overview.
+A widget that is on no line asks nothing of any source. BBUI asks Prometheus for the CPUs and the GPUs on the Overview only while "Load", "Load and power" or their tile is there, and for the power only while "Power" or "Load and power" is. What several of them show is asked once.
 
 ## The history of the services
 

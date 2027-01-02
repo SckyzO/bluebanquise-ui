@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { keepChoice, OVERVIEW_CHOICE_KEYS } from '../app/keptChoice';
+import { TimeRangeContext } from '../app/timeRangeContext';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { newsCounter } from '../components/news/fixtures/news';
 import { ConfigContext, DEFAULT_CONFIG, type Config, type KpiKey } from '../config';
@@ -198,6 +199,12 @@ function withoutEvents(): DataSource {
   return reshaped(createSimulatorSource(), (s) => ({ ...s, events: [], actions: [] }));
 }
 const displayButton = () => screen.getByRole('button', { name: 'Display' });
+/** "Add" alone on a phone. */
+const addButton = () => screen.getByRole('button', { name: /^Add( widget)?$/ });
+function pickRange(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: /^Time range: / }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: label }));
+}
 const happenedTitle = () => screen.queryByRole('heading', { name: 'What happened' });
 
 describe('Overview', () => {
@@ -265,6 +272,7 @@ describe('Overview', () => {
       screen.getByRole('heading', { level: 1 }),
       newsCounter(),
       servicesWord(),
+      addButton(),
       displayButton(),
       ...TILES.map((label) => screen.getByText(label)),
       needs(),
@@ -314,25 +322,30 @@ describe('Overview', () => {
   });
 
   it('gives the focus back to the button, another one once the window is that of a phone', async () => {
-    setWindowWidth(2560);
     renderOverview();
-    const before = displayButton();
-    before.focus();
-    fireEvent.click(before);
-    act(() => setWindowWidth(390));
-    expect(displayButton()).not.toBe(before);
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(displayButton()).toHaveFocus());
+    for (const button of [displayButton, addButton]) {
+      act(() => setWindowWidth(2560));
+      const before = button();
+      before.focus();
+      fireEvent.click(before);
+      act(() => setWindowWidth(390));
+      expect(button()).not.toBe(before);
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(button()).toHaveFocus());
+    }
   });
 
-  it('has the button beside the title on a phone, and the services under', () => {
+  it('has the two buttons beside the services on a phone, and the whole line for the title', () => {
     setWindowWidth(390);
     renderOverview();
     const title = screen.getByRole('heading', { level: 1 });
-    const line = displayButton().parentElement!;
-    expect(line).toContainElement(title);
-    expect(line).not.toContainElement(servicesWord());
-    expect(line.nextElementSibling).toBe(servicesWord());
+    const line = servicesWord().parentElement!;
+    expect(line.firstElementChild).toBe(servicesWord());
+    expect(line.lastElementChild).toContainElement(addButton());
+    expect(line.lastElementChild).toContainElement(displayButton());
+    // The count of the news comes and goes beside the title: the page does not move.
+    expect(line.previousElementSibling).toContainElement(title);
+    expect(line.previousElementSibling).toContainElement(newsCounter());
   });
 
   it('changes at once with what the button says, and is the same the next time', () => {
@@ -395,10 +408,42 @@ describe('Overview', () => {
     expect(within(tile(ALLOCATED)).queryByRole('img')).toBeNull();
   });
 
+  it.each([
+    ['load', '?range=6h'],
+    ['power', '?range=6h'],
+    // No card has the range: nothing of it in the address.
+    ['queue', ''],
+  ] as const)(
+    'with the card %s, has the range picked on another page in its URL: "%s"',
+    (id, search) => {
+      const config = {
+        ...DEFAULT_CONFIG,
+        overview: { ...DEFAULT_CONFIG.overview, widgets: [[id]] },
+      };
+      const Search = () => <output data-testid="search">{useLocation().search}</output>;
+      render(
+        <ConfigContext value={{ config, warning: null }}>
+          <DataSourceProvider source={createSimulatorSource()}>
+            <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
+              <TimeRangeContext value={{ pick: '6h', setPick: () => {} }}>
+                <MemoryRouter>
+                  <Overview />
+                  <Search />
+                </MemoryRouter>
+              </TimeRangeContext>
+            </RoleContext>
+          </DataSourceProvider>
+        </ConfigContext>
+      );
+      expect(screen.getByTestId('search').textContent).toBe(search);
+    }
+  );
+
   it('has the range and Pause on the card they change, and none at the top of the page', () => {
     renderOverview();
     const card = within(loadCard());
-    expect(screen.getAllByLabelText('Time range')).toEqual([card.getByLabelText('Time range')]);
+    const range = { name: 'Time range: Last 30 minutes' };
+    expect(screen.getAllByRole('button', range)).toEqual([card.getByRole('button', range)]);
     expect(screen.getAllByRole('button', { name: 'Pause' })).toEqual([
       card.getByRole('button', { name: 'Pause' }),
     ]);
@@ -484,9 +529,7 @@ describe('Overview', () => {
     renderTiles({ source });
     await findAllocated();
     const value = said(ALLOCATED);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
-      target: { value: '6h' },
-    });
+    pickRange('Last 6 hours');
     await findPower('last 6 hours');
     expect(said(ALLOCATED)).toBe(value);
     await act(async () => open());
@@ -502,9 +545,7 @@ describe('Overview', () => {
     });
     renderTiles({ source });
     await waitFor(() => expect(tile('CPU allocated')).toBeInTheDocument());
-    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
-      target: { value: '6h' },
-    });
+    pickRange('Last 6 hours');
     await findPower('last 6 hours');
     // Once for the tile and the line of the chart.
     expect(asked).toBe(1);

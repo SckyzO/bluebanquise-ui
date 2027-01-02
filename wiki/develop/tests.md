@@ -148,7 +148,7 @@ GitHub runs these on each pull request to `main` that changes more than Markdown
 
 When a browser test fails there, the page of the run on GitHub keeps an archive for 7 days, such as `browser-tests-2-of-4`. For each test that failed, it holds a trace: every step, with the page as it was, and the error. The pictures of the tests on a phone are there too, in `phone/`. Open a `trace.zip` on [trace.playwright.dev](https://trace.playwright.dev), which reads the file in your browser and sends it nowhere.
 
-A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add the file to the `paths` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
+A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add its folder to the job `changes` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
 
 On every pull request, Markdown alone included, and after every merge, it also runs the format check, `make test-docs`, `make docs-pictures`, `make docs`, then `make docs-demo`.
 
@@ -156,7 +156,9 @@ GitHub also runs CodeQL, which looks for vulnerable patterns in the code, on the
 
 A merge does not publish this wiki or the demo online: a [release](#releases) does. The site describes the last version, and `main` may be ahead of it.
 
-It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
+GitHub refuses a merge into `main` until two results are green: `make docs`, and `CI`, a last job that waits for all those of the first list. On a pull request of Markdown alone, these are skipped and `CI` is green. When one fails, "Re-run failed jobs" runs it again, and `CI` after it.
+
+The CI does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 
 GitHub's machines are slower than most. If a unit test times out there and not on yours, run its file with less than half a processor (two whole ones do not show it):
 
@@ -182,6 +184,8 @@ I make the releases. A version takes one pull request, `chore(release): 0.3.0` f
     git tag -a v0.3.0 -m v0.3.0 origin/main
     git push origin v0.3.0
     ```
+
+    Check the version and the commit before you push: nobody can move or remove a `v*` tag on GitHub afterwards. A tag put by mistake costs its number, and the release takes the next one.
 
     The tag builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
 

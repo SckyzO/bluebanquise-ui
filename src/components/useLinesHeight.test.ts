@@ -18,6 +18,13 @@ describe('the height of the lines', () => {
     expect(linesHeight({ screen: 1000, page: 1038, panel: 500, box: 320 })).toBe(772);
   });
 
+  it('stays as it is when the line that says so takes room while lines load', () => {
+    const at = { screen: 1000, page: 1038 - 40, panel: 500, box: 320 };
+    // 321 px are left: enough. The line takes 110.
+    expect(linesHeight(at)).toBe(321);
+    expect(linesHeight({ ...at, page: at.page + 110 }, true)).toBe(211);
+  });
+
   it('keeps 200 px on a screen too low for the panel', () => {
     expect(linesHeight({ screen: 320, page: 1038, panel: 500, box: 320 })).toBe(200);
   });
