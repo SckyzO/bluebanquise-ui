@@ -93,6 +93,27 @@ test('the button of an action opens its result, with the focus in it, then on wh
   await expect(search).toBeFocused();
 });
 
+test('an action that runs has a line in the bell, which opens its window until the result', async ({
+  page,
+}) => {
+  await page.goto('/hosts');
+  await bootFromNetwork(page, 'c[328-330]', false);
+  const bell = page.getByRole('button', { name: /^Notifications/ });
+  await expect(bell).toHaveAccessibleDescription('1 action running');
+  await bell.click();
+  const line = page.getByRole('button', {
+    name: /^Operation: Next boot: network \(PXE\).*Running/,
+  });
+  await expect(line).toContainText('by you · 3 nodes: c[328-330]');
+  await line.click();
+  const title = page.getByRole('dialog', { name: /^Next boot: network/ }).getByRole('heading', {
+    level: 2,
+  });
+  await expect(title).toHaveText('Next boot: network (PXE): 1 of 3 failed', { timeout: 20_000 });
+  await expect(bell).not.toHaveAccessibleDescription(/running/);
+  await expect(toast(page, 'Next boot: network (PXE)')).toHaveCount(0);
+});
+
 test('a service that stops answering has a toast that opens the Overview, and a line, as its return', async ({
   page,
 }) => {
