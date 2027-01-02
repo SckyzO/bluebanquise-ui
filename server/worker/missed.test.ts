@@ -31,6 +31,7 @@ async function downUntil(sinceDue: number): Promise<void> {
   await cluster.tick();
 }
 
+const BUSY = 'already in a running job';
 const said = async () => (await cluster.entries()).map(({ action, text }) => [action, text]);
 const texts = async () => (await said()).map(([, text]) => text);
 const sent = (call: string) => cluster.writes().filter((one) => one === call).length;
@@ -173,6 +174,34 @@ describe('the entry of a plan that was not started', () => {
     expect(await cluster.row(id)).toMatchObject({ state: 'waiting', step: null });
     expect(await texts()).toEqual([
       `${DUE_AT}, BBUI was down from 2026-12-28 10:00 to 2026-12-28 10:01 UTC, and Slurm did not answer`,
+    ]);
+  }, 20_000);
+
+  it('gives that silence beside the nodes that were refused before it', async () => {
+    const id = await cluster.plan(NODES, LATER);
+    const theirs = {
+      job: 'j9',
+      action: 'drain',
+      by: 'jdoe',
+      reason: 'Kernel',
+      hosts: 'c001',
+      state: 'running',
+      started: DUE / 1000,
+      ended: null,
+    };
+    cluster.site.intercept = ({ path }) =>
+      path === 'slurm/api/jobs' ? Response.json({ jobs: [theirs] }) : undefined;
+    cluster.played.delay('slurm/api/drain');
+    await runTo(0);
+    expect((await cluster.row(id)).work.get('c001')).toMatchObject({ note: BUSY });
+    const speak = cluster.played.silence('slurm');
+    await downUntil(30 * SECOND);
+    await runTo(60 * MINUTE);
+    speak();
+    await cluster.run(3 * MINUTE);
+    expect(await cluster.row(id)).toMatchObject({ state: 'waiting', step: null });
+    expect(await texts()).toEqual([
+      `${DUE_AT}, ${BUSY} (c001), and Slurm did not answer (c[002-004])`,
     ]);
   }, 20_000);
 

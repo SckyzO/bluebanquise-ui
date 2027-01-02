@@ -124,7 +124,7 @@ The plan is `waiting`: its drain or its start was more than 15 minutes late. The
 | Another sentence                                                                                         | Usually what the pack said when it refused the nodes                                                                                      |
 | Nothing after the time                                                                                   | BBUI does not know, for example because it restarted meanwhile. Look at the log                                                           |
 
-The nodes in brackets after a reason, as in `already in a running job (c003)`, are those it held. With no brackets, it held them all.
+The nodes in brackets after a reason, as in `already in a running job (c003)`, are those it held. With no brackets, it held them all. A node that no reason names was left to the person who had taken it out, or BBUI does not know what held it.
 
 Then start the plan now or cancel it, [in Operations](../use/index.md#when-a-plan-did-not-start) or [with curl](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
 

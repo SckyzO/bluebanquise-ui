@@ -181,9 +181,18 @@ export function putBehind({ open }: Under, host: string): void {
   open.set(host, why);
 }
 
-/** By host, what a pack last said of those that a step has not taken, or why it said nothing. */
-export const holdsOf = ({ failed, open }: Under): Map<string, string> =>
-  new Map([...failed, ...open].filter(([, why]) => why !== NOT_ASKED && why !== WAS_DOWN));
+/**
+ * By host, what a pack last said of those that a step has not taken, or why it said nothing. `silent`:
+ * the last silence that the step has met, for those that nothing else was said of.
+ */
+export function holdsOf({ failed, open }: Under, silent: string | undefined): Map<string, string> {
+  const holds = new Map(failed);
+  for (const [host, why] of open) {
+    const last = why === NOT_ASKED || why === WAS_DOWN ? silent : why;
+    if (last !== undefined) holds.set(host, last);
+  }
+  return holds;
+}
 
 /** Counts from `at` a call given up later than that: the clock was set back since. */
 export function countFrom({ lost }: Under, at: number): void {
@@ -311,7 +320,7 @@ export function closed(row: PlanRow, name: TakeOut, step: Under, at: number): Pl
   return { ...next, drainRan: true, drainEnded: at, slurmUntil, drained: taken };
 }
 
-/** The nodes that failed, by reason, as an entry gives them. */
+/** The nodes by what they failed with, or by what held them, as an entry gives them. */
 export function byReason({ hosts }: PlanRow, byHost: ReadonlyMap<string, string>): Failures {
   const failures: Failures = new Map();
   for (const host of hosts) {
