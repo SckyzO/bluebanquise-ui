@@ -56,7 +56,11 @@ test('an action on many nodes keeps its title and its buttons on a short screen,
   await count.fill((await count.getAttribute('placeholder'))!);
   await confirm.click();
   await expect(title).toHaveText(/: \d+ of \d+ done$/);
-  await expectFramed(page, title, dialog.getByRole('button', { name: 'Close', exact: true }));
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test('a plan longer than a week keeps its title and its buttons on a phone held sideways', async ({

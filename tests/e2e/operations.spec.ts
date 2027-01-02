@@ -876,16 +876,14 @@ test.describe('The issue panel', () => {
 
     await drawer.getByRole('button', { name: 'Actions' }).click();
     await page.getByRole('menuitem', { name: /^Drain…/ }).click();
-    const dialog = panel(page, 'Drain c330');
+    const dialog = panel(page, /^Drain/);
     await expect(dialog.getByRole('textbox', { name: /^Reason/ })).toHaveValue(
       'BMC answers (bmc), '
     );
     await expect(dialog.getByRole('list', { name: /impact/i })).toBeVisible();
     await dialog.getByRole('textbox', { name: /^Reason/ }).fill('BMC answers (bmc), drained');
     await dialog.getByRole('button', { name: 'Drain c330' }).click();
-    await expect(dialog.getByRole('list', { name: 'Nodes' }).getByRole('listitem')).toHaveCount(1);
-    await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('c330');
-    await expect(dialog.getByRole('list', { name: 'Nodes' })).toContainText('Done');
+    await expect(dialog.getByRole('heading', { name: 'Drain: c330 done' })).toBeVisible();
     // The result says what the action took.
     await expect(dialog.getByText('c330 is now assigned to you.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();

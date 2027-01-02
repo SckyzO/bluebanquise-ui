@@ -40,7 +40,7 @@ for (const [width, height] of [
     await expect(result.getByRole('button', { name: 'Close', exact: true }).last()).toBeFocused();
     await expect(result.getByRole('list', { name: 'Nodes' }).getByRole('link')).toHaveText(IN_RACK);
     await result.getByRole('button', { name: 'Show the 131' }).press('Enter');
-    await expect(result.getByText('c[001,003,005', { exact: false })).toBeFocused();
+    await expect(result.locator(':focus')).toContainText('c[001,003,005');
     // Nothing wider than its box, from the names to the dialog in the page.
     const wide = await result.evaluate((el) =>
       [el, ...el.querySelectorAll('div, ul, p')]
