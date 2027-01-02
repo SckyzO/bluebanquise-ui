@@ -114,6 +114,8 @@ async function selectHosts(page: Page, nodes: string) {
 }
 const selection = (page: Page) => page.locator('[data-selection-bar]');
 
+const consolePanel = (page: Page) => page.getByRole('region', { name: 'Console', exact: true });
+
 /** "Add a probe", on that kind of probe. */
 async function openAddProbe(page: Page, kind: string) {
   await page.goto('/hosts?tab=groups');
@@ -556,6 +558,22 @@ const VIEWS: Record<string, View> = {
       await page.getByRole('log', { name: 'Host logs' }).getByRole('button').last().click();
     },
     shows: (page) => [dialog(page, 'Log line')],
+  },
+  'shots/task-console': {
+    window: { width: 1440, height: 1100 },
+    open: async (page) => {
+      await openG042(page);
+      await page.getByRole('main').getByRole('link', { name: /^Console/ }).click();
+      await field(consolePanel(page), 'Find in the console').fill('NVRM');
+      await button(consolePanel(page), 'Next').click();
+    },
+    part: consolePanel,
+    shows: (page) => [
+      consolePanel(page).getByText('Line 2 of 2', { exact: true }),
+      consolePanel(page).getByText(/GPU is lost\. Reboot the system/),
+      button(consolePanel(page), 'Previous'),
+      button(consolePanel(page), 'Next'),
+    ],
   },
   'shots/task-test-probe': {
     window: { width: 1440, height: 800 },
