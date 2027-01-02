@@ -25,6 +25,15 @@ describe('ListSearch', () => {
     expect(cross()).toBeNull();
   });
 
+  it('is emptied by Escape, which then does no more', () => {
+    render(<Bench />);
+    fireEvent.change(field(), { target: { value: 'r01' } });
+    // `false` says that the page's own Escape leaves this one alone.
+    expect(fireEvent.keyDown(field(), { key: 'Escape' })).toBe(false);
+    expect(field()).toHaveValue('');
+    expect(fireEvent.keyDown(field(), { key: 'Escape' })).toBe(true);
+  });
+
   it('is what the / key reaches', () => {
     render(<Bench />);
     expect(filterInput()).toBe(field());

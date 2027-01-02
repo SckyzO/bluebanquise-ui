@@ -135,7 +135,18 @@ test.describe('at 1280x720, too low for the least frame', () => {
     expect(set.width).toBeGreaterThanOrEqual(64);
     expect(count.x - (set.x + set.width)).toBeCloseTo(12, 0);
     expect(button.x - (count.x + count.width)).toBeCloseTo(8, 0);
-    expect(button.x + button.width).toBeLessThanOrEqual(whole.x + whole.width);
+    // The cut set gives way to the buttons only: they end near the end of the bar.
+    expect(
+      await bar(page)
+        .locator('span[title]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth)
+    ).toBe(true);
+    const last = (await bar(page)
+      .getByRole('button', { name: /^Actions/ })
+      .boundingBox())!;
+    const left = whole.x + whole.width - (last.x + last.width);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThan(48);
   });
 
   test('a reason that is cut has its title under the pointer, and opens the host', async ({

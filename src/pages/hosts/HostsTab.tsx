@@ -55,8 +55,7 @@ const nameOf = (h: Host) => h.name;
 const pageOf = (h: Host) => `/hosts/${h.name}`;
 
 /**
- * The state chips, the field of the node set and the table of the hosts, which sorts, searches and
- * filters, and whose bar acts on the selected ones. On a phone, which has no such field, the node
+ * The state chips, the field of the node set and the table of the hosts, which sorts and filters, and whose bar acts on the selected ones. On a phone, which has no such field, the node
  * set of a link shows as a tag, and a sentence names those of its hosts that are not in the
  * inventory. A viewer gets no link to the host pages.
  */
@@ -200,9 +199,9 @@ export function HostsTab({
     [selectedHosts, hidden, openRequest]
   );
 
-  // The hosts of another state, group or node set start from the first one. For the table they are
+  // The hosts of another state, group, node set or search start from the first one. For the table they are
   // new rows, as a snapshot brings, which move nothing: it goes back to the top for its own page,
-  // sort, search and filters only. It gives no handle on its box, the parent of the `<table>`.
+  // sort and filters only. It gives no handle on its box, the parent of the `<table>`.
   useLayoutEffect(() => {
     const box = list.current?.querySelector('table')?.parentElement;
     if (box) box.scrollTop = 0;

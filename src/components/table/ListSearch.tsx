@@ -6,6 +6,7 @@ import { useRef, type ComponentProps } from 'react';
  * The search of a list: the last of its line of filters, at the right of the page and 288 px wide,
  * or the whole width on a phone. The `/` key reaches it. `AppTable` takes its text as `search`.
  * The cross, which Cosmos's field has not yet (cosmos#966), empties it and gives it the focus back.
+ * Escape empties it too, as it does a browser's own search field.
  */
 export function ListSearch({
   onChange,
@@ -17,7 +18,15 @@ export function ListSearch({
 }) {
   const box = useRef<HTMLDivElement>(null);
   return (
-    <div ref={box} className="relative ms-auto w-full sm:w-72">
+    <div
+      ref={box}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || props.value === '') return;
+        event.preventDefault();
+        onChange('');
+      }}
+      className="relative ms-auto w-full sm:w-72"
+    >
       <SearchInput
         data-shortcut-filter=""
         className="[&>input]:pe-9"

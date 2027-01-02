@@ -129,7 +129,7 @@ const hostNamed = (hosts: Host[], name: string) => hosts.find((h) => h.name === 
 const EVERY_ROW = { timeout: 20_000 };
 
 describe('the filter the / key reaches', () => {
-  it('is the search box of the table', () => {
+  it('is the search of the list', () => {
     renderHosts();
     const input = filterInput();
     expect(input).toBeInstanceOf(HTMLInputElement);
@@ -606,6 +606,16 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(names()).toHaveLength(50);
   });
 
+  it('clears the search with the column filters that hide the hosts it found', async () => {
+    await open('/hosts?q=c00');
+    pickSlurm('Not a Slurm node');
+    expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByRole('textbox', { name: 'Search the hosts' })).toHaveValue('');
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(names().length).toBeGreaterThan(9);
+  });
+
   it('opens a group from the Groups tab without the column filters, in the same order', async () => {
     await open('/hosts');
     pickSlurm('Not a Slurm node');
@@ -900,6 +910,13 @@ describe('the Racks tab', () => {
     fireEvent.click(tab(/^Racks/));
     expect(screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ })).toHaveValue('r-c');
     expect(racks()).toEqual(before);
+    // Another search starts from its first page, and "Clear filters" ends one that finds nothing.
+    search('r-c0');
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
+    search('nothing');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByRole('textbox', { name: 'Search the racks' })).toHaveValue('');
+    expect(racks()).toHaveLength(50);
   });
 
   it('opens the hosts of a rack from their first page, though they were listed already', async () => {

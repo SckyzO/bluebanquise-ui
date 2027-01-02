@@ -97,6 +97,7 @@ function Table<T>({
   stickyHeader = place === 'page' ? 'page' : 'box',
   rows,
   search = '',
+  filters,
   onClear,
   emptyAction,
   ...props
@@ -107,14 +108,19 @@ function Table<T>({
     () => (onPhone && phone ? phoneColumns(columns, phone) : columns),
     [onPhone, phone, columns]
   );
-  const found = useMemo(
-    () => (search.trim() === '' ? rows : shownBy(rows, columns, search, {})),
-    [rows, columns, search]
-  );
+  const canClear = onClear !== undefined;
+  const found = useMemo(() => {
+    if (search.trim() === '') return rows;
+    const matches = shownBy(rows, columns, search, {});
+    // When its own filters hide the last rows, the table offers a "Clear filters" that would leave
+    // this search. With no row at all it shows the one below, which empties both.
+    return canClear && shownBy(matches, columns, '', filters ?? {}).length === 0 ? [] : matches;
+  }, [rows, columns, search, filters, canClear]);
   return (
     <DataTable
       {...props}
       rows={found}
+      filters={filters}
       emptyAction={
         onClear && search.trim() !== '' && rows.length > 0 ? (
           <Button variant="secondary" size="sm" onClick={onClear}>
