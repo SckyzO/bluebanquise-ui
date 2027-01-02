@@ -3,7 +3,7 @@ import { boxes, switchRole } from './helpers';
 
 // Every page has one head and one set of spaces (src/components/PageHead.tsx and PageFrame.tsx).
 
-// The Overview and a host's keep 20 px under their head and between their rows, to be seen whole.
+// The Overview and a host keep 20 px under their head, to be seen whole.
 // `controls` are those of the head, in order, and `filled` says that the last is filled.
 const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolean }[] = [
   { url: '/', under: 20 },
@@ -20,7 +20,7 @@ const PAGES: { url: string; under?: number; controls?: string[]; filled?: boolea
     controls: ['Time range', 'Pause', 'Power', 'Actions', 'Probe now'],
     filled: true,
   },
-  { url: '/hosts/c330/metrics' },
+  { url: '/hosts/c330/metrics', under: 20 },
   { url: '/slurm' },
   { url: '/alerts' },
   { url: '/alerts?tab=rules' },
@@ -118,7 +118,7 @@ test('there are 20 px under the tabs, and 24 between two cards, or 20 on the Ove
   expect(await under(links, page.locator('[data-host-section]'))).toBe(20);
   expect(await under(card('Probes'), card('Jobs'))).toBe(20);
 
-  await page.goto('/hosts/c330/probes');
+  await page.goto('/hosts/c001/probes');
   expect(await under(links, page.locator('[data-host-section]'))).toBe(20);
 
   await page.goto('/profile?tab=preferences');

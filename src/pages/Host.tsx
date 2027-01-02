@@ -247,7 +247,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // they are.
   const filled = section === 'overview';
   return (
-    <PageFrame fills={filled} isTight={filled}>
+    <PageFrame fills={filled} isTight>
       <HostPageHeader
         input={input}
         verdict={verdict}
@@ -277,13 +277,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         gpus={gpus}
         absent={absent}
       />
-      {/* 20 px under the links, as under the tabs of the other pages: 24, less 4, and the 20 of the
-          Overview as they are. */}
-      {next !== null && <div className={filled ? undefined : '-mt-1'}>{next}</div>}
-      <div
-        data-host-section={section}
-        className={`${next === null && !filled ? '-mt-1' : ''} ${filled ? HANDS_ON : ''}`}
-      >
+      {next}
+      <div data-host-section={section} className={filled ? HANDS_ON : undefined}>
         <Outlet
           context={
             {
