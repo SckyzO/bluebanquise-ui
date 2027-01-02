@@ -1071,26 +1071,69 @@ describe('the planner', () => {
 
   const LATE = START + 10 * MIN;
 
+  // The resume of another plan, which runs on c033 until the test ends it.
+  function resumeOfAnother(w: World): World['actions'][number] {
+    const job: World['actions'][number] = {
+      ...w.actions[0]!,
+      id: 'resume-of-another',
+      action: 'resume',
+      state: 'running',
+      by: 'bbui',
+      hosts: ['c033'],
+    };
+    w.actions.push(job);
+    return job;
+  }
+
   it(
     'a plan that waits for the nodes of another is not missed, however late',
     () => {
       const w = createWorld(NOW);
       const plan = createPlan(w, input({ startsAt: DRAIN }), 'alice');
-      // The resume of another plan, which has not ended.
-      const resuming: World['actions'][number] = {
-        ...w.actions[0]!,
-        id: 'resume-of-another',
-        action: 'resume',
-        state: 'running',
-        by: 'bbui',
-        hosts: ['c033'],
-      };
-      w.actions.push(resuming);
+      const resuming = resumeOfAnother(w);
       for (const at of [DRAIN, DRAIN + 20 * MIN]) to(w, at);
       expect(plan).toMatchObject({ state: 'scheduled', drainRan: false });
       resuming.state = 'success';
       to(w, DRAIN + 21 * MIN);
       expect(plan).toMatchObject({ state: 'running', drained: NODES, maintained: NODES });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'and is given up at its end, when it still waits for them',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input(), 'alice');
+      resumeOfAnother(w);
+      for (const at of [DRAIN, START, END - 1000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'scheduled', drainRan: false });
+      to(w, END);
+      expect(plan).toMatchObject({ state: 'cancelled', cancelledAt: END, drained: [] });
+      expect(steps(w, plan).slice(1)).toEqual([['cancelled', 'c[033-036]', 'bbui']]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'but a Drain only plan that drained them gives them back, when it waits beyond its end',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
+      to(w, DRAIN);
+      to(w, DRAIN + MIN);
+      expect(plan).toMatchObject({ state: 'scheduled', drained: NODES });
+      const resuming = resumeOfAnother(w);
+      for (const at of [START, END, END + MIN]) to(w, at);
+      expect(plan.state).toBe('scheduled');
+      resuming.state = 'success';
+      for (const at of [1000, 2000, 60_000]) to(w, END + MIN + at);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(NODES.some((name) => drained(w, name))).toBe(false);
+      expect(steps(w, plan).slice(2)).toEqual([
+        ['Resume', 'c[033-036]', 'bbui'],
+        ['ended', 'c[033-036]', 'bbui'],
+      ]);
     },
     PLAN_TIMEOUT
   );

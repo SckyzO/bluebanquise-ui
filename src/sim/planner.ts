@@ -509,9 +509,10 @@ export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {
     // Its other moves do not say that a plan waits for the nodes of another.
     if (nextMove(plan, w.now, null)?.type === 'expire') expirePlan(w, plan);
-    if (plan.state !== 'scheduled' || w.now >= plan.endsAt) continue;
-    if (dueStep(plan, w.now) === null || waits(w, plan)) continue;
+    if (plan.state !== 'scheduled' || dueStep(plan, w.now) === null || waits(w, plan)) continue;
     if (dueStep(plan, w.now) === 'drain') drainStep(w, plan);
     if (dueStep(plan, w.now) === 'start') startStep(w, plan);
+    // A Drain only plan starts however late: the timer of its end may have passed.
+    if (dueStep(plan, w.now) === 'end') endStep(w, plan);
   }
 };
