@@ -145,6 +145,41 @@ test('the Director fits in a screen of 720 px, with the steps of a scenario', as
   expect(panel.y + panel.height).toBeLessThanOrEqual(720);
 });
 
+for (const { width, height } of [
+  { width: 2560, height: 1440 },
+  { width: 1280, height: 720 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${width} x ${height}, the step that runs stays in sight in the list`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?director=1');
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'GPU failure on g042' }).click();
+    const list = director.getByRole('list', { name: 'Steps' });
+    const current = list.locator('[aria-current="step"]');
+    const inSight = () =>
+      expect(async () => {
+        const [box, step] = await boxes(page, list, current);
+        expect(step.y).toBeGreaterThanOrEqual(box.y - 1);
+        expect(step.y + step.height).toBeLessThanOrEqual(box.y + box.height + 1);
+      }).toPass({ timeout: 5_000 });
+    for (let i = 1; i <= 8; i++) {
+      await page.keyboard.press('PageDown');
+      await expect(current).toContainText(String(i));
+      await inSight();
+    }
+    // Opened again, the card shows where the scenario is.
+    await director.getByRole('button', { name: 'Collapse the Director' }).click();
+    await page.getByRole('button', { name: 'Expand the Director' }).click();
+    await inSight();
+    // Another scenario starts at the top of its list.
+    await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  });
+}
+
 test('a host page open when its host goes says so, and nothing breaks', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

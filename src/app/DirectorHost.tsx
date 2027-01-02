@@ -42,20 +42,20 @@ export function DirectorHost({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
-  const { scenario, step, error } = useDirectorState(director);
+  const { scenario, step, error, refusals } = useDirectorState(director);
   const view = scenario?.steps[step]?.view;
 
   useDirectorKeys(director, onToggle);
 
   // What the Director had when the app was drawn is not new: in a demo with its login page, the next
   // one to log in finds the scenario of the one before.
-  const seen = useRef({ scenario, step, error });
+  const seen = useRef({ scenario, step, refusals });
 
   useEffect(() => {
-    if (seen.current.error === error) return;
-    seen.current.error = error;
+    if (seen.current.refusals === refusals) return;
+    seen.current.refusals = refusals;
     if (error !== null) toast.error('Step refused', { description: error });
-  }, [error]);
+  }, [error, refusals]);
 
   // Where the app is, for the step effect below: it must not run again when the user moves on.
   const { pathname, search } = useLocation();
