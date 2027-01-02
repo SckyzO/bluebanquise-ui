@@ -32,7 +32,7 @@ function batched(count: number, gone: number, over: Partial<Sent> = {}): Sent {
 function read(sent: Sent, after: number, seen: ActionJob[] = []) {
   const jobs = new Map(seen.map((job) => [job.id, job]));
   const noTime = hasNoTime(sent, SENT_AT + after);
-  const words = { call: 'batch', noTime, timeZone: 'UTC' } as const;
+  const words = { call: 'batch', noTime, isMine: false, timeZone: 'UTC' } as const;
   const result = resultOf(sent, jobs, words);
   return { ...result, count: countOf(result, sent), next: nextText(sent, result, jobs, words) };
 }

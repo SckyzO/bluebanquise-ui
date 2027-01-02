@@ -8,6 +8,7 @@ import { Notifications } from '../../app/Notifications';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
+import { expand } from '../../data/nodeset';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { ActionDialog } from './ActionDialog';
@@ -32,16 +33,23 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-/** The dialog of `key` on `hosts`, confirmed. `close` takes it away, and leaves the rest. */
-function confirm(key: DialogKey, hosts: string[], title: RegExp) {
-  const source = createSimulatorSource();
+/**
+ * The dialog of `key` on `hosts`, confirmed. `close` takes it away, and leaves the rest. Without its
+ * bell, what is said is said by another page.
+ */
+function confirm(
+  key: DialogKey,
+  hosts: string[],
+  title: RegExp,
+  { source = createSimulatorSource(), hasBell = true } = {}
+) {
   const ui = (open: boolean) => (
     <DataSourceProvider source={source}>
       <PreferencesProvider>
         <RoleContext value={roleValue({ user: 'jdoe', role: 'admin' }, CAN_ALL, null)}>
           <MemoryRouter>
             <BatchRunner>
-              <Notifications />
+              {hasBell && <Notifications />}
               {open && (
                 <ActionDialog
                   item={{ key, hosts, leftOut: [] }}
@@ -57,6 +65,8 @@ function confirm(key: DialogKey, hosts: string[], title: RegExp) {
     </DataSourceProvider>
   );
   const view = render(ui(true));
+  const typed = screen.queryByRole('textbox', { name: /^Type \d+ to confirm/ });
+  if (typed !== null) fireEvent.change(typed, { target: { value: String(hosts.length) } });
   fireEvent.click(screen.getByRole('button', { name: title }));
   return { close: () => view.rerender(ui(false)) };
 }
@@ -84,4 +94,40 @@ it('closed before the end, a notice says how it ended', () => {
   close();
   play(30_000);
   expect(said()).toEqual([expect.stringMatching(/Drain/)]);
+});
+
+it('an action that another page sends in batches has one line, whose open window says it alone', async () => {
+  const source = createSimulatorSource();
+  const { close } = confirm('powerReset', expand('c[213-322]'), /^Power reset/, {
+    source,
+    hasBell: false,
+  });
+  close();
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  render(
+    <DataSourceProvider source={source}>
+      <PreferencesProvider>
+        <RoleContext value={roleValue({ user: 'akim', role: 'operator' }, CAN_ALL, null)}>
+          <MemoryRouter>
+            <BatchRunner>
+              <Notifications />
+            </BatchRunner>
+          </MemoryRouter>
+        </RoleContext>
+      </PreferencesProvider>
+    </DataSourceProvider>
+  );
+  await wait(1_000);
+  fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+  const line = screen.getByRole('button', { name: /^Operation: Power reset/ });
+  expect(line).toHaveTextContent('by jdoe · 50 nodes sent so far');
+  fireEvent.click(line);
+  const window = screen.getByRole('dialog', { name: 'Power reset: running, 50 nodes sent so far' });
+  await wait(10_000);
+  expect(window).toHaveAccessibleName('Power reset: running, 100 nodes sent so far');
+  expect(window).toHaveTextContent('jdoe sends it in batches.');
+  await wait(40_000);
+  expect(window).toHaveAccessibleName(/^Power reset: \d+ of 110 (done|failed)$/);
+  // The bell's notices: the page that sends has its own on its last batch.
+  expect(said().filter((title) => String(title).startsWith('Operation: '))).toEqual([]);
 });

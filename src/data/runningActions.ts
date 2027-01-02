@@ -4,7 +4,7 @@ import { TAKE_OUT_OF_PRODUCTION, actionName, notSentName } from './actionNames';
 import type { ActionJob, JournalEntry } from './model';
 
 export interface RunningAction {
-  /** Its first job's id. */
+  /** Its journal entry's id for an action in batches, its job's for one request. */
   id: string;
   pack: ActionJob['pack'];
   /** "Power reset". */
@@ -28,85 +28,99 @@ const CLOCKS_MS = 60_000;
 
 /**
  * How long an action in batches stays with no job that runs. The next batch comes 10 s after the one
- * before, or as it ends; past this, the page that sent them is gone, and nothing says so.
+ * before, or as it ends, and a hidden tab may send it a minute late, which a live site lists up to
+ * 30 s later. Past this, the page that sent them is gone, and nothing says so.
  */
-export const BATCH_SILENCE_MS = 60_000;
+export const BATCH_SILENCE_MS = 120_000;
 
 const nameOf = (job: ActionJob) => actionName(job.pack, job.action);
 
-/** Whether `job` is what the entry records: a take-out is a drain for its pack. */
-const isOf = (job: ActionJob, { action, by, at }: JournalEntry) =>
-  job.by === by &&
-  job.started >= at - CLOCKS_MS &&
-  (nameOf(job) === action ||
-    (action === TAKE_OUT_OF_PRODUCTION && job.pack === 'slurm' && job.action === 'drain'));
+/** An entry of the journal, with the jobs that it started. */
+interface Sending {
+  entry: JournalEntry;
+  all: Set<string>;
+  jobs: ActionJob[];
+  /** The nodes of `jobs`. */
+  sent: Set<string>;
+}
 
 /**
- * `jobs` as the packs list them, and the newest entries of the journal. Newest action first. An
- * action in batches stays once it is over: its last batches may start and end between two lists.
+ * Whether `entry` may have started `job`: a take-out is a drain for its pack. An action sends each
+ * node once, so a job on a node that it sent is another action.
+ */
+const mayBeOf = (job: ActionJob, { entry, all, sent }: Sending) =>
+  job.by === entry.by &&
+  (nameOf(job) === entry.action ||
+    (entry.action === TAKE_OUT_OF_PRODUCTION && job.pack === 'slurm' && job.action === 'drain')) &&
+  // One request goes as it is written, batches later too.
+  job.started >= entry.at - CLOCKS_MS &&
+  (entry.batches !== null || job.started <= entry.at + CLOCKS_MS) &&
+  job.hosts.every((host) => all.has(host) && !sent.has(host));
+
+/**
+ * `jobs` as the packs list them, those that they listed before (`gone`), which a send of many batches
+ * pushes out, and the newest entries of the journal. Newest action first. An action in batches stays
+ * once it is over: its last batches may start and end between two lists.
  */
 export function runningActions(
   jobs: readonly ActionJob[],
+  gone: readonly ActionJob[],
   entries: readonly JournalEntry[],
   now: number
 ): RunningAction[] {
-  const running: RunningAction[] = [];
-  const taken = new Set<ActionJob>();
-  const byStart = [...jobs].sort((a, b) => a.started - b.started);
   const actions = entries.filter((entry) => entry.kind === 'action');
+  const sendings = actions
+    .map((entry): Sending => ({ entry, all: new Set(entry.hosts), jobs: [], sent: new Set() }))
+    .sort((a, b) => b.entry.at - a.entry.at);
+  const listed = new Set(jobs);
+  const isRunning = (job: ActionJob) => job.state === 'running' && listed.has(job);
 
-  // The newest first: two sends of one user on the same nodes each keep their jobs.
-  for (const entry of actions.filter((e) => e.batches !== null).sort((a, b) => b.at - a.at)) {
-    const all = new Set(entry.hosts);
-    const mine = byStart.filter(
-      (job) => !taken.has(job) && isOf(job, entry) && job.hosts.every((host) => all.has(host))
-    );
-    if (mine.length === 0) continue;
-    for (const job of mine) taken.add(job);
-    const hosts = mine.flatMap((job) => job.hosts);
-    const left = actions.find(
-      ({ action, by, at, hosts: unsent }) =>
-        action === notSentName(entry.action ?? '') &&
-        by === entry.by &&
-        at >= entry.at &&
-        unsent.every((host) => all.has(host))
-    );
-    const isWhole = hosts.length + (left?.hosts.length ?? 0) >= all.size;
-    const last = Math.max(...mine.map((job) => job.ended ?? job.started));
-    const first = mine[0]!;
+  const running: RunningAction[] = [];
+  for (const job of [...gone, ...jobs].sort((a, b) => a.started - b.started)) {
+    const fits = sendings.filter((one) => mayBeOf(job, one));
+    // The last send before it, or else the first one after it, by the clock of the pack.
+    const sending = fits.find(({ entry }) => entry.at <= job.started) ?? fits.at(-1);
+    if (sending !== undefined) {
+      sending.jobs.push(job);
+      for (const host of job.hosts) sending.sent.add(host);
+      if (sending.entry.batches !== null) continue;
+    }
+    if (!isRunning(job)) continue;
     running.push({
-      id: first.id,
+      id: job.id,
+      pack: job.pack,
+      name: nameOf(job),
+      by: job.by,
+      reason: job.reason || (sending?.entry.text ?? ''),
+      since: job.started,
+      jobs: [job],
+      hosts: job.hosts,
+      total: null,
+      isOver: false,
+    });
+  }
+
+  for (const { entry, all, jobs: mine, sent } of sendings) {
+    const first = mine[0];
+    if (entry.batches === null || first === undefined) continue;
+    // Sent, or left unsent: an entry for each batch that the pack refused, and one for a stop.
+    const settled = new Set(sent);
+    for (const { action, by, at, hosts } of actions) {
+      if (action !== notSentName(entry.action ?? '') || by !== entry.by || at < entry.at) continue;
+      if (hosts.every((host) => all.has(host))) for (const host of hosts) settled.add(host);
+    }
+    const last = Math.max(...mine.map((job) => job.ended ?? job.started));
+    running.push({
+      id: entry.id,
       pack: first.pack,
       name: nameOf(first),
       by: first.by,
       reason: entry.text,
       since: first.started,
       jobs: mine,
-      hosts,
+      hosts: [...sent],
       total: all.size,
-      isOver:
-        !mine.some((job) => job.state === 'running') && (isWhole || now - last >= BATCH_SILENCE_MS),
-    });
-  }
-
-  for (const job of byStart) {
-    if (job.state !== 'running' || taken.has(job)) continue;
-    const entry = actions.find((e) => {
-      if (e.batches !== null || !isOf(job, e)) return false;
-      const all = new Set(e.hosts);
-      return job.hosts.every((host) => all.has(host));
-    });
-    running.push({
-      id: job.id,
-      pack: job.pack,
-      name: nameOf(job),
-      by: job.by,
-      reason: job.reason || (entry?.text ?? ''),
-      since: job.started,
-      jobs: [job],
-      hosts: job.hosts,
-      total: null,
-      isOver: false,
+      isOver: !mine.some(isRunning) && (settled.size >= all.size || now - last >= BATCH_SILENCE_MS),
     });
   }
   return running.sort((a, b) => b.since - a.since);

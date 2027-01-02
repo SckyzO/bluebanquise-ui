@@ -238,7 +238,7 @@ A click on a tile opens the rack at the side: its nodes, what is wrong on them, 
 
 The bell, at the top right, lists the alerts that fire. For [operators](roles.md), it also lists the actions that ended, whoever sent them. The line of an action says how many nodes failed. You can also have [what is new since your visit](#choose-where-the-news-shows) at the top of it.
 
-While an action runs, operators have a line for it above the others, with who sent it and on which nodes, and a small blue wheel turns on the bell. The line opens the window of the action, which shows its result when it ends. An action sent in batches has one line for all of them, and only the person who sent it can stop the rest. These lines are not counted in the number on the bell, and go away when the action ends. A viewer does not have them.
+While an action runs, operators have a line for it above the others, with who sent it and on which nodes, and a small blue wheel turns on the bell. The line opens the window of the action, which shows its result when it ends. An action sent in batches has one line for all of them, and only the page that sent it can stop the rest. These lines are not counted in the number on the bell, and go away when the action ends. When the page that sends the batches is closed, the line goes two minutes after the last batch ended. A viewer does not have them.
 
 A new line also shows for ten seconds at the bottom right, with a button. For an alert, the line and the button open its detail on the Alerts page, or the list when several alerts came together. The detail of an alert that has ended since says so.
 

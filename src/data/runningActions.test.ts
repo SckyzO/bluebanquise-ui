@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { jobOf, names } from '../components/actions/fixtures/dialog';
 import type { ActionJob, JournalEntry } from './model';
-import { BATCH_SILENCE_MS, runningActions } from './runningActions';
+import { BATCH_SILENCE_MS, runningActions as grouped } from './runningActions';
+
+/** With no job that left the lists. */
+const runningActions = (jobs: ActionJob[], entries: JournalEntry[], now: number) =>
+  grouped(jobs, [], entries, now);
 
 const AT = Date.UTC(2026, 11, 11, 9);
 const RESET = { pack: 'operation', action: 'power reset', by: 'mlefevre' } as const;
@@ -50,7 +54,7 @@ describe('the actions that run', () => {
     const jobs = [batch(2, false), batch(1)];
     expect(runningActions(jobs, [entry()], AT + 12_000)).toEqual([
       {
-        ...{ id: 'j-1', pack: 'operation', name: 'Power reset', by: 'mlefevre', since: AT },
+        ...{ id: 'e1', pack: 'operation', name: 'Power reset', by: 'mlefevre', since: AT },
         ...{ reason: 'new BIOS', jobs: [batch(1), batch(2, false)], hosts: names(4), total: 8 },
         isOver: false,
       },
@@ -79,9 +83,9 @@ describe('the actions that run', () => {
     const far = { ...batch(1, false), id: 'f', hosts: names(2, 40) };
     const found = runningActions([batch(1, false), other, far], [entry()], now);
     expect(found.map(({ id, total }) => [id, total])).toEqual([
-      ['j-1', 8],
       ['o', null],
       ['f', null],
+      ['e1', 8],
     ]);
     const old = entry({ id: 'e0', at: AT - 3_600_000, text: 'old' });
     expect(runningActions([batch(1, false)], [entry(), old], now)[0]!.reason).toBe('new BIOS');
@@ -99,5 +103,39 @@ describe('the actions that run', () => {
       name: 'Drain',
       reason: 'disk',
     });
+  });
+
+  it('a retry on nodes of a send in batches is an action of its own', () => {
+    const four = [1, 2, 3, 4].map((n) => batch(n));
+    const again = { ...batch(1, false), id: 'r', hosts: names(1), started: AT + 600_000 };
+    const now = AT + 601_000;
+    const retry = entry({
+      id: 'e9',
+      hosts: names(1),
+      batches: null,
+      text: 'again',
+      at: again.started,
+    });
+    const read = (entries: JournalEntry[]) =>
+      runningActions([again, ...four], entries, now)
+        .filter((action) => !action.isOver)
+        .map(({ id, jobs, reason }) => [id, jobs.length, reason]);
+    expect(read([retry, entry()])).toEqual([['r', 1, 'again']]);
+    // Sent out of BBUI: nothing says why.
+    expect(read([entry()])).toEqual([['r', 1, '']]);
+    expect(read([entry({ batches: null })])).toEqual([['r', 1, '']]);
+  });
+
+  it('keeps its id and its count when the pack lists its first batches no more', () => {
+    const [found] = grouped([batch(3, false)], [batch(1), batch(2)], [entry()], AT + 22_000);
+    expect(found).toMatchObject({ id: 'e1', hosts: names(6), isOver: false });
+  });
+
+  it('is over as its last batch ends when the pack refused several', () => {
+    const refused = [2, 3].map((n) =>
+      entry({ ...stopped, id: `n${n}`, hosts: names(2, 2 * n - 1), at: AT + n * 10_000 })
+    );
+    const [found] = runningActions([batch(4), batch(1)], [...refused, entry()], AT + 36_000);
+    expect(found!.isOver).toBe(true);
   });
 });

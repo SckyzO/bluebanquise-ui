@@ -84,7 +84,10 @@ export function Notifications() {
   const runs = actions.filter((action) => !action.isOver);
   const [shown, setShown] = useState<Shown | null>(null);
   // The window follows an action that it was opened on, and keeps it as last seen once it has ended.
-  const live = actions.find((action) => action.id === shown?.running?.id);
+  const opened = shown?.running;
+  const live = actions.find(
+    ({ id, jobs }) => id === opened?.id || jobs.some((job) => job.id === opened?.jobs[0]!.id)
+  );
   if (shown !== null && live !== undefined && live !== shown.running) {
     setShown({ ...shown, running: live });
   }

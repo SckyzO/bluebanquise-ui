@@ -319,12 +319,20 @@ export function nextText(
   {
     call,
     noTime,
+    isMine,
     timeZone,
-  }: { call: 'batch' | 'part'; noTime: boolean; timeZone: string | undefined }
+  }: {
+    call: 'batch' | 'part';
+    noTime: boolean;
+    /** Whether the reader sent it. */
+    isMine: boolean;
+    timeZone: string | undefined;
+  }
 ): string | null {
   const { batches, maintenance } = sent;
   if (sent.elsewhere?.isSending) {
-    return `${sent.by} sends it in batches. The next ones show here once sent.`;
+    const who = isMine ? 'Another page of yours' : sent.by;
+    return `${who} sends it in batches. The next ones show here once sent.`;
   }
   if (maintenance !== null) {
     if (running.length === 0 && waiting.length === 0) return null;

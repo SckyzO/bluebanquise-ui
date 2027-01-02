@@ -102,7 +102,10 @@ export function ResultView({
   const over = isOver(result, sent);
   const count = countOf(result, sent);
   const calls = callsOf(sent, call);
-  const next = nextText(sent, result, jobs, { call, noTime, timeZone });
+  const next = nextText(sent, result, jobs, {
+    ...{ call, noTime, timeZone },
+    isMine: sent.by === user,
+  });
   const counts = {
     failed: sizeOf(failures),
     done: done.length,
