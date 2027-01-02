@@ -3,6 +3,7 @@ import { Drawer } from '@sckyzo/cosmos-react';
 import {
   createContext,
   Fragment,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -143,9 +144,13 @@ export function AppDrawer({
   const [slidesIn] = useState(() => !slot.isIn());
   const { isOpen, setPanel } = slot;
   useLayoutEffect(() => {
-    setPanel(heading.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
+    const panel = heading.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
+    setPanel(panel);
+    // In place of another drawer, under the same veil: this one's own does not fade in again.
+    const veil = slidesIn ? null : panel?.previousElementSibling;
+    if (veil?.matches('[data-slot="backdrop"]')) veil.getAnimations?.().forEach((a) => a.finish());
     return () => setPanel(null);
-  }, [heading, setPanel]);
+  }, [heading, setPanel, slidesIn]);
 
   const [first] = useState(() => document.activeElement);
   const opener = useRef(first);
@@ -158,28 +163,30 @@ export function AppDrawer({
     if (active !== document.body && !isInside) opener.current = active;
     focusHeading(heading.current);
   }, [subject, heading]);
+  // What takes the focus back, looked for as the drawer closes.
+  const findBack = useCallback((): HTMLElement | null => {
+    if (returnFocus) return returnFocus.current;
+    const from = opener.current;
+    return from instanceof HTMLElement && from !== document.body && from.isConnected ? from : null;
+  }, [returnFocus]);
   const back = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
-        if (returnFocus) return returnFocus.current;
-        const from = opener.current;
-        return from instanceof HTMLElement && from !== document.body && from.isConnected
-          ? from
-          : null;
+        return findBack();
       },
       set current(_) {},
     }),
-    [returnFocus]
+    [findBack]
   );
   // After the drawer's own return. React may give the focus back to the drawer that leaves, which a
   // browser refuses and jsdom does not; and what opened it may be gone.
   useEffect(() => {
     if (!isOpen) return;
     return () => {
-      if (focusIsLost()) back.current?.focus();
+      if (focusIsLost()) findBack()?.focus();
       focusIfLost();
     };
-  }, [isOpen, back]);
+  }, [isOpen, findBack]);
 
   const veil = proto('veil');
   return (
@@ -201,7 +208,7 @@ export function AppDrawer({
           {note && (
             <p className="w-full text-sm wrap-anywhere text-(--color-text-secondary)">{note}</p>
           )}
-          {link && <div className="me-auto flex items-center">{link}</div>}
+          {link && <div className="me-auto flex items-center max-sm:w-full">{link}</div>}
           {actions}
         </Drawer.Footer>
       )}

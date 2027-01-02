@@ -17,6 +17,7 @@ import { nodeCount } from '../../pages/operations/planned';
 import { titleOf } from '../../pages/operations/rows';
 import { useOperations } from '../../pages/operations/useOperations';
 import { AppDrawer, DrawerSection } from '../AppDrawer';
+import { breakable } from '../breakable';
 import { backToOpener } from '../actions/backToOpener';
 import { menuItems, type MenuItem } from '../actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../actions/NodeActionDialogs';
@@ -152,7 +153,16 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
       <AppDrawer
         title={unit.kind === 'rack' ? `Rack ${unit.name}` : set}
         headingRef={heading}
-        description={`${nodeCount(names.length)}, ${groups}`}
+        description={
+          <>
+            {unit.kind === 'rack' && (
+              <>
+                <span className="font-mono">{breakable(set)}</span>,{' '}
+              </>
+            )}
+            {nodeCount(names.length)}, {groups}
+          </>
+        }
         subject={unit.kind === 'rack' ? unit.name : set}
         onClose={onClose}
         link={to !== null && <CosmosLink href={to}>Show these hosts</CosmosLink>}

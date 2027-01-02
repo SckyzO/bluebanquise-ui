@@ -146,7 +146,10 @@ export function PlannedTab() {
     <div className="flex flex-col gap-4">
       <PlanRunnerBanner />
       <NotStarted onOpen={(id) => change('plan', id)} />
-      <div className="hidden md:block">
+      {/* The days make room for the plan's drawer: a plan of Sunday is not under it. */}
+      <div
+        className={`hidden transition-[margin] duration-300 md:block ${plan !== null ? 'xl:me-110' : ''}`}
+      >
         {/* The calendar's own title is an h3. */}
         <h2 className="sr-only">Calendar of the plans</h2>
         <EventCalendar
