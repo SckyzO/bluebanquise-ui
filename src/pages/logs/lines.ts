@@ -5,6 +5,8 @@ import { toViewerLevel } from './levels';
 
 /** Lines the log view keeps: the memory of the page is bounded, whatever the stream does. */
 export const MAX_LINES = 400;
+/** Those it shows on a phone, where they are all in the page. */
+export const PHONE_LINES = 50;
 
 export interface LogFilters {
   host: string;

@@ -15,8 +15,9 @@ import type { LogLine, ReadFailure, Snapshot } from '../data/model';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
+import { setWindowWidth } from '../test-window';
 import { Logs } from './Logs';
-import { MAX_LINES } from './logs/lines';
+import { MAX_LINES, PHONE_LINES } from './logs/lines';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -291,6 +292,17 @@ describe('the logs page', () => {
     const log = screen.getByRole('log', { name: 'Host logs' });
     expect(within(log).getByText('WARN')).toBeInTheDocument();
     expect(within(log).getByText('ERROR')).toBeInTheDocument();
+  });
+
+  it('shows the 50 newest lines on a phone, the newest first, and says so', async () => {
+    setWindowWidth(390);
+    const c = controlled(Array.from({ length: PHONE_LINES + 10 }, (_, i) => line(i)));
+    await renderLogs(c.source);
+    const log = screen.getByRole('log', { name: 'Host logs' });
+    const shown = within(log).getAllByText(/^sshd: test line \d+$/);
+    expect(shown).toHaveLength(PHONE_LINES);
+    expect(shown[0]).toHaveTextContent(`sshd: test line ${PHONE_LINES + 9}`);
+    expect(status()).toHaveTextContent('50 newest lines of the last 30 minutes shown, 50 at most.');
   });
 
   it('says what it shows while it follows', async () => {
