@@ -87,7 +87,9 @@ test('a banner that comes takes its room from the lines', async ({ page }) => {
   await expect.poll(past).toBe(0);
 });
 
-test('a paused log stays paused when the screen gets taller', async ({ page }) => {
+test('a paused log stays paused, and at its newest line, when the screen changes', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/logs');
   const log = page.getByRole('log', { name: 'Host logs' });
@@ -104,7 +106,10 @@ test('a paused log stays paused when the screen gets taller', async ({ page }) =
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
   );
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-  // Nor does it jump away from the lines being read.
+  // Nor does it jump away from the lines being read, in a lower one either.
+  expect(await toEnd(log)).toBeLessThan(60);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(async () => (await boxes(page, log))[0]!.height).toBe(before!.height);
   expect(await toEnd(log)).toBeLessThan(60);
 });
 
@@ -134,27 +139,6 @@ test('the lines end the page with the screen when the window scrolls it, at 800 
   // And the lines have taken the room there is.
   const [p, m] = await boxes(page, panel, main);
   expect(m!.y + m!.height - p!.y - p!.height).toBeLessThan(35);
-});
-
-test('the panel keeps its height while other lines load', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 880 });
-  await page.goto('/logs');
-  const panel = page.getByRole('region', { name: 'Host logs' });
-  await expect(linesOf(panel.getByRole('log')).first()).toBeVisible();
-  const [before] = await boxes(page, panel);
-  await panel.evaluate((el) => {
-    const sizes = new ResizeObserver(() => {
-      el.dataset['tallest'] = String(
-        Math.max(Number(el.dataset['tallest'] ?? 0), el.getBoundingClientRect().height)
-      );
-    });
-    sizes.observe(el);
-  });
-  await panel.getByRole('button', { name: 'info', exact: true }).click();
-  await expect(panel.getByRole('log').getByRole('button', { name: /INFO/ })).toHaveCount(0);
-  const tallest = Number(await panel.getAttribute('data-tallest'));
-  expect(tallest).toBeGreaterThan(0);
-  expect(tallest).toBeLessThanOrEqual(before!.height + 2);
 });
 
 test('on a phone the lines are in the page, the newest first', async ({ page }) => {

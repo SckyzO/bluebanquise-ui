@@ -129,7 +129,8 @@ export function Logs() {
   // The run the view was on when it last followed: a run past it started while paused.
   const [followedRun, setFollowedRun] = useState(run);
   if (!paused && followedRun !== run) setFollowedRun(run);
-  const most = useWindow().phone ? PHONE_LINES : MAX_LINES;
+  const { phone } = useWindow();
+  const most = phone ? PHONE_LINES : MAX_LINES;
   const lines = useMemo(() => held.slice(-most), [held, most]);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
   const { run: typedParts, shown: logql } = logQueries(query, logs, hostsOf);
@@ -231,6 +232,7 @@ export function Logs() {
               <LogLines
                 key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
                 aria-label="Host logs"
+                phone={phone}
                 isLoading={loading}
                 timeZone={timeZone}
                 labels={loading ? NOT_READ : undefined}
