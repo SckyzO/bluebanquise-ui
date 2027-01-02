@@ -18,7 +18,8 @@ const PAUSED = 48;
 /**
  * Cosmos takes a log for one of a fixed height. In a taller one, the browser moves the lines, which
  * it reads as the reader back at the end, and the log goes again; in a lower one, the newest lines
- * go under the edge. So a log that follows is put back at its end, and a paused one near it.
+ * go under the edge. So a log that follows is put back at its end, and a paused one near it
+ * (cosmos#941).
  */
 function useKeptPlace(follow: boolean, height: number, phone: boolean) {
   const scroller = useRef<HTMLDivElement>(null);

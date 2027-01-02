@@ -86,7 +86,10 @@ export function Console({
   return (
     <Panel title="Console" sub="What conman wrote, read through Operation">
       <div ref={box} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div
+          // On a phone the page scrolls: the search stays, or Next would take its buttons away.
+          className={`flex flex-wrap items-center gap-3 ${phone ? 'sticky top-0 z-10 -my-2 bg-(--color-bg-panel) py-2' : ''}`}
+        >
           <SearchInput
             data-shortcut-filter=""
             className="w-full sm:w-60"

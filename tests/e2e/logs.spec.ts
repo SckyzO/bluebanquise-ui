@@ -275,3 +275,47 @@ test('the search of the console goes to its line, on a phone too', async ({ page
     await expect(panel.getByRole('log').locator('mark').last()).toBeInViewport();
   }
 });
+
+test('on a phone the search of the console stays over the lines', async ({ page }) => {
+  // So low that the few lines of the demo are taller than the screen.
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.goto('/hosts/c017/console');
+  const panel = page.getByRole('region', { name: 'Console', exact: true });
+  await panel.getByRole('textbox', { name: 'Find in the console' }).fill('c017');
+  await panel.getByRole('log').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  const next = panel.getByRole('button', { name: 'Next' });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.click();
+  await expect(panel.getByRole('status', { name: 'Lines found' })).toHaveText(/^Line 1 of/);
+  await expect(next).toBeInViewport({ ratio: 1 });
+});
+
+test('the link of the Logs card opens the tab on the lines of the card', async ({ page }) => {
+  await page.goto('/hosts/c017');
+  const card = page.getByRole('region', { name: 'Logs', exact: true });
+  const info = card.getByRole('button', { name: 'info' });
+  await info.click();
+  await expect(info).toHaveAttribute('aria-pressed', 'false');
+  await card.getByRole('link', { name: 'Logs' }).click();
+  await expect(page).toHaveURL(/\/hosts\/c017\/logs\?level=error%2Cwarning&range=24h$/);
+  const level = (name: string) =>
+    page.getByRole('group', { name: 'Level' }).getByRole('button', { name });
+  await expect(level('info')).toHaveAttribute('aria-pressed', 'false');
+  await expect(level('error')).toHaveAttribute('aria-pressed', 'true');
+  // The address keeps them, and the card starts again with every level.
+  await page.reload();
+  await expect(level('info')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('link', { name: 'Overview' }).last().click();
+  await expect(level('info')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('on a phone the Logs card has room for its levels and five lines', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hosts/c017');
+  const card = page.getByRole('region', { name: 'Logs', exact: true });
+  await expect(card.getByRole('log')).toBeVisible();
+  const [whole, levels] = await boxes(page, card, card.getByRole('group', { name: 'Level' }));
+  expect(whole!.height).toBeGreaterThanOrEqual(260);
+  const under = whole!.y + whole!.height - levels!.y - levels!.height;
+  expect(under, 'px left to the lines').toBeGreaterThanOrEqual(120);
+});

@@ -55,7 +55,7 @@ The lines stop when you scroll back, and the whole page of the host with them, u
 
 The Console tab of a host has what the machine wrote on its serial port, with the boot and the kernel's last words. Type a text in "Find in the console": "Previous" and "Next" go from one line that has it to another.
 
-The search reads the lines on the page, not the whole log of conman. On a phone, they are the last 50.
+The search reads the lines on the page, not the whole log of conman. On a phone, they are the last 50, and the search stays at the top of the screen while you read them.
 
 ## What a viewer sees
 

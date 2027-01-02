@@ -19,7 +19,7 @@ export interface LogFilters {
 }
 
 /** The levels to ask Loki for: none is no filter, and the lines of no known level come too. */
-export const askedLevels = ({ levels }: LogFilters): LogLevel[] =>
+export const askedLevels = ({ levels }: Pick<LogFilters, 'levels'>): LogLevel[] =>
   LOG_LEVELS.every((l) => levels.has(l)) ? [] : LOG_LEVELS.filter((l) => levels.has(l));
 
 /** `filters` with that value of a field of a line, as the panel of the line gives it. */

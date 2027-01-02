@@ -140,7 +140,7 @@ export function OverviewTab({
             <JournalCard input={input} onLogbook={onLogbook} />
           </div>
           {hasLogs && (
-            <TakesTheRest least="min-h-[13.75rem] @min-[117.5rem]/overview:min-h-[15rem]">
+            <TakesTheRest least="min-h-[16.25rem] @min-[56rem]/overview:min-h-[13.75rem] @min-[117.5rem]/overview:min-h-[15rem]">
               <LatestLogs host={name} />
             </TakesTheRest>
           )}

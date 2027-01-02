@@ -412,7 +412,8 @@ describe('the host page', () => {
       ['All 10', /^Probes/, '/probes'],
       ['Metrics', 'Metrics', '/metrics'],
       ['Jobs', /^Jobs/, '/jobs'],
-      ['Logs', 'Logs', '/logs'],
+      // The lines of its card, which are those of 24 h.
+      ['Logs', 'Logs', '/logs?range=24h'],
       ['All journal lines', /^Journal/, '/journal'],
     ] as const;
     for (const [name, target, path] of links) {
@@ -439,7 +440,7 @@ describe('the host page', () => {
     expect(screen.getByRole('region', { name: 'Drift' })).toBeInTheDocument();
   });
 
-  it("a link to a section keeps the range in its href; a ctrl-click is the browser's", () => {
+  it("a link to a section keeps the range in its href, but for the logs; a ctrl-click is the browser's", () => {
     const world = createWorld(Date.now());
     const c001 = world.byName.get('c001')!;
     c001.faults.drift = 'cpu: expected 2 × AMD EPYC 9654, found 1';
@@ -451,7 +452,8 @@ describe('the host page', () => {
     );
     expect(hrefs).toEqual(
       ['probes', 'metrics', 'jobs', 'logs', 'journal', 'inventory'].map(
-        (t) => `/hosts/c001/${t}?range=6h`
+        // The Logs card has the lines of 24 h, whatever the range of the page.
+        (t) => `/hosts/c001/${t}?range=${t === 'logs' ? '24h' : '6h'}`
       )
     );
     // A plain click moves; a click with a modifier is the browser's, as on any link.
@@ -468,7 +470,7 @@ describe('the host page', () => {
       expect(selected()).toHaveAccessibleName('Overview');
       expect(at()).toBe('/hosts/c001?range=6h');
       fireEvent.click(logs);
-      expect(at()).toBe('/hosts/c001/logs?range=6h');
+      expect(at()).toBe('/hosts/c001/logs?range=24h');
     } finally {
       document.removeEventListener('click', after);
     }
