@@ -4,6 +4,7 @@ import { runningActions, type RunningAction } from '../data/runningActions';
 import { selectActions, useSnapshot, type DataSource } from '../data/source';
 import { HOUR } from '../data/validate';
 import { useStoreRead } from '../pages/operations/useStoreRead';
+import { useRun } from './directorContext';
 import { useRole } from './role';
 
 const askJournal = (
@@ -28,6 +29,8 @@ const isSame = (a: readonly ActionJob[], b: readonly ActionJob[]) =>
  */
 export function useRunningActions(): RunningAction[] {
   const { canRead } = useRole();
+  // After a reset of the demo, the jobs and the entries read before are another cluster's.
+  const run = useRun();
   const listed = useSnapshot(selectActions);
   const jobs = canRead ? listed : NO_JOBS;
   const looked = useSnapshot(selectLooked);
@@ -38,16 +41,18 @@ export function useRunningActions(): RunningAction[] {
     ? { text: '', chip: null, hosts: [], by: null, plan: null, since, offset: 0, limit: 200 }
     : null;
   // Asked no more between two batches: the last answer stays.
-  const entries = useStoreRead('running', asked, askJournal)?.value?.entries;
+  const question = `running ${run}`;
+  const answer = useStoreRead(question, asked, askJournal);
+  const entries = answer?.question === question ? answer.value?.entries : undefined;
   // The jobs of the actions in batches: a pack lists its last jobs only, and a send to thousands of
   // nodes pushes its own first batches out.
-  const [kept, setKept] = useState(NO_JOBS);
+  const [{ of, kept }, setKept] = useState({ of: run, kept: NO_JOBS });
   const actions = useMemo(() => {
     const ids = new Set(jobs.map((job) => job.id));
-    const gone = kept.filter((job) => !ids.has(job.id));
+    const gone = of === run ? kept.filter((job) => !ids.has(job.id)) : NO_JOBS;
     return canRead ? runningActions(jobs, gone, entries ?? [], looked) : [];
-  }, [canRead, jobs, kept, entries, looked]);
+  }, [canRead, jobs, of, run, kept, entries, looked]);
   const inBatches = actions.flatMap((action) => (action.total === null ? [] : action.jobs));
-  if (!isSame(kept, inBatches)) setKept(inBatches);
+  if (of !== run || !isSame(kept, inBatches)) setKept({ of: run, kept: inBatches });
   return actions;
 }

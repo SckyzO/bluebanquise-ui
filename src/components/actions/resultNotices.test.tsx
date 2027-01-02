@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { toast } from '@sckyzo/cosmos-react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import { Notifications } from '../../app/Notifications';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { RoleContext, roleValue } from '../../app/role';
@@ -44,25 +45,27 @@ function confirm(
   { source = createSimulatorSource(), hasBell = true } = {}
 ) {
   const ui = (open: boolean) => (
-    <DataSourceProvider source={source}>
-      <PreferencesProvider>
-        <RoleContext value={roleValue({ user: 'jdoe', role: 'admin' }, CAN_ALL, null)}>
-          <MemoryRouter>
-            <BatchRunner>
-              {hasBell && <Notifications />}
-              {open && (
-                <ActionDialog
-                  item={{ key, hosts, leftOut: [] }}
-                  context={null}
-                  prefill="fan swap"
-                  onClose={() => {}}
-                />
-              )}
-            </BatchRunner>
-          </MemoryRouter>
-        </RoleContext>
-      </PreferencesProvider>
-    </DataSourceProvider>
+    <DirectorProvider director={source.director}>
+      <DataSourceProvider source={source}>
+        <PreferencesProvider>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'admin' }, CAN_ALL, null)}>
+            <MemoryRouter>
+              <BatchRunner>
+                {hasBell && <Notifications />}
+                {open && (
+                  <ActionDialog
+                    item={{ key, hosts, leftOut: [] }}
+                    context={null}
+                    prefill="fan swap"
+                    onClose={() => {}}
+                  />
+                )}
+              </BatchRunner>
+            </MemoryRouter>
+          </RoleContext>
+        </PreferencesProvider>
+      </DataSourceProvider>
+    </DirectorProvider>
   );
   const view = render(ui(true));
   const typed = screen.queryByRole('textbox', { name: /^Type \d+ to confirm/ });
@@ -96,6 +99,25 @@ it('closed before the end, a notice says how it ended', () => {
   expect(said()).toEqual([expect.stringMatching(/Drain/)]);
 });
 
+/** The page of somebody else on the same cluster, with its bell. */
+function otherPage(source: ReturnType<typeof createSimulatorSource>) {
+  render(
+    <DirectorProvider director={source.director}>
+      <DataSourceProvider source={source}>
+        <PreferencesProvider>
+          <RoleContext value={roleValue({ user: 'akim', role: 'operator' }, CAN_ALL, null)}>
+            <MemoryRouter>
+              <BatchRunner>
+                <Notifications />
+              </BatchRunner>
+            </MemoryRouter>
+          </RoleContext>
+        </PreferencesProvider>
+      </DataSourceProvider>
+    </DirectorProvider>
+  );
+}
+
 it('an action that another page sends in batches has one line, whose open window says it alone', async () => {
   const source = createSimulatorSource();
   const { close } = confirm('powerReset', expand('c[213-322]'), /^Power reset/, {
@@ -104,19 +126,7 @@ it('an action that another page sends in batches has one line, whose open window
   });
   close();
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-  render(
-    <DataSourceProvider source={source}>
-      <PreferencesProvider>
-        <RoleContext value={roleValue({ user: 'akim', role: 'operator' }, CAN_ALL, null)}>
-          <MemoryRouter>
-            <BatchRunner>
-              <Notifications />
-            </BatchRunner>
-          </MemoryRouter>
-        </RoleContext>
-      </PreferencesProvider>
-    </DataSourceProvider>
-  );
+  otherPage(source);
   await wait(1_000);
   fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
   const line = screen.getByRole('button', { name: /^Operation: Power reset/ });
@@ -130,4 +140,18 @@ it('an action that another page sends in batches has one line, whose open window
   expect(window).toHaveAccessibleName(/^Power reset: \d+ of 110 (done|failed)$/);
   // The bell's notices: the page that sends has its own on its last batch.
   expect(said().filter((title) => String(title).startsWith('Operation: '))).toEqual([]);
+});
+
+it('a reset of the demo leaves no action of the cluster from before', async () => {
+  const source = createSimulatorSource();
+  confirm('powerReset', expand('c[213-322]'), /^Power reset/, { source, hasBell: false });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  otherPage(source);
+  await wait(11_000);
+  const bell = () => screen.getByRole('button', { name: /^Notifications/, hidden: true });
+  expect(bell()).toHaveAccessibleDescription('1 action running');
+  act(() => source.director.reset());
+  expect(bell()).not.toHaveAccessibleDescription();
+  await wait(11_000);
+  expect(bell()).not.toHaveAccessibleDescription();
 });

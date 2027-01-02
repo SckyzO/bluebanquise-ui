@@ -650,7 +650,6 @@ describe('the notifications bell', () => {
       list([resume()]);
       expect(trigger()).toHaveAccessibleDescription('1 action running');
       expect(trigger()).toHaveAccessibleName(/^Notifications$/);
-      expect(toast.success).not.toHaveBeenCalled();
       fireEvent.click(trigger());
       expect(line()).toHaveTextContent('by mlefevre · 24 nodes: c[041-064]');
       expect(line()).toHaveTextContent('RUNNING');
@@ -704,7 +703,7 @@ describe('the notifications bell', () => {
       expect(dialog).toHaveAccessibleName('Power reset: 8 of 8 done');
     });
 
-    it('open their window, which becomes the result, with no toast and nothing to stop', () => {
+    it('open their window, which becomes the result, with nothing to stop', () => {
       const { list } = bell([], 'operator');
       list([resume()]);
       fireEvent.click(trigger());

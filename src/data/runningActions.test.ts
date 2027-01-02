@@ -126,6 +126,22 @@ describe('the actions that run', () => {
     expect(read([entry({ batches: null })])).toEqual([['r', 1, '']]);
   });
 
+  it('the rest of a stopped send is an action of its own once sent, written after its job or before', () => {
+    const rest = { ...batch(2, false), id: 'r', hosts: names(6, 3), started: AT + 20_000 };
+    for (const late of [-300, 0, 300]) {
+      const entries = [
+        entry({ id: 'e3', hosts: names(6, 3), batches: null, text: 'go', at: rest.started + late }),
+        { ...stopped, hosts: names(6, 3) },
+        entry(),
+      ];
+      expect(
+        runningActions([rest, batch(1)], entries, AT + 21_000)
+          .filter((action) => !action.isOver)
+          .map(({ id, reason }) => [id, reason])
+      ).toEqual([['r', 'go']]);
+    }
+  });
+
   it('keeps its id and its count when the pack lists its first batches no more', () => {
     const [found] = grouped([batch(3, false)], [batch(1), batch(2)], [entry()], AT + 22_000);
     expect(found).toMatchObject({ id: 'e1', hosts: names(6), isOver: false });

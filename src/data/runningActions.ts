@@ -38,7 +38,8 @@ const nameOf = (job: ActionJob) => actionName(job.pack, job.action);
 /** An entry of the journal, with the jobs that it started. */
 interface Sending {
   entry: JournalEntry;
-  all: Set<string>;
+  /** Its nodes, once asked: hundreds of entries can name thousands each. */
+  all(): Set<string>;
   jobs: ActionJob[];
   /** The nodes of `jobs`. */
   sent: Set<string>;
@@ -55,7 +56,7 @@ const mayBeOf = (job: ActionJob, { entry, all, sent }: Sending) =>
   // One request goes as it is written, batches later too.
   job.started >= entry.at - CLOCKS_MS &&
   (entry.batches !== null || job.started <= entry.at + CLOCKS_MS) &&
-  job.hosts.every((host) => all.has(host) && !sent.has(host));
+  job.hosts.every((host) => !sent.has(host) && all().has(host));
 
 /**
  * `jobs` as the packs list them, those that they listed before (`gone`), which a send of many batches
@@ -69,17 +70,18 @@ export function runningActions(
   now: number
 ): RunningAction[] {
   const actions = entries.filter((entry) => entry.kind === 'action');
-  const sendings = actions
-    .map((entry): Sending => ({ entry, all: new Set(entry.hosts), jobs: [], sent: new Set() }))
-    .sort((a, b) => b.entry.at - a.entry.at);
+  const sendings = actions.map((entry): Sending => {
+    let all: Set<string> | undefined;
+    return { entry, all: () => (all ??= new Set(entry.hosts)), jobs: [], sent: new Set() };
+  });
   const listed = new Set(jobs);
   const isRunning = (job: ActionJob) => job.state === 'running' && listed.has(job);
 
   const running: RunningAction[] = [];
   for (const job of [...gone, ...jobs].sort((a, b) => a.started - b.started)) {
-    const fits = sendings.filter((one) => mayBeOf(job, one));
-    // The last send before it, or else the first one after it, by the clock of the pack.
-    const sending = fits.find(({ entry }) => entry.at <= job.started) ?? fits.at(-1);
+    // The nearest entry: one is written just after its first job starts, or just before.
+    const away = ({ entry }: Sending) => Math.abs(job.started - entry.at);
+    const [sending] = sendings.filter((one) => mayBeOf(job, one)).sort((a, b) => away(a) - away(b));
     if (sending !== undefined) {
       sending.jobs.push(job);
       for (const host of job.hosts) sending.sent.add(host);
@@ -100,9 +102,10 @@ export function runningActions(
     });
   }
 
-  for (const { entry, all, jobs: mine, sent } of sendings) {
+  for (const { entry, all: allOf, jobs: mine, sent } of sendings) {
     const first = mine[0];
     if (entry.batches === null || first === undefined) continue;
+    const all = allOf();
     // Sent, or left unsent: an entry for each batch that the pack refused, and one for a stop.
     const settled = new Set(sent);
     for (const { action, by, at, hosts } of actions) {
