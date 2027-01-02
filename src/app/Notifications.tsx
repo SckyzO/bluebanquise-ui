@@ -1,5 +1,4 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ActionJob, Notification, Snapshot } from '../data/model';
@@ -17,7 +16,7 @@ import { useSharedNow } from '../pages/overview/nowData';
 import { focusIfLost } from './focus';
 import { useRun } from './directorContext';
 import { useRole } from './role';
-import { RunningLines } from './RunningLines';
+import { RunningLines, Wheel } from './RunningLines';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
 import { useRunningActions } from './useRunningActions';
 
@@ -193,10 +192,9 @@ export function Notifications() {
           />
           {/* Open, its lines say it. */}
           {runs.length > 0 && !open && (
-            <LoaderCircle
-              aria-hidden="true"
-              className="pointer-events-none absolute right-[3px] bottom-[3px] size-3.5 animate-spin rounded-full bg-white p-px text-blue-600 motion-reduce:animate-none dark:bg-gray-900 dark:text-blue-400"
-            />
+            <span className="pointer-events-none absolute right-[3px] bottom-[3px] rounded-full bg-white p-px text-blue-500 dark:bg-gray-900 dark:text-blue-400">
+              <Wheel className="size-3" />
+            </span>
           )}
           {runs.length > 0 && (
             <span id={runningId} className="sr-only">
