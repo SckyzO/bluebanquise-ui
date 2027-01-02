@@ -21,6 +21,7 @@ BBUI cannot remove a secret from these fields, so changing the password is the o
 
 - the part, the serial and the ticket of a logbook entry;
 - the reason of an action that the journal recorded;
+- the reason of a planned maintenance, of its cancel or of its early end;
 - the reason of a removal.
 
 ## Clear the other copies
@@ -30,7 +31,7 @@ BBUI removes the text from its pages, its API and its database. Look for it your
 - **Your backups.** Make a new one, then delete those that hold the text. Restoring one of them brings it back.
 - **The copies made before an upgrade,** `bbui.db.schema-*` in the data directory. Without them you cannot [go back](upgrade.md) to the old version, so delete them once you trust the new one.
 - **The `aside.*` directories** that a restore or a return to an old version left in the data directory.
-- **The packs and Slurm,** if someone repeated the text as the reason of an action.
+- **The packs and Slurm,** if someone repeated the text as the reason of an action or of a planned maintenance.
 - **The web server's log,** if someone searched for the secret: the address of the Journal tab holds the search, and so does a script's `GET /api/v1/journal?q=`.
 
 The blocks of a disk can also keep what a deleted file held. BBUI's own log never holds the text of a note.

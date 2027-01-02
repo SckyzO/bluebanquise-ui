@@ -1,5 +1,7 @@
 # The real sources, plan 1: the order, the log fix, and live mode
 
+**Status (2027-01-02):** PR 0 to PR 4 are merged (#258 to #263 are closed), so the tasks below are done. PR 5 has its plan, `2026-12-31-live-actions.md` (#264). PR 6 (#265) has none yet.
+
 **Goal:** BBUI starts on a live site behind the packs' login, relays the tools it is allowed to read, and shows its shell, with every page that has no source yet saying so.
 
 **Architecture:** The server gains a second mode. In `live`, one guard checks the packs' Basic login on everything under the base path, `/api/v1/me` says who is logged in, and `/relay/<tool>/…` forwards a closed list of GET paths. The page reads its mode from a meta tag and loads either the simulator or the live module. The lab runs that image as a `bbui` service behind its Apache.

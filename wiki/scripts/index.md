@@ -135,7 +135,7 @@ curl --netrc-file ~/.bbui-netrc -H "$json" -d '{
 ```
 
 ```text
-{"id":"p-1","kind":"maintenance","hosts":"c[001-004]","reason":"PDU swap","drain_at":"2026-12-29T07:00:00.000Z","starts_at":"2026-12-29T08:00:00.000Z","ends_at":"2026-12-29T12:00:00.000Z","assignee":"bob","author":"alice","created_at":"2026-12-28T16:25:30.512Z","state":"scheduled","held":null}
+{"id":"p-1","kind":"maintenance","hosts":"c[001-004]","reason":"PDU swap","drain_at":"2026-12-29T07:00:00.000Z","starts_at":"2026-12-29T08:00:00.000Z","ends_at":"2026-12-29T12:00:00.000Z","assignee":"bob","author":"alice","created_at":"2026-12-28T16:25:30.512Z","state":"scheduled","held":null,"drained":null,"maintained":null,"failed":null}
 ```
 
 Keep the `id`: the other calls need it. `assignee` is the user name of the person who does the work. Give each time with its zone: `Z` for UTC, or `2026-12-29T09:00:00+01:00`.
@@ -224,7 +224,7 @@ The end has no such limit: it runs as soon as BBUI and the packs are there, and 
 A plan that could not bring back all its nodes ends as `held`, and `held` names them:
 
 ```text
-{"id":"p-1","kind":"maintenance","hosts":"c[001-004]",…,"state":"held","held":"c003"}
+{"id":"p-1","kind":"maintenance","hosts":"c[001-004]",…,"state":"held","held":"c003",…}
 ```
 
 The plan is over, and does nothing more on these nodes. A node that Slurm refused after the work is one of them: for example, it had less memory or fewer CPUs than `slurm.conf` says. Slurm shows it as `inval`, then keeps it drained once this is corrected. Bring each one back by hand:

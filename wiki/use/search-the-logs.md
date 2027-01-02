@@ -35,7 +35,7 @@ Click a line, or press Enter on it. The panel has the whole text, its host, its 
 
 ## Stop the lines while you read
 
-New lines come in by themselves. Click "Pause" to hold them, and "Resume" to go on.
+New lines come in by themselves. Click "Pause" to hold them, and "Resume" to go on. They also stop when you scroll back, until you click "Resume" or "Jump to latest".
 
 On a phone the newest line is at the top, so a new one would push down the one you read. The lines stop by themselves once you have scrolled past the newest, and go on when you come back to the top of the page.
 

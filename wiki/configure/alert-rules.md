@@ -41,7 +41,7 @@ A rule draws a line when it has one of these series alone on the left, with or w
 - Two conditions joined with `and`, `or` or `unless` draw nothing.
 - A rule covers a host when its matchers keep one of the host's series, found by [the labels that name a host](names.md#hosts). When two rules of the same severity cover it, the line is the lowest.
 
-The lines are on the host's Metrics section and on the tiles of its Overview. BBUI reads the rules every minute while one of these charts is open.
+The lines are on the charts of the host's Metrics tab, and of the Metrics card of its Overview. BBUI reads the rules every minute while one of these charts is open.
 
 The Temperature chart draws the hottest sensor of the host. If a rule leaves that sensor out, the value can turn amber or red with no alert.
 
