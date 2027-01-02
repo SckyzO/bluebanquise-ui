@@ -1,4 +1,6 @@
 import { Input, Select } from '@sckyzo/cosmos-react';
+import type { LogCounts } from '../../data/logLevels';
+import type { PolledAnswer } from '../../data/usePolledQuery';
 import { LineFilters } from './LineFilters';
 import type { LogFilters as Filters } from './lines';
 import { everyOption } from './options';
@@ -11,6 +13,7 @@ export function LogFilters({
   racks,
   units,
   hostError,
+  counts,
 }: {
   filters: Filters;
   onChange: (next: Filters) => void;
@@ -19,6 +22,8 @@ export function LogFilters({
   racks: string[];
   units: string[];
   hostError: string | null;
+  /** How many lines each level has, where they are counted. */
+  counts: PolledAnswer<LogCounts> | undefined;
 }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -49,7 +54,7 @@ export function LogFilters({
           onChange={(e) => onChange({ ...filters, rack: e.target.value })}
         />
       )}
-      <LineFilters filters={filters} onChange={onChange} units={units} />
+      <LineFilters filters={filters} onChange={onChange} units={units} counts={counts} />
     </div>
   );
 }

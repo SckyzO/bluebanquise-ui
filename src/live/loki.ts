@@ -2,8 +2,7 @@
 import type { Hidden } from '../app/hidden';
 import type { LogsConfig } from '../config';
 import { auditQuery, countOf, logQueries, selectorText, type HostsOf } from '../data/logql';
-import type { LogCounts } from '../data/logLevels';
-import { LOG_QUERY_LIMIT, type LogCountQuery, type LogQuery } from '../data/logQuery';
+import { LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { LogLine } from '../data/model';
 import { countsFromLoki, fromLoki } from '../data/normalize/loki';
 import { holds, type AuditAnswer } from '../data/normalize/parts';
@@ -13,6 +12,7 @@ import type { LokiCountResponse, LokiLabelValues, LokiQueryResponse } from '../d
 import { asOperator } from './asOperator';
 import { isLabelValues, readable, resultOf } from './checks';
 import type { Clock } from './clock';
+import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
 import { createLokiDown } from './lokiDown';
@@ -72,7 +72,7 @@ export function createLoki({
 }): {
   query(q: LogQuery, signal: AbortSignal): Promise<LogLine[]>;
   /** The lines of each level over the window of the query. */
-  count(q: LogCountQuery, signal: AbortSignal): Promise<LogCounts>;
+  count: DataSource['countLogs'];
   units(signal: AbortSignal): Promise<string[]>;
   /** For a viewer, for good once the login is no longer an operator's, and without Loki: nothing. */
   tail: DataSource['tailLogs'];
@@ -113,6 +113,25 @@ export function createLoki({
     http.json(NAME, `${api}${path}?${new URLSearchParams(params)}`, check, signal, {
       plainErrors: true,
     });
+
+  /** Gives up, as late, a question that takes more than `limitMs`: Loki then stops its work. */
+  const within = async <T>(
+    limitMs: number | undefined,
+    signal: AbortSignal,
+    question: (signal: AbortSignal) => Promise<T>
+  ): Promise<T> => {
+    if (limitMs === undefined) return question(signal);
+    const late = new AbortController();
+    const cancel = clock.after(limitMs, () => {
+      const message = `${NAME} took more than ${limitMs / 1000} seconds.`;
+      late.abort(new ReadError('down', message, { late: true }));
+    });
+    try {
+      return await endsWith([signal, late.signal], question);
+    } finally {
+      cancel();
+    }
+  };
 
   /** `paramsNow` is read when the turn comes: a `since` counts from there. */
   const askLines = async (
@@ -219,7 +238,7 @@ export function createLoki({
         return q.oldest ? lines.slice(0, q.limit) : lines.slice(-q.limit);
       }),
 
-    count: (q, left) =>
+    count: (q, left, limitMs) =>
       forOperator(left, async (signal) => {
         const { run, error } = logQueries({ ...q, levels: [] }, logs, hostsOf);
         if (error !== null) throw new Error(error.text);
@@ -231,7 +250,11 @@ export function createLoki({
             since: '1s',
             step: '1s',
           };
-          answers.push(await gate(signal, () => ask('query_range', params, isCount, signal)));
+          // From its turn on: the wait for it is not Loki's.
+          const answer = await gate(signal, () =>
+            within(limitMs, signal, (mine) => ask('query_range', params, isCount, mine))
+          );
+          answers.push(answer);
         }
         return countsFromLoki(answers, logs.labels);
       }),

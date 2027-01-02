@@ -376,6 +376,25 @@ describe('count', () => {
     await expect(loki.count(WINDOW, NEVER)).rejects.toThrow('Loki cannot be read.');
   });
 
+  it('gives up a question that takes longer than its limit, and frees the next', async () => {
+    const { loki, gate, asked } = setup(hang);
+    // Another question holds Loki for longer than the limit: that wait is not the count's.
+    const before = new AbortController();
+    const held = gate(before.signal, () => new Promise<void>((end) => setTimeout(end, 5000)));
+    const counting = loki.count(WINDOW, NEVER, 2000);
+    const ended = vi.fn();
+    counting.catch(ended);
+    await pass(5000);
+    await held;
+    await pass(1999);
+    expect(asked).toHaveLength(1);
+    expect(ended).not.toHaveBeenCalled();
+    void loki.query(ALL, NEVER).catch(() => {});
+    await pass(1);
+    await expect(counting).rejects.toMatchObject({ name: 'ReadError', late: true });
+    expect(asked).toHaveLength(2);
+  });
+
   it('waits for its turn, and one that is given up frees the next', async () => {
     const { loki, asked } = setup(hang);
     const left = new AbortController();

@@ -182,6 +182,42 @@ test('on a phone the lines are in the page, the newest first', async ({ page }) 
   expect(times).toEqual([...times].sort((a, b) => b - a));
 });
 
+for (const path of ['/logs', '/hosts/c017/logs']) {
+  test(`on a phone the lines of ${path} hold still while one reads them`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const log = page.getByRole('log');
+    const status = page.getByRole('status', { name: 'Lines shown' });
+    await expect(linesOf(log).nth(30)).toBeVisible();
+    await expect(status).toContainText('Following');
+    // Under 1024 px, what scrolls is around `main`.
+    const scrollTo = (to: 'line' | 'top') =>
+      log.evaluate((el, to) => {
+        const screen = el.closest('main')!.parentElement!;
+        const past = el.getBoundingClientRect().top - screen.getBoundingClientRect().top + 300;
+        screen.scrollTop = to === 'top' ? 0 : screen.scrollTop + past;
+      }, to);
+    await scrollTo('line');
+    await expect(status).toContainText('Stopped');
+    const read = linesOf(log).nth(12);
+    const text = await read.textContent();
+    const at = (await read.boundingBox())!.y;
+    await expect(status).toContainText(/Stopped, [1-9]\d* new lines? since/);
+    expect(await read.textContent()).toBe(text);
+    expect((await read.boundingBox())!.y).toBeCloseTo(at, 0);
+    await scrollTo('top');
+    await expect(status).toContainText('Following');
+  });
+}
+
+test('the lines of every host are counted up to a range of 1 h', async ({ page }) => {
+  await page.goto('/logs?range=1h');
+  const level = page.getByRole('group', { name: 'Level' });
+  await expect(level.getByRole('button', { name: /^info, [\d\u00a0]+ lines$/ })).toBeVisible();
+  await page.goto('/logs?range=6h');
+  await expect(level.getByRole('button', { name: 'info', exact: true })).toBeVisible();
+});
+
 for (const [section, name] of [
   ['logs', 'Logs'],
   ['console', 'Console'],

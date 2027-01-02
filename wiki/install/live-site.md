@@ -48,20 +48,21 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 
 ## How often BBUI reads
 
-| What                                                                    | Every                                                   |
-| ----------------------------------------------------------------------- | ------------------------------------------------------- |
-| Alertmanager, and who is on what                                        | 10 seconds                                              |
-| The alerts of Prometheus                                                | 15 seconds                                              |
-| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                              |
-| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host   |
-| The list of hosts, and which of them have GPUs                          | 10 minutes                                              |
-| The charts                                                              | 15 seconds, more for a long range: 1 minute for 6 hours |
-| The charts of what the BMCs give: the power of a host, of the cluster   | 1 minute, more for a long range: 4 minutes for 24 hours |
-| The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                |
-| On a host's page: its probes and its events                             | 30 seconds                                              |
-| On a host's page: its console, while you look at it                     | 5 seconds                                               |
-| The new lines of the logs, while you look at them                       | 5 seconds                                               |
-| How many log lines a host has of each level, in its Logs tab            | 30 seconds, or 5 minutes for more than a day            |
+| What                                                                    | Every                                                    |
+| ----------------------------------------------------------------------- | -------------------------------------------------------- |
+| Alertmanager, and who is on what                                        | 10 seconds                                               |
+| The alerts of Prometheus                                                | 15 seconds                                               |
+| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                               |
+| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host    |
+| The list of hosts, and which of them have GPUs                          | 10 minutes                                               |
+| The charts                                                              | 15 seconds, more for a long range: 1 minute for 6 hours  |
+| The charts of what the BMCs give: the power of a host, of the cluster   | 1 minute, more for a long range: 4 minutes for 24 hours  |
+| The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                 |
+| On a host's page: its probes and its events                             | 30 seconds                                               |
+| On a host's page: its console, while you look at it                     | 5 seconds                                                |
+| The new lines of the logs, while you look at them                       | 5 seconds                                                |
+| How many log lines a host has of each level, in its Logs tab            | 30 seconds, or 5 minutes for more than a day             |
+| How many log lines the cluster has of each level, up to 1 hour          | 30 seconds, until a count takes Loki more than 2 seconds |
 
 A tab in the background reads Alertmanager alone, for the notifications.
 
