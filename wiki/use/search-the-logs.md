@@ -22,11 +22,11 @@ Each filter takes lines away, and you need only the ones that help you. [The pag
 [![The Logs page, with the lines of slurmd alone](../images/shots/task-logs-light.png#only-light)](../images/shots/task-logs-light.png)
 [![The Logs page, with the lines of slurmd alone](../images/shots/task-logs-dark.png#only-dark)](../images/shots/task-logs-dark.png)
 
-The page shows the newest 400 lines that match. If the line you want is older, add a filter or choose a shorter range.
+The page shows the newest 400 lines that match, and the newest 50 on a phone, with the last one first. If the line you want is older, add a filter or choose a shorter range.
 
 ## Read one line
 
-Click a line. The panel has the whole text, its host, its unit and its level. Click the "+" beside one of them to keep the lines that have the same value.
+Click a line, or press Enter on it. The panel has the whole text, its host, its unit and its level. Click the "+" beside one of them to keep the lines that have the same value.
 
 [![A kernel error, open in its panel, with the "+" buttons beside its host, its unit and its level](../images/shots/task-log-line-light.png#only-light)](../images/shots/task-log-line-light.png)
 [![A kernel error, open in its panel, with the "+" buttons beside its host, its unit and its level](../images/shots/task-log-line-dark.png#only-dark)](../images/shots/task-log-line-dark.png)

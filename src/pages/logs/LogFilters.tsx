@@ -1,6 +1,5 @@
 import { Input, SearchInput, Select } from '@sckyzo/cosmos-react';
-import { ToggleChip } from '../../components/ToggleChip';
-import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
+import { LevelChoice } from './LevelChoice';
 import type { LogFilters as Filters } from './lines';
 
 const everyOption = (label: string, values: string[]) => [
@@ -25,12 +24,6 @@ export function LogFilters({
   units: string[];
   hostError: string | null;
 }) {
-  const toggleLevel = (level: LogLevel) => {
-    const next = new Set(filters.levels);
-    if (!next.delete(level)) next.add(level);
-    // The last level stays: no level at all would be a query that can show nothing.
-    if (next.size > 0) onChange({ ...filters, levels: next });
-  };
   return (
     <div className="flex flex-wrap items-end gap-3">
       <Input
@@ -67,15 +60,11 @@ export function LogFilters({
         value={filters.unit}
         onChange={(e) => onChange({ ...filters, unit: e.target.value })}
       />
-      <div role="group" aria-label="Level" className="flex gap-2 pb-1">
-        {LOG_LEVELS.map((level) => (
-          <ToggleChip
-            key={level}
-            label={level}
-            pressed={filters.levels.has(level)}
-            onToggle={() => toggleLevel(level)}
-          />
-        ))}
+      <div className="pb-1">
+        <LevelChoice
+          levels={filters.levels}
+          onChange={(levels) => onChange({ ...filters, levels })}
+        />
       </div>
       <SearchInput
         data-shortcut-filter=""

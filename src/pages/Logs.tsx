@@ -1,7 +1,6 @@
 import {
   EmptyState,
   LoadingState,
-  LogViewer,
   PageHeader,
   TooltipHelp,
   type LogLine,
@@ -12,11 +11,13 @@ import { useSearchParams } from 'react-router';
 import { rangePhrase } from '../app/timeRange';
 import { useTimeRange } from '../app/timeRangeContext';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
+import { LogLines } from '../components/LogLines';
 import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
 import { TimeRangeControls } from '../components/TimeRangeControls';
 import { SavedFilters } from '../components/SavedFilters';
+import { useWindow } from '../components/table/widths';
 import { useConfig } from '../config';
 import { LOG_LEVELS } from '../data/logLevels';
 import { hostsOfIn, logQueries } from '../data/logql';
@@ -32,7 +33,7 @@ import { MissingLines } from './logs/MissingLines';
 import { useLogs } from './logs/useLogs';
 import { useLogUnits } from './logs/useLogUnits';
 import { useSettled } from './logs/useSettled';
-import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
+import { MAX_LINES, PHONE_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
 import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
 import { formatClock, useTimeZone, zoneSuffix } from '../app/time';
@@ -113,13 +114,23 @@ export function Logs() {
   const byNames = filters.rack !== '' || (filters.group !== '' && logs.labels.group === null);
   const waiting = byNames ? waitingForHosts(reads) : null;
   const isAsked = parts.length > 0 && waiting === null;
-  const { lines, fresh, over, oldest, loading, error, stale, missing, again, run } = useLogs(
-    isAsked ? asked : null,
-    paused
-  );
+  const {
+    lines: held,
+    fresh,
+    over,
+    oldest,
+    loading,
+    error,
+    stale,
+    missing,
+    again,
+    run,
+  } = useLogs(isAsked ? asked : null, paused);
   // The run the view was on when it last followed: a run past it started while paused.
   const [followedRun, setFollowedRun] = useState(run);
   if (!paused && followedRun !== run) setFollowedRun(run);
+  const most = useWindow().phone ? PHONE_LINES : MAX_LINES;
+  const lines = useMemo(() => held.slice(-most), [held, most]);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
   const { run: typedParts, shown: logql } = logQueries(query, logs, hostsOf);
   // Where the window of the answer starts. The query is asked once, so its lines are measured
@@ -142,7 +153,7 @@ export function Logs() {
   else if (!isSure) missed = `more than ${LOG_QUERY_LIMIT} new lines since`;
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
-    oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;
+    oldest !== null && lines.length < most && oldest - runStart.at > rangeMs * LATE_SHARE;
 
   const filterOn = (field: string, value: string) => {
     if (field === 'host') setFilters({ ...filters, host: value });
@@ -191,7 +202,7 @@ export function Logs() {
             </p>
           )}
           <RefreshError error={stale} />
-          <MissingLines missing={missing} lines={lines} most={MAX_LINES} onAgain={again} />
+          <MissingLines missing={missing} lines={lines} most={most} onAgain={again} />
           {waiting !== null ? (
             <NoDataYet waiting={waiting} />
           ) : tooMany !== null ? (
@@ -217,13 +228,12 @@ export function Logs() {
               {/* The viewer counts the lines that come after the moment it was paused, and keeps that
                   moment when the lines are replaced. A paused view that asks again, and gets its
                   answer, starts over: it gets a new viewer. A followed one keeps its own. */}
-              <LogViewer
+              <LogLines
                 key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
                 aria-label="Host logs"
                 timeZone={timeZone}
                 labels={loading ? NOT_READ : undefined}
                 lines={viewerLines}
-                height="32rem"
                 follow={!paused}
                 onFollowChange={(follow) => setPaused(!follow)}
                 search={filters.contains}
@@ -240,7 +250,7 @@ export function Logs() {
               <span>
                 {timeZone === 'UTC' && 'Times in UTC. '}
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
-                {MAX_LINES} at most
+                {most} at most
                 {startsLate &&
                   `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused

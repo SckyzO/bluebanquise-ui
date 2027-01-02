@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { boxes } from './helpers';
 
 // What the unit tests cannot say of the log lines: what a real browser does of a key once the focus
-// has moved.
+// has moved, and the heights.
 
 test('Enter on a line of the Logs page opens it, and it stays open', async ({ page }) => {
   await page.goto('/logs');
@@ -17,4 +18,62 @@ test('Enter on a line of the Logs page opens it, and it stays open', async ({ pa
   await expect(drawer).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
+});
+
+for (const [width, height] of [
+  [1366, 768],
+  [1920, 1080],
+  [2560, 1440],
+] as const) {
+  test(`the lines end the page with the screen at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/logs');
+    const log = page.getByRole('log', { name: 'Host logs' });
+    await expect(log.getByRole('button').first()).toBeVisible();
+    const past = () => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight);
+    await expect.poll(past).toBe(0);
+    const [panel, main] = await boxes(
+      page,
+      page.getByRole('region', { name: 'Host logs' }),
+      page.locator('main')
+    );
+    // The page has 32 px under its last panel.
+    const under = main!.y + main!.height - panel!.y - panel!.height;
+    expect(under).toBeGreaterThanOrEqual(32);
+    expect(under).toBeLessThan(35);
+  });
+}
+
+test('a banner that comes takes its room from the lines', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/logs?director=1');
+  const log = page.getByRole('log', { name: 'Host logs' });
+  await expect(log.getByRole('button').first()).toBeVisible();
+  const [before] = await boxes(page, log);
+  await page
+    .getByRole('region', { name: 'Director' })
+    .getByRole('button', { name: 'Stop Prometheus' })
+    .click();
+  await expect(page.getByText('Prometheus has not answered')).toBeVisible();
+  await expect.poll(async () => (await boxes(page, log))[0]!.height).toBeLessThan(before!.height);
+  const past = () => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight);
+  await expect.poll(past).toBe(0);
+});
+
+test('on a phone the lines are in the page, the newest first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/logs');
+  const log = page.getByRole('log', { name: 'Host logs' });
+  await expect(log.getByRole('button')).toHaveCount(50);
+  const room = await log.evaluate((el) => ({
+    down: el.scrollHeight - el.clientHeight,
+    across: el.scrollWidth - el.clientWidth,
+  }));
+  expect(room).toEqual({ down: 0, across: 0 });
+  const times = await log.locator('time').evaluateAll((all) =>
+    // The hidden row that Cosmos measures has the time 0.
+    all.map((el) => Date.parse((el as HTMLTimeElement).dateTime)).filter((t) => t > 0)
+  );
+  expect(times).toHaveLength(50);
+  expect(times).toEqual([...times].sort((a, b) => b - a));
 });
