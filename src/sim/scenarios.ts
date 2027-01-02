@@ -523,7 +523,7 @@ const missed: Scenario = {
         const { id, state } = missedPlan(w);
         if (state !== 'scheduled') {
           throw new Error(
-            'Its plan has already started or been cancelled. "Reset cluster" brings it back.'
+            'Its plan has already been missed, started or cancelled. "Reset cluster" brings it back.'
           );
         }
         const dueAt = w.now - 80 * MINUTE;

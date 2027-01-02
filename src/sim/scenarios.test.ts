@@ -937,22 +937,27 @@ describe('the scenario of a plan that did not start', () => {
     unsubscribe();
   });
 
-  const PLAYED = 'Its plan has already started or been cancelled. "Reset cluster" brings it back.';
+  const PLAYED =
+    'Its plan has already been missed, started or cancelled. "Reset cluster" brings it back.';
 
-  it('says how to play it a second time, and plays it after a reset', () => {
-    const { source, plan, unsubscribe } = missed();
-    source.director.next();
-    source.director.next();
-    source.director.select('missed');
-    source.director.next();
-    expect(source.director.getState()).toMatchObject({ step: -1, error: PLAYED });
-    source.director.reset();
-    source.director.select('missed');
-    source.director.next();
-    expect(source.director.getState()).toMatchObject({ step: 0, error: null });
-    expect(plan().state).toBe('waiting');
-    unsubscribe();
-  });
+  // After its first step the plan still waits; after the second it runs.
+  it.each([1, 2])(
+    'says how to play it again after step %i, and plays it after a reset',
+    (steps) => {
+      const { source, plan, unsubscribe } = missed();
+      for (let i = 0; i < steps; i++) source.director.next();
+      expect(plan().state).toBe(steps === 1 ? 'waiting' : 'running');
+      source.director.select('missed');
+      source.director.next();
+      expect(source.director.getState()).toMatchObject({ step: -1, error: PLAYED });
+      source.director.reset();
+      source.director.select('missed');
+      source.director.next();
+      expect(source.director.getState()).toMatchObject({ step: 0, error: null });
+      expect(plan().state).toBe('waiting');
+      unsubscribe();
+    }
+  );
 
   it('leaves alone a plan that the presenter cancelled meanwhile, and refuses to miss it', async () => {
     const { source, plan, unsubscribe } = missed();
