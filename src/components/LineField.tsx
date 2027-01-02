@@ -1,4 +1,5 @@
 import { Textarea, type TextareaProps } from '@sckyzo/cosmos-react';
+import { useImperativeHandle, useRef } from 'react';
 import { endsWord } from './endsWord';
 
 type Props = Omit<
@@ -20,7 +21,11 @@ const MAX_ROWS = 8;
  * an `Input`, and does nothing where there is no form; a line break that is pasted becomes a space.
  * As high as an `Input` while the text fits on one line.
  */
-export function LineField({ value, onChange, max, ...rest }: Props) {
+export function LineField({ value, onChange, max, ref, ...rest }: Props) {
+  // Cosmos's Textarea empties the ref it is given at each render, then fills it again: a dialog that
+  // closes in that render would not find the field to give the focus back to.
+  const field = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => field.current!, []);
   // Cosmos's Textarea keeps a line for its help even when it has none, which an Input does not.
   const help = Boolean(rest.error || rest.description || rest.success);
   return (
@@ -28,6 +33,7 @@ export function LineField({ value, onChange, max, ...rest }: Props) {
       <div className={help ? undefined : '-mb-5'}>
         <Textarea
           {...rest}
+          ref={field}
           className="min-h-ctrl-32"
           labelTrailing={
             max === undefined ? undefined : (
@@ -46,14 +52,14 @@ export function LineField({ value, onChange, max, ...rest }: Props) {
             if (!e.repeat) e.currentTarget.form?.requestSubmit();
           }}
           onChange={(e) => {
-            const field = e.currentTarget;
-            if (field.value.includes('\n')) {
+            const typed = e.currentTarget;
+            if (typed.value.includes('\n')) {
               // One character for one, so the caret stays where the paste left it.
-              const caret = field.selectionStart;
-              field.value = field.value.replaceAll('\n', ' ');
-              field.setSelectionRange(caret, caret);
+              const caret = typed.selectionStart;
+              typed.value = typed.value.replaceAll('\n', ' ');
+              typed.setSelectionRange(caret, caret);
             }
-            onChange(field.value);
+            onChange(typed.value);
           }}
         />
       </div>
