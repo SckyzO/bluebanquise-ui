@@ -29,7 +29,7 @@ describe('useLogUnits', () => {
     const wrapper = ({ children }: { children?: ReactNode }) => (
       <DataSourceProvider source={source}>{children}</DataSourceProvider>
     );
-    const { result } = renderHook(() => useLogUnits(), { wrapper });
+    const { result } = renderHook(() => useLogUnits(''), { wrapper });
     await wait(29_000);
     expect(queryLogUnits).toHaveBeenCalledTimes(1);
     expect(result.current).toEqual([]);

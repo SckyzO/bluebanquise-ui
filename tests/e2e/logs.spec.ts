@@ -117,6 +117,20 @@ test('a paused log stays paused, and at its newest line, when the screen changes
   expect(await toEnd(log)).toBeLessThan(60);
 });
 
+for (const url of ['/logs', '/hosts/c001/logs']) {
+  test(`a text looked for does not stop the lines on ${url}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(url);
+    const log = page.getByRole('log');
+    await expect(linesOf(log).first()).toBeVisible();
+    await page.getByRole('textbox', { name: 'Line contains' }).fill('e');
+    await expect(log.locator('mark').first()).toBeVisible();
+    expect(await toEnd(log)).toBeLessThanOrEqual(1);
+    await frames(page, 2);
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  });
+}
+
 test('a phone turned on its side keeps a paused log near its newest line', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/logs');
@@ -166,4 +180,54 @@ test('on a phone the lines are in the page, the newest first', async ({ page }) 
   );
   expect(times).toHaveLength(50);
   expect(times).toEqual([...times].sort((a, b) => b - a));
+});
+
+for (const [section, name] of [
+  ['logs', 'Logs'],
+  ['console', 'Console'],
+] as const) {
+  for (const [width, height] of [
+    [1366, 768],
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    test(`the ${name} tab of a host is seen whole at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/hosts/c017/${section}`);
+      const panel = page.getByRole('region', { name, exact: true });
+      const main = page.locator('main');
+      await expect(panel.getByRole('log')).toBeVisible();
+      // As tall as the screen at most, and at the end of the page: one scroll shows it all.
+      await expect
+        .poll(async () => {
+          const [p, m] = await boxes(page, panel, main);
+          return p!.height <= m!.height;
+        })
+        .toBe(true);
+      await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(panel).toBeInViewport({ ratio: 0.99 });
+      const [log] = await boxes(page, panel.getByRole('log'));
+      expect(log!.height).toBeGreaterThanOrEqual(300);
+    });
+  }
+}
+
+test('the search of the console goes to its line, on a phone too', async ({ page }) => {
+  for (const { at, size } of [
+    { at: /^Line 1 of \d+$/, size: { width: 1920, height: 1080 } },
+    // The page stays where the text is typed, on no line yet.
+    { at: /^\d+ lines$/, size: { width: 390, height: 844 } },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/hosts/c017/console');
+    const panel = page.getByRole('region', { name: 'Console', exact: true });
+    await expect(panel.getByText('log opened at')).toBeVisible();
+    await panel.getByRole('textbox', { name: 'Find in the console' }).fill('c017');
+    const where = panel.getByRole('status', { name: 'Lines found' });
+    await expect(where).toHaveText(at);
+    await panel.getByRole('button', { name: 'Previous' }).click();
+    const count = (await where.textContent())!.match(/^Line (\d+) of \1$/);
+    expect(count, 'the last line found').not.toBeNull();
+    await expect(panel.getByRole('log').locator('mark').last()).toBeInViewport();
+  }
 });

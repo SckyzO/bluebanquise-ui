@@ -14,3 +14,9 @@ export function sizeClass(hosts: number, { hostsMax, marksMax }: Config['maps'])
 
 /** "488", "9 447": a no-break space between the thousands. */
 export const countText = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+
+/** Whole up to 9 999, then "12k", "1.2M": rounded down, never more than there is. */
+export const shortCountText = (n: number): string => {
+  if (n < 10_000) return countText(n);
+  return n < 1_000_000 ? `${Math.floor(n / 1000)}k` : `${Math.floor(n / 100_000) / 10}M`;
+};

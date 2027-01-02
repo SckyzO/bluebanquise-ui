@@ -1,14 +1,15 @@
 // Loki, for operators alone: the lines a page asks for or follows, and the names of the units.
 import type { Hidden } from '../app/hidden';
 import type { LogsConfig } from '../config';
-import { auditQuery, logQueries, selectorText, type HostsOf } from '../data/logql';
-import { LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
+import { auditQuery, countOf, logQueries, selectorText, type HostsOf } from '../data/logql';
+import type { LogCounts } from '../data/logLevels';
+import { LOG_QUERY_LIMIT, type LogCountQuery, type LogQuery } from '../data/logQuery';
 import type { LogLine } from '../data/model';
-import { fromLoki } from '../data/normalize/loki';
+import { countsFromLoki, fromLoki } from '../data/normalize/loki';
 import { holds, type AuditAnswer } from '../data/normalize/parts';
 import { ReadError } from '../data/readError';
 import type { DataSource } from '../data/source';
-import type { LokiLabelValues, LokiQueryResponse } from '../data/wire';
+import type { LokiCountResponse, LokiLabelValues, LokiQueryResponse } from '../data/wire';
 import { asOperator } from './asOperator';
 import { isLabelValues, readable, resultOf } from './checks';
 import type { Clock } from './clock';
@@ -70,6 +71,8 @@ export function createLoki({
   operator(): AbortSignal;
 }): {
   query(q: LogQuery, signal: AbortSignal): Promise<LogLine[]>;
+  /** The lines of each level over the window of the query. */
+  count(q: LogCountQuery, signal: AbortSignal): Promise<LogCounts>;
   units(signal: AbortSignal): Promise<string[]>;
   /** For a viewer, for good once the login is no longer an operator's, and without Loki: nothing. */
   tail: DataSource['tailLogs'];
@@ -79,6 +82,9 @@ export function createLoki({
   const api = `${basePath}relay/loki/loki/api/v1/`;
   const isStreams = readable(resultOf('streams'), (r: LokiQueryResponse) =>
     fromLoki(r, logs.labels)
+  );
+  const isCount = readable(resultOf('matrix'), (r: LokiCountResponse) =>
+    countsFromLoki([r], logs.labels)
   );
   /** The last names of the units, and when they came. */
   let kept: { names: string[]; at: number } | null = null;
@@ -211,6 +217,23 @@ export function createLoki({
         for (const query of run) result.push(...(await askLines(query, () => params, signal)));
         const lines = linesOf(result);
         return q.oldest ? lines.slice(0, q.limit) : lines.slice(-q.limit);
+      }),
+
+    count: (q, left) =>
+      forOperator(left, async (signal) => {
+        const { run, error } = logQueries({ ...q, levels: [] }, logs, hostsOf);
+        if (error !== null) throw new Error(error.text);
+        const answers: LokiCountResponse[] = [];
+        for (const query of run) {
+          const params = {
+            query: countOf(query, logs, duration(q.windowMs)),
+            // One range as long as the window, up to now by Loki's own clock.
+            since: '1s',
+            step: '1s',
+          };
+          answers.push(await gate(signal, () => ask('query_range', params, isCount, signal)));
+        }
+        return countsFromLoki(answers, logs.labels);
       }),
 
     units: (left) =>

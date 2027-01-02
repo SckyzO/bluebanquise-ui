@@ -1,15 +1,33 @@
-// The log queries of the simulator: what `queryLogs` and `tailLogs` answer from the world's lines.
+// The log queries of the simulator: what `queryLogs`, `countLogs` and `tailLogs` answer from the world's lines.
 // Pure: `now` is given, only index.ts reads the clock.
 import { DEFAULT_CONFIG } from '../config';
-import { fromLoki } from '../data/normalize/loki';
+import type { LogCounts } from '../data/logLevels';
+import { countsFromLoki, fromLoki } from '../data/normalize/loki';
 import type { LogLine } from '../data/model';
-import { compileLogQuery, type LogQuery, type Place } from '../data/logQuery';
-import { lokiQueryRange } from './serialize/loki';
+import {
+  compileLogQuery,
+  type LogCountQuery,
+  type LogFilter,
+  type LogQuery,
+  type Place,
+} from '../data/logQuery';
+import { lokiCounts, lokiQueryRange } from './serialize/loki';
 import type { SimLog } from './world';
 
 /** The simulator ships its lines with the default labels, whatever config.json names. */
 const read = (logs: readonly SimLog[]): LogLine[] =>
   fromLoki(lokiQueryRange(logs), DEFAULT_CONFIG.logs.labels);
+
+/** The lines that match over `[now - windowMs, now]`, oldest first. */
+function linesIn(
+  logs: readonly SimLog[],
+  q: LogFilter & { windowMs: number },
+  placeOf: ReadonlyMap<string, Place>,
+  now: number
+): LogLine[] {
+  const inWindow = logs.filter((l) => l.ts >= now - q.windowMs && l.ts <= now);
+  return read(inWindow).filter(compileLogQuery(q, placeOf));
+}
 
 /**
  * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, or the
@@ -21,12 +39,21 @@ export function queryLines(
   placeOf: ReadonlyMap<string, Place>,
   now: number
 ): LogLine[] {
-  const matches = compileLogQuery(q, placeOf);
-  const inWindow = logs.filter((l) => l.ts >= now - q.windowMs && l.ts <= now);
-  const found = read(inWindow).filter(matches);
+  const found = linesIn(logs, q, placeOf, now);
   return q.oldest === true
     ? found.slice(0, q.limit)
     : found.slice(Math.max(0, found.length - q.limit));
+}
+
+/** How many lines of each level match over the window. */
+export function countLines(
+  logs: readonly SimLog[],
+  q: LogCountQuery,
+  placeOf: ReadonlyMap<string, Place>,
+  now: number
+): LogCounts {
+  const found = linesIn(logs, { ...q, levels: [] }, placeOf, now);
+  return countsFromLoki([lokiCounts(found, now)], DEFAULT_CONFIG.logs.labels);
 }
 
 /** Of the lines that just arrived, those that match, oldest first. */

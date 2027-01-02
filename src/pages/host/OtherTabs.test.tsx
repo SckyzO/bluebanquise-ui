@@ -151,18 +151,25 @@ describe('HostLogs', () => {
   /** The section on a Loki that answers `answer`; `tails` are the followings it was asked for. */
   async function show(
     answer: (q: LogQuery) => Promise<LogLine[]> = () => Promise.resolve([line(1)]),
-    { times = 'local', url = '/hosts/c017/logs' }: { times?: 'local' | 'utc'; url?: string } = {}
+    {
+      times = 'local',
+      url = '/hosts/c017/logs',
+      count = async () => ({ error: 2, warning: 0, info: 12_480 }),
+    }: { times?: 'local' | 'utc'; url?: string; count?: DataSource['countLogs'] } = {}
   ) {
     const queryLogs = vi.fn(answer);
+    const countLogs = vi.fn(count);
     const tails: Parameters<DataSource['tailLogs']>[1][] = [];
     const loki: DataSource = {
       ...source,
       queryLogs,
+      countLogs,
       tailLogs: (_, on) => {
         tails.push(on);
         return () => {};
       },
     };
+    const onPaused = vi.fn();
     const at = (paused: boolean) => (
       <MemoryRouter initialEntries={[url]}>
         <DataSourceProvider source={loki}>
@@ -174,16 +181,17 @@ describe('HostLogs', () => {
               setAppearance: () => {},
             }}
           >
-            <HostLogs host="c017" paused={paused} />
+            <HostLogs host="c017" paused={paused} onPaused={onPaused} />
           </PreferencesContext>
         </DataSourceProvider>
       </MemoryRouter>
     );
     const view = render(at(false));
     await act(async () => {});
-    return { ...view, queryLogs, tails, pause: () => view.rerender(at(true)) };
+    return { ...view, queryLogs, countLogs, tails, onPaused, pause: () => view.rerender(at(true)) };
   }
   const log = () => screen.getByRole('log', { name: 'Logs of c017' });
+  const status = () => screen.getByRole('status', { name: 'Lines shown' });
 
   it('asks for the lines of that host alone, on the range of the page', async () => {
     const { queryLogs } = await show(undefined, { url: '/hosts/c017/logs?range=6h' });
@@ -191,7 +199,7 @@ describe('HostLogs', () => {
       expect.objectContaining({ only: 'c017', host: '', levels: [], windowMs: 6 * 3_600_000 }),
     ]);
     expect(log()).toHaveTextContent('line 1.');
-    expect(screen.getByRole('button', { name: /Explore/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open in Explore/ })).toBeInTheDocument();
   });
 
   it('follows, and stops while the page is paused', async () => {
@@ -212,11 +220,134 @@ describe('HostLogs', () => {
     expect(queryLogs).toHaveBeenCalledTimes(2);
   });
 
-  it('draws the 200 newest lines', async () => {
-    await show(() => Promise.resolve(Array.from({ length: 250 }, (_, i) => line(i + 1))));
+  it('draws the 400 newest lines, and says so', async () => {
+    await show(() => Promise.resolve(Array.from({ length: 450 }, (_, i) => line(i + 1))));
     // jsdom has no layout: the viewer draws the first lines alone.
     expect(log()).toHaveTextContent('line 51.');
     expect(log()).not.toHaveTextContent('line 50.');
+    expect(status()).toHaveTextContent(
+      /^400 newest lines of the last 30 minutes shown, 400 at most\. Following/
+    );
+  });
+
+  it('asks for the unit, the levels and the text of the address, and shows the LogQL', async () => {
+    const { queryLogs } = await show(undefined, {
+      url: '/hosts/c017/logs?unit=sshd&level=error,warning&contains=refused',
+    });
+    expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
+      expect.objectContaining({
+        only: 'c017',
+        unit: 'sshd',
+        levels: ['error', 'warning'],
+        contains: 'refused',
+      }),
+    ]);
+    expect(
+      screen.getByText(/^\{job="syslog", host="c017", .*"\} \|~ "\(\?i\)refused"/)
+    ).toBeVisible();
+    // The unit of a link is in the list, whatever the site has.
+    expect(screen.getByRole('combobox', { name: 'Unit' })).toHaveValue('sshd');
+  });
+
+  it('asks again without a level that is turned off, and keeps the last one on', async () => {
+    const { queryLogs } = await show();
+    const level = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+    await act(async () => fireEvent.click(level('info')));
+    expect(queryLogs.mock.lastCall![0].levels).toEqual(['error', 'warning']);
+    await act(async () => fireEvent.click(level('warning')));
+    await act(async () => fireEvent.click(level('error')));
+    expect(level('error')).toHaveAttribute('aria-pressed', 'true');
+    expect(queryLogs.mock.lastCall![0].levels).toEqual(['error']);
+  });
+
+  const counted = () =>
+    within(screen.getByRole('group', { name: 'Level' }))
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+
+  it('counts the lines of each level for the range and the filters, whatever the levels', async () => {
+    const { countLogs } = await show(undefined, {
+      url: '/hosts/c017/logs?range=24h&unit=sshd&level=error&contains=refused',
+    });
+    expect(countLogs.mock.calls.map(([q]) => q)).toEqual([
+      expect.objectContaining({
+        only: 'c017',
+        unit: 'sshd',
+        contains: 'refused',
+        windowMs: 24 * 3_600_000,
+      }),
+    ]);
+    expect(screen.getByRole('button', { name: 'error, 2 lines' })).toBeInTheDocument();
+    const info = screen.getByRole('button', { name: 'info, 12\u00a0480 lines', pressed: false });
+    await act(async () => fireEvent.click(info));
+    expect(countLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts again every 30 s, and has no count when Loki gives none', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    try {
+      const count = vi
+        .fn<DataSource['countLogs']>()
+        .mockResolvedValueOnce({ error: 2, warning: 0, info: 1 })
+        .mockRejectedValue(new Error('Loki does not answer.'));
+      await show(undefined, { count });
+      expect(screen.getByRole('button', { name: 'info, 1 line' })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(29_999));
+      expect(count).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(count).toHaveBeenCalledTimes(2);
+      expect(counted()).toEqual(['error', 'warning', 'info']);
+      // The lines are there all the same.
+      expect(log()).toHaveTextContent('line 1.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts again every 5 minutes past a day, a week being heavy to read', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    try {
+      const { countLogs } = await show(undefined, { url: '/hosts/c017/logs?range=7d' });
+      await act(() => vi.advanceTimersByTimeAsync(299_999));
+      expect(countLogs).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(countLogs).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens a line, and filters on its unit from there', async () => {
+    const { queryLogs } = await show();
+    fireEvent.click(within(log()).getByRole('button', { name: /line 1\./ }));
+    const drawer = screen.getByRole('dialog', { name: 'Log line' });
+    await act(async () =>
+      fireEvent.click(within(drawer).getByRole('button', { name: /filter.*unit|unit.*filter/i }))
+    );
+    expect(queryLogs.mock.lastCall![0].unit).toBe('sshd');
+  });
+
+  it('leaves the page stopped by its button as it is, for the next section', async () => {
+    const { pause, unmount, onPaused } = await show();
+    pause();
+    unmount();
+    expect(onPaused).not.toHaveBeenCalled();
+  });
+
+  it('makes the page go again when it leaves, once a scroll has stopped it', async () => {
+    const { pause, unmount, onPaused } = await show(() =>
+      Promise.resolve(Array.from({ length: 100 }, (_, i) => line(i + 1)))
+    );
+    // jsdom has no layout: a window of 320 px on 2,000 px of lines, scrolled to the top.
+    const sizes = { scrollHeight: 2000, clientHeight: 320, scrollTop: 400 };
+    for (const [key, value] of Object.entries(sizes)) {
+      Object.defineProperty(log(), key, { configurable: true, value });
+    }
+    fireEvent.scroll(log());
+    expect(onPaused.mock.calls).toEqual([[true]]);
+    pause();
+    unmount();
+    expect(onPaused.mock.calls).toEqual([[true], [false]]);
   });
 
   it('says that it is loading before the first answer, not that there is no line', async () => {
@@ -260,10 +391,10 @@ describe('HostLogs', () => {
 
   it('says "Times in UTC." in UTC only', async () => {
     const utc = await show(undefined, { times: 'utc' });
-    expect(screen.getByText('Times in UTC.')).toBeInTheDocument();
+    expect(status()).toHaveTextContent(/^Times in UTC\. 1 newest line /);
     utc.unmount();
     await show();
-    expect(screen.queryByText('Times in UTC.')).toBeNull();
+    expect(status()).not.toHaveTextContent('UTC');
   });
 });
 

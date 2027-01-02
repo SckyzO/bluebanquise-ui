@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { ProbeScripts, ProbeTest } from './checks';
-import type { LogQuery } from './logQuery';
+import type { LogCounts } from './logLevels';
+import type { LogCountQuery, LogQuery } from './logQuery';
 import type {
   AlertRule,
   AlertsHour,
@@ -237,6 +238,11 @@ export interface DataSource {
    * what it has.
    */
   queryLogs(q: LogQuery, signal: AbortSignal): Promise<LogLine[]>;
+  /**
+   * How many lines of the window match, by level. Heavy for Loki on a large cluster: it reads them
+   * all.
+   */
+  countLogs(q: LogCountQuery, signal: AbortSignal): Promise<LogCounts>;
   /**
    * Follows a query: calls `onLines` with the lines that match and reach the source after this
    * call. It may give lines that `queryLogs` gave too, never the same one twice itself. `more`:

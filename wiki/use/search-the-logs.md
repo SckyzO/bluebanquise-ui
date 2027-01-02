@@ -43,7 +43,15 @@ New lines come in by themselves. Click "Pause" to hold them, and again to go on.
 
 ## The logs of one host
 
-The page of a host has a Logs tab, with the lines of that host alone.
+The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. Each level button says how many lines of the range match the unit and the text, whether the level is shown or not: errors that newer lines hide still count. The numbers are read again every 30 seconds, or every 5 minutes for a range of more than a day. A button has no number when Loki does not answer, or when it gives no level that BBUI knows.
+
+The lines stop when you scroll back, and the whole page of the host with them, until you click "Resume" or "Jump to latest", or open another tab of the host.
+
+## Find a line in the console
+
+The Console tab of a host has what the machine wrote on its serial port, with the boot and the kernel's last words. Type a text in "Find in the console": "Previous" and "Next" go from one line that has it to another.
+
+The search reads the lines on the page, not the whole log of conman. On a phone, they are the last 50.
 
 ## What a viewer sees
 

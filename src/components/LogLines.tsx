@@ -41,16 +41,16 @@ function useKeptPlace(follow: boolean, height: number, phone: boolean) {
 
 /**
  * The lines of a log in a panel, as tall as the screen allows. On a phone, they are in the page,
- * wrapped, the newest first: a window that scrolls in a page that scrolls holds the finger. They
- * are then all drawn: give it few. `phone` comes from where they are cut, so that both change at
- * once. `isLoading`: a line over them says so, for a moment.
+ * wrapped, the newest first unless `order` says otherwise: a window that scrolls in a page that
+ * scrolls holds the finger. They are then all drawn: give it few. `phone` comes from where they are
+ * cut, so that both change at once. `isLoading`: a line over them says so, for a moment.
  */
 export function LogLines({
   phone,
   isLoading = false,
   follow = true,
   ...props
-}: Omit<LogViewerProps, 'height' | 'wrap' | 'order' | 'defaultFollow'> & {
+}: Omit<LogViewerProps, 'height' | 'wrap' | 'defaultFollow'> & {
   phone: boolean;
   isLoading?: boolean;
 }) {
@@ -60,12 +60,12 @@ export function LogLines({
   return (
     <div ref={box} onKeyDown={keepEnter}>
       <LogViewer
+        order={phone ? 'newest-first' : 'newest-last'}
         {...props}
         ref={scroller}
         follow={follow}
         height={phone ? 'auto' : height}
         wrap={phone}
-        order={phone ? 'newest-first' : 'newest-last'}
       />
     </div>
   );

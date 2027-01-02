@@ -64,7 +64,7 @@ import { power } from './operation';
 import { SAMPLE_MS } from './metrics';
 import { startProbeTest } from './probeTest';
 import { DemoQueryError, demoPast, demoVector } from './promEval';
-import { queryLines, tailLines, unitsOf } from './query';
+import { countLines, queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
 import { catchUp, pumpDelay, TICK_MS } from './drive';
@@ -564,6 +564,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     // Every host is read at every tick.
     watchHosts: () => () => {},
     queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, placeOf(), world.now)),
+    countLogs: (q) => Promise.resolve(countLines(world.logs, q, placeOf(), world.now)),
     queryLogUnits: () => Promise.resolve(unitsOf(world.logs)),
     tailLogs(q, { onLines }) {
       const tail = {

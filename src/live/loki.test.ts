@@ -3,10 +3,11 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { DEFAULT_CONFIG } from '../config';
-import { LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
+import { URL_MAX } from '../data/logql';
+import { LOG_QUERY_LIMIT, type LogCountQuery, type LogQuery } from '../data/logQuery';
 import type { LogLine } from '../data/model';
 import { ReadError } from '../data/readError';
-import type { LokiQueryResponse } from '../data/wire';
+import type { LokiCountResponse, LokiQueryResponse } from '../data/wire';
 import { browserClock } from './clock';
 import { createGate } from './gate';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
@@ -45,7 +46,12 @@ type Asked = { path: string; query: Record<string, string> };
  * Loki as `answer` plays it, for an operator; `asked` is each question that left. The site's clock is
  * `aheadMs` ahead of the browser's.
  */
-function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [], aheadMs = 0) {
+function setup(
+  answer: (asked: Asked) => unknown,
+  hosts: readonly string[] = [],
+  aheadMs = 0,
+  logs = DEFAULT_CONFIG.logs
+) {
   const asked: Asked[] = [];
   const http: HttpReader = {
     async json(name, url, check, signal) {
@@ -71,7 +77,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [],
     clock: browserClock,
     now: () => browserClock.now() + aheadMs,
     basePath: '/bbui/',
-    logs: DEFAULT_CONFIG.logs,
+    logs,
     hostsOf: { group: () => hosts, rack: () => [] },
     hidden: {
       now: () => isHidden,
@@ -253,6 +259,134 @@ describe('query', () => {
     reader.abort(new Error('left'));
     await ended;
     expect(await next).toEqual([]);
+  });
+});
+
+describe('count', () => {
+  const WINDOW: LogCountQuery = {
+    host: '',
+    group: '',
+    rack: '',
+    unit: '',
+    contains: '',
+    windowMs: 30 * MINUTE,
+  };
+  /** An answer of Loki to a count: two points a level, the second at its own now. */
+  const counted = (...levels: [string, number][]): LokiCountResponse => ({
+    status: 'success',
+    data: {
+      resultType: 'matrix',
+      result: levels.map(([level, n]) => ({
+        metric: { level },
+        values: [
+          [1798875000, String(n + 1)],
+          [1798875001, String(n)],
+        ],
+      })),
+    },
+  });
+
+  it('asks once for every level, over one range as long as the window', async () => {
+    const { loki, asked } = setup(() =>
+      counted(['informational', 6000], ['err', 2], ['crit', 1], ['verbose', 9])
+    );
+    const query = { ...WINDOW, only: 'c017', unit: 'sshd', contains: 'a.b' };
+    // Two names of one level add up, a name of no level is in none, and one with no line is zero.
+    expect(await loki.count(query, NEVER)).toEqual({ error: 3, warning: 0, info: 6000 });
+    expect(asked).toEqual([
+      {
+        path: LINES,
+        query: {
+          query:
+            'sum by (level) (count_over_time({job="syslog", host="c017", app="sshd"} |~ "(?i)a\\\\.b"[1800s]))',
+          since: '1s',
+          step: '1s',
+        },
+      },
+    ]);
+  });
+
+  it('reads the label of the level that the site has', async () => {
+    const { values } = counted(['', 4]).data.result[0]!;
+    const body = {
+      status: 'success',
+      data: {
+        resultType: 'matrix',
+        result: [
+          { metric: { severity: 'err' }, values },
+          { metric: {}, values },
+        ],
+      },
+    };
+    const { logs } = DEFAULT_CONFIG;
+    const ofSite = { ...logs, labels: { ...logs.labels, level: 'severity' } };
+    const { loki, asked } = setup(() => body, [], 0, ofSite);
+    expect(await loki.count(WINDOW, NEVER)).toEqual({ error: 4, warning: 0, info: 0 });
+    expect(asked[0]!.query.query).toMatch(/^sum by \(severity\) /);
+  });
+
+  it('gives zero to a level whose last lines have just left the window', async () => {
+    const body = counted(['info', 7], ['err', 500]);
+    body.data.result[1]!.values.pop();
+    const { loki } = setup(() => body);
+    expect(await loki.count(WINDOW, NEVER)).toEqual({ error: 0, warning: 0, info: 7 });
+  });
+
+  it('adds up the parts of a long list of hosts, each in an address that fits', async () => {
+    const { loki, asked } = setup(() => counted(['info', 5]), names(400));
+    const week = { ...WINDOW, group: 'fn_compute', windowMs: 7 * 24 * 60 * MINUTE };
+    expect(await loki.count(week, NEVER)).toEqual({ error: 0, warning: 0, info: 10 });
+    expect(asked).toHaveLength(2);
+    for (const { path, query } of asked) {
+      expect(`${path}?${new URLSearchParams(query)}`.length).toBeLessThanOrEqual(URL_MAX);
+    }
+  });
+
+  it('gives no count when one of the parts fails', async () => {
+    const { loki, asked } = setup(
+      () => (asked.length === 1 ? counted(['info', 5]) : down()),
+      names(400)
+    );
+    await expect(loki.count({ ...WINDOW, group: 'fn_compute' }, NEVER)).rejects.toThrow(DOWN);
+  });
+
+  it('asks nothing for filters that exclude each other, nor for a list that is too long', async () => {
+    const { loki, asked } = setup(() => counted(), ['c001']);
+    const none = { ...WINDOW, group: 'fn_compute', host: 'g0' };
+    expect(await loki.count(none, NEVER)).toEqual({ error: 0, warning: 0, info: 0 });
+    expect(asked).toEqual([]);
+    const long = setup(() => counted(), names(5000));
+    await expect(long.loki.count({ ...WINDOW, group: 'fn_compute' }, NEVER)).rejects.toThrow(
+      'This filter names 5000 hosts'
+    );
+    expect(long.asked).toEqual([]);
+  });
+
+  it.each([
+    ['with lines', streams('c001')],
+    [
+      'with no point',
+      { ...counted(), data: { resultType: 'matrix', result: [{ metric: {}, values: [] }] } },
+    ],
+    ['with a count that is no number', counted(['info', NaN])],
+    ['whose lines have no level that BBUI knows', counted(['3', 40], ['6', 900])],
+  ])('rejects an answer %s', async (_, body) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { loki } = setup(() => body);
+    await expect(loki.count(WINDOW, NEVER)).rejects.toThrow('Loki cannot be read.');
+  });
+
+  it('waits for its turn, and one that is given up frees the next', async () => {
+    const { loki, asked } = setup(hang);
+    const left = new AbortController();
+    const counting = expect(loki.count(WINDOW, left.signal)).rejects.toThrow();
+    void loki.query(ALL, NEVER).catch(() => {});
+    await pass(0);
+    expect(asked).toHaveLength(1);
+    left.abort();
+    await counting;
+    await pass(0);
+    expect(asked.map(({ query }) => query.limit)).toEqual([undefined, '1000']);
   });
 });
 

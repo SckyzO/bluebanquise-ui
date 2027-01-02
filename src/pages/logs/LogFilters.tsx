@@ -1,11 +1,7 @@
-import { Input, SearchInput, Select } from '@sckyzo/cosmos-react';
-import { LevelChoice } from './LevelChoice';
+import { Input, Select } from '@sckyzo/cosmos-react';
+import { LineFilters } from './LineFilters';
 import type { LogFilters as Filters } from './lines';
-
-const everyOption = (label: string, values: string[]) => [
-  { value: '', label },
-  ...values.map((value) => ({ value, label: value })),
-];
+import { everyOption } from './options';
 
 /** The filters of the Logs page. */
 export function LogFilters({
@@ -53,27 +49,7 @@ export function LogFilters({
           onChange={(e) => onChange({ ...filters, rack: e.target.value })}
         />
       )}
-      <Select
-        label="Unit"
-        fullWidth={false}
-        options={everyOption('Every unit', units)}
-        value={filters.unit}
-        onChange={(e) => onChange({ ...filters, unit: e.target.value })}
-      />
-      <div className="pb-1">
-        <LevelChoice
-          levels={filters.levels}
-          onChange={(levels) => onChange({ ...filters, levels })}
-        />
-      </div>
-      <SearchInput
-        data-shortcut-filter=""
-        className="w-full sm:w-60"
-        aria-label="Line contains"
-        placeholder="Line contains"
-        value={filters.contains}
-        onChange={(contains) => onChange({ ...filters, contains })}
-      />
+      <LineFilters filters={filters} onChange={onChange} units={units} />
     </div>
   );
 }

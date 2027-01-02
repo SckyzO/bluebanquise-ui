@@ -290,6 +290,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               jobsRead: reads.jobs,
               actions,
               paused,
+              onPaused: setPaused,
               gpus,
               gpusError: gpuNow.error,
               absent,

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, validateConfig, type LogsConfig } from '../../src/config';
-import { hostsOfIn, logQueries } from '../../src/data/logql';
+import { LOG_LEVELS } from '../../src/data/logLevels';
+import { countOf, hostsOfIn, logQueries } from '../../src/data/logql';
 import {
   compileLogQuery,
   LOG_QUERY_LIMIT,
@@ -11,9 +12,9 @@ import {
 import type { LogLine } from '../../src/data/model';
 import { fold } from '../../src/data/nodeset';
 import { fromFederator } from '../../src/data/normalize/federator';
-import { fromLoki } from '../../src/data/normalize/loki';
+import { countsFromLoki, fromLoki } from '../../src/data/normalize/loki';
 import { DEFAULT_GROUP_PREFIXES } from '../../src/data/racks';
-import type { FederatorHosts, LokiQueryResponse } from '../../src/data/wire';
+import type { FederatorHosts, LokiCountResponse, LokiQueryResponse } from '../../src/data/wire';
 import { call, control, HTTP, lokiLines, PASSWORDS, resetWorld } from './lab';
 
 // Test 4 of the lab: the site's lines reach Loki through Alloy, as the loki role's rsyslog sends
@@ -172,12 +173,14 @@ describe('the queries of the Logs filters', () => {
       DEFAULT_GROUP_PREFIXES
     );
     await resetWorld();
-    start = Date.now();
+    // Whole seconds: Loki moves the time of a count to the next one, and not that of the lines.
+    start = Math.floor(Date.now() / 1000) * 1000;
     await write('scenario', { id: 'gpu' });
     await write('scenario/next', {});
     await write('scenario/next', {});
     await inLoki(`{job="syslog"} |= "${XID}"`, start);
-    end = await mark('c005');
+    end = Math.ceil((await mark('c005')) / 1000) * 1000;
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(end), WAIT);
     // Written after `end`: Alloy sends in order, so Loki has all that came before.
     await mark('c006');
     all = await linesOf({});
@@ -214,6 +217,43 @@ describe('the queries of the Logs filters', () => {
     expect(kept.length).toBeGreaterThan(0);
     expect(kept.length).toBeLessThan(all.length);
     expect(await linesOf(filter())).toEqual(kept);
+  });
+
+  it.each(cases.filter(({ filter }) => filter().levels === undefined))(
+    'count by level the lines that the filters keep, on $name',
+    async ({ filter }) => {
+      const kept = all.filter(compileLogQuery({ ...ALL, ...filter() }, placesOf(hosts)));
+      const { run } = logQueries({ ...ALL, ...filter() }, logs, hostsOfIn(hosts));
+      const answers: LokiCountResponse[] = [];
+      for (const query of run) {
+        const params = new URLSearchParams({
+          query: countOf(query, logs, `${end - start}ms`),
+          start: `${end}000000`,
+          end: `${end}000000`,
+          step: '1s',
+        });
+        answers.push(await answer(`bbui/relay/loki/loki/api/v1/query_range?${params}`));
+      }
+      expect(countsFromLoki(answers, logs.labels)).toEqual(
+        Object.fromEntries(
+          LOG_LEVELS.map((level) => [level, kept.filter((l) => l.level === level).length])
+        )
+      );
+    }
+  );
+
+  it('count up to now, as the page asks', async () => {
+    const filter = { ...ALL, only: 'g042', contains: XID };
+    const [query] = logQueries(filter, logs, hostsOfIn(hosts)).run;
+    const params = new URLSearchParams({
+      query: countOf(query!, logs, '1800s'),
+      since: '1s',
+      step: '1s',
+    });
+    const counted = await answer<LokiCountResponse>(
+      `bbui/relay/loki/loki/api/v1/query_range?${params}`
+    );
+    expect(countsFromLoki([counted], logs.labels).error).toBeGreaterThan(0);
   });
 
   it('give the same lines of a group with the label of the site and without it', async () => {

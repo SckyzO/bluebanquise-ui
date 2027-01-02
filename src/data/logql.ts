@@ -9,7 +9,7 @@ import type { InventoryHost } from './model';
 export const URL_MAX = 6000;
 /** How many questions a list of hosts is cut into at most. */
 export const PARTS_MAX = 4;
-/** The room for the path and the other parameters of a question. */
+/** The room for the path, the other parameters of a question, and what `countOf` writes around it. */
 const URL_REST = 300;
 /** The names or prefixes that the query on screen has before the ellipsis. */
 const SHOWN_NAMES = 4;
@@ -162,6 +162,13 @@ export function logQueries(
   const text = `This filter ${what}, more than BBUI asks Loki for at once. ${advice}`;
   return { run: [], shown, error: { title, text } };
 }
+
+/**
+ * The lines of a query counted by level, as the site names its levels, over `range`, a duration of
+ * Loki.
+ */
+export const countOf = (query: string, { labels }: LogsConfig, range: string) =>
+  `sum by (${labels.level}) (count_over_time(${query}[${range}]))`;
 
 /** Every line of one host, as `exploreUrl` takes it. */
 export const hostQuery = (name: string, logs: LogsConfig): string[] =>

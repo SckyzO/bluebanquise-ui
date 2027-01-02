@@ -29,6 +29,7 @@ function fakeSource(first: Snapshot) {
     watchHosts: () => () => {},
     tailConsole: () => () => {},
     queryLogs: () => Promise.resolve([]),
+    countLogs: () => Promise.resolve({ error: 0, warning: 0, info: 0 }),
     tailLogs: () => () => {},
     queryLogUnits: () => Promise.resolve([]),
     refreshMs: () => 5000,

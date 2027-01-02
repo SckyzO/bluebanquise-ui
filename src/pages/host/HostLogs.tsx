@@ -1,72 +1,92 @@
-import { EmptyState, LoadingState, LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
-import { ScrollText } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useRef } from 'react';
 import { exploreUrl } from '../../app/links';
-import { useTimeZone } from '../../app/time';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
-import { RefreshError } from '../../components/RefreshError';
+import { Panel } from '../../components/Panel';
 import { useConfig } from '../../config';
-import { hostQuery } from '../../data/logql';
-import { linesOfHost, LOG_QUERY_LIMIT } from '../../data/logQuery';
-import { toViewerLevel } from '../logs/levels';
-import { MissingLines } from '../logs/MissingLines';
-import { useLogs } from '../logs/useLogs';
-import { logHeight } from './logHeight';
+import { logQueries } from '../../data/logql';
+import { linesOfHost, LOG_QUERY_LIMIT, type LogQuery } from '../../data/logQuery';
+import { LineFilters } from '../logs/LineFilters';
+import { askedLevels, filterOn, toHostLine } from '../logs/lines';
+import { LogLimitHelp, LogQueryLine } from '../logs/LogQueryLine';
+import { LogView } from '../logs/LogView';
+import { useLogCounts } from '../logs/useLogCounts';
+import { useLogFilters } from '../logs/useLogFilters';
+import { useLogUnits } from '../logs/useLogUnits';
 
-const SHOWN = 200;
+/** A query on one host by its name needs no list of hosts. */
+const NO_HOSTS = { group: () => [], rack: () => [] };
 
 /**
- * The Loki lines of the host on the range of the page, followed while it is not paused, with the
- * link that opens them in Explore.
+ * The Loki lines of the host on the range of the page, with the filters of the Logs page that say
+ * something of a host. They stop with the page, and the page with them when the reader scrolls back.
  */
-export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
+export function HostLogs({
+  host,
+  paused,
+  onPaused,
+}: {
+  host: string;
+  paused: boolean;
+  onPaused: (paused: boolean) => void;
+}) {
   const { links, logs } = useConfig();
-  const timeZone = useTimeZone();
   const { range, rangeMs } = useTimeRange();
-  const { lines, loading, error, stale, missing, again } = useLogs(
-    { ...linesOfHost(host), windowMs: rangeMs, limit: LOG_QUERY_LIMIT },
-    paused
+  const { filters, setFilters, settled } = useLogFilters();
+  const units = useLogUnits(filters.unit);
+  const query: LogQuery = {
+    ...linesOfHost(host),
+    unit: filters.unit,
+    contains: filters.contains,
+    levels: askedLevels(filters),
+    windowMs: rangeMs,
+    limit: LOG_QUERY_LIMIT,
+  };
+  // Asked with the text once it is typed, as the lines are.
+  const asked = { ...query, contains: settled.contains };
+  const counts = useLogCounts(asked, paused);
+  const { run, shown } = logQueries(query, logs, NO_HOSTS);
+
+  // A page stopped by a scroll goes again with the next section, whose charts it would hold; one
+  // stopped by its button does not.
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!paused) scrolled.current = false;
+  }, [paused]);
+  useEffect(
+    () => () => {
+      if (scrolled.current) onPaused(false);
+    },
+    [onPaused]
   );
-  const rows = useMemo<LogViewerProps['lines']>(
-    () =>
-      lines.slice(-SHOWN).map((l) => ({
-        id: l.id,
-        time: l.ts,
-        level: toViewerLevel(l.level),
-        source: l.unit ?? undefined,
-        message: l.text,
-      })),
-    [lines]
-  );
+
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-(--color-text-secondary)">
-          {timeZone === 'UTC' && 'Times in UTC.'}
-        </p>
-        <ExternalLinkButton
-          label="Explore"
-          url={exploreUrl(links, logs, hostQuery(host, logs), range)}
+    <Panel
+      title="Logs"
+      wrap
+      help={<LogLimitHelp />}
+      action={
+        <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logs, run, range)} />
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <LineFilters filters={filters} onChange={setFilters} units={units} counts={counts} />
+        </div>
+        {shown !== null && <LogQueryLine logql={shown} range={range} />}
+        <LogView
+          label={`Logs of ${host}`}
+          asked={asked}
+          toLine={toHostLine}
+          paused={paused}
+          onPaused={(next) => {
+            scrolled.current = next;
+            onPaused(next);
+          }}
+          hint="Click a line to open it."
+          onFilter={(field, value) => setFilters(filterOn(filters, field, value))}
         />
       </div>
-      <MissingLines missing={missing} lines={lines} most={SHOWN} onAgain={again} />
-      {error !== null ? (
-        <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
-      ) : loading ? (
-        <LoadingState compact title="Loading lines…" />
-      ) : (
-        <>
-          <RefreshError error={stale} />
-          <LogViewer
-            aria-label={`Logs of ${host}`}
-            lines={rows}
-            columns={['time', 'level', 'source']}
-            timeZone={timeZone}
-            height={logHeight(rows.length)}
-          />
-        </>
-      )}
-    </div>
+    </Panel>
   );
 }

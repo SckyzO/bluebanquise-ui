@@ -1,12 +1,17 @@
 import { ToggleChip } from '../../components/ToggleChip';
-import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
+import { LOG_LEVELS, type LogCounts, type LogLevel } from '../../data/logLevels';
+import type { PolledAnswer } from '../../data/usePolledQuery';
+import { LevelCount } from './LevelCount';
 
 /** The levels of the lines to show: a button for each. */
 export function LevelChoice({
   levels,
+  counts,
   onChange,
 }: {
   levels: ReadonlySet<LogLevel>;
+  /** How many lines each has, where they are counted. */
+  counts?: PolledAnswer<LogCounts>;
   onChange: (next: ReadonlySet<LogLevel>) => void;
 }) {
   const toggle = (level: LogLevel) => {
@@ -21,6 +26,7 @@ export function LevelChoice({
         <ToggleChip
           key={level}
           label={level}
+          count={counts && <LevelCount level={level} counts={counts} />}
           pressed={levels.has(level)}
           onToggle={() => toggle(level)}
         />
