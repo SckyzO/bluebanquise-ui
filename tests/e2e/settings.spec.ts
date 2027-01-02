@@ -578,12 +578,14 @@ for (const [tab, width] of [
     await page.keyboard.press('Shift+D');
     const card = page.getByRole('region', { name: 'Director' });
     await expect(card).toBeVisible();
+    // With a scenario, the pill has the button of the next step too, and comes nearer.
+    if (tab === 'node-map') await card.getByRole('button', { name: 'GPU failure on g042' }).click();
     // On a phone the open card takes the whole width: there, its pill alone leaves the bar free.
     if (width === 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
     const first =
       tab === 'pages'
         ? page.getByRole('switch', { name: 'Red too when a whole rack is down' })
-        : page.getByRole('radio', { name: /^Shapes only/ });
+        : page.getByRole('radio', { name: /^High contrast/ });
     await first.click();
     // A trial click fails on a button that something covers.
     const bar = page.getByRole('region', { name: 'Unsaved changes' });
