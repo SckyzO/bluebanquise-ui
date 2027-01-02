@@ -144,11 +144,33 @@ describe('the column names', () => {
   });
 });
 
+describe('a table that the search of the page empties', () => {
+  const clear = () => screen.getByRole('button', { name: 'Clear filters' });
+  const filters = { state: new Set(['Error']) };
+
+  it('clears the search and the filters, whichever of them hides the last row', () => {
+    const onClear = vi.fn();
+    const { rerender } = render(table({ search: 'nothing', onClear }));
+    fireEvent.click(clear());
+    expect(onClear).toHaveBeenCalledTimes(1);
+    // The search finds c003, and the filter on Error hides it.
+    rerender(table({ search: 'r3', filters, onFiltersChange: vi.fn(), onClear }));
+    fireEvent.click(clear());
+    expect(onClear).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the rows that both leave', () => {
+    render(table({ search: 'r2', filters, onFiltersChange: vi.fn(), onClear: vi.fn() }));
+    expect(screen.getByText('node c002')).toBeInTheDocument();
+    expect(screen.queryByText('node c003')).not.toBeInTheDocument();
+  });
+});
+
 describe('a row on a phone', () => {
   it('can be selected with all the others, by one box over the cards', () => {
     setWindowWidth(390);
     const onSelectionChange = vi.fn();
-    render(table({ phone: PHONE, selectable: true, searchValue: 'r3', onSelectionChange }));
+    render(table({ phone: PHONE, selectable: true, search: 'r3', onSelectionChange }));
     const all = screen.getAllByRole('checkbox', { name: 'Select all rows' });
     fireEvent.click(all[0]!);
     expect(onSelectionChange).toHaveBeenCalledWith(new Set(['c003']));
@@ -219,10 +241,10 @@ describe('a row on a phone', () => {
 
   it('keeps the search, the sort and the filters of the columns it does not show', () => {
     setWindowWidth(390);
-    const { rerender } = render(table({ phone: PHONE, searchValue: 'r3' }));
+    const { rerender } = render(table({ phone: PHONE, search: 'r3' }));
     expect(cards()).toHaveLength(1);
     expect(cards()[0]).toHaveTextContent('c003');
-    rerender(table({ phone: PHONE, searchValue: '' }));
+    rerender(table({ phone: PHONE, search: '' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), {
       target: { value: 'name:desc' },
     });
@@ -259,7 +281,7 @@ describe('a row on a phone', () => {
       rows: nodes(3),
       columns: COLUMNS.map((c) => (c.key === 'rack' ? { ...c, searchValue } : c)),
       phone: PHONE,
-      searchValue: 'r',
+      search: 'r',
     };
     const { rerender } = render(table(props));
     const read = searchValue.mock.calls.length;

@@ -111,7 +111,7 @@ The `DataSource` of a live site. It reads the packs, the federator, Alertmanager
 | `src/components/maps/`                 | The views of the map of the cluster                                                                                                                                                 |
 | `src/components/news/`                 | What is new since the last visit: the counter, the banner and the top of the bell's panel, all on `useNews`                                                                         |
 | `src/components/probes/`               | "Add a probe" and "Test a probe"                                                                                                                                                    |
-| `src/components/table/`                | The design that the tables share: `AppTable`, the common cells, and the widths where columns leave                                                                                  |
+| `src/components/table/`                | The design that the tables share: `AppTable`, `ListSearch`, the common cells, and the widths where columns leave                                                                    |
 
 ## The store's rules: `src/store/`
 

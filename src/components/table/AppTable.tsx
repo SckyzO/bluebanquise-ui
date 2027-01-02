@@ -1,7 +1,8 @@
 // The app's table over Cosmos's: its frame, its rows per page and its cards on a phone are set
 // here, once for every page, and its density is Customize's.
-import { DataTable, type ColumnDef, type DataTableProps } from '@sckyzo/cosmos-react';
+import { Button, DataTable, type ColumnDef, type DataTableProps } from '@sckyzo/cosmos-react';
 import { memo, useMemo, type ReactNode } from 'react';
+import { shownBy } from './shownBy';
 import { Cut } from './cells';
 import { useWindow } from './widths';
 
@@ -46,6 +47,13 @@ export type AppTableProps<T> = Omit<DataTableProps<T>, SetHere> & {
    * the columns as Cosmos does.
    */
   phone?: (row: T) => Lines;
+  /**
+   * The text of the page's own search (`ListSearch`), which keeps the rows that the table's would.
+   * The page goes back to its first page and its top when it changes.
+   */
+  search?: string;
+  /** Empties that search and the other filters, from "Clear filters" in a table with no row left. */
+  onClear?: () => void;
 };
 
 const PAGE_SIZE = { page: 50, card: 10 };
@@ -87,6 +95,11 @@ function Table<T>({
   pageSize = PAGE_SIZE[place],
   pagination = 'auto',
   stickyHeader = place === 'page' ? 'page' : 'box',
+  rows,
+  search = '',
+  filters,
+  onClear,
+  emptyAction,
   ...props
 }: AppTableProps<T>) {
   const { phone: onPhone } = useWindow();
@@ -95,9 +108,28 @@ function Table<T>({
     () => (onPhone && phone ? phoneColumns(columns, phone) : columns),
     [onPhone, phone, columns]
   );
+  const canClear = onClear !== undefined;
+  const found = useMemo(() => {
+    if (search.trim() === '') return rows;
+    const matches = shownBy(rows, columns, search, {});
+    // When its own filters hide the last rows, the table offers a "Clear filters" that would leave
+    // this search. With no row at all it shows the one below, which empties both.
+    return canClear && shownBy(matches, columns, '', filters ?? {}).length === 0 ? [] : matches;
+  }, [rows, columns, search, filters, canClear]);
   return (
     <DataTable
       {...props}
+      rows={found}
+      filters={filters}
+      emptyAction={
+        onClear && search.trim() !== '' && rows.length > 0 ? (
+          <Button variant="secondary" size="sm" onClick={onClear}>
+            Clear filters
+          </Button>
+        ) : (
+          emptyAction
+        )
+      }
       columns={shown}
       pageSize={pageSize}
       pagination={pagination}

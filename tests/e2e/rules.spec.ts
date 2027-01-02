@@ -27,14 +27,14 @@ test('the Rules tab keeps its chip and its search over a reload', async ({ page 
   await page.goto('/alerts');
   await page.getByRole('tab', { name: /^Rules/ }).click();
   await page.getByRole('button', { name: /^Critical/ }).click();
-  await page.getByRole('searchbox').fill('memory');
+  await page.getByRole('textbox', { name: /^Search the/ }).fill('memory');
   await expect(page).toHaveURL(/\/alerts\?tab=rules&rule=critical&q=memory$/);
   await page.reload();
   await expect(page.getByRole('button', { name: /^Critical/ })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
-  await expect(page.getByRole('searchbox')).toHaveValue('memory');
+  await expect(page.getByRole('textbox', { name: /^Search the/ })).toHaveValue('memory');
   const rows = page.getByRole('table', { name: 'Rules' }).locator('tbody tr');
   await expect(rows).toHaveText([/^HostOutOfMemory/, /^HostSwapUsageHigh/]);
 });

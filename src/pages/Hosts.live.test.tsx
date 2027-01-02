@@ -340,7 +340,7 @@ describe('the probe groups of a live site', () => {
       screen.getByRole('table')
     );
     fireEvent.click(screen.getByRole('button', { name: 'Group' }));
-    const search = screen.getByRole('searchbox');
+    const search = screen.getByRole('textbox', { name: /^(Search the|Filter alerts)/ });
     search.focus();
     await pass(5 * SECOND);
     expect(screen.queryAllByRole('tab').map((t) => t.textContent)).toEqual(left);

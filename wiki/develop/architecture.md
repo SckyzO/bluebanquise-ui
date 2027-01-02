@@ -84,6 +84,8 @@ Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFr
 | Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                         |
 | Space under a filter | 16 px between the filters and the list they filter                                                                              |
 
+A list has its search at the right of its filters, 288 px wide, and the whole width on a phone: `ListSearch` (`src/components/table/ListSearch.tsx`), not the search of the table, which takes its width. `AppTable` takes the text as `search`. When hosts are ticked, the bar of their actions comes over the table, and the list goes down.
+
 ## The drawers
 
 Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they all look and act alike. `make lint` refuses the `Drawer` of Cosmos anywhere else. "Customize" is the exception: Cosmos draws it whole.

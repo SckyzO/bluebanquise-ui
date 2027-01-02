@@ -6,11 +6,9 @@ import { fold } from '../../data/nodeset';
 
 // The bar breaks its line on the whole width of what it holds, not on what is left once the set is
 // cut. So on a bar with the room for one line, all this takes at most what the rest leaves, and the
-// set gives way. The rest, as Cosmos 0.23.0 draws it, is 22.25rem: 2rem of padding, three gaps of
-// 0.75rem, 7rem for "488 selected" and Clear, and the search, of 11rem. From 1360 px the search has
-// 17.5rem, which makes 28.75rem.
-const ON_ONE_LINE =
-  '@min-[928px]:max-w-[calc(100cqw-22.25rem)] @min-[928px]:flex-nowrap @min-[1360px]:max-w-[calc(100cqw-28.75rem)]';
+// set gives way. The rest, as Cosmos 0.26.0 draws it, is 10.5rem: 2rem of padding, two gaps of
+// 0.75rem, and 7rem for "488 selected" and Clear.
+const ON_ONE_LINE = '@min-[928px]:max-w-[calc(100cqw-10.5rem)] @min-[928px]:flex-nowrap';
 
 /**
  * What the table's bar says after "4 selected" and Clear: which hosts, how many of them the list

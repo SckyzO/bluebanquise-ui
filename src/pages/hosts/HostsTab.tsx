@@ -13,6 +13,7 @@ import {
   type NodeActionRequest,
 } from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
+import { ListSearch } from '../../components/table/ListSearch';
 import { AppTable } from '../../components/table/AppTable';
 import { useFramed, useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
@@ -31,7 +32,7 @@ import { useHostReasons } from './hostReasons';
 import { HostSelection } from './HostSelection';
 import { NodesField } from './NodesField';
 import { linkText, shorten } from './nodesText';
-import { shownBy } from './shownBy';
+import { shownBy } from '../../components/table/shownBy';
 import { StaleNotes } from './StaleNotes';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -54,8 +55,7 @@ const nameOf = (h: Host) => h.name;
 const pageOf = (h: Host) => `/hosts/${h.name}`;
 
 /**
- * The state chips, the field of the node set and the table of the hosts, which sorts, searches and
- * filters, and whose bar acts on the selected ones. On a phone, which has no such field, the node
+ * The state chips, the field of the node set and the table of the hosts, which sorts and filters, and whose bar acts on the selected ones. On a phone, which has no such field, the node
  * set of a link shows as a tag, and a sentence names those of its hosts that are not in the
  * inventory. A viewer gets no link to the host pages.
  */
@@ -169,6 +169,10 @@ export function HostsTab({
       ),
     [setParams]
   );
+  const clearSearch = useCallback(() => {
+    setSearch('');
+    onColumnFiltersChange({});
+  }, [setSearch, onColumnFiltersChange]);
 
   // Cosmos's keys may be numbers: these are the names that `nameOf` gives.
   const select = useCallback(
@@ -195,13 +199,13 @@ export function HostsTab({
     [selectedHosts, hidden, openRequest]
   );
 
-  // The hosts of another state, group or node set start from the first one. For the table they are
+  // The hosts of another state, group, node set or search start from the first one. For the table they are
   // new rows, as a snapshot brings, which move nothing: it goes back to the top for its own page,
-  // sort, search and filters only. It gives no handle on its box, the parent of the `<table>`.
+  // sort and filters only. It gives no handle on its box, the parent of the `<table>`.
   useLayoutEffect(() => {
     const box = list.current?.querySelector('table')?.parentElement;
     if (box) box.scrollTop = 0;
-  }, [narrowing]);
+  }, [narrowing, search]);
 
   const toggle = (state: PackState) => {
     const next = new Set(states);
@@ -302,6 +306,12 @@ export function HostsTab({
             )}
           </div>
         )}
+        <ListSearch
+          aria-label="Search the hosts"
+          placeholder="Search…"
+          value={search}
+          onChange={setSearch}
+        />
       </div>
       {/* The bar comes, changes and goes with no word to a screen reader. */}
       <p role="status" aria-label="Selected hosts" className="sr-only">
@@ -330,14 +340,13 @@ export function HostsTab({
             // From `lg` up the rows scroll in the frame, and under it with the page.
             stickyHeader={framed ? 'box' : 'page'}
             className="lg:min-h-0"
-            data-shortcut-filter=""
             rows={shown ?? NO_HOSTS}
             columns={columns}
             phone={phone}
             rowKey={nameOf}
             rowHref={canRead ? pageOf : undefined}
-            searchValue={search}
-            onSearchChange={setSearch}
+            search={search}
+            onClear={clearSearch}
             sort={sort}
             onSortChange={onSortChange}
             page={page}

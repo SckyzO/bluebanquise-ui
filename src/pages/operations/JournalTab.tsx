@@ -3,7 +3,6 @@ import {
   Button,
   EmptyState,
   Input,
-  SearchInput,
   SegmentedControl,
   Select,
   Tag,
@@ -17,6 +16,7 @@ import { useHasTool } from '../../app/site';
 import { formatDayTime, formatWhen, useTimeZone } from '../../app/time';
 import { withChanges } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
+import { ListSearch } from '../../components/table/ListSearch';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
 import { Moment, Person, SetInText } from '../../components/table/cells';
 import { useRemoveText } from '../../components/useRemoveText';
@@ -141,63 +141,63 @@ function JournalBody() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <SearchInput
-          aria-label="Search the journal"
-          aria-describedby={noteId}
-          placeholder="Search the action, the text, the part, the serial, the ticket, the author or a node"
-          value={filters.text}
-          onChange={(v) => change({ jq: v })}
-        />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <SegmentedControl
+            aria-label="Kind"
+            options={KIND_OPTIONS}
+            value={filters.chip ?? 'all'}
+            onChange={(v) => change({ kind: v === 'all' ? null : v })}
+          />
+          <Select
+            label="Period"
+            options={PERIOD_KEYS.map((value) => ({ value, label: PERIODS[value].label }))}
+            value={filters.period}
+            onChange={(e) =>
+              change({ period: e.target.value === DEFAULT_PERIOD ? null : e.target.value })
+            }
+          />
+          <Input
+            label="Node"
+            className="font-mono"
+            placeholder="c[001-004]"
+            value={filters.node}
+            autoComplete="off"
+            spellCheck={false}
+            error={'error' in node ? node.error : undefined}
+            onChange={(e) => change({ node: e.target.value })}
+          />
+          <Select
+            label="Group"
+            options={[
+              { value: '', label: 'All groups' },
+              ...withCurrent(groups, filters.group).map((g) => ({ value: g, label: g })),
+            ]}
+            value={filters.group ?? ''}
+            onChange={(e) => change({ group: e.target.value })}
+          />
+          <Select
+            label="Person"
+            options={[
+              { value: '', label: 'Everyone' },
+              ...authors.map((a) => ({ value: a, label: a })),
+            ]}
+            value={filters.by ?? ''}
+            onChange={(e) => change({ by: e.target.value })}
+          />
+          {sinceLeads && <Tag onRemove={() => change({ since: null })}>Since your visit</Tag>}
+          <ListSearch
+            aria-label="Search the journal"
+            aria-describedby={noteId}
+            placeholder="Search text, part, serial, ticket…"
+            value={filters.text}
+            onChange={(v) => change({ jq: v })}
+          />
+        </div>
         <p id={noteId} className="text-xs text-(--color-text-secondary)">
           What was done through BBUI.
           {hasLogs && " Commands run from a shell are in the packs' AUDIT lines, on Logs."}
         </p>
-      </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <SegmentedControl
-          aria-label="Kind"
-          options={KIND_OPTIONS}
-          value={filters.chip ?? 'all'}
-          onChange={(v) => change({ kind: v === 'all' ? null : v })}
-        />
-        <Select
-          label="Period"
-          options={PERIOD_KEYS.map((value) => ({ value, label: PERIODS[value].label }))}
-          value={filters.period}
-          onChange={(e) =>
-            change({ period: e.target.value === DEFAULT_PERIOD ? null : e.target.value })
-          }
-        />
-        <Input
-          label="Node"
-          className="font-mono"
-          placeholder="c[001-004]"
-          value={filters.node}
-          autoComplete="off"
-          spellCheck={false}
-          error={'error' in node ? node.error : undefined}
-          onChange={(e) => change({ node: e.target.value })}
-        />
-        <Select
-          label="Group"
-          options={[
-            { value: '', label: 'All groups' },
-            ...withCurrent(groups, filters.group).map((g) => ({ value: g, label: g })),
-          ]}
-          value={filters.group ?? ''}
-          onChange={(e) => change({ group: e.target.value })}
-        />
-        <Select
-          label="Person"
-          options={[
-            { value: '', label: 'Everyone' },
-            ...authors.map((a) => ({ value: a, label: a })),
-          ]}
-          value={filters.by ?? ''}
-          onChange={(e) => change({ by: e.target.value })}
-        />
-        {sinceLeads && <Tag onRemove={() => change({ since: null })}>Since your visit</Tag>}
       </div>
       <JournalTable
         aria-label="Journal"
