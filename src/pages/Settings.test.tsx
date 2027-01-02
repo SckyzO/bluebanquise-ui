@@ -428,7 +428,7 @@ describe('the Settings page', () => {
       const button = screen.getByRole('button', { name });
       button.focus();
       fireEvent.click(button);
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Age colors' }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Grouping' }));
     }
   );
 
