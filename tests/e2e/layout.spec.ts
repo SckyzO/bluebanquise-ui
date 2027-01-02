@@ -597,9 +597,18 @@ test.describe('the top bar', () => {
         expect(customize.height).toBe(40);
         expect(search.x - (title.x + title.width), url).toBeGreaterThanOrEqual(8);
         expect(badge.x - (search.x + search.width), url).toBeGreaterThanOrEqual(8);
-        // On one line: on two, it is 72 px wide.
-        expect(badge.width, url).toBeGreaterThan(100);
+        // The badge is on one line, its short word where the search needs the room.
+        expect(badge.width, url)[width >= 1366 ? 'toBeGreaterThan' : 'toBeLessThan'](60);
         expect(person.x + person.width, url).toBeLessThanOrEqual(all.x + all.width);
+        // The whole of the text of the search shows, its shortcut only where there is room for it.
+        const placeholder = page.getByRole('banner').getByText('Search pages and hosts');
+        const lost = await placeholder.evaluate((el) => {
+          const box = el.closest('span')!;
+          return box.scrollWidth - box.clientWidth;
+        });
+        expect(lost, url).toBe(0);
+        const shortcut = page.getByRole('banner').locator('kbd').first();
+        await expect(shortcut).toBeVisible({ visible: ![640, 1024].includes(width) });
         // The whole of the title shows. Under 1024 px the longest ones are cut.
         const cut = await page
           .getByRole('banner')
@@ -633,7 +642,7 @@ test.describe('the top bar', () => {
     });
   }
 
-  for (const width of [390, 360]) {
+  for (const width of [390, 360, 320]) {
     test(`at ${width} px the search is a square as high as the buttons`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto('/');
@@ -646,6 +655,16 @@ test.describe('the top bar', () => {
       );
       expect([search.width, search.height]).toEqual([customize.width, customize.height]);
       expect(person.height).toBe(customize.height);
+      // Nothing touches, and nothing goes out of the bar.
+      const all = await header
+        .getByRole('button')
+        .evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.right])
+        );
+      for (const [i, [left]] of all.entries()) {
+        expect(left - (all[i - 1]?.[1] ?? 0)).toBeGreaterThanOrEqual(8);
+      }
+      expect(all.at(-1)![1]).toBeLessThanOrEqual(width - 8);
     });
   }
 });
