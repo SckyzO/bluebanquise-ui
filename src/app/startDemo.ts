@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { createSimulatorSource } from '../sim';
 import { ACCOUNTS, PASSWORD } from '../sim/accounts';
+import { PORTRAITS } from '../sim/portraits';
 import { DemoGate } from './DemoGate';
 import { OPTIONAL_TOOLS } from './mode';
 import type { Gate, Started } from './started';
@@ -13,7 +14,14 @@ export function startDemo(hasLogin: boolean): Started {
   const source = createSimulatorSource();
   const { director } = source;
   const DemoLoginGate: Gate = ({ children }) =>
-    createElement(DemoGate, { source, director, accounts: ACCOUNTS, password: PASSWORD, children });
+    createElement(DemoGate, {
+      source,
+      director,
+      accounts: ACCOUNTS,
+      portraits: PORTRAITS,
+      password: PASSWORD,
+      children,
+    });
   return {
     source,
     director,
@@ -21,5 +29,6 @@ export function startDemo(hasLogin: boolean): Started {
     gate: hasLogin ? DemoLoginGate : null,
     logOut: null,
     tools: new Set(OPTIONAL_TOOLS),
+    portraits: PORTRAITS,
   };
 }

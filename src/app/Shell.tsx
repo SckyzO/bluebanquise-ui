@@ -54,6 +54,7 @@ import { SaidContext } from './said';
 import { SourceBanner } from './SourceBanner';
 import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
+import { usePortraitOf } from './portraits';
 import { usePreferences } from './preferencesContext';
 import { useRole, type Role } from './role';
 import { useIdentify } from './useIdentify';
@@ -136,6 +137,7 @@ export function Shell() {
   const access = usePageAccess();
   const logOut = useContext(LogOutContext);
   const avatar = useAvatar();
+  const portraitOf = usePortraitOf();
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const customizer = useMemo(() => ({ openCustomizer: () => setCustomizerOpen(true) }), []);
@@ -205,7 +207,7 @@ export function Shell() {
                   <Notifications />
                   <AlertNotifier />
                   <UserMenu>
-                    <UserMenu.Trigger name={user} avatarSrc={avatar ?? undefined} hideName />
+                    <UserMenu.Trigger name={user} avatarSrc={avatar ?? portraitOf(user)} hideName />
                     <UserMenu.Content width="w-72">
                       <UserMenu.Header name={user} badge={<Badge size="sm">{role}</Badge>} />
                       <UserMenu.Items>

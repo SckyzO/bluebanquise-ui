@@ -2,6 +2,9 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACCOUNTS } from '../sim/accounts';
+import { PORTRAITS } from '../sim/portraits';
+import { saveAvatar } from './avatar';
 import { start } from './start';
 import { startDemo } from './startDemo';
 import type { Started } from './started';
@@ -158,6 +161,60 @@ describe('the login page of the demo', () => {
     await open('/profile');
     logIn('guest');
     expect(screen.getByText('Each account of the demo has its own.')).toBeInTheDocument();
+  });
+});
+
+describe('the portraits of the demo', () => {
+  const PHOTO = 'data:image/png;base64,AAAA';
+  const pictureIn = (element: HTMLElement) => element.querySelector('img')?.getAttribute('src');
+  const trigger = (user: string) =>
+    screen.getByRole('button', { name: new RegExp(`^User menu for *${user}$`) });
+  /** The cells of Now that name `text`. */
+  const whoCells = async (text: string) =>
+    (await screen.findAllByRole('cell')).filter((cell) => cell.textContent === text);
+
+  it('gives each account its own, on the login page and in the top bar', async () => {
+    expect([...PORTRAITS.keys()]).toEqual(ACCOUNTS.map(({ user }) => user));
+    expect(new Set(PORTRAITS.values()).size).toBe(ACCOUNTS.length);
+    await open('/profile');
+    for (const { user, role } of ACCOUNTS) {
+      const button = screen.getByRole('button', { name: `${user} ${role}` });
+      expect(pictureIn(button)).toBe(PORTRAITS.get(user));
+    }
+    logIn('alice');
+    expect(pictureIn(trigger('alice'))).toBe(PORTRAITS.get('alice'));
+  });
+
+  it('shows them where a name has an avatar', async () => {
+    await open('/operations');
+    logIn('jdoe');
+    for (const [text, user] of [
+      ['mlefevre', 'mlefevre'],
+      ['alice', 'alice'],
+      ['you', 'jdoe'],
+    ] as const) {
+      const cells = await whoCells(text);
+      expect(cells).not.toHaveLength(0);
+      for (const cell of cells) expect(pictureIn(cell)).toBe(PORTRAITS.get(user));
+    }
+  });
+
+  it('leaves its place to the photo set in Profile, which can then be removed', async () => {
+    await open('/profile');
+    logIn('jdoe');
+    // A portrait is no photo.
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    act(() => void saveAvatar(PHOTO));
+    expect(pictureIn(trigger('jdoe'))).toBe(PHOTO);
+    fireEvent.click(screen.getByRole('link', { name: 'Operations' }));
+    const mine = await whoCells('you');
+    expect(mine).not.toHaveLength(0);
+    for (const cell of mine) expect(pictureIn(cell)).toBe(PHOTO);
+    for (const cell of await whoCells('alice'))
+      expect(pictureIn(cell)).toBe(PORTRAITS.get('alice'));
+    fireEvent.click(openMenu('jdoe').getByRole('menuitem', { name: 'Profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(pictureIn(trigger('jdoe'))).toBe(PORTRAITS.get('jdoe'));
   });
 });
 

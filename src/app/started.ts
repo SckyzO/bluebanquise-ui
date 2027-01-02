@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { DataSource } from '../data/source';
 import type { Director } from '../sim/director';
 import type { OptionalTool } from './mode';
+import type { Portraits } from './portraits';
 import type { Me, Session } from './session';
 
 /** What stands before the app until someone logs in, and gives it who did and how they log out. */
@@ -27,4 +28,6 @@ export type Started = {
   logOut: (() => Promise<{ confirmed: boolean; saved: boolean }>) | null;
   /** The optional tools the site has set up; both in the demo. */
   tools: ReadonlySet<OptionalTool>;
+  /** The portraits of the demo's accounts; none on a live site. */
+  portraits: Portraits;
 };

@@ -2,6 +2,7 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
+import { PortraitsContext, type Portraits } from '../../app/portraits';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { readsAt } from '../../data/fixtures/snapshot';
@@ -34,7 +35,14 @@ function renderLine(
     user = 'jdoe',
     can = CAN_ALL,
     answered = true,
-  }: { active?: boolean; user?: string; can?: Can; answered?: boolean } = {}
+    portraits = new Map(),
+  }: {
+    active?: boolean;
+    user?: string;
+    can?: Can;
+    answered?: boolean;
+    portraits?: Portraits;
+  } = {}
 ) {
   const real = createSimulatorSource();
   const now = real.getSnapshot().now;
@@ -51,7 +59,9 @@ function renderLine(
     <DataSourceProvider source={source}>
       <DirectorProvider director={real.director}>
         <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
-          <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
+          <PortraitsContext value={portraits}>
+            <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
+          </PortraitsContext>
         </RoleContext>
       </DirectorProvider>
     </DataSourceProvider>
@@ -125,6 +135,18 @@ describe('ClaimLine', () => {
     expect(store.claim).not.toHaveBeenCalled();
     expect(store.release).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('shows the portrait of who has one in place of their initials', () => {
+    const portraits = new Map([['mlefevre', 'data:image/svg+xml,bear']]);
+    renderLine({ by: 'mlefevre', minutesAgo: 20 }, { portraits });
+    expect(document.querySelector('img')).toHaveAttribute('src', 'data:image/svg+xml,bear');
+    expect(screen.queryByText('M')).toBeNull();
+    cleanup();
+
+    renderLine({ by: 'alice', minutesAgo: 20 }, { portraits });
+    expect(document.querySelector('img')).toBeNull();
+    expect(screen.getByText('A')).toBeInTheDocument();
   });
 
   it('carries the Demo badge', async () => {

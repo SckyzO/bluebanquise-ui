@@ -120,6 +120,17 @@ test.describe('the Now tab', () => {
     }
   });
 
+  test('a name beside its portrait is level with the rest of its row', async ({ page }) => {
+    await page.goto('/operations');
+    const row = page.getByRole('row').filter({ hasText: 'c098' });
+    const name = row.getByText('alice', { exact: true });
+    await expect(name).toBeVisible();
+    await expect(row.locator('img')).toBeVisible();
+    const [who, update] = await boxes(page, name, row.getByText(/^No update for/));
+    const middle = ({ y, height }: { y: number; height: number }) => y + height / 2;
+    expect(Math.abs(middle(who) - middle(update))).toBeLessThanOrEqual(1.5);
+  });
+
   test('Mine shows io11 and c[211-212]; c098 reads "No update for 2 h 40"', async ({ page }) => {
     await page.goto('/operations');
     // alice took it 2 h 40 ago and wrote nothing since.

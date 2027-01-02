@@ -1,6 +1,7 @@
 import { AvatarUploader, Badge, FormRow, SegmentedControl, toast } from '@sckyzo/cosmos-react';
 import { saveAvatar, useAvatar } from '../../app/avatar';
 import { useDirector } from '../../app/directorContext';
+import { usePortraitOf } from '../../app/portraits';
 import { useRole, type Role } from '../../app/role';
 import { SettingsSection } from '../settings/SettingsSection';
 
@@ -12,6 +13,7 @@ const ROLES: { value: Role; label: string }[] = [
 
 export function AccountTab() {
   const avatar = useAvatar();
+  const portraitOf = usePortraitOf();
   const { user, role, setRole } = useRole();
   const isDemo = useDirector() !== null;
   const withLogin = isDemo
@@ -22,7 +24,7 @@ export function AccountTab() {
     <SettingsSection id="account" title="Account" description="Your name, your photo and your role">
       <div className="flex flex-col gap-4">
         <AvatarUploader
-          src={avatar}
+          src={avatar ?? portraitOf(user)}
           name={user}
           cropTo={128}
           maxSizeMB={2}
@@ -30,9 +32,15 @@ export function AccountTab() {
           onCropped={(url) => {
             if (!saveAvatar(url)) toast.error('The photo could not be saved in this browser');
           }}
-          onRemove={() => {
-            if (!saveAvatar(null)) toast.error('The photo could not be removed in this browser');
-          }}
+          // A portrait of the demo is no photo: there is nothing to remove.
+          onRemove={
+            avatar === null
+              ? undefined
+              : () => {
+                  if (!saveAvatar(null))
+                    toast.error('The photo could not be removed in this browser');
+                }
+          }
         />
         <div className="divide-y divide-(--color-border) border-t border-(--color-border) [&>*]:py-3 [&>:last-child]:pb-0">
           <FormRow

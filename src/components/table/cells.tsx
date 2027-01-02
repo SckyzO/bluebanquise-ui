@@ -2,6 +2,7 @@
 // how many they are, a host whose row is its link, a person.
 import { Avatar, Link as TextLink } from '@sckyzo/cosmos-react';
 import { Link } from 'react-router';
+import { usePortraitOf } from '../../app/portraits';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { countText } from '../../data/clusterSize';
@@ -168,11 +169,12 @@ export function HostName({ name, opens }: { name: string; opens: boolean }) {
 /** Who: an avatar and a name, "you" for the reader. */
 export function Person({ user }: { user: string }) {
   const { user: reader } = useRole();
+  const portraitOf = usePortraitOf();
   return (
     <span className="flex min-w-0 items-center gap-2">
       {/* The name says who: the avatar is for the eye. */}
       <span aria-hidden="true" className="-my-1 inline-flex shrink-0">
-        <Avatar name={user} size="xs" />
+        <Avatar name={user} src={portraitOf(user)} size="xs" />
       </span>
       <Cut text={user === reader ? 'you' : user} />
     </span>
