@@ -117,7 +117,7 @@ export function JobsCard({
   const old = <RefreshError error={readRefreshError(read, SLURMRESTD)} className="mb-1" />;
   if (jobs.length === 0) {
     return (
-      <OverviewCard title="Jobs" icon={SECTION_ICONS.jobs} action={action} fill>
+      <OverviewCard title="Jobs" icon={SECTION_ICONS.jobs} action={action}>
         {old}
         {read.asOf === null ? (
           <NoDataYet waiting={{ read, source: SLURMRESTD }} />
@@ -133,7 +133,6 @@ export function JobsCard({
       icon={SECTION_ICONS.jobs}
       meta={<CardMeta>{`running on ${name}`}</CardMeta>}
       action={action}
-      fill
     >
       {old}
       <AppTable

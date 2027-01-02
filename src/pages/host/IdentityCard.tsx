@@ -5,6 +5,7 @@ import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFa
 import type { Host, HostDetail, InventoryHost, ReadState } from '../../data/model';
 import { noHostDataText } from '../../data/production';
 import { driftOf, findingsOf, notComparedText } from './findings';
+import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 
@@ -32,7 +33,10 @@ function Drift({
   );
 }
 
-/** What the inventory says of the host, and whether the last drift check agrees. Folded to start with. */
+/**
+ * What the inventory says of the host, and whether the last drift check agrees: open, as high as its
+ * cell, or folded to start with where its column has no room for it.
+ */
 export function IdentityCard({
   host,
   inventory,
@@ -40,6 +44,7 @@ export function IdentityCard({
   supervision,
   read,
   partitions,
+  isFolded,
 }: {
   host: Host;
   inventory: InventoryHost;
@@ -50,6 +55,7 @@ export function IdentityCard({
   read: ReadState | null;
   /** The Slurm partitions of the node; empty when it is not a Slurm node. */
   partitions: string[];
+  isFolded: boolean;
 }) {
   const { ip, ibIp, bmcIp } = inventory;
   const rack = factText(inventory, 'rack', known);
@@ -63,6 +69,54 @@ export function IdentityCard({
   ]
     .filter((part) => part !== false)
     .join(', ');
+  const facts = (
+    <DescriptionList layout="columns" labelWidth="110px" divided={false}>
+      <DescriptionList.Item label="Groups">
+        <ul aria-label="Groups" className="font-mono text-xs">
+          {groupTexts(inventory, known).map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+      </DescriptionList.Item>
+      {ip !== null && (
+        <DescriptionList.Item label="Address" mono>
+          {ip}
+        </DescriptionList.Item>
+      )}
+      {ibIp !== null && (
+        <DescriptionList.Item label="InfiniBand" mono>
+          {ibIp}
+        </DescriptionList.Item>
+      )}
+      {bmcIp !== null && (
+        <DescriptionList.Item label="BMC" mono>
+          {`${inventory.name}-bmc, ${bmcIp}`}
+        </DescriptionList.Item>
+      )}
+      {rack !== null && <DescriptionList.Item label="Rack">{rack}</DescriptionList.Item>}
+      {partitions.length > 0 && (
+        <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
+      )}
+      {read !== null && (
+        <DescriptionList.Item label="Drift">
+          {supervision === null ? noHostDataText(host, read) : <Drift supervision={supervision} />}
+        </DescriptionList.Item>
+      )}
+    </DescriptionList>
+  );
+  if (!isFolded) {
+    return (
+      <OverviewCard
+        title="Identity"
+        icon={SECTION_ICONS.inventory}
+        meta={<CardMeta>from the inventory</CardMeta>}
+        action={<SectionLink section="inventory">Inventory</SectionLink>}
+        fill
+      >
+        {facts}
+      </OverviewCard>
+    );
+  }
   return (
     <SectionCard
       as="h2"
@@ -74,43 +128,7 @@ export function IdentityCard({
       togglePosition="start"
       defaultOpen={false}
     >
-      <DescriptionList layout="columns" labelWidth="110px" divided={false}>
-        <DescriptionList.Item label="Groups">
-          <ul aria-label="Groups" className="font-mono text-xs">
-            {groupTexts(inventory, known).map((g) => (
-              <li key={g}>{g}</li>
-            ))}
-          </ul>
-        </DescriptionList.Item>
-        {ip !== null && (
-          <DescriptionList.Item label="Address" mono>
-            {ip}
-          </DescriptionList.Item>
-        )}
-        {ibIp !== null && (
-          <DescriptionList.Item label="InfiniBand" mono>
-            {ibIp}
-          </DescriptionList.Item>
-        )}
-        {bmcIp !== null && (
-          <DescriptionList.Item label="BMC" mono>
-            {`${inventory.name}-bmc, ${bmcIp}`}
-          </DescriptionList.Item>
-        )}
-        {rack !== null && <DescriptionList.Item label="Rack">{rack}</DescriptionList.Item>}
-        {partitions.length > 0 && (
-          <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
-        )}
-        {read !== null && (
-          <DescriptionList.Item label="Drift">
-            {supervision === null ? (
-              noHostDataText(host, read)
-            ) : (
-              <Drift supervision={supervision} />
-            )}
-          </DescriptionList.Item>
-        )}
-      </DescriptionList>
+      {facts}
     </SectionCard>
   );
 }

@@ -1,4 +1,3 @@
-import { LineAreaChart } from '@sckyzo/cosmos-charts';
 import { Badge, ErrorState, Link } from '@sckyzo/cosmos-react';
 import { useContext, useMemo } from 'react';
 import { LoginRefusedContext } from '../../app/role';
@@ -17,17 +16,9 @@ import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { grafanaUrl } from '../../app/links';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
-import { useTimeAxis } from '../../components/timeAxis';
 import { AboveThreshold } from './AboveThreshold';
-import {
-  axisFloor,
-  bands,
-  formatWithLimits,
-  limitLines,
-  METRICS,
-  rangeStats,
-  type Metric,
-} from './metrics';
+import { MetricChart } from './MetricChart';
+import { bands, METRICS, rangeStats, type Metric } from './metrics';
 import { useMetricCharts, useMetricValue } from './useMetric';
 import { useAtPause, type HostThresholds } from './useThresholds';
 
@@ -116,15 +107,13 @@ function MetricCard({
   const { current, last, answer, thresholds, limits, level, intent } = value;
   const points = useMemo(() => chart.series?.points ?? [], [chart.series]);
   const data = useMemo(() => points.map((p) => p.v), [points]);
-  const times = useMemo(() => points.map((p) => p.t), [points]);
-  const { categories, xTicks, formatXTick } = useTimeAxis(times, rangeMs);
   const source = useSource();
   // Held here and not by the text, which goes away while a new range is asked.
   const held = useAtPause(source.getSnapshot, paused);
   const stats = rangeStats(data);
   // The value answered with no point: a host that has just died still has the curve of its past.
   const silent = current.series !== null && last === undefined;
-  const lastDrawn = times.at(-1);
+  const lastDrawn = points.at(-1)?.t;
   // Why there is no curve, and why there is no value: the message of a question that failed before
   // any answer.
   const chartError = chart.series === null ? chart.error : null;
@@ -204,33 +193,17 @@ function MetricCard({
           {silent && <p className="mt-2 text-xs text-(--color-text-secondary)">{metric.empty}</p>}
           {data.length > 0 && (
             <div className="mt-3">
-              <LineAreaChart
-                series={[{ name: metric.title, data }]}
-                categories={categories}
-                xTicks={xTicks}
-                formatXTick={formatXTick}
-                variant="area"
+              <MetricChart
+                metric={metric}
+                points={points}
+                limits={limits}
+                phrase={phrase}
                 height={240}
-                min={axisFloor(
-                  metric,
-                  data,
-                  limits.map((l) => l.at)
-                )}
-                max={metric.max}
-                formatValue={formatWithLimits(
-                  f,
-                  metric.unit ?? '',
-                  limits.map((l) => l.at)
-                )}
                 xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
-                // No label: the legend names the lines, which can be too close for two.
-                referenceLines={limitLines(limits)}
-                referenceLinesInTooltip
                 referenceBands={bands(metric, data, {
                   warning: thresholds?.warning?.at ?? null,
                   critical: thresholds?.critical?.at ?? null,
                 })}
-                ariaLabel={`${metric.title}, ${phrase}`}
               />
             </div>
           )}

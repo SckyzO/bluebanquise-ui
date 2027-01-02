@@ -30,6 +30,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
   return (
     <OverviewCard
       title={title}
+      fill
       icon={SECTION_ICONS.journal}
       meta={<CardMeta>notes, logbook, events · 24 h</CardMeta>}
       action={

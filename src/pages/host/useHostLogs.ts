@@ -4,16 +4,17 @@ import type { LogLine } from '../../data/model';
 import { useSource } from '../../data/source';
 import { usePolledQuery, type PolledAnswer } from '../../data/usePolledQuery';
 
-const SHOWN = 5;
+/** More than the card is high for on a tall screen: it scrolls. */
+const SHOWN = 50;
 const REFRESH_MS = 30_000;
 
 /** How far back the oldest line of a host is looked for. */
 const WEEK_MS = 7 * JOURNAL_DAY_MS;
 
 /**
- * The warnings and errors of a host in the last 24 h, the five newest, oldest first. With none,
- * `oldest` is the oldest line of the host that Loki has over a week, null when it has none: what
- * says whether "in the last 24 h" can be claimed.
+ * The last lines of a host in the last 24 h, of every level, oldest first. With none, `oldest` is
+ * the oldest line of the host that Loki has over a week, null when it has none: what says whether
+ * "in the last 24 h" can be claimed.
  */
 export type HostLogs = { lines: LogLine[]; oldest: LogLine | null };
 
@@ -28,7 +29,7 @@ export function useHostLogs(host: string): PolledAnswer<HostLogs> {
     async ({ signal }) => {
       const all = linesOfHost(host);
       const lines = await source.queryLogs(
-        { ...all, levels: ['error', 'warning'], windowMs: JOURNAL_DAY_MS, limit: SHOWN },
+        { ...all, windowMs: JOURNAL_DAY_MS, limit: SHOWN },
         signal
       );
       if (lines.length > 0) return { lines, oldest: null };

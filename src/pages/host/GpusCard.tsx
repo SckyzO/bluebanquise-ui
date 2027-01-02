@@ -48,14 +48,29 @@ function Gauge({
   );
 }
 
+/** From this many GPUs on, the lines are tighter: eight take little more room than six would. */
+const MANY = 5;
+
 /** One GPU now: its name, temperature, utilization, memory used, power and last Xid. */
-function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null }) {
+function Line({
+  gpu: g,
+  threshold,
+  tight,
+}: {
+  gpu: HostGpu;
+  threshold: number | null;
+  tight: boolean;
+}) {
   const xidIntent = hasXid(g) ? 'danger' : undefined;
   const hot = overGpuThreshold(g.temperature, threshold);
   const used = g.memoryUsedBytes;
   const capacity = g.memoryCapacityBytes;
   return (
-    <li className="col-span-full grid grid-cols-subgrid items-center border-t border-(--color-border) py-2.25 whitespace-nowrap first:border-t-0">
+    <li
+      className={`col-span-full grid grid-cols-subgrid items-center border-t border-(--color-border) whitespace-nowrap first:border-t-0 ${
+        tight ? 'h-7' : 'py-2.25'
+      }`}
+    >
       <span className="flex items-center gap-2">
         <GpuSquare index={g.index} />
         <Toned intent={xidIntent}>{`GPU ${g.index}`}</Toned>
@@ -123,7 +138,6 @@ export function GpusCard({
     <OverviewCard
       title="GPUs"
       icon={SECTION_ICONS.gpus}
-      fill
       meta={
         <>
           <CardMeta>{meta}</CardMeta>
@@ -150,7 +164,7 @@ export function GpusCard({
         <div className="@container">
           <ul className="grid grid-cols-[minmax(auto,4.625rem)_minmax(auto,5.75rem)_minmax(min-content,1fr)_minmax(min-content,1fr)_minmax(auto,4.5rem)_minmax(auto,5.75rem)] gap-x-2 text-sm @md:gap-x-3">
             {gpus.map((g) => (
-              <Line key={g.index} gpu={g} threshold={threshold} />
+              <Line key={g.index} gpu={g} threshold={threshold} tight={gpus.length >= MANY} />
             ))}
           </ul>
         </div>
