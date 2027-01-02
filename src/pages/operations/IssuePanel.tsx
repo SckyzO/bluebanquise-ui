@@ -1,9 +1,8 @@
 // The issue panel: opened from a row of Now (`?issue=<node>`), on the whole item that
-// holds the node, else on the return to production of the window that holds it. Its header
-// and its claim, the host page's controls on the checked nodes, the nodes, what they have in
-// common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
-// beside it. A viewer reads states and names only: the public titles, the nodes as text,
-// no thread, and every action disabled. An action the source cannot do is absent.
+// holds the node, else on the return to production of the window that holds it. Its header, the
+// nodes with Show these hosts, what they have in common and the thread; in its foot, the host page's
+// controls on the checked nodes, then its claim. The table stays in reach beside it. A viewer reads
+// states and names only: the public titles, the nodes as text, no thread, and every action disabled. An action the source cannot do is absent.
 import { EmptyState } from '@sckyzo/cosmos-react';
 import {
   useCallback,
@@ -337,7 +336,6 @@ export function IssuePanel({
             </span>
           )
         }
-        // The one rule for the width and for the column of the causes: neither goes without the other.
         width={causeColumn ? 'wide' : 'work'}
         subject={node}
         onClose={onClose}

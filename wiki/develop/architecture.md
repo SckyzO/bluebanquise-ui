@@ -78,7 +78,7 @@ Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they al
 | What they share  | The rule                                                                                                                                                                                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Width            | `read` for one thing, such as an alert or a plan, `work` to act on it, `wide` for two columns. Each has two sizes: 448, 720 and 1024 px, then 520, 784 and 1280 px in a window of 2400 px or more. On a phone, a drawer takes the whole screen        |
-| The page behind  | It stays in use, and a click on another row shows that row in the open drawer. It is veiled under "Test a probe" and "Add a probe" (`hasForm`), where a click beside the drawer would lose what is typed, and on a phone                              |
+| The page behind  | It stays in use, and a click on another row shows that row in the open drawer. It is veiled under "Test a probe" and "Add a probe" (`hasForm`), where a form is being filled in, and on a phone                                                       |
 | Foot             | One line of buttons, without icons, the main one filled and last. "Reset", at the start, gives the choices back to the site. No "Close": the cross does it. A drawer with nothing to do has no foot. A link goes in the body, beside what it is about |
 | Focus            | On the title when it opens and when it shows another row. Then back to the row that was clicked last, or to the heading of the page                                                                                                                   |
 | Keys of the page | They do nothing while the focus is in the drawer. Those of the whole application still work                                                                                                                                                           |
@@ -86,7 +86,7 @@ Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they al
 
 `src/components/drawerWidths.ts` alone chooses the widths. An issue takes `work` up to 1920 px and `wide` from there, where its table has room for one more column. It also gives the margin that the calendar of Planned takes beside the drawer of a plan, so that the days at the end of the week stay in sight. No other page makes room.
 
-Draw a drawer inside a `DrawerSlot`, with what it is `of`, or null when it is closed. The slot keeps the last one while it slides out, then unmounts it: a closed drawer asks for nothing, and a form starts empty the next time. Keep the same object from one render to the next, since a new one counts as another row.
+Draw a drawer inside a `DrawerSlot`, with what it is `of`, or null when it is closed. The slot keeps the last one while it slides out, then unmounts it: a closed drawer asks for nothing, and a form starts empty the next time. Give the drawer its `subject` too, such as the id of the plan: when it changes, the drawer shows another thing, so it goes back to its top and the focus to its title.
 
 ## Views that follow the size of the cluster
 

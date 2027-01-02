@@ -32,7 +32,8 @@ const SlotContext = createContext<Slot>({ isOpen: true, isIn: () => false, setPa
 /**
  * Where a drawer comes and goes. It draws `children` with what the drawer is `of`, and once that is
  * null, with the last one until the drawer has slid out. Then nothing of it is left: a closed drawer
- * reads nothing, and its form starts again. `of` keeps its identity from one render to the next.
+ * reads nothing, and its form starts again. What an open drawer shows changes with `of`; that it is
+ * another thing, `subject` of `AppDrawer` says.
  */
 export function DrawerSlot<T>({
   of,
@@ -110,7 +111,7 @@ export function AppDrawer({
   width?: DrawerWidth;
   /** Something is filled in: the page behind is veiled. Else it stays in use. */
   hasForm?: boolean;
-  /** What it shows. Another one takes its place in the open drawer, and the focus goes to the title. */
+  /** What it shows. Another one takes its place in the open drawer, from its top and its title on. */
   subject?: string | number;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
@@ -192,15 +193,16 @@ export function AppDrawer({
       returnFocus={back}
     >
       <Drawer.Header title={title} titleRef={heading} description={description} onClose={onClose} />
-      <Drawer.Body className={hasColumns ? 'overflow-hidden! p-0!' : undefined}>
+      {/* Another subject has a body of its own, which starts at its top. */}
+      <Drawer.Body key={subject} className={hasColumns ? 'overflow-hidden! p-0!' : undefined}>
         {hasColumns ? children : <div className="flex flex-col gap-6">{children}</div>}
       </Drawer.Body>
       {Boolean(notice) && (
         <div className="shrink-0 border-t border-(--color-border) px-5 py-2">{notice}</div>
       )}
       {(reset !== undefined || Boolean(actions)) && (
-        // One line, on a phone too: the same height in every drawer.
-        <Drawer.Footer className="flex-nowrap whitespace-nowrap">
+        // One line, on a phone too: the same height in every drawer. Two on the narrowest phones.
+        <Drawer.Footer className="flex-nowrap whitespace-nowrap max-[24rem]:flex-wrap">
           {reset && (
             <Button variant="secondary" disabled={!reset.isOn} onClick={reset.onReset}>
               Reset

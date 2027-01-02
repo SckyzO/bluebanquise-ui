@@ -163,19 +163,22 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
             {nodeCount(names.length)}, {groups}
           </>
         }
-        subject={unit.kind === 'rack' ? unit.name : set}
+        subject={unit.name}
         onClose={onClose}
-        actions={actions.map((item, i) => (
-          <OperatorButton
-            key={item.key}
-            needs="actions"
-            why={item.disabled}
-            variant={i === actions.length - 1 ? 'primary' : 'secondary'}
-            onClick={act(item)}
-          >
-            {item.label}
-          </OperatorButton>
-        ))}
+        actions={
+          actions.length > 0 &&
+          actions.map((item, i) => (
+            <OperatorButton
+              key={item.key}
+              needs="actions"
+              why={item.disabled}
+              variant={i === actions.length - 1 ? 'primary' : 'secondary'}
+              onClick={act(item)}
+            >
+              {item.label}
+            </OperatorButton>
+          ))
+        }
       >
         <NodeStateBar states={states} counts={counts} labels={{ empty: 'No data yet' }} />
         <DrawerSection

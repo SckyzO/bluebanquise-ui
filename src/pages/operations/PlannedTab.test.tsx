@@ -335,6 +335,19 @@ describe('PlannedTab', () => {
     expect(text.closest('li')).toHaveTextContent(/9 Dec 09:00 UTC · mlefevre$/);
   });
 
+  it('does not show the journal of the plan before while that of the next one is read', async () => {
+    const { queryJournal } = renderTab('/operations?tab=planned');
+    fireEvent.click(within(calendar()).getByRole('button', { name: /^rack r02 firmware/ }));
+    await within(panel('rack r02 firmware')).findByText(/^Planned: rack r02 firmware/);
+    queryJournal.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(within(calendar()).getByRole('button', { name: /Storage move/ }));
+    const next = panel('Storage move');
+    expect(within(next).queryByText(/^Planned: rack r02 firmware/)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(next).getByRole('heading', { name: 'Storage move' })).toHaveFocus()
+    );
+  });
+
   it("keeps the rows of a plan's journal when a refresh fails, and says why", async () => {
     const id = seeded('rack r02 firmware');
     const { source, queryJournal } = renderTab(`/operations?tab=planned&plan=${id}`);
@@ -566,6 +579,17 @@ describe('PlannedTab', () => {
     render(<PlannedTab />, {
       wrapper: nowWrapper(source, 'operator', '/operations?tab=planned&plan=p-1'),
     });
+
+    // Cancel… was asked, then left for the page behind: the plan that starts leaves the focus there.
+    fireEvent.click(within(panel('Fan swap')).getByRole('button', { name: 'Cancel…' }));
+    fireEvent.click(
+      within(panel('Cancel "Fan swap"')).getByRole('button', { name: 'Keep the plan' })
+    );
+    const behind = screen.getByRole('button', { name: 'Next week' });
+    act(() => behind.focus());
+    act(() => fake.publish(at(running, NOW + HOUR)));
+    expect(behind).toHaveFocus();
+    act(() => fake.publish(at(scheduled, NOW)));
 
     // Cancel… is open as the plan starts: it cannot be cancelled any more.
     fireEvent.click(within(panel('Fan swap')).getByRole('button', { name: 'Cancel…' }));

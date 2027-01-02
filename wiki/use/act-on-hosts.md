@@ -4,7 +4,7 @@ icon: lucide/mouse-pointer-click
 
 # Act on one host, or on many
 
-Three buttons act on hosts: "Probe now", "Power" and "Actions". You find them on the page of a host, in the panel of an issue, and above the list of Hosts once you select some.
+Three buttons act on hosts: "Probe now", "Power" and "Actions". You find them on the page of a host, in the panel of an issue, and above the list of Hosts once you select some. On a phone, the panel of an issue has "Actions" alone, which holds the two others.
 
 **In the demo only, for now.** On a live site, the Actions menu has "Add note…" alone. The rest [waits](../install/live-site.md#what-waits). In the demo, all of it works, for an [operator](roles.md).
 

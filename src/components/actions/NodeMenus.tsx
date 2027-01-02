@@ -238,6 +238,9 @@ export function NodeMenus({
   const none = total === 0;
   const one = total === 1;
   const toHandle = n > 0 ? ` ${n} to handle: their items carry a dot.` : '';
+  const probeDoes = one
+    ? PROBE_TOOLTIP
+    : `Runs the probes of these ${total} nodes now, outside the regular loop.`;
   let does = one
     ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
     : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`;
@@ -254,11 +257,7 @@ export function NodeMenus({
           icon={isInFoot ? undefined : RefreshCw}
           loading={probing}
           why={none ? NO_NODE_CHECKED : null}
-          tooltip={
-            one
-              ? PROBE_TOOLTIP
-              : `Runs the probes of these ${total} nodes now, outside the regular loop.`
-          }
+          tooltip={probeDoes}
           onClick={() => send('probe', names, '')}
         >
           {probing ? 'Probing…' : menuLabel('probe')}
@@ -320,7 +319,7 @@ export function NodeMenus({
               <Menu.Item
                 icon={RefreshCw}
                 disabled={probing || role === 'viewer'}
-                description={role === 'viewer' ? OPERATOR_NEEDED : PROBE_TOOLTIP}
+                description={role === 'viewer' ? OPERATOR_NEEDED : probeDoes}
                 onSelect={() => send('probe', names, '')}
               >
                 {menuLabel('probe')}

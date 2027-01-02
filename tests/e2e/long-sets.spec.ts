@@ -353,12 +353,15 @@ for (const size of [DESKTOP, PHONE]) {
     await page.setViewportSize(DESKTOP);
     await tile.press('Enter');
     await expect(page).toHaveURL(/stage=detected/);
-    // The row's panel says them whole.
+    // The row's panel lists them all, each ticked.
     await items.getByText(/^Slurm: drained, disk swap/).click();
     await page.setViewportSize(size);
-    const checked = page.getByRole('dialog').getByText(/^On the 24 checked nodes: /);
-    await expect(checked).toContainText(FEWER);
-    expect(await overrun(checked)).toBe(0);
+    const issue = page.getByRole('dialog');
+    for (const name of ['c151', 'c197']) {
+      await expect(issue.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(issue.getByRole('checkbox', { name: /^Select row/, checked: true })).toHaveCount(24);
+    expect(await overrun(issue)).toBe(0);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.setViewportSize(DESKTOP);

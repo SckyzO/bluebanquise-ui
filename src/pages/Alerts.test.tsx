@@ -1052,6 +1052,23 @@ describe('the alert detail drawer', () => {
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
   });
 
+  it('gives the focus to the title when a link from elsewhere leads to another alert', () => {
+    const source = createSimulatorSource();
+    const { alert, sections } = pick(source);
+    const other = sections[0]!.alerts[0]!;
+    renderAlerts('operator', source, [`/?alert=${other.fp}`, `/?alert=${alert.fp}`]);
+    // The alert that comes is not related to itself: its button leaves with the one before.
+    const related = within(screen.getByRole('dialog')).getAllByRole('button', {
+      name: namedLike(other.name, other.host),
+    })[0]!;
+    related.focus();
+    fireEvent.click(screen.getByText('Back in history'));
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByText(other.summary)).toBeInTheDocument();
+    expect(related).not.toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { level: 2 })).toHaveFocus();
+  });
+
   it('gives the focus back to the row of the related alert last shown, once closed', () => {
     const source = createSimulatorSource();
     const { alert, sections } = pick(source);
@@ -1872,7 +1889,7 @@ describe('the filters in the URL', () => {
     expect(screen.getByRole('radio', { name: 'Firing' })).toBeChecked();
   });
 
-  it('changing a filter keeps ?alert= and the drawer marker', () => {
+  it('a filter changed beside an open drawer stays once the drawer is closed', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
     renderAlerts('operator', source);
@@ -1881,12 +1898,14 @@ describe('the filters in the URL', () => {
     fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value: alert.name } });
     expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
     expect(new URLSearchParams(search()!).get('q')).toBe(alert.name);
-    // The marker is kept: Close still goes back, to the entry before the drawer.
+    // Close does not go back: the entry before the drawer has the filters of then.
     fireEvent.click(
       within(screen.getByRole('dialog')).getAllByRole('button', { name: /close/i })[0]!
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(new URLSearchParams(search()!).get('alert')).toBeNull();
+    expect(new URLSearchParams(search()!).get('q')).toBe(alert.name);
+    expect(screen.getByLabelText('Filter alerts')).toHaveValue(alert.name);
   });
 
   it('?rack= shows only that rack, as a tag, and removing the tag clears it', () => {

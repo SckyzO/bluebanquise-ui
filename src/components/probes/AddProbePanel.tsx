@@ -219,34 +219,34 @@ export function AddProbePanel({
             onError={() => onCopy(false)}
           />
         ) : (
-          <>
-            {runsAlone && (
-              <Button variant="secondary" disabled={!canTry} onClick={tryIt}>
-                {run === null ? 'Try it' : 'Try again'}
-              </Button>
-            )}
-            {!several && (
-              <Clipboard
-                variant="button"
-                buttonVariant="primary"
-                size="md"
-                value={pieces[0]?.copy ?? ''}
-                labels={{ copy: 'Copy the lines', copied: 'Copied', failed: 'Failed' }}
-                className={NO_ICON}
-                disabled={!ready}
-                onCopy={() => onCopy(true)}
-                onError={() => onCopy(false)}
-              />
-            )}
-          </>
+          (runsAlone || !several) && (
+            <>
+              {runsAlone && (
+                <Button variant="secondary" disabled={!canTry} onClick={tryIt}>
+                  {run === null ? 'Try it' : 'Try again'}
+                </Button>
+              )}
+              {!several && (
+                <Clipboard
+                  variant="button"
+                  buttonVariant="primary"
+                  size="md"
+                  value={pieces[0]?.copy ?? ''}
+                  labels={{ copy: 'Copy the lines', copied: 'Copied', failed: 'Failed' }}
+                  className={NO_ICON}
+                  disabled={!ready}
+                  onCopy={() => onCopy(true)}
+                  onError={() => onCopy(false)}
+                />
+              )}
+            </>
+          )
         )
       }
     >
-      {copy !== null && (
-        <p role="status" className="sr-only">
-          {copy.failed === null && <span key={copy.n}>Copied</span>}
-        </p>
-      )}
+      <p role="status" className="sr-only">
+        {copy !== null && copy.failed === null && <span key={copy.n}>Copied</span>}
+      </p>
       <div className="@container/probe">
         <div className="grid gap-x-9 gap-y-6 @min-[900px]/probe:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
@@ -418,22 +418,20 @@ export function AddProbePanel({
                     />
                   )}
                   {ready && (
-                    <InventoryLines
-                      blocks={blocks}
-                      takeBack={takeBackText({
-                        replaced,
-                        added: chosen.some((c) => c.block === null)
-                          ? null
-                          : replaced.length < chosen.length,
-                        newGroup: form.where === 'hosts',
-                      })}
-                      newGroup={form.where === 'hosts'}
-                      names={[...mono, ...replaced.map((r) => r.args)]}
-                      onCopy={onCopy}
-                    />
-                  )}
-                  {ready && (
                     <>
+                      <InventoryLines
+                        blocks={blocks}
+                        takeBack={takeBackText({
+                          replaced,
+                          added: chosen.some((c) => c.block === null)
+                            ? null
+                            : replaced.length < chosen.length,
+                          newGroup: form.where === 'hosts',
+                        })}
+                        newGroup={form.where === 'hosts'}
+                        names={[...mono, ...replaced.map((r) => r.args)]}
+                        onCopy={onCopy}
+                      />
                       <p className="text-xs text-(--color-text-secondary)">
                         “Copy the whole block” is only for a site that does not set{' '}
                         <span className="font-mono wrap-anywhere">
@@ -458,7 +456,6 @@ export function AddProbePanel({
                           copied: 'Copied',
                           failed: 'Failed',
                         }}
-                        disabled={!ready}
                         onCopy={() => onCopy(true)}
                         onError={() =>
                           // That one block is not on the page: there is nothing to select.

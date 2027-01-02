@@ -1,5 +1,5 @@
 import { nodeGridStateClass } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -312,6 +312,12 @@ describe('RackPanel', () => {
     expect(screen.getByRole('link', { name: 'Show these hosts' })).toBeInTheDocument();
     expect(button('Drain…')).not.toBeInTheDocument();
     expect(button('Start maintenance…')).not.toBeInTheDocument();
+    // The line of the buttons, which an operator has.
+    const foot = () => screen.getByRole('dialog').querySelector('.flex-nowrap');
+    expect(foot()).toBeNull();
+    cleanup();
+    open(inRack('c[0033-0064]'));
+    expect(foot()).not.toBeNull();
   });
 
   it('leads to the list of these nodes', () => {

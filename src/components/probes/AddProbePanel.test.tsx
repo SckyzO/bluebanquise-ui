@@ -220,6 +220,18 @@ describe('a probe of the pack on a group', () => {
     );
   });
 
+  it('has no foot with several groups where a probe cannot run alone', async () => {
+    await renderPanel({ probe: 'ssh_check_pcie_aer_errors' }, (real) => ({
+      can: { ...real.can, testProbe: false },
+    }));
+    // The line of the buttons, which one group has.
+    const foot = () => panel().querySelector('.flex-nowrap');
+    addGroup('fn_login');
+    expect(foot()).not.toBeNull();
+    addGroup('fn_service');
+    expect(foot()).toBeNull();
+  });
+
   it('takes a script and a group that nobody knows, and says so', async () => {
     await renderPanel();
     type(probe(), 'check_site');

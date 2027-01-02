@@ -11,6 +11,7 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { focusIsLost, pageHeading } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { badgeLabel } from '../../components/badgeLabel';
@@ -105,7 +106,8 @@ export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
       </AppDrawer>
     );
   }
-  return <PlanDrawer plan={plan} onClose={onClose} />;
+  // Another plan is another drawer: the journal read, and the question asked, were of the one before.
+  return <PlanDrawer key={id} plan={plan} onClose={onClose} />;
 }
 
 function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
@@ -138,9 +140,9 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
     []
   );
   // A write takes the opener away in the commit that closes the dialog, and the dialog can give it
-  // the focus just before it goes; focusIfLost then sends it behind the drawer. Once a dialog has
-  // closed, a focus that is not in the drawer goes to the title; from anywhere inside, Tab and Shift+Tab
-  // stay in the drawer.
+  // the focus just before it goes; focusIfLost then sends it behind the drawer, to the heading of the
+  // page. Once a dialog has closed, the title takes it from there, and leaves it to what the person
+  // went to in the page.
   // Start now closes its question before the store answers: its button goes later, with the state.
   const wasAsked = useRef(false);
   useEffect(() => {
@@ -149,8 +151,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
       return;
     }
     if (!wasAsked.current) return;
-    const dialog = heading.current?.closest('[role="dialog"]');
-    if (dialog?.contains(document.activeElement) !== true) heading.current?.focus();
+    if (focusIsLost() || document.activeElement === pageHeading()) heading.current?.focus();
   }, [asked, starting, plan.state]);
 
   const isWaiting = plan.state === 'waiting';

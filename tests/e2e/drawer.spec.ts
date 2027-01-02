@@ -42,7 +42,9 @@ test('the keyboard alone arranges the page, and the focus follows', async ({ pag
   await button(page).focus();
   await page.keyboard.press('Enter');
   await expect(drawer(page).getByRole('heading', { name: 'Widgets' })).toBeFocused();
-  // The list first: a stop for "Add" and one for its arrow.
+  // The cross, then the list: a stop for "Add" and one for its arrow.
+  await page.keyboard.press('Tab');
+  await expect(act(page, 'Close drawer')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(act(page, 'Add Load')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -210,14 +212,16 @@ test('the page stays in use behind it, and a rack opens above it', async ({ page
   await map.getByRole('button', { name: /^r01\b/ }).click();
   const rack = page.getByRole('dialog', { name: 'Rack r01' });
   await expect(rack).toBeVisible();
-  // What is on top at the middle of its title is the panel of the rack.
+  // Once it has slid in, what is on top at the middle of its title is the panel of the rack.
   const title = rack.getByRole('heading', { name: 'Rack r01' });
-  expect(
-    await title.evaluate((el) => {
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-    })
-  ).toBe(true);
+  await expect
+    .poll(() =>
+      title.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      })
+    )
+    .toBe(true);
   await page.keyboard.press('Escape');
   await expect(rack).toHaveCount(0);
   await expect(drawer(page)).toBeVisible();
@@ -272,8 +276,9 @@ test('the list has as many rows as for who opens the page with these lines', asy
 test('on a phone, it has the whole screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  const [box] = await boxes(page, drawer(page));
-  expect(box).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await expect
+    .poll(async () => (await boxes(page, drawer(page)))[0])
+    .toEqual({ x: 0, y: 0, width: 390, height: 844 });
   await act(page, 'Take Load and power off the page').click();
   await expect(act(page, 'Add Load and power')).toBeInViewport({ ratio: 1 });
   expect(await scrollWidths(page, 390)).toEqual([]);

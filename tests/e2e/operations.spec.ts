@@ -819,7 +819,7 @@ test.describe('The issue panel', () => {
     [1366, 720, 0],
     [1919, 720, 0],
     [1920, 1024, 1],
-    [2560, 1024, 1],
+    [2560, 1280, 1],
   ] as const) {
     test(`at ${width} px, the panel shows every column of its nodes, and a long cause whole`, async ({
       page,

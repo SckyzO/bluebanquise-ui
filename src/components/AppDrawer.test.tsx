@@ -77,6 +77,15 @@ it('veils the page for a form, and on a phone', () => {
   expect(drawer()).toHaveAttribute('aria-modal', 'true');
 });
 
+it('starts at the top when another row takes its place', () => {
+  render(<Page />);
+  openRow('One');
+  const scroller = () => screen.getByLabelText('Field').closest<HTMLElement>('.overflow-y-auto')!;
+  scroller().scrollTop = 50;
+  openRow('Two');
+  expect(scroller().scrollTop).toBe(0);
+});
+
 it('has a foot only when there is something to press, its way back first', () => {
   const onReset = vi.fn();
   const { rerender } = render(

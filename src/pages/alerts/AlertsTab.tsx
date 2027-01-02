@@ -66,7 +66,8 @@ export function AlertsTab() {
   // to the list; an entry from a link (?alert= on load) has none and Close replaces it.
   const marked = state?.alertDrawer === true;
   // The filters live in the URL, next to ?alert=: a reload or a shared link keeps them. A change
-  // replaces the entry (typing is not a step to go back through) and keeps its marker.
+  // replaces the entry (typing is not a step to go back through). Beside an open drawer, the entry
+  // loses its marker: Close would go back to the filters from before the drawer.
   const paramsKey = params.toString();
   const filter = useMemo(() => alertFilterFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
   const scope = useMemo(() => alertFilterToParams(filter).toString(), [filter]);
@@ -74,9 +75,9 @@ export function AlertsTab() {
     (next: AlertFilter) =>
       setParams((current) => withParams(current, ALERT_FILTER_KEYS, alertFilterToParams(next)), {
         replace: true,
-        state,
+        state: openFp === null ? state : null,
       }),
-    [setParams, state]
+    [setParams, state, openFp]
   );
   // Sets or clears ?alert=; the other parameters stay as they are.
   const setAlert = useCallback(
@@ -84,14 +85,20 @@ export function AlertsTab() {
       setParams((current) => withChanges(current, { alert: fp }), options),
     [setParams]
   );
-  // From the list: one new entry, marked. Back from the drawer then returns to the list.
-  // From the drawer (a related alert, or the same alert under a new fingerprint): the entry is
-  // replaced and keeps its marker. `instance` remounts the drawer for a related alert, so that
-  // the focus starts again inside it when the clicked button goes away; a rename keeps it.
+  // From an open drawer (a related alert, or the same alert under a new fingerprint), and from a row
+  // beside it: the entry is replaced and keeps its marker. `instance` says that it is another alert,
+  // which starts at its title; a rename keeps it.
   const [instance, setInstance] = useState(0);
   const replaceWith = useCallback(
     (fp: string) => setAlert(fp, { replace: true, state }),
     [setAlert, state]
+  );
+  // A drawer that leaves does not come back under its new name.
+  const rename = useCallback(
+    (fp: string) => {
+      if (openFp !== null) replaceWith(fp);
+    },
+    [openFp, replaceWith]
   );
   const openRelated = useCallback(
     (fp: string) => {
@@ -100,6 +107,7 @@ export function AlertsTab() {
     },
     [replaceWith]
   );
+  // From the list: one new entry, marked. Back from the drawer then returns to the list.
   const open = useCallback(
     (fp: string) => {
       // Beside an open drawer, another row takes its place: one step back still closes it.
@@ -251,7 +259,7 @@ export function AlertsTab() {
             subject={instance}
             onClose={close}
             onOpen={openRelated}
-            onRename={replaceWith}
+            onRename={rename}
           />
         )}
       </DrawerSlot>
