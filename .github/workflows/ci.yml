@@ -90,7 +90,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.archive.outputs.name }}
-          # The second line leaves out a file that is not ours. It goes last: the last match decides.
+          # The second line leaves out error-context.md: the trace has the error and the page. It goes
+          # last: the last match decides.
           path: |
             test-results/
             !test-results/**/error-context.md
