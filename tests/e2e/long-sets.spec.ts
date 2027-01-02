@@ -360,7 +360,9 @@ for (const size of [DESKTOP, PHONE]) {
     for (const name of ['c151', 'c197']) {
       await expect(issue.getByRole('link', { name, exact: true })).toBeVisible();
     }
-    await expect(issue.getByRole('checkbox', { name: /^Select row/, checked: true })).toHaveCount(24);
+    await expect(issue.getByRole('checkbox', { name: /^Select row/, checked: true })).toHaveCount(
+      24
+    );
     expect(await overrun(issue)).toBe(0);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
