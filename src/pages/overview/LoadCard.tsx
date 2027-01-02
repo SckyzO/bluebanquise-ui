@@ -8,14 +8,14 @@ import { ExpressionNote } from '../../components/ExpressionNote';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { useTimeAxis } from '../../components/timeAxis';
-import { TimeRangeControls } from '../../components/TimeRangeControls';
 import { WIDGET_INFO } from '../../components/widgetLines';
 import { alignSeries } from '../../data/alignSeries';
 import { hasSlurm } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { useAllocated } from './allocated';
+import { PauseButton, RangeMenu } from './RangeMenu';
 import { TONE_COLOR } from './tileParts';
-import { useTile, type Pause, type Tile } from './useTile';
+import type { Tile } from './useTile';
 
 type Lines = {
   times: number[];
@@ -89,28 +89,34 @@ function Failures({ tile, what, alone }: { tile: Tile; what: string; alone: bool
   );
 }
 
-/** A chart of the card: its title, with what is at the end of its line, then the rest. */
+/**
+ * A chart of a card: its title, with what is at the end of its line, then the rest. `isAlone`: the
+ * card has no other, and its own title is enough.
+ */
 function Part({
   title,
   note,
   end,
+  isAlone,
   children,
 }: {
   title: string;
   note?: ReactNode;
   end: ReactNode;
+  isAlone: boolean;
   children: ReactNode;
 }) {
+  const values = (
+    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs tabular-nums">{end}</div>
+  );
   return (
     <div data-chart={title} className="min-w-0">
       <div className="mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-3.5 gap-y-1">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium">{title}</h3>
+          {isAlone ? values : <h3 className="text-sm font-medium">{title}</h3>}
           {note}
         </div>
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs tabular-nums">
-          {end}
-        </div>
+        {!isAlone && values}
       </div>
       {children}
     </div>
@@ -132,7 +138,7 @@ function Key({ color, text, children }: { color: string; text: string; children:
   );
 }
 
-function AllocatedChart() {
+function AllocatedChart({ isAlone = false }: { isAlone?: boolean }) {
   const { rangeMs } = useTimeRange();
   const allocated = useAllocated();
   const cpu = allocated.cpu.card;
@@ -159,6 +165,7 @@ function AllocatedChart() {
   const alone = !hasCpu && !hasGpu;
   return (
     <Part
+      isAlone={isAlone}
       title="Allocated by Slurm"
       end={
         <>
@@ -189,8 +196,8 @@ function AllocatedChart() {
   );
 }
 
-function PowerChart({ pause }: { pause: Pause }) {
-  const power = useTile('clusterPower', 1 / 1000, pause);
+function PowerChart({ isAlone = false }: { isAlone?: boolean }) {
+  const { power } = useAllocated();
   const { points, curveError } = power;
   const lines = useMemo(
     () => ({
@@ -201,6 +208,7 @@ function PowerChart({ pause }: { pause: Pause }) {
   );
   return (
     <Part
+      isAlone={isAlone}
       title="Power"
       note={<ExpressionNote kpi="clusterPower" start={power.start} since={power.since} />}
       end={<strong className="font-semibold">{valueOf(power, 'kW')}</strong>}
@@ -214,24 +222,52 @@ function PowerChart({ pause }: { pause: Pause }) {
 }
 
 /**
- * The CPUs and the GPUs that Slurm has given to jobs, and the power of the cluster, over the range
- * picked in its header. The pause is the card's: the tile above stays live, and the range is the only
- * thing that carries to another page.
+ * What changes the charts of these cards, in the head of each one: one range, which Host and Logs
+ * share, and one pause. The tile above stays live.
  */
-export function LoadCard() {
-  const slurm = useSnapshot(hasSlurm);
+function Controls({ small = false }: { small?: boolean }) {
   const { pause, onPaused } = useAllocated();
   return (
-    <Panel
-      title={WIDGET_INFO.load.title}
-      sub="From Prometheus"
-      action={<TimeRangeControls paused={pause.paused} onPaused={onPaused} />}
-      wrap
-      fill
-    >
+    <div className="flex items-center gap-2">
+      <RangeMenu />
+      <PauseButton paused={pause.paused} onPaused={onPaused} small={small} />
+    </div>
+  );
+}
+
+/** The CPUs and the GPUs that Slurm has given to jobs. */
+export const AllocatedCard = () => (
+  <Panel
+    title={WIDGET_INFO.allocated.title}
+    sub="Allocated by Slurm"
+    action={<Controls small />}
+    wrap
+    fill
+  >
+    <AllocatedChart isAlone />
+  </Panel>
+);
+
+export const PowerCard = () => (
+  <Panel
+    title={WIDGET_INFO.power.title}
+    sub="The whole cluster"
+    action={<Controls small />}
+    wrap
+    fill
+  >
+    <PowerChart isAlone />
+  </Panel>
+);
+
+/** The two in one. */
+export function LoadCard() {
+  const slurm = useSnapshot(hasSlurm);
+  return (
+    <Panel title={WIDGET_INFO.load.title} sub="From Prometheus" action={<Controls />} wrap fill>
       <div className={`grid grid-cols-1 gap-6 ${slurm ? 'sm:grid-cols-2' : ''}`}>
         {slurm && <AllocatedChart />}
-        <PowerChart pause={pause} />
+        <PowerChart />
       </div>
     </Panel>
   );

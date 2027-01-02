@@ -1,5 +1,5 @@
-// The CPUs and the GPUs that Slurm has given to jobs, asked once for the Overview: its tile and
-// its card of the load share them.
+// The CPUs and the GPUs that Slurm has given to jobs, and the power of the cluster, asked once for
+// the Overview: its tile and its cards "Load", "Power" and "Load and power" share them.
 import {
   createContext,
   createElement,
@@ -12,15 +12,16 @@ import {
 import { useRun } from '../../app/directorContext';
 import { LoginRefusedContext } from '../../app/role';
 import { useWindow } from '../../components/table/widths';
+import type { WidgetId } from '../../components/widgetLines';
 import type { KpiKey } from '../../config';
 import { KPI_METRIC } from '../../data/kpiMetric';
 import { hasSlurm } from '../../data/packs';
 import { useSnapshot, useSource } from '../../data/source';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { hasCpuGpuTile, useOverviewChoices } from './overviewChoices';
-import { LIVE, tileOf, useCurve, type Pause, type Tile } from './useTile';
+import { LIVE, tileOf, useCurve, useTile, type Pause, type Tile } from './useTile';
 
-/** One metric: `card` follows the range and the pause of the card, `now` neither. */
+/** One metric: `card` follows the range and the pause of the cards, `now` neither. */
 export interface Allocated {
   card: Tile;
   now: Tile;
@@ -29,7 +30,10 @@ export interface Allocated {
 interface AllocatedData {
   cpu: Allocated;
   gpu: Allocated;
-  /** The pause of the card, for its other chart too. */
+  power: Tile;
+  /** Whether a card that follows the range is on the page. */
+  followsRange: boolean;
+  /** One pause for these cards, which are often side by side: they show the same instant. */
   pause: Pause;
   onPaused: (paused: boolean) => void;
 }
@@ -49,7 +53,7 @@ const UNREAD: RangeAnswer = { series: null, error: null, start: null, end: null,
 const useLive = (kpi: KpiKey, asked: boolean) =>
   useRangeQuery(asked ? KPI_METRIC[kpi] : null, undefined, CURRENT_RANGE_MS, false);
 
-/** `atPause`: the live value when the card was paused, null for one of another run of the demo. */
+/** `atPause`: the live value when the cards were paused, null for one of another run of the demo. */
 function useAllocatedOf(
   kpi: KpiKey,
   asked: boolean,
@@ -81,15 +85,18 @@ function useAllocatedOf(
 
 const AllocatedContext = createContext<AllocatedData | null>(null);
 
-/** It asks nothing without Slurm, nor while neither the tile nor the card is on the page. */
+/** It asks nothing without Slurm, nor while neither the tile nor a card is on the page. */
 export function AllocatedProvider({ children }: { children?: ReactNode }) {
   const source = useSource();
   const run = useRun();
   const { phone } = useWindow();
   const choices = useOverviewChoices();
   const hasTile = hasCpuGpuTile(choices, phone);
-  const hasCard = choices.widgets.some((line) => line.includes('load'));
-  const asked = useSnapshot(hasSlurm) && (hasTile || hasCard);
+  const has = (id: WidgetId) => choices.widgets.some((line) => line.includes(id));
+  const slurm = useSnapshot(hasSlurm);
+  const hasCard = slurm && (has('load') || has('allocated'));
+  const hasPower = has('load') || has('power');
+  const asked = hasCard || (slurm && hasTile);
   const [stop, setStop] = useState<Stop | null>(null);
   const liveCpu = useLive('cpuAllocated', asked);
   const liveGpu = useLive('gpuAllocated', asked);
@@ -101,12 +108,15 @@ export function AllocatedProvider({ children }: { children?: ReactNode }) {
   const pause = useMemo(() => (paused ? { paused, end } : LIVE), [paused, end]);
   const cpu = useAllocatedOf('cpuAllocated', asked, pause, liveCpu, own?.cpu ?? null);
   const gpu = useAllocatedOf('gpuAllocated', asked, pause, liveGpu, own?.gpu ?? null);
+  const power = useTile('clusterPower', 1 / 1000, pause, hasPower);
   const onPaused = useCallback(
     (next: boolean) =>
       setStop(next ? { run, end: source.getSnapshot().now, cpu: liveCpu, gpu: liveGpu } : null),
     [source, run, liveCpu, liveGpu]
   );
-  return createElement(AllocatedContext, { value: { cpu, gpu, pause, onPaused } }, children);
+  const followsRange = hasCard || hasPower;
+  const value = { cpu, gpu, power, followsRange, pause, onPaused };
+  return createElement(AllocatedContext, { value }, children);
 }
 
 export function useAllocated(): AllocatedData {

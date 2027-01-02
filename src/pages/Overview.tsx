@@ -1,4 +1,5 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
+import { Plus, SlidersHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { SourceBanner } from '../app/SourceBanner';
 import { useMapMode } from '../components/maps/useMapMode';
@@ -8,17 +9,19 @@ import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
 import { selectInventorySize, useSnapshot } from '../data/source';
 import { useConfig } from '../config';
-import { AllocatedProvider } from './overview/allocated';
-import { DisplayButton } from './overview/DisplayButton';
+import { AllocatedProvider, useAllocated } from './overview/allocated';
 import { DisplayDrawer } from './overview/DisplayDrawer';
+import { DrawerButton } from './overview/DrawerButton';
 import { Kpis } from './overview/Kpis';
 import { MapCard } from './overview/MapCard';
 import { NeedsCard } from './overview/NeedsCard';
 import { NowDataProvider, useNowData } from './overview/nowData';
 import { OverviewChoicesProvider, useOverviewChoices } from './overview/overviewChoices';
+import { RangeInUrl } from './overview/RangeMenu';
 import { ServicesLine } from './overview/ServicesLine';
 import { placeOf } from './overview/widgets/registry';
 import { WidgetLines } from './overview/widgets/WidgetLines';
+import { WidgetsDrawer } from './overview/WidgetsDrawer';
 
 // Under the provider, which the page is not.
 const Counter = () => <NewsCounter now={useNowData()} />;
@@ -29,6 +32,7 @@ const Banner = ({ onHeight }: { onHeight: (height: number) => void }) => (
 /** The list with the map beside it, or alone without it, then the widgets. */
 function Cards({ newsHeight }: { newsHeight: number }) {
   const { map: hasMap, widgets } = useOverviewChoices();
+  const { followsRange } = useAllocated();
   const { split } = useWindow();
   const map = useMapMode('overview');
   // Two cards side by side share a height, whatever each holds.
@@ -40,6 +44,7 @@ function Cards({ newsHeight }: { newsHeight: number }) {
         {hasMap && <MapCard {...map} />}
       </div>
       <WidgetLines lines={widgets} />
+      {followsRange && <RangeInUrl />}
     </>
   );
 }
@@ -49,8 +54,9 @@ export function Overview() {
   const { phone } = useWindow();
   const hostCount = useSnapshot(selectInventorySize);
   const [newsHeight, setNewsHeight] = useState(0);
-  const [isChoosing, setIsChoosing] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const [opened, setOpened] = useState<'widgets' | 'display' | null>(null);
+  const adds = useRef<HTMLButtonElement>(null);
+  const displays = useRef<HTMLButtonElement>(null);
   const title = (
     <PageHeader
       as="h1"
@@ -61,9 +67,21 @@ export function Overview() {
       badge={<Counter />}
     />
   );
-  const display = (
-    <DisplayButton ref={button} isOpen={isChoosing} onClick={() => setIsChoosing((was) => !was)} />
+  const buttonOf = (drawer: 'widgets' | 'display') => ({
+    isOpen: opened === drawer,
+    onClick: () => setOpened((was) => (was === drawer ? null : drawer)),
+  });
+  const buttons = (
+    <div className="flex shrink-0 gap-2">
+      <DrawerButton ref={adds} icon={Plus} {...buttonOf('widgets')}>
+        {phone ? 'Add' : 'Add widget'}
+      </DrawerButton>
+      <DrawerButton ref={displays} icon={SlidersHorizontal} {...buttonOf('display')}>
+        Display
+      </DrawerButton>
+    </div>
   );
+  const close = () => setOpened(null);
   return (
     <OverviewChoicesProvider>
       <NowDataProvider>
@@ -74,7 +92,7 @@ export function Overview() {
               <div className="flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-4">
                   {title}
-                  {display}
+                  {buttons}
                 </div>
                 <ServicesLine />
               </div>
@@ -84,7 +102,7 @@ export function Overview() {
                   {title}
                   <ServicesLine />
                 </div>
-                {display}
+                {buttons}
               </div>
             )}
             <SourceBanner />
@@ -92,9 +110,8 @@ export function Overview() {
             <Kpis />
             <Cards newsHeight={newsHeight} />
           </div>
-          {isChoosing && (
-            <DisplayDrawer onClose={() => setIsChoosing(false)} returnFocus={button} />
-          )}
+          {opened === 'widgets' && <WidgetsDrawer onClose={close} returnFocus={adds} />}
+          {opened === 'display' && <DisplayDrawer onClose={close} returnFocus={displays} />}
         </AllocatedProvider>
       </NowDataProvider>
     </OverviewChoicesProvider>

@@ -3,11 +3,14 @@ import {
   addWidget,
   arrange,
   firstForms,
+  joinsLast,
   moveLine,
   moveWidget,
+  placesLeft,
   readForms,
   readLines,
   shownLines,
+  swapWidget,
   takeOff,
   withOthers,
   type Step,
@@ -220,12 +223,54 @@ it.each<[string, Id, string]>([
   ['a b c d', 'e', 'a b c d | e'],
   ['a b c', 'large', 'a b c | large'],
   ['a b', 'large', 'a b large'],
-  // The line of a large widget is never squeezed by an addition.
-  ['large', 'a', 'large | a'],
-  ['large a', 'b', 'large a | b'],
+  // Beside a large widget too, while there is a place.
+  ['large', 'a', 'large a'],
+  ['large a', 'b', 'large a b'],
+  ['large a b', 'c', 'large a b | c'],
+  ['a b c d | large', 'e', 'a b c d | large e'],
   ['large a | b', 'c', 'large a | b c'],
 ])('adds to %j the widget %s: %j', (from, id, to) => {
   expect(print(addWidget(parse(from), id, INFO))).toBe(to);
+  expect(joinsLast(parse(from), id, INFO)).toBe(parse(to).length === parse(from).length);
+});
+
+it.each([
+  ['a', 3],
+  ['large a', 1],
+  ['large a b', 0],
+])('counts the places left on %j: %i', (line, left) => {
+  expect(placesLeft(parse(line)[0]!, INFO)).toBe(left);
+});
+
+describe('a step of a widget where each has its row', () => {
+  it.each<[string, Id, Step, string]>([
+    ['a b c', 'a', 1, 'b a c'],
+    // Over the end of a line, which keeps its number of widgets.
+    ['large a | b', 'a', 1, 'large b | a'],
+    ['large a | b', 'b', -1, 'large b | a'],
+    ['a | large', 'a', 1, 'large | a'],
+    // What does not fit any more goes on a line of its own, in the same order.
+    ['a b c d | large', 'large', -1, 'a b c | large | d'],
+    ['a b c d | large', 'd', 1, 'a b c | large | d'],
+  ])('of %j, %s by %i, gives %j', (from, id, by, to) => {
+    expect(print(swapWidget(parse(from), id, by, INFO))).toBe(to);
+  });
+
+  it('always changes the order, and is the same lines past an end', () => {
+    for (const text of ['a | b', 'large a | b c d', 'a b c d | large e']) {
+      const lines = parse(text);
+      const order = lines.flat();
+      for (const [at, id] of order.entries()) {
+        for (const by of [-1, 1] as const) {
+          const next = swapWidget(lines, id, by, INFO);
+          const beside = order[at + by];
+          if (beside === undefined) expect(next).toBe(lines);
+          else expect(next.flat().indexOf(id)).toBe(at + by);
+          expect(readLines(next, INFO)).toEqual({ lines: next, faults: [] });
+        }
+      }
+    }
+  });
 });
 
 it('takes a widget off, and the line that it leaves empty', () => {
