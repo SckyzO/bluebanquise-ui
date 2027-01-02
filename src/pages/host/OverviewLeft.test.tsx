@@ -1,9 +1,17 @@
-import { act, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { checkShort } from '../../data/checks';
 import { formatDuration } from '../../data/age';
+import { LOG_LEVELS } from '../../data/logLevels';
 import type { LogQuery } from '../../data/logQuery';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
@@ -29,11 +37,11 @@ import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
 /** The cards link to a section with the page's parameters: they render under the host's route. */
-const render = (ui: ReactElement, can = CAN_ALL) =>
+const render = (ui: ReactElement, can = CAN_ALL, at = '/hosts/c017') =>
   rtlRender(ui, {
     wrapper: ({ children }) => (
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
-        <MemoryRouter initialEntries={['/hosts/c017']}>{children}</MemoryRouter>
+        <MemoryRouter initialEntries={[at]}>{children}</MemoryRouter>
       </RoleContext>
     ),
   });
@@ -495,7 +503,8 @@ describe('LatestLogs', () => {
   /** The card on a Loki that answers `answer`, with the questions it got. */
   async function card(
     answer: (q: LogQuery) => LogLine[] | Promise<LogLine[]>,
-    times: 'local' | 'utc' = 'local'
+    times: 'local' | 'utc' = 'local',
+    at?: string
   ) {
     const queryLogs = vi.fn(async (q: LogQuery) => answer(q));
     const source = {
@@ -515,7 +524,9 @@ describe('LatestLogs', () => {
         <DataSourceProvider source={source}>
           <LatestLogs host="c017" />
         </DataSourceProvider>
-      </PreferencesContext>
+      </PreferencesContext>,
+      CAN_ALL,
+      at
     );
     await act(async () => {});
     return queryLogs;
@@ -525,7 +536,7 @@ describe('LatestLogs', () => {
   it('is titled Logs, with the last lines of every level in a log named for the host', async () => {
     const queryLogs = await card(() => [line(1, 'one', 'info'), line(2, 'two', 'warning')]);
     expect(screen.getByRole('heading', { level: 2, name: 'Logs' })).toBeInTheDocument();
-    expect(screen.getByText('the last lines, every level')).toBeInTheDocument();
+    expect(screen.getByText('the last lines, 24 h')).toBeInTheDocument();
     const log = screen.getByRole('log', { name: 'Last lines of c017' });
     expect(log).toHaveTextContent('one');
     expect(log).toHaveTextContent('two');
@@ -556,7 +567,59 @@ describe('LatestLogs', () => {
     expect(screen.queryByRole('log')).toBeNull();
   });
 
-  const NOTHING = /No line from/;
+  const level = (name: string) =>
+    within(screen.getByRole('group', { name: 'Level' })).getByRole('button', { name });
+  const press = async (name: string) => {
+    fireEvent.click(level(name));
+    await act(async () => {});
+  };
+  const toLogs = () => screen.getByRole('link', { name: 'Logs' });
+
+  it('shows the levels that are on, and its link opens the section with them', async () => {
+    const queryLogs = await card(() => [line(1, 'one')]);
+    for (const name of LOG_LEVELS) expect(level(name)).toHaveAttribute('aria-pressed', 'true');
+    await press('info');
+    expect(level('info')).toHaveAttribute('aria-pressed', 'false');
+    expect(queryLogs.mock.lastCall![0]).toEqual({
+      ...NONE,
+      levels: ['error', 'warning'],
+      windowMs: DAY,
+      limit: 50,
+    });
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?level=error%2Cwarning');
+    await press('warning');
+    // The last one on stays on.
+    await press('error');
+    expect(queryLogs.mock.lastCall![0].levels).toEqual(['error']);
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?level=error');
+    await press('warning');
+    await press('info');
+    expect(queryLogs.mock.lastCall![0].levels).toEqual([]);
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs');
+  });
+
+  it('starts with every level, whatever the address keeps of the Logs section', async () => {
+    await card(() => [line(1, 'one')], 'local', '/hosts/c017?range=6h&level=error&contains=oom');
+    for (const name of LOG_LEVELS) expect(level(name)).toHaveAttribute('aria-pressed', 'true');
+    // The lines of the card, with no text looked for.
+    expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs?range=6h');
+  });
+
+  it('says which lines it has none of', async () => {
+    const queryLogs = await card((q) => (q.levels.length === 0 ? [line(1, 'one', 'info')] : []));
+    await press('info');
+    expect(
+      screen.getByText('No error or warning line from c017 in what Loki holds now.')
+    ).toBeInTheDocument();
+    expect(queryLogs.mock.lastCall![0]).toMatchObject({
+      levels: ['error', 'warning'],
+      oldest: true,
+    });
+    await press('warning');
+    expect(screen.getByText('No error line from c017 in what Loki holds now.')).toBeInTheDocument();
+  });
+
+  const NOTHING = /No .*line from/;
 
   it('says that it is loading, and nothing of the lines, before the first answer', async () => {
     await card(() => new Promise(() => {}));

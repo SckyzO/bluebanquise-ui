@@ -1,20 +1,29 @@
 import { LoadingState, LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTimeZone } from '../../app/time';
+import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
+import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
+import { linesOfHost } from '../../data/logQuery';
+import { LOG_FILTER_KEYS, logFilterParams } from '../logs/filterParams';
+import { LevelChoice } from '../logs/LevelChoice';
 import { toViewerLevel } from '../logs/levels';
+import { askedLevels } from '../logs/lines';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 import { useHostLogs } from './useHostLogs';
 
 /**
- * The last lines of the host in the last 24 h, of every level, with the link to the Logs section.
- * The window is as high as its lines, and no higher than the card, in which it then scrolls.
+ * The last lines of the host in the last 24 h, of the levels chosen in the card: every one at each
+ * visit. Its link opens the Logs section with those levels. The window is as high as its lines, and
+ * no higher than the card, in which it then scrolls.
  */
 export function LatestLogs({ host }: { host: string }) {
   const timeZone = useTimeZone();
-  const { value, error } = useHostLogs(host);
+  const [levels, setLevels] = useState<ReadonlySet<LogLevel>>(new Set(LOG_LEVELS));
+  const asked = askedLevels({ levels });
+  const { value, error } = useHostLogs(host, asked);
   const rows = useMemo<LogViewerProps['lines']>(
     () =>
       (value?.lines ?? []).map((l) => ({
@@ -26,17 +35,31 @@ export function LatestLogs({ host }: { host: string }) {
       })),
     [value]
   );
+  const noLine = `No ${asked.length === 0 ? '' : `${asked.join(' or ')} `}line from ${host}`;
   return (
     <OverviewCard
       title="Logs"
       icon={SECTION_ICONS.logs}
       meta={
-        <CardMeta>{`the last lines, every level${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}</CardMeta>
+        <CardMeta>{`the last lines, 24 h${timeZone === 'UTC' ? '. Times in UTC.' : ''}`}</CardMeta>
       }
-      action={<SectionLink section="logs">Logs</SectionLink>}
+      action={
+        <SectionLink
+          section="logs"
+          // The lines of the card: no other filter that the address may keep of the section.
+          toParams={(params) =>
+            withParams(params, LOG_FILTER_KEYS, logFilterParams({ ...linesOfHost(host), levels }))
+          }
+        >
+          Logs
+        </SectionLink>
+      }
       holds
     >
       <div className="flex h-full flex-col">
+        <div className="mb-2 shrink-0">
+          <LevelChoice levels={levels} onChange={setLevels} />
+        </div>
         {value !== null && <RefreshError isShort error={error} className="mb-1" />}
         {value === null ? (
           error === null ? (
@@ -47,8 +70,8 @@ export function LatestLogs({ host }: { host: string }) {
         ) : rows.length === 0 ? (
           <p className="text-sm text-(--color-text-secondary)">
             {value.oldest === null
-              ? `No line from ${host} in what Loki holds now.`
-              : `No line from ${host} in the last 24 h.`}
+              ? `${noLine} in what Loki holds now.`
+              : `${noLine} in the last 24 h.`}
           </p>
         ) : (
           <LogViewer
