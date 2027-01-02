@@ -27,8 +27,8 @@ const GROUP_SIZE = (count: number) => `${count} ${count === 1 ? 'host' : 'hosts'
 
 /**
  * The style it is given, drawn on a fixed sample of nodes: a map of the layer with its legend, on
- * the Slurm layer two partition bars, and three Hosts rows with their badges. A draft, never the
- * saved style, and labelled as a sample so it never passes for data.
+ * the Slurm layer two partition bars, and three Hosts rows with their badges. It is
+ * labelled as a sample, so it never passes for data.
  */
 export function NodeMapStylePreview({ style, layer }: { style: NodeMapStyle; layer: Layer }) {
   const groups = useMemo(
