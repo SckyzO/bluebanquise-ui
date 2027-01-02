@@ -172,7 +172,8 @@ for (const { width, height } of [
     }
     // Opened again, the card shows where the scenario is.
     await director.getByRole('button', { name: 'Collapse the Director' }).click();
-    await page.getByRole('button', { name: 'Expand the Director' }).click();
+    // From the keyboard: the notice of an alert can lie over the pill.
+    await page.getByRole('button', { name: 'Expand the Director' }).press('Enter');
     await inSight();
     // Another scenario starts at the top of its list.
     await director.getByRole('button', { name: 'Rack r05 power loss' }).click();

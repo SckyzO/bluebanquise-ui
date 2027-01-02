@@ -30,6 +30,8 @@ interface SendOptions {
    * and its end on the world clock. Silence takes nothing else, and throws without it.
    */
   silence?: { alertname: string | null; endsAt: number };
+  /** The caller opens the result of the action at once: no toast says that it started. */
+  hasResult?: boolean;
 }
 
 /** "Silence 3f2a1b2c… expired", "Silences 3f2a1b2c…, 9b1c0000… expired". */
@@ -72,7 +74,12 @@ export function useNodeAction(): SendNodeAction {
   }, [role]);
 
   return useCallback<SendNodeAction>(
-    (key, hosts, reason, { onRefused, checked = hosts.length, silence } = {}) => {
+    (
+      key,
+      hosts,
+      reason,
+      { onRefused, checked = hosts.length, silence, hasResult = false } = {}
+    ) => {
       const title = noticeTitle(key, hosts);
       const refuse = (message: string) => {
         if (onRefused === undefined) {
@@ -153,10 +160,10 @@ export function useNodeAction(): SendNodeAction {
               journalAs: TAKE_OUT_OF_PRODUCTION,
             }
           : requestOf(askOf(key), hosts, user, said);
-      const job = run(title, request, onRefused);
+      const job = run(title, request, onRefused, hasResult ? () => null : undefined);
       if (job === null) return null;
       const sent = sentAs(job, null);
-      if (key === 'takeOut') follow(sent);
+      follow(sent);
       return sent;
     },
     [source, user, run, runSilence, start, follow]

@@ -447,7 +447,7 @@ for (const viewport of VIEWPORTS) {
         await bootFromNetwork(page, 'c[328-330]');
         await page.getByRole('button', { name: /^Notifications/ }).click();
         await page.getByRole('button', { name: /Next boot: network \(PXE\) failed/ }).click();
-        const result = page.getByRole('dialog', { name: /: 1 of 3 nodes failed$/ });
+        const result = page.getByRole('dialog', { name: /: 1 of 3 failed$/ });
         await result.getByRole('button', { name: 'Show the 2' }).click();
         await expect(result.getByText('c[328-329]')).toBeVisible();
         expect(await axeViolations(page)).toEqual([]);

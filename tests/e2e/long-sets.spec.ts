@@ -73,9 +73,9 @@ async function noteOnMany(page: Page) {
 for (const size of [DESKTOP, PHONE]) {
   test.describe(`147 nodes that do not fold, at ${size.width} px`, () => {
     /** The notice with this text, once it stands still: small, and inside the page. */
-    async function expectSmall(page: Page, text: RegExp) {
+    async function expectSmall(page: Page, text: RegExp, timeout?: number) {
       const notice = page.locator('[data-sonner-toast]').filter({ hasText: text });
-      await expect(notice).toBeVisible();
+      await expect(notice).toBeVisible({ timeout });
       const box = (await notice.boundingBox())!;
       expect(box.height).toBeLessThanOrEqual(140);
       expect(box.width).toBeLessThanOrEqual(size.width);
@@ -100,26 +100,22 @@ for (const size of [DESKTOP, PHONE]) {
       await expectSmall(page, /Note added to 147 nodes \(c\[001,003,005\] and 144 more\)/);
     });
 
-    test('the notices of an action, as it starts and as it ends, stay small', async ({ page }) => {
-      await openOnMany(page, size, /^Start maintenance…/);
-      const dialog = page.getByRole('dialog', { name: /^Start maintenance on \d+ nodes$/ });
+    test('the notice of an action, once its result is closed, stays small', async ({ page }) => {
+      test.setTimeout(60_000);
+      await openOnMany(page, size, /^Drain…/);
+      const dialog = page.getByRole('dialog', { name: /^Drain/ });
       const count = /\d+/.exec((await dialog.getByRole('heading').first().textContent())!)![0];
       await dialog.getByRole('textbox', { name: /^Reason/ }).fill('fan swap');
       await dialog.getByRole('textbox', { name: `Type ${count} to confirm` }).fill(count);
-      await dialog.getByRole('button', { name: `Start maintenance on ${count} nodes` }).click();
-      await expectSmall(
-        page,
-        new RegExp(`Start maintenance on ${count} nodes.*and \\d+ more.*started`)
-      );
-      await expectSmall(
-        page,
-        /Supervision: Start maintenance done.*\d+ nodes done: .*and \d+ more, job/
-      );
+      await dialog.getByRole('button', { name: `Drain ${count} nodes` }).click();
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      // Slurm takes 16 nodes every 1.3 s.
+      await expectSmall(page, /Slurm: Drain done.*\d+ nodes done: .*and \d+ more, job/, 30_000);
     });
 
     test('an action names them whole, in its dialog, before and after', async ({ page }) => {
       await openOnMany(page, size, /^Start maintenance…/);
-      const dialog = page.getByRole('dialog', { name: /^Start maintenance on \d+ nodes/ });
+      const dialog = page.getByRole('dialog', { name: /^Start maintenance/ });
       const set = dialog.getByRole('paragraph').filter({ hasText: /^c\[001,003,.*,293\]/ });
       await expect(set).toBeVisible();
       expect(await overrun(set)).toBe(0);
@@ -127,21 +123,26 @@ for (const size of [DESKTOP, PHONE]) {
       await dialog.getByRole('textbox', { name: /^Reason/ }).fill('fan swap');
       await dialog.getByRole('textbox', { name: `Type ${count} to confirm` }).fill(count);
       await dialog.getByRole('button', { name: `Start maintenance on ${count} nodes` }).click();
-      const journal = dialog.getByText(/^Journal:/);
-      await expect(journal).toContainText(/ c\[001,003,.*,293\], "fan swap"$/);
-      expect(await overrun(journal)).toBe(0);
+      await expect(
+        dialog.getByRole('heading', { name: `Start maintenance: ${count} of ${count} done` })
+      ).toBeVisible();
+      await expect(set).toBeVisible();
+      expect(await overrun(set)).toBe(0);
+      await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({
+        ratio: 1,
+      });
     });
 
-    test('what a silence did names them whole, in its box', async ({ page }) => {
+    test('what a silence did counts them, and fits', async ({ page }) => {
       await openOnMany(page, size, /^Silence…/);
       const dialog = page.getByRole('dialog', { name: /^Silence/ });
       await dialog.getByText(/^Every alert of these nodes/).click();
       await dialog.getByRole('textbox', { name: /^Comment/ }).fill('fan swap');
       await dialog.getByRole('textbox', { name: 'Type 147 to confirm' }).fill('147');
       await dialog.getByRole('button', { name: 'Create silence' }).click();
-      const journal = dialog.getByText(/^Journal:/);
-      await expect(journal).toContainText(`every alert of ${MANY}`);
-      expect(await overrun(journal)).toBe(0);
+      await expect(dialog.getByText('Comment given: "fan swap"')).toBeVisible();
+      await expect(dialog.getByRole('heading').first()).toContainText('147 nodes');
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     });
 
     test('Drain says what it does to them whole, in its box', async ({ page }) => {
