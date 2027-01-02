@@ -91,7 +91,7 @@ Today's packs give none of them, so check a change to a page both ways. [The lab
 - **No code for the lab in BBUI.** It reads the lab as it reads a site. The scenarios have their own page and API, which the tests use too.
 - **The production rules stay as they are,** with their real delays. They are [copied unchanged](https://github.com/SckyzO/bluebanquise-ui/blob/main/lab/config/rules/prod/SOURCE.md). The lab adds a few alerts of its own, with short delays, a name that starts with `Demo` and the label `demo="true"`.
 - **Four alerts of the demo never fire here:** `NodeHighLoad` on `login3`, `NodeClockSkew` on `svc4`, `LustreOSTSpaceLow` on `io11` and `SlurmNodesDrainedLong`. The demo writes them itself. No metric of the lab shows the first three, and no production rule has the name of the last.
-- **The monitoring is written as BlueBanquise inventory variables,** in `lab/reference/`. A convention is tried here before it is proposed to the collection. `make lab-render` turns them into the tools' files: never edit those by hand.
+- **The monitoring is written as BlueBanquise inventory variables,** in `lab/reference/`. A convention is tried here before it is proposed to the collection. `make lab-render` turns them into the tools' files, in `lab/.render/`: never edit those by hand.
 
 ## Memory
 
