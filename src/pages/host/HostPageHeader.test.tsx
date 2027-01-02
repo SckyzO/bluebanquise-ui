@@ -400,7 +400,7 @@ describe('HostPageHeader', () => {
     const claimButton = () =>
       screen.queryByRole('button', { name: /^(Assign to me|Unassign|Reassign…)$/ });
     // c098 is drained, and Slurm says nothing fresh: the drain is unknown, nothing counts. The
-    // seeds put alice on it: with unassigned, there is no line.
+    // seeds put alice on it: with nobody on it, there is no line.
     const input = hostFixture('stale-slurm');
     const withClaim = (claim: { by: string; since: number } | null) => ({
       ...input,

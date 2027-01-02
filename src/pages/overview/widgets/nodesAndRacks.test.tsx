@@ -90,7 +90,7 @@ describe('my nodes', () => {
 
   it('say that there is none, but only once what they need has answered', () => {
     const { unmount } = mountOf({ hosts: makeHosts('c[1-2]') }, MyNodesCard);
-    expect(screen.getByText('No node is assigned to you')).toBeVisible();
+    expect(screen.getByText('No node is yours')).toBeVisible();
     unmount();
     const { reads } = makeSnapshot();
     const noBoard = mountOf({ reads: { ...reads, board: BOARD_UNREAD } }, MyNodesCard);
@@ -448,7 +448,7 @@ describe('my nodes and the racks in one card', () => {
   it('says both when there is nothing', () => {
     mountOf({ hosts: rack('r01', 4) }, MyNodesAndRacksCard);
     expect(screen.getByRole('heading', { name: 'My nodes' })).toBeVisible();
-    expect(screen.getByText('No node is assigned to you')).toBeVisible();
+    expect(screen.getByText('No node is yours')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Racks' })).toBeVisible();
     expect(screen.getByText('Every rack is OK')).toBeVisible();
   });

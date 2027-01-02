@@ -429,7 +429,9 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       await op.claim([a], false);
       await other.claim([b], false);
       expect(await refusal(() => op.release([]))).toEqual(invalid('A release needs a node.'));
-      expect(await refusal(() => op.release([c]))).toEqual(conflict(`${c} is not assigned to anyone.`));
+      expect(await refusal(() => op.release([c]))).toEqual(
+        conflict(`${c} is not assigned to anyone.`)
+      );
       expect(await refusal(() => op.release([b]))).toEqual(
         conflict(`${b} is assigned to mlefevre, not to jdoe.`)
       );

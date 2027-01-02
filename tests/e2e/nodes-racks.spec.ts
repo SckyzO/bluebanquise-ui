@@ -58,7 +58,7 @@ for (const size of ['Small', 'Medium', 'Large'] as const) {
       // The one rack of the small cluster; five of the others.
       await expect(rows(page, 'Rack health')).toHaveCount(size === 'Small' ? 1 : 5);
       if (size === 'Small') {
-        await expect(card(page, 'My nodes').getByText('No node is assigned to you')).toBeVisible();
+        await expect(card(page, 'My nodes').getByText('No node is yours')).toBeVisible();
       } else {
         await expect(rows(page, 'My nodes')).toHaveCount(size === 'Medium' ? 2 : 5);
       }

@@ -304,7 +304,7 @@ describe.each([
       expect(document.querySelector('[data-next-line]')).toHaveTextContent('Step 2: ');
     });
 
-    it('says "you" to assigned to who', async () => {
+    it('says "you" to who is on it', async () => {
       const { source } = await open();
       expect(rowOf('c212')!.Who).toMatch(/started by jdoe$/);
       await act(() => source.store.claim(['c212'], 'jdoe', false));
@@ -515,7 +515,7 @@ describe.each([
   });
 
   describe('a drain', () => {
-    it('says why, and that assigned to unassigned', async () => {
+    it('says why, and that nobody is on it', async () => {
       await open('/operations', DRAINED);
       expect(rowOf('c018')!.What).toBe('DrainedSlurm: drained, IB link');
       expect(rowOf('c018')!.Who).toBe('unassigned');

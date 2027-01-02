@@ -147,7 +147,7 @@ test('a bookmarked ?tab=events link lands on the Journal', async ({ page }) => {
   await expect(section.getByRole('region', { name: 'Actions', exact: true })).toBeVisible();
 });
 
-test(`on c017, take over mlefevre's claim (it asks first), then 'Unassign', then 'Assign to me'`, async ({
+test("on c017, take over mlefevre's claim (it asks first), then let it go, then take it again", async ({
   page,
 }) => {
   await page.goto('/hosts/c017');
@@ -160,21 +160,21 @@ test(`on c017, take over mlefevre's claim (it asks first), then 'Unassign', then
   await page.getByRole('button', { name: 'Reassign…', exact: true }).click();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText(
-    /mlefevre is on c017 since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d\. Take over\?/
+    /c017 has been assigned to mlefevre since (\d+ [A-Z][a-z]{2} )?\d\d:\d\d\. Reassign it to you\?/
   );
-  await ask.getByRole('button', { name: 'Reassign…', exact: true }).click();
+  await ask.getByRole('button', { name: 'Reassign', exact: true }).click();
   await expect(ask).toBeHidden();
-  await expect(page.getByText(/^it is assigned to you since \d\d:\d\d/)).toBeVisible();
-  // The line's one button, now 'Unassign', has the focus back from the confirmation.
+  await expect(page.getByText(/^Assigned to you since \d\d:\d\d/)).toBeVisible();
+  // The line's one button, now "Unassign", has the focus back from the confirmation.
   const done = page.getByRole('button', { name: 'Unassign', exact: true });
   await expect(done).toBeFocused();
 
   await done.click();
-  await expect(page.getByText(/is on it since|are on it since/)).toHaveCount(0);
+  await expect(page.getByText(/^Assigned to /)).toHaveCount(0);
   const onIt = page.getByRole('button', { name: 'Assign to me', exact: true });
   await expect(onIt).toBeFocused();
   await onIt.click();
-  await expect(page.getByText(/^it is assigned to you since \d\d:\d\d/)).toBeVisible();
+  await expect(page.getByText(/^Assigned to you since \d\d:\d\d/)).toBeVisible();
   await expect(done).toBeFocused();
 });
 
@@ -1188,7 +1188,7 @@ test('c017: Run is disabled until a note is written, the record then shows "by j
   await expect(card(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
 });
 
-test('c001 assigned out of production, then brought back', async ({ page }) => {
+test('c001 taken out of production, then brought back', async ({ page }) => {
   // Slurm first reads about 21 s after the world is made, then every 30 s: on a slow runner the
   // test ends about 52 s in, past the boot.
   test.setTimeout(90_000);

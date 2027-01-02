@@ -257,7 +257,7 @@ On a live site, Settings shows the hosts. The demo lists the services of `mg1`.
 | `stormRackPercent` | `75`    | 50 to 99   | The share of a rack, in percent, above which the rack has a row of its own, under its name. A rack of one node never counts as whole                                                                                                                                 |
 | `ageAmberMin`      | `30`    | 1 to 1440  | The age, in minutes, at which the dot of an item turns amber                                                                                                                                                                                                         |
 | `ageRedMin`        | `120`   | 2 to 2880  | The age, in minutes, at which the dot of an item turns red, or the color of an error in [the style of the map](look.md#node-map-style)                                                                                                                               |
-| `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an item that somebody took is flagged                                                                                                                                                                                          |
+| `noUpdateMin`      | `120`   | 10 to 2880 | Minutes without an update after which an assigned item is flagged                                                                                                                                                                                                    |
 
 Write whole numbers, such as `10` or `"10"`.
 

@@ -341,7 +341,7 @@ for (const size of [DESKTOP, PHONE]) {
     await page.setViewportSize(DESKTOP);
     await openPage(page, 'Overview');
     await page.setViewportSize(size);
-    const tile = page.locator('a').filter({ has: page.getByText(/^Issues(, unassigned)?$/) });
+    const tile = page.locator('a').filter({ has: page.getByText(/^(Issues|Unassigned issues)$/) });
     // On a phone its line names no node.
     await expect(tile).toContainText(
       size.width < 640 ? /unassigned, / : /24 nodes, oldest .+ \(24 nodes\)/

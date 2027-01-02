@@ -510,7 +510,7 @@ describe('IssuePanel', () => {
       return click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
     };
     const result = () => screen.getByRole('dialog', { name: /^Drain .+: \d of \d done$/ });
-    const yours = () => screen.queryByText(/now yours\.$/);
+    const yours = () => screen.queryByText(/now assigned to you\.$/);
 
     it("an action's result shows first, and says the nodes are yours once the claim is in", async () => {
       const { answer } = renderHeld();

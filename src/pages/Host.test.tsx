@@ -1478,14 +1478,16 @@ describe('the host page', () => {
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     expect(
-      within(screen.getByRole('alertdialog')).getByText(/^c017 has been assigned to mlefevre since /)
+      within(screen.getByRole('alertdialog')).getByText(
+        /^c017 has been assigned to mlefevre since /
+      )
     ).toBeInTheDocument();
     // akim takes it over from another page: the question was about mlefevre.
     reactAct(() => void real.store.claim(['c017'], 'akim', true));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
     expect(wholeDetail(source.hostDetail('c017')).store.claim?.by).toBe('akim');
-    expect(screen.getByText(/^akim is on it since /)).toBeInTheDocument();
+    expect(screen.getByText(/^Assigned to akim since /)).toBeInTheDocument();
     expect(takeOver).toHaveFocus();
   });
 

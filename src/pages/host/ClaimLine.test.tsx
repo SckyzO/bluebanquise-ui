@@ -22,7 +22,7 @@ afterEach(() => vi.clearAllMocks());
 
 const MIN = 60_000;
 const DEMO =
-  'Kept in this tab until reload. BBUI keeps claims in its own database in phase 2, shared by the team.';
+  'Kept in this tab until reload. BBUI keeps assignments in its own database in phase 2, shared by the team.';
 
 /**
  * The line of c017 with `claim`, its store writes spied on. `since` is minutes before the
@@ -165,7 +165,7 @@ describe('ClaimLine', () => {
     expect(screen.queryByText('Demo')).toBeNull();
   });
 
-  it('shows nothing before the board has said whether assigned to someone', () => {
+  it('shows nothing before the board has said whether someone is on it', () => {
     renderLine(null, { can: CAN_NOTHING, answered: false });
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('Demo')).toBeNull();

@@ -50,7 +50,7 @@ describe('Operations', () => {
     fireEvent.focus(badge);
     expect(
       await screen.findByText(
-        'Kept in this tab until reload. BBUI keeps claims, notes, the journal and the plans in its own database in phase 2, shared by the team.'
+        'Kept in this tab until reload. BBUI keeps assignments, notes, the journal and the plans in its own database in phase 2, shared by the team.'
       )
     ).toBeInTheDocument();
   });

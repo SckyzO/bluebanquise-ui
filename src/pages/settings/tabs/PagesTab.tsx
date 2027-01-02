@@ -58,7 +58,7 @@ import {
 import { inputId } from '../useSaveSession';
 
 const VERDICT_COLOR_DESCRIPTION =
-  'By risk: red while the node still takes jobs, or a critical alert fires and nobody is on it; amber otherwise';
+  'By risk: red while the node still takes jobs, or a critical alert fires and the node is unassigned; amber otherwise';
 
 const CARDS_DESCRIPTION = 'With Auto, the most partitions shown as cards. More than that, a table.';
 

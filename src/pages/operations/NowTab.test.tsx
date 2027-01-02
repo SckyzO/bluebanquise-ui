@@ -216,7 +216,9 @@ describe('NowTab', () => {
         </BatchRunner>
       );
       renderNow('/operations', { source }, page);
-      const button = within(rowOf(node)).getByRole('button', { name: /^(Assign to me|Reassign…) / });
+      const button = within(rowOf(node)).getByRole('button', {
+        name: /^(Assign to me|Reassign…) /,
+      });
       act(() => button.focus());
       await click(button);
       if (node === 'c017') {
@@ -473,7 +475,9 @@ describe('NowTab', () => {
     const whoCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[4]!;
     const updateCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[5]!;
     const noTake = () =>
-      expect(within(table()).queryByRole('button', { name: /^(Assign to me|Reassign…) / })).toBeNull();
+      expect(
+        within(table()).queryByRole('button', { name: /^(Assign to me|Reassign…) / })
+      ).toBeNull();
 
     it('before its board has answered, says of no row that nobody is on it', () => {
       renderNow('/operations', { source: storeSource(seededSource()) });

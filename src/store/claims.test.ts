@@ -61,7 +61,7 @@ describe('the claim rules', () => {
     );
     const withMlefevre = [...claims, claim('c-3', 'mlefevre', ['c5'])];
     expect(() => releaseOf(withMlefevre, ['c1', 'c5'], 'jdoe')).toThrow(
-      'alice, mlefevre are on c[1,5], not jdoe.'
+      'c[1,5] are assigned to alice, mlefevre, not to jdoe.'
     );
   });
 

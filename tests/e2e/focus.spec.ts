@@ -177,7 +177,7 @@ test("a sidebar link puts the focus on the new page's h1", async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeFocused();
 });
 
-test('a picked tile has one ring, and only the focus ring while the assigned to keyboard', async ({
+test('a picked tile has one ring, and only the focus ring while the keyboard is on it', async ({
   page,
 }) => {
   await openAtSize(page, 'Small', '/slurm');

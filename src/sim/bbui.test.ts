@@ -646,9 +646,9 @@ describe('claimHosts and releaseHosts', () => {
     expect(w.bbui).toEqual(kept);
   });
 
-  it('a Assign to me on an item someone just claimed takes only what is still free', () => {
+  it('an Assign to me on an item someone just claimed takes only what is still free', () => {
     const w = createWorld(NOW);
-    // jdoe's Now shows c[018-021] with unassigned; mlefevre takes c019 from its host page first.
+    // jdoe's Now shows c[018-021] with nobody on it; mlefevre takes c019 from its host page first.
     claimHosts(w, ['c019'], 'mlefevre', true);
     w.now += 5000;
     expect(claimHosts(w, expand('c[018-021]'), 'jdoe', false)).toEqual(['c018', 'c020', 'c021']);

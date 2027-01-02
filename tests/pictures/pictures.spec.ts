@@ -393,7 +393,7 @@ const VIEWS: Record<string, View> = {
       await button(issue(page), 'Reassign…').click();
     },
     part: (page) => box(page.getByRole('alertdialog')),
-    shows: (page) => [button(page.getByRole('alertdialog'), 'Take over')],
+    shows: (page) => [button(page.getByRole('alertdialog'), 'Reassign')],
   },
   'shots/task-actions-menu': {
     window: { width: 1440, height: 900 },
