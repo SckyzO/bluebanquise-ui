@@ -20,7 +20,12 @@
 /* The drawer of the "Display" button, alone and at its own size. */
 .md-typeset img[src*='/shots/display-'][src*='#only-'] {
   max-width: 520px;
-  aspect-ratio: auto 1040 / 2880;
+  aspect-ratio: auto 1040 / 1800;
+}
+/* The drawer of "Add widget", with its two columns. */
+.md-typeset img[src*='/shots/add-widget-'][src*='#only-'] {
+  max-width: 784px;
+  aspect-ratio: auto 1568 / 1800;
 }
 
 /* Four widgets, without the rest of the page. */
