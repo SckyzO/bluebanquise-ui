@@ -87,29 +87,34 @@ export function ResultView({
   if (news.length > 0) setJobs(new Map([...jobs, ...news.map((job) => [job.id, job] as const)]));
 
   const noTime = hasNoTime(sent, now);
-  const { hosts, jobs: ids, batches, asking, maintenance, answered } = sent;
+  const { hosts, jobs: ids, batches, asking, maintenance, answered, elsewhere } = sent;
   // At each change of its jobs and not at each tick: an action can hold 10,000 nodes.
   const result = useMemo(
     () =>
-      resultOf({ hosts, jobs: ids, batches, asking, maintenance, answered }, jobs, {
+      resultOf({ hosts, jobs: ids, batches, asking, maintenance, answered, elsewhere }, jobs, {
         call,
         noTime,
         timeZone,
       }),
-    [hosts, ids, batches, asking, maintenance, answered, jobs, call, noTime, timeZone]
+    [hosts, ids, batches, asking, maintenance, answered, elsewhere, jobs, call, noTime, timeZone]
   );
   const { done, answers, failures, lost, running, waiting, notSent } = result;
   const over = isOver(result, sent);
   const count = countOf(result, sent);
   const calls = callsOf(sent, call);
-  const next = nextText(sent, result, jobs, { call, noTime, timeZone });
+  const next = nextText(sent, result, jobs, {
+    ...{ call, noTime, timeZone },
+    isMine: sent.by === user,
+  });
+  // Of what another page sends, the nodes of the batches to come are known by their count alone.
+  const unsent = elsewhere === undefined ? 0 : elsewhere.total - hosts.length;
   const counts = {
     failed: sizeOf(failures),
     done: done.length,
     running: sizeOf(running),
     lost: sizeOf(lost),
-    waiting: sizeOf(waiting),
-    notSent: sizeOf(notSent),
+    waiting: sizeOf(waiting) + (over ? 0 : unsent),
+    notSent: sizeOf(notSent) + (over ? unsent : 0),
   };
   const isOnly = hosts.length === 1;
   const sendAgain = (nodes: string[]) => (over ? (again?.(nodes) ?? null) : null);
@@ -118,7 +123,12 @@ export function ResultView({
   // Confirm went with the form: the focus goes to Close, not to the page under the dialog.
   useEffect(() => close.current?.focus(), []);
   // Before any other effect: an action that ends as it is sent would have its toast first.
-  useLayoutEffect(() => open(sent.id), [open, sent.id]);
+  // Each job that another page started is an action of its own for this tab.
+  const openIds = (sent.elsewhere === undefined ? [sent.id] : sent.jobs).join(' ');
+  useLayoutEffect(() => {
+    const closes = openIds.split(' ').map(open);
+    return () => closes.forEach((close) => close());
+  }, [open, openIds]);
   // The button pressed goes away with what it answers: Close takes the focus.
   const answer = (act: (id: string) => void) => {
     act(sent.id);

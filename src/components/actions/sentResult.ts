@@ -15,7 +15,13 @@ import { compare } from '../../data/units';
 import { NOT_SENT_ROLE, NOT_SENT_STOPPED, type BatchState, type SentAction } from './useBatches';
 
 /** An action as its result reads it: one that this tab sent, or a job of anybody. */
-export type Sent = Omit<SentAction, 'key'>;
+export type Sent = Omit<SentAction, 'key'> & {
+  /**
+   * Batches that another page sends, known once they are sent: `hosts` are the nodes so far, `total`
+   * all of them, and `isSending` until the last one ends.
+   */
+  elsewhere?: { total: number; isSending: boolean };
+};
 
 /** Nodes that are at the same point, and the words for it. */
 export interface Group {
@@ -140,7 +146,10 @@ const group = (why: string, hosts: string[]): Group[] =>
  * batches, and `noTime` what `hasNoTime` says of the next one.
  */
 export function resultOf(
-  sent: Pick<Sent, 'hosts' | 'jobs' | 'batches' | 'asking' | 'maintenance' | 'answered'>,
+  sent: Pick<
+    Sent,
+    'hosts' | 'jobs' | 'batches' | 'asking' | 'maintenance' | 'answered' | 'elsewhere'
+  >,
   jobs: ReadonlyMap<string, ActionJob>,
   {
     call,
@@ -224,8 +233,10 @@ export function resultOf(
     if (sent.asking) notSent.push(...group('Not sent: this tab was asleep.', names));
     else if (left.length > 0) waiting = group(waitingText(call, left, noTime, timeZone), names);
   } else {
-    add(tally, hosts, jobOf(sent.jobs[0]!));
-    running = group(isKnown ? 'Running' : 'Running: the results come when it ends', tally.running);
+    if (sent.elsewhere === undefined) add(tally, hosts, jobOf(sent.jobs[0]!));
+    else for (const job of sent.jobs.map(jobOf)) add(tally, job?.hosts ?? [], job);
+    const isPlain = isKnown || sent.elsewhere !== undefined;
+    running = group(isPlain ? 'Running' : 'Running: the results come when it ends', tally.running);
   }
 
   tally.failed.sort((a, b) => compare(a.host, b.host));
@@ -246,8 +257,8 @@ export const sizeOf = (groups: readonly { hosts: readonly unknown[] }[]): number
   groups.reduce((n, { hosts }) => n + hosts.length, 0);
 
 /** Whether no node is left to wait for: what was not sent is not waited for, unless BBUI asks. */
-export const isOver = ({ running, waiting }: ActionResult, { asking }: Sent): boolean =>
-  running.length === 0 && waiting.length === 0 && !asking;
+export const isOver = ({ running, waiting }: ActionResult, { asking, elsewhere }: Sent): boolean =>
+  running.length === 0 && waiting.length === 0 && !asking && elsewhere?.isSending !== true;
 
 /**
  * The count of the title: "7 of 12 done", "17 of 200 failed", "stopped, 100 of 200 done". A pack may
@@ -255,12 +266,15 @@ export const isOver = ({ running, waiting }: ActionResult, { asking }: Sent): bo
  * count that nobody knows.
  */
 export function countOf(result: ActionResult, sent: Sent): string {
-  const total = sent.hosts.length;
+  const total = sent.elsewhere?.total ?? sent.hosts.length;
   const of = `of ${countText(total)}`;
   const failed = sizeOf(result.failures);
   const lost = sizeOf(result.lost);
   const notSent = sizeOf(result.notSent);
   const over = isOver(result, sent);
+  if (!over && sent.elsewhere !== undefined) {
+    return `running, ${countText(sent.hosts.length)} ${of} nodes sent`;
+  }
   if (total === 1) {
     const host = sent.hosts[0]!;
     if (!over) return `running on ${host}`;
@@ -268,7 +282,7 @@ export function countOf(result: ActionResult, sent: Sent): string {
     if (notSent > 0) return `${host} ${sent.maintenance === null ? 'not sent' : 'drained only'}`;
     return `${host} ${failed > 0 ? 'failed' : 'done'}`;
   }
-  const isStopped = notSent > 0 && !sent.asking;
+  const isStopped = (notSent > 0 && !sent.asking) || sent.hosts.length < total;
   const stopped = isStopped ? 'stopped, ' : '';
   if (!over && !result.isKnown) {
     const asked = total - sizeOf(result.waiting) - notSent;
@@ -305,10 +319,21 @@ export function nextText(
   {
     call,
     noTime,
+    isMine,
     timeZone,
-  }: { call: 'batch' | 'part'; noTime: boolean; timeZone: string | undefined }
+  }: {
+    call: 'batch' | 'part';
+    noTime: boolean;
+    /** Whether the reader sent it. */
+    isMine: boolean;
+    timeZone: string | undefined;
+  }
 ): string | null {
   const { batches, maintenance } = sent;
+  if (sent.elsewhere?.isSending) {
+    const who = isMine ? 'Another page of yours' : sent.by;
+    return `${who} sends it in batches. The next ones show here once sent.`;
+  }
   if (maintenance !== null) {
     if (running.length === 0 && waiting.length === 0) return null;
     const isOne = sent.hosts.length === 1;

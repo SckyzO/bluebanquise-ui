@@ -1,7 +1,8 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ActionJob, Notification, Snapshot } from '../data/model';
+import type { RunningAction } from '../data/runningActions';
 import { useBatches } from '../components/actions/useBatches';
 import { BellNews } from '../components/news/BellNews';
 import { useNews } from '../components/news/useNews';
@@ -15,7 +16,9 @@ import { useSharedNow } from '../pages/overview/nowData';
 import { focusIfLost } from './focus';
 import { useRun } from './directorContext';
 import { useRole } from './role';
+import { RunningLines, Wheel } from './RunningLines';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
+import { useRunningActions } from './useRunningActions';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
 const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
@@ -32,6 +35,13 @@ const TOAST_MS = 10_000;
 // again: the time of the snapshot tells the ones of the old feed apart.
 const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 
+/** A result that is open, and the action when it was opened as it ran. */
+interface Shown {
+  job: ActionJob;
+  running?: RunningAction;
+  fromBell: boolean;
+}
+
 /** What the button of a toast says. */
 function labelOf({ job, service, count }: Notification): string {
   if (job !== null) return 'See result';
@@ -45,7 +55,8 @@ function labelOf({ job, service, count }: Notification): string {
  * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
  * replayed were said the first time: they are read, and have no toast. Nor has a job that ended well
  * while the toast of its power change counts the batches (`Batches.counts`), nor any job while the
- * result of its action is open (`Batches.isOpen`). A line, like the button of a
+ * result of its action is open (`Batches.isOpen`). The actions that run come first, and out of the
+ * count (`RunningLines`). A line, like the button of a
  * toast, opens the alert, the Overview for a service, or the result of a finished job. `forViewer`
  * says what a viewer gets. When the reader chose the bell for it in Profile, what is new since the
  * visit is at the top, and in the count until it is marked as seen.
@@ -67,7 +78,18 @@ export function Notifications() {
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [shown, setShown] = useState<{ job: ActionJob; fromBell: boolean } | null>(null);
+  const runningId = useId();
+  const actions = useRunningActions();
+  const runs = actions.filter((action) => !action.isOver);
+  const [shown, setShown] = useState<Shown | null>(null);
+  // The window follows an action that it was opened on, and keeps it as last seen once it has ended.
+  const opened = shown?.running;
+  const live = actions.find(
+    ({ id, jobs }) => id === opened?.id || jobs.some((job) => job.id === opened?.jobs[0]!.id)
+  );
+  if (shown !== null && live !== undefined && live !== shown.running) {
+    setShown({ ...shown, running: live });
+  }
   if (shown !== null && !canRead) setShown(null);
   const follow = useCallback(
     ({ job, href }: Notification, fromBell: boolean) => {
@@ -160,12 +182,26 @@ export function Notifications() {
           }
         }}
       >
-        <NotificationsPanel.Trigger
-          ref={trigger}
-          count={(open ? 0 : unread.length) + (news?.total ?? 0)}
-          // Not for the news, which may wait there all day.
-          ping={!open && unread.length > 0}
-        />
+        <span className="relative inline-flex">
+          <NotificationsPanel.Trigger
+            ref={trigger}
+            count={(open ? 0 : unread.length) + (news?.total ?? 0)}
+            // Not for the news, which may wait there all day.
+            ping={!open && unread.length > 0}
+            aria-describedby={runs.length > 0 ? runningId : undefined}
+          />
+          {/* Open, its lines say it. */}
+          {runs.length > 0 && !open && (
+            <span className="pointer-events-none absolute right-[3px] bottom-[3px] rounded-full bg-white p-px text-blue-500 dark:bg-gray-900 dark:text-blue-400">
+              <Wheel className="size-3" />
+            </span>
+          )}
+          {runs.length > 0 && (
+            <span id={runningId} className="sr-only">
+              {runs.length === 1 ? '1 action running' : `${runs.length} actions running`}
+            </span>
+          )}
+        </span>
         <NotificationsPanel.Content>
           <NotificationsPanel.Header
             title="Notifications"
@@ -175,7 +211,11 @@ export function Notifications() {
             maxHeight={news === null ? undefined : 'max-h-[min(38rem,calc(100dvh-9rem))]'}
           >
             <BellNews news={news} close={() => setOpen(false)} />
-            {notifications.length === 0 ? (
+            <RunningLines
+              actions={runs}
+              onOpen={(running) => setShown({ job: running.jobs[0]!, running, fromBell: true })}
+            />
+            {notifications.length === 0 && runs.length > 0 ? null : notifications.length === 0 ? (
               // Before the first answer of Alertmanager, an empty bell must not read as "all is well".
               <NotificationsPanel.Empty
                 title={noAlerts ? 'No data yet' : 'No notification'}
@@ -210,6 +250,8 @@ export function Notifications() {
         <JobResultDialog
           key={shown.job.id}
           job={shown.job}
+          running={shown.running}
+          isSending={live?.isOver === false}
           returnFocus={shown.fromBell ? trigger : undefined}
           onClose={() => setShown(null)}
         />

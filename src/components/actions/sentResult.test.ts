@@ -32,7 +32,7 @@ function batched(count: number, gone: number, over: Partial<Sent> = {}): Sent {
 function read(sent: Sent, after: number, seen: ActionJob[] = []) {
   const jobs = new Map(seen.map((job) => [job.id, job]));
   const noTime = hasNoTime(sent, SENT_AT + after);
-  const words = { call: 'batch', noTime, timeZone: 'UTC' } as const;
+  const words = { call: 'batch', noTime, isMine: false, timeZone: 'UTC' } as const;
   const result = resultOf(sent, jobs, words);
   return { ...result, count: countOf(result, sent), next: nextText(sent, result, jobs, words) };
 }
@@ -133,5 +133,32 @@ describe('the steps of a take-out', () => {
     const result = read(takeOut(hosts, { job: null, refused: null }), 1000, [job]);
     expect(result.count).toBe('2 of 2 failed');
     expect(result.next).toBeNull();
+  });
+});
+
+describe('the batches that another page sends', () => {
+  const two = [ended('j-1', names(2)), jobOf('j-2', names(2, 3), {}, { state: 'running' })];
+  const from = (isSending: boolean, seen = two) =>
+    read(
+      {
+        ...batched(1, 1, { batches: null, elsewhere: { total: 8, isSending } }),
+        ...{ hosts: names(4), jobs: ['j-1', 'j-2'], by: 'mlefevre' },
+      },
+      11_000,
+      seen
+    );
+
+  it('are counted as they were sent, and promise nothing of the rest', () => {
+    const { count, next, done, running } = from(true);
+    expect(count).toBe('running, 4 of 8 nodes sent');
+    expect(next).toBe('mlefevre sends it in batches. The next ones show here once sent.');
+    expect(done).toEqual(names(2));
+    expect(running).toEqual([{ why: 'Running', hosts: names(2, 3) }]);
+  });
+
+  it('say so once no more come, with the nodes never sent out of what is done', () => {
+    const { count, next } = from(false, [two[0]!, ended('j-2', names(2, 3))]);
+    expect(count).toBe('stopped, 4 of 8 done');
+    expect(next).toBeNull();
   });
 });
