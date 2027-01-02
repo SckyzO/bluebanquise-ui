@@ -15,6 +15,8 @@ export type SettingsFields = {
   pick: (field: string, value: string, focusField?: string) => void;
   /** The reader left a field: the error of a new one shows from now on. */
   leave: (field: string) => void;
+  /** The title of a drawer that the tab opens, then null: the save bar makes room beside it. */
+  onDrawer: (title: HTMLElement | null) => void;
   /** One text field, `expression` for a PromQL one. */
   text: (field: string, width?: string, expression?: boolean) => ReactNode;
 };

@@ -105,7 +105,7 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## How the first row starts
 
-Four more keys of `overview` say how the Overview looks for whoever has not changed it. Each person can then choose otherwise with the "Display" button of the page: see [the "Display" button](../use/index.md#the-display-button).
+Four more keys of `overview` say how the Overview looks. Each person can then choose otherwise with the "Display" button of the page: see [the "Display" button](../use/index.md#the-display-button).
 
 | Key          | Default | Values                                                      | What it sets                                                                                                                        |
 | ------------ | ------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -133,7 +133,7 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## The map and the widgets
 
-The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Add widget" button](../use/index.md#the-add-widget-button):
+The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there. Each person can then choose otherwise with [the "Add widget" button](../use/index.md#the-add-widget-button):
 
 | Key       | Default                                                             | What it sets                                                                                            |
 | --------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -190,6 +190,8 @@ BBUI corrects what it cannot use, and the banner of the configuration says it:
 | More than four places on a line                                         | What does not fit goes on a new line, right under         |
 | `forms` is not an object                                                | It takes the first form of each widget                    |
 | In `forms`, a form that it does not know, or a widget that has only one | It leaves that one out, and the widget has its first form |
+
+In the demo, an admin can arrange them in Settings, Pages, with "Choose…" on the line "Map and widgets", then download the `config.json` that says so.
 
 When you change the map, the lines or the form of a widget, the choice that a person had made for it goes, and they see yours.
 
