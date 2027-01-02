@@ -18,6 +18,7 @@ import { askedLevels, filterOn, toViewerLine } from './logs/lines';
 import { LogFilters } from './logs/LogFilters';
 import { LogLimitHelp, LogQueryLine } from './logs/LogQueryLine';
 import { LogView } from './logs/LogView';
+import { COUNT_LIMIT_MS, COUNTED_MS, useLogCounts } from './logs/useLogCounts';
 import { useLogFilters } from './logs/useLogFilters';
 import { useLogUnits } from './logs/useLogUnits';
 
@@ -68,6 +69,11 @@ export function Logs() {
       />
     );
   }
+  const counts = useLogCounts(
+    parts.length > 0 && rangeMs <= COUNTED_MS ? asked : null,
+    paused,
+    COUNT_LIMIT_MS
+  );
   const { run: typedParts, shown: logql } = logQueries(query, logs, hostsOf);
   return (
     <div className="flex flex-col gap-6">
@@ -88,7 +94,7 @@ export function Logs() {
       />
       <Panel
         title="Host logs"
-        help={<LogLimitHelp />}
+        help={<LogLimitHelp isCluster />}
         sub="Filters apply to the lines below and to the LogQL query"
       >
         <div className="flex flex-col gap-4">
@@ -99,6 +105,7 @@ export function Logs() {
             racks={racks}
             units={units}
             hostError={hostFilter(filters.host)?.error ?? null}
+            counts={counts}
           />
           {logql !== null && <LogQueryLine logql={logql} range={range} />}
           <LogView

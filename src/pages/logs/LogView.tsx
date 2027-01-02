@@ -1,6 +1,6 @@
 import { EmptyState, LoadingState, type LogLine as ViewerLine } from '@sckyzo/cosmos-react';
 import { ScrollText } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatClock, useTimeZone, zoneSuffix } from '../../app/time';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -15,6 +15,7 @@ import { LogDetail } from './LogDetail';
 import { MAX_LINES, PHONE_LINES } from './lines';
 import { MissingLines } from './MissingLines';
 import { useLogs } from './useLogs';
+import { usePauseOnScroll } from './usePauseOnScroll';
 
 /** The status says how far back the lines go when they leave out more than this share of the window. */
 const LATE_SHARE = 0.1;
@@ -72,6 +73,9 @@ export function LogView({
   const [followedRun, setFollowedRun] = useState(run);
   if (!paused && followedRun !== run) setFollowedRun(run);
   const { phone } = useWindow();
+  const box = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  usePauseOnScroll({ lines: box, part: foot }, phone, paused, onPaused);
   const most = phone ? PHONE_LINES : MAX_LINES;
   const lines = useMemo(() => held.slice(-most), [held, most]);
   const viewerLines = useMemo(() => lines.map(toLine), [lines, toLine]);
@@ -118,25 +122,28 @@ export function LogView({
           {/* The viewer counts the lines that come after the moment it was paused, and keeps that
                   moment when the lines are replaced. A paused view that asks again, and gets its
                   answer, starts over: it gets a new viewer. A followed one keeps its own. */}
-          <LogLines
-            key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
-            aria-label={label}
-            phone={phone}
-            isLoading={loading}
-            timeZone={timeZone}
-            labels={loading ? NOT_READ : undefined}
-            lines={viewerLines}
-            follow={!paused}
-            onFollowChange={(follow) => onPaused(!follow)}
-            search={asked?.contains}
-            // The viewer goes to its active match, the first one by default, and so leaves the end
-            // and stops: the last one is the newest line.
-            activeMatch={MAX_LINES}
-            onLineClick={setOpened}
-          />
+          <div ref={box}>
+            <LogLines
+              key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
+              aria-label={label}
+              phone={phone}
+              isLoading={loading}
+              timeZone={timeZone}
+              labels={loading ? NOT_READ : undefined}
+              lines={viewerLines}
+              follow={!paused}
+              onFollowChange={(follow) => onPaused(!follow)}
+              search={asked?.contains}
+              // The viewer goes to its active match, the first one by default, and so leaves the end
+              // and stops: the last one is the newest line.
+              activeMatch={MAX_LINES}
+              onLineClick={setOpened}
+            />
+          </div>
         </>
       )}
       <div
+        ref={foot}
         role="status"
         aria-label="Lines shown"
         className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"

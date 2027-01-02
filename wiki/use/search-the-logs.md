@@ -17,6 +17,8 @@ This works in the demo, and on a live site that has Loki. It is for an [operator
 5. Turn off the levels that you do not want. To see the errors only, turn off "warning" and "info".
 6. Type a word or a phrase in "Line contains".
 
+Each level button says how many lines of the range match the other filters, whether the level is shown or not. Errors that newer lines hide still count. On this page the numbers are there up to a range of 1 hour: Loki would take too long to count a day of the whole cluster, and your lines would wait for it. They also go when Loki takes more than 2 seconds to count. Choose other hosts, another unit or another text, or open the page again, to have them back.
+
 Each filter takes lines away, and you need only the ones that help you. [The page of the screens](index.md#logs) says what each field accepts.
 
 [![The Logs page, with the lines of slurmd alone](../images/shots/task-logs-light.png#only-light)](../images/shots/task-logs-light.png)
@@ -33,7 +35,9 @@ Click a line, or press Enter on it. The panel has the whole text, its host, its 
 
 ## Stop the lines while you read
 
-New lines come in by themselves. Click "Pause" to hold them, and again to go on.
+New lines come in by themselves. Click "Pause" to hold them, and "Resume" to go on.
+
+On a phone the newest line is at the top, so a new one would push down the one you read. The lines stop by themselves once you have scrolled past the newest, and go on when you come back to the top of the page.
 
 ## Keep the search, or share it
 
@@ -43,9 +47,9 @@ New lines come in by themselves. Click "Pause" to hold them, and again to go on.
 
 ## The logs of one host
 
-The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. Each level button says how many lines of the range match the unit and the text, whether the level is shown or not: errors that newer lines hide still count. The numbers are read again every 30 seconds, or every 5 minutes for a range of more than a day. A button has no number when Loki does not answer, or when it gives no level that BBUI knows.
+The page of a host has a Logs tab, with the lines of that host alone. It has the same filters, without those that choose hosts. The address keeps them too. The level buttons have their numbers for any range. The numbers are read again every 30 seconds, or every 5 minutes for a range of more than a day. A button has no number when Loki does not answer, or when it gives no level that BBUI knows.
 
-The lines stop when you scroll back, and the whole page of the host with them, until you click "Resume" or "Jump to latest", or open another tab of the host.
+The lines stop when you scroll back, and the whole page of the host with them, until you click "Resume" or "Jump to latest", or open another tab of the host. On a phone, the top of the page also starts them again.
 
 ## Find a line in the console
 

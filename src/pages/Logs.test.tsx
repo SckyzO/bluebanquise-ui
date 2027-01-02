@@ -12,6 +12,7 @@ import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, placesOf, type LogQuery } from '../data/logQuery';
 import type { LogLine, ReadFailure, Snapshot } from '../data/model';
+import { ReadError } from '../data/readError';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
@@ -198,7 +199,7 @@ describe('the filters in the URL', () => {
     const { source } = controlled();
     const view = await renderLogs(source);
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
-    fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^info/, pressed: true }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
       target: { value: '6h' },
     });
@@ -214,7 +215,7 @@ describe('the filters in the URL', () => {
     view.unmount();
     await renderLogs(controlled().source, 'local', `/${url}`);
     expect(screen.getByLabelText('Hosts')).toHaveValue('g04');
-    expect(screen.getByRole('button', { name: 'info', pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^info/, pressed: false })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Time range' })).toHaveValue('6h');
     expect(screen.getByLabelText('Line contains')).toHaveValue('sshd');
   });
@@ -222,7 +223,7 @@ describe('the filters in the URL', () => {
   it('an unknown level or range falls back to the default', async () => {
     const { source } = controlled();
     await renderLogs(source, 'local', '/?level=bogus&range=3w');
-    expect(screen.getByRole('button', { name: 'info', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^info/, pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Time range' })).toHaveValue('30m');
   });
 
@@ -258,10 +259,10 @@ describe('the logs page', () => {
     expect(screen.getByText(/for the last 30 minutes/)).toBeInTheDocument();
     // A button, so the keyboard and touch reach it; a title on a span would not be.
     expect(
-      screen.getByRole('button', { name: 'Loki is asked for at most 1000 lines per query' })
+      screen.getByRole('button', { name: /^Loki is asked for at most 1000 lines per query/ })
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
-    fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^info/, pressed: true }));
     const query = screen.getByText(
       '{job="syslog", host=~"g04.*"} | level=~"(?i)emergency|emerg|panic|fatal|alert|critical|crit|error|err|warning|warn"'
     );
@@ -294,6 +295,67 @@ describe('the logs page', () => {
     expect(within(log).getByText('ERROR')).toBeInTheDocument();
   });
 
+  describe('the lines of each level', () => {
+    const button = (name: string) => screen.getByRole('button', { name });
+    const counting = (countLogs: DataSource['countLogs']) => ({
+      ...controlled([line(1)]).source,
+      countLogs: vi.fn(countLogs),
+    });
+    const ERRORS = 'error, 12\u00a0480 lines';
+    const COUNTS = { error: 12_480, warning: 3, info: 0 };
+
+    it('are counted up to a range of 1 hour', async () => {
+      const source = counting(() => Promise.resolve(COUNTS));
+      await renderLogs(source, 'local', '/?range=1h&unit=sshd');
+      await waitFor(() => expect(button(ERRORS)).toBeInTheDocument());
+      expect(button('info, 0 lines')).toBeInTheDocument();
+      expect(source.countLogs).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ unit: 'sshd', windowMs: 3_600_000 }),
+        expect.any(AbortSignal),
+        2000
+      );
+    });
+
+    it('are not beyond it, nor with no host to ask for', async () => {
+      const source = counting(() => Promise.resolve(COUNTS));
+      const { unmount } = await renderLogs(source, 'local', '/?range=6h');
+      expect(button('error')).toBeInTheDocument();
+      unmount();
+      await renderLogs(source, 'local', '/?range=1h&rack=nowhere');
+      expect(button('error')).toBeInTheDocument();
+      expect(source.countLogs).not.toHaveBeenCalled();
+    });
+
+    it('are not asked again once Loki took too long, until the filters change', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const late = new ReadError('down', 'Loki took more than 2 seconds.', { late: true });
+      const source = counting((q) =>
+        q.unit === '' ? Promise.reject(late) : Promise.resolve(COUNTS)
+      );
+      await renderLogs(source);
+      await waitFor(() => expect(button('error')).toBeInTheDocument());
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(source.countLogs).toHaveBeenCalledTimes(1);
+      fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'sshd' } });
+      await waitFor(() => expect(button(ERRORS)).toBeInTheDocument());
+      vi.useRealTimers();
+    });
+
+    it('are asked again after any other failure', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let isDown = true;
+      const source = counting(() =>
+        isDown ? Promise.reject(new ReadError('down', 'No.')) : Promise.resolve(COUNTS)
+      );
+      await renderLogs(source);
+      await waitFor(() => expect(button('error')).toBeInTheDocument());
+      isDown = false;
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      await waitFor(() => expect(button(ERRORS)).toBeInTheDocument());
+      vi.useRealTimers();
+    });
+  });
+
   it('shows the 50 newest lines on a phone, the newest first, and says so', async () => {
     setWindowWidth(390);
     const c = controlled(Array.from({ length: PHONE_LINES + 10 }, (_, i) => line(i)));
@@ -303,6 +365,60 @@ describe('the logs page', () => {
     expect(shown).toHaveLength(PHONE_LINES);
     expect(shown[0]).toHaveTextContent(`sshd: test line ${PHONE_LINES + 9}`);
     expect(status()).toHaveTextContent('50 newest lines of the last 30 minutes shown, 50 at most.');
+  });
+
+  describe('on a phone that scrolls', () => {
+    /** Scrolls the page by hand: how far its top is, and where the lines then start. */
+    async function scrolled() {
+      setWindowWidth(390);
+      const c = controlled([line(1), line(2)]);
+      await renderLogs(c.source);
+      const at = (top: number, lines: number) => {
+        document.body.scrollTop = top;
+        const box = screen.getByRole('log', { name: 'Host logs' });
+        for (let el: HTMLElement | null = box; el && el !== document.body; el = el.parentElement) {
+          el.getBoundingClientRect = () => new DOMRect(0, lines, 300, 900);
+        }
+        fireEvent.scroll(document.body);
+      };
+      return { ...c, at };
+    }
+
+    it('stops past the newest line, and goes again at the top of the page', async () => {
+      const { at, feed } = await scrolled();
+      at(400, 370);
+      expect(status()).toHaveTextContent('Following');
+      at(800, -30);
+      expect(status()).toHaveTextContent('Stopped, 0 new lines since');
+      feed([line(3)]);
+      expect(status()).toHaveTextContent('Stopped, 1 new line since');
+      // The newest line shows again, and the reader may still be at the one under it.
+      at(700, 70);
+      expect(status()).toHaveTextContent('Stopped');
+      at(0, 770);
+      await waitFor(() => expect(status()).toHaveTextContent('Following'));
+    });
+
+    it('goes again at the top with no line left to show', async () => {
+      const { at } = await scrolled();
+      at(800, -30);
+      expect(status()).toHaveTextContent('Stopped');
+      fireEvent.click(screen.getByRole('button', { name: /^error/, pressed: true }));
+      fireEvent.click(screen.getByRole('button', { name: /^info/, pressed: true }));
+      await screen.findByText('No line matches these filters');
+      expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      document.body.scrollTop = 0;
+      fireEvent.scroll(document.body);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible());
+    });
+
+    it('stays stopped at the top when a button stopped it', async () => {
+      const { at } = await scrolled();
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      at(800, -30);
+      at(0, 770);
+      expect(status()).toHaveTextContent('Stopped');
+    });
   });
 
   it('says what it shows while it follows', async () => {
@@ -640,7 +756,7 @@ describe('the logs page', () => {
     const c = controlled([line(1)]);
     const queryLogs = vi.fn(c.source.queryLogs);
     await renderLogs({ ...c.source, queryLogs });
-    fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^info/, pressed: true }));
     expect(queryLogs).toHaveBeenCalledTimes(2);
     fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
       target: { value: '6h' },
@@ -707,7 +823,7 @@ describe('the logs page', () => {
     await renderLogs(source);
     const title = screen.getByRole('heading', { name: 'Host logs', level: 2 });
     const help = screen.getByRole('button', {
-      name: 'Loki is asked for at most 1000 lines per query',
+      name: /^Loki is asked for at most 1000 lines per query.*up to a range of 1 hour/,
     });
     expect(title.nextElementSibling).toContainElement(help);
   });
