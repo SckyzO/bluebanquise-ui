@@ -43,18 +43,17 @@ function jobsPerHost(running: readonly SlurmJob[], hosts: readonly string[]): Ma
   return counts;
 }
 
-/** A node's cause: the words of its cell, and the whole of it in the cell's title. */
+/** A node's cause: its words, and the whole of it in their title. */
 interface Cause {
   text: string;
   title: string;
 }
 
 /**
- * A node's own signal in words, short enough for one line: in maintenance, its first step back not
- * done, named by its id, as the number of steps can change; a latched check with how long ago; the
- * signal's label, an alert's name or a Slurm state and reason. An alert's summary, which names the
- * node again, is in the title. A viewer reads the public label, and the step and the time, which
- * are no free text.
+ * A node's own signal in a few words: in maintenance, its first step back not done, named by its
+ * id, as the number of steps can change; a latched check with how long ago; the signal's label, an
+ * alert's name or a Slurm state and reason. An alert's summary, which names the node again, is in
+ * the title. A viewer reads the public label, and the step and the time, which are no free text.
  */
 function causeOf(
   host: Host,
@@ -79,7 +78,8 @@ function causeOf(
 
 /**
  * The nodes, each with its cause, its Slurm state, its running jobs, its power and who holds it,
- * every node checked but `unchecked`. A Back row's nodes have no cause.
+ * every node checked but `unchecked`. The cause has a column of its own with `causeColumn`, which
+ * the panel gives with the room for it, and is under the name without. A Back row's nodes have none.
  * No column for a pack the site does not have, nor for the jobs before Slurm has given them.
  */
 export function IssueNodes({
@@ -87,6 +87,7 @@ export function IssueNodes({
   hosts,
   board,
   details,
+  causeColumn,
   unchecked,
   onUncheck,
 }: {
@@ -94,6 +95,7 @@ export function IssueNodes({
   hosts: string[];
   board: Board;
   details: NowData['details'];
+  causeColumn: boolean;
   unchecked: ReadonlySet<string>;
   onUncheck(hosts: ReadonlySet<string>): void;
 }) {
@@ -113,36 +115,41 @@ export function IssueNodes({
     () => (running === null ? null : jobsPerHost(running, hosts)),
     [running, hosts]
   );
-  // One line per node, each column as wide as what it shows: "Not a Slurm node", "BMC error".
-  // Cause takes the rest, 12rem at least, which most causes fill whole; in the 45rem panel the table
-  // then scrolls sideways to Who, and Node stays in view. A Back row's nodes have no signal: no Cause.
-  const columns = useMemo<ColumnDef<Host>[]>(
-    () => [
+  // The cause is read whole, on two lines or more when it needs them: in its column, which takes what
+  // the others leave, each as wide as what it shows ("Not a Slurm node", "BMC error"), or under the
+  // name, where Node takes it.
+  const columns = useMemo<ColumnDef<Host>[]>(() => {
+    const causeIn = (h: Host, look: string) => {
+      const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
+      return cause === null ? null : (
+        <span className={`block wrap-anywhere ${look}`} title={cause.title}>
+          {cause.text}
+        </span>
+      );
+    };
+    return [
       {
         key: 'node',
         label: 'Node',
-        width: nameWidth(hosts, 5),
+        ...(causeColumn ? { width: nameWidth(hosts, 5) } : { minWidth: nameWidth(hosts, 5) }),
         pin: 'start',
-        render: (h) => <NodeSet hosts={[h.name]} />,
+        render: (h) => (
+          <>
+            <NodeSet hosts={[h.name]} />
+            {!causeColumn && causeIn(h, 'text-xs text-(--color-text-secondary)')}
+          </>
+        ),
       },
-      ...(item === null
-        ? []
-        : [
+      ...(causeColumn
+        ? [
             {
               key: 'cause',
               label: 'Cause',
               minWidth: '12rem',
-              render: (h: Host) => {
-                const cause = causeOf(h, item, steps, now, canRead);
-                if (cause === null) return <Nothing word="none" />;
-                return (
-                  <span className="block truncate" title={cause.title}>
-                    {cause.text}
-                  </span>
-                );
-              },
+              render: (h: Host) => causeIn(h, '') ?? <Nothing word="none" />,
             },
-          ]),
+          ]
+        : []),
       ...(hasSlurm(snapshot)
         ? [
             {
@@ -186,9 +193,8 @@ export function IssueNodes({
           return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>nobody</span>;
         },
       },
-    ],
-    [hosts, canRead, awaited, item, steps, now, jobs, snapshot, board]
-  );
+    ];
+  }, [hosts, causeColumn, canRead, awaited, item, steps, now, jobs, snapshot, board]);
   // The card of a node opens nothing: its name stays a link.
   const phone = useCallback(
     (h: Host) => {
