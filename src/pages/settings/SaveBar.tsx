@@ -26,11 +26,12 @@ export function SaveBar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
 
-  // What the browser scrolls to, a field reached by Tab for one, stops above the bar. `main` scrolls
-  // from `lg` up, and the window below.
+  // What the browser scrolls to, a field reached by Tab for one, stops above the bar. What
+  // scrolls depends on the width, `main` or a box around it, so each of them keeps the place.
   useLayoutEffect(() => {
     const el = bar.current!;
-    const scrollers = [document.documentElement, el.closest('main')].filter((s) => s !== null);
+    const scrollers: HTMLElement[] = [];
+    for (let s = el.parentElement; s !== null; s = s.parentElement) scrollers.push(s);
     const keepFree = () => {
       for (const s of scrollers) s.style.scrollPaddingBottom = `${el.offsetHeight + 2 * GAP}px`;
     };
