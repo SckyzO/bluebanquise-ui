@@ -50,7 +50,10 @@ export function useSaveSession(
     const last = lastUsed.current;
     // A control that Discard disables, or takes away, cannot have the focus.
     const control = last?.isConnected && !last.matches(':disabled') ? last : null;
-    (drawer ?? field ?? control ?? firstHeading.current)?.focus();
+    // One that slides out takes no focus. Enter in a field of the page leaves the focus there.
+    const title = drawer?.closest('[inert]') ? null : drawer;
+    if (field !== null && field === document.activeElement) return;
+    (title ?? field ?? control ?? firstHeading.current)?.focus();
   };
 
   const onSave = () => {

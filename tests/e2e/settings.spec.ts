@@ -357,6 +357,31 @@ for (const width of [2560, 1920, 1366, 1280]) {
   });
 }
 
+test('Save while the drawer of the widgets slides out does not lose the focus', async ({
+  page,
+}) => {
+  await openSettings(page, 'pages');
+  const choose = page.getByRole('button', { name: 'Choose the map and the widgets' });
+  await choose.click();
+  const drawer = page.getByRole('dialog', { name: 'Widgets' });
+  await drawer.getByRole('button', { name: 'Add Storage', exact: true }).click();
+  // In the page, so that Save comes before the drawer has slid out.
+  const save = await page.getByRole('button', { name: 'Save changes' }).elementHandle();
+  const wasLeaving = await drawer
+    .getByRole('button', { name: 'Close drawer' })
+    .evaluate(async (cross: HTMLElement, button) => {
+      cross.click();
+      await new Promise(requestAnimationFrame);
+      const isLeaving = cross.isConnected && cross.closest('[inert]') !== null;
+      (button as HTMLElement).focus();
+      (button as HTMLElement).click();
+      return isLeaving;
+    }, save);
+  expect(wasLeaving).toBe(true);
+  await expect(page.getByText('Configuration saved')).toBeVisible();
+  await expect(choose).toBeFocused();
+});
+
 test('leaving Settings with unsaved changes asks first, and a tab switch does not', async ({
   page,
 }) => {
@@ -677,8 +702,11 @@ for (const [tab, width] of [
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    if (tab === 'profile') await page.goto('/profile?tab=node-map');
-    else await openSettings(page, tab);
+    if (tab === 'profile') {
+      await page.goto('/profile?tab=node-map');
+      // The key does nothing before the page is there.
+      await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible();
+    } else await openSettings(page, tab);
     await page.keyboard.press('Shift+D');
     const card = page.getByRole('region', { name: 'Director' });
     await expect(card).toBeVisible();

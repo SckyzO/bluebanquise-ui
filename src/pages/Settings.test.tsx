@@ -1328,6 +1328,16 @@ describe('the map and the widgets that the Overview starts with', () => {
     expect(screen.getByText('1 change not saved, on Pages')).toBeInTheDocument();
   });
 
+  it('Enter in a field of the page saves and keeps the focus there, with the drawer open', () => {
+    openDrawer();
+    const percent = screen.getByRole('spinbutton', { name: 'The nodes tile turns red at' });
+    percent.focus();
+    fireEvent.change(percent, { target: { value: '12' } });
+    fireEvent.keyDown(percent, { key: 'Enter' });
+    expect(saved()).toEqual({ downRedPercent: 12 });
+    expect(document.activeElement).toBe(percent);
+  });
+
   it('the cross gives the focus back to its button, and a role switch asks first', () => {
     openDrawer();
     press('Add Storage');
