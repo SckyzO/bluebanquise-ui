@@ -231,6 +231,7 @@ export function Logs() {
               <LogLines
                 key={`${paused ? run - followedRun : 0}${paused && loading ? 'loading' : ''}`}
                 aria-label="Host logs"
+                isLoading={loading}
                 timeZone={timeZone}
                 labels={loading ? NOT_READ : undefined}
                 lines={viewerLines}
