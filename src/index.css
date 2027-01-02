@@ -47,3 +47,41 @@ main[tabindex='-1']:focus {
 main:has([data-host-section]) {
   scrollbar-gutter: stable;
 }
+
+/* The Director of the demo floats in the corner where the notices come, and they took the clicks of its
+   lower buttons. While it is there, they come beside its card, above its pill, or over the top bar where
+   the window has no room beside the card. They stay above the Save bar of Settings, whose buttons
+   make room for the Director too. */
+body:has([data-director]) [data-sonner-toaster][data-y-position='bottom'] {
+  --save-bar: 0px;
+  bottom: calc(1.5rem + var(--save-bar));
+}
+body:has([data-director]):has([role='region'][aria-label='Unsaved changes'])
+  [data-sonner-toaster][data-y-position='bottom'] {
+  --save-bar: 5rem;
+}
+body:has([role='group'][data-director]) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: calc(4.5rem + var(--save-bar));
+}
+@media (width >= 50rem) {
+  body:has(section[data-director]) [data-sonner-toaster][data-y-position='bottom'] {
+    right: calc(380px + 2rem);
+  }
+}
+@media (width < 50rem) {
+  /* The Save bar has two lines on a phone. */
+  body:has([data-director]):has([role='region'][aria-label='Unsaved changes'])
+    [data-sonner-toaster][data-y-position='bottom'] {
+    --save-bar: 7.5rem;
+  }
+  body:has(section[data-director]) [data-sonner-toaster][data-y-position='bottom'] {
+    top: 0.5rem;
+    bottom: auto;
+  }
+  /* A pile of them opens downwards. */
+  body:has(section[data-director]) [data-sonner-toast][data-y-position='bottom'] {
+    --lift: 1;
+    top: 0;
+    bottom: auto;
+  }
+}

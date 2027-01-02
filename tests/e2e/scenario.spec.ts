@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { boxes, openAtSize } from './helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { boxes, openAtSize, openSettings } from './helpers';
 
 test('Previous step shows the step before again, with its page, and says what it loses', async ({
   page,
@@ -266,6 +266,58 @@ for (const { width, height } of [
     // Another scenario starts at the top of its list.
     await director.getByRole('button', { name: 'Rack r05 power loss' }).click();
     expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  });
+}
+
+for (const { width, height } of [
+  { width: 2560, height: 1440 },
+  { width: 1366, height: 768 },
+  { width: 800, height: 900 },
+  { width: 390, height: 740 },
+  { width: 390, height: 664 },
+]) {
+  test(`at ${width} x ${height}, a notice covers neither the Director nor the Save bar`, async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+    await page.setViewportSize({ width, height });
+    await openSettings(page, 'general');
+    await page.keyboard.press('Shift+D');
+    const director = page.locator('[data-director]');
+    const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'does not answer' });
+    const bar = page.getByRole('region', { name: 'Unsaved changes' });
+    const clear = (...others: Locator[]) =>
+      expect(async () => {
+        const [n, ...rest] = await boxes(page, notice, ...others);
+        expect(n.x).toBeGreaterThanOrEqual(0);
+        expect(n.y).toBeGreaterThanOrEqual(0);
+        for (const o of rest) {
+          const apart =
+            n.x + n.width <= o.x ||
+            o.x + o.width <= n.x ||
+            n.y + n.height <= o.y ||
+            o.y + o.height <= n.y;
+          expect(apart).toBe(true);
+        }
+      }).toPass({ timeout: 5_000 });
+    // With the steps of a scenario, the card is at its tallest.
+    await page.getByRole('button', { name: 'GPU failure on g042' }).click();
+    await page.getByRole('button', { name: 'Stop Prometheus' }).click();
+    await expect(async () => {
+      await page.clock.runFor(1_000);
+      await expect(notice).toBeVisible({ timeout: 200 });
+    }).toPass({ timeout: 20_000 });
+    // The pointer on it keeps it there.
+    await notice.hover();
+    await clear(director);
+    await page.getByRole('main').getByRole('textbox').first().fill('another name');
+    await expect(bar).toBeVisible();
+    // It has moved from under the pointer.
+    await notice.hover();
+    await clear(director, ...(width < 800 ? [] : [bar]));
+    await page.getByRole('button', { name: 'Collapse the Director' }).click();
+    await notice.hover();
+    await clear(director, bar);
   });
 }
 
