@@ -17,7 +17,7 @@ This works in the demo, and on a live site that has Loki. It is for an [operator
 5. Turn off the levels that you do not want. To see the errors only, turn off "warning" and "info".
 6. Type a word or a phrase in "Line contains".
 
-Each level button says how many lines of the range match the other filters, whether the level is shown or not. Errors that newer lines hide still count. On this page the numbers are there up to a range of 1 hour: Loki would take too long to count a day of the whole cluster, and your lines would wait for it. They also go when Loki takes more than 2 seconds to count. Change a filter, or open the page again, to have them back.
+Each level button says how many lines of the range match the other filters, whether the level is shown or not. Errors that newer lines hide still count. On this page the numbers are there up to a range of 1 hour: Loki would take too long to count a day of the whole cluster, and your lines would wait for it. They also go when Loki takes more than 2 seconds to count. Choose other hosts, another unit or another text, or open the page again, to have them back.
 
 Each filter takes lines away, and you need only the ones that help you. [The page of the screens](index.md#logs) says what each field accepts.
 

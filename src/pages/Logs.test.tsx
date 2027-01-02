@@ -399,6 +399,19 @@ describe('the logs page', () => {
       await waitFor(() => expect(status()).toHaveTextContent('Following'));
     });
 
+    it('goes again at the top with no line left to show', async () => {
+      const { at } = await scrolled();
+      at(800, -30);
+      expect(status()).toHaveTextContent('Stopped');
+      fireEvent.click(screen.getByRole('button', { name: /^error/, pressed: true }));
+      fireEvent.click(screen.getByRole('button', { name: /^info/, pressed: true }));
+      await screen.findByText('No line matches these filters');
+      expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      document.body.scrollTop = 0;
+      fireEvent.scroll(document.body);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible());
+    });
+
     it('stays stopped at the top when a button stopped it', async () => {
       const { at } = await scrolled();
       fireEvent.click(screen.getByRole('button', { name: 'Pause' }));

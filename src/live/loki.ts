@@ -114,23 +114,26 @@ export function createLoki({
       plainErrors: true,
     });
 
-  /** Gives up, as late, a question that takes more than `limitMs`: Loki then stops its work. */
-  const within = async <T>(
-    limitMs: number | undefined,
-    signal: AbortSignal,
-    question: (signal: AbortSignal) => Promise<T>
-  ): Promise<T> => {
-    if (limitMs === undefined) return question(signal);
-    const late = new AbortController();
-    const cancel = clock.after(limitMs, () => {
-      const message = `${NAME} took more than ${limitMs / 1000} seconds.`;
-      late.abort(new ReadError('down', message, { late: true }));
-    });
-    try {
-      return await endsWith([signal, late.signal], question);
-    } finally {
-      cancel();
-    }
+  /**
+   * Runs questions that may take Loki `limitMs` in all, each from its turn on. The one that goes
+   * past it is given up, as late: Loki then stops its work.
+   */
+  const within = (limitMs: number) => {
+    let leftMs = limitMs;
+    return async <T>(signal: AbortSignal, question: (signal: AbortSignal) => Promise<T>) => {
+      const late = new AbortController();
+      const leftAt = clock.now();
+      const cancel = clock.after(Math.max(0, leftMs), () => {
+        const message = `${NAME} took more than ${limitMs / 1000} seconds.`;
+        late.abort(new ReadError('down', message, { late: true }));
+      });
+      try {
+        return await endsWith([signal, late.signal], question);
+      } finally {
+        cancel();
+        leftMs -= clock.now() - leftAt;
+      }
+    };
   };
 
   /** `paramsNow` is read when the turn comes: a `since` counts from there. */
@@ -243,6 +246,7 @@ export function createLoki({
         const { run, error } = logQueries({ ...q, levels: [] }, logs, hostsOf);
         if (error !== null) throw new Error(error.text);
         const answers: LokiCountResponse[] = [];
+        const inTime = limitMs === undefined ? null : within(limitMs);
         for (const query of run) {
           const params = {
             query: countOf(query, logs, duration(q.windowMs)),
@@ -250,11 +254,10 @@ export function createLoki({
             since: '1s',
             step: '1s',
           };
-          // From its turn on: the wait for it is not Loki's.
-          const answer = await gate(signal, () =>
-            within(limitMs, signal, (mine) => ask('query_range', params, isCount, mine))
+          const question = (mine: AbortSignal) => ask('query_range', params, isCount, mine);
+          answers.push(
+            await gate(signal, () => (inTime ? inTime(signal, question) : question(signal)))
           );
-          answers.push(answer);
         }
         return countsFromLoki(answers, logs.labels);
       }),

@@ -395,6 +395,19 @@ describe('count', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('gives its limit to all the parts of a long list of hosts together', async () => {
+    const slow = () => new Promise((answer) => setTimeout(answer, 1500, counted(['info', 5])));
+    const { loki, asked } = setup(slow, names(400));
+    const counting = loki.count({ ...WINDOW, group: 'fn_compute' }, NEVER, 2000);
+    const ended = vi.fn();
+    counting.catch(ended);
+    await pass(1999);
+    expect(asked).toHaveLength(2);
+    expect(ended).not.toHaveBeenCalled();
+    await pass(1);
+    await expect(counting).rejects.toMatchObject({ late: true });
+  });
+
   it('waits for its turn, and one that is given up frees the next', async () => {
     const { loki, asked } = setup(hang);
     const left = new AbortController();

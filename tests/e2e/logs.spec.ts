@@ -190,22 +190,20 @@ for (const path of ['/logs', '/hosts/c017/logs']) {
     const status = page.getByRole('status', { name: 'Lines shown' });
     await expect(linesOf(log).nth(30)).toBeVisible();
     await expect(status).toContainText('Following');
-    // Under 1024 px, what scrolls is around `main`.
-    const scrollTo = (to: 'line' | 'top') =>
-      log.evaluate((el, to) => {
-        const screen = el.closest('main')!.parentElement!;
-        const past = el.getBoundingClientRect().top - screen.getBoundingClientRect().top + 300;
-        screen.scrollTop = to === 'top' ? 0 : screen.scrollTop + past;
-      }, to);
-    await scrollTo('line');
-    await expect(status).toContainText('Stopped');
+    // Under 1024 px, what scrolls is around `main`. The pause itself does not move them either: what comes over them then is made up for.
     const read = linesOf(log).nth(12);
-    const text = await read.textContent();
-    const at = (await read.boundingBox())!.y;
+    const [text, at] = await read.evaluate((line) => {
+      const screen = line.closest('main')!.parentElement!;
+      const log = line.closest('[role="log"]')!;
+      const past = log.getBoundingClientRect().top - screen.getBoundingClientRect().top + 300;
+      screen.scrollTop += past;
+      return [line.textContent, line.getBoundingClientRect().y] as const;
+    });
+    await expect(status).toContainText('Stopped');
     await expect(status).toContainText(/Stopped, [1-9]\d* new lines? since/);
     expect(await read.textContent()).toBe(text);
     expect((await read.boundingBox())!.y).toBeCloseTo(at, 0);
-    await scrollTo('top');
+    await log.evaluate((el) => el.closest('main')!.parentElement!.scrollTo(0, 0));
     await expect(status).toContainText('Following');
   });
 }

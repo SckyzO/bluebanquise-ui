@@ -74,7 +74,8 @@ export function LogView({
   if (!paused && followedRun !== run) setFollowedRun(run);
   const { phone } = useWindow();
   const box = useRef<HTMLDivElement>(null);
-  usePauseOnScroll(box, phone, paused, onPaused);
+  const foot = useRef<HTMLDivElement>(null);
+  usePauseOnScroll({ lines: box, part: foot }, phone, paused, onPaused);
   const most = phone ? PHONE_LINES : MAX_LINES;
   const lines = useMemo(() => held.slice(-most), [held, most]);
   const viewerLines = useMemo(() => lines.map(toLine), [lines, toLine]);
@@ -142,6 +143,7 @@ export function LogView({
         </>
       )}
       <div
+        ref={foot}
         role="status"
         aria-label="Lines shown"
         className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"
