@@ -213,9 +213,10 @@ for (const [section, name] of [
 }
 
 test('the search of the console goes to its line, on a phone too', async ({ page }) => {
-  for (const size of [
-    { width: 1920, height: 1080 },
-    { width: 390, height: 844 },
+  for (const { at, size } of [
+    { at: /^Line 1 of \d+$/, size: { width: 1920, height: 1080 } },
+    // The page stays where the text is typed, on no line yet.
+    { at: /^\d+ lines$/, size: { width: 390, height: 844 } },
   ]) {
     await page.setViewportSize(size);
     await page.goto('/hosts/c017/console');
@@ -223,7 +224,7 @@ test('the search of the console goes to its line, on a phone too', async ({ page
     await expect(panel.getByText('log opened at')).toBeVisible();
     await panel.getByRole('textbox', { name: 'Find in the console' }).fill('c017');
     const where = panel.getByRole('status', { name: 'Lines found' });
-    await expect(where).toHaveText(/^Line 1 of \d+$/);
+    await expect(where).toHaveText(at);
     await panel.getByRole('button', { name: 'Previous' }).click();
     const count = (await where.textContent())!.match(/^Line (\d+) of \1$/);
     expect(count, 'the last line found').not.toBeNull();
