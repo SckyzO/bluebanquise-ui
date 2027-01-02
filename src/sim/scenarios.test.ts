@@ -261,6 +261,20 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
+  it('ends the alerts of GPU 2 with its swap, as the step says', () => {
+    const { source, step, unsubscribe } = demo('gpu');
+    const gpuAlerts = () =>
+      source
+        .getSnapshot()
+        .alerts.filter((a) => a.name.startsWith('GPU'))
+        .map((a) => `${a.name} ${a.state}`);
+    step(5, 8);
+    expect(gpuAlerts()).toEqual(['GPUThermalThrottling firing', 'GPUXidError firing']);
+    step(1, 8);
+    expect(gpuAlerts()).toEqual([]);
+    unsubscribe();
+  });
+
   it('heats GPU 2, logs the Xid, and fires GPUXidError', async () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(1, 20);
@@ -923,6 +937,23 @@ describe('the scenario of a plan that did not start', () => {
     unsubscribe();
   });
 
+  const PLAYED = 'Its plan has already started or been cancelled. "Reset cluster" brings it back.';
+
+  it('says how to play it a second time, and plays it after a reset', () => {
+    const { source, plan, unsubscribe } = missed();
+    source.director.next();
+    source.director.next();
+    source.director.select('missed');
+    source.director.next();
+    expect(source.director.getState()).toMatchObject({ step: -1, error: PLAYED });
+    source.director.reset();
+    source.director.select('missed');
+    source.director.next();
+    expect(source.director.getState()).toMatchObject({ step: 0, error: null });
+    expect(plan().state).toBe('waiting');
+    unsubscribe();
+  });
+
   it('leaves alone a plan that the presenter cancelled meanwhile, and refuses to miss it', async () => {
     const { source, plan, unsubscribe } = missed();
     source.director.next();
@@ -932,7 +963,7 @@ describe('the scenario of a plan that did not start', () => {
     expect(source.director.getState()).toMatchObject({ step: 1, error: null });
     source.director.select('missed');
     source.director.next();
-    expect(source.director.getState().error).toMatch(/cancelled: only a scheduled plan can move/);
+    expect(source.director.getState()).toMatchObject({ step: -1, error: PLAYED });
     unsubscribe();
   });
 });
