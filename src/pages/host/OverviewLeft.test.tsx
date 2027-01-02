@@ -592,7 +592,7 @@ describe('LatestLogs', () => {
     await press('info');
     expect(level('info')).toHaveAttribute('aria-pressed', 'false');
     // Counted over the day of the card, once, whatever the levels.
-    expect(countLogs.mock.calls.map(([q]) => q)).toEqual([{ ...NONE, windowMs: DAY }]);
+    expect(countLogs.mock.calls.map(([q]) => q)).toEqual([{ ...NONE, levels: [], windowMs: DAY }]);
     expect(queryLogs.mock.lastCall![0]).toEqual({
       ...NONE,
       levels: ['error', 'warning'],
