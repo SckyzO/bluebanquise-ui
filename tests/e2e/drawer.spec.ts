@@ -190,8 +190,7 @@ test('on a phone, another range or a pause leaves the cards where they are', asy
 test('the two columns scroll apart, and a narrow window has one', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);
-  const [box] = await boxes(page, drawer(page));
-  expect(box.width).toBe(720);
+  await expect.poll(async () => (await boxes(page, drawer(page)))[0].width).toBe(720);
   const headings = (name: string) => drawer(page).getByRole('heading', { name, exact: true });
   for (const name of ['Load', 'Power', 'Storage']) await act(page, `Add ${name}`).click();
   // What was added is in sight, and the list has not moved away.
