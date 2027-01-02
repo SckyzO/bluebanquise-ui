@@ -149,6 +149,9 @@ const batches = (counted: string[] = []): Batches => ({
   stop: () => {},
   resume: () => {},
   get: () => undefined,
+  of: () => undefined,
+  seen: () => [],
+  isOpen: () => false,
   counts: (job) => counted.includes(job),
 });
 

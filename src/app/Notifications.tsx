@@ -44,7 +44,8 @@ function labelOf({ job, service, count }: Notification): string {
  * panel reads everything (the rows opened with it still show as unread). Each notification is also
  * said once in a toast, the ones there at the start excepted. The ones a step back of the Director
  * replayed were said the first time: they are read, and have no toast. Nor has a job that ended well
- * while the toast of its power change counts the batches (`Batches.counts`). A line, like the button of a
+ * while the toast of its power change counts the batches (`Batches.counts`), nor any job while the
+ * result of its action is open (`Batches.isOpen`). A line, like the button of a
  * toast, opens the alert, the Overview for a service, or the result of a finished job. `forViewer`
  * says what a viewer gets. When the reader chose the bell for it in Profile, what is new since the
  * visit is at the top, and in the count until it is marked as seen.
@@ -76,7 +77,7 @@ export function Notifications() {
     [navigate]
   );
   const news = useNews('bell', useSharedNow());
-  const { counts } = useBatches();
+  const { counts, isOpen } = useBatches();
   const run = useRun();
   const [readRun, setReadRun] = useState(run);
   if (readRun !== run) {
@@ -105,7 +106,7 @@ export function Notifications() {
     for (const n of [...notifications].reverse()) {
       if (said.has(keyOf(n))) continue;
       said.add(keyOf(n));
-      if (n.tone === 'ok' && n.job !== null && counts(n.job.id)) continue;
+      if (n.job !== null && (isOpen(n.job.id) || (n.tone === 'ok' && counts(n.job.id)))) continue;
       const show = { ok: toast.success, warn: toast.warning, err: toast.error, brand: toast.info }[
         n.tone
       ];
@@ -142,7 +143,7 @@ export function Notifications() {
     }
     // The feed is bounded, and so is what is kept of it.
     toasted.current = { run, keys: new Set(keys.filter((key) => said.has(key))) };
-  }, [all, notifications, run, follow, counts]);
+  }, [all, notifications, run, follow, counts, isOpen]);
 
   const unread = notifications.filter((n) => !read.has(keyOf(n)));
   const markRead = () => setRead(new Set(notifications.map(keyOf)));

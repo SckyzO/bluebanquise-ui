@@ -1,7 +1,8 @@
-// The power changes sent in batches and the take-outs, held by the Shell's `BatchRunner` so that
-// they outlive the page that sent them: what `useNodeAction` hands over, and what a result reads
-// while they go.
+// The actions on the packs that this tab sent, held by the Shell's `BatchRunner` so that they outlive
+// the page that sent them: what `useNodeAction` hands over, and what a result reads, as they go or
+// later, from the bell.
 import { createContext, useContext } from 'react';
+import type { ActionJob } from '../../data/model';
 import type { AlertmanagerKey, ConfirmKey, DirectKey, ReasonKey } from '../actionAsks';
 import type { PowerChangeKey } from './guards';
 
@@ -77,10 +78,10 @@ export interface SentAction {
 /** What a batch says when the role lost the right to send it. */
 export const NOT_SENT_ROLE = 'Not sent: your role changed.';
 /** What a batch says when somebody stopped the rest. */
-export const NOT_SENT_STOPPED = 'Not sent: stopped.';
+export const NOT_SENT_STOPPED = 'Not sent: you stopped the rest.';
 
 /** Whether batches of this action still wait to be sent. */
-export const hasBatchesLeft = ({ batches }: SentAction): boolean =>
+export const hasBatchesLeft = ({ batches }: Pick<SentAction, 'batches'>): boolean =>
   batches !== null && batches.some((batch) => batch.job === null && batch.refused === null);
 
 export interface Batches {
@@ -96,10 +97,11 @@ export interface Batches {
     onRefused?: (message: string) => void
   ): SentAction | null;
   /**
-   * Follows a take-out whose drain `useNodeAction` sent: once the drain job ends, Start maintenance
-   * goes to the nodes it took, through the role gate as it is sent, and writes no entry of its own.
+   * Holds an action that `useNodeAction` sent in one call. Of a take-out, the call is the drain: once
+   * its job ends, Start maintenance goes to the nodes it took, through the role gate as it is sent,
+   * and writes no entry of its own.
    */
-  follow(takeOut: SentAction): void;
+  follow(sent: SentAction): void;
   /**
    * The result of this action is open: it says what its toast would, which waits until it closes.
    * Gives back what says it closed.
@@ -109,13 +111,19 @@ export interface Batches {
   stop(id: string): void;
   /** Sends the batches left of an action that asks: one now, then the others at their pace. */
   resume(id: string): void;
-  /** The action as it stands now; undefined for an id this tab did not send in batches or follow. */
+  /** The action as it stands now; undefined for an id that this tab did not send to a pack. */
   get(id: string): SentAction | undefined;
+  /** The action that started this job; undefined for a job that this tab did not start. */
+  of(job: string): SentAction | undefined;
+  /** The jobs of the action as last seen: the packs may list some of them no longer. */
+  seen(id: string): ActionJob[];
   /**
    * Whether this job is one of a power change whose batches are not all sent: the toast that stays
    * counts it, so one that ends well needs no toast of its own.
    */
   counts(job: string): boolean;
+  /** Whether the result of the action that started this job is open: no toast says what it shows. */
+  isOpen(job: string): boolean;
 }
 
 export const BatchContext = createContext<Batches | null>(null);
