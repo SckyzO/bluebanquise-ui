@@ -1,10 +1,4 @@
-import {
-  AlertBanner,
-  Badge,
-  DescriptionList,
-  PageContainer,
-  PageHeader,
-} from '@sckyzo/cosmos-react';
+import { AlertBanner, Badge, DescriptionList, PageContainer } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 import { LAYER_LABELS, LAYER_STATES, type Layer } from '../../components/mapLayers';
 import {
@@ -51,6 +45,8 @@ import {
   YES_NO,
 } from './labels';
 import { SettingsSection } from './SettingsSection';
+import { PageHead } from '../../components/PageHead';
+import { PageFrame } from '../../components/PageFrame';
 
 /** The settings of a live site, for its admin: the values in use, which only the server changes. */
 export function ReadOnlySettings() {
@@ -71,8 +67,8 @@ export function ReadOnlySettings() {
   } = useConfig();
   return (
     <PageContainer>
-      <div className="flex flex-col gap-4">
-        <PageHeader as="h1" title="Settings" />
+      <PageFrame>
+        <PageHead title="Settings" />
         {/* A fixed sentence: the default role, `alert`, would announce it. */}
         <AlertBanner intent="info" role="none">
           These settings come from the site&apos;s <code>config.json</code>. To change one, edit its
@@ -274,7 +270,7 @@ export function ReadOnlySettings() {
           </ValuesCard>
           <ConfigFileCard holds="The values in use here, in the shape of the deployed file" />
         </div>
-      </div>
+      </PageFrame>
     </PageContainer>
   );
 }

@@ -80,6 +80,19 @@ An action has one icon, the same in the head of a page, a card, a row, a menu, a
 - **"…" ends the word of a button that asks something first**, in a dialog or a drawer. Nothing is sent at the click.
 - **One button is filled in a foot, or in a step of "Back to production"**, and it is the last. So is the "Close" of a window that only says an error.
 
+## The pages
+
+Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFrame` (`src/components/PageFrame.tsx`), so that the buttons and the spaces are the same from one page to another. The two that say there is nothing there, an unknown address and an unknown host, have neither. `make lint` refuses the `PageHeader` of Cosmos anywhere else, and `tests/e2e/page-head.spec.ts` measures the pages.
+
+| What they share      | The rule                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Buttons of the head  | 36 px high, 8 px apart. The order is what sets the page (`settings`), the links to a tool (`links`), then what acts (`actions`) |
+| The filled button    | One at most, and the last (`main`): what is done the most on this page                                                          |
+| Space under the head | 20 px on every page, and on every tab of a host, whose top must not move from one to another                                    |
+| Space between blocks | 24 px, as between two cards. The Overview and the Overview tab of a host have 20 (`isTight`), to be seen whole in more windows  |
+| Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                         |
+| Space under a filter | 16 px between the filters and the list they filter                                                                              |
+
 ## The drawers
 
 Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they all look and act alike. `make lint` refuses the `Drawer` of Cosmos anywhere else. "Customize" is the exception: Cosmos draws it whole.

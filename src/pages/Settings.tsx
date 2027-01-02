@@ -1,4 +1,4 @@
-import { AlertBanner, PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { AlertBanner, Tabs } from '@sckyzo/cosmos-react';
 import { Database, Gauge, LayoutGrid, PanelsTopLeft, Settings2 } from 'lucide-react';
 import type { ElementType } from 'react';
 import { Navigate, useLocation } from 'react-router';
@@ -20,6 +20,8 @@ import {
 import { useConfigDraft } from './settings/useConfigDraft';
 import { useSaveSession } from './settings/useSaveSession';
 import { useTabParam } from './tabParam';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 const TAB_ICONS: Record<SettingsTab, ElementType> = {
   general: Settings2,
@@ -83,9 +85,8 @@ function SettingsPage({
   const session = useSaveSession(configDraft, tab, setTab);
   return (
     <FormPage wide={wide}>
-      <div className="flex flex-col gap-4">
-        <PageHeader
-          as="h1"
+      <PageFrame>
+        <PageHead
           title="Settings"
           description="The site configuration, for everyone who uses this UI"
         />
@@ -102,8 +103,8 @@ function SettingsPage({
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          {/* 24 px on both sides: Tabs already leaves 20 under it. */}
-          <AlertBanner intent="warning" className="mt-6 mb-1">
+          {/* 20 px above, as under the tabs, which leave the same below it. */}
+          <AlertBanner intent="warning" className="mt-5">
             Demo. Changes are saved in this browser only. A real deployment reads{' '}
             <code>config.json</code>, so download it when you are done.
           </AlertBanner>
@@ -121,7 +122,7 @@ function SettingsPage({
             />
           )}
         </Tabs>
-      </div>
+      </PageFrame>
     </FormPage>
   );
 }

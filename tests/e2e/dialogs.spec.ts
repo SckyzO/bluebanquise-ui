@@ -69,7 +69,7 @@ test('a plan longer than a week keeps its title and its buttons on a phone held 
   page,
 }) => {
   await page.goto('/operations?tab=planned');
-  await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+  await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
   await page.setViewportSize({ width: 844, height: 390 });
   await dialog.getByRole('button', { name: /^End/ }).click();

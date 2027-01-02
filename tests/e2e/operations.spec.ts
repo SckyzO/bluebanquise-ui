@@ -389,7 +389,7 @@ test.describe('Planned', () => {
     await expect(page).not.toHaveURL(/[?&]week=/);
 
     // The header's button opens the dialog on tomorrow, 08:00 to 12:00.
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Kind').selectOption('update');
     await dialog.getByLabel('Nodes').fill('c[065-068]');
@@ -410,7 +410,7 @@ test.describe('Planned', () => {
 
   test('Enter in a time field of a plan settles the time and sends nothing', async ({ page }) => {
     await page.goto('/operations?tab=planned');
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Nodes').fill('c[065-068]');
     await dialog.getByLabel(/^Reason/).fill('BIOS 2.4');
@@ -669,7 +669,7 @@ test.describe('Operations on the Overview', () => {
     // Planned on Saturday 06:00, ahead of the seeded rack r02 firmware at 08:00: the next plan.
     const reason = `Replace the spine switch firmware ${'and verify every uplink '.repeat(5)}end`; // 157 characters: under the dialog's cap of 173
     await page.goto('/operations?tab=planned');
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Kind').selectOption('update');
     await dialog.getByLabel('Nodes').fill('c[065-068]');

@@ -1,6 +1,7 @@
 import { Button, Link, Popover } from '@sckyzo/cosmos-react';
 import { TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { formatDuration } from '../../data/age';
 import { countText } from '../../data/clusterSize';
@@ -105,7 +106,7 @@ function Counter({ news }: { news: News }) {
             {news.title}
           </p>
           {news.unknown === null && (
-            <Button size="sm" variant="secondary" onClick={mark}>
+            <Button icon={ACTION_ICONS.markSeen} size="sm" variant="secondary" onClick={mark}>
               Mark as seen
             </Button>
           )}

@@ -89,7 +89,7 @@ function SaveDialog({
           Cancel
         </Button>
         <Button
-          icon={ACTION_ICONS.saveFilter}
+          icon={ACTION_ICONS.save}
           disabled={error !== undefined || name.trim() === ''}
           onClick={save}
         >
@@ -116,7 +116,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const onRules = page === 'alerts' && onRulesTab(params);
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 max-sm:contents">
       <Menu>
         <Menu.Trigger variant="secondary" icon={ACTION_ICONS.savedFilters}>
           Saved
@@ -136,7 +136,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
       <Button
         ref={saveButton}
         variant="secondary"
-        icon={ACTION_ICONS.saveFilter}
+        icon={ACTION_ICONS.save}
         onClick={() => setSaving(true)}
       >
         Save filter…

@@ -308,7 +308,7 @@ describe('NowTab', () => {
       vi.clearAllMocks();
 
       const last = await claimHeld('c145');
-      fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add a note…' }));
       const nodes = within(screen.getByRole('dialog')).getByLabelText('Nodes');
       expect(nodes).toHaveFocus();
       await last.answered();
@@ -491,7 +491,7 @@ describe('NowTab', () => {
       // No counter beside the title: it would count from no visit.
       expect(queryCounter()).toBeNull();
       // Writing waits for nothing.
-      expect(screen.getByRole('button', { name: 'Add a note' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Add a note…' })).toBeEnabled();
     });
 
     it('counts no row as mine or unclaimed then, and says what it waits for', () => {

@@ -429,7 +429,7 @@ test.describe('at 10,000 hosts', () => {
 
   test('the arrows of a table of 400 pages stay in the panel of a plan, at 390 and 2 560 px', async () => {
     await nav(page, 'Operations');
-    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
     await dialog.getByLabel('Nodes').fill('c[1001-5000]');
     await dialog.getByLabel(/^Reason/).fill('PDU swap');

@@ -1,6 +1,7 @@
 import { Button, Link } from '@sckyzo/cosmos-react';
 import { Sparkles, TriangleAlert } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import type { NowData } from '../../pages/operations/useOperations';
 import { Count } from './newsParts';
@@ -105,6 +106,7 @@ export function NewsBanner({
         </p>
         {/* A finger has 44 px: `after` reaches past the button. */}
         <Button
+          icon={ACTION_ICONS.markSeen}
           size="sm"
           variant="secondary"
           onClick={() => void news.markSeen()}

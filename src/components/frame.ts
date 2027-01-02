@@ -1,6 +1,7 @@
 // The frame that the table of the hosts scrolls in, and that gives a host's Overview the height of the
-// screen, from `lg` up, where `main` scrolls and not the window. It is layout only: the page is as high as `main` (`data-fills-page`, app/Shell.tsx), each
-// box down to the list hands on the height it is given, and the list takes what is left.
+// screen, from `lg` up, where `main` scrolls and not the window. It is layout only: the page is as
+// high as `main` (`data-fills-page`, app/Shell.tsx), each box down to the list hands on the height it
+// is given, and the list takes what is left.
 
 /** A box between the page and the list. */
 export const HANDS_ON = 'lg:flex lg:flex-[1_0_auto] lg:flex-col';

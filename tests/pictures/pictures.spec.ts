@@ -455,7 +455,7 @@ const VIEWS: Record<string, View> = {
     ],
   },
   'shots/task-back': {
-    window: { width: 1440, height: 1100 },
+    window: { width: 1440, height: 1140 },
     open: at('/hosts/c017'),
     part: todo,
     shows: (page) => [
@@ -508,7 +508,7 @@ const VIEWS: Record<string, View> = {
   'shots/task-plan': {
     open: async (page) => {
       await page.goto('/operations?tab=planned');
-      await button(page, 'Plan a maintenance').click();
+      await button(page, 'Plan a maintenance…').click();
       const plan = dialog(page, 'Plan a maintenance');
       await plan.getByLabel('Nodes').fill('c[065-068]');
       await plan.getByLabel(/^Reason/).fill('BIOS 2.4');
@@ -521,7 +521,7 @@ const VIEWS: Record<string, View> = {
     open: at('/operations?tab=planned'),
     shows: (page) => [
       page.getByRole('tab', { name: /^Planned/ }),
-      button(page, 'Plan a maintenance'),
+      button(page, 'Plan a maintenance…'),
     ],
   },
   'shots/task-silence': {

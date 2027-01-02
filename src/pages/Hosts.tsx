@@ -1,4 +1,4 @@
-import { PageHeader, Tabs, type DataTableSort } from '@sckyzo/cosmos-react';
+import { Tabs, type DataTableSort } from '@sckyzo/cosmos-react';
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
@@ -11,13 +11,15 @@ import { countText } from '../data/clusterSize';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
 import { selectHosts, selectReads, selectSources, useSnapshot } from '../data/source';
-import { HANDS_ON } from './hosts/frame';
+import { HANDS_ON } from '../components/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { HostsTab } from './hosts/HostsTab';
 import { RacksTab, type RacksView } from './hosts/RacksTab';
 import { defineTabs } from './tabParam';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 const TABS = defineTabs(['hosts', 'racks', 'groups']);
 
@@ -225,20 +227,12 @@ export function Hosts() {
   const filled = tab === 'hosts';
 
   return (
-    <div
-      className={`flex flex-col gap-6 ${filled ? HANDS_ON : ''}`}
-      data-fills-page={filled || undefined}
-    >
-      <PageHeader
-        as="h1"
+    <PageFrame fills={filled}>
+      <PageHead
         title="Hosts"
         description={description}
-        actions={
-          <>
-            <SavedFilters page="hosts" />
-            {addsProbes && <AddProbeButton />}
-          </>
-        }
+        settings={<SavedFilters page="hosts" />}
+        main={addsProbes && <AddProbeButton />}
       />
       {/* The list stays at one place in the tree, tabs or none: they go once the site turns out to
           have no probe groups, and no racks, and must leave the table as the reader has it. */}
@@ -289,6 +283,6 @@ export function Hosts() {
           </Tabs.Panel>
         )}
       </Tabs>
-    </div>
+    </PageFrame>
   );
 }

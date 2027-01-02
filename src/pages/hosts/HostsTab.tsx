@@ -24,7 +24,7 @@ import { fold, namesText } from '../../data/nodeset';
 import { hasSupervision, type waitingForStates } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
-import { HANDS_ON, TAKES_THE_REST } from './frame';
+import { HANDS_ON, TAKES_THE_REST } from '../../components/frame';
 import { GoneNote } from './GoneNote';
 import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';

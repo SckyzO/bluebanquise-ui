@@ -33,7 +33,7 @@ import {
 import { useGpuNow } from '../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
 import { verdictOf } from '../data/verdict';
-import { HANDS_ON } from './hosts/frame';
+import { HANDS_ON } from '../components/frame';
 import { attentionRows, attentionText } from './host/attention';
 import {
   HostActionDialogs,
@@ -60,6 +60,7 @@ import {
 import type { HostOutlet } from './host/SectionPage';
 import { UnknownHost } from './host/UnknownHost';
 import { useStepRun } from './host/useStepRun';
+import { PageFrame } from '../components/PageFrame';
 
 const selectEvents = (s: Snapshot) => s.events;
 
@@ -246,10 +247,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // they are.
   const filled = section === 'overview';
   return (
-    <div
-      className={`flex flex-col gap-4 ${filled ? HANDS_ON : ''}`}
-      data-fills-page={filled || undefined}
-    >
+    <PageFrame fills={filled} isTight>
       <HostPageHeader
         input={input}
         verdict={verdict}
@@ -325,7 +323,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         onClose={close}
         onRun={run.start}
       />
-    </div>
+    </PageFrame>
   );
 }
 

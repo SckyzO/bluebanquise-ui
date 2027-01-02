@@ -1,4 +1,4 @@
-import { Badge, PageHeader } from '@sckyzo/cosmos-react';
+import { Badge } from '@sckyzo/cosmos-react';
 import {
   BellRing,
   ChartLine,
@@ -25,6 +25,7 @@ import type { OpenDialog } from './HostActionDialogs';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { hostQuery } from '../../data/logql';
 import { stillRunning } from './production';
+import { PageHead } from '../../components/PageHead';
 
 /** The verdict's icon: its words say the same, colour is never the only cue. */
 const VERDICT_ICONS = {
@@ -51,11 +52,11 @@ const somethingToHandle = (input: HostInput) =>
   toHandle(input) > 0 || input.alerts.some(holdsClaim);
 
 /**
- * The header of the host page: Cosmos's `PageHeader`, as every other page has it, and the same on
+ * The header of the host page: `PageHead`, as every other page has it, and the same on
  * every section. The title is the host's name, the description its inventory line, and the meta
  * says the verdict as a badge, why, who is on it, and Open in at the end of its row, on a site that
- * has set one of its links. The actions are the time range and the node menus on the host (Probe
- * now, Power and Actions). A menu item goes to `onAction`, Reassign… to `onOpen`: the dialogs are
+ * has set one of its links. The actions are the time range and the node menus on the host (Power,
+ * Actions, and Probe now last). A menu item goes to `onAction`, Reassign… to `onOpen`: the dialogs are
  * the page's (`HostActionDialogs`).
  * `running`, the kind of the page's run while one goes, disables Take out of production.
  * `verdict` is what the page worked out of the host (`verdictOf`). `input.alerts` are the host's
@@ -88,8 +89,7 @@ export function HostPageHeader({
   const alertmanager = alertmanagerHostUrl(links, host.name, input.alerts, rules);
   const opens = [grafana, loki, prometheus, alertmanager].some((url) => url !== null);
   return (
-    <PageHeader
-      as="h1"
+    <PageHead
       title={host.name}
       description={inventoryLine(h)}
       // The meta runs long (the verdict, why, the claim, Open in): a line of its own under the
@@ -141,15 +141,13 @@ export function HostPageHeader({
           )}
         </>
       }
+      settings={<TimeRangeControls paused={paused} onPaused={onPaused} />}
       actions={
-        <>
-          <TimeRangeControls paused={paused} onPaused={onPaused} />
-          <NodeMenus
-            hosts={[host]}
-            onOpen={onAction}
-            running={running ? stillRunning(running) : null}
-          />
-        </>
+        <NodeMenus
+          hosts={[host]}
+          onOpen={onAction}
+          running={running ? stillRunning(running) : null}
+        />
       }
     />
   );

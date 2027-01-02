@@ -148,7 +148,7 @@ describe('PlanDialog', () => {
   it('plans an Update on c[065-068] and shows it in the calendar', async () => {
     const { source, plan } = spiedSource();
     render(<Operations />, { wrapper: providers(source, 'operator', '/operations?tab=planned') });
-    fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance…' }));
 
     // Tomorrow 08:00 to 12:00 in the Times zone, drained 4 h before, by me.
     expect(field('Kind')).toHaveValue('maintenance');

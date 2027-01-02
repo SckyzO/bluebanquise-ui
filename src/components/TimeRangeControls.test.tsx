@@ -7,6 +7,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RANGES } from '../app/timeRange';
 import { TimeRangeProvider } from '../app/TimeRangeProvider';
+import { setWindowWidth } from '../test-window';
 import { TimeRangeControls } from './TimeRangeControls';
 
 function Bench() {
@@ -66,5 +67,14 @@ describe('TimeRangeControls', () => {
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  });
+
+  it('on a phone, Pause is its icon alone, with its name', () => {
+    setWindowWidth(390);
+    mount();
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    expect(pause).toHaveTextContent('');
+    fireEvent.click(pause);
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveTextContent('');
   });
 });

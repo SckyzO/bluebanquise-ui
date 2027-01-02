@@ -90,7 +90,7 @@ export function Probes({
       {/* The card goes beside the list from 80 rem of the section's width (1 280 px), under it below.
           A site that does not give the configuration has no card: the list takes the width. */}
       <div
-        className={`grid grid-cols-1 items-start gap-4 ${
+        className={`grid grid-cols-1 items-start gap-6 ${
           config === null ? '' : '@min-[80rem]/probes:grid-cols-[minmax(0,1fr)_34rem]'
         }`}
       >

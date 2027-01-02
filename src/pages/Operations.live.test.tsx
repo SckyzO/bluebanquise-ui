@@ -193,8 +193,8 @@ describe.each([
       ]);
       expect(screen.getByRole('option', { name: 'Unassigned (4)' })).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Group by person' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add a note' })).toBeVisible();
-      expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add a note…' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Plan a maintenance…' })).toBeNull();
       expect(document.body).not.toHaveTextContent(/Demo(?!Host)|Planned|Back today|in production/);
     }
   );

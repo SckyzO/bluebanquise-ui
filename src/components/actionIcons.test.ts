@@ -26,7 +26,6 @@ const NO_ICON = {
     'components/probes/QueryFields.tsx: {label}',
     'pages/slurm/ByReason.tsx: {label}',
   ],
-  'the same word alone in the bell, the banner and the count': ['Mark as seen'],
 };
 
 /** Files that take an icon from lucide-react for a button, and why. */

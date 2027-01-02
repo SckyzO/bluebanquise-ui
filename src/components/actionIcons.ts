@@ -8,6 +8,7 @@ import {
   Bookmark,
   CalendarX,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronUp,
   CircleOff,
@@ -98,7 +99,6 @@ export const ACTION_ICONS = {
   logbook: NotebookPen,
   add: Plus,
   newLine: LayoutGrid,
-  saveFilter: Plus,
   savedFilters: Bookmark,
   save: Save,
   rename: Pencil,
@@ -110,6 +110,7 @@ export const ACTION_ICONS = {
   clearFilters: FunnelX,
   download: Download,
   sendTest: Send,
+  markSeen: CheckCheck,
 
   // The result of an action.
   stopSending: CircleStop,

@@ -1,5 +1,6 @@
 import { Button } from '@sckyzo/cosmos-react';
 import { useCallback, useId, useRef } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIsLost } from '../../app/focus';
 import { Cut } from '../table/cells';
 import { Count, IssueLink, Mark } from './newsParts';
@@ -28,7 +29,12 @@ export function BellNews({ news, close }: { news: News | null; close: () => void
               {news.fromVisit ? 'Since your visit' : 'In the last 24 hours'}
             </h4>
             {news.unknown === null && (
-              <Button size="sm" variant="secondary" onClick={() => void news.markSeen()}>
+              <Button
+                icon={ACTION_ICONS.markSeen}
+                size="sm"
+                variant="secondary"
+                onClick={() => void news.markSeen()}
+              >
                 Mark as seen
               </Button>
             )}

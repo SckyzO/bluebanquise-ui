@@ -29,6 +29,13 @@ const ONE_FRAME = {
     'Draw it with AppDrawer, in src/components/AppDrawer.tsx: every drawer has the same frame.',
 };
 
+// Every page has the same head: one size, one order, one filled button at most.
+const ONE_HEAD = {
+  name: '@sckyzo/cosmos-react',
+  importNames: ['PageHeader'],
+  message: 'Draw it with PageHead, in src/components/PageHead.tsx: every page has the same head.',
+};
+
 // The simulator is deterministic: it runs on the world's clock, scheduler and seeded draws.
 // src/store/ is held to the same rules: its rules take now as an argument.
 const REAL_CLOCK =
@@ -204,7 +211,7 @@ export default tseslint.config(
       // Flat config replaces a rule's options instead of merging them: repeat the block's above.
       'no-restricted-imports': [
         'error',
-        { paths: [ONE_FRAME], patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] },
+        { paths: [ONE_FRAME, ONE_HEAD], patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] },
       ],
       'no-restricted-syntax': ['error', SIM_ON_DEMAND],
     },
@@ -213,7 +220,20 @@ export default tseslint.config(
     // The frame itself. Flat config replaces a rule's options: the block's above, without ONE_FRAME.
     files: ['src/components/AppDrawer.tsx'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] }],
+      'no-restricted-imports': [
+        'error',
+        { paths: [ONE_HEAD], patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] },
+      ],
+    },
+  },
+  {
+    // The head itself, as the frame above.
+    files: ['src/components/PageHead.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [ONE_FRAME], patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] },
+      ],
     },
   },
   {

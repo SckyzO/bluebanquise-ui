@@ -44,7 +44,7 @@ test('an operator plans a maintenance, another sees it, a viewer reads no reason
   await page.goto(PLANNED);
   await expect(page.getByText('BBUI does not run the plans at the moment')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+  await page.getByRole('button', { name: 'Plan a maintenance…' }).click();
   const dialog = panel(page, 'Plan a maintenance');
   await dialog.getByLabel('Nodes').fill(SET);
   await dialog.getByLabel(/^Reason/).fill(reason);
