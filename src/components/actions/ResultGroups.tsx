@@ -252,7 +252,7 @@ export function Done({
   }, [asked]);
   const set = fold(hosts);
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <Check aria-hidden="true" className="size-4 text-green-600 dark:text-green-400" />
       <span>{nodes(hosts.length)} done</span>
       {asked || (shown && set.length <= SET_MAX) ? (
@@ -272,7 +272,13 @@ export function Done({
           )}
         </div>
       ) : (
-        <Button variant="link" size="sm" icon={ChevronDown} onClick={() => setAsked(true)}>
+        <Button
+          variant="link"
+          size="sm"
+          className="text-sm no-underline"
+          icon={ChevronDown}
+          onClick={() => setAsked(true)}
+        >
           Show {hosts.length === 1 ? 'it' : `the ${countText(hosts.length)}`}
         </Button>
       )}
