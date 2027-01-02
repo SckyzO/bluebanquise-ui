@@ -1,6 +1,6 @@
 // "Test a probe": an operator runs one probe of the site once on a host, with the arguments they
 // want, and reads what it answers. Supervision keeps nothing of it.
-import { AlertBanner, Button, Drawer, RelativeTime } from '@sckyzo/cosmos-react';
+import { AlertBanner, Button, RelativeTime } from '@sckyzo/cosmos-react';
 import { Play } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import type { ProbeScript } from '../../data/checks';
@@ -8,6 +8,7 @@ import type { HostDetail } from '../../data/model';
 import { hostArgsError } from '../../data/probeLines';
 import { runsOverSsh } from '../../data/rules';
 import { selectNow, useSnapshot } from '../../data/source';
+import { AppDrawer } from '../AppDrawer';
 import { CopyBlock } from './CopyBlock';
 import { MonoNames } from './InventoryLines';
 import { PackProbeFields } from './PackProbeFields';
@@ -161,63 +162,60 @@ export function TestProbePanel({
   const argsError = runsOverSsh(probe) ? hostArgsError(args) : null;
   const isReady = probe !== '' && argsError === null;
   return (
-    <Drawer open onClose={onClose} width="w-[45rem]" initialFocus="title" returnFocus={returnFocus}>
-      <Drawer.Header
-        title={`Test a probe on ${host}`}
-        description="One probe, once, with the arguments you want."
-        onClose={onClose}
-      />
-      <Drawer.Body>
-        <div className="flex flex-col gap-6">
-          <PackProbeFields
-            scripts={list}
-            installed={list}
-            isListOnly
-            probe={probe}
-            probeError={null}
-            args={form.args}
-            argsError={argsError}
-            note={
-              note !== null && (
-                <MonoNames text={note} names={[mine?.group ?? '', mine?.args ?? '']} />
-              )
-            }
-            onProbe={(next) =>
-              setForm({ probe: next, args: own.find((p) => p.id === next)?.args ?? '' })
-            }
-            onArgs={(next) => setForm({ probe, args: next })}
-          />
-          <Result
-            host={host}
-            run={run}
-            isOther={run !== null && (run.probe !== probe || run.args !== args)}
-            onCopy={(done) => setCopyFailed(!done)}
-          />
-        </div>
-      </Drawer.Body>
-      <Drawer.Footer className="flex-wrap">
-        {copyFailed && (
-          <p role="alert" className="me-auto text-xs text-red-700 dark:text-red-400">
+    <AppDrawer
+      title={`Test a probe on ${host}`}
+      description="One probe, once, with the arguments you want."
+      width="work"
+      hasForm
+      onClose={onClose}
+      returnFocus={returnFocus}
+      link={
+        copyFailed && (
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
             The browser refused the copy. Select the lines and copy them.
           </p>
-        )}
-        <Button variant="secondary" onClick={onClose}>
-          Close
-        </Button>
-        <Button variant="secondary" disabled={!isReady} onClick={() => onAdd(probe, args)}>
-          Add it to a group…
-        </Button>
-        <Button
-          icon={Play}
-          disabled={!isReady}
-          onClick={() => {
-            setCopyFailed(false);
-            start(probe, args, [host]);
-          }}
-        >
-          {run === null ? 'Run' : 'Run again'}
-        </Button>
-      </Drawer.Footer>
-    </Drawer>
+        )
+      }
+      actions={
+        <>
+          <Button variant="secondary" disabled={!isReady} onClick={() => onAdd(probe, args)}>
+            Add it to a group…
+          </Button>
+          <Button
+            icon={Play}
+            disabled={!isReady}
+            onClick={() => {
+              setCopyFailed(false);
+              start(probe, args, [host]);
+            }}
+          >
+            {run === null ? 'Run' : 'Run again'}
+          </Button>
+        </>
+      }
+    >
+      <PackProbeFields
+        scripts={list}
+        installed={list}
+        isListOnly
+        probe={probe}
+        probeError={null}
+        args={form.args}
+        argsError={argsError}
+        note={
+          note !== null && <MonoNames text={note} names={[mine?.group ?? '', mine?.args ?? '']} />
+        }
+        onProbe={(next) =>
+          setForm({ probe: next, args: own.find((p) => p.id === next)?.args ?? '' })
+        }
+        onArgs={(next) => setForm({ probe, args: next })}
+      />
+      <Result
+        host={host}
+        run={run}
+        isOther={run !== null && (run.probe !== probe || run.args !== args)}
+        onCopy={(done) => setCopyFailed(!done)}
+      />
+    </AppDrawer>
   );
 }

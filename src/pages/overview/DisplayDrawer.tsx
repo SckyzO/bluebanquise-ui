@@ -10,7 +10,7 @@ export function DisplayDrawer(props: DrawerProps) {
     <OverviewDrawer
       title="Display"
       description="The page changes as you choose. Kept in this browser, for you alone."
-      width="w-[32.5rem]"
+      width="read"
       voice={useDrawerVoice()}
       reset="Back to the site's look"
       of={ofLook}

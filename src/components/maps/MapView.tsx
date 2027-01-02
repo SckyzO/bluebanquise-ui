@@ -1,6 +1,7 @@
 // The cluster map in the view chosen, with the panel of the rack opened from it.
 import { useCallback, useState } from 'react';
 import type { Unit } from '../../data/units';
+import { DrawerSlot } from '../AppDrawer';
 import { ClusterMap } from '../ClusterMap';
 import type { Layer } from '../mapLayers';
 import { Dots } from './Dots';
@@ -45,7 +46,9 @@ export function MapView({ mode, layer, groups, picked, onHostClick, onNodes }: M
         <RackBars layer={layer} groups={groups} picked={picked} onUnit={onUnit} />
       )}
       {mode === 'dots' && <Dots layer={layer} groups={groups} picked={picked} onUnit={onUnit} />}
-      {unit !== null && <RackPanel unit={unit} layer={layer} onClose={close} />}
+      <DrawerSlot of={unit}>
+        {(shown) => <RackPanel unit={shown} layer={layer} onClose={close} />}
+      </DrawerSlot>
     </>
   );
 }

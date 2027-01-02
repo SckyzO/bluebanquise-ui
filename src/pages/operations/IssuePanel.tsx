@@ -4,7 +4,7 @@
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
 // beside it. A viewer reads states and names only: the public titles, the nodes as text,
 // no thread, and every action disabled. An action the source cannot do is absent.
-import { Drawer, EmptyState, Link } from '@sckyzo/cosmos-react';
+import { EmptyState, Link } from '@sckyzo/cosmos-react';
 import {
   useCallback,
   useEffect,
@@ -14,9 +14,11 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
+import { focusHeading, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { AppDrawer } from '../../components/AppDrawer';
+import { proto } from '../../components/proto';
 import { breakable } from '../../components/breakable';
 import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
@@ -60,12 +62,6 @@ import type { NowData } from './useOperations';
 const CLAIMS_NOTHING: ReadonlySet<SendKey> = new Set<SendKey>(['silence', 'expireSilence']);
 
 const NONE_CHECKED: ReadonlySet<string> = new Set();
-
-// The panel's widths, past the largest size of a drawer: with the causes under the names, and with a
-// column for them. The screen caps them: at 390 px the panel takes the whole width. The end-to-end
-// tests measure them.
-const PANEL_WIDTH = 'w-[45rem]';
-const PANEL_WIDTH_WITH_CAUSES = 'w-[64rem]';
 
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
@@ -186,13 +182,12 @@ export function IssuePanel({
   const checked = snapshot.hosts.filter((h) => held.has(h.name) && !off.has(h.name));
 
   // Where the focus goes: the panel's heading, and the row that holds the node.
-  const body = useRef<HTMLDivElement>(null);
   const claimBox = useRef<HTMLSpanElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const dialog = useCallback(
-    () => body.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
+    () => heading.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
     []
   );
-  const heading = useRef<HTMLHeadingElement>(null);
   const backToRow = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -202,12 +197,6 @@ export function IssuePanel({
     }),
     [node]
   );
-  // The heading takes the focus as the panel opens, and as a click on a row moves it.
-  useLayoutEffect(() => focusHeading(heading.current), [node]);
-  // Closed with no row to go back to (a filter or another page of the table hides it, or its item
-  // ended), the page heading takes the focus rather than <body>: after the drawer's own return,
-  // which runs as the drawer leaves the page, before this cleanup.
-  useEffect(() => () => focusIfLost(), []);
   // An item that ends under the panel takes its controls with it: the heading keeps the focus,
   // unless a dialog over the panel has it.
   const over = hosts === null;
@@ -315,123 +304,129 @@ export function IssuePanel({
   const mine =
     item?.hosts.filter((name) => board.claimByHost.get(name)?.by === board.me.user) ?? [];
 
+  const claimControl = item !== null && !awaited && (
+    <span ref={claimBox} className="contents">
+      {mine.length > 0 && (
+        <OperatorButton ref={claimButton} variant="secondary" onClick={() => release(mine)}>
+          I'm done
+        </OperatorButton>
+      )}
+      {free.length > 0 && (
+        <OperatorButton ref={claimButton} onClick={() => take(free, false)}>
+          Take it
+        </OperatorButton>
+      )}
+      {free.length === 0 && mine.length === 0 && (
+        <OperatorButton
+          ref={claimButton}
+          onClick={() => setAskedOver({ from: document.activeElement })}
+        >
+          Take over…
+        </OperatorButton>
+      )}
+    </span>
+  );
+  const nodeControls = <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />;
+  const acting = breakable(checkedLine(checked.map((h) => h.name)));
+  const inBody = proto('issue') === 'body';
+
   return (
     <>
-      <Drawer
-        open
+      <AppDrawer
+        title={title}
+        headingRef={heading}
+        description={
+          hosts !== null && (
+            <span className="flex flex-wrap items-center gap-2">
+              {item !== null && <ChipBadge chip={item.chip} />}
+              {item !== null
+                ? itemLine(item, board, snapshot, timeZone)
+                : backLine(back!, now, timeZone)}
+            </span>
+          )
+        }
+        // The one rule for the width and for the column of the causes: neither goes without the other.
+        width={causeColumn ? 'wide' : 'work'}
+        subject={node}
         onClose={onClose}
-        side="end"
-        width={causeColumn ? PANEL_WIDTH_WITH_CAUSES : PANEL_WIDTH}
-        withBackdrop={false}
         returnFocus={backToRow}
-      >
-        <Drawer.Header title={title} titleRef={heading} onClose={onClose} />
-        <Drawer.Body>
-          <div ref={body} className="flex flex-col gap-6">
-            {hosts === null ? (
-              <EmptyState
-                title={
-                  waiting === null ? 'This issue is over' : missingTitle(waiting, now, timeZone)
-                }
-                description={
-                  waiting === null || waiting.since !== null
-                    ? `No item on Now holds ${node} now.`
-                    : noDataText(waiting)
-                }
-              />
-            ) : (
-              <>
-                <div className="flex flex-col gap-3">
-                  <p className="flex flex-wrap items-center gap-2 text-sm">
-                    {item !== null && <ChipBadge chip={item.chip} />}
-                    <span>
-                      {item !== null
-                        ? itemLine(item, board, snapshot, timeZone)
-                        : backLine(back!, now, timeZone)}
-                    </span>
-                  </p>
-                  <RefreshError error={oldDetails(hosts, ops.details)} />
-                  {/* The panel shows the jobs on a site with the Slurm pack alone. */}
-                  {hasSlurm(snapshot) && (
-                    <RefreshError error={readRefreshError(snapshot.reads.jobs, SLURMRESTD)} />
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item !== null && !awaited && (
-                      <span ref={claimBox} className="contents">
-                        {mine.length > 0 && (
-                          <OperatorButton
-                            ref={claimButton}
-                            variant="secondary"
-                            onClick={() => release(mine)}
-                          >
-                            I'm done
-                          </OperatorButton>
-                        )}
-                        {free.length > 0 && (
-                          <OperatorButton ref={claimButton} onClick={() => take(free, false)}>
-                            Take it
-                          </OperatorButton>
-                        )}
-                        {free.length === 0 && mine.length === 0 && (
-                          <OperatorButton
-                            ref={claimButton}
-                            onClick={() => setAskedOver({ from: document.activeElement })}
-                          >
-                            Take over…
-                          </OperatorButton>
-                        )}
-                      </span>
-                    )}
-                    {/* The claim button is the panel's one primary action (A2). */}
-                    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
-                  </div>
-                  <p className="text-sm wrap-anywhere text-(--color-text-secondary)">
-                    {breakable(checkedLine(checked.map((h) => h.name)))}
-                  </p>
-                </div>
-                <IssueNodes
-                  item={item}
-                  hosts={hosts}
-                  board={board}
-                  details={ops.details}
-                  causeColumn={causeColumn}
-                  unchecked={off}
-                  onUncheck={(left) => setUnchecked({ node, hosts: left })}
-                />
-                {item !== null && (
-                  <IssueFacts item={item} items={ops.items} board={board} onExpire={open} />
-                )}
-                {/* Keyed by the node: a comment being typed stays with the item it was typed on, and
-                    the panel moved to another row starts an empty one. Not by the nodes, or a node
-                    joining the item would wipe it. */}
-                {canRead && (
-                  <Thread
-                    key={node}
-                    queue={queue}
-                    hosts={hosts}
-                    // A return has one time for all its nodes.
-                    since={
-                      new Map(
-                        hosts.map((name) => [
-                          name,
-                          item !== null ? boundOf(item, name) : (back!.outSince ?? 0),
-                        ])
-                      )
-                    }
-                  />
-                )}
-              </>
-            )}
-          </div>
-        </Drawer.Body>
-        {hosts !== null && (
-          <Drawer.Footer>
+        note={hosts !== null && !inBody && acting}
+        link={
+          hosts !== null && (
             <Link href={`/hosts?${new URLSearchParams({ nodes: fold(hosts) })}`}>
               Show these hosts
             </Link>
-          </Drawer.Footer>
+          )
+        }
+        actions={
+          hosts !== null &&
+          !inBody && (
+            <>
+              {nodeControls}
+              {claimControl}
+            </>
+          )
+        }
+      >
+        {hosts === null ? (
+          <EmptyState
+            title={waiting === null ? 'This issue is over' : missingTitle(waiting, now, timeZone)}
+            description={
+              waiting === null || waiting.since !== null
+                ? `No item on Now holds ${node} now.`
+                : noDataText(waiting)
+            }
+          />
+        ) : (
+          <>
+            <RefreshError error={oldDetails(hosts, ops.details)} />
+            {/* The panel shows the jobs on a site with the Slurm pack alone. */}
+            {hasSlurm(snapshot) && (
+              <RefreshError error={readRefreshError(snapshot.reads.jobs, SLURMRESTD)} />
+            )}
+            {inBody && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {claimControl}
+                  {nodeControls}
+                </div>
+                <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{acting}</p>
+              </div>
+            )}
+            <IssueNodes
+              item={item}
+              hosts={hosts}
+              board={board}
+              details={ops.details}
+              causeColumn={causeColumn}
+              unchecked={off}
+              onUncheck={(left) => setUnchecked({ node, hosts: left })}
+            />
+            {item !== null && (
+              <IssueFacts item={item} items={ops.items} board={board} onExpire={open} />
+            )}
+            {/* Keyed by the node: a comment being typed stays with the item it was typed on, and
+                    the panel moved to another row starts an empty one. Not by the nodes, or a node
+                    joining the item would wipe it. */}
+            {canRead && (
+              <Thread
+                key={node}
+                queue={queue}
+                hosts={hosts}
+                // A return has one time for all its nodes.
+                since={
+                  new Map(
+                    hosts.map((name) => [
+                      name,
+                      item !== null ? boundOf(item, name) : (back!.outSince ?? 0),
+                    ])
+                  )
+                }
+              />
+            )}
+          </>
         )}
-      </Drawer>
+      </AppDrawer>
       <NodeActionDialogs
         request={request}
         alertname={item === null ? null : alertOf(item.cause)}

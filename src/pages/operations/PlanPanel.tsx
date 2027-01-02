@@ -6,7 +6,6 @@ import {
   AlertBanner,
   Button,
   DescriptionList,
-  Drawer,
   EmptyState,
   Link,
   type ColumnDef,
@@ -29,6 +28,7 @@ import { namesText } from '../../data/nodeset';
 import { isSlurmKnown } from '../../data/packs';
 import { selectHosts, selectNow, selectPlans, useSnapshot, useSource } from '../../data/source';
 import { HOUR, STORE_TEXT_MAX } from '../../data/validate';
+import { AppDrawer, DrawerSection } from '../../components/AppDrawer';
 import { JournalTable } from './JournalTab';
 import {
   drainedText,
@@ -47,8 +47,6 @@ import { useJournal } from './useJournal';
 // A plan writes a handful of entries: one read has them all.
 const JOURNAL_LIMIT = 100;
 const DAY = 24 * HOUR;
-// The drawer's Close button, named here so the panel can find it to give it the focus.
-const CLOSE_LABEL = 'Close drawer';
 
 /** A drain lead as the plan dialog offers it, in hours: "4 h", "24 h"; a shorter one "2 h 30". */
 const leadOf = (ms: number) => (ms < DAY ? formatDuration(ms) : `${Math.round(ms / HOUR)} h`);
@@ -99,15 +97,12 @@ export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
   const plan = plans.find((p) => p.id === id);
   if (plan === undefined) {
     return (
-      <Drawer open onClose={onClose} size="lg">
-        <Drawer.Header title={`Plan ${id}`} onClose={onClose} />
-        <Drawer.Body>
-          <EmptyState
-            title="This plan is not on the board."
-            description="The board keeps a plan 7 days after it ends or is cancelled."
-          />
-        </Drawer.Body>
-      </Drawer>
+      <AppDrawer title={`Plan ${id}`} subject={id} onClose={onClose}>
+        <EmptyState
+          title="This plan is not on the board."
+          description="The board keeps a plan 7 days after it ends or is cancelled."
+        />
+      </AppDrawer>
     );
   }
   return <PlanDrawer plan={plan} onClose={onClose} />;
@@ -126,21 +121,17 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   const [question, setQuestion] = useState<{ offer: Offer } | null>(null);
   const asked = question?.offer ?? null;
   const [starting, setStarting] = useState(false);
-  // The footer's Cancel… or End now…, and the drawer's body, to find its Close button.
+  // The footer's Cancel… or End now…, and the drawer's title.
   const opener = useRef<HTMLButtonElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const closeButton = () =>
-    body.current
-      ?.closest('[role="dialog"]')
-      ?.querySelector<HTMLElement>(`button[aria-label="${CLOSE_LABEL}"]`) ?? null;
+  const heading = useRef<HTMLHeadingElement>(null);
   // Where a reason dialog gives the focus back, read as it closes: the button that opened it while
-  // it is on the page (Esc, Keep the plan, Cancel), else Close.
+  // it is on the page (Esc, Keep the plan, Cancel), else the title.
   const back = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
         const button = opener.current;
         if (button !== null && button.isConnected && !button.disabled) return button;
-        return closeButton();
+        return heading.current;
       },
       set current(_) {},
     }),
@@ -148,7 +139,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   );
   // A write takes the opener away in the commit that closes the dialog, and the dialog can give it
   // the focus just before it goes; focusIfLost then sends it behind the drawer. Once a dialog has
-  // closed, a focus that is not in the drawer goes to Close; from anywhere inside, Tab and Shift+Tab
+  // closed, a focus that is not in the drawer goes to the title; from anywhere inside, Tab and Shift+Tab
   // stay in the drawer.
   // Start now closes its question before the store answers: its button goes later, with the state.
   const wasAsked = useRef(false);
@@ -158,8 +149,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
       return;
     }
     if (!wasAsked.current) return;
-    const dialog = body.current?.closest('[role="dialog"]');
-    if (dialog?.contains(document.activeElement) !== true) closeButton()?.focus();
+    const dialog = heading.current?.closest('[role="dialog"]');
+    if (dialog?.contains(document.activeElement) !== true) heading.current?.focus();
   }, [asked, starting, plan.state]);
 
   const isWaiting = plan.state === 'waiting';
@@ -203,78 +194,79 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
 
   return (
     <>
-      <Drawer open onClose={onClose} size="lg" labels={{ close: CLOSE_LABEL }}>
-        <Drawer.Header title={name} onClose={onClose} />
-        <Drawer.Body>
-          <div ref={body} className="flex flex-col gap-6">
-            {isWaiting && (
-              <AlertBanner intent="warning" title="This plan did not start">
-                {missedText} {drainedText(plan)} Without a start, BBUI cancels it at its end.
-              </AlertBanner>
-            )}
-            <DescriptionList compact>
-              <DescriptionList.Item label="Kind">
-                {PLAN_KIND_LABELS[plan.kind]}
-              </DescriptionList.Item>
-              <DescriptionList.Item label="Nodes">
-                {set === null ? (
-                  <CountedSet hosts={plan.hosts} />
-                ) : (
-                  <>
-                    <Link
-                      href={`/hosts?${new URLSearchParams({ nodes: set })}`}
-                      className="font-mono"
-                    >
-                      {/* In one box: the link is a flex row. */}
-                      <span className="wrap-anywhere">{breakable(set)}</span>
-                    </Link>
-                    , {nodeCount(plan.hosts.length)}
-                  </>
-                )}
-              </DescriptionList.Item>
-              {plan.reason !== null && (
-                <DescriptionList.Item label="Reason">{plan.reason}</DescriptionList.Item>
-              )}
-              <DescriptionList.Item label="Start">
-                {formatFull(plan.startsAt, timeZone)}
-              </DescriptionList.Item>
-              <DescriptionList.Item label="End">
-                {formatFull(plan.endsAt, timeZone)}
-              </DescriptionList.Item>
-              <DescriptionList.Item label="Drain from">
-                {plan.drainAt === plan.startsAt
-                  ? 'At the start'
-                  : `${leadOf(plan.startsAt - plan.drainAt)} before the start (${formatWhen(plan.drainAt, now, timeZone)})`}
-              </DescriptionList.Item>
-              <DescriptionList.Item label="Who intervenes">{plan.assignee}</DescriptionList.Item>
-              <DescriptionList.Item label="Created">
-                {formatFull(plan.at, timeZone)} by {plan.by}
-              </DescriptionList.Item>
-              <DescriptionList.Item label="State">
-                {PLAN_STATE_LABELS[plan.state]}
-              </DescriptionList.Item>
-              {heldGroups(plan, hosts, slurmKnown).map(({ why, hosts: held }) => {
-                const names = shortSet({ hosts: held });
-                return (
-                  <DescriptionList.Item key={why} label={HELD_LABELS[why]} mono={names !== null}>
-                    {names ?? <CountedSet hosts={held} />}
-                  </DescriptionList.Item>
-                );
-              })}
-            </DescriptionList>
-            <PlanNodes plan={plan} canOpen={canRead} />
-            {canRead && <PlanJournal journal={journal} />}
-          </div>
-        </Drawer.Body>
-        {offer !== null && (canWrite || !isWaiting) && (
-          <Drawer.Footer>
-            <OperatorButton ref={opener} variant="secondary" onClick={() => setQuestion({ offer })}>
-              {OFFERS[offer].label}
-            </OperatorButton>
-            {isWaiting && <Button onClick={() => setStarting(true)}>Start now…</Button>}
-          </Drawer.Footer>
+      <AppDrawer
+        title={name}
+        description={`${PLAN_KIND_LABELS[plan.kind]}, ${nodeCount(plan.hosts.length)}`}
+        subject={plan.id}
+        headingRef={heading}
+        onClose={onClose}
+        actions={
+          offer !== null &&
+          (canWrite || !isWaiting) && (
+            <>
+              <OperatorButton
+                ref={opener}
+                variant="secondary"
+                onClick={() => setQuestion({ offer })}
+              >
+                {OFFERS[offer].label}
+              </OperatorButton>
+              {isWaiting && <Button onClick={() => setStarting(true)}>Start now…</Button>}
+            </>
+          )
+        }
+      >
+        {isWaiting && (
+          <AlertBanner intent="warning" title="This plan did not start">
+            {missedText} {drainedText(plan)} Without a start, BBUI cancels it at its end.
+          </AlertBanner>
         )}
-      </Drawer>
+        <DescriptionList compact>
+          <DescriptionList.Item label="Kind">{PLAN_KIND_LABELS[plan.kind]}</DescriptionList.Item>
+          <DescriptionList.Item label="Nodes">
+            {set === null ? (
+              <CountedSet hosts={plan.hosts} />
+            ) : (
+              <>
+                <Link href={`/hosts?${new URLSearchParams({ nodes: set })}`} className="font-mono">
+                  {/* In one box: the link is a flex row. */}
+                  <span className="wrap-anywhere">{breakable(set)}</span>
+                </Link>
+                , {nodeCount(plan.hosts.length)}
+              </>
+            )}
+          </DescriptionList.Item>
+          {plan.reason !== null && (
+            <DescriptionList.Item label="Reason">{plan.reason}</DescriptionList.Item>
+          )}
+          <DescriptionList.Item label="Start">
+            {formatFull(plan.startsAt, timeZone)}
+          </DescriptionList.Item>
+          <DescriptionList.Item label="End">
+            {formatFull(plan.endsAt, timeZone)}
+          </DescriptionList.Item>
+          <DescriptionList.Item label="Drain from">
+            {plan.drainAt === plan.startsAt
+              ? 'At the start'
+              : `${leadOf(plan.startsAt - plan.drainAt)} before the start (${formatWhen(plan.drainAt, now, timeZone)})`}
+          </DescriptionList.Item>
+          <DescriptionList.Item label="Who intervenes">{plan.assignee}</DescriptionList.Item>
+          <DescriptionList.Item label="Created">
+            {formatFull(plan.at, timeZone)} by {plan.by}
+          </DescriptionList.Item>
+          <DescriptionList.Item label="State">{PLAN_STATE_LABELS[plan.state]}</DescriptionList.Item>
+          {heldGroups(plan, hosts, slurmKnown).map(({ why, hosts: held }) => {
+            const names = shortSet({ hosts: held });
+            return (
+              <DescriptionList.Item key={why} label={HELD_LABELS[why]} mono={names !== null}>
+                {names ?? <CountedSet hosts={held} />}
+              </DescriptionList.Item>
+            );
+          })}
+        </DescriptionList>
+        <PlanNodes plan={plan} canOpen={canRead} />
+        {canRead && <PlanJournal journal={journal} />}
+      </AppDrawer>
       {starting && isWaiting && canWrite && (
         <StartNowDialog plan={plan} onClose={() => setStarting(false)} onConfirm={start} />
       )}
@@ -346,8 +338,7 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
     [canOpen, slurmKnown]
   );
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">Nodes</h3>
+    <DrawerSection title="Nodes">
       {/* 10 a page, so the journal under it is in reach. */}
       <AppTable
         place="card"
@@ -358,7 +349,7 @@ function PlanNodes({ plan, canOpen }: { plan: Plan; canOpen: boolean }) {
         rowKey={(h) => h.name}
         rowHref={canOpen ? (h) => `/hosts/${h.name}` : undefined}
       />
-    </section>
+    </DrawerSection>
   );
 }
 
@@ -380,8 +371,7 @@ function PlanJournal({
   journal: ReturnType<typeof useJournal>;
 }) {
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">Journal</h3>
+    <DrawerSection title="Journal">
       <JournalTable
         compact
         aria-label="Journal"
@@ -390,6 +380,6 @@ function PlanJournal({
         error={error}
         emptyTitle="Nothing in the journal for this plan."
       />
-    </section>
+    </DrawerSection>
   );
 }

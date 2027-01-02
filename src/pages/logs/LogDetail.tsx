@@ -1,5 +1,6 @@
-import { Drawer, LogEntryDetail, type LogLine } from '@sckyzo/cosmos-react';
+import { LogEntryDetail, type LogLine } from '@sckyzo/cosmos-react';
 import { useTimeZone } from '../../app/time';
+import { AppDrawer, DrawerSlot } from '../../components/AppDrawer';
 
 /**
  * One line in full, in a drawer. "Filter on this value" on a field (host, unit, level) filters
@@ -16,12 +17,16 @@ export function LogDetail({
 }) {
   const timeZone = useTimeZone();
   return (
-    <Drawer open={line !== null} onClose={onClose} ariaLabel="Log line">
-      <Drawer.Header title="Log line" onClose={onClose} />
-      <Drawer.Body>
-        {line !== null && (
+    <DrawerSlot of={line}>
+      {(shown) => (
+        <AppDrawer
+          title="Log line"
+          description={[shown.fields?.unit, shown.source].filter(Boolean).join(' on ')}
+          subject={shown.id}
+          onClose={onClose}
+        >
           <LogEntryDetail
-            line={line}
+            line={shown}
             timeZone={timeZone}
             showZone
             onFilterValue={(field, value) => {
@@ -29,8 +34,8 @@ export function LogDetail({
               onClose();
             }}
           />
-        )}
-      </Drawer.Body>
-    </Drawer>
+        </AppDrawer>
+      )}
+    </DrawerSlot>
   );
 }

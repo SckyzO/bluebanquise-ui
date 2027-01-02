@@ -11,6 +11,7 @@ import {
   type NodeActionRequest,
 } from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
+import { DrawerSlot } from '../../components/AppDrawer';
 import { Panel } from '../../components/Panel';
 import { useConfig } from '../../config';
 import { ALERTS_GROUP_BY } from '../../data/alertRules';
@@ -84,10 +85,6 @@ export function AlertsTab() {
     [setParams]
   );
   // From the list: one new entry, marked. Back from the drawer then returns to the list.
-  const open = useCallback(
-    (fp: string) => setAlert(fp, { replace: false, state: { alertDrawer: true } }),
-    [setAlert]
-  );
   // From the drawer (a related alert, or the same alert under a new fingerprint): the entry is
   // replaced and keeps its marker. `instance` remounts the drawer for a related alert, so that
   // the focus starts again inside it when the clicked button goes away; a rename keeps it.
@@ -102,6 +99,14 @@ export function AlertsTab() {
       replaceWith(fp);
     },
     [replaceWith]
+  );
+  const open = useCallback(
+    (fp: string) => {
+      // Beside an open drawer, another row takes its place: one step back still closes it.
+      if (openFp === null) setAlert(fp, { replace: false, state: { alertDrawer: true } });
+      else if (openFp !== fp) openRelated(fp);
+    },
+    [openFp, setAlert, openRelated]
   );
   const close = useCallback(() => {
     if (marked) void navigate(-1);
@@ -239,15 +244,17 @@ export function AlertsTab() {
         hours={SILENCE_HOURS}
         onClose={closeRack}
       />
-      {openFp !== null && (
-        <AlertDetail
-          key={instance}
-          fp={openFp}
-          onClose={close}
-          onOpen={openRelated}
-          onRename={replaceWith}
-        />
-      )}
+      <DrawerSlot of={openFp}>
+        {(fp) => (
+          <AlertDetail
+            fp={fp}
+            subject={instance}
+            onClose={close}
+            onOpen={openRelated}
+            onRename={replaceWith}
+          />
+        )}
+      </DrawerSlot>
     </div>
   );
 }

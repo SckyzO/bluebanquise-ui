@@ -2,7 +2,7 @@
 // it, says where it goes, reads which hosts it would stop, and copies the lines into the site's
 // inventory. For a script of their own, it gives one to start from. BBUI writes nothing itself, so
 // what was typed is lost when the panel closes.
-import { AlertBanner, Button, Clipboard, Drawer, SegmentedControl } from '@sckyzo/cosmos-react';
+import { AlertBanner, Button, Clipboard, SegmentedControl } from '@sckyzo/cosmos-react';
 import { Play } from 'lucide-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
@@ -15,6 +15,7 @@ import { scriptNameError, scriptSkeleton } from '../../data/probeScript';
 import { siteGroups } from '../../data/probeTargets';
 import { selectHosts, selectReads, useSnapshot, useSource } from '../../data/source';
 import { verdictOf } from '../../data/trial';
+import { AppDrawer } from '../AppDrawer';
 import { TypedCount } from '../TypedCount';
 import {
   acceptsGroup,
@@ -187,228 +188,29 @@ export function AddProbePanel({
   );
 
   return (
-    <Drawer open onClose={onClose} width="w-[80rem]" initialFocus="title" returnFocus={returnFocus}>
-      <Drawer.Header
-        title="Add a probe"
-        description={`BBUI prepares it${isQuery || runsAlone ? ' and tries it' : ''}. The inventory holds it.`}
-        onClose={onClose}
-      />
-      <Drawer.Body>
-        <div className="@container/probe">
-          <div className="grid gap-x-9 gap-y-6 @min-[1100px]/probe:grid-cols-[35rem_minmax(0,1fr)]">
-            <div className="flex min-w-0 flex-col gap-6">
-              <SegmentedControl
-                aria-label="Kind of probe"
-                fullWidth
-                // Cosmos leaves the options at the start of the row: here they share it.
-                // On a phone the three names fit on one line each in small letters only.
-                className="[&>[role=radio]]:flex-1 [&>[role=radio]]:justify-center max-sm:[&>[role=radio]]:px-1 max-sm:[&>[role=radio]]:text-xs"
-                options={KINDS}
-                value={form.kind}
-                onChange={(kind) => change({ kind })}
-              />
-              {isScript ? (
-                <ScriptFields
-                  name={form.script}
-                  error={scriptError}
-                  unseen={scriptsError !== null}
-                  failed={
-                    scriptsError === null || scriptsError.kind === 'absent'
-                      ? null
-                      : {
-                          message: scriptsError.message,
-                          retry: () => {
-                            change({});
-                            retryScripts();
-                          },
-                        }
-                  }
-                  held={noScript}
-                  skeleton={skeleton}
-                  notChecked={notChecked}
-                  onName={(script) => change({ script })}
-                  onCopy={onCopy}
-                />
-              ) : (
-                <>
-                  {isQuery ? (
-                    <QueryFields
-                      value={form.onQuery}
-                      errors={errors}
-                      refused={trial.state === 'refused' ? trial.message : null}
-                      onChange={(part) => change({ onQuery: { ...form.onQuery, ...part } })}
-                      onEnter={trial.run}
-                    />
-                  ) : (
-                    <PackProbeFields
-                      scripts={listed}
-                      installed={scripts}
-                      probe={form.probe}
-                      probeError={errors.probe}
-                      args={form.args}
-                      argsError={errors.args}
-                      onProbe={(probe) => change({ probe })}
-                      onArgs={(args) => change({ args })}
-                    />
-                  )}
-                  <WhereFields
-                    where={form.where}
-                    onWhere={(where) => {
-                      change({ where });
-                      // The field goes, with what was typed in it.
-                      setPending(null);
-                    }}
-                    groups={{
-                      value: form.groups,
-                      known: list.map((g) => g.name),
-                      accepts: (group) => acceptsGroup(group, list),
-                      invalid: GROUP_REFUSED,
-                      onChange: (groups) => change({ groups }),
-                      onPending: (now) =>
-                        setPending((was) =>
-                          was?.text === now?.text && was?.refused === now?.refused ? was : now
-                        ),
-                    }}
-                    hosts={{
-                      value: form.hosts,
-                      hint: reading.hostsHint,
-                      error: errors.hosts,
-                      onChange: (hosts) => change({ hosts }),
-                    }}
-                    newGroup={{
-                      value: newGroup,
-                      // Whatever the site gives: a group of another kind with no block is in no list.
-                      hint: 'BBUI cannot see every group of the site: check that this name is free.',
-                      error: errors.newGroup,
-                      onChange: (name) => change({ name }),
-                    }}
-                    texts={texts}
-                    names={mono}
-                    failed={
-                      unread
-                        ? {
-                            message: unread.message,
-                            retry: () => {
-                              // The answer may change what the lines do: the count is asked again.
-                              change({});
-                              if (groupsError !== null) retryGroups();
-                              if (scriptsError !== null) retryScripts();
-                            },
-                          }
-                        : null
-                    }
-                  >
-                    {isQuery && (
-                      <AlertBanner intent="info" role="none">
-                        If Prometheus does not answer, or has no value for a host, the probe says
-                        Not checked. It stops no host.
-                      </AlertBanner>
-                    )}
-                  </WhereFields>
-                </>
-              )}
-            </div>
-            <div className="flex min-w-0 flex-col gap-6">
-              {isScript ? (
-                <ScriptInstall
-                  name={skeleton === null ? null : form.script}
-                  listed={scripts !== null}
-                  onCopy={onCopy}
-                />
-              ) : (
-                <>
-                  {isQuery ? (
-                    <QueryTrial
-                      trial={trial}
-                      untried={untriedText(form, reading, waiting)}
-                      q={probe.query}
-                      hosts={tried}
-                      verdict={verdict}
-                    />
-                  ) : runsAlone ? (
-                    <PackTrial
-                      hosts={triedHosts.text}
-                      error={triedHosts.error}
-                      onHosts={(hosts) => {
-                        setTriedOn(hosts);
-                        setTyped(NOTHING_TYPED);
-                        setCopy(null);
-                        drop();
-                      }}
-                      onEnter={tryIt}
-                      untried={
-                        canTry
-                          ? 'Nothing runs until you press Try it.'
-                          : 'Fill in the probe and these hosts to try it.'
-                      }
-                      run={run}
-                      verdict={packSays}
-                    />
-                  ) : (
-                    <TryByHand why={byHand} />
-                  )}
-                  <div className="flex flex-col gap-3">
-                    <StepTitle n={4} title="Add it to the inventory" />
-                    {held !== null && (
-                      <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{held}</p>
-                    )}
-                    {count !== null && (
-                      <TypedCount
-                        count={count.of}
-                        label={`Type ${count.of} to see the lines`}
-                        hint={count.hint}
-                        value={typedCount}
-                        onChange={(text) => {
-                          setTyped({ text, trial: trialId });
-                          setCopy(null);
-                        }}
-                      />
-                    )}
-                    {ready && (
-                      <InventoryLines
-                        blocks={blocks}
-                        takeBack={takeBackText({
-                          replaced,
-                          added: chosen.some((c) => c.block === null)
-                            ? null
-                            : replaced.length < chosen.length,
-                          newGroup: form.where === 'hosts',
-                        })}
-                        newGroup={form.where === 'hosts'}
-                        names={[...mono, ...replaced.map((r) => r.args)]}
-                        onCopy={onCopy}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </Drawer.Body>
-      <Drawer.Footer className="flex-wrap">
-        <div className="me-auto basis-full text-xs text-(--color-text-secondary) sm:max-w-[34rem] sm:flex-1 sm:basis-0">
-          {copy !== null && copy.failed !== null && (
-            <p key={copy.n} role="alert" className="text-red-700 dark:text-red-400">
-              {copy.failed}
+    <AppDrawer
+      title="Add a probe"
+      description={`BBUI prepares it${isQuery || runsAlone ? ' and tries it' : ''}. The inventory holds it.`}
+      width="wide"
+      hasForm
+      onClose={onClose}
+      returnFocus={returnFocus}
+      link={
+        copy !== null && (
+          <>
+            {copy.failed !== null && (
+              <p key={copy.n} role="alert" className="text-xs text-red-700 dark:text-red-400">
+                {copy.failed}
+              </p>
+            )}
+            <p role="status" className="sr-only">
+              {copy.failed === null && <span key={copy.n}>Copied</span>}
             </p>
-          )}
-          <p role="status" className="sr-only">
-            {copy !== null && copy.failed === null && <span key={copy.n}>Copied</span>}
-          </p>
-          {!isScript && (
-            <p>
-              The whole block is only for a site that does not set{' '}
-              <span className="font-mono wrap-anywhere">bluebanquise_supervision_checks</span> yet.
-              Where it is set, it would replace every other probe.
-            </p>
-          )}
-        </div>
-        {/* On a phone the cross of the header is enough. */}
-        <Button variant="secondary" className="max-sm:hidden" onClick={onClose}>
-          Close
-        </Button>
-        {isScript ? (
+          </>
+        )
+      }
+      actions={
+        isScript ? (
           <Clipboard
             variant="button"
             buttonVariant="primary"
@@ -461,8 +263,209 @@ export function AddProbePanel({
               />
             )}
           </>
-        )}
-      </Drawer.Footer>
-    </Drawer>
+        )
+      }
+    >
+      <div className="@container/probe">
+        <div className="grid gap-x-9 gap-y-6 @min-[900px]/probe:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <SegmentedControl
+              aria-label="Kind of probe"
+              fullWidth
+              // Cosmos leaves the options at the start of the row: here they share it.
+              // On a phone the three names fit on one line each in small letters only.
+              className="[&>[role=radio]]:flex-1 [&>[role=radio]]:justify-center max-sm:[&>[role=radio]]:px-1 max-sm:[&>[role=radio]]:text-xs"
+              options={KINDS}
+              value={form.kind}
+              onChange={(kind) => change({ kind })}
+            />
+            {isScript ? (
+              <ScriptFields
+                name={form.script}
+                error={scriptError}
+                unseen={scriptsError !== null}
+                failed={
+                  scriptsError === null || scriptsError.kind === 'absent'
+                    ? null
+                    : {
+                        message: scriptsError.message,
+                        retry: () => {
+                          change({});
+                          retryScripts();
+                        },
+                      }
+                }
+                held={noScript}
+                skeleton={skeleton}
+                notChecked={notChecked}
+                onName={(script) => change({ script })}
+                onCopy={onCopy}
+              />
+            ) : (
+              <>
+                {isQuery ? (
+                  <QueryFields
+                    value={form.onQuery}
+                    errors={errors}
+                    refused={trial.state === 'refused' ? trial.message : null}
+                    onChange={(part) => change({ onQuery: { ...form.onQuery, ...part } })}
+                    onEnter={trial.run}
+                  />
+                ) : (
+                  <PackProbeFields
+                    scripts={listed}
+                    installed={scripts}
+                    probe={form.probe}
+                    probeError={errors.probe}
+                    args={form.args}
+                    argsError={errors.args}
+                    onProbe={(probe) => change({ probe })}
+                    onArgs={(args) => change({ args })}
+                  />
+                )}
+                <WhereFields
+                  where={form.where}
+                  onWhere={(where) => {
+                    change({ where });
+                    // The field goes, with what was typed in it.
+                    setPending(null);
+                  }}
+                  groups={{
+                    value: form.groups,
+                    known: list.map((g) => g.name),
+                    accepts: (group) => acceptsGroup(group, list),
+                    invalid: GROUP_REFUSED,
+                    onChange: (groups) => change({ groups }),
+                    onPending: (now) =>
+                      setPending((was) =>
+                        was?.text === now?.text && was?.refused === now?.refused ? was : now
+                      ),
+                  }}
+                  hosts={{
+                    value: form.hosts,
+                    hint: reading.hostsHint,
+                    error: errors.hosts,
+                    onChange: (hosts) => change({ hosts }),
+                  }}
+                  newGroup={{
+                    value: newGroup,
+                    // Whatever the site gives: a group of another kind with no block is in no list.
+                    hint: 'BBUI cannot see every group of the site: check that this name is free.',
+                    error: errors.newGroup,
+                    onChange: (name) => change({ name }),
+                  }}
+                  texts={texts}
+                  names={mono}
+                  failed={
+                    unread
+                      ? {
+                          message: unread.message,
+                          retry: () => {
+                            // The answer may change what the lines do: the count is asked again.
+                            change({});
+                            if (groupsError !== null) retryGroups();
+                            if (scriptsError !== null) retryScripts();
+                          },
+                        }
+                      : null
+                  }
+                >
+                  {isQuery && (
+                    <AlertBanner intent="info" role="none">
+                      If Prometheus does not answer, or has no value for a host, the probe says Not
+                      checked. It stops no host.
+                    </AlertBanner>
+                  )}
+                </WhereFields>
+              </>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            {isScript ? (
+              <ScriptInstall
+                name={skeleton === null ? null : form.script}
+                listed={scripts !== null}
+                onCopy={onCopy}
+              />
+            ) : (
+              <>
+                {isQuery ? (
+                  <QueryTrial
+                    trial={trial}
+                    untried={untriedText(form, reading, waiting)}
+                    q={probe.query}
+                    hosts={tried}
+                    verdict={verdict}
+                  />
+                ) : runsAlone ? (
+                  <PackTrial
+                    hosts={triedHosts.text}
+                    error={triedHosts.error}
+                    onHosts={(hosts) => {
+                      setTriedOn(hosts);
+                      setTyped(NOTHING_TYPED);
+                      setCopy(null);
+                      drop();
+                    }}
+                    onEnter={tryIt}
+                    untried={
+                      canTry
+                        ? 'Nothing runs until you press Try it.'
+                        : 'Fill in the probe and these hosts to try it.'
+                    }
+                    run={run}
+                    verdict={packSays}
+                  />
+                ) : (
+                  <TryByHand why={byHand} />
+                )}
+                <div className="flex flex-col gap-3">
+                  <StepTitle n={4} title="Add it to the inventory" />
+                  {held !== null && (
+                    <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{held}</p>
+                  )}
+                  {count !== null && (
+                    <TypedCount
+                      count={count.of}
+                      label={`Type ${count.of} to see the lines`}
+                      hint={count.hint}
+                      value={typedCount}
+                      onChange={(text) => {
+                        setTyped({ text, trial: trialId });
+                        setCopy(null);
+                      }}
+                    />
+                  )}
+                  {ready && (
+                    <InventoryLines
+                      blocks={blocks}
+                      takeBack={takeBackText({
+                        replaced,
+                        added: chosen.some((c) => c.block === null)
+                          ? null
+                          : replaced.length < chosen.length,
+                        newGroup: form.where === 'hosts',
+                      })}
+                      newGroup={form.where === 'hosts'}
+                      names={[...mono, ...replaced.map((r) => r.args)]}
+                      onCopy={onCopy}
+                    />
+                  )}
+                  {ready && (
+                    <p className="text-xs text-(--color-text-secondary)">
+                      “Copy the whole block” is only for a site that does not set{' '}
+                      <span className="font-mono wrap-anywhere">
+                        bluebanquise_supervision_checks
+                      </span>{' '}
+                      yet. Where it is set, it would replace every other probe.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </AppDrawer>
   );
 }

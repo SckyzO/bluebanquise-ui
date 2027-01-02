@@ -1,7 +1,7 @@
 // The frame of the two drawers of the Overview, "Widgets" and "Display". Each choice applies at once.
-import { Button, Drawer } from '@sckyzo/cosmos-react';
+import { Button } from '@sckyzo/cosmos-react';
 import type { ReactNode, RefObject } from 'react';
-import { useWindow } from '../../components/table/widths';
+import { AppDrawer } from '../../components/AppDrawer';
 import type { useDrawerVoice } from './drawerVoice';
 import type { useOverviewChoices } from './overviewChoices';
 
@@ -25,7 +25,7 @@ export function OverviewDrawer({
 }: DrawerProps & {
   title: string;
   description: string;
-  width: string;
+  width: 'read' | 'work';
   voice: ReturnType<typeof useDrawerVoice>;
   /** The button that gives the choices back to the site. */
   reset: string;
@@ -34,28 +34,19 @@ export function OverviewDrawer({
   hasColumns?: boolean;
   children: ReactNode;
 }) {
-  const { phone } = useWindow();
   return (
-    <Drawer
-      open
+    <AppDrawer
+      title={title}
+      headingRef={heading}
+      description={description}
+      width={width}
+      hasColumns={hasColumns}
       onClose={onClose}
-      // The page behind stays in use, to see what changes. A phone has no room for both.
-      withBackdrop={phone}
-      width={phone ? 'w-full' : width}
-      initialFocus="title"
       returnFocus={returnFocus}
-    >
-      <Drawer.Header titleRef={heading} title={title} description={description} />
-      <Drawer.Body className={hasColumns ? 'overflow-hidden! p-0!' : undefined}>
-        <p role="status" className="sr-only">
-          <span key={said.n}>{said.words}</span>
-        </p>
-        {children}
-      </Drawer.Body>
-      <Drawer.Footer>
+      link={
         <Button
           variant="ghost"
-          size="sm"
+          className="-ms-3"
           disabled={!isKept}
           onClick={() => {
             forget();
@@ -66,10 +57,12 @@ export function OverviewDrawer({
         >
           {reset}
         </Button>
-        <Button size="sm" onClick={onClose}>
-          Done
-        </Button>
-      </Drawer.Footer>
-    </Drawer>
+      }
+    >
+      <p role="status" className="sr-only">
+        <span key={said.n}>{said.words}</span>
+      </p>
+      {children}
+    </AppDrawer>
   );
 }

@@ -5,6 +5,7 @@ import { SourceBanner } from '../app/SourceBanner';
 import { useMapMode } from '../components/maps/useMapMode';
 import { NewsBanner } from '../components/news/NewsBanner';
 import { NewsCounter } from '../components/news/NewsCounter';
+import { DrawerSlot } from '../components/AppDrawer';
 import { useWindow } from '../components/table/widths';
 import { countText } from '../data/clusterSize';
 import { selectInventorySize, useSnapshot } from '../data/source';
@@ -113,8 +114,15 @@ export function Overview() {
             <Kpis />
             <Cards newsHeight={newsHeight} />
           </div>
-          {opened === 'widgets' && <WidgetsDrawer onClose={close} returnFocus={adds} />}
-          {opened === 'display' && <DisplayDrawer onClose={close} returnFocus={displays} />}
+          <DrawerSlot of={opened}>
+            {(drawer) =>
+              drawer === 'widgets' ? (
+                <WidgetsDrawer onClose={close} returnFocus={adds} />
+              ) : (
+                <DisplayDrawer onClose={close} returnFocus={displays} />
+              )
+            }
+          </DrawerSlot>
         </AllocatedProvider>
       </NowDataProvider>
     </OverviewChoicesProvider>

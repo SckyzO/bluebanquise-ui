@@ -36,6 +36,7 @@ import {
   shortSet,
   upcomingPlans,
 } from './planned';
+import { DrawerSlot } from '../../components/AppDrawer';
 import { PlanPanel } from './PlanPanel';
 import { PlanRunnerBanner } from './PlanRunnerBanner';
 
@@ -171,7 +172,9 @@ export function PlannedTab() {
         timeZone={timeZone}
         onOpen={(id) => change('plan', id)}
       />
-      {plan !== null && <PlanPanel id={plan} onClose={() => change('plan', null)} />}
+      <DrawerSlot of={plan}>
+        {(id) => <PlanPanel id={id} onClose={() => change('plan', null)} />}
+      </DrawerSlot>
       {slot !== null && canWrite && (
         <PlanDialog at={slot} onClose={() => setSlot(null)} returnFocus={grid} />
       )}
