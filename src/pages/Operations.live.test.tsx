@@ -877,7 +877,7 @@ describe.each([
       await open('/operations?issue=c017', {}, role);
       expect(panel()).toHaveTextContent('Kernel errors (dmesg)');
       const jobs = role === 'operator' ? ['Jobs'] : [];
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', ...jobs, 'Power', 'Who']);
+      expect(columns()).toEqual(['', 'Node', 'Slurm', ...jobs, 'Power', 'Who']);
       expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
       expect(panel()).toHaveTextContent('nobody on it');
       expect(within(panel()).queryAllByText('No running job')).toHaveLength(jobs.length);
@@ -965,7 +965,7 @@ describe.each([
         [SUMMARIES.operation]: absent,
       });
       // slurmrestd answers, but no pack says that the host is a Slurm node.
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Who']);
+      expect(columns()).toEqual(['', 'Node', 'Who']);
       expect(panel()).not.toHaveTextContent(/running job/);
       act(() => setWindowWidth(390));
       const cards = within(panel()).getByRole('list', { name: 'Nodes' });

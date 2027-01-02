@@ -51,9 +51,9 @@ interface Cause {
 
 /**
  * A node's own signal in a few words: in maintenance, its first step back not done, named by its
- * id, as the number of steps can change; a latched check with how long ago; the signal's label, an alert's name or a Slurm state and reason. An alert's summary, which names the
- * node again, is in the title. A viewer reads the public label, and the step and the time, which
- * are no free text.
+ * id, as the number of steps can change; a latched check with how long ago; the signal's label, an
+ * alert's name or a Slurm state and reason. An alert's summary, which names the node again, is in
+ * the title. A viewer reads the public label, and the step and the time, which are no free text.
  */
 function causeOf(
   host: Host,
