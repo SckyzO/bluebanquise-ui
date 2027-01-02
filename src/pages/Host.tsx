@@ -33,7 +33,7 @@ import {
 import { useGpuNow } from '../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
 import { verdictOf } from '../data/verdict';
-import { HANDS_ON } from './hosts/frame';
+import { HANDS_ON } from '../components/frame';
 import { attentionRows, attentionText } from './host/attention';
 import {
   HostActionDialogs,

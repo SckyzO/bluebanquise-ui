@@ -77,7 +77,7 @@ export const usePaired = () => useSyncExternalStore(ROOMY.subscribe, ROOMY.onScr
 export const useTwoColumns = () =>
   useSyncExternalStore(TWO_COLUMNS.subscribe, TWO_COLUMNS.onScreen);
 
-/** Whether the list of Hosts scrolls in a frame of its own (hosts/frame.ts): Tailwind's `lg`. */
+/** Whether the list of Hosts scrolls in a frame of its own (components/frame.ts): Tailwind's `lg`. */
 export const useFramed = () => useSyncExternalStore(FRAMED.subscribe, FRAMED.onScreen);
 
 /**

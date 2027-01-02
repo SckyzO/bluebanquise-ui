@@ -11,7 +11,7 @@ import { countText } from '../data/clusterSize';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
 import { selectHosts, selectReads, selectSources, useSnapshot } from '../data/source';
-import { HANDS_ON } from './hosts/frame';
+import { HANDS_ON } from '../components/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';

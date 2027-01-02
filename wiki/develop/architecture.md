@@ -71,6 +71,18 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 `src/components/table/` holds what the tables share: the density, the common cells and the widths of the window where columns leave. A page writes its columns with them, so a new table looks like the others, and a rule changes in one place.
 
+## The pages
+
+Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFrame` (`src/components/PageFrame.tsx`), so that the buttons and the spaces are the same from one page to another. `make lint` refuses the `PageHeader` of Cosmos anywhere else, and `tests/e2e/page-head.spec.ts` measures the pages.
+
+| What they share      | The rule                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Buttons of the head  | 36 px high, 8 px apart. The order is what sets the page (`settings`), the links to a tool (`links`), then what acts (`actions`) |
+| The filled button    | One at most, and the last (`main`): what is done the most on this page                                                          |
+| Space between blocks | 24 px, under the head and between two cards. The Overview alone has 20 (`isTight`), to be whole in a window of 2560x1440        |
+| Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                         |
+| Space under a filter | 16 px between the filters and the list they filter                                                                              |
+
 ## The drawers
 
 Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they all look and act alike. `make lint` refuses the `Drawer` of Cosmos anywhere else. "Customize" is the exception: Cosmos draws it whole.
