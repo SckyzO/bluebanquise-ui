@@ -1,6 +1,7 @@
 // The cells of a row of Now, for its table and for the Overview's list. A viewer reads no free text
 // (types.ts): the public titles, and who, when and the kind of an update.
 import { Avatar, AvatarGroup, Badge } from '@sckyzo/cosmos-react';
+import { usePortraitOf } from '../../app/portraits';
 import { formatWhen } from '../../app/time';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
@@ -162,19 +163,25 @@ export function Age({
 
 /** An avatar and a name, "you" for the reader. When `oneLine`, the text is cut on its line. */
 export function Who({ row, oneLine = false }: { row: Row; oneLine?: boolean }) {
+  const portraitOf = usePortraitOf();
   const text = whoText(row);
   if (text === null) return <Nothing word="unknown" />;
   const { holders, startedBy } = row.who;
   const people = holders.length > 0 ? holders.map((h) => h.user) : startedBy ? [startedBy] : [];
   if (people.length === 0) return <span className="text-(--color-text-muted)">{text}</span>;
   return (
-    <span className="inline-flex max-w-full items-center gap-2">
+    // align-middle: on the baseline of a picture, the name goes up and the row grows.
+    <span className="inline-flex max-w-full items-center gap-2 align-middle">
       {/* The names say who: the avatars are for the eye. */}
       <span aria-hidden="true" className="-my-1 inline-flex shrink-0">
         {people.length === 1 ? (
-          <Avatar name={people[0]!} size="xs" />
+          <Avatar name={people[0]!} src={portraitOf(people[0]!)} size="xs" />
         ) : (
-          <AvatarGroup size="xs" max={3} avatars={people.map((name) => ({ name }))} />
+          <AvatarGroup
+            size="xs"
+            max={3}
+            avatars={people.map((name) => ({ name, src: portraitOf(name) }))}
+          />
         )}
       </span>
       {oneLine ? (

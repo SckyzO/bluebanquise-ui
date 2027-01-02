@@ -5,6 +5,7 @@ import { countText } from '../data/clusterSize';
 import type { Director } from '../sim/director';
 import { DemoLogin } from './DemoLogin';
 import { focusIfLost } from './focus';
+import type { Portraits } from './portraits';
 import type { Me } from './session';
 
 // Of the tab alone: another tab is another cluster, and may be someone else.
@@ -36,12 +37,14 @@ export function DemoGate({
   source,
   director,
   accounts,
+  portraits,
   password,
   children,
 }: {
   source: DataSource;
   director: Director;
   accounts: readonly Me[];
+  portraits: Portraits;
   password: string;
   /** The app, for who is logged in. */
   children: (account: Me, logOut: () => Promise<void>) => ReactNode;
@@ -67,6 +70,7 @@ export function DemoGate({
     <DemoLogin
       hosts={countText(source.getSnapshot().hosts.length)}
       accounts={accounts}
+      portraits={portraits}
       password={password}
       onLogIn={(next) => {
         keepUser(next.user);

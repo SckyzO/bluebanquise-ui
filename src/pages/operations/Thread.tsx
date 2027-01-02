@@ -3,6 +3,7 @@
 // node of the item, checked or not. Operators only: it holds notes and reasons.
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';
 import { useRef } from 'react';
+import { usePortraitOf } from '../../app/portraits';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
@@ -46,6 +47,7 @@ export function Thread({
   const timeZone = useTimeZone();
   const { store } = useSource();
   const { user, canWrite } = useRole();
+  const portraitOf = usePortraitOf();
   const set = fold(hosts);
   const heading = useRef<HTMLHeadingElement>(null);
   const { menuOf, dialog } = useRemoveText(heading);
@@ -104,6 +106,7 @@ export function Thread({
             <Comment
               key={entry.id}
               author={entry.by}
+              avatarSrc={portraitOf(entry.by)}
               time={<time dateTime={new Date(entry.at).toISOString()}>{when(entry.at)}</time>}
             >
               {menu === null ? (
