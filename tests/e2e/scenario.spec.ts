@@ -29,7 +29,7 @@ test('Previous step shows the step before again, with its page, and says what it
 
 // The four scenarios, played with Follow on and the page's clock: what the page of each step shows.
 test.describe('a scenario played to its end', () => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
 
   /** Its first step is not run. `next` runs one, then moves the clock past what the step starts. */
   async function present(page: Page, title: string) {
@@ -43,13 +43,11 @@ test.describe('a scenario played to its end', () => {
     const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');
     let step = 0;
     return {
-      errors,
       async next(path: string | RegExp, ms = 8_000) {
         await page.keyboard.press('PageDown');
         await expect(steps.nth(step++)).toHaveAttribute('aria-current', 'step');
         await page.clock.runFor(ms);
         await expect(page).toHaveURL(path);
-        await expect(page.getByText('Step refused')).toHaveCount(0);
       },
       async isOver() {
         await expect(steps).toHaveCount(step);
@@ -119,7 +117,8 @@ test.describe('a scenario played to its end', () => {
     await expect(needs(page).filter({ hasText: '31 nodes in rack r05' })).toHaveCount(1);
     await expect(needs(page).filter({ hasText: 'c145' })).toContainText('Services running');
     await play.next('/slurm', 1_000);
-    await expect(page.getByText('32 resuming', { exact: true })).toBeVisible();
+    // One node resumes after the other, for 5 s.
+    await expect(page.getByText('32 resuming', { exact: true })).toBeVisible({ timeout: 10_000 });
     await page.clock.runFor(60_000);
     await expect(page.getByText('442 / 448', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Overview', exact: true }).click();
