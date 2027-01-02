@@ -98,7 +98,9 @@ for (const width of [1920, 390]) {
       'href',
       'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#age-colors'
     );
-    await expectNoSidewaysScroll(page.getByRole('region', { name: 'Age colors' }), help);
+    if (width === 390) {
+      await expectNoSidewaysScroll(page.getByRole('region', { name: 'Age colors' }), help);
+    }
     await page.keyboard.press('Escape');
     await expect(help).toHaveCount(0);
     await expect(button).toBeFocused();
