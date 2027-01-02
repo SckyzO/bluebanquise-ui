@@ -5,7 +5,7 @@ import { scrollWidths, switchRole } from './helpers';
 
 const queue = (page: Page) =>
   page.getByRole('main').getByRole('region', { name: 'Slurm queue', exact: true });
-const drawer = (page: Page) => page.getByRole('dialog', { name: 'Display' });
+const drawer = (page: Page) => page.getByRole('dialog', { name: 'Widgets' });
 const form = (page: Page, name: string) =>
   drawer(page)
     .getByRole('radiogroup', { name: 'Slurm queue, its form' })
@@ -15,7 +15,7 @@ test.use({ viewport: { width: 2560, height: 1270 } });
 
 test('a person adds the queue and draws it by reason, and it stays so', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('button', { name: 'Add widget', exact: true }).click();
   await expect(queue(page)).toHaveCount(0);
   await drawer(page).getByRole('button', { name: 'Add Slurm queue' }).click();
   const partitions = queue(page).getByRole('table');
@@ -61,7 +61,7 @@ test('on a phone, the drawer has the choice of the form', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(queue(page).getByRole('table')).toBeVisible();
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await form(page, 'Reasons').click();
   await expect(form(page, 'Reasons')).toBeChecked();
   expect(await scrollWidths(page, 390)).toEqual([]);
