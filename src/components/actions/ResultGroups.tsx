@@ -274,8 +274,8 @@ export function Done({
       ) : (
         <Button
           variant="link"
-          size="sm"
-          className="text-sm no-underline"
+          // Cosmos underlines a link button: here only under the pointer.
+          className="not-hover:no-underline!"
           icon={ChevronDown}
           onClick={() => setAsked(true)}
         >
