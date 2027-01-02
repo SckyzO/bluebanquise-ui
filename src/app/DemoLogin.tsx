@@ -1,6 +1,7 @@
-import { Badge, Button, Card, Input } from '@sckyzo/cosmos-react';
+import { Avatar, Badge, Button, Card, Input } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
+import type { Portraits } from './portraits';
 import type { Me } from './session';
 
 const WRONG = 'Wrong user name or password.';
@@ -13,12 +14,14 @@ const WRONG_ID = 'login-error';
 export function DemoLogin({
   hosts,
   accounts,
+  portraits,
   password: expected,
   onLogIn,
 }: {
   /** How many hosts the cluster has, as text. */
   hosts: string;
   accounts: readonly Me[];
+  portraits: Portraits;
   password: string;
   onLogIn: (account: Me) => void;
 }) {
@@ -119,7 +122,13 @@ export function DemoLogin({
                   onClick={() => fillIn(user)}
                   className="focus-visible:focus-indicator flex h-7 w-full cursor-pointer items-center justify-between rounded-sm text-[13px]"
                 >
-                  <span className="text-brand-600 dark:text-brand-400 font-mono">{user}</span>{' '}
+                  <span className="flex items-center gap-2">
+                    {/* The name says who: the portrait is for the eye. */}
+                    <span aria-hidden="true" className="inline-flex">
+                      <Avatar name={user} src={portraits.get(user)} size="2xs" />
+                    </span>
+                    <span className="text-brand-600 dark:text-brand-400 font-mono">{user}</span>
+                  </span>{' '}
                   <Badge>{role}</Badge>
                 </button>
               </li>

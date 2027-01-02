@@ -12,6 +12,7 @@ import { LoggedOut } from './LoggedOut';
 import { LoggingOut } from './LoggingOut';
 import { LogOutContext } from './logOutContext';
 import type { Mode } from './mode';
+import { PortraitsContext } from './portraits';
 import { loadPreferences } from './preferences';
 import { routes } from './routes';
 import { LOGIN_REFUSED, LoginRefused, type Me } from './session';
@@ -75,9 +76,11 @@ export async function start(
     <DataSourceProvider source={started.source}>
       <DirectorProvider director={started.director}>
         <ToolsContext value={started.tools}>
-          <LogOutContext value={logOut}>
-            <App router={router} loaded={page} session={session} account={account} />
-          </LogOutContext>
+          <PortraitsContext value={started.portraits}>
+            <LogOutContext value={logOut}>
+              <App router={router} loaded={page} session={session} account={account} />
+            </LogOutContext>
+          </PortraitsContext>
         </ToolsContext>
       </DirectorProvider>
     </DataSourceProvider>

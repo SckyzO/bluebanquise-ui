@@ -75,5 +75,6 @@ export async function startLive(
     gate: null,
     logOut,
     tools,
+    portraits: new Map(),
   };
 }

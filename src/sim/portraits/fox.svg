@@ -1,0 +1,9 @@
+<svg id="demo-portrait" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <path d="M0 0h96v96H0z" fill="#2f7f88"/>
+  <path d="M12 8l30 20H54L84 8c4 20 3 34-2 44L48 90 14 52C9 42 8 28 12 8z" fill="#ee7b30"/>
+  <path d="M20 20l14 12-13 8zM76 20L62 32l13 8z" fill="#5c2413"/>
+  <path d="M14 52c12-3 24 2 34 16 10-14 22-19 34-16L48 90z" fill="#fff"/>
+  <circle cx="34" cy="49" r="4" fill="#33160d"/>
+  <circle cx="62" cy="49" r="4" fill="#33160d"/>
+  <ellipse cx="48" cy="80" rx="7" ry="6" fill="#33160d"/>
+</svg>

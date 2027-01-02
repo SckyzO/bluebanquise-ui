@@ -1,5 +1,6 @@
 import { Avatar, Button, Tooltip } from '@sckyzo/cosmos-react';
 import { ArrowRightLeft, Check, Hand } from 'lucide-react';
+import { usePortraitOf } from '../../app/portraits';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
@@ -31,6 +32,7 @@ export function ClaimLine({
   const { store } = useSource();
   const storeWrite = useStoreWrite();
   const { user } = useRole();
+  const portraitOf = usePortraitOf();
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
@@ -68,7 +70,7 @@ export function ClaimLine({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-(--color-border) py-px ps-px pe-2.5 text-xs text-(--color-text-base)">
           {/* The sentence names who: the avatar is for the eye. */}
           <span aria-hidden="true" className="inline-flex">
-            <Avatar name={claim.by} size="2xs" appearance="solid" />
+            <Avatar name={claim.by} src={portraitOf(claim.by)} size="2xs" appearance="solid" />
           </span>
           {/* An element of its own, so that its text does not start with the initials. */}
           <span>{`${mine ? 'You are' : `${claim.by} is`} on it since ${formatWhen(claim.since, now, timeZone)}`}</span>
