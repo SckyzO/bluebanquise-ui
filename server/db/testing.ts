@@ -1,8 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { isLivePlan } from '../../src/data/plans';
-import { buildBoard } from '../../src/store/board';
+import { buildBoard, newsOf } from '../../src/store/board';
+import type { StoreEntry } from '../../src/store/entries';
 import type { StorePlan } from '../../src/store/plans';
+import { mulberry32 } from '../../src/sim/rng';
 import { DbError, Outage, type Database, type Statements, type Value } from './database';
 import type { Migration, OpenOptions } from './migrations';
 import type { PlanRow, Repository } from './repository';
@@ -494,6 +496,33 @@ export async function testRemovedText(repository: Repository): Promise<void> {
   expect(await repository.hasRemovedText()).toBe(true);
 }
 
+/** The repository, on an empty database, counts the news as `newsOf` does, on a journal at random. */
+export async function testNews(repository: Repository): Promise<void> {
+  const draw = mulberry32(20261211);
+  const pick = <T>(from: readonly T[]): T => from[Math.floor(draw() * from.length)]!;
+  const users = ['jdoe', 'JDOE', 'alice', 'bbui', "o'neil", 'zoé'];
+  const kinds = ['note', 'logbook', 'action', 'claim', 'plan', 'removal'] as const;
+  const names = ['Start maintenance', 'start maintenance', 'Take out of production', 'Resume'];
+  const journal: StoreEntry[] = [];
+  await repository.write(async (rows) => {
+    for (let i = 0; i < 400; i += 1) {
+      const change = { kind: pick(kinds), action: pick([null, ...names]), by: pick(users) };
+      // Few times for many entries: most windows begin on one.
+      const at = now() + Math.floor(draw() * 20);
+      journal.push(await rows.addEntry({ ...OLD_NOTE, ...change, hosts: [], at }));
+    }
+  });
+  let counted = 0;
+  for (let from = now() - 1; from <= now() + 20; from += 1) {
+    for (const user of [...users, 'nobody']) {
+      const news = await repository.newsSince(from, user);
+      expect(news, `${user} from ${from}`).toEqual(newsOf(journal, from, user));
+      counted += news.notes * news.maintenances;
+    }
+  }
+  expect(counted).toBeGreaterThan(0);
+}
+
 /** For `testManyHosts`, about 7 s on SQLite when a statement takes all the hosts at once. */
 export const MANY_HOSTS_TIMEOUT = 60_000;
 
@@ -811,6 +840,7 @@ export function testPlans(open: () => Repository): void {
       buildBoard(
         {
           entries: [],
+          news: { notes: 0, maintenances: 0 },
           claims: [],
           plans: of,
           lastVisit: new Map(),

@@ -25,11 +25,14 @@ const RETURNS = new Set([
 /** End maintenance or Resume: a return to production. */
 export const isReturn = (action: string | null) => action !== null && RETURNS.has(action);
 
-// A maintenance started, by name whatever the kind, so a planned start counts.
-const STARTS = new Set([actionName('supervision', 'maintenance start'), TAKE_OUT_OF_PRODUCTION]);
+/** A maintenance started, by name whatever the kind, so a planned start counts. */
+export const STARTS: readonly string[] = [
+  actionName('supervision', 'maintenance start'),
+  TAKE_OUT_OF_PRODUCTION,
+];
 
 /** Start maintenance or Take out of production: what the news counts as a maintenance started. */
-export const isStart = (action: string | null) => action !== null && STARTS.has(action);
+export const isStart = (action: string | null) => action !== null && STARTS.includes(action);
 
 /**
  * The chip an entry goes under; null for a kind this client does not know. Claims and the removals

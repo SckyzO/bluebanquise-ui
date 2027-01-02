@@ -9,6 +9,7 @@ BBUI is one container, on the management node or on a machine that reaches it. I
 ## The machine
 
 - **Docker.**
+- **1 GB of memory** for the container. To keep it under that, add `--memory 1g` to the `docker run` command of [your installation](start.md). On a test database of 200,000 journal entries, BBUI took 600 MB at most. With a limit of 400 MB, Docker stopped it as it read the whole journal.
 - **Apache in https,** the one that serves the packs under `/webui/`. BBUI goes under the same name, for example `https://mgmt1.example.org/webui/bbui/`: the browser asks the packs itself, at `/webui/<pack>/api/` on the address of the page.
 - **The packs' accounts,** in `/etc/bluebanquise/webui/users.yml`. BBUI has none of its own.
 

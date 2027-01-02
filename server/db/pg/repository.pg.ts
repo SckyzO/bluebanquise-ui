@@ -14,6 +14,7 @@ import {
   NEW_PLAN,
   OLD_SCHEMAS,
   testManyHosts,
+  testNews,
   testOldRows,
   testPlans,
   testRemovedText,
@@ -94,6 +95,11 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       // PostgreSQL refuses a null character in a value.
       expect(await repository.entriesOn(['c\0'])).toEqual([]);
       expect(await repository.entriesOn(['c400', 'c\0'])).toEqual([both[1]]);
+      expect(logs).toEqual([]);
+    });
+
+    it('counts the news without reading the entries', async () => {
+      await testNews(repository);
       expect(logs).toEqual([]);
     });
 

@@ -14,7 +14,7 @@ import type {
   BbuiRecords,
   BbuiThread,
 } from '../../src/data/wire';
-import { boardFrom, buildBoard, oldestTimeOut, plansFrom } from '../../src/store/board';
+import { boardFrom, buildBoard, newsFrom, oldestTimeOut, plansFrom } from '../../src/store/board';
 import {
   checkActionRecord,
   checkClaim,
@@ -236,7 +236,7 @@ export function createServerStore(deps: {
       const revision = await repository.revision();
       const at = now();
       const visit = await repository.lastVisit(who.user);
-      const from = boardFrom(visit, at);
+      const from = boardFrom(at);
       const recent = await repository.entriesSince(from);
       // The titles of its returns: what was written while a node was out, for months at times.
       const out = oldestTimeOut(recent, visit, today, at);
@@ -244,6 +244,7 @@ export function createServerStore(deps: {
       return buildBoard(
         {
           entries: [...recent, ...older],
+          news: await repository.newsSince(newsFrom(visit, at), who.user),
           claims: await repository.claims(),
           plans: await repository.plans({ since: plansFrom(at) }),
           lastVisit: new Map(visit === null ? [] : [[who.user, visit]]),

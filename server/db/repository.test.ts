@@ -15,6 +15,7 @@ import {
   OLD_SCHEMAS,
   planRow,
   testManyHosts,
+  testNews,
   testOldRows,
   testPlans,
   testRemovedText,
@@ -53,6 +54,12 @@ describe('createRepository on a SQLite file', () => {
     const twice = write((rows) => rows.addClaim({ ...claim, hosts: ['c002', 'c001'] }));
     await expect(twice).rejects.toThrow(/unique/i);
     expect(await claims()).toEqual([{ ...claim, id: 'c-1' }]);
+    expect(logs).toEqual([]);
+    await db.close();
+  });
+
+  it('counts the news without reading the entries', async () => {
+    await testNews(createRepository(db, log));
     expect(logs).toEqual([]);
     await db.close();
   });
