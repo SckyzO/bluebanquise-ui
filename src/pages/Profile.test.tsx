@@ -1043,7 +1043,9 @@ describe('the Browser data tab', () => {
     const message = ask('Clear the browser data?').textContent ?? '';
     expect(message).toContain('Forgets which alerts were already notified');
     expect(message).not.toContain('notified again');
-    expect(message).toContain('and the views chosen for the maps and the lists.');
+    expect(message).toContain(
+      'and the views chosen for the maps and the lists. The site config stays.'
+    );
     expect(document.body.textContent).toContain(
       'Forgets the alerts already notified and the views chosen for the maps and the lists.'
     );

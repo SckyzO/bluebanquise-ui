@@ -67,7 +67,7 @@ const OUT_DESCRIPTION =
 const NODES_DESCRIPTION =
   'Up to 200 hosts. With Auto, a table while the map has a tile per host, the map above.';
 
-/** The most that the field takes. config.json takes more, and the field then keeps it. */
+/** The most that the field takes. config.json takes more: a larger value in use stays. */
 const CARDS_MOST = 999;
 
 const { min, max } = DOWN_RED_RANGE;

@@ -1,5 +1,5 @@
 import { FormRow, IconPicker, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
-import type { FocusEvent, Ref } from 'react';
+import { useEffect, useRef, type FocusEvent, type Ref } from 'react';
 import { DEFAULT_LINK_ICON, LINK_ICONS, loadAllIcons, useIconName } from '../../../app/linkIcons';
 import { CUSTOM_LINKS_MAX, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
@@ -39,6 +39,36 @@ function LinkIconPicker({
   );
 }
 
+/**
+ * Runs what it is given once no button of the mouse is down and the click is over: an error that
+ * shows as a field is left moves what is under it, and the press that left the field would miss.
+ */
+function useAfterPress() {
+  const pressed = useRef(false);
+  const waiting = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    const down = () => {
+      pressed.current = true;
+    };
+    const up = () => {
+      pressed.current = false;
+      for (const run of waiting.current.splice(0)) setTimeout(run);
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, []);
+  return (run: () => void) => {
+    if (pressed.current) waiting.current.push(run);
+    else setTimeout(run);
+  };
+}
+
 /** The cluster's name, the services the UI links to, and the custom links of the sidebar. */
 export function GeneralTab({
   fields,
@@ -49,6 +79,7 @@ export function GeneralTab({
 }) {
   const { text, draft, errors, pick, leave } = fields;
   const links = parseCustomLinks(draft[CUSTOM_LINKS]);
+  const afterPress = useAfterPress();
   // A typed field keeps the focus through Save and Discard, as the other fields do.
   const edit = (index: number, part: 'name' | 'url', value: string) =>
     pick(
@@ -58,7 +89,8 @@ export function GeneralTab({
     );
   // Another window that takes the focus leaves the field the active element: it is not left.
   const onLeave = (index: number, part: 'name' | 'url') => (e: FocusEvent) => {
-    if (document.activeElement !== e.currentTarget) leave(customLinkField(index, part));
+    if (document.activeElement === e.currentTarget) return;
+    afterPress(() => leave(customLinkField(index, part)));
   };
   return (
     <>

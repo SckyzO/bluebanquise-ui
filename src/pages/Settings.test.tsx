@@ -11,7 +11,6 @@ import {
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
-import { DirectorProvider, useDirector } from '../app/directorContext';
 import { Palette } from '../app/Palette';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useGlobalShortcuts } from '../app/shortcuts';
@@ -93,11 +92,9 @@ function RoleButtons() {
   );
 }
 
-// The ways the tests move: open the page under test, Back, and two links within Settings. And the
-// Director's switch of Prometheus.
+// The ways the tests move: open the page under test, Back, and two links within Settings.
 function Links({ path }: { path: string }) {
   const navigate = useNavigate();
-  const director = useDirector();
   return (
     <>
       <button type="button" onClick={() => void navigate(path)}>
@@ -111,9 +108,6 @@ function Links({ path }: { path: string }) {
       </button>
       <button type="button" onClick={() => void navigate('/settings?tab=general&x=1')}>
         go to x=1
-      </button>
-      <button type="button" onClick={() => director?.stopPrometheus(true)}>
-        stop Prometheus
       </button>
     </>
   );
@@ -136,11 +130,9 @@ function Navigation() {
 
 function Harness({
   path,
-  withDirector,
   previous,
 }: {
   path: string;
-  withDirector: boolean;
   /** A page visited before: Back from the form leads to it. */
   previous?: string;
 }) {
@@ -177,11 +169,7 @@ function Harness({
       <RoleProvider>
         <PreferencesProvider>
           <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-            {withDirector ? (
-              <DirectorProvider director={source.director}>{page}</DirectorProvider>
-            ) : (
-              page
-            )}
+            {page}
           </ConfigOverridesProvider>
         </PreferencesProvider>
       </RoleProvider>
@@ -192,13 +180,8 @@ function Harness({
 const become = (role: Role) =>
   fireEvent.click(screen.getByRole('button', { name: `become ${role}` }));
 
-function show(
-  role: Role = 'admin',
-  path = '/settings?tab=general',
-  withDirector = true,
-  previous?: string
-) {
-  const view = render(<Harness path={path} withDirector={withDirector} previous={previous} />);
+function show(role: Role = 'admin', path = '/settings?tab=general', previous?: string) {
+  const view = render(<Harness path={path} previous={previous} />);
   become(role);
   fireEvent.click(screen.getByRole('button', { name: 'open the page' }));
   return view;
@@ -624,7 +607,7 @@ describe('the Settings page', () => {
     });
   });
 
-  it('leaves a deployed Cards limit above 999 as it is', () => {
+  it('leaves a Cards limit in use above 999 as it is', () => {
     // config.json takes any positive integer.
     localStorage.setItem('bbui.config', JSON.stringify({ slurm: { partitionsCardsMax: 1000 } }));
     show('admin', '/settings?tab=pages');
@@ -873,6 +856,12 @@ describe('the Metrics section', () => {
     type('GPU allocated', 'avg(gpu_util)');
     fireEvent.keyDown(field('GPU allocated'), { key: 'Enter' });
     expect(stored()).toEqual({ kpis: { gpuAllocated: 'avg(gpu_util)' } });
+  });
+
+  it('shows an expression of several lines on one, its words apart', () => {
+    localStorage.setItem('bbui.config', JSON.stringify({ kpis: { clusterPower: 'a\n  and\nb' } }));
+    show('admin', DATA);
+    expect(field('Power')).toHaveValue('a and b');
   });
 
   it('Save stores the override, trimmed, and the others stay unset', () => {
@@ -1463,7 +1452,7 @@ describe('leaving Settings with unsaved changes', () => {
   });
 
   it('Back asks first, and Keep editing stays', async () => {
-    show('admin', '/settings?tab=general', true, '/alerts');
+    show('admin', '/settings?tab=general', '/alerts');
     type('Cluster name', 'orion');
     fireEvent.click(screen.getByRole('button', { name: 'go back' }));
     expect(asked()).toBeInTheDocument();
@@ -1542,7 +1531,7 @@ describe('the Custom links card', () => {
   const NO_NAME = 'Enter a name';
   const NO_URL = 'Enter an http or https URL';
 
-  it('a new row has no error until one of its fields is left empty', () => {
+  it('a new row has no error until one of its fields is left empty', async () => {
     show('admin');
     fireEvent.click(add());
     expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
@@ -1551,20 +1540,33 @@ describe('the Custom links card', () => {
     expect(unsaved()).toHaveLength(1);
     act(() => nameOf('Link 1').focus());
     act(() => urlOf('Link 1').focus());
-    expect(screen.getByText(NO_NAME)).toBeInTheDocument();
+    expect(await screen.findByText(NO_NAME)).toBeInTheDocument();
     // The URL is not left yet.
     expect(screen.queryByText(NO_URL)).not.toBeInTheDocument();
     expect(saveButton()).toHaveAccessibleDescription(FIX);
     act(() => add().focus());
-    expect(screen.getByText(NO_URL)).toBeInTheDocument();
+    expect(await screen.findByText(NO_URL)).toBeInTheDocument();
   });
 
-  it('a new row stays quiet while another window has the focus', () => {
+  it('the press that leaves a new row moves nothing until it is released', async () => {
+    show('admin');
+    fireEvent.click(add());
+    act(() => nameOf('Link 1').focus());
+    fireEvent.pointerDown(add());
+    act(() => add().focus());
+    await act(() => new Promise((done) => setTimeout(done)));
+    expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
+    fireEvent.pointerUp(add());
+    expect(await screen.findByText(NO_NAME)).toBeInTheDocument();
+  });
+
+  it('a new row stays quiet while another window has the focus', async () => {
     show('admin');
     fireEvent.click(add());
     act(() => nameOf('Link 1').focus());
     // The field is still the active element: the browser left, not the reader.
     fireEvent.blur(nameOf('Link 1'));
+    await act(() => new Promise((done) => setTimeout(done)));
     expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
   });
 

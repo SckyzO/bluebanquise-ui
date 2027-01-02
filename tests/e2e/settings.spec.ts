@@ -64,6 +64,23 @@ test('a new link is not in error until a field of it is left', async ({ page }) 
   await expect(card.getByText('Enter an http or https URL')).toHaveCount(0);
 });
 
+test('a slow click that leaves a new link still lands', async ({ page }) => {
+  await openSettings(page, 'general');
+  const card = page.getByRole('region', { name: 'Custom links' });
+  const add = card.getByRole('button', { name: 'Add a link' });
+  await add.click();
+  await card.locator('#config-customLinks-0-name').focus();
+  await add.scrollIntoViewIfNeeded();
+  const [before] = await boxes(page, add);
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await expect(add).toBeFocused();
+  await expect(card.getByText('Enter a name')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(card.locator('#config-customLinks-1-name')).toBeVisible();
+  await expect(card.getByText('Enter a name')).toHaveCount(1);
+});
+
 test('the banner of the demo has as much room above as below', async ({ page }) => {
   await openSettings(page, 'general');
   const banner = page

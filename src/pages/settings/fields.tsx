@@ -35,10 +35,12 @@ export function TextField({
   width?: string;
   expression?: boolean;
 }) {
+  // config.json may have an expression on several lines, which an input would join without a space.
+  const shown = expression ? value.replace(/\s*\n\s*/g, ' ') : value;
   return (
     // Small and in monospace, a PromQL expression fits on its line.
     <div className={expression ? `${width} [&_input]:font-mono [&_input]:text-xs` : width}>
-      <Input id={id} value={value} error={error} onChange={(e) => onChange(e.target.value)} />
+      <Input id={id} value={shown} error={error} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
