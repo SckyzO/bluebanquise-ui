@@ -281,6 +281,107 @@ test('a palette jump stopped by unsaved changes puts the focus in the question',
   await expect(ask.locator(':focus')).toHaveCount(1);
 });
 
+for (const width of [2560, 390]) {
+  test(`a widget chosen in Settings is on the Overview after Save, not before, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1270 });
+    await openSettings(page, 'pages');
+    const choose = page.getByRole('button', { name: 'Choose the map and the widgets' });
+    const drawer = page.getByRole('dialog', { name: 'Widgets' });
+    await choose.click();
+    await expect(drawer.getByRole('heading', { name: 'Widgets' })).toBeFocused();
+    await drawer.getByRole('button', { name: 'Add Storage', exact: true }).click();
+    await drawer.getByRole('switch', { name: 'Cluster map' }).click();
+    expect(await axeViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(choose).toBeFocused();
+    await expect(page.getByText('Load and power, What happened, Storage')).toBeVisible();
+    await expect(page.getByText('2 changes not saved, on Pages')).toBeVisible();
+
+    // Another tab of the browser has what is applied.
+    const overview = await page.context().newPage();
+    const card = (name: string) => overview.getByRole('region', { name, exact: true });
+    await overview.goto('/');
+    await expect(card('Cluster map')).toBeVisible();
+    await expect(card('Storage')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Configuration saved')).toBeVisible();
+    await expect(card('Storage')).toBeVisible();
+    await expect(card('Cluster map')).toHaveCount(0);
+  });
+}
+
+for (const width of [2560, 1920, 1366, 1280]) {
+  test(`the open drawer of the widgets leaves the save bar whole at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openSettings(page, 'pages');
+    const choose = page.getByRole('button', { name: 'Choose the map and the widgets' });
+    const drawer = page.getByRole('dialog', { name: 'Widgets' });
+    const bar = page.getByRole('region', { name: 'Unsaved changes' });
+    const isBeside = () =>
+      expect(async () => {
+        const [left, right] = await boxes(page, bar, drawer);
+        expect(left.x + left.width).toBeLessThan(right.x);
+        // A trial click fails on a button that something covers.
+        for (const name of ['Discard', 'Save changes'])
+          await bar.getByRole('button', { name }).click({ trial: true, timeout: 1000 });
+      }).toPass();
+    await choose.click();
+    await drawer.getByRole('button', { name: 'Add Storage', exact: true }).click();
+    await isBeside();
+    expect(await axeViolations(page)).toEqual([]);
+    const [tight] = await boxes(page, bar);
+    await page.keyboard.press('Shift+D');
+    await expect(page.getByRole('region', { name: 'Director' })).toBeVisible();
+    await isBeside();
+    await page.keyboard.press('Shift+D');
+
+    // With the drawer closed, it is as wide as the page again.
+    await drawer.getByRole('button', { name: 'Close drawer' }).click();
+    await expect(async () => {
+      const [whole] = await boxes(page, bar);
+      expect(whole.width).toBeGreaterThan(tight.width);
+    }).toPass();
+
+    // "Choose…" may be under the drawer: after Save, the focus is in the drawer.
+    await choose.click();
+    await isBeside();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Configuration saved')).toBeVisible();
+    await expect(drawer.getByRole('heading', { name: 'Widgets' })).toBeFocused();
+  });
+}
+
+test('Save while the drawer of the widgets slides out does not lose the focus', async ({
+  page,
+}) => {
+  await openSettings(page, 'pages');
+  const choose = page.getByRole('button', { name: 'Choose the map and the widgets' });
+  await choose.click();
+  const drawer = page.getByRole('dialog', { name: 'Widgets' });
+  await drawer.getByRole('button', { name: 'Add Storage', exact: true }).click();
+  // In the page, so that Save comes before the drawer has slid out.
+  const save = await page.getByRole('button', { name: 'Save changes' }).elementHandle();
+  const wasLeaving = await drawer
+    .getByRole('button', { name: 'Close drawer' })
+    .evaluate(async (cross: HTMLElement, button) => {
+      cross.click();
+      await new Promise(requestAnimationFrame);
+      const isLeaving = cross.isConnected && cross.closest('[inert]') !== null;
+      (button as HTMLElement).focus();
+      (button as HTMLElement).click();
+      return isLeaving;
+    }, save);
+  expect(wasLeaving).toBe(true);
+  await expect(page.getByText('Configuration saved')).toBeVisible();
+  await expect(choose).toBeFocused();
+});
+
 test('leaving Settings with unsaved changes asks first, and a tab switch does not', async ({
   page,
 }) => {
@@ -601,8 +702,11 @@ for (const [tab, width] of [
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    if (tab === 'profile') await page.goto('/profile?tab=node-map');
-    else await openSettings(page, tab);
+    if (tab === 'profile') {
+      await page.goto('/profile?tab=node-map');
+      // The key does nothing before the page is there.
+      await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible();
+    } else await openSettings(page, tab);
     await page.keyboard.press('Shift+D');
     const card = page.getByRole('region', { name: 'Director' });
     await expect(card).toBeVisible();
