@@ -381,7 +381,7 @@ describe('stop the rest', () => {
     press('Stop the rest');
     play(5 * MIN);
     expect(sizes()).toEqual([50, 50, 50]);
-    expect(NOT_SENT_STOPPED).toBe('Not sent: stopped.');
+    expect(NOT_SENT_STOPPED).toBe('Not sent: you stopped the rest.');
     expect(now(id).batches!.map((b) => b.refused)).toEqual([
       ...Array.from({ length: 3 }, () => null),
       ...Array.from({ length: 5 }, () => NOT_SENT_STOPPED),

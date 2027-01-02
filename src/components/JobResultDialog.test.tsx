@@ -1,16 +1,18 @@
 import { LinkProvider } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
-import { RoleContext, roleValue } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL } from '../data/fixtures/can';
 import type { ActionJob } from '../data/model';
 import { expand, fold } from '../data/nodeset';
-import { DataSourceProvider } from '../data/source';
+import { DataSourceProvider, selectActions, useSnapshot, type Can } from '../data/source';
 import { createSimulatorSource } from '../sim';
-import { jobOf } from './actions/fixtures/dialog';
+import { BatchRunner } from './actions/BatchRunner';
+import { dialogSource, jobOf } from './actions/fixtures/dialog';
+import { useNodeAction } from './actions/useNodeAction';
 import { JobResultDialog } from './JobResultDialog';
 
 afterEach(() => {
@@ -49,7 +51,7 @@ const Path = () => {
   return <p data-testid="path">{pathname + search}</p>;
 };
 
-function mount(job: ActionJob, at = '/') {
+function mount(job: ActionJob, at = '/', role: Role = 'operator', can: Can = CAN_ALL) {
   const onClose = vi.fn();
   const Page = () => {
     const opener = useRef<HTMLButtonElement>(null);
@@ -61,18 +63,20 @@ function mount(job: ActionJob, at = '/') {
       </>
     );
   };
-  render(
+  const { unmount } = render(
     <DataSourceProvider source={createSimulatorSource()}>
-      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, can, null)}>
         <MemoryRouter initialEntries={[at]}>
           <LinkProvider component={AppLink}>
-            <Page />
+            <BatchRunner>
+              <Page />
+            </BatchRunner>
           </LinkProvider>
         </MemoryRouter>
       </RoleContext>
     </DataSourceProvider>
   );
-  return { onClose };
+  return { onClose, unmount };
 }
 
 const dialog = () => screen.getByRole('dialog');
@@ -90,14 +94,14 @@ const boxes = () =>
         .map((a) => a.textContent),
     }));
 
+const counts = () => inDialog().queryByRole('list', { name: 'Nodes by state' })?.textContent;
+
 describe('the result of a job', () => {
   it('names every node that failed, under its reason, the most nodes first', () => {
     mount(resume(ODD, 7, 37));
-    expect(dialog()).toHaveAccessibleName('Resume: 44 of 147 nodes failed');
-    expect(dialog()).toHaveAccessibleDescription(
-      /^Slurm · asked by sadams · .+ · job 60faed71-3b3a$/
-    );
-    expect(inDialog().getByRole('img')).toHaveAccessibleName(/44.*103/);
+    expect(dialog()).toHaveAccessibleName('Resume: 44 of 147 failed');
+    expect(dialog()).toHaveAccessibleDescription(/^Slurm · asked by sadams · .+ ago$/);
+    expect(counts()).toBe('Failed 44Done 103');
     expect(boxes()).toEqual([
       {
         reason: 'scontrol update NodeName=node State=RESUME failed: Invalid node state transition',
@@ -106,7 +110,6 @@ describe('the result of a job', () => {
       { reason: 'Unable to contact slurm controller', nodes: ODD.slice(0, 7) },
     ]);
     expect(button('Close')).toHaveFocus();
-    expect(inDialog().queryByRole('button', { name: /retry/i })).toBeNull();
   });
 
   it('says "you" for the reader', () => {
@@ -144,24 +147,58 @@ describe('the result of a job', () => {
 
   it('with one reason, leaves Hosts to its box', () => {
     mount(resume(ODD, 0, 147));
-    expect(dialog()).toHaveAccessibleName('Resume: all 147 nodes failed');
+    expect(dialog()).toHaveAccessibleName('Resume: 147 of 147 failed');
     expect(boxes()).toHaveLength(1);
     expect(inDialog().queryByRole('button', { name: /^Open the/ })).toBeNull();
     expect(dialog()).not.toHaveTextContent('done');
   });
 
-  it('has no link to Hosts for a set too long for an address, which it still copies', () => {
+  it('of hundreds of nodes with one reason, gives their set and not a link each, and still copies them', () => {
     const scattered = Array.from({ length: 700 }, (_, i) => `c${2 * i + 1001}`);
     mount(resume(scattered, 0, 700));
+    expect(inDialog().queryAllByRole('link')).toEqual([]);
+    expect(dialog()).toHaveTextContent('c[1001,1003,1005] and 697 more');
+    // The set is too long for an address.
     expect(inDialog().queryByRole('button', { name: 'Open in Hosts' })).toBeNull();
     expect(button('Copy the 700')).toBeInTheDocument();
+  });
+
+  it('Retry asks first, on the nodes of the reason, with the reason given', () => {
+    mount(resume(ODD, 7, 37, { reason: 'fan swap' }));
+    fireEvent.click(button('Retry the 7'));
+    // Nothing goes yet: somebody else may have sent it, and hours ago.
+    expect(dialog()).toHaveAccessibleName('Resume 7 nodes');
+    expect(inDialog().getByRole('textbox', { name: /^Reason/ })).toHaveValue('fan swap');
+    expect(inDialog().getByRole('textbox', { name: /^Reason/ })).toHaveFocus();
+    expect(button('Resume 7 nodes')).toBeEnabled();
+  });
+
+  it('has no Retry that the role could not send', () => {
+    const reset = (hosts: string[]) =>
+      resume(hosts, 2, 0, { pack: 'operation', action: 'power reset' });
+    const { unmount } = mount(reset(['c1', 'c2', 'c3']));
+    // An operator resets one node at a time.
+    expect(inDialog().queryByRole('button', { name: /^Retry/ })).toBeNull();
+    unmount();
+    mount(reset(['c1', 'c2', 'c3']), '/', 'admin');
+    expect(button('Retry the 2')).toBeInTheDocument();
+  });
+
+  it('has no Retry where BBUI does not act on the packs, nor for an action with no dialog', () => {
+    const { unmount } = mount(resume(ODD, 7, 0), '/', 'admin', { ...CAN_ALL, actions: false });
+    expect(inDialog().queryByRole('button', { name: /^Retry/ })).toBeNull();
+    unmount();
+    mount(resume(ODD, 7, 0, { pack: 'supervision', action: 'probe' }), '/', 'admin');
+    expect(dialog()).toHaveAccessibleName('Probe now: 7 of 147 failed');
+    expect(inDialog().queryByRole('button', { name: /^Retry/ })).toBeNull();
+    expect(button('Close')).toHaveFocus();
   });
 
   it('of one node, gives its reason whole and its page', () => {
     mount(resume(['c017'], 0, 1));
     expect(dialog()).toHaveAccessibleName('Resume: c017 failed');
     expect(boxes()).toEqual([{ reason: refusal('c017').detail, nodes: [] }]);
-    expect(inDialog().queryByRole('img')).toBeNull();
+    expect(counts()).toBeUndefined();
     expect(inDialog().queryByRole('button', { name: /^Copy/ })).toBeNull();
     fireEvent.click(button('Open c017'));
     expect(path()).toBe('/hosts/c017');
@@ -175,7 +212,7 @@ describe('the result of a job', () => {
   it('that nothing failed names the nodes at once, with the reason given', () => {
     const hosts = expand('c[101-132]');
     mount(resume(hosts, 0, 0, { reason: 'fan swap' }));
-    expect(dialog()).toHaveAccessibleName('Resume: 32 nodes done');
+    expect(dialog()).toHaveAccessibleName('Resume: 32 of 32 done');
     expect(dialog()).toHaveTextContent('c[101-132]');
     expect(dialog()).toHaveTextContent('Reason given: "fan swap"');
     expect(inDialog().queryByRole('group')).toBeNull();
@@ -197,8 +234,9 @@ describe('the result of a job', () => {
         nodes: hosts,
       },
     ]);
-    expect(inDialog().queryByRole('img')).toBeNull();
+    expect(counts()).toBe('No result 60');
     expect(dialog()).not.toHaveTextContent(/nodes failed|nodes done/);
+    expect(inDialog().queryByRole('button', { name: /^Retry/ })).toBeNull();
   });
 
   it('with no result for its one node, says so of that node', () => {
@@ -221,5 +259,44 @@ describe('the result of a job', () => {
       'role',
       'alert'
     );
+  });
+});
+
+describe('the result of a job that this tab started', () => {
+  const HOSTS = expand('c[001-101]');
+  const RESET = { pack: 'operation', action: 'power reset' } as const;
+  const done = (hosts: string[]) =>
+    Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: 'reset' }]));
+
+  it('opens its whole action, with the batches that the packs list no longer', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { packs, publish, wrap } = dialogSource();
+    let send: ReturnType<typeof useNodeAction> | undefined;
+    const Page = () => {
+      const sendNow = useNodeAction();
+      useEffect(() => void (send = sendNow), [sendNow]);
+      const [shown, setShown] = useState<ActionJob | null>(null);
+      const last = useSnapshot(selectActions)[0]!;
+      return (
+        <>
+          <button onClick={() => setShown(last)}>Open</button>
+          {shown !== null && <JobResultDialog job={shown} onClose={() => {}} />}
+        </>
+      );
+    };
+    render(wrap(<Page />, 'admin'));
+    act(() => void send!('powerReset', HOSTS, 'new BIOS settings'));
+    const batch = (n: number) => vi.mocked(packs.power).mock.calls[n - 1]![0];
+    for (const n of [1, 2, 3]) {
+      // The list holds the last job alone.
+      act(() => publish([jobOf(`j-power-${n}`, batch(n), done(batch(n)), RESET)]));
+      act(() => void vi.advanceTimersByTime(10_000));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(dialog()).toHaveAccessibleName('Power reset: 101 of 101 done');
+    expect(dialog()).toHaveAccessibleDescription(/ · 3 batches of 50$/);
+    // The pack keeps no reason for a power change; this tab does.
+    expect(dialog()).toHaveTextContent('Reason given: "new BIOS settings"');
   });
 });

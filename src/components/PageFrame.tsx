@@ -2,9 +2,10 @@ import type { ReactNode, Ref } from 'react';
 import { HANDS_ON } from './frame';
 
 /**
- * What a page holds, from its head down, 24 px apart; the tabs leave 20 px under them by themselves.
- * `isTight` is for the Overview alone, whose 20 px keep it whole in a window of 2560x1440. `fills`
- * gives what it holds the height of the screen (frame.ts).
+ * What a page holds. Its head, which comes first, has 20 px under it on every page, as the tabs do,
+ * and what follows is 24 px apart. `isTight` makes that 20 too, for the Overview and for a host,
+ * whose Overview is then seen whole in more windows. `fills` gives what it holds the height of the
+ * screen (frame.ts).
  */
 export function PageFrame({
   ref,
@@ -20,7 +21,7 @@ export function PageFrame({
   return (
     <div
       ref={ref}
-      className={`flex flex-col ${isTight ? 'gap-5' : 'gap-6'} ${fills ? HANDS_ON : ''}`}
+      className={`flex flex-col ${isTight ? 'gap-5' : 'gap-6 *:first:-mb-1'} ${fills ? HANDS_ON : ''}`}
       data-fills-page={fills || undefined}
     >
       {children}

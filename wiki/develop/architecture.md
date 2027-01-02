@@ -79,7 +79,8 @@ Every page starts with a `PageHead` (`src/components/PageHead.tsx`) in a `PageFr
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Buttons of the head  | 36 px high, 8 px apart. The order is what sets the page (`settings`), the links to a tool (`links`), then what acts (`actions`) |
 | The filled button    | One at most, and the last (`main`): what is done the most on this page                                                          |
-| Space between blocks | 24 px, under the head and between two cards. The Overview alone has 20 (`isTight`), to be whole in a window of 2560x1440        |
+| Space under the head | 20 px on every page, and on every tab of a host, whose top must not move from one to another                                    |
+| Space between blocks | 24 px, as between two cards. The Overview and the Overview tab of a host have 20 (`isTight`), to be seen whole in more windows  |
 | Space under the tabs | 20 px, which the `Tabs` of Cosmos leave                                                                                         |
 | Space under a filter | 16 px between the filters and the list they filter                                                                              |
 
@@ -101,6 +102,16 @@ Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they al
 `src/components/drawerWidths.ts` alone chooses the widths. An issue takes `work` up to 1920 px and `wide` from there, where its table has room for one more column. It also gives the margin that the calendar of Planned takes beside the drawer of a plan, so that the days at the end of the week stay in sight. No other page makes room.
 
 Draw a drawer inside a `DrawerSlot`, with what it is `of`, or null when it is closed. The slot keeps the last one while it slides out, then unmounts it: a closed drawer asks for nothing, and a form starts empty the next time. Give the drawer its `subject` too, such as the id of the plan: when it changes, the drawer shows another thing, so it goes back to its top and the focus to its title.
+
+## The window of a result
+
+An action has one window for its result, whatever opened it: the dialog that sent it, the bell or a table. `src/components/actions/ResultView.tsx` is the window, and `sentResult.ts`, beside it, says what it counts. Its choices:
+
+- It never gives a count that nobody knows. A pack gives its results as the job ends, so until then the window says "running on 12 nodes".
+- A node that was never sent is "Not sent", in orange, and not a failure. A batch that the pack refused is a failure, with its reason.
+- "Retry" from the bell or a table asks first, with the nodes and the reason filled in, as the result may be old. There is no "Retry" for a job that ended with no result at all, since some of its nodes may be done, nor for "Probe now".
+- It stays short on a large cluster. Past 200 failed nodes for one reason, it gives their set in place of a tag for each, cuts a set past 600 characters, and puts the reasons past the first 50 in one box.
+- The notices say nothing of an action while its window is open in the same page. Closed before the end, one says the result.
 
 ## Views that follow the size of the cluster
 

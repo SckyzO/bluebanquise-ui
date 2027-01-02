@@ -44,6 +44,9 @@ const BATCHES: Batches = {
   stop: () => {},
   resume: () => {},
   get: () => undefined,
+  of: () => undefined,
+  seen: () => [],
+  isOpen: () => false,
   counts: () => false,
 };
 

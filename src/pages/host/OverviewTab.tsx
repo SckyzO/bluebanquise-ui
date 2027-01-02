@@ -30,7 +30,7 @@ const TakesTheRest = ({ least, children }: { least: string; children: ReactNode 
   </div>
 );
 
-const COLUMN = 'flex min-w-0 flex-col gap-6';
+const COLUMN = 'flex min-w-0 flex-col gap-5';
 
 /**
  * The Overview, under the page's header, tiles and links row, laid out by its own width (a
@@ -83,7 +83,7 @@ export function OverviewTab({
   const hasLogs = !absent.has('logs');
   return (
     <div ref={root} className="@container/overview flex grow flex-col">
-      <div className="grid grid-cols-1 gap-6 @min-[48rem]/overview:grid-cols-2 @min-[87.5rem]/overview:grow @min-[87.5rem]/overview:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 @min-[48rem]/overview:grid-cols-2 @min-[87.5rem]/overview:grow @min-[87.5rem]/overview:grid-cols-3">
         <div className={COLUMN}>
           {todo?.(width !== 'wide')}
           {!absent.has('probes') && (

@@ -457,7 +457,7 @@ test('a long drain reason wraps in the panel of an issue at 390 px', async ({ pa
     await dialog.getByLabel(/^Reason/).fill(RACK_REASON);
     await dialog.getByRole('button', { name: /^Drain/ }).click();
     // The dialog then follows the job.
-    await expect(page.getByRole('dialog', { name: `Drain ${host}: 1 of 1 done` })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: `Drain: ${host} done` })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('group', { name: 'Slurm' })).toContainText(RACK_REASON);

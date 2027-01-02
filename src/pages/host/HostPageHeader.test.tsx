@@ -656,7 +656,7 @@ describe('HostPageHeader', () => {
     expect(menu.getByRole('menuitem', { name: 'Power off…' })).toBeEnabled();
   });
 
-  it("Acknowledge error… asks a reason, sends act.ack(['c017'], reason, 'jdoe') and toasts 'Acknowledge error c017'", () => {
+  it("Acknowledge error… asks a reason, sends act.ack(['c017'], reason, 'jdoe') and shows its result", () => {
     const real = createSimulatorSource();
     const ack = vi.fn(real.act.ack);
     mount('c017', { source: { ...real, act: { ...real.act, ack } } as DataSource });
@@ -667,9 +667,8 @@ describe('HostPageHeader', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Acknowledge error on c017' }));
     expect(ack).toHaveBeenCalledWith(['c017'], 'fixed', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Acknowledge error c017', expect.anything());
     // The dialog stays, turned into its result: Close ends it.
-    expect(dialog).toHaveAccessibleName(/^Acknowledge error on c017: \d of 1 done$/);
+    expect(dialog).toHaveAccessibleName(/^Acknowledge error: (running on c017|c017 done)$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -774,8 +773,8 @@ describe('HostPageHeader', () => {
       expect.objectContaining({ hosts: ['c017'], action: 'Resume', text: 'fan replaced' }),
       'jdoe'
     );
-    // The dialog turns into its result, node by node.
-    expect(dialog).toHaveAccessibleName(/^Resume c017: \d of 1 done$/);
+    // The dialog turns into its result.
+    expect(dialog).toHaveAccessibleName(/^Resume: (running on c017|c017 done)$/);
   });
 
   it('Network (PXE)… asks a reason too, then sets the next boot', () => {
@@ -790,7 +789,7 @@ describe('HostPageHeader', () => {
     });
     fireEvent.click(dialog.getByRole('button', { name: 'Next boot: network (PXE) on c001' }));
     expect(power).toHaveBeenCalledWith(['c001'], 'pxe', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Next boot: network (PXE) c001', expect.anything());
+    expect(screen.getByRole('dialog')).toHaveAccessibleName(/^Next boot: network \(PXE\): /);
   });
 
   it('a downgrade with a dialog open closes it and sends nothing', () => {

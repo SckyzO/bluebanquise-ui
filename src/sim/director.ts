@@ -34,6 +34,8 @@ export interface DirectorState {
   prometheusDown: boolean;
   /** Why the last step did not run (a pack refused it); null otherwise. */
   error: string | null;
+  /** How many steps were refused since the cluster was made: two refusals in a row can read the same. */
+  refusals: number;
 }
 
 export interface Director {
@@ -137,6 +139,7 @@ const INITIAL: Omit<DirectorState, 'size'> = {
   frozen: false,
   prometheusDown: false,
   error: null,
+  refusals: 0,
 };
 
 export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Director {
@@ -222,7 +225,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     const following = scenario.steps[step + 1];
     const error = play(following);
     if (error !== null) {
-      set({ auto: false, error });
+      set({ auto: false, error, refusals: state.refusals + 1 });
       env.publish();
       return;
     }
@@ -284,7 +287,8 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
         if (move.kind !== 'step' || !move.auto) playMove(i);
       });
     });
-    set({ step, auto: false, frozen, prometheusDown, error });
+    const refusals = state.refusals + (error === null ? 0 : 1);
+    set({ step, auto: false, frozen, prometheusDown, error, refusals });
     env.publish();
   }
 

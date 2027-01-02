@@ -1,15 +1,20 @@
-import { Modal, SegmentedControl } from '@sckyzo/cosmos-react';
+import { Modal, SegmentedControl, toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulatorSource } from '../sim';
 import type { Director as DirectorModel, DirectorState } from '../sim/director';
 import { DirectorBadge } from './DirectorBadge';
 import { DirectorHost } from './DirectorHost';
+import { useDirectorState } from './directorContext';
+import { focusIfLost } from './focus';
 import { useDirectorShown } from './useDirectorShown';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function Where() {
   const { pathname, search } = useLocation();
@@ -375,6 +380,29 @@ describe('the Director', () => {
     expect(panel()).toBeInTheDocument();
   });
 
+  it('keeps the focus on its own buttons when it shrinks and when it opens again', () => {
+    show('/?director=1');
+    const collapse = () => screen.getByRole('button', { name: 'Collapse the Director' });
+    const expand = () => screen.getByRole('button', { name: 'Expand the Director' });
+    collapse().focus();
+    fireEvent.click(collapse());
+    expect(expand()).toHaveFocus();
+    fireEvent.click(expand());
+    expect(collapse()).toHaveFocus();
+  });
+
+  it('leaves the focus where it is when it opens, and when something else has it', () => {
+    show('/?director=1');
+    expect(document.body).toHaveFocus();
+    const field = screen.getByLabelText('Field');
+    field.focus();
+    // A click sent by script does not take the focus, as a press of Safari's does not.
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the Director' }));
+    expect(field).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand the Director' }));
+    expect(field).toHaveFocus();
+  });
+
   it('names each button of the pill with the words it shows, for voice control', () => {
     show('/?director=1');
     fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
@@ -389,6 +417,50 @@ describe('the Director', () => {
     // An icon alone: the name starts with the words of the button of the card, as its tooltip does.
     expect(buttons[0]).toHaveAccessibleName(/^Previous step/);
     expect(buttons[0]).toHaveAttribute('title', expect.stringMatching(/^Previous step/));
+  });
+
+  it('says each time that a step is refused, for the same reason too', () => {
+    const error = vi.spyOn(toast, 'error');
+    const { source } = show('/?director=1');
+    vi.spyOn(source.director.scenarios[0].steps[0], 'run').mockImplementation(() => {
+      throw new Error('Not now.');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'GPU failure on g042' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenLastCalledWith('Step refused', { description: 'Not now.' });
+  });
+
+  it('gives Start the focus before a page that loses a part with the step back can', () => {
+    const source = createSimulatorSource();
+    /** As the banner of a missed plan: it gives the focus to the page's heading as it goes. */
+    function Banner() {
+      useEffect(() => focusIfLost, []);
+      return <p>Banner</p>;
+    }
+    function Page() {
+      const { step } = useDirectorState(source.director);
+      return (
+        <main>
+          <h1>Page</h1>
+          {step >= 0 && <Banner />}
+        </main>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/?director=1']}>
+        <Page />
+        <Host director={source.director} />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Rack r05 power loss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    const previous = screen.getByRole('button', { name: 'Previous step' });
+    previous.focus();
+    fireEvent.click(previous);
+    expect(screen.queryByText('Banner')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveFocus();
   });
 
   it('leaves the arrows to a widget that uses them', () => {
@@ -476,6 +548,7 @@ describe('the Director', () => {
       frozen: false,
       prometheusDown: false,
       error: null,
+      refusals: 0,
     };
     const director = { ...source.director, subscribe: () => () => {}, getState: () => state };
     render(
