@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
-import { blocksSave, type NodeMapStyle } from '../../components/nodeMapStyle';
+import { blocksSave, styleChanges, type NodeMapStyle } from '../../components/nodeMapStyle';
 
 type Choice = 'site' | 'own';
 
@@ -9,6 +9,8 @@ export type OwnStyleDraft = {
   choice: Choice;
   draft: NodeMapStyle;
   dirty: boolean;
+  /** As the bar counts them: taking a style of one's own is one. */
+  changeCount: number;
   blocked: boolean;
   setDraft: (next: NodeMapStyle) => void;
   pick: (next: string) => void;
@@ -20,17 +22,7 @@ export type OwnStyleDraft = {
   cancelBack: () => void;
 };
 
-// Two styles are the same when they say the same thing, whatever the order of their keys.
-const canonical = (value: unknown): unknown =>
-  value !== null && typeof value === 'object'
-    ? Object.fromEntries(
-        Object.entries(value)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([key, inner]) => [key, canonical(inner)])
-      )
-    : value;
-const same = (a: NodeMapStyle, b: NodeMapStyle) =>
-  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+const same = (a: NodeMapStyle, b: NodeMapStyle) => styleChanges(a, b) === 0;
 
 /**
  * The draft of each person's own node map style. It lives above the page's tabs, so a closed
@@ -46,7 +38,9 @@ export function useOwnStyleDraft(): OwnStyleDraft {
 
   const saved = personal ?? site;
   // With no own style saved yet, picking one is itself unsaved: Save keeps a copy of the site style.
-  const dirty = choice === 'own' && (personal === null || !same(draft, personal));
+  const changeCount =
+    choice === 'own' ? (personal === null ? 1 : 0) + styleChanges(saved, draft) : 0;
+  const dirty = changeCount > 0;
   const blocked = blocksSave(draft);
 
   // Another tab saved or dropped the own style: show it, unless a draft is open here.
@@ -94,6 +88,7 @@ export function useOwnStyleDraft(): OwnStyleDraft {
     choice,
     draft,
     dirty,
+    changeCount,
     blocked,
     setDraft,
     pick,
