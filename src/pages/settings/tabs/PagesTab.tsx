@@ -108,6 +108,7 @@ export function PagesTab({
       <SettingsSection
         id="overview"
         title="Overview"
+        help="overview"
         description="When the compute nodes that are down turn their tile red, and how the page starts for whoever has not changed it"
         headingRef={headingRef}
       >
@@ -171,6 +172,7 @@ export function PagesTab({
       <SettingsSection
         id="maps"
         title="Cluster map"
+        help="maps"
         description="How the map of the cluster starts, by its number of hosts"
       >
         <FormRow label={MAPS.layout}>
@@ -200,6 +202,7 @@ export function PagesTab({
       <SettingsSection
         id="slurm"
         title="Slurm"
+        help="slurm"
         description="How the Slurm page lists the nodes, the partitions and the nodes out of production"
       >
         <FormRow label={NODES_LAYOUT_LABEL} description={NODES_DESCRIPTION}>
@@ -239,6 +242,7 @@ export function PagesTab({
       <SettingsSection
         id="alerts"
         title="Alerts"
+        help="alerts"
         description="How the Alerts page starts, for whoever has not changed it"
       >
         <FormRow
@@ -255,6 +259,7 @@ export function PagesTab({
       <SettingsSection
         id="host-page"
         title="Host page"
+        help="host-page"
         description="How the host page says whether a host is in production"
       >
         <FormRow label={VERDICT_COLOR_LABEL} description={VERDICT_COLOR_DESCRIPTION}>

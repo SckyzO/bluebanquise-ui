@@ -51,6 +51,7 @@ describe('renderTemplate', () => {
         prometheus: 'http://mg1:9090',
         thanos: 'http://mg1:10902',
       },
+      wikiUrl: '',
       slurm: { partitionsLayout: 'auto', partitionsCardsMax: '4' },
       hosts: { verdictColor: 'risk' },
       nodeMapStyle: { preset: 'bluebanquise' },
@@ -81,6 +82,7 @@ describe('configEnv', () => {
     expect(JSON.parse(renderTemplate(shipped, configEnv('live', {})))).toEqual({
       clusterName: '',
       links: { grafana: '', explore: '', alertmanager: '', prometheus: '', thanos: '' },
+      wikiUrl: '',
       slurm: { partitionsLayout: '', partitionsCardsMax: '' },
       hosts: { verdictColor: '' },
       nodeMapStyle: { preset: '' },

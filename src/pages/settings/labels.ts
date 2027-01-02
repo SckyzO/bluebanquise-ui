@@ -25,6 +25,8 @@ export const SERVICES: { key: keyof Config['links']; label: string }[] = [
   { key: 'thanos', label: 'Thanos' },
 ];
 
+export const WIKI_LABEL = 'Wiki of BBUI';
+
 export const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'cards', label: 'Cards' },

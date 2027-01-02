@@ -26,6 +26,8 @@ import {
   Workflow,
 } from 'lucide-react';
 import type { ComponentType, ReactNode, Ref } from 'react';
+import type { HelpId } from './help';
+import { SectionHelp } from './SectionHelp';
 
 type CardIcon = ComponentType<{ className?: string }>;
 type CardTone = NonNullable<Parameters<typeof SectionCard>[0]['iconTone']>;
@@ -72,6 +74,7 @@ export function SettingsSection({
   id,
   title,
   description,
+  help,
   action,
   headingRef,
   children,
@@ -79,6 +82,8 @@ export function SettingsSection({
   id: string;
   title: string;
   description?: string;
+  /** Its "?", in Settings: Profile, which shares this card, has none. */
+  help?: HelpId;
   /** A control in the card header, at the right of the title. */
   action?: ReactNode;
   /** The title, for a page that moves the focus to it. Cosmos gives it `tabIndex={-1}`. */
@@ -93,6 +98,7 @@ export function SettingsSection({
       title={title}
       titleRef={headingRef}
       desc={description}
+      badge={help && <SectionHelp id={help} title={title} />}
       action={action}
       icon={icon}
       iconTone={iconTone}

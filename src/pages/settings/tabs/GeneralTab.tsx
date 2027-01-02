@@ -94,7 +94,7 @@ export function GeneralTab({
   };
   return (
     <>
-      <SettingsSection id="cluster" title="Cluster" headingRef={headingRef}>
+      <SettingsSection id="cluster" title="Cluster" help="cluster" headingRef={headingRef}>
         <FormRow label="Cluster name" description="Shown in the sidebar">
           {text(CLUSTER_NAME)}
         </FormRow>
@@ -102,6 +102,7 @@ export function GeneralTab({
       <SettingsSection
         id="links"
         title="Services"
+        help="links"
         description="The tools the UI links to, alerts and queries included"
       >
         {SERVICES.map(({ key, label }) => (
@@ -113,6 +114,7 @@ export function GeneralTab({
       <SettingsSection
         id="custom-links"
         title="Custom links"
+        help="custom-links"
         description="More links for the Tools of the sidebar: a wiki, a ticketing tool. http and https only."
       >
         <Repeater<CustomLink>

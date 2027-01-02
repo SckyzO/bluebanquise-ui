@@ -20,6 +20,7 @@ export function OperationsTab({
       <SettingsSection
         id="grouping"
         title="Grouping"
+        help="grouping"
         description="When alerts are one line, and when a rack counts as whole, on every page"
         headingRef={headingRef}
       >
@@ -28,6 +29,7 @@ export function OperationsTab({
       <SettingsSection
         id="ages"
         title="Age colors"
+        help="ages"
         description="When an open item turns amber, then red, and when it counts as stale"
       >
         <Thresholds list={AGES} fields={fields} />

@@ -210,6 +210,9 @@ export const isCustomLinkName = (name: string): boolean => {
   return length >= 1 && length <= CUSTOM_LINK_NAME_MAX;
 };
 
+/** The documentation of BBUI, published with each release. */
+export const WIKI = 'https://sckyzo.github.io/bluebanquise-ui/';
+
 export type Config = {
   clusterName: string;
   // Null: not set. Whatever would lead there is absent.
@@ -221,6 +224,9 @@ export type Config = {
     thanos: string | null;
   };
   customLinks: CustomLink[];
+  // Where the help of Settings leads: WIKI or the site's copy of it, which ends with a slash. Null,
+  // `none` in config.json: no link.
+  wikiUrl: string | null;
   slurm: {
     partitionsLayout: PartitionsLayoutSetting;
     partitionsCardsMax: number;
@@ -272,6 +278,7 @@ export const DEFAULT_CONFIG: Config = {
     thanos: 'http://mg1:10902',
   },
   customLinks: [],
+  wikiUrl: WIKI,
   slurm: {
     partitionsLayout: 'auto',
     partitionsCardsMax: 4,
@@ -330,6 +337,13 @@ export const isHttpUrl = (value: unknown): value is string => {
   } catch {
     return false;
   }
+};
+
+// The pages are written after it, so it ends with a slash, and a query or a fragment is refused.
+const toWikiUrl = (value: unknown): string | null | undefined => {
+  if (value === 'none') return null;
+  if (!isHttpUrl(value) || /[?#]/.test(value)) return undefined;
+  return value.endsWith('/') ? value : `${value}/`;
 };
 
 const isLayoutSetting = (value: unknown): value is PartitionsLayoutSetting =>
@@ -820,6 +834,13 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   const links = take(readLinks(parsed.links, base.links));
   const { customLinks, leftOut, problems: linkProblems } = readCustomLinks(parsed.customLinks);
   problems.push(...linkProblems);
+  let wikiUrl = base.wikiUrl;
+  if (isSet(parsed.wikiUrl)) {
+    const read = toWikiUrl(parsed.wikiUrl);
+    if (read === undefined)
+      problems.push('wikiUrl must be an http(s) URL with no ? nor #, or none');
+    else wikiUrl = read;
+  }
   const slurm = take(readSlurm(parsed.slurm, base.slurm));
   const hosts = take(readHosts(parsed.hosts, base.hosts));
   const kpis = take(readKpis(parsed.kpis, base.kpis));
@@ -859,6 +880,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       clusterName,
       links,
       customLinks,
+      wikiUrl,
       slurm,
       hosts,
       kpis,
