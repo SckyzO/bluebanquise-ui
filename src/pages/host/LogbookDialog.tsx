@@ -87,7 +87,7 @@ export function LogbookDialog({
         description="Kept by BBUI with your name and the time."
         onClose={onClose}
       />
-      <form onSubmit={add}>
+      <form onSubmit={add} noValidate>
         <Modal.Body className="space-y-4">
           {FIELDS.map(({ field, label, max }) => (
             <LineField

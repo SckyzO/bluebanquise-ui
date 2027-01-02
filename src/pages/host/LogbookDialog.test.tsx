@@ -91,8 +91,13 @@ describe('LogbookDialog', () => {
   });
 
   it('Enter in an empty entry sends nothing', () => {
-    const { addLogbookEntry, field } = renderDialog();
-    fireEvent.keyDown(field(/^What was done/), { key: 'Enter' });
+    const { addLogbookEntry, field, type } = renderDialog();
+    // The browser would say it in a bubble of its own, and take the focus from Part.
+    const refused = vi.fn();
+    field(/^What was done/).addEventListener('invalid', refused);
+    type(/^Part/, 'PSU');
+    fireEvent.keyDown(field(/^Part/), { key: 'Enter' });
+    expect(refused).not.toHaveBeenCalled();
     expect(addLogbookEntry).not.toHaveBeenCalled();
   });
 

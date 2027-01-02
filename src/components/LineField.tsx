@@ -19,7 +19,7 @@ const MAX_ROWS = 8;
  * A text of one line, such as a reason, that a person reads whole as they write it: the field grows
  * with it. What it holds stays one line, as the packs and the store ask: Enter sends the form, as in
  * an `Input`, and does nothing where there is no form; a line break that is pasted becomes a space.
- * As high as an `Input` while the text fits on one line.
+ * While the text fits on one line, it is as high as an `Input`, 2 px more in the `md` size.
  */
 export function LineField({ value, onChange, max, ref, ...rest }: Props) {
   // Cosmos's Textarea empties the ref it is given at each render, then fills it again: a dialog that
