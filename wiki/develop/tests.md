@@ -146,7 +146,7 @@ GitHub runs these on each pull request to `main` that changes more than Markdown
 - `make test-e2e-image`, in four jobs, each with a quarter of the browser tests
 - `make test-pg`
 
-When a browser test fails there, the page of the run on GitHub keeps an archive for 7 days, such as `browser-tests-2-of-4`. For each test that failed, it holds `error-context.md`, with the error and the text of the page, and a trace: every step, with the page as it was. The pictures of the tests on a phone are there too, in `phone/`. Open a `trace.zip` on [trace.playwright.dev](https://trace.playwright.dev), which reads the file in your browser and sends it nowhere.
+When a browser test fails there, the page of the run on GitHub keeps an archive for 7 days, such as `browser-tests-2-of-4`. For each test that failed, it holds a trace: every step, with the page as it was, and the error. The pictures of the tests on a phone are there too, in `phone/`. Open a `trace.zip` on [trace.playwright.dev](https://trace.playwright.dev), which reads the file in your browser and sends it nowhere.
 
 A Markdown file that a test reads, such as those of `lab/config/rules/prod/`, counts as code. When you write such a test, add the file to the `paths` of `.github/workflows/ci.yml`. `make check` asks for it when the test names the file whole, in quotes; it does not see a list of files or a name put together.
 

@@ -134,10 +134,49 @@ export const NOT_STARTED = 'Not started before its end';
 export const downFromTo = ({ from, to }: { from: number; to: number }) =>
   `BBUI was down from ${minute(from)} to ${minute(to)} UTC`;
 
-/** What the entry of a plan that was not started says: when its step was due, and the reasons. */
-export function notStartedText(dueAt: number, reasons: readonly string[]): string {
+/** The failures of a step, by what the pack answered: the nodes it failed on. */
+export type Failures = Map<string, string[]>;
+
+/** The most characters of a node set in a text that is too long to give them all. */
+const SET_MAX = 100;
+
+/**
+ * What `write` gives with its node sets in full or, when that is too long for the store, with the
+ * long ones counted: a text that is cut at its end would lose the last reasons.
+ */
+function withSets(write: (named: (names: string[]) => string) => string): string {
+  const text = write(fold);
+  if (text.length <= STORE_TEXT_MAX) return text;
+  return write((names) => {
+    const set = fold(names);
+    return set.length <= SET_MAX ? set : `${names.length} nodes`;
+  });
+}
+
+// "a", "a, and b", "a, b, and c": a reason may have a comma of its own.
+const listed = (reasons: readonly string[]) =>
+  reasons.length < 2
+    ? reasons.join('')
+    : `${reasons.slice(0, -1).join(', ')}, and ${reasons.at(-1)}`;
+
+/**
+ * What the entry of a plan that was not started says: when its step was due, then `reasons`, and what
+ * held its nodes, each with the nodes it held. One that held them all names none: the entry is on them.
+ */
+export function notStartedText(
+  { hosts }: Pick<StorePlan, 'hosts'>,
+  dueAt: number,
+  reasons: readonly string[],
+  holds: Failures = new Map()
+): string {
   const due = `Not started: due at ${minute(dueAt)} UTC`;
-  return reasons.length === 0 ? due : `${due}, ${reasons.join(', and ')}`;
+  if (reasons.length + holds.size === 0) return due;
+  return withSets((named) => {
+    const held = [...holds].map(([why, names]) =>
+      names.length === hosts.length ? why : `${why} (${named(names)})`
+    );
+    return `${due}, ${listed([...reasons, ...held])}`;
+  });
 }
 
 /**
@@ -296,9 +335,6 @@ export function passes(facts: PassFacts): boolean | null {
 /** How the steps sign: the reason, then " (plan p-3, alice)". */
 export const signed = (plan: StorePlan) => `${plan.reason}${planSuffix(plan.id, plan.by)}`;
 
-/** The failures of a step, by what the pack answered: the nodes it failed on. */
-export type Failures = Map<string, string[]>;
-
 /** Files the nodes under why: a failure, or why a step left a node as it was. */
 export function fileUnder(notes: Map<string, string[]>, why: string, names: string[]): void {
   if (names.length === 0) return;
@@ -310,20 +346,9 @@ export function fileUnder(notes: Map<string, string[]>, why: string, names: stri
 /** The nodes a step failed on. */
 export const failedOn = (failures: Failures) => [...failures.values()].flat();
 
-/** The most characters of a node set in a text that is too long to give them all. */
-const SET_MAX = 100;
-
-/**
- * What a step says after the signed reason: the nodes it left as they were, and those it failed on.
- * When that is too long for the store, the long sets are counted: a text that is cut at its end would
- * lose why the nodes failed.
- */
+/** What a step says after the signed reason: the nodes it left as they were, and those it failed on. */
 export function noted(plan: StorePlan, left: Map<string, string[]>, failures: Failures): string {
-  const write = (setMax: number) => {
-    const named = (names: string[]) => {
-      const set = fold(names);
-      return set.length <= setMax ? set : `${names.length} nodes`;
-    };
+  return withSets((named) => {
     const notes = [
       ...[...left].map(
         ([why, names]) =>
@@ -334,9 +359,7 @@ export function noted(plan: StorePlan, left: Map<string, string[]>, failures: Fa
       ),
     ];
     return notes.length === 0 ? signed(plan) : `${signed(plan)}. ${notes.join(' ')}`;
-  };
-  const text = write(Infinity);
-  return text.length <= STORE_TEXT_MAX ? text : write(SET_MAX);
+  });
 }
 
 /** The plan's nodes among these, in its order. */

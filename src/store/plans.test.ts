@@ -9,6 +9,7 @@ import {
   outAgain,
   nextMove,
   noted,
+  notStartedText,
   passes,
   PLAN_ID,
   readyAt,
@@ -549,6 +550,40 @@ describe('the return', () => {
     const text = noted(plan(), new Map([['drained', many]]), new Map([['No room', ['c1', 'c2']]]));
     expect(text).toMatch(
       /\. Already drained, left as they were: 250 nodes\. Failed on c\[1-2\]: No room\.$/
+    );
+  });
+
+  it('a plan that was not started says what held its nodes, and names them unless it held all', () => {
+    const due = 'Not started: due at 2026-12-11 08:00 UTC';
+    const text = (reasons: string[], holds: [string, string[]][]) =>
+      notStartedText(
+        { hosts: ['c1', 'c2', 'c3'] },
+        Date.UTC(2026, 11, 11, 8),
+        reasons,
+        new Map(holds)
+      );
+    expect(text([], [])).toBe(due);
+    expect(text([], [['No room', ['c1', 'c2', 'c3']]])).toBe(`${due}, No room`);
+    expect(text([], [['No room', ['c1', 'c3']]])).toBe(`${due}, No room (c[1,3])`);
+    expect(
+      text(
+        ['BBUI was down'],
+        [
+          ['No room', ['c1']],
+          ['a job runs', ['c2', 'c3']],
+        ]
+      )
+    ).toBe(`${due}, BBUI was down, No room (c1), and a job runs (c[2-3])`);
+  });
+
+  it('and counts its long sets rather than lose its last reason', () => {
+    const many = Array.from({ length: 250 }, (_, i) => `c${1000 + 20 * i}`);
+    const holds = new Map([
+      ['No room', many],
+      ['a job runs', ['c1']],
+    ]);
+    expect(notStartedText({ hosts: ['c1', ...many] }, 0, [], holds)).toMatch(
+      /UTC, No room \(250 nodes\), and a job runs \(c1\)$/
     );
   });
 
