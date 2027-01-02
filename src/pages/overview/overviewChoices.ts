@@ -42,12 +42,19 @@ interface Kept {
   forget: () => void;
 }
 
-interface OverviewChoices extends Chosen, Drawn {
+type Placed = Pick<Chosen, 'map' | 'widgets'>;
+
+/** What the drawer of the widgets shows, and where it writes: this browser, or the draft of Settings. */
+export interface WidgetChoices extends Placed, Drawn {
+  set: (next: Partial<Placed> & { forms?: Partial<WidgetForms> }) => void;
+  /** The widgets, their lines and their forms, and the map. */
+  ofWidgets: Kept;
+}
+
+interface OverviewChoices extends Chosen, WidgetChoices {
   set: (next: Partial<Chosen> & { forms?: Partial<WidgetForms> }) => void;
   /** How the tiles and the list look. */
   ofLook: Kept;
-  /** The widgets, their lines and their forms, and the map. */
-  ofWidgets: Kept;
 }
 
 const BOOLEANS = ['true', 'false'] as const;

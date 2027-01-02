@@ -1255,6 +1255,88 @@ describe('when the Overview turns red', () => {
   });
 });
 
+describe('the map and the widgets that the Overview starts with', () => {
+  const choose = () => screen.getByRole('button', { name: 'Choose the map and the widgets' });
+  const drawer = () => screen.getByRole('dialog', { name: 'Widgets' });
+  const press = (name: string) => fireEvent.click(within(drawer()).getByRole('button', { name }));
+  const reset = () => within(drawer()).getByRole('button', { name: 'Reset' });
+  const saved = () =>
+    (JSON.parse(localStorage.getItem('bbui.config') ?? '{}') as { overview?: object }).overview;
+  const openDrawer = () => {
+    show('admin', '/settings?tab=pages');
+    choose().focus();
+    fireEvent.click(choose());
+  };
+
+  it('says what is there, and opens the drawer on the draft', () => {
+    openDrawer();
+    expect(choose()).toHaveAccessibleDescription('The map, Load and power, What happened');
+    expect(drawer()).toHaveTextContent('For whoever has not changed it, once you save.');
+    expect(drawer()).not.toHaveTextContent('for you alone');
+    press('Take What happened off the page');
+    fireEvent.click(within(drawer()).getByRole('switch', { name: 'Cluster map' }));
+    expect(choose()).toHaveAccessibleDescription('Load and power');
+    press('Take Load and power off the page');
+    expect(choose()).toHaveAccessibleDescription('Neither the map nor a widget');
+  });
+
+  it('applies nothing before Save, and leaves the choices of this browser alone', () => {
+    openDrawer();
+    const before = { ...localStorage };
+    press('Add Slurm queue');
+    fireEvent.click(
+      within(within(drawer()).getByRole('radiogroup', { name: 'Slurm queue, its form' })).getByRole(
+        'radio',
+        { name: 'Reasons' }
+      )
+    );
+    expect({ ...localStorage }).toEqual(before);
+    expect(screen.getByText('2 changes not saved, on Pages')).toBeInTheDocument();
+    fireEvent.click(saveButton());
+    expect(saved()).toEqual({
+      widgets: [['load', 'happened', 'queue']],
+      forms: { queue: 'reasons' },
+    });
+    const kept = Object.keys(localStorage).filter((key) => key !== 'bbui.config');
+    expect(kept).toEqual(Object.keys(before).filter((key) => key !== 'bbui.config'));
+    expect(reset()).toBeDisabled();
+  });
+
+  it('Discard takes the widget off again, in the open drawer too', () => {
+    openDrawer();
+    press('Add Storage');
+    expect(choose()).toHaveAccessibleDescription('The map, Load and power, What happened, Storage');
+    fireEvent.click(discardButton()!);
+    expect(choose()).toHaveAccessibleDescription('The map, Load and power, What happened');
+    expect(within(drawer()).getByRole('button', { name: 'Add Storage' })).toBeInTheDocument();
+    expect(bar()).toBeNull();
+    expect(saved()).toBeUndefined();
+  });
+
+  it('Reset drops what the drawer changed, and not the other changes of the page', () => {
+    openDrawer();
+    expect(reset()).toBeDisabled();
+    fireEvent.click(screen.getByRole('switch', { name: 'Red too when a whole rack is down' }));
+    expect(reset()).toBeDisabled();
+    press('Add Storage');
+    fireEvent.click(within(drawer()).getByRole('switch', { name: 'Cluster map' }));
+    expect(screen.getByText('3 changes not saved, on Pages')).toBeInTheDocument();
+    fireEvent.click(reset());
+    expect(within(drawer()).getByRole('status')).toHaveTextContent('Back to the saved widgets');
+    expect(screen.getByText('1 change not saved, on Pages')).toBeInTheDocument();
+  });
+
+  it('the cross gives the focus back to its button, and a role switch asks first', () => {
+    openDrawer();
+    press('Add Storage');
+    press('Close drawer');
+    expect(screen.queryByRole('dialog', { name: 'Widgets' })).toBeNull();
+    expect(document.activeElement).toBe(choose());
+    become('operator');
+    expect(asked()).toBeInTheDocument();
+  });
+});
+
 describe('how the first row of the Overview starts', () => {
   const PAGES = '/settings?tab=pages';
   const look = () => screen.getByRole('combobox', { name: 'Charts in the tiles' });

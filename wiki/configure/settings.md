@@ -75,7 +75,7 @@ How each page starts. Where a page has a switch of its own, each person can choo
 | Widgets of the Overview           | `overview.widgets`        | One line: Load and power, What happened      | Lines of [widgets](tiles.md#the-map-and-the-widgets)                                                  |
 | Forms of the widgets              | `overview.forms`          | The first form of each                       | [A form](tiles.md#the-map-and-the-widgets) for Slurm queue, Maintenances and Storage                  |
 
-The demo has no field for the last five. See [when the Overview turns red](tiles.md#when-the-overview-turns-red) and [how the first row starts](tiles.md#how-the-first-row-starts).
+In the demo, **Map and widgets** sets the last three: "Choose…" opens the panel of [the "Add widget" button](../use/index.md#the-add-widget-button) on what the site starts with, and nothing changes on the Overview before you save. The demo has no field for the two about the services. See [when the Overview turns red](tiles.md#when-the-overview-turns-red) and [how the first row starts](tiles.md#how-the-first-row-starts).
 
 ### Cluster map
 

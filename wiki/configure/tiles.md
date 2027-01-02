@@ -191,6 +191,8 @@ BBUI corrects what it cannot use, and the banner of the configuration says it:
 | `forms` is not an object                                                | It takes the first form of each widget                    |
 | In `forms`, a form that it does not know, or a widget that has only one | It leaves that one out, and the widget has its first form |
 
+In the demo, an admin can arrange them in Settings, Pages, with "Choose…" on the line "Map and widgets", then download the `config.json` that says so.
+
 When you change the map, the lines or the form of a widget, the choice that a person had made for it goes, and they see yours.
 
 A widget that is on no line asks nothing of any source. BBUI asks Prometheus for the CPUs and the GPUs on the Overview only while "Load", "Load and power" or their tile is there, and for the power only while "Power" or "Load and power" is. What several of them show is asked once.

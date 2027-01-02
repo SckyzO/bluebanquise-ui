@@ -36,6 +36,7 @@ import {
   VERDICT_COLOR_LABEL,
   VERDICT_COLOR_OPTIONS,
 } from '../labels';
+import { MapAndWidgets } from '../MapAndWidgets';
 import { SettingsSection } from '../SettingsSection';
 import {
   ALERTS_GROUP,
@@ -168,6 +169,7 @@ export function PagesTab({
             onChange={(value) => pick(NEEDS_ROWS_FIELD, value)}
           />
         </FormRow>
+        <MapAndWidgets fields={fields} />
       </SettingsSection>
       <SettingsSection
         id="maps"

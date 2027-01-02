@@ -281,6 +281,39 @@ test('a palette jump stopped by unsaved changes puts the focus in the question',
   await expect(ask.locator(':focus')).toHaveCount(1);
 });
 
+for (const width of [2560, 390]) {
+  test(`a widget chosen in Settings is on the Overview after Save, not before, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1270 });
+    await openSettings(page, 'pages');
+    const choose = page.getByRole('button', { name: 'Choose the map and the widgets' });
+    const drawer = page.getByRole('dialog', { name: 'Widgets' });
+    await choose.click();
+    await expect(drawer.getByRole('heading', { name: 'Widgets' })).toBeFocused();
+    await drawer.getByRole('button', { name: 'Add Storage', exact: true }).click();
+    await drawer.getByRole('switch', { name: 'Cluster map' }).click();
+    expect(await axeViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(choose).toBeFocused();
+    await expect(page.getByText('Load and power, What happened, Storage')).toBeVisible();
+    await expect(page.getByText('2 changes not saved, on Pages')).toBeVisible();
+
+    // Another tab of the browser has what is applied.
+    const overview = await page.context().newPage();
+    const card = (name: string) => overview.getByRole('region', { name, exact: true });
+    await overview.goto('/');
+    await expect(card('Cluster map')).toBeVisible();
+    await expect(card('Storage')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Configuration saved')).toBeVisible();
+    await expect(card('Storage')).toBeVisible();
+    await expect(card('Cluster map')).toHaveCount(0);
+  });
+}
+
 test('leaving Settings with unsaved changes asks first, and a tab switch does not', async ({
   page,
 }) => {
