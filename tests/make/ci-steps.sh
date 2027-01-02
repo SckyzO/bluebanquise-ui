@@ -63,11 +63,12 @@ read_by_tests() {
 script() { job "$1" "$2" | sed -n '/^ *\(- \)\{0,1\}run: |$/,$p' | sed -nE '2,$s/^ {10}//p'; }
 
 # What <script>, of the job "changes", says of an <event> that changes these files, one a line: true
-# when there is more than Markdown to check. Without files, git fails.
+# when there is more than Markdown to check. Without files, git fails, and so does any other command:
+# without --no-renames, code that becomes a .md file would be left out.
 says() { # <script> <event> [files]
   : > "$dir/output"
   GITHUB_EVENT_NAME=$2 GITHUB_OUTPUT="$dir/output" FILES=${3-} bash -e -c "
-    git() { [ -n \"\$FILES\" ] && printf '%s\n' \"\$FILES\"; }
+    git() { [ \"\$*\" = 'diff --name-only --no-renames HEAD^1 HEAD' ] && [ -n \"\$FILES\" ] && printf '%s\n' \"\$FILES\"; }
     $1" > /dev/null 2>&1 || true
   sed -n 's/^code=//p' "$dir/output"
 }
@@ -81,6 +82,7 @@ skipped() { # <workflow>
     branches: [main]
   push:
     branches: [main]" ] || echo "every pull request and every merge: a filter there leaves CI waiting for ever"
+  grep -qxF '          fetch-depth: 2' <<< "$(job changes "$1")" || echo "the parent of the merge, to compare with"
   [ "$(says "$changes" pull_request $'README.md\nwiki/use/index.md')" = false ] || echo "no skip for Markdown alone"
   [ "$(says "$changes" pull_request $'README.md\nsrc/main.tsx')" = true ] || echo "the code that comes with Markdown"
   [ "$(says "$changes" pull_request 'src/md/a.mdx')" = true ] || echo "a name that only looks like Markdown"
@@ -100,7 +102,7 @@ let_through() { # <workflow>
   grep -qxF '    name: CI' <<< "$last" || echo "the name CI, which the ruleset of main asks for"
   # Skipped, it would count as passed: a run that is cancelled must turn it red.
   grep -qxF '    if: always()' <<< "$last" || echo "a last job that always runs"
-  jobs=$(sed -n '/^jobs:/,$p' "$1" | sed -nE 's/^  ([a-z0-9-]+):$/\1/p' | grep -vx ci | sort)
+  jobs=$(sed -n '/^jobs:/,$p' "$1" | sed -nE 's/^  ([A-Za-z_][A-Za-z0-9_-]*):.*/\1/p' | grep -vx ci | sort)
   needs=$(sed -nE 's/^    needs: \[(.*)\]$/\1/p' <<< "$last" | tr -d ' ' | tr ',' '\n' | sort)
   [ "$jobs" = "$needs" ] || echo "the wait of the last job for each of the others"
   # shellcheck disable=SC2016 # GitHub's expressions, as ci.yml writes them.
@@ -129,9 +131,9 @@ CASES
 markdown=$(read_by_tests) || true
 [ -n "$markdown" ] || fail "no test reads a Markdown file any more: does this check still find them?"
 
-# <workflow> without its last job, whose condition let_through reads: a copy.
+# <workflow> without the condition of its last job, which let_through reads: a copy.
 unguarded() { # <workflow>
-  sed '/^  ci:$/,$d' "$1" > "$dir/unguarded.yml"
+  sed '/^  ci:$/,/^  [^ ]/{ /^    if: always()$/d }' "$1" > "$dir/unguarded.yml"
   echo "$dir/unguarded.yml"
 }
 
@@ -264,6 +266,13 @@ sees 'a last job that always runs' 's/^    if: always\(\)$/    if: ${{ !cancelle
 sees 'the wait of the last job' 's/^(    needs: \[.*), test-pg\]/\1]/'
 sees 'the wait of the last job' 's/^  test-pg:$/  more:\n    runs-on: ubuntu-latest\n&/'
 sees 'what the last job reads' '/^ *RESULTS: /d'
+sees 'if: false' 's/^( *)- name: Every job has passed.*/&\n\1  if: false/'
+sees 'continue-on-error: true' 's/^( *)- name: Every job has passed.*/&\n\1  continue-on-error: true/'
+sees 'continue-on-error: true' 's/^    name: CI$/&\n    continue-on-error: true/'
+sees 'the wait of the last job' 's/^  test-pg:$/  more_Tests: # one more\n    runs-on: ubuntu-latest\n&/'
+sees 'no skip for Markdown alone' 's, --no-renames,,'
+sees 'no skip for Markdown alone' 's,HEAD\^1 HEAD,HEAD^2 HEAD,'
+sees 'the parent of the merge' 's,fetch-depth: 2,fetch-depth: 1,'
 sees 'if: github.actor' "s/^    if: needs.changes.*/    if: github.actor == 'me'/"
 sees "a green CI with code=true and 'success skipped success'" "s/passed='success'/passed='success|skipped'/"
 sees "a red CI with code=false and 'success skipped skipped'" "s/passed='success\|skipped'/passed='success'/"
