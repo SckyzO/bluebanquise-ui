@@ -593,7 +593,9 @@ for (const [tab, width] of [
     };
     await reachable();
     // At the end of the page the whole last card is above the bar, which is in its own place.
-    const last = page.getByRole('region', { name: 'Host page' });
+    const last = page.getByRole('region', {
+      name: tab === 'pages' ? 'Host page' : 'Node map style',
+    });
     const toTheEnd = async () => {
       await bar.evaluate((el) => {
         for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;

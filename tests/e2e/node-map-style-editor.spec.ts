@@ -34,17 +34,36 @@ for (const width of [390, 1440]) {
   });
 }
 
-test('in a 768 px column at 1440 px, the preview sits under the state list', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openOwnStyleEditor(page);
-  const preview = page.getByRole('region', { name: 'Preview', exact: true });
-  await expect(preview).toBeVisible();
-  // The state list is the grid cell before the preview.
-  const states = preview.locator('xpath=preceding-sibling::div[1]');
-  const [list, below] = await boxes(page, states, preview);
-  // 0.5 px of tolerance for sub-pixel layout rounding.
-  expect(below.y).toBeGreaterThanOrEqual(list.y + list.height - 0.5);
-});
+for (const [width, beside] of [
+  [2560, true],
+  [1920, true],
+  [1440, true],
+  [1100, false],
+] as const) {
+  test(`at ${width} px, the preview is ${beside ? 'beside' : 'under'} the state list`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openOwnStyleEditor(page);
+    const preview = page.getByRole('region', { name: 'Preview', exact: true });
+    await expect(preview).toBeVisible();
+    // The state list is the grid cell before the preview.
+    const states = preview.locator('xpath=preceding-sibling::div[1]');
+    const [list, sample] = await boxes(page, states, preview);
+    // 0.5 px of tolerance for sub-pixel layout rounding.
+    if (beside) expect(sample.x).toBeGreaterThanOrEqual(list.x + list.width - 0.5);
+    else expect(sample.y).toBeGreaterThanOrEqual(list.y + list.height - 0.5);
+
+    // From 1920 px up, the table of the sample shows its four columns without a scroll.
+    if (width < 1920) return;
+    const table = preview.getByRole('table', { name: 'Sample Hosts rows' });
+    const hidden = await table.evaluate((el) => {
+      const frame = el.parentElement!;
+      return frame.scrollWidth - frame.clientWidth;
+    });
+    expect(hidden).toBeLessThanOrEqual(0);
+  });
+}
 
 for (const width of [390, 1440]) {
   test(`from the keyboard at ${width} px, Reset all drops the edits and keeps the preset`, async ({

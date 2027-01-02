@@ -1,10 +1,11 @@
-import { AlertBanner, PageContainer, PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { AlertBanner, PageHeader, Tabs } from '@sckyzo/cosmos-react';
 import { Database, Gauge, LayoutGrid, PanelsTopLeft, Settings2 } from 'lucide-react';
 import type { ElementType } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useConfigOverrides } from '../app/configOverridesContext';
 import { usePageAccess } from '../app/pages';
 import { useRole } from '../app/role';
+import { FormPage } from './settings/FormPage';
 import { LeaveGuard } from './settings/LeaveGuard';
 import { ReadOnlySettings } from './settings/ReadOnlySettings';
 import { SaveBar } from './settings/SaveBar';
@@ -81,11 +82,7 @@ function SettingsPage({
   const wide = tab === 'node-map';
   const session = useSaveSession(configDraft, tab, setTab);
   return (
-    // The node map has its preview beside the states: that tab alone is wider than the text needs.
-    <PageContainer
-      width={wide ? 'full' : 'default'}
-      className={wide ? '*:mx-auto *:max-w-[1400px]' : undefined}
-    >
+    <FormPage wide={wide}>
       <div className="flex flex-col gap-4">
         <PageHeader
           as="h1"
@@ -124,6 +121,6 @@ function SettingsPage({
           )}
         </Tabs>
       </div>
-    </PageContainer>
+    </FormPage>
   );
 }
