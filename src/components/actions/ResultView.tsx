@@ -274,11 +274,11 @@ export function ResultView({
           <Done hosts={done} answers={answers} shown={done.length === hosts.length} />
         )}
         {sent.reason !== '' && (
-          <p className="px-1 text-sm wrap-anywhere text-(--color-text-secondary)">
+          <p className="text-sm wrap-anywhere text-(--color-text-secondary)">
             {`Reason given: "${sent.reason}"`}
           </p>
         )}
-        {resultNote ? <p className="px-1 text-sm wrap-anywhere">{resultNote}</p> : null}
+        {resultNote ? <p className="text-sm wrap-anywhere">{resultNote}</p> : null}
         {/* Read once: empty while a node is left to wait for. */}
         <p role="status" className="sr-only">
           {over ? count : ''}

@@ -73,9 +73,9 @@ async function noteOnMany(page: Page) {
 for (const size of [DESKTOP, PHONE]) {
   test.describe(`147 nodes that do not fold, at ${size.width} px`, () => {
     /** The notice with this text, once it stands still: small, and inside the page. */
-    async function expectSmall(page: Page, text: RegExp) {
+    async function expectSmall(page: Page, text: RegExp, timeout?: number) {
       const notice = page.locator('[data-sonner-toast]').filter({ hasText: text });
-      await expect(notice).toBeVisible();
+      await expect(notice).toBeVisible({ timeout });
       const box = (await notice.boundingBox())!;
       expect(box.height).toBeLessThanOrEqual(140);
       expect(box.width).toBeLessThanOrEqual(size.width);
@@ -101,6 +101,7 @@ for (const size of [DESKTOP, PHONE]) {
     });
 
     test('the notice of an action, once its result is closed, stays small', async ({ page }) => {
+      test.setTimeout(60_000);
       await openOnMany(page, size, /^Drain…/);
       const dialog = page.getByRole('dialog', { name: /^Drain/ });
       const count = /\d+/.exec((await dialog.getByRole('heading').first().textContent())!)![0];
@@ -108,7 +109,8 @@ for (const size of [DESKTOP, PHONE]) {
       await dialog.getByRole('textbox', { name: `Type ${count} to confirm` }).fill(count);
       await dialog.getByRole('button', { name: `Drain ${count} nodes` }).click();
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-      await expectSmall(page, /Slurm: Drain done.*\d+ nodes done: .*and \d+ more, job/);
+      // Slurm takes 16 nodes every 1.3 s.
+      await expectSmall(page, /Slurm: Drain done.*\d+ nodes done: .*and \d+ more, job/, 30_000);
     });
 
     test('an action names them whole, in its dialog, before and after', async ({ page }) => {
