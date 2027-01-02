@@ -3,13 +3,13 @@
 import { Badge, Button, Clipboard, NodeStateBar, Tag } from '@sckyzo/cosmos-react';
 import { Check, ChevronDown, Clock, List, LoaderCircle, type LucideProps } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useMatch, useNavigate } from 'react-router';
 import { useRole } from '../../app/role';
 import { countText } from '../../data/clusterSize';
 import { fold, namesText } from '../../data/nodeset';
 import { breakable } from '../breakable';
 import { pageOf } from '../table/pageOf';
 import type { Group } from './sentResult';
+import { useOpen } from './useOpen';
 
 const nodes = (n: number) => (n === 1 ? '1 node' : `${countText(n)} nodes`);
 
@@ -52,7 +52,7 @@ const STATES = [
   },
 ];
 
-export type Counts = Record<'failed' | 'done' | 'running' | 'lost' | 'waiting' | 'notSent', number>;
+type Counts = Record<'failed' | 'done' | 'running' | 'lost' | 'waiting' | 'notSent', number>;
 
 /**
  * How many nodes are at each point, in a bar and in words. "Failed 0" and "Done 0" are said too, but
@@ -113,22 +113,6 @@ const LOOKS = {
   running: { intent: 'info', icon: Turning },
   waiting: { intent: 'neutral', icon: Clock },
 } as const;
-
-/** What opens the page of these nodes, and closes the dialog; null when there is none to open. */
-export function useOpen(onClose: () => void) {
-  const navigate = useNavigate();
-  const { canRead } = useRole();
-  // The host whose page is under the dialog: "Open c017" there would open the page already shown.
-  const here = useMatch('/hosts/:name/*')?.params.name;
-  return (hosts: string[]): (() => void) | null => {
-    const page = pageOf(hosts, fold(hosts), canRead);
-    if (page === null || (hosts.length === 1 && hosts[0] === here)) return null;
-    return () => {
-      onClose();
-      void navigate(page);
-    };
-  };
-}
 
 /**
  * The nodes at one point: how many, why, and which. The ones that failed each open their page. But

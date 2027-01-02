@@ -8,7 +8,7 @@ import { countText } from '../../data/clusterSize';
 import type { ActionJob } from '../../data/model';
 import { selectActions, selectNow, useSnapshot } from '../../data/source';
 import type { callName } from './guards';
-import { Counted, Done, NodesBox, useOpen } from './ResultGroups';
+import { Counted, Done, NodesBox } from './ResultGroups';
 import {
   callsOf,
   countOf,
@@ -20,6 +20,7 @@ import {
   type Sent,
 } from './sentResult';
 import { hasBatchesLeft, useBatches } from './useBatches';
+import { useOpen } from './useOpen';
 
 /**
  * The result of an action, the same as it goes, after it and from the bell: in the title, how many

@@ -91,7 +91,9 @@ function bell(
   /** The packs whose jobs never came. */
   silent: ('operationJobs' | 'slurmJobs')[] = [],
   /** The jobs of a power change whose batches are not all sent. */
-  counted: string[] = []
+  counted: string[] = [],
+  /** The jobs of the action whose result is open. */
+  opened: string[] = []
 ) {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
@@ -120,7 +122,7 @@ function bell(
       >
         <RoleContext value={roleValue({ user: 'jdoe', role: as }, can, () => {})}>
           <MemoryRouter initialEntries={['/hosts']}>
-            <BatchContext value={batches(counted)}>
+            <BatchContext value={batches(counted, opened)}>
               <Notifications />
             </BatchContext>
             <Where />
@@ -142,7 +144,7 @@ function bell(
 }
 
 /** The Shell's batches: none is sent but the jobs a test names, which the toast that stays counts. */
-const batches = (counted: string[] = []): Batches => ({
+const batches = (counted: string[] = [], opened: string[] = []): Batches => ({
   start: () => null,
   follow: () => {},
   open: () => () => {},
@@ -151,7 +153,7 @@ const batches = (counted: string[] = []): Batches => ({
   get: () => undefined,
   of: () => undefined,
   seen: () => [],
-  isOpen: () => false,
+  isOpen: (job) => opened.includes(job),
   counts: (job) => counted.includes(job),
 });
 
@@ -491,6 +493,32 @@ describe('the notifications bell', () => {
       expect(screen.queryByText(failed[0]!)).toBeNull();
     });
   });
+
+  it.each(['ok', 'err'] as const)(
+    'a job whose result is open has no toast (%s), and the bell still lists it',
+    (tone) => {
+      const { push } = bell([], 'operator', 'local', CAN_ALL, [], [], ['shown']);
+      const ended = (n: number, id: string): Notification => ({
+        ...note(n, tone),
+        kind: 'job',
+        title: `Drain ${id}`,
+        job: jobOf(id, expand('c[001-004]')),
+        count: 0,
+        href: null,
+      });
+      push(ended(1, 'shown'));
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      // Another action keeps its own.
+      push(ended(2, 'other'));
+      expect(tone === 'ok' ? toast.success : toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Drain other',
+        expect.anything()
+      );
+      fireEvent.click(trigger());
+      expect(screen.getByText('Drain shown')).toBeInTheDocument();
+    }
+  );
 
   it('a job the toast of its power change counts has no toast when it ends well, and keeps one when it fails', () => {
     const { push } = bell([], 'operator', 'local', CAN_ALL, [], ['batch-1', 'batch-2']);

@@ -1,5 +1,5 @@
 import { Modal, toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActionDialog } from './ActionDialog';
@@ -79,17 +79,19 @@ function mountSent(
 ) {
   const harness = dialogSource();
   const onClose = vi.fn();
-  render(
+  const ui = (open: boolean) =>
     harness.wrap(
-      <ActionDialog item={item} context={null} prefill={REASON} onClose={onClose} />,
+      open ? <ActionDialog item={item} context={null} prefill={REASON} onClose={onClose} /> : null,
       'admin'
-    )
-  );
+    );
+  const view = render(ui(true));
   if (typed !== undefined) {
     fireEvent.change(screen.getByRole('textbox', { name: /^Type/ }), { target: { value: typed } });
   }
   fireEvent.click(screen.getByRole('button', { name: confirm }));
-  return { ...harness, onClose };
+  /** Closes the dialog; the Shell, which sends the rest, stays. */
+  const hide = () => view.rerender(ui(false));
+  return { ...harness, onClose, hide };
 }
 
 const dialog = () => screen.getByRole('dialog');
@@ -255,6 +257,53 @@ describe('ResultView', () => {
     expect(screen.getByRole('button', { name: 'Stop the rest' })).toBeInTheDocument();
     expect(toast).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('the last batch goes with no toast while it is open, and with its own once it is closed', () => {
+    const { end, play } = mountBatches();
+    for (const n of [1, 2]) {
+      end(n);
+      play(BATCH_GAP_MS);
+    }
+    expect(toast.success).not.toHaveBeenCalled();
+    cleanup();
+    vi.clearAllMocks();
+
+    const other = mountBatches();
+    other.end(1);
+    other.hide();
+    other.play(BATCH_GAP_MS);
+    other.end(2);
+    other.play(BATCH_GAP_MS);
+    expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
+      expect.stringMatching(/, batch 3 of 3$/),
+    ]);
+  });
+
+  it('a batch refused while it is open is said in the window alone', () => {
+    const { packs, end, play } = mountBatches();
+    vi.mocked(packs.power).mockImplementation(() => {
+      throw new Error('Already in a running job');
+    });
+    end(1);
+    play(BATCH_GAP_MS);
+    expect(box('Already in a running job')).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['open', []],
+    ['closed', ['Start maintenance on 4 nodes']],
+  ])('a take-out with its window %s: toasts %j', (state, said) => {
+    const { packs, publish, hide } = mountSent(itemOf('takeOut', FOUR), 'Take out 4 nodes');
+    // The window says that it started.
+    expect(toast.success).not.toHaveBeenCalled();
+    if (state === 'closed') hide();
+    act(() =>
+      publish([jobOf('j-drain-1', FOUR, Object.fromEntries(FOUR.map((h) => [h, DRAINED])))])
+    );
+    expect(packs.maintStart).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual(said);
   });
 
   it('keeps what the first jobs did once the pack forgets them', () => {
