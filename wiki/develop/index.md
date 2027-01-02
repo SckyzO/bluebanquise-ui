@@ -61,13 +61,13 @@ Run `make build-image` again when `docker/Dockerfile.dev` changes. `./devctl reb
 | `tests/`  | The tests in a browser, and those of the build, the Makefile and this wiki          |
 | `wiki/`   | These pages                                                                         |
 
-[How it is built](architecture.md) says how they fit together, [The BlueBanquise rules](rules.md) what the states follow, and [Cosmos gaps](cosmos.md) what is missing in the design system.
+[Where the code is](layout.md) goes file by file. [How it is built](architecture.md) says how they fit together, [The BlueBanquise rules](rules.md) what the states follow, and [Cosmos gaps](cosmos.md) what is missing in the design system.
 
 ## Send a change
 
 1. Fork the repository, and make a branch from `main`.
 2. Make the change. A bug fix comes with a test that fails without it.
-3. Describe it on the page of this wiki that covers the subject, in the same pull request. The README stays a front page of 120 lines at most.
+3. Describe it on the page of this wiki that covers the subject, in the same pull request. One that adds or moves a file also changes [Where the code is](layout.md). The README stays a front page of 120 lines at most.
 4. Leave no code that nothing uses: what a later change needs comes with that change.
 5. Run `make check`, and [the other tests](tests.md) that your change calls for.
 6. Commit with a [conventional](https://www.conventionalcommits.org/) message in English, such as `fix(hosts): keep the filter when the page changes`. The title of the pull request takes the same form.
