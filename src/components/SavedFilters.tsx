@@ -112,7 +112,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const onRules = page === 'alerts' && onRulesTab(params);
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 max-sm:contents">
       <Menu>
         <Menu.Trigger variant="secondary" icon={Bookmark}>
           Saved

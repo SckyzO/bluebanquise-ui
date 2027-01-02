@@ -469,7 +469,7 @@ async function expectColumns(page: Page, oneLine: boolean) {
     expect(openIn.y, 'Open in one line down, no more').toBeLessThan(badge.y + 2 * badge.height + 8);
   }
   expect(
-    Math.abs(openIn.x + openIn.width - (actions.x + actions.width)),
+    Math.abs(openIn.x + openIn.width - (probe.x + probe.width)),
     'Open in ends under the controls'
   ).toBeLessThan(2);
 }

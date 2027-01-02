@@ -208,7 +208,7 @@ export function AlertsTab() {
     silence,
   };
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <AlertFilters filter={filter} onChange={setFilter} groupBy={groupBy} onGroupBy={setGroupBy} />
       <Unreached unreached={unreached} />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

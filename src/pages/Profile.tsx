@@ -1,4 +1,4 @@
-import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { Tabs } from '@sckyzo/cosmos-react';
 import {
   Bookmark,
   HardDrive,
@@ -24,6 +24,8 @@ import { NotificationsSection } from './profile/NotificationsSection';
 import { SavedFiltersSection } from './profile/SavedFiltersSection';
 import { TimeSection } from './profile/TimeSection';
 import { useTabParam } from './tabParam';
+import { PageHead } from '../components/PageHead';
+import { PageFrame } from '../components/PageFrame';
 
 const TABS: Record<ProfileTab, { label: string; icon: ElementType }> = {
   account: { label: 'Account', icon: UserRound },
@@ -46,13 +48,11 @@ export function Profile() {
   const wide = tab === 'node-map';
   return (
     <FormPage wide={wide}>
-      <div ref={page}>
-        <PageHeader
-          as="h1"
+      <PageFrame ref={page}>
+        <PageHead
           title="Profile"
           description="Your account and your preferences, saved in this browser. They apply at once."
         />
-        <div className="mt-4" />
         <Tabs variant="underline" value={tab} onChange={(next) => setTab(PROFILE_TABS.of(next))}>
           <Tabs.List>
             {PROFILE_TABS.keys.map((key) => (
@@ -66,12 +66,7 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          <div
-            ref={panels}
-            className="pt-6"
-            onFocus={(e) => used(e.target)}
-            onClick={(e) => used(e.target)}
-          >
+          <div ref={panels} onFocus={(e) => used(e.target)} onClick={(e) => used(e.target)}>
             <Tabs.Panel value="account">
               <AccountTab />
             </Tabs.Panel>
@@ -111,7 +106,7 @@ export function Profile() {
             />
           )}
         </Tabs>
-      </div>
+      </PageFrame>
       <LeaveGuard dirty={own.dirty} onDiscard={own.discard} tabs={PROFILE_TABS} />
     </FormPage>
   );

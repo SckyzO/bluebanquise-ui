@@ -46,7 +46,7 @@ function Services() {
   const supervision = services.find(({ id }) => id === 'supervision');
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <Popover.Trigger className="focus-visible:focus-indicator inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-(--color-text-secondary) hover:bg-(--color-bg-panel)">
+      <Popover.Trigger className="focus-visible:focus-indicator h-ctrl-36 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm whitespace-nowrap text-(--color-text-secondary) hover:bg-(--color-bg-panel) max-sm:text-xs">
         <Icon aria-hidden className={`size-4 shrink-0 ${STATE_INK[state]}`} />
         {word}
       </Popover.Trigger>

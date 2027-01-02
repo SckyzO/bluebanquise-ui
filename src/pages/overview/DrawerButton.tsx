@@ -19,7 +19,6 @@ export const DrawerButton = ({
   <Button
     ref={ref}
     variant="secondary"
-    size="sm"
     icon={icon}
     className="shrink-0"
     aria-haspopup="dialog"

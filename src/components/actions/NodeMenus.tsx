@@ -177,14 +177,15 @@ function MenuGroups({
 }
 
 /**
- * Probe now, Power ▾ and Actions ▾ (N) for `hosts`, as the host page draws them: the items of
+ * Power ▾, Actions ▾ (N) and Probe now for `hosts`, as the host page draws them: the items of
  * `menuItems`, a dot on each state to handle, N their count. Probe now sends at once, with no
  * dialog: it changes nothing, and reads "Probing…" while a probe job holds one of the nodes. A
  * viewer gets it disabled with why, as every item. Any other item goes to `onOpen` with the trigger
  * of its menu, where its dialog gives the focus back. With no host, as the issue panel's nodes are
  * all unchecked, the three are disabled and say why. A control the source cannot serve is absent, as
- * is a menu with none of its items. Probe now is the host page's primary action; the issue panel,
- * whose claim button is, asks for it `secondary`.
+ * is a menu with none of its items. Probe now is the host page's primary action, and comes last
+ * there, as every filled button; the issue panel, whose claim button is, asks for it `secondary`,
+ * and it comes first.
  */
 export function NodeMenus({
   hosts,
@@ -247,22 +248,23 @@ export function NodeMenus({
   if (!can.actions && !can.silences)
     does = `Writes in the journal of ${one ? 'this host' : `these ${total} nodes`}.`;
 
+  // Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item.
+  const probe = !isOneMenu && (
+    <OperatorButton
+      needs="actions"
+      variant={probeVariant}
+      icon={isInFoot ? undefined : RefreshCw}
+      loading={probing}
+      why={none ? NO_NODE_CHECKED : null}
+      tooltip={probeDoes}
+      onClick={() => send('probe', names, '')}
+    >
+      {probing ? 'Probing…' : menuLabel('probe')}
+    </OperatorButton>
+  );
   return (
     <>
-      {/* Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item. */}
-      {!isOneMenu && (
-        <OperatorButton
-          needs="actions"
-          variant={probeVariant}
-          icon={isInFoot ? undefined : RefreshCw}
-          loading={probing}
-          why={none ? NO_NODE_CHECKED : null}
-          tooltip={probeDoes}
-          onClick={() => send('probe', names, '')}
-        >
-          {probing ? 'Probing…' : menuLabel('probe')}
-        </OperatorButton>
-      )}
+      {probeVariant === 'secondary' && probe}
       {can.actions && !isOneMenu && (
         <Menu>
           <TriggerTooltip none={none} content={POWER_TOOLTIP}>
@@ -335,6 +337,7 @@ export function NodeMenus({
           />
         </Menu.Content>
       </Menu>
+      {probeVariant === 'primary' && probe}
     </>
   );
 }
