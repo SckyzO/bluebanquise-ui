@@ -91,15 +91,16 @@ missing() { # <workflow>
 # The lines of the job <name> of <workflow>.
 job() { sed -n "/^  $1:\$/,/^  [^ ]/p" "$2"; }
 
-# The upload of the traces, when it is not in the job of the browser tests, after them, and the file that
-# it leaves out, when it does not: that line counts after the folder only.
+# The upload of the traces, when it is not in the job of the browser tests, after them, and the line that
+# leaves a file out, when it is missing or is not the last of the two: the last match decides.
 untraced() { # <workflow>
   local after
   after=$(job e2e-image "$1" | sed -n '/- run: make .* test-e2e-image /,$p')
   grep -qE '^ *uses: actions/upload-artifact@' <<< "$(grep -A1 -E '^ *- if: failure\(\)$' <<< "$after")" &&
     grep -qE '^ *test-results/$' <<< "$(grep -A1 -E '^ *path: \|$' <<< "$after")" ||
     echo "the traces of the browser tests that fail"
-  grep -qE '^ *!test-results/\*\*/error-context\.md$' <<< "$(grep -A1 -E '^ *test-results/$' <<< "$after")" ||
+  grep -A2 -E '^ *test-results/$' <<< "$after" | tr -d ' \n' |
+    grep -qF 'test-results/!test-results/**/error-context.mdretention-days:' ||
     echo "the file that the traces leave out"
 }
 
@@ -184,8 +185,10 @@ sees 'the file that the traces leave out' '/!test-results\/.*error-context\.md$/
 # Before the folder, it leaves nothing out.
 sees 'the file that the traces leave out' \
   '/!test-results\/.*error-context\.md$/d; s,^( *)test-results/$,\1!test-results/**/error-context.md\n&,'
+# A line after it may put the file back, or leave out the traces.
+sees 'the file that the traces leave out' 's,^( *)!test-results/.*error-context\.md$,&\n\1test-results/**,'
 # In another job, then before the tests.
-upload='      - if: failure()\n        uses: actions/upload-artifact@0\n        with:\n          path: |\n            test-results/\n            !test-results/**/error-context.md'
+upload='      - if: failure()\n        uses: actions/upload-artifact@0\n        with:\n          path: |\n            test-results/\n            !test-results/**/error-context.md\n          retention-days: 7'
 sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days:/d; s,^ *- run: make .* test-pg\$,&\n$upload,"
 sees 'the traces of the browser tests' "/^ *- if: failure\(\)\$/,/retention-days:/d; s,^ *- run: make .* test-e2e-image .*,$upload\n&,"
 sees 'continue-on-error: true' 's/^  unit:$/&\n    continue-on-error: true/'
