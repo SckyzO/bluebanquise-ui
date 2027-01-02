@@ -5,9 +5,8 @@ import type { ActionRequest } from '../data/runAction';
 import type { Identity } from '../data/source';
 import { measuredSince } from './history';
 import type { Scenario, ScenarioStore } from './scenarios';
-import { int, mulberry32 } from './rng';
 import type { ClusterSize } from './site';
-import { DEFAULT_SEED, after, freezeOperation, stopPrometheus, type World } from './world';
+import { after, freezeOperation, stopPrometheus, type World } from './world';
 
 /** The time between two steps on autoplay, on the world clock. */
 export const AUTOPLAY_MS = 7000;
@@ -77,8 +76,6 @@ export interface Director {
    * reads the session.
    */
   setIdentity(who: Identity): void;
-  /** The simulated "Test connection": a latency, the same for the same URL every time. */
-  testSource(url: string): { latencyMs: number };
 }
 
 /** What the Director needs of the simulator. */
@@ -339,13 +336,6 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
       moves.push({ at: sinceStart(), kind: 'prometheus', on });
       set({ prometheusDown: on });
       env.publish();
-    },
-    testSource(url) {
-      // A hash of the seed and the URL, not a draw from the world: testing a source must not
-      // move the world's random sequence.
-      let h = DEFAULT_SEED;
-      for (const ch of url) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
-      return { latencyMs: int(mulberry32(h), 5, 40) };
     },
     setIdentity: (who) => env.identify(who),
     runStart: () => env.world().runStart,

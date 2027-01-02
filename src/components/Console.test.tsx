@@ -19,6 +19,8 @@ const type = (text: string) =>
   });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const where = () => screen.getByRole('status', { name: 'Lines found' }).textContent;
+/** The line the viewer goes to, which Cosmos tells apart by its color alone. */
+const CURRENT = '[data-index].bg-amber-500\\/10';
 const log = () => screen.getByRole('log', { name: 'Console of c017' });
 
 describe('the search of the console', () => {
@@ -68,12 +70,14 @@ describe('the search of the console', () => {
     type('eth0');
     expect(log().querySelectorAll('mark')).toHaveLength(3);
     view.rerender(<Console host="c017" lines={LINES.slice(2)} />);
-    // The viewer scrolls to the line that is marked as the one it is on.
+    // Both stay marked, and the viewer is on neither: it would scroll to it.
     expect(where()).toBe('2 lines');
-    expect(log().querySelectorAll('mark')).toHaveLength(0);
+    expect(log().querySelectorAll('mark')).toHaveLength(2);
+    expect(log().querySelectorAll(CURRENT)).toHaveLength(0);
     press('Previous');
     expect(where()).toBe('Line 2 of 2');
     expect(log().querySelectorAll('mark')).toHaveLength(2);
+    expect(log().querySelectorAll(CURRENT)).toHaveLength(1);
   });
 
   it('goes back to the only line found, when the reader has scrolled away', () => {

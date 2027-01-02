@@ -64,18 +64,6 @@ function NotStartedBanner({
   const timeZone = useTimeZone();
   // Once started, it goes with the button that has the focus.
   useEffect(() => focusIfLost, []);
-  const buttons = (
-    <>
-      <Button size="sm" variant="secondary" onClick={onOpen}>
-        Open the plan
-      </Button>
-      {onStart !== null && (
-        <Button size="sm" variant="secondary" onClick={onStart}>
-          Start now…
-        </Button>
-      )}
-    </>
-  );
   const set = shortSet(plan);
   const end = formatWhen(plan.endsAt, now, timeZone);
   return (
@@ -83,8 +71,18 @@ function NotStartedBanner({
       intent="warning"
       title={`${planName(plan)} did not start`}
       bodyAs="div"
-      // On a phone they go under the text, which would have no width left.
-      action={<span className="hidden gap-2 sm:flex">{buttons}</span>}
+      action={
+        <span className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={onOpen}>
+            Open the plan
+          </Button>
+          {onStart !== null && (
+            <Button size="sm" variant="secondary" onClick={onStart}>
+              Start now…
+            </Button>
+          )}
+        </span>
+      }
     >
       <span className="wrap-anywhere">
         It was due at {formatWhen(dueAt(plan), now, timeZone)} on{' '}
@@ -99,7 +97,6 @@ function NotStartedBanner({
           ? `BBUI cancels it at its end, ${end}, unless an operator starts it.`
           : `Start it, or cancel it, before its end at ${end}.`}
       </span>
-      <span className="mt-3 flex flex-wrap gap-2 sm:hidden">{buttons}</span>
     </AlertBanner>
   );
 }

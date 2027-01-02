@@ -7,13 +7,13 @@ import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { usePreferences } from '../../app/preferencesContext';
 import { SettingsSection } from '../settings/SettingsSection';
 
-// What the UI wrote for itself and can rebuild. The site config and the data sources are not here.
+// What the UI wrote for itself and can rebuild. The site config is not here.
 const CLEARED_KEYS = [NOTIFIED_KEY, ...CHOICE_KEYS];
 
 /**
  * Starting over, in two steps that each ask first: the preferences back to their defaults, and the
  * small records the UI keeps for itself removed. The saved filters and the photo are kept by the
- * first; the site config and the data sources by the second.
+ * first; the site config by the second.
  */
 export function BrowserDataTab({ onReset }: { onReset: () => void }) {
   const { setPreference, setAppearance } = usePreferences();
@@ -61,7 +61,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
       </FormRow>
       <FormRow
         label="Stored records"
-        description="Forgets the alerts already notified and the views chosen for the maps and the lists. The site config and the data sources stay."
+        description="Forgets the alerts already notified and the views chosen for the maps and the lists. The site config stays."
       >
         <Button variant="secondary" onClick={() => setAsking('clear')}>
           Clear browser data
@@ -81,7 +81,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
         open={asking === 'clear'}
         intent="danger"
         title="Clear the browser data?"
-        message="Forgets which alerts were already notified and the views chosen for the maps and the lists. The site config and the data sources stay."
+        message="Forgets which alerts were already notified and the views chosen for the maps and the lists. The site config stays."
         cancelLabel="Cancel"
         labels={{ confirm: 'Clear' }}
         onClose={close}

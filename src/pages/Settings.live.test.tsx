@@ -124,7 +124,7 @@ describe('the settings of a live site', () => {
       'Operations',
       'Alerts and hosts',
       'Logs',
-      'Tile expressions',
+      'Metrics',
       'config.json',
     ]);
     expect(rows('General')).toEqual([
@@ -144,8 +144,8 @@ describe('the settings of a live site', () => {
     );
     expect(others).toEqual([]);
     expect(rows('Pages')).toEqual([
-      ['Overview turns red at', '10 % of the nodes down'],
-      ['A whole rack down turns it red', 'No'],
+      ['The nodes tile turns red at', '10 % of the nodes down'],
+      ['Red too when a whole rack is down', 'No'],
       ['Charts in the tiles', 'Rings compact'],
       ['CPU and GPU tile', 'No'],
       ['Colored tiles', 'Alerts'],
@@ -164,7 +164,7 @@ describe('the settings of a live site', () => {
       ['Nodes out of production', 'By reason'],
       ['Slurm time zone', 'Europe/Paris'],
       ['Group the alerts', 'By cause'],
-      ['Verdict colour out of production', 'Worst system'],
+      ['Color of a host out of production', 'Worst system'],
     ]);
     expect(rows('Node map')).toEqual([
       ['Preset', 'High contrast'],
@@ -204,7 +204,7 @@ describe('the settings of a live site', () => {
       ['Label of the group', 'fn'],
       ['Loki in Grafana', 'P8E80F9AEF21F6940'],
     ]);
-    expect(rows('Tile expressions')).toEqual([
+    expect(rows('Metrics')).toEqual([
       ['CPU allocated', 'sum(my_cpus_used) / sum(my_cpus)'],
       ['GPU allocated', 'sum(my_gpus_used) / sum(my_gpus)'],
       ['Power', 'sum(my_watts)'],
@@ -225,8 +225,8 @@ describe('the settings of a live site', () => {
       ['Custom links', 'None'],
     ]);
     expect(rows('Pages')).toEqual([
-      ['Overview turns red at', '5 % of the nodes down'],
-      ['A whole rack down turns it red', 'Yes'],
+      ['The nodes tile turns red at', '5 % of the nodes down'],
+      ['Red too when a whole rack is down', 'Yes'],
       ['Charts in the tiles', 'Bars'],
       ['CPU and GPU tile', 'Yes'],
       ['Colored tiles', 'All'],
@@ -245,7 +245,7 @@ describe('the settings of a live site', () => {
       ['Nodes out of production', 'Auto'],
       ['Slurm time zone', "Not set, the browser's own"],
       ['Group the alerts', 'By name'],
-      ['Verdict colour out of production', 'By risk'],
+      ['Color of a host out of production', 'By risk'],
     ]);
     expect(rows('Node map')).toEqual([
       ['Preset', 'BlueBanquise'],

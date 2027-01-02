@@ -134,9 +134,6 @@ export function LogView({
               follow={!paused}
               onFollowChange={(follow) => onPaused(!follow)}
               search={asked?.contains}
-              // The viewer goes to its active match, the first one by default, and so leaves the end
-              // and stops (cosmos#941): the last one is the newest line.
-              activeMatch={MAX_LINES}
               onLineClick={setOpened}
             />
           </div>

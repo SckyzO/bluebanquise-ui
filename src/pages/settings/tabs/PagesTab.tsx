@@ -1,10 +1,11 @@
-import { FormRow, NumberInput, SegmentedControl, Select } from '@sckyzo/cosmos-react';
+import { FormRow, NumberInput, SegmentedControl, Select, Toggle } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
 import { useNodeMapStyle } from '../../../app/useNodeMapStyle';
 import {
   DOWN_RED_RANGE,
   MAPS_RANGES,
   TILES_LOOKS,
+  useConfig,
   type AlertsGroupBy,
   type MapLayoutSetting,
   type NeedsRows,
@@ -12,8 +13,10 @@ import {
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
   type TilesColor,
+  type TilesLook,
 } from '../../../config';
 import type { VerdictColor } from '../../../data/verdict';
+import { isCompact } from '../../overview/overviewChoices';
 import type { SettingsFields } from '../fields';
 import {
   GROUP_BY_LABEL,
@@ -30,8 +33,8 @@ import {
   OVERVIEW,
   TILES_COLOR_OPTIONS,
   TILES_COLOR_WORDS,
+  VERDICT_COLOR_LABEL,
   VERDICT_COLOR_OPTIONS,
-  YES_NO,
 } from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import {
@@ -64,6 +67,9 @@ const OUT_DESCRIPTION =
 const NODES_DESCRIPTION =
   'Up to 200 hosts. With Auto, a table while the map has a tile per host, the map above.';
 
+/** The most that the field takes. config.json takes more: a larger value in use stays. */
+const CARDS_MOST = 999;
+
 const { min, max } = DOWN_RED_RANGE;
 const { hostsMax, marksMax } = MAPS_RANGES;
 
@@ -84,7 +90,7 @@ const MAP_NUMBERS = [
   },
 ];
 
-/** How the Overview, the cluster map, the Slurm page, the Alerts page and the host page lay out and colour it all. */
+/** How the Overview, the cluster map, the Slurm page, the Alerts page and the host page lay out and color it all. */
 export function PagesTab({
   fields,
   headingRef,
@@ -92,7 +98,9 @@ export function PagesTab({
   fields: SettingsFields;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
-  const { draft, edit, pick, text } = fields;
+  const { draft, edit, pick } = fields;
+  const { slurm } = useConfig();
+  const compact = isCompact(draft[TILES_LOOK] as TilesLook);
   // What the site gives, whatever style this admin has for themselves.
   const { site } = useNodeMapStyle();
   return (
@@ -122,10 +130,9 @@ export function PagesTab({
           label={OVERVIEW.downRedRack}
           description="From how many nodes a rack counts as whole is set in Operations"
         >
-          <SegmentedControl
-            options={YES_NO}
-            value={draft[DOWN_RED_RACK] as 'true' | 'false'}
-            onChange={(value) => pick(DOWN_RED_RACK, value)}
+          <Toggle
+            checked={draft[DOWN_RED_RACK] === 'true'}
+            onChange={(on) => pick(DOWN_RED_RACK, String(on))}
           />
         </FormRow>
         <FormRow label={OVERVIEW.tilesLook}>
@@ -136,11 +143,14 @@ export function PagesTab({
             onChange={(e) => pick(TILES_LOOK, e.target.value)}
           />
         </FormRow>
-        <FormRow label={OVERVIEW.cpuGpuTile} description="Not in a compact look">
-          <SegmentedControl
-            options={YES_NO}
-            value={draft[CPU_GPU_TILE] as 'true' | 'false'}
-            onChange={(value) => pick(CPU_GPU_TILE, value)}
+        <FormRow
+          label={OVERVIEW.cpuGpuTile}
+          description="Not in a compact look, where Load and power says both"
+        >
+          <Toggle
+            disabled={compact}
+            checked={draft[CPU_GPU_TILE] === 'true' && !compact}
+            onChange={(on) => pick(CPU_GPU_TILE, String(on))}
           />
         </FormRow>
         <FormRow label={OVERVIEW.tilesColor} description={TILES_COLOR_WORDS[site.preset]}>
@@ -207,7 +217,16 @@ export function PagesTab({
           />
         </FormRow>
         <FormRow label="Cards limit" description={CARDS_DESCRIPTION}>
-          {text(CARDS_MAX)}
+          <NumberInput
+            id={inputId(CARDS_MAX)}
+            value={Number(draft[CARDS_MAX])}
+            min={1}
+            max={Math.max(CARDS_MOST, slurm.partitionsCardsMax)}
+            integer
+            unit="cards"
+            controlWidth="w-44"
+            onChange={(v) => edit(CARDS_MAX, String(v))}
+          />
         </FormRow>
         <FormRow label="Nodes out of production" description={OUT_DESCRIPTION}>
           <SegmentedControl
@@ -238,7 +257,7 @@ export function PagesTab({
         title="Host page"
         description="How the host page says whether a host is in production"
       >
-        <FormRow label="Verdict colour out of production" description={VERDICT_COLOR_DESCRIPTION}>
+        <FormRow label={VERDICT_COLOR_LABEL} description={VERDICT_COLOR_DESCRIPTION}>
           <SegmentedControl
             options={VERDICT_COLOR_OPTIONS}
             value={draft[VERDICT_COLOR] as VerdictColor}

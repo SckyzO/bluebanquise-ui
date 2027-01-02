@@ -100,7 +100,9 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   const { config: valid } = validateConfig(merged, config);
   const links = { ...valid.links };
   for (const key of Object.keys(links) as (keyof Config['links'])[]) {
-    if (merged.links[key] !== valid.links[key]) links[key] = config.links[key];
+    // A null one is the admin's own choice: no link, over the deployed one.
+    if (merged.links[key] === null) links[key] = null;
+    else if (merged.links[key] !== valid.links[key]) links[key] = config.links[key];
   }
   // A list with any item dropped is not trusted in part: the deployed list stays whole.
   const customLinks =

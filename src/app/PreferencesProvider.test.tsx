@@ -123,7 +123,7 @@ describe('PreferencesProvider', () => {
     );
     localStorage.setItem('bbui.preferences', JSON.stringify({ version: 1, times: 'utc' }));
     act(() => {
-      window.dispatchEvent(new StorageEvent('storage', { key: 'bbui.sources' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'bbui.config' }));
     });
     expect(screen.getByText('times:local')).toBeInTheDocument();
     const remove = vi.spyOn(window, 'removeEventListener');

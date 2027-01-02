@@ -21,8 +21,11 @@ it('an edit after a failed Save stops the tab it was opening from taking the foc
   const elsewhere = document.createElement('input');
   form.append(red);
   document.body.append(form, elsewhere);
+  const errors = { 'operations.ageAmberMin': 'Enter a number below the red age' };
   const configDraft = {
-    errors: { 'operations.ageAmberMin': 'Enter a number below the red age' },
+    errors,
+    allErrors: errors,
+    showErrors: vi.fn(),
     dirty: true,
     save: vi.fn(() => false),
     discard: vi.fn(),

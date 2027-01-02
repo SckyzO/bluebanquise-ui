@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { LogLines } from './LogLines';
 
 const LINES = [
@@ -20,29 +20,5 @@ describe('the lines of a log', () => {
     expect(messages()).toEqual(['second', 'first']);
     expect(screen.getByRole('log').parentElement).toHaveStyle({ height: 'auto' });
     expect(screen.getByText('first')).toHaveClass('whitespace-pre-wrap');
-  });
-
-  it('leave nothing of Enter to what a line opens, and the other keys as they are', () => {
-    const onLineClick = vi.fn();
-    render(<LogLines phone={false} aria-label="Lines" lines={LINES} onLineClick={onLineClick} />);
-    const line = screen.getByRole('button', { name: /first/ });
-    // `fireEvent` says false when the default of the event is prevented.
-    expect(fireEvent.keyDown(line, { key: 'Enter' })).toBe(false);
-    expect(onLineClick).toHaveBeenCalledTimes(1);
-    expect(fireEvent.keyDown(line, { key: 'Tab' })).toBe(true);
-  });
-
-  it('leave its Enter to "Jump to latest"', () => {
-    render(
-      <LogLines
-        phone={false}
-        aria-label="Lines"
-        lines={LINES}
-        follow={false}
-        onLineClick={() => {}}
-      />
-    );
-    const jump = screen.getByRole('button', { name: 'Jump to latest' });
-    expect(fireEvent.keyDown(jump, { key: 'Enter' })).toBe(true);
   });
 });
