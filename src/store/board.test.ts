@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { expand, fold } from '../data/nodeset';
 import type { BbuiBoard } from '../data/wire';
-import { boardFrom, buildBoard, oldestTimeOut, planToWire, type BoardStore } from './board';
+import {
+  boardFrom,
+  buildBoard,
+  newsFrom,
+  newsOf,
+  oldestTimeOut,
+  planToWire,
+  type BoardStore,
+} from './board';
 import type { StoreEntry } from './entries';
 import type { StorePlan } from './plans';
 
@@ -78,6 +86,7 @@ const SCHEDULED: Partial<StorePlan> = {
 // A store by hand, empty unless told otherwise. Its entries are given newest first.
 const store = (change: Partial<BoardStore>): BoardStore => ({
   entries: [],
+  news: { notes: 0, maintenances: 0 },
   claims: [],
   plans: [],
   lastVisit: new Map(),
@@ -290,23 +299,20 @@ describe('the board', () => {
 
     it('nothing is new since the last visit but what was', () => {
       const note = entry('n-1', { by: 'alice', removed, at: NOW - HOUR });
-      const news = (...entries: StoreEntry[]) =>
-        buildBoard(store({ entries }), JDOE, TODAY, NOW).since_last_visit;
+      const news = (...entries: StoreEntry[]) => newsOf(entries, newsFrom(null, NOW), 'jdoe');
       expect(news(removal(['c1']), note)).toEqual(news(note));
       expect(news(note)).toEqual({ notes: 1, maintenances: 0 });
     });
   });
 
-  it('reads the entries from 7 days ago, or from an older last visit', () => {
-    expect(boardFrom(null, NOW)).toBe(NOW - 7 * DAY);
-    expect(boardFrom(NOW - HOUR, NOW)).toBe(NOW - 7 * DAY);
-    expect(boardFrom(NOW - 10 * DAY, NOW)).toBe(NOW - 10 * DAY);
+  it('reads the entries from 7 days ago', () => {
+    expect(boardFrom(NOW)).toBe(NOW - 7 * DAY);
   });
 
   it('reads what was written before the nodes went out no more often for many returns than for one', () => {
     let reads = 0;
-    // A long-past visit: the board is given both. The search for a title may end on the first one, an
-    // action, which titles nothing.
+    // As when another node was out for months: the board is given both. The search for a title may end
+    // on the first one, an action, which titles nothing.
     const first = did('j-2', 'c1', 'Power reset', 'weeks ago', 30 * DAY);
     const old = new Proxy(entry('n-1', { text: 'months ago', at: NOW - 90 * DAY }), {
       get(target, key, receiver) {
@@ -319,8 +325,7 @@ describe('the board', () => {
       const entries = Array.from({ length: returns }, (_, i) =>
         did(`j-${returns + 2 - i}`, 'c1', 'Resume', 'back', (i + 1) * MIN, NOW - 6 * HOUR)
       );
-      const lastVisit = new Map([['jdoe', NOW - 100 * DAY]]);
-      const s = store({ entries: [...entries, first, old], lastVisit });
+      const s = store({ entries: [...entries, first, old] });
       const { back } = buildBoard(s, JDOE, TODAY, NOW);
       expect(back.map((e) => e.title)).toEqual(entries.map(() => 'back'));
       return reads;
@@ -358,12 +363,11 @@ describe('the board', () => {
       entry(`n-${id}`, { ...change, text: 'before it', at: time - 1 }),
     ];
     const week = around(7, NOW - 7 * DAY, { hosts: ['c2'] });
-    const visited = around(5, visit, { hosts: ['c3'] });
     const wentOut = around(3, out, { kind: 'logbook' });
     const older = entry('l-2', { kind: 'logbook', text: 'older', at: NOW - 90 * DAY });
     const check = (entries: StoreEntry[], last: number | null) => {
       const lastVisit = new Map(last === null ? [] : [['jdoe', last]]);
-      const from = boardFrom(last, NOW);
+      const from = boardFrom(NOW);
       const recent = entries.filter((e) => e.at >= from);
       const since = Math.min(from, oldestTimeOut(recent, last, TODAY, NOW) ?? from);
       const read = entries.filter((e) => e.at >= since);
@@ -373,40 +377,35 @@ describe('the board', () => {
       return { read: read.length, board: board(read) };
     };
 
-    const all = [returned, ...week, ...visited, ...wentOut, older];
+    const all = [returned, ...week, ...wentOut, older];
     for (const last of [visit, null]) {
       const { read, board } = check(all, last);
       // Up to the entry written as the node went out, whose text titles its return.
-      expect(read).toBe(6);
+      expect(read).toBe(4);
       expect(board.back.map((e) => e.title)).toEqual(['on it']);
       expect(board.last_updates.map((e) => e.hosts)).toEqual(['c1', 'c2']);
     }
-    // With no return, the visit says how far, or the 7 days without one.
-    const quiet = [...week, ...visited, ...wentOut, older];
-    expect(check(quiet, visit).read).toBe(3);
+    // With no return, the 7 days alone, however old the visit.
+    const quiet = [...week, ...wentOut, older];
+    expect(check(quiet, visit).read).toBe(1);
     expect(check(quiet, null).read).toBe(1);
   });
 
-  it('news is what others wrote strictly after the last visit', () => {
+  it('news is what others wrote strictly after the last visit, or in the last 24 hours', () => {
     const visit = NOW - 2 * HOUR;
-    const s = store({
-      entries: [
-        entry('n-5', { by: 'jdoe', text: 'mine', at: NOW - HOUR }),
-        entry('j-4', {
-          kind: 'action',
-          hosts: ['c2'],
-          action: 'Start maintenance',
-          text: 'PSU',
-          at: visit + 30 * MIN,
-        }),
-        entry('n-3', { by: 'bob', text: 'just after', at: visit + 1 }),
-        entry('n-2', { text: 'read at the visit', at: visit }),
-        entry('n-1', { text: 'before', at: visit - HOUR }),
-      ],
-      lastVisit: new Map([['jdoe', visit]]),
-    });
+    const entries = [
+      entry('n-5', { by: 'jdoe', text: 'mine', at: NOW - HOUR }),
+      did('j-4', 'c2', 'Start maintenance', 'PSU', 90 * MIN),
+      entry('n-3', { by: 'bob', text: 'just after', at: visit + 1 }),
+      entry('n-2', { text: 'read at the visit', at: visit }),
+      entry('n-1', { text: 'before', at: visit - HOUR }),
+    ];
+    const news = newsOf(entries, newsFrom(visit, NOW), 'jdoe');
+    expect(news).toEqual({ notes: 1, maintenances: 1 });
+    expect(newsFrom(null, NOW)).toBe(NOW - DAY);
+    const s = store({ entries, news, lastVisit: new Map([['jdoe', visit]]) });
     const board = buildBoard(s, JDOE, TODAY, NOW);
-    expect(board.since_last_visit).toEqual({ notes: 1, maintenances: 1 });
+    expect(board.since_last_visit).toEqual(news);
     expect(board.me).toEqual({ user: 'jdoe', last_visit: '2026-12-11T07:00:00.000Z' });
   });
 

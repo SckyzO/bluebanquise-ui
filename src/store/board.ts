@@ -23,15 +23,32 @@ const DAY = 86_400_000;
 // The board's horizon: an item's last update, and the oldest return it lists.
 const WEEK = 7 * DAY;
 
-// News is what was written after the last visit, or in the last 24 hours with none.
-const newsFrom = (visit: number | null, now: number) => visit ?? now - DAY;
+/** News is what was written after this time: the last visit, or 24 hours ago with none. */
+export const newsFrom = (visit: number | null, now: number): number => visit ?? now - DAY;
+
+/** How many notes were written, and how many maintenances started. */
+export interface News {
+  notes: number;
+  maintenances: number;
+}
 
 /**
- * The time from which a board reads the store's entries, for a user whose last visit is `visit`.
- * The titles of its returns may need older ones: `oldestTimeOut` says from when.
+ * What others than `user` wrote after `from`: their own writes are not news to them. A database
+ * counts the same itself (`newsSince`): a last visit may be months old.
  */
-export const boardFrom = (visit: number | null, now: number): number =>
-  Math.min(now - WEEK, newsFrom(visit, now));
+export function newsOf(entries: readonly StoreEntry[], from: number, user: string): News {
+  const news = entries.filter((e) => e.at > from && e.by !== user);
+  return {
+    notes: news.filter((e) => e.kind === 'note').length,
+    maintenances: news.filter((e) => isStart(e.action)).length,
+  };
+}
+
+/**
+ * The time from which a board reads the store's entries. The titles of its returns may need older
+ * ones: `oldestTimeOut` says from when.
+ */
+export const boardFrom = (now: number): number => now - WEEK;
 
 /** The time from which a board has the plans that are over. */
 export const plansFrom = (now: number): number => now - WEEK;
@@ -77,7 +94,7 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   const hosts = new Set(back.hosts);
   let note: StoreEntry | undefined;
   // Newest first: the first one found is the newest, and none older than the time out counts. A board
-  // may have months of entries, when its reader's last visit is that old.
+  // may have months of entries, when another node was out for that long.
   for (const e of entries) {
     if (e.at < outSince) break;
     if (e.kind !== 'logbook' && e.kind !== 'note') continue;
@@ -126,6 +143,8 @@ function overAt({ state, cancelledAt, endsAt, returningAt }: BoardPlan): number 
 export interface BoardStore {
   /** Newest first. */
   entries: readonly StoreEntry[];
+  /** What others wrote since `newsFrom`. */
+  news: News;
   claims: readonly StoreClaim[];
   plans: readonly BoardPlan[];
   /** By user. */
@@ -146,7 +165,7 @@ export function buildBoard(
   today: number,
   now: number
 ): BbuiBoard {
-  const { entries, claims, lastVisit, firstSeen } = store;
+  const { entries, news, claims, lastVisit, firstSeen } = store;
   const canRead = readsText(who.role);
   const visit = lastVisit.get(who.user) ?? null;
   // The events of a claim and of a plan are the store's own words; an action's name is its writer's.
@@ -183,10 +202,6 @@ export function buildBoard(
     title: canRead ? titleOf(entries, e) : null,
   }));
 
-  // My own writes are not news to me.
-  const unread = newsFrom(visit, now);
-  const news = entries.filter((e) => e.at > unread && e.by !== who.user);
-
   return {
     revision: store.revision,
     claims: claims.map((c) => ({
@@ -203,10 +218,7 @@ export function buildBoard(
     me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
     last_updates: lastUpdates,
     back,
-    since_last_visit: {
-      notes: news.filter((e) => e.kind === 'note').length,
-      maintenances: news.filter((e) => isStart(e.action)).length,
-    },
+    since_last_visit: news,
     // Its keys carry Slurm reasons: free text.
     first_seen: canRead
       ? Object.fromEntries([...firstSeen].map(([key, seen]) => [key, iso(seen.at)]))

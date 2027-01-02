@@ -1,4 +1,6 @@
+import { STARTS } from '../../src/data/journalKinds';
 import { expand, fold } from '../../src/data/nodeset';
+import type { News } from '../../src/store/board';
 import type { StoreClaim } from '../../src/store/claims';
 import { ENTRY_ID, ENTRY_PREFIX, type StoreEntry } from '../../src/store/entries';
 import { PLAN_ID, PLAN_PREFIX, type StorePlan } from '../../src/store/plans';
@@ -74,6 +76,8 @@ export type Reads = {
   lastVisit(user: string): Promise<number | null>;
   /** The entries written at `from` or later, and before `to`. */
   entriesSince(from: number, to?: number): Promise<StoreEntry[]>;
+  /** `newsOf` all the entries, counted without reading them. */
+  newsSince(from: number, user: string): Promise<News>;
   /** The entries written at `from` or later on one of the hosts, a node set at most. */
   entriesOn(hosts: readonly string[], from?: number): Promise<StoreEntry[]>;
   /** The entry with this id, undefined when there is none. */
@@ -323,6 +327,15 @@ function reads(query: Statements['query']): Reads {
         [from, to]
       );
       return rows.map(toEntry);
+    },
+    async newsSince(from, user) {
+      const [row] = await query(
+        `SELECT COUNT(*) FILTER (WHERE kind = 'note') AS notes,
+           COUNT(*) FILTER (WHERE action IN (${places(STARTS, 3)})) AS maintenances
+         FROM entries WHERE created_at > $1 AND author <> $2`,
+        [from, user, ...STARTS]
+      );
+      return { notes: row!.notes as number, maintenances: row!.maintenances as number };
     },
     async entriesOn(hosts, from = Number.MIN_SAFE_INTEGER) {
       // No row holds a null character, and PostgreSQL refuses a value with one.

@@ -468,6 +468,19 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await notes()).toBe(before + 1);
     });
 
+    it('counts the maintenances that others started since the last visit', async () => {
+      const before = (await boardOf(op)).since_last_visit;
+      const start = { hosts: [a], action: 'Start maintenance', text: 'PSU' };
+      await other.recordAction(start);
+      await other.recordAction({ ...start, action: 'Take out of production' });
+      await other.recordAction({ ...start, action: 'End maintenance' });
+      await op.recordAction(start);
+      expect((await boardOf(op)).since_last_visit).toEqual({
+        notes: before.notes,
+        maintenances: before.maintenances + 2,
+      });
+    });
+
     it('keeps the first time a signal was seen', async () => {
       const now = h.now();
       const key = `${a}|slurm:drain:fan`;
