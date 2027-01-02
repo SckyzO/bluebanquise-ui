@@ -500,18 +500,25 @@ describe('LatestLogs', () => {
   });
   const info = (n: number, age: number): LogLine => ({ ...line(n, 'one', 'info'), ts: NOW - age });
 
+  const countLogs = vi.fn<DataSource['countLogs']>(async () => ({
+    error: 356,
+    warning: 30,
+    info: 0,
+  }));
+
   /** The card on a Loki that answers `answer`, with the questions it got. */
   async function card(
     answer: (q: LogQuery) => LogLine[] | Promise<LogLine[]>,
     times: 'local' | 'utc' = 'local',
     at?: string
   ) {
+    countLogs.mockClear();
     const queryLogs = vi.fn(async (q: LogQuery) => answer(q));
     const source = {
       ...createSimulatorSource(),
       getSnapshot: () => ({ now: NOW }),
       queryLogs,
-      countLogs: async () => ({ error: 356, warning: 30, info: 0 }),
+      countLogs,
     } as unknown as DataSource;
     render(
       <PreferencesContext
@@ -584,6 +591,8 @@ describe('LatestLogs', () => {
     expect(level('error')).toHaveAccessibleName('error, 356 lines');
     await press('info');
     expect(level('info')).toHaveAttribute('aria-pressed', 'false');
+    // Counted over the day of the card, once, whatever the levels.
+    expect(countLogs.mock.calls.map(([q]) => q)).toEqual([{ ...NONE, windowMs: DAY }]);
     expect(queryLogs.mock.lastCall![0]).toEqual({
       ...NONE,
       levels: ['error', 'warning'],
@@ -602,6 +611,16 @@ describe('LatestLogs', () => {
     expect(toLogs()).toHaveAttribute('href', '/hosts/c017/logs');
   });
 
+  it('says that the last 24 h have no error when Loki has older lines of another level', async () => {
+    await card((q) => {
+      if (q.oldest) return [info(1, 2 * DAY)];
+      return q.levels.length === 0 ? [line(1, 'one', 'info')] : [];
+    });
+    await press('info');
+    await press('warning');
+    expect(screen.getByText('No error line from c017 in the last 24 h.')).toBeInTheDocument();
+  });
+
   it('starts with every level, whatever the address keeps of the Logs section', async () => {
     await card(() => [line(1, 'one')], 'local', '/hosts/c017?range=6h&level=error&contains=oom');
     for (const name of LOG_LEVELS) expect(level(name)).toHaveAttribute('aria-pressed', 'true');
@@ -612,13 +631,11 @@ describe('LatestLogs', () => {
   it('says which lines it has none of', async () => {
     const queryLogs = await card((q) => (q.levels.length === 0 ? [line(1, 'one', 'info')] : []));
     await press('info');
+    // Loki may have lost what is older than the line of ten minutes ago.
     expect(
       screen.getByText('No error or warning line from c017 in what Loki holds now.')
     ).toBeInTheDocument();
-    expect(queryLogs.mock.lastCall![0]).toMatchObject({
-      levels: ['error', 'warning'],
-      oldest: true,
-    });
+    expect(queryLogs.mock.lastCall![0]).toMatchObject({ levels: [], oldest: true });
     await press('warning');
     expect(screen.getByText('No error line from c017 in what Loki holds now.')).toBeInTheDocument();
   });

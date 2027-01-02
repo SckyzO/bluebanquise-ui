@@ -345,7 +345,7 @@ The Overview tab has three columns on a wide screen, in the same place on every 
 
 - **Left**: what there is to do. The steps to bring the host back when it is out of production, then its probes, its jobs and its identity.
 - **Middle**: the measures. Load, memory, temperature and power, each on a chart with the limits of your alert rules as dashed lines, then a line per GPU.
-- **Right**: what happened. The journal, then the last log lines. Choose their levels there: the link of the card opens the Logs tab with the same ones.
+- **Right**: what happened. The journal, then the last log lines of 24 hours, whatever the time range of the page. Choose their levels there: each button says [how many lines it has](search-the-logs.md#the-logs-of-one-host), and the link of the card opens the Logs tab with the same levels.
 
 When a host fails, only the left column grows. On a narrower screen there are two columns, with the journal and the logs under them, and on a phone one.
 

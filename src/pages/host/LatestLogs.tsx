@@ -25,7 +25,7 @@ export function LatestLogs({ host }: { host: string }) {
   const timeZone = useTimeZone();
   const [levels, setLevels] = useState<ReadonlySet<LogLevel>>(new Set(LOG_LEVELS));
   const asked = askedLevels({ levels });
-  const { value, error } = useHostLogs(host, asked);
+  const { value, error, start } = useHostLogs(host, asked);
   // Not paused with the page: the lines of the card are not either.
   const counts = useLogCounts({ ...linesOfHost(host), windowMs: JOURNAL_DAY_MS }, false);
   const rows = useMemo<LogViewerProps['lines']>(
@@ -39,6 +39,7 @@ export function LatestLogs({ host }: { host: string }) {
       })),
     [value]
   );
+  const holdsDay = value?.oldest != null && start !== null && value.oldest.ts < start;
   const noLine = `No ${asked.length === 0 ? '' : `${asked.join(' or ')} `}line from ${host}`;
   return (
     <OverviewCard
@@ -73,9 +74,7 @@ export function LatestLogs({ host }: { host: string }) {
           )
         ) : rows.length === 0 ? (
           <p className="text-sm text-(--color-text-secondary)">
-            {value.oldest === null
-              ? `${noLine} in what Loki holds now.`
-              : `${noLine} in the last 24 h.`}
+            {holdsDay ? `${noLine} in the last 24 h.` : `${noLine} in what Loki holds now.`}
           </p>
         ) : (
           <LogViewer

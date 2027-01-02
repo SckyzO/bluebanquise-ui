@@ -14,8 +14,9 @@ const WEEK_MS = 7 * JOURNAL_DAY_MS;
 
 /**
  * The last lines of a host in the last 24 h, oldest first. With none, `oldest` is the oldest line
- * that Loki has over a week, of the same levels, null when it has none: what says whether "in the
- * last 24 h" can be claimed.
+ * that Loki has of the host over a week, whatever its level, null when it has none: what says
+ * whether "in the last 24 h" can be claimed. Looked for by its level, a line that is not there would
+ * have Loki read the whole week each time.
  */
 export type HostLogs = { lines: LogLine[]; oldest: LogLine | null };
 
@@ -28,14 +29,14 @@ export function useHostLogs(host: string, levels: LogLevel[]): PolledAnswer<Host
     false,
     null,
     async ({ signal }) => {
-      const all = { ...linesOfHost(host), levels };
+      const ofHost = linesOfHost(host);
       const lines = await source.queryLogs(
-        { ...all, windowMs: JOURNAL_DAY_MS, limit: SHOWN },
+        { ...ofHost, levels, windowMs: JOURNAL_DAY_MS, limit: SHOWN },
         signal
       );
       if (lines.length > 0) return { lines, oldest: null };
       const [oldest = null] = await source.queryLogs(
-        { ...all, windowMs: WEEK_MS, limit: 1, oldest: true },
+        { ...ofHost, levels: [], windowMs: WEEK_MS, limit: 1, oldest: true },
         signal
       );
       return { lines, oldest };
