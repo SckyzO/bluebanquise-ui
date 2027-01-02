@@ -15,6 +15,7 @@ import {
   type NodeMapStyle,
   type PresetId,
 } from '../../components/nodeMapStyle';
+import { widgetsWithForms, type WidgetForms, type WidgetLines } from '../../components/widgetLines';
 import {
   CUSTOM_LINK_NAME_MAX,
   KPI_EXPRESSION_MAX_LENGTH,
@@ -33,6 +34,7 @@ import {
   type NeedsRows,
   type NodesLayoutSetting,
   type OperationsConfig,
+  type OverviewConfig,
   type OutOfProductionSetting,
   type PartitionsLayoutSetting,
   type TilesColor,
@@ -54,6 +56,10 @@ export const TILES_LOOK = 'overview.tilesLook';
 export const CPU_GPU_TILE = 'overview.cpuGpuTile';
 export const TILES_COLOR = 'overview.tilesColor';
 export const NEEDS_ROWS_FIELD = 'overview.needsRows';
+export const OVERVIEW_MAP = 'overview.map';
+export const WIDGETS = 'overview.widgets';
+const FORM_PREFIX = 'overview.forms.';
+export const formField = (id: keyof WidgetForms) => `${FORM_PREFIX}${id}`;
 export const MAP_LAYOUT = 'maps.layout';
 export const HOSTS_MAX = 'maps.hostsMax';
 export const MARKS_MAX = 'maps.marksMax';
@@ -201,6 +207,29 @@ function customLinkErrors(text: string): Record<string, string> {
   return out;
 }
 
+/** The map, the lines of widgets and the form of each, as the draft's text fields. */
+export function widgetValues({
+  map,
+  widgets,
+  forms,
+}: Pick<OverviewConfig, 'map' | 'widgets' | 'forms'>): Record<string, string> {
+  const values: Record<string, string> = {
+    [OVERVIEW_MAP]: String(map),
+    [WIDGETS]: JSON.stringify(widgets),
+  };
+  for (const id of widgetsWithForms) values[formField(id)] = forms[id];
+  return values;
+}
+
+/** What `widgetValues` wrote, and nothing else does. */
+export const widgetsFromDraft = (draft: Record<string, string>) => ({
+  map: draft[OVERVIEW_MAP] === 'true',
+  widgets: JSON.parse(draft[WIDGETS]!) as WidgetLines,
+  forms: Object.fromEntries(
+    widgetsWithForms.map((id) => [id, draft[formField(id)]])
+  ) as WidgetForms,
+});
+
 function appliedValues(config: Config) {
   const values: Record<string, string> = {
     [CLUSTER_NAME]: config.clusterName,
@@ -217,6 +246,7 @@ function appliedValues(config: Config) {
   values[CPU_GPU_TILE] = String(config.overview.cpuGpuTile);
   values[TILES_COLOR] = config.overview.tilesColor;
   values[NEEDS_ROWS_FIELD] = String(config.overview.needsRows);
+  Object.assign(values, widgetValues(config.overview));
   values[MAP_LAYOUT] = config.maps.layout;
   values[HOSTS_MAX] = String(config.maps.hostsMax);
   values[MARKS_MAX] = String(config.maps.marksMax);
@@ -391,6 +421,27 @@ export function useConfigDraft() {
         nextOverrides = {
           ...nextOverrides,
           overview: { ...nextOverrides.overview, needsRows: needsRowsOf(value as `${NeedsRows}`) },
+        };
+      } else if (field === OVERVIEW_MAP) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, map: value === 'true' },
+        };
+      } else if (field === WIDGETS) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: { ...nextOverrides.overview, widgets: JSON.parse(value) as WidgetLines },
+        };
+      } else if (field.startsWith(FORM_PREFIX)) {
+        nextOverrides = {
+          ...nextOverrides,
+          overview: {
+            ...nextOverrides.overview,
+            forms: {
+              ...nextOverrides.overview?.forms,
+              [field.slice(FORM_PREFIX.length)]: value,
+            },
+          },
         };
       } else if (field === MAP_LAYOUT) {
         nextOverrides = {

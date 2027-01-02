@@ -115,6 +115,7 @@ function SettingsPage({
               tabs={changedTabs.map((key) => SETTINGS_TAB_LABELS[key])}
               reason={session.reason}
               lastUsed={session.lastUsed}
+              drawer={session.drawer}
               onSave={session.onSave}
               onDiscard={session.onDiscard}
             />

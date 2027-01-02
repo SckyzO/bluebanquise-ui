@@ -23,7 +23,8 @@ export type ConfigOverrides = {
   hosts?: Partial<Pick<Config['hosts'], 'verdictColor'>>;
   kpis?: Partial<Record<KpiKey, string>>;
   alerts?: Partial<Pick<Config['alerts'], 'groupBy'>>;
-  overview?: Partial<OverviewConfig>;
+  // The form of each widget on its own: one that is not there follows the deployed one.
+  overview?: Partial<Omit<OverviewConfig, 'forms'>> & { forms?: Partial<OverviewConfig['forms']> };
   maps?: Partial<MapsConfig>;
   operations?: Partial<OperationsConfig>;
   // The whole style the admin saved, preset and edits: it replaces the deployed one.

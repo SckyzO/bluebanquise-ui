@@ -20,7 +20,7 @@ export const HELP = {
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#custom-links',
   },
   overview: {
-    text: 'When the tile of the compute nodes turns red, and how the Overview starts. Each person can change the look for themselves, with Display.',
+    text: 'When the tile of the compute nodes turns red, and how the Overview starts. Each person can change how it starts for themselves, with Display and Add widget, until the site changes the same setting.',
     keys: ['overview'],
     wiki: 'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#overview',
   },

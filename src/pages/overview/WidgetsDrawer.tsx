@@ -1,10 +1,11 @@
-// What "Add widget" opens: the widgets that the page can have, beside those that it has, line by
-// line. In a narrow window, one list after the other.
+// What "Add widget" opens, and "Choose…" in Settings: the widgets that the page can have, beside
+// those that it has, line by line. In a narrow window, one list after the other.
 import { IconButton, SegmentedControl, Toggle } from '@sckyzo/cosmos-react';
 import { ArrowDown, ArrowUp, Check, Lock, X } from 'lucide-react';
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -32,7 +33,7 @@ import {
 import { AddButton } from './AddButton';
 import { useDrawerVoice } from './drawerVoice';
 import { OverviewDrawer, type DrawerProps } from './OverviewDrawer';
-import { useOverviewChoices } from './overviewChoices';
+import { useOverviewChoices, type WidgetChoices } from './overviewChoices';
 import { MapDrawing, NeedsDrawing } from './widgets/drawings';
 import { placeOf, WIDGETS } from './widgets/registry';
 import { useWidgetSite } from './widgets/useWidgetSite';
@@ -48,7 +49,7 @@ const MUTED = 'text-xs text-(--color-text-secondary)';
 /** What a button does, to find it again once the lines have changed. */
 type Action = `${WidgetId | `line ${number}`} ${Step}` | `${WidgetId} ${'off' | 'add'}`;
 
-/** The page is often below the window, and under the drawer. */
+/** The page is often below the window, and under the drawer. Settings has none of these parts. */
 function scrollTo(part: WidgetId | 'map') {
   const isReduced =
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
@@ -148,14 +149,40 @@ const Heading = ({ id, children }: { id?: string; children: string }) => (
 
 const hasForms = (id: WidgetId): id is keyof WidgetForms => 'forms' in WIDGET_INFO[id];
 
-export function WidgetsDrawer(props: DrawerProps) {
-  const { map, widgets, forms, set, ofWidgets } = useOverviewChoices();
+/** Of "Add widget": the choices of the reader, which the page behind shows at once. */
+export const WidgetsDrawer = (props: DrawerProps) => (
+  <WidgetsPanel
+    choices={useOverviewChoices()}
+    description="Kept in this browser, for you alone."
+    reset="Back to the site's widgets"
+    {...props}
+  />
+);
+
+export function WidgetsPanel({
+  choices: { map, widgets, forms, set, ofWidgets },
+  description,
+  reset,
+  onTitle,
+  ...props
+}: DrawerProps & {
+  choices: WidgetChoices;
+  description: string;
+  /** What is said once `choices` has forgotten what was chosen. */
+  reset: string;
+  /** Its title while it is on the page, then null, for what makes room beside it. A stable function. */
+  onTitle?: (title: HTMLElement | null) => void;
+}) {
   // With one column, the page has one widget a row, and a line is nothing to see.
   const hasColumns = useTwoColumns();
   const site = useWidgetSite();
   const body = useRef<HTMLDivElement>(null);
   const voice = useDrawerVoice();
   const { heading } = voice;
+  useLayoutEffect(() => {
+    onTitle?.(heading.current);
+    return () => onTitle?.(null);
+  }, [heading, onTitle]);
   /** What the button with the focus does, empty for one with no name. */
   const held = useRef<string | null>(null);
   const hold = (event: FocusEvent<HTMLElement>) => {
@@ -368,10 +395,10 @@ export function WidgetsDrawer(props: DrawerProps) {
   return (
     <OverviewDrawer
       title="Widgets"
-      description="Kept in this browser, for you alone."
+      description={description}
       width={hasColumns ? 'work' : 'read'}
       voice={voice}
-      reset="Back to the site's widgets"
+      reset={reset}
       of={ofWidgets}
       hasColumns={hasColumns}
       {...props}

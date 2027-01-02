@@ -200,6 +200,36 @@ describe('useConfigDraft', () => {
       act(() => void result.current.save());
       expect(stored('bbui.config')).toEqual({ overview: { needsRows: 'auto' } });
     });
+
+    it('holds the map, the lines and each form as text, and saves each in its own type', () => {
+      const { result } = draft();
+      const { draft: held } = result.current;
+      expect(held['overview.map']).toBe('true');
+      expect(held['overview.widgets']).toBe('[["load","happened"]]');
+      expect(held['overview.forms.queue']).toBe('partitions');
+      act(() => {
+        result.current.set('overview.map', 'false');
+        result.current.set('overview.widgets', '[["load","happened"],["queue"]]');
+        result.current.set('overview.forms.queue', 'reasons');
+      });
+      expect(result.current.changeCount).toBe(3);
+      act(() => void result.current.save());
+      // The other forms are not written: they follow the deployed ones.
+      expect(stored('bbui.config')).toEqual({
+        overview: {
+          map: false,
+          widgets: [['load', 'happened'], ['queue']],
+          forms: { queue: 'reasons' },
+        },
+      });
+      expect(result.current.dirty).toBe(false);
+      act(() => result.current.set('overview.forms.storage', 'curves'));
+      act(() => void result.current.save());
+      expect(stored('bbui.config')).toMatchObject({
+        overview: { map: false, forms: { queue: 'reasons', storage: 'curves' } },
+      });
+      expect(result.current.draft['overview.forms.queue']).toBe('reasons');
+    });
   });
 
   describe('cluster map', () => {
