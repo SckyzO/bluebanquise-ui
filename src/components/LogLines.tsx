@@ -1,16 +1,6 @@
 import { LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useLinesHeight } from './useLinesHeight';
-
-/**
- * Enter on a line opens it on the way down, and the focus goes into what has opened: without this,
- * the browser then gives the same key to the button that has the focus there (cosmos#934).
- * A line is no `<button>`: the real ones, "Jump to latest" among them, keep their Enter.
- */
-function keepEnter(event: KeyboardEvent<HTMLElement>) {
-  const isLine = (event.target as HTMLElement).matches('[role="button"]:not(button)');
-  if (event.key === 'Enter' && isLine) event.preventDefault();
-}
 
 /** How far from its end a log stays paused, in px: Cosmos starts it again from 24 px on. */
 const PAUSED = 48;
@@ -59,7 +49,7 @@ export function LogLines({
   const height = useLinesHeight(box, !phone, isLoading);
   const scroller = useKeptPlace(follow, height, phone);
   return (
-    <div ref={box} onKeyDown={keepEnter}>
+    <div ref={box}>
       <LogViewer
         order={phone ? 'newest-first' : 'newest-last'}
         {...props}
