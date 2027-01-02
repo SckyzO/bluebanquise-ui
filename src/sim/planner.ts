@@ -499,8 +499,9 @@ export function endPlanNow(w: World, id: string): void {
 /**
  * The plans' part of the store's worker, a step of the tick just before `bbuiWorker`: the return of
  * a plan that ended or was cancelled runs once its jobs have ended, then the drain and the start that
- * waited for it. A plan that nobody started before its end is given up. The timers run first in a
- * tick: any other step due has run. Draws nothing while no plan returns or waits.
+ * waited for it. A plan that has not started before its end is given up, but for a Drain only plan
+ * that has drained: it starts and ends. The timers run first in a tick: any other step due has run.
+ * Draws nothing while no plan returns or waits.
  */
 export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {
@@ -509,9 +510,10 @@ export const planWorker: Step = (w) => {
   for (const plan of w.bbui.plans) {
     // Its other moves do not say that a plan waits for the nodes of another.
     if (nextMove(plan, w.now, null)?.type === 'expire') expirePlan(w, plan);
-    if (plan.state !== 'scheduled' || w.now >= plan.endsAt) continue;
-    if (dueStep(plan, w.now) === null || waits(w, plan)) continue;
+    if (plan.state !== 'scheduled' || dueStep(plan, w.now) === null || waits(w, plan)) continue;
     if (dueStep(plan, w.now) === 'drain') drainStep(w, plan);
     if (dueStep(plan, w.now) === 'start') startStep(w, plan);
+    // A Drain only plan starts however late: the timer of its end may have passed.
+    if (dueStep(plan, w.now) === 'end') endStep(w, plan);
   }
 };
