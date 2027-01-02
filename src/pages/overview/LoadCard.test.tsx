@@ -588,4 +588,47 @@ describe('Load, and Power', () => {
     fireEvent.click(within(region('Load')).getByRole('button', { name: 'Resume' }));
     expect(screen.getAllByRole('button', { name: 'Pause' })).toHaveLength(2);
   });
+
+  it('stop together at the pause of one, Load and power with them', async () => {
+    vi.useFakeTimers();
+    const start = Date.now();
+    // Each value grows with the clock.
+    const { source } = fixed(async (q) => {
+      const s = (q.end - start) / 1000;
+      return { points: [{ t: q.end, v: q.metric === 'clusterPowerW' ? s * 1000 : s / 1000 }] };
+    });
+    const { widgets } = DEFAULT_CONFIG.overview;
+    const lines = '[["load"],["allocated","power"]]';
+    keepChoice(OVERVIEW_CHOICE_KEYS.widgets, lines, JSON.stringify(widgets));
+    const cards = (
+      <>
+        <LoadCard />
+        <AllocatedCard />
+        <PowerCard />
+      </>
+    );
+    mount({ ...source, refreshMs: () => 15_000 }, { cards });
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const shown = () =>
+      ['Load and power', 'Load', 'Power'].map((name) =>
+        within(region(name))
+          .getAllByText(/^[CG]PU [\d.]+ %$|^[\d.]+ kW$/)
+          .map((value) => value.textContent)
+      );
+    await pass(60_000);
+    expect(shown().map((values) => values.length)).toEqual([3, 2, 1]);
+    fireEvent.click(within(region('Power')).getByRole('button', { name: 'Pause' }));
+    await pass(1000);
+    const held = shown();
+    const curves = () => [SLURM, POWER].map((name) => drawn(name).series.map((s) => s.data));
+    const heldCurves = curves();
+    await pass(120_000);
+    expect(shown()).toEqual(held);
+    expect(curves()).toEqual(heldCurves);
+    fireEvent.click(within(region('Load')).getByRole('button', { name: 'Resume' }));
+    await pass(16_000);
+    for (const [at, values] of shown().entries()) {
+      for (const [n, value] of values.entries()) expect(value).not.toBe(held[at]![n]);
+    }
+  });
 });
