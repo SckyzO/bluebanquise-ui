@@ -1,17 +1,10 @@
 name: CI
 
 on:
-  # Not for a pull request that changes only Markdown: wiki.yml, which runs for every pull request,
-  # checks it. One other file, and everything here runs. The last pattern that matches a file decides:
-  # a Markdown file that a test reads goes after '!**.md'. tests/make/ci-steps.sh fails when one is
-  # missing.
+  # No filter of files here: a workflow that is skipped gives no result, and the ruleset of main would
+  # wait for CI for ever. The job "changes" decides.
   pull_request:
     branches: [main]
-    paths:
-      - '**'
-      - '!**.md'
-      - 'lab/config/rules/prod/**'
-  # Everything, whatever changed.
   push:
     branches: [main]
 
@@ -26,9 +19,38 @@ concurrency:
 # in the dev image, as the runner's user, exactly like `make` does on a workstation. The wiki
 # is built elsewhere: by wiki.yml, and by docs.yml at a release.
 jobs:
+  # Is there more than Markdown to check? wiki.yml checks the Markdown, so a pull request of Markdown
+  # alone skips the jobs below. In doubt, and after a merge, everything runs. A Markdown file that a
+  # test reads counts as code: tests/make/ci-steps.sh fails when its folder is missing here.
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      # A pull request comes merged into main, which is the first parent of that merge.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # Without a list, one empty line, which is not Markdown.
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD) || files=
+            if ! grep -qvE '\.md$' <<< "$files" && ! grep -qE '^lab/config/rules/prod/' <<< "$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   # make check in four jobs side by side: its unit tests take most of its time. A new step of
   # check-steps (Makefile) goes in the first one: tests/make/ci-steps.sh fails when one is missing.
   check:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: make check, all but the unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -39,6 +61,8 @@ jobs:
       - run: make build-image install lint dead-code format-check typecheck test-make test-docs build test-build
 
   unit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: make check, unit tests ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -55,6 +79,8 @@ jobs:
 
   # The image itself, alone then with a database: once, and not in each part of e2e-image.
   image:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: make image, and its checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -66,6 +92,8 @@ jobs:
       - run: make build-image image test-image
 
   e2e-image:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: e2e against the image ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -98,6 +126,8 @@ jobs:
           retention-days: 7
 
   test-pg:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: make test-pg
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -106,3 +136,22 @@ jobs:
         with:
           persist-credentials: false
       - run: make build-image install test-pg
+
+  # The one result of this file that the ruleset of main asks for, by its name. It always runs: GitHub
+  # counts a job that is skipped as passed, and a run that is cancelled would skip this one.
+  ci:
+    name: CI
+    needs: [changes, check, unit, image, e2e-image, test-pg]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job has passed, or was right to be skipped
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          passed='success'
+          [ "$CODE" != false ] || passed='success|skipped'
+          echo "code to check: $CODE, results: $RESULTS"
+          ! grep -qvxE "$passed" <<< "${RESULTS// /$'\n'}"
