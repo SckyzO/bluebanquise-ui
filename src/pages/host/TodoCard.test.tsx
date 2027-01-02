@@ -824,7 +824,9 @@ describe('TodoCard', () => {
     expect(within(row(1)).getByRole('button', { name: 'Drain…' })).toBeDisabled();
     expect(row(1)).not.toHaveTextContent('Step 1, next');
     expect(row(2)).toHaveTextContent('Step 2, next: ');
-    expect(isPrimary(within(row(2)).getByRole('button', { name: 'Add note…' }))).toBe(true);
+    // One filled button a step, the last.
+    expect(isPrimary(within(row(2)).getByRole('button', { name: 'Add note…' }))).toBe(false);
+    expect(isPrimary(within(row(2)).getByRole('button', { name: 'Logbook entry…' }))).toBe(true);
   });
 
   it('keeps danger on a failed step, even when it is the next one', () => {
