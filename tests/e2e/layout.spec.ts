@@ -568,7 +568,7 @@ test.describe('the KPI tiles at 1 280 px', () => {
 });
 
 test.describe('the top bar', () => {
-  const PAGES = ['/logs', '/operations', '/hosts/c330'];
+  const PAGES = ['/logs', '/operations', '/hosts/c330', '/hosts/login1/inventory'];
   const bar = async (page: Page) => {
     const header = page.getByRole('banner');
     const [all, title, search, customize, person, badge] = await boxes(
@@ -583,12 +583,12 @@ test.describe('the top bar', () => {
     return { all, title, search, customize, person, badge };
   };
 
-  for (const width of [1024, 1366, 1920, 2560]) {
+  for (const width of [640, 768, 1024, 1366, 1920, 2560]) {
     test(`at ${width} px keeps the search in one place, as high as the buttons`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      const places = [];
+      const places: [number, number][] = [];
       for (const url of PAGES) {
         await page.goto(url);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -597,12 +597,15 @@ test.describe('the top bar', () => {
         expect(customize.height).toBe(40);
         expect(search.x - (title.x + title.width), url).toBeGreaterThanOrEqual(8);
         expect(badge.x - (search.x + search.width), url).toBeGreaterThanOrEqual(8);
-        // The whole of the title shows.
+        // On one line: on two, it is 72 px wide.
+        expect(badge.width, url).toBeGreaterThan(100);
+        expect(person.x + person.width, url).toBeLessThanOrEqual(all.x + all.width);
+        // The whole of the title shows. Under 1024 px the longest ones are cut.
         const cut = await page
           .getByRole('banner')
           .locator('p')
           .evaluate((el) => el.scrollWidth - el.clientWidth);
-        expect(cut, url).toBe(0);
+        if (width >= 1024 || url === '/operations') expect(cut, url).toBe(0);
         if (width >= 1366) {
           const middle = (b: { x: number; width: number }) => b.x + b.width / 2;
           expect(Math.abs(middle(search) - middle(all)), url).toBeLessThanOrEqual(1);
@@ -614,19 +617,37 @@ test.describe('the top bar', () => {
     });
   }
 
-  test('on a phone the search is a square as high as the buttons', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
-    const header = page.getByRole('banner');
-    const [search, customize, person] = await boxes(
-      page,
-      header.getByRole('button', { name: /Search pages and hosts/ }),
-      header.getByRole('button', { name: 'Customize' }),
-      header.getByRole('button', { name: /^User menu/ })
-    );
-    expect([search.width, search.height]).toEqual([customize.width, customize.height]);
-    expect(person.height).toBe(customize.height);
-  });
+  for (const density of ['compact', 'comfortable']) {
+    test(`is as even in the ${density} density`, async ({ page }) => {
+      await page.setViewportSize({ width: 1920, height: 900 });
+      await page.addInitScript(
+        (density) => localStorage.setItem('bbui.appearance', JSON.stringify({ density })),
+        density
+      );
+      await page.goto('/logs');
+      await expect(page.locator('html')).toHaveAttribute('data-density', density);
+      const { all, search, customize, person } = await bar(page);
+      expect([search.height, person.height]).toEqual([customize.height, customize.height]);
+      const middle = (b: { x: number; width: number }) => b.x + b.width / 2;
+      expect(Math.abs(middle(search) - middle(all))).toBeLessThanOrEqual(1);
+    });
+  }
+
+  for (const width of [390, 360]) {
+    test(`at ${width} px the search is a square as high as the buttons`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      const header = page.getByRole('banner');
+      const [search, customize, person] = await boxes(
+        page,
+        header.getByRole('button', { name: /Search pages and hosts/ }),
+        header.getByRole('button', { name: 'Customize' }),
+        header.getByRole('button', { name: /^User menu/ })
+      );
+      expect([search.width, search.height]).toEqual([customize.width, customize.height]);
+      expect(person.height).toBe(customize.height);
+    });
+  }
 });
 
 test("the Customize button has the bell's size and border color", async ({ page }) => {

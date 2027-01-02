@@ -118,14 +118,16 @@ const SEARCH_HEIGHT = 'h-ctrl-40! max-sm:w-ctrl-40!';
 const PERSON_HEIGHT = 'h-ctrl-40 py-0!';
 
 // The search is in the middle of the bar, and its place does not depend on the title, whose length
-// changes with the page. The title and the buttons share equally what the search leaves, 13 (52 px)
-// being the button that folds the menu and its gap, when it is there. On a narrow bar the buttons
-// take more than their half: the search moves and shrinks, by as much on every page.
+// changes with the page. The title and the buttons share equally what the search leaves, the
+// button that folds the menu and its gap counting with the title when they are there. On a narrow
+// bar the buttons take more than their half: the search moves and shrinks, by as much on every page.
+// From `lg` up, the title keeps the room of the longest one, "login1 · Inventory".
 const SEARCH_IN_THE_MIDDLE = [
-  'sm:[&>p]:min-w-26 sm:[&>p]:flex-[1_1_0%]',
+  'sm:[&>p]:min-w-26 lg:[&>p]:min-w-44 sm:[&>p]:flex-[1_1_0%]',
   'sm:[&>p+div]:flex-[0_1_28rem]',
-  'sm:[&>div:last-child]:flex-[1_0_0%] sm:[&:has(>button)>div:last-child]:basis-13',
-  '[&>div:last-child]:justify-end',
+  'sm:[&>div:last-child]:flex-[1_0_0%]',
+  'sm:[&:has(>button)>div:last-child]:basis-[calc(var(--spacing-ctrl-40)+--spacing(3))]',
+  'sm:[&>div:last-child]:min-w-max [&>div:last-child]:justify-end',
 ].join(' ');
 
 const isActive = (to: string, pathname: string) =>
