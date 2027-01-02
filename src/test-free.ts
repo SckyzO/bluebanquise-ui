@@ -7,7 +7,7 @@ const { setTimeout: later } = globalThis;
  * lives until the microtasks end, and tests that wait for nothing follow each other within them:
  * Slurm.test.tsx kept them all, 1.7 GB at the end.
  *
- * Not in test-setup.ts, for every file: some tests of Host.test.tsx and MetricTiles.test.tsx fail
+ * Not in test-setup.ts, for every file: some tests of Host.test.tsx and MetricsCard.test.tsx fail
  * with it. In the first, a frame asked for under faked timers never comes once they are real again,
  * and jsdom then gives no other; a real one still due from the test before hides that.
  */

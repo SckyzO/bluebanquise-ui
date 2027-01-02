@@ -92,6 +92,7 @@ function show(
       <h1>{input.detail.host.name}</h1>
       {shown && (
         <TodoCard
+          isNarrow={false}
           input={input}
           steps={list}
           view={opts.ended ?? viewOf(running)}
@@ -603,6 +604,7 @@ describe('TodoCard', () => {
     render(
       <InUtc now={input.sources.slurm.asOf}>
         <TodoCard
+          isNarrow={false}
           input={input}
           steps={steps}
           view={stopped}
@@ -619,6 +621,40 @@ describe('TodoCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
     // Stopped: the text of a danger banner.
     expect(screen.getByRole('status').parentElement).toHaveClass(bannerTint('danger', 'text'));
+  });
+
+  it.each([
+    [false, 'beside the title'],
+    [true, 'under the steps'],
+  ])('with isNarrow %s, has Run %s, and every step its button', (isNarrow) => {
+    const input = hostFixture('c017');
+    const steps = productionSteps(input);
+    render(
+      <InUtc now={input.sources.slurm.asOf}>
+        <TodoCard
+          isNarrow={isNarrow}
+          input={input}
+          steps={steps}
+          view={null}
+          intent="warning"
+          onOpen={() => {}}
+          onProbe={() => {}}
+          onRun={() => {}}
+          onStop={() => {}}
+        />
+      </InUtc>
+    );
+    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-step-button]')];
+    const isAfter = (button: HTMLElement) =>
+      (button.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(new Set(buttons.map(isAfter))).toEqual(new Set([isNarrow]));
+    // A blocked step keeps its button, disabled.
+    const blocked = steps.filter((s) => s.state === 'blocked').map((s) => s.id);
+    expect(blocked).not.toEqual([]);
+    for (const id of blocked) {
+      expect(buttons.find((b) => b.dataset.stepButton === id)).toBeDisabled();
+    }
   });
 
   it('runs the remaining steps when it is enabled', () => {

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lineOf, type Thresholds } from '../../data/thresholds';
-import {
-  axisFloor,
-  bands,
-  formatWithLimits,
-  limitsOf,
-  METRICS,
-  rangeStats,
-  tileScaleOf,
-} from './metrics';
+import { axisFloor, bands, formatWithLimits, limitsOf, METRICS, rangeStats } from './metrics';
 
 const metric = (key: string) => METRICS.find((m) => m.key === key)!;
 
@@ -59,26 +51,6 @@ describe('formatWithLimits', () => {
     const format = formatWithLimits(metric('memory').format, '%', [87.5, 92.5]);
     expect([87.5, 92.5].map(format)).toEqual(['87.5 %', '92.5 %']);
     expect([87.4, 92.6, 90].map(format)).toEqual(['87 %', '93 %', '90 %']);
-  });
-});
-
-describe('tileScaleOf', () => {
-  // A sparkline does not draw a reference line outside its scale, and a scale fitted to the data
-  // would leave the threshold out on a host that runs cool.
-  it("reads Temperature's tile on 20 to 90 °C, and leaves the Metrics section's scale to the data", () => {
-    const temperature = metric('temperature');
-    expect(tileScaleOf(temperature, [])).toEqual({ min: 20, max: 90 });
-    expect(tileScaleOf(temperature, [75, 85])).toEqual({ min: 20, max: 90 });
-    expect([temperature.min, temperature.max]).toEqual([undefined, undefined]);
-  });
-
-  it('is widened to hold its highest line', () => {
-    expect(tileScaleOf(metric('temperature'), [75, 95])).toEqual({ min: 20, max: 95 });
-  });
-
-  it("is the metric's own scale otherwise", () => {
-    expect(tileScaleOf(metric('memory'), [90, 95])).toEqual({ min: 0, max: 100 });
-    expect(tileScaleOf(metric('cpu'), [])).toEqual({});
   });
 });
 
