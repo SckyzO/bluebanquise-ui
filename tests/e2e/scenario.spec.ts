@@ -167,7 +167,7 @@ for (const { width, height } of [
       }).toPass({ timeout: 5_000 });
     for (let i = 1; i <= 8; i++) {
       await page.keyboard.press('PageDown');
-      await expect(current).toContainText(String(i));
+      await expect(list.getByRole('listitem').nth(i - 1)).toHaveAttribute('aria-current', 'step');
       await inSight();
     }
     // Opened again, the card shows where the scenario is.
