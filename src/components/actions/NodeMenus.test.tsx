@@ -13,6 +13,7 @@ import type { Role } from '../../app/role';
 import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { Host } from '../../data/model';
 import type { Can } from '../../data/source';
+import { setWindowWidth } from '../../test-window';
 import { PROBE_TOOLTIP } from '../actionAsks';
 import { dialogSource, jobOf } from './fixtures/dialog';
 import { ADMIN_ONLY, NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
@@ -31,7 +32,8 @@ function mount(
   pick: (byName: (name: string) => Host) => Host[],
   role: Role = 'operator',
   probeVariant?: 'primary' | 'secondary',
-  can?: Can
+  can?: Can,
+  isInFoot = false
 ) {
   const harness = dialogSource(undefined, can);
   const { hosts } = harness.source.getSnapshot();
@@ -41,7 +43,12 @@ function mount(
     harness.wrap(
       <>
         <h1>Nodes</h1>
-        <NodeMenus hosts={pick(byName)} onOpen={onOpen} probeVariant={probeVariant} />
+        <NodeMenus
+          hosts={pick(byName)}
+          onOpen={onOpen}
+          probeVariant={probeVariant}
+          isInFoot={isInFoot}
+        />
       </>,
       role
     )
@@ -387,5 +394,61 @@ describe('NodeMenus', () => {
     expect(screen.getByRole('button', { name: 'Probing…' })).toBeDisabled();
     // The button that had the focus is disabled: the page heading takes it, not <body>.
     expect(screen.getByRole('heading', { name: 'Nodes' })).toHaveFocus();
+  });
+
+  describe('in the foot of a drawer', () => {
+    const inFoot = (role?: Role, can?: Can) =>
+      mount((host) => [host('c017')], role, 'secondary', can, true);
+
+    it('has its three buttons, without an icon', () => {
+      inFoot();
+      const buttons = screen.getAllByRole('button');
+      expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+        'Probe now',
+        'Power',
+        expect.stringMatching(/^Actions/),
+      ]);
+      // The arrow of a menu is the only drawing left.
+      expect(buttons.map((b) => b.querySelectorAll('svg').length)).toEqual([0, 1, 1]);
+    });
+
+    it('is one menu on a phone, with Probe now and the power actions first', () => {
+      setWindowWidth(390);
+      const { onOpen, packs } = inFoot();
+      const trigger = screen.getByRole('button');
+      expect(trigger).toHaveAccessibleName(/^Actions/);
+      const items = openActions().getAllByRole('menuitem');
+      expect(items[0]).toHaveAccessibleName('Probe now');
+      expect(items[1]).toHaveAccessibleName(/^Power on/);
+      fireEvent.click(items[0]!);
+      expect(packs.probe).toHaveBeenCalledWith(['c017'], 'jdoe');
+      expect(onOpen).not.toHaveBeenCalled();
+
+      fireEvent.click(openActions().getByRole('menuitem', { name: 'BIOS setup…' }));
+      // The dialog gives the focus back to the one trigger there is.
+      expect(onOpen.mock.calls[0]![1].current).toBe(trigger);
+    });
+
+    it('tells a viewer on a phone why Probe now is disabled, and holds it while a probe runs', () => {
+      setWindowWidth(390);
+      inFoot('viewer');
+      const asked = openActions().getByRole('menuitem', { name: 'Probe now' });
+      expect(asked).toBeDisabled();
+      expect(asked).toHaveAccessibleDescription(OPERATOR_NEEDED);
+      cleanup();
+
+      const { packs, publish } = inFoot();
+      reactAct(() =>
+        publish([jobOf('j-probe-1', ['c017'], {}, { pack: 'supervision', action: 'probe' })])
+      );
+      fireEvent.click(openActions().getByRole('menuitem', { name: 'Probe now' }));
+      expect(packs.probe).not.toHaveBeenCalled();
+    });
+
+    it('has no Probe now on a phone when the source has no action', () => {
+      setWindowWidth(390);
+      inFoot('operator', CAN_NOTHING);
+      expectItems(openActions(), ['Add note…']);
+    });
   });
 });
