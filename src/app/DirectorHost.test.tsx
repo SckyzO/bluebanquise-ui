@@ -386,9 +386,8 @@ describe('the Director', () => {
     for (const b of buttons) {
       expect(b).toHaveAccessibleName(expect.stringContaining(b.textContent ?? ''));
     }
-    // An icon alone: the name starts with the words of the button of the card, as its tooltip does.
+    // An icon alone: the name starts with the words of the button of the card.
     expect(buttons[0]).toHaveAccessibleName(/^Previous step/);
-    expect(buttons[0]).toHaveAttribute('title', expect.stringMatching(/^Previous step/));
   });
 
   it('leaves the arrows to a widget that uses them', () => {

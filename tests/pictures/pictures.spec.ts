@@ -119,7 +119,7 @@ const consolePanel = (page: Page) => page.getByRole('region', { name: 'Console',
 /** "Add a probe", on that kind of probe. */
 async function openAddProbe(page: Page, kind: string) {
   await page.goto('/hosts?tab=groups');
-  await button(page, 'Add a probe').click();
+  await button(page, 'Add a probe…').click();
   await dialog(page, 'Add a probe').getByText(kind, { exact: true }).click();
 }
 /** The probe goes on every compute node. */
@@ -343,7 +343,7 @@ const VIEWS: Record<string, View> = {
     shows: (page) => [
       h1(page, 'Alerts'),
       page.locator('[data-group="NodeDown"]').getByText(/^whole rack r202 \(32\), and /),
-      page.getByRole('button', { name: 'Silence rack r202 2 h' }),
+      page.getByRole('button', { name: 'Silence rack r202 2 h…' }),
       page.getByRole('table', { name: 'NodeDown alerts' }),
     ],
   },
@@ -459,13 +459,13 @@ const VIEWS: Record<string, View> = {
     part: todo,
     shows: (page) => [
       todo(page).getByText('Resume in Slurm', { exact: true }),
-      button(todo(page), 'Run the remaining steps'),
+      button(todo(page), 'Run the remaining steps…'),
     ],
   },
   'shots/task-run': {
     open: async (page) => {
       await page.goto('/hosts/c211');
-      await button(todo(page), 'Run the remaining steps').click();
+      await button(todo(page), 'Run the remaining steps…').click();
     },
     part: (page) => box(page.getByRole('dialog')),
     shows: (page) => [button(page.getByRole('dialog'), /^Run \d steps?$/)],
@@ -582,7 +582,7 @@ const VIEWS: Record<string, View> = {
     window: { width: 1440, height: 800 },
     open: async (page) => {
       await page.goto('/hosts/c017/probes');
-      await button(page, 'Test a probe').click();
+      await button(page, 'Test a probe…').click();
       await button(page.getByRole('dialog'), 'Run').click();
       await freeze(page, 10 * SECOND);
       await expect(button(page.getByRole('dialog'), 'Run again')).toBeEnabled();

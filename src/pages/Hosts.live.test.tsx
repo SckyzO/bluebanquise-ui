@@ -369,7 +369,7 @@ describe('the probe groups of a live site', () => {
 });
 
 describe('Add a probe on a live site', () => {
-  const button = () => screen.queryByRole('button', { name: 'Add a probe' });
+  const button = () => screen.queryByRole('button', { name: 'Add a probe…' });
 
   it('is on the hosts of a site as it is today, for an operator', async () => {
     await openLive('/hosts', TODAY);

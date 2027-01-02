@@ -2,30 +2,9 @@
 // page passes its one host and gets its own menu; more nodes get every item, each said for the
 // nodes it acts on.
 import { Badge, HealthDot, Menu, Tooltip } from '@sckyzo/cosmos-react';
-import {
-  Bell,
-  BellOff,
-  Check,
-  CircleOff,
-  CirclePause,
-  CirclePlay,
-  Cpu,
-  DoorOpen,
-  Ellipsis,
-  HardDrive,
-  Layers,
-  LogOut,
-  type LucideIcon,
-  MessageSquare,
-  Network,
-  Power,
-  RefreshCw,
-  RotateCw,
-  Settings,
-  ShieldCheck,
-  Wrench,
-} from 'lucide-react';
+import { Bell, Cpu, DoorOpen, Layers, type LucideIcon, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import type { Host, Snapshot } from '../../data/model';
@@ -36,26 +15,6 @@ import { useWindow } from '../table/widths';
 import { NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
 import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
-
-// Each item has the icon of its action in the menus and the Back to production card.
-const ICONS: Record<NodeActionKey, LucideIcon> = {
-  powerOn: Power,
-  powerOff: CircleOff,
-  powerReset: RotateCw,
-  bootPxe: Network,
-  bootDisk: HardDrive,
-  bootBios: Settings,
-  takeOut: LogOut,
-  silence: BellOff,
-  expireSilence: Bell,
-  ack: Check,
-  maintStart: Wrench,
-  maintStop: Wrench,
-  note: MessageSquare,
-  drain: CirclePause,
-  resume: CirclePlay,
-  editInventory: Layers,
-};
 
 /** Power off and reset kill the running jobs: their items are red. */
 const DANGER = new Set<NodeActionKey>(['powerOff', 'powerReset']);
@@ -152,7 +111,7 @@ function MenuGroups({
           return (
             <Menu.Item
               key={item.key}
-              icon={ICONS[item.key]}
+              icon={ACTION_ICONS[item.key]}
               intent={danger ? 'danger' : undefined}
               disabled={item.disabled !== null}
               description={descriptionOf(item, total)}
@@ -198,7 +157,7 @@ export function NodeMenus({
   /** While the host page's run goes on its node, why Take out of production is disabled. */
   running?: string | null;
   probeVariant?: 'primary' | 'secondary';
-  /** In the foot of a drawer: no icons, and on a phone, one menu that holds the three. */
+  /** In the foot of a drawer: on a phone, one menu that holds the three. */
   isInFoot?: boolean;
 }) {
   const { role } = useRole();
@@ -254,7 +213,7 @@ export function NodeMenus({
         <OperatorButton
           needs="actions"
           variant={probeVariant}
-          icon={isInFoot ? undefined : RefreshCw}
+          icon={ACTION_ICONS.probe}
           loading={probing}
           why={none ? NO_NODE_CHECKED : null}
           tooltip={probeDoes}
@@ -269,7 +228,7 @@ export function NodeMenus({
             <Menu.Trigger
               ref={powerTrigger}
               variant="secondary"
-              icon={isInFoot ? undefined : Power}
+              icon={ACTION_ICONS.power}
               disabled={none}
             >
               Power
@@ -295,7 +254,7 @@ export function NodeMenus({
           <Menu.Trigger
             ref={actionsTrigger}
             variant="secondary"
-            icon={isInFoot ? undefined : Ellipsis}
+            icon={ACTION_ICONS.actions}
             disabled={none}
             aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
@@ -317,7 +276,7 @@ export function NodeMenus({
           {isOneMenu && can.actions && (
             <>
               <Menu.Item
-                icon={RefreshCw}
+                icon={ACTION_ICONS.probe}
                 disabled={probing || role === 'viewer'}
                 description={role === 'viewer' ? OPERATOR_NEEDED : probeDoes}
                 onSelect={() => send('probe', names, '')}

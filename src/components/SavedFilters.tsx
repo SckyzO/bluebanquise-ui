@@ -1,7 +1,7 @@
 import { Button, Input, Menu, Modal } from '@sckyzo/cosmos-react';
-import { Bookmark } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
+import { ACTION_ICONS } from './actionIcons';
 import { usePreferences } from '../app/preferencesContext';
 import { useRole } from '../app/role';
 import { onRulesTab } from '../app/rulesTab';
@@ -88,7 +88,11 @@ function SaveDialog({
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={error !== undefined || name.trim() === ''} onClick={save}>
+        <Button
+          icon={ACTION_ICONS.saveFilter}
+          disabled={error !== undefined || name.trim() === ''}
+          onClick={save}
+        >
           Save
         </Button>
       </Modal.Footer>
@@ -114,7 +118,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   return (
     <div className="flex items-center gap-2">
       <Menu>
-        <Menu.Trigger variant="secondary" icon={Bookmark}>
+        <Menu.Trigger variant="secondary" icon={ACTION_ICONS.savedFilters}>
           Saved
         </Menu.Trigger>
         <Menu.Content aria-label="Saved filters" width="w-64">
@@ -129,8 +133,13 @@ export function SavedFilters({ page }: { page: FilterPage }) {
           )}
         </Menu.Content>
       </Menu>
-      <Button ref={saveButton} variant="secondary" onClick={() => setSaving(true)}>
-        Save filter
+      <Button
+        ref={saveButton}
+        variant="secondary"
+        icon={ACTION_ICONS.saveFilter}
+        onClick={() => setSaving(true)}
+      >
+        Save filter…
       </Button>
       {saving && (
         <SaveDialog

@@ -11,6 +11,8 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIsLost, pageHeading } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
@@ -59,6 +61,7 @@ const OFFERS: Record<
   Offer,
   {
     label: string;
+    icon: LucideIcon;
     title: (name: string) => string;
     text: (plan: Plan, now: number) => string;
     confirm: string;
@@ -68,6 +71,7 @@ const OFFERS: Record<
 > = {
   cancel: {
     label: 'Cancel…',
+    icon: ACTION_ICONS.cancelPlan,
     title: (name) => `Cancel "${name}"`,
     text: (plan, now) => {
       if (plan.drained !== null && plan.drained.length > 0)
@@ -83,6 +87,7 @@ const OFFERS: Record<
   },
   end: {
     label: 'End now…',
+    icon: ACTION_ICONS.maintStop,
     title: (name) => `End "${name}" now`,
     text: (plan) =>
       plan.kind === 'drain'
@@ -209,11 +214,16 @@ function PlanDrawer({ plan, queue, onClose }: { plan: Plan; queue: StoreQueue; o
               <OperatorButton
                 ref={opener}
                 variant="secondary"
+                icon={OFFERS[offer].icon}
                 onClick={() => setQuestion({ offer })}
               >
                 {OFFERS[offer].label}
               </OperatorButton>
-              {isWaiting && <Button onClick={() => setStarting(true)}>Start now…</Button>}
+              {isWaiting && (
+                <Button icon={ACTION_ICONS.maintStart} onClick={() => setStarting(true)}>
+                  Start now…
+                </Button>
+              )}
             </>
           )
         }
@@ -278,6 +288,7 @@ function PlanDrawer({ plan, queue, onClose }: { plan: Plan; queue: StoreQueue; o
           text={OFFERS[asked].text(plan, now)}
           max={STORE_TEXT_MAX}
           confirmLabel={OFFERS[asked].confirm}
+          confirmIcon={OFFERS[asked].icon}
           cancelLabel={OFFERS[asked].dismiss}
           intent={asked === 'cancel' ? 'danger' : undefined}
           returnFocus={back}

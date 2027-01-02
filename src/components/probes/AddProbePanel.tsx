@@ -4,6 +4,7 @@
 // what was typed is lost when the panel closes.
 import { AlertBanner, Button, Clipboard, SegmentedControl } from '@sckyzo/cosmos-react';
 import { useMemo, useState, type RefObject } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { PACK_NAMES } from '../../data/actionNames';
 import { ON_QUERY } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
@@ -56,10 +57,6 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: 'query', label: 'Prometheus query' },
   { value: 'script', label: 'Your own script' },
 ];
-
-// The buttons of a foot have no icon, and Cosmos draws one in its copy button whatever it is asked,
-// with "Failed" and "Copied" beside it: without it, they go to the middle.
-const NO_ICON = '[&>span]:text-center [&>span:first-child]:hidden';
 
 export function AddProbePanel({
   draft,
@@ -214,7 +211,6 @@ export function AddProbePanel({
             size="md"
             value={skeleton === null ? '' : `${skeleton}\n`}
             labels={{ copy: 'Copy the script', copied: 'Copied', failed: 'Failed' }}
-            className={NO_ICON}
             disabled={skeleton === null}
             onCopy={() => onCopy(true)}
             onError={() => onCopy(false)}
@@ -223,7 +219,12 @@ export function AddProbePanel({
           (runsAlone || !several) && (
             <>
               {runsAlone && (
-                <Button variant="secondary" disabled={!canTry} onClick={tryIt}>
+                <Button
+                  variant="secondary"
+                  icon={ACTION_ICONS.tryOut}
+                  disabled={!canTry}
+                  onClick={tryIt}
+                >
                   {run === null ? 'Try it' : 'Try again'}
                 </Button>
               )}
@@ -234,7 +235,6 @@ export function AddProbePanel({
                   size="md"
                   value={pieces[0]?.copy ?? ''}
                   labels={{ copy: 'Copy the lines', copied: 'Copied', failed: 'Failed' }}
-                  className={NO_ICON}
                   disabled={!ready}
                   onCopy={() => onCopy(true)}
                   onError={() => onCopy(false)}

@@ -10,7 +10,7 @@ This works in the demo and on a live site, for an [operator](roles.md). A live s
 
 ## Make the plan
 
-1. In Operations, click "Plan a maintenance". You can also open the "Planned" tab and click the calendar at the time you want.
+1. In Operations, click "Plan a maintenance…". You can also open the "Planned" tab and click the calendar at the time you want.
 2. Choose the kind:
     - **Maintenance** drains the nodes, puts them in maintenance, then brings them back.
     - **Update** does the same, under another name.

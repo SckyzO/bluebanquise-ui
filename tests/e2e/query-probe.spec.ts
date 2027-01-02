@@ -12,7 +12,7 @@ const copyLines = (page: Page) => panel(page).getByRole('button', { name: 'Copy 
 /** Opens the panel on a query that most of the compute nodes would fail, with the keyboard alone. */
 async function typeHighLoad(page: Page) {
   const { keyboard } = page;
-  await page.getByRole('button', { name: 'Add a probe' }).focus();
+  await page.getByRole('button', { name: 'Add a probe…' }).focus();
   await keyboard.press('Enter');
   await expect(panel(page)).toBeVisible();
   const kind = panel(page).getByRole('radio', { name: 'Probe of the pack' });

@@ -5,6 +5,7 @@
 import { Button, buttonClass, type ColumnDef } from '@sckyzo/cosmos-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { useTimeZone } from '../../app/time';
 import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
@@ -36,6 +37,13 @@ const ACTION_LABELS: Record<NonNullable<Row['action']>, string> = {
   finish: 'Finish',
 };
 
+// Finish opens the page of the host: it does nothing by itself.
+const ROW_ICONS = {
+  take: ACTION_ICONS.assign,
+  takeOver: ACTION_ICONS.reassign,
+  finish: undefined,
+};
+
 /** The time a row's Last update shows; null for a step or a count, which have none. */
 function updateAt(row: Row): number | null {
   if (row.lastUpdate?.kind === 'out') return row.at;
@@ -62,7 +70,13 @@ function Action({
   const name = `${label} ${fold(row.hosts)}`;
   if (!canWrite) {
     return (
-      <OperatorButton size="xs" variant="secondary" className="-my-1" aria-label={name}>
+      <OperatorButton
+        size="xs"
+        variant="secondary"
+        icon={ROW_ICONS[row.action]}
+        className="-my-1"
+        aria-label={name}
+      >
         {label}
       </OperatorButton>
     );
@@ -75,6 +89,7 @@ function Action({
           size="xs"
           variant="secondary"
           className="-my-1"
+          icon={ACTION_ICONS.assign}
           aria-label={name}
           onClick={() => onTake(freeHosts(row))}
         >
@@ -87,6 +102,7 @@ function Action({
           size="xs"
           variant="secondary"
           className="-my-1"
+          icon={ACTION_ICONS.reassign}
           aria-label={name}
           onClick={() => onTakeOver(row)}
         >

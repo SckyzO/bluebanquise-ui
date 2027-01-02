@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { useHasTool } from '../../app/site';
@@ -357,6 +358,7 @@ function ActionForm({
         </Button>
         <Button
           intent={rule.danger ? 'danger' : undefined}
+          icon={ACTION_ICONS[key]}
           disabled={!ready}
           aria-describedby={refused === null ? undefined : refusedId}
           onClick={() => onSend(hosts, hosts.length + start.leftOut.length, reason.trim())}

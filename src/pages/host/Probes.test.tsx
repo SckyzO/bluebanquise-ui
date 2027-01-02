@@ -199,7 +199,7 @@ describe('Probes', () => {
       // One line of badges, with the button under it on a phone.
       expect(notChecked.closest('.max-sm\\:flex-col > div')).toContainElement(failed);
       expect(notChecked.closest('.max-sm\\:flex-col > div')).not.toContainElement(
-        within(probes).getByRole('button', { name: 'Test a probe' })
+        within(probes).getByRole('button', { name: 'Test a probe…' })
       );
     });
 
@@ -373,7 +373,7 @@ describe('Probes', () => {
     const probes = renderProbes('c017');
     expect(within(probes).getByText('1 failed')).toBeInTheDocument();
     await act(async () => {});
-    const panel = await openProbePanel('Test a probe', 'Test a probe on c017');
+    const panel = await openProbePanel('Test a probe…', 'Test a probe on c017');
     expect(panel.getByRole('combobox', { name: 'Probe' })).toHaveValue(
       'Kernel errors ssh_check_dmesg_errors'
     );

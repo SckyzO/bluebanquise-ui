@@ -3,6 +3,7 @@
 import { Link as CosmosLink, NodeStateBar } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router';
+import { ACTION_ICONS } from '../actionIcons';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { useConfig } from '../../config';
@@ -173,6 +174,7 @@ export function RackPanel({ unit, layer, onClose }: RackPanelProps) {
               needs="actions"
               why={item.disabled}
               variant={i === actions.length - 1 ? 'primary' : 'secondary'}
+              icon={ACTION_ICONS[item.key]}
               onClick={act(item)}
             >
               {item.label}

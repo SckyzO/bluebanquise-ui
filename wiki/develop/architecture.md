@@ -71,18 +71,27 @@ A node is in one issue at most. The first of these names it: a maintenance, a ho
 
 `src/components/table/` holds what the tables share: the density, the common cells and the widths of the window where columns leave. A page writes its columns with them, so a new table looks like the others, and a rule changes in one place.
 
+## The buttons
+
+An action has one icon, the same in the head of a page, a card, a row, a menu, a dialog and a foot. The icons are in one table, `ACTION_ICONS` (`src/components/actionIcons.ts`), and a button takes its own from there:
+
+- **A button that acts has an icon.** One that only closes ("Cancel", "Close") or only shows something ("Open the plan", "Finish") has none, nor does a choice among others. `actionIcons.test.ts` reads the code of every button: it holds the list of those without an icon, with the reason, and fails on any other.
+- **An icon alone has a name and the tooltip of Cosmos:** `tooltip` on an `IconButton`, or a `Tooltip` around it. The `title` of the browser does not show for the keyboard.
+- **"…" ends the word of a button that asks something first**, in a dialog or a drawer. Nothing is sent at the click.
+- **One button is filled in a foot, or in a step of "Back to production"**, and it is the last.
+
 ## The drawers
 
 Every drawer is an `AppDrawer` (`src/components/AppDrawer.tsx`), so that they all look and act alike. `make lint` refuses the `Drawer` of Cosmos anywhere else. "Customize" is the exception: Cosmos draws it whole.
 
-| What they share  | The rule                                                                                                                                                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Width            | `read` for one thing, such as an alert or a plan, `work` to act on it, `wide` for two columns. Each has two sizes: 448, 720 and 1024 px, then 520, 784 and 1280 px in a window of 2400 px or more. On a phone, a drawer takes the whole screen                                      |
-| The page behind  | It stays in use, and a click on another row shows that row in the open drawer. It is veiled under "Test a probe" and "Add a probe" (`hasForm`), where a form is being filled in, and on a phone                                                                                     |
-| Foot             | One line of buttons (two on the narrowest phones), without icons, the main one filled and last. "Reset", at the start, gives the choices back to the site. No "Close": the cross does it. A drawer with nothing to do has no foot. A link goes in the body, beside what it is about |
-| Focus            | On the title when it opens and when it shows another row. Then back to the row that was clicked last, or to the heading of the page                                                                                                                                                 |
-| Keys of the page | They do nothing while the focus is in the drawer. Those of the whole application still work                                                                                                                                                                                         |
-| Slide            | In and out from the side, and at once when the person asks for less motion                                                                                                                                                                                                          |
+| What they share  | The rule                                                                                                                                                                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Width            | `read` for one thing, such as an alert or a plan, `work` to act on it, `wide` for two columns. Each has two sizes: 448, 720 and 1024 px, then 520, 784 and 1280 px in a window of 2400 px or more. On a phone, a drawer takes the whole screen                                                           |
+| The page behind  | It stays in use, and a click on another row shows that row in the open drawer. It is veiled under "Test a probe" and "Add a probe" (`hasForm`), where a form is being filled in, and on a phone                                                                                                          |
+| Foot             | One line of buttons (two on the narrowest phones), each with [its icon](#the-buttons), the main one filled and last. "Reset", at the start, gives the choices back to the site. No "Close": the cross does it. A drawer with nothing to do has no foot. A link goes in the body, beside what it is about |
+| Focus            | On the title when it opens and when it shows another row. Then back to the row that was clicked last, or to the heading of the page                                                                                                                                                                      |
+| Keys of the page | They do nothing while the focus is in the drawer. Those of the whole application still work                                                                                                                                                                                                              |
+| Slide            | In and out from the side, and at once when the person asks for less motion                                                                                                                                                                                                                               |
 
 `src/components/drawerWidths.ts` alone chooses the widths. An issue takes `work` up to 1920 px and `wide` from there, where its table has room for one more column. It also gives the margin that the calendar of Planned takes beside the drawer of a plan, so that the days at the end of the week stay in sight. No other page makes room.
 

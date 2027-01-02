@@ -16,7 +16,7 @@ const page = (role: Role) => (
     <AddProbeButton />
   </RoleContext>
 );
-const button = () => screen.queryByRole('button', { name: 'Add a probe' });
+const button = () => screen.queryByRole('button', { name: 'Add a probe…' });
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
 it('says so when the panel cannot be loaded, and leaves the page as it was', async () => {

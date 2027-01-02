@@ -1,5 +1,6 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, useState, type ComponentProps, type RefObject } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { allows, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -200,6 +201,7 @@ export function HostActionDialogs({
         text={runText(left)}
         max={drains ? Math.min(RUN_REASON_MAX, drainReasonMax(user)) : RUN_REASON_MAX}
         noLeadingDash={drains}
+        confirmIcon={ACTION_ICONS.runSteps}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         // A reason is one line, where a note may have several.
         initialValue={quoted === null ? undefined : onOneLine(quoted.text)}

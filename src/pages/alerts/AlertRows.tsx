@@ -1,9 +1,9 @@
 // The alerts of an open group: a line for each when they are few, and past that a line per whole rack
 // over a table of the others.
 import { Button, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
-import { VolumeX } from 'lucide-react';
 import { memo, useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { AppTable } from '../../components/table/AppTable';
 import { CountedSet, Cut, Duration, NodeSet, Nothing } from '../../components/table/cells';
@@ -92,9 +92,9 @@ export function GroupRows({
           {silence !== null && (
             <span className="flex gap-2">
               <Button
-                size="sm"
+                size="xs"
                 variant="secondary"
-                icon={VolumeX}
+                icon={ACTION_ICONS.silence}
                 disabled={a.state === 'silenced'}
                 onClick={() => silence.alert(a)}
               >
@@ -105,9 +105,9 @@ export function GroupRows({
               </Button>
               {a.host !== null && (
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="secondary"
-                  icon={VolumeX}
+                  icon={ACTION_ICONS.silence}
                   onClick={() => silence.host(a.host!)}
                 >
                   Silence host {SILENCE_HOURS} h<span className="sr-only">: {a.host}</span>
@@ -179,14 +179,14 @@ const RackLines = memo(function RackLines({
             <Button
               size="xs"
               variant="secondary"
-              icon={VolumeX}
+              icon={ACTION_ICONS.silence}
               className="ms-auto"
               onClick={(e) => {
                 const isListed = name !== null && line.alerts.some((a) => a.name === name);
                 silence.rack(line, isListed ? name : mainName(line.alerts), e.currentTarget);
               }}
             >
-              Silence rack {line.rack} {SILENCE_HOURS} h
+              Silence rack {line.rack} {SILENCE_HOURS} h…
             </Button>
           )}
         </li>
@@ -230,7 +230,7 @@ function AlertsTable({
         <Button
           size="xs"
           variant="secondary"
-          icon={VolumeX}
+          icon={ACTION_ICONS.silence}
           // No higher than the line it is on: its row is as high as one without it.
           className="-my-1"
           disabled={a.state === 'silenced'}

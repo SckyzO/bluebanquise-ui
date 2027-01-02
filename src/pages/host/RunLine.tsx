@@ -3,8 +3,9 @@
 // on the page, empty, while there is no run: a screen reader reads a message put in a region it
 // already knows, and may skip one that comes with its region.
 import { Button, Spinner } from '@sckyzo/cosmos-react';
-import { CircleCheck, CircleX, Square } from 'lucide-react';
+import { CircleCheck, CircleX } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusIsLost, focusPageHeading } from '../../app/focus';
 import type { RunView } from './useStepRun';
 
@@ -62,7 +63,13 @@ export function RunLine({
       )}
       <p role="status">{view?.message}</p>
       {going && (
-        <Button ref={stopRef} variant="secondary" size="xs" icon={Square} onClick={onStop}>
+        <Button
+          ref={stopRef}
+          variant="secondary"
+          size="xs"
+          icon={ACTION_ICONS.stop}
+          onClick={onStop}
+        >
           Stop
         </Button>
       )}

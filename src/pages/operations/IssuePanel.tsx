@@ -14,6 +14,7 @@ import {
   useState,
   type RefObject,
 } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusableHeading, focusHeading, focusIsLost, pageHeading } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -298,18 +299,28 @@ export function IssuePanel({
   const claimControl = item !== null && !awaited && (
     <span ref={claimBox} className="contents">
       {mine.length > 0 && (
-        <OperatorButton ref={claimButton} variant="secondary" onClick={() => release(mine)}>
+        <OperatorButton
+          ref={claimButton}
+          variant="secondary"
+          icon={ACTION_ICONS.unassign}
+          onClick={() => release(mine)}
+        >
           Unassign
         </OperatorButton>
       )}
       {free.length > 0 && (
-        <OperatorButton ref={claimButton} onClick={() => take(free, false)}>
+        <OperatorButton
+          ref={claimButton}
+          icon={ACTION_ICONS.assign}
+          onClick={() => take(free, false)}
+        >
           Assign to me
         </OperatorButton>
       )}
       {free.length === 0 && mine.length === 0 && (
         <OperatorButton
           ref={claimButton}
+          icon={ACTION_ICONS.reassign}
           onClick={() => setAskedOver({ from: document.activeElement })}
         >
           Reassign…

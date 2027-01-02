@@ -43,7 +43,7 @@ This works on Alerts, Hosts, Logs and Operations. The address also has the tab a
 
 ## Save a filter
 
-On Alerts, Hosts and Logs, "Save filter" keeps the filters under a name. "Saved", beside it, opens them again, and so does `Ctrl` + `K`.
+On Alerts, Hosts and Logs, "Save filter…" keeps the filters under a name. "Saved", beside it, opens them again, and so does `Ctrl` + `K`.
 
 You can save 50 filters per page. To rename or delete one, open Profile, Saved filters. They stay in your browser: to give one to a colleague, open it and send the link.
 

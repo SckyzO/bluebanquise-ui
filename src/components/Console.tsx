@@ -1,6 +1,6 @@
 import { Button, SearchInput, type LogViewerProps } from '@sckyzo/cosmos-react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { ACTION_ICONS } from './actionIcons';
 import type { ConsoleLine } from '../data/model';
 import { countText } from '../data/clusterSize';
 import { escapeRegex } from '../data/logQuery';
@@ -117,7 +117,7 @@ export function Console({
               <Button
                 size="sm"
                 variant="secondary"
-                icon={ChevronUp}
+                icon={ACTION_ICONS.previous}
                 disabled={found.length === 0}
                 onClick={() => step(-1)}
               >
@@ -126,7 +126,7 @@ export function Console({
               <Button
                 size="sm"
                 variant="secondary"
-                icon={ChevronDown}
+                icon={ACTION_ICONS.next}
                 disabled={found.length === 0}
                 onClick={() => step(1)}
               >

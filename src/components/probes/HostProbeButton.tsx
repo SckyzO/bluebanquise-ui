@@ -1,6 +1,6 @@
 import { Button } from '@sckyzo/cosmos-react';
-import { Play, Plus } from 'lucide-react';
 import { startTransition, Suspense, useRef, useState } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import { useRole } from '../../app/role';
 import type { ProbeScript } from '../../data/checks';
 import type { HostDetail } from '../../data/model';
@@ -13,8 +13,8 @@ import { useProbeScripts } from './useProbeScripts';
 type Opened = { scripts: readonly ProbeScript[] } | { draft: Partial<ProbeDraft> };
 
 /**
- * The button of a host's probes, for an operator: "Test a probe" where Supervision can run one alone
- * and BBUI may ask it, which leads to the panel that adds one; else "Add a probe", on this host. A
+ * The button of a host's probes, for an operator: "Test a probe…" where Supervision can run one alone
+ * and BBUI may ask it, which leads to the panel that adds one; else "Add a probe…", on this host. A
  * viewer has neither, and asks nothing.
  */
 export function HostProbeButton({
@@ -43,13 +43,13 @@ export function HostProbeButton({
       <Button
         ref={button}
         variant="secondary"
-        icon={tests ? Play : Plus}
+        icon={tests ? ACTION_ICONS.tryOut : ACTION_ICONS.add}
         disabled={isAsked}
         onClick={() =>
           setOpened(test && scripts !== null ? { scripts } : { draft: { hosts: [host] } })
         }
       >
-        {tests ? 'Test a probe' : 'Add a probe'}
+        {tests ? 'Test a probe…' : 'Add a probe…'}
       </Button>
       <DrawerSlot of={opened}>
         {(panel) => (

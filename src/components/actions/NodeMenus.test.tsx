@@ -400,7 +400,7 @@ describe('NodeMenus', () => {
     const inFoot = (role?: Role, can?: Can) =>
       mount((host) => [host('c017')], role, 'secondary', can, true);
 
-    it('has its three buttons, without an icon', () => {
+    it('has its three buttons, each with its icon', () => {
       inFoot();
       const buttons = screen.getAllByRole('button');
       expect(buttons.map((b) => b.textContent?.trim())).toEqual([
@@ -408,8 +408,8 @@ describe('NodeMenus', () => {
         'Power',
         expect.stringMatching(/^Actions/),
       ]);
-      // The arrow of a menu is the only drawing left.
-      expect(buttons.map((b) => b.querySelectorAll('svg').length)).toEqual([0, 1, 1]);
+      // A menu has its arrow too.
+      expect(buttons.map((b) => b.querySelectorAll('svg').length)).toEqual([1, 2, 2]);
     });
 
     it('is one menu on a phone, with Probe now and the power actions first', () => {

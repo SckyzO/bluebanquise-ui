@@ -1,6 +1,6 @@
 import { Button, SegmentedControl, type ColumnDef } from '@sckyzo/cosmos-react';
-import { CirclePlay } from 'lucide-react';
 import { useCallback, useMemo, useRef, type RefObject } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { OUT_CHOICE_KEY, useKeptChoice } from '../../app/keptChoice';
 import { useRole } from '../../app/role';
 import { badgeLabel } from '../../components/badgeLabel';
@@ -52,7 +52,7 @@ function ByNode({
       <Button
         size="xs"
         variant="secondary"
-        icon={CirclePlay}
+        icon={ACTION_ICONS.resume}
         // No higher than the line it is on: its row is as high as one without it.
         className="-my-1"
         aria-label={`${RESUME}${name}`}

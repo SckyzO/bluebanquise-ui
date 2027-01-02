@@ -76,13 +76,13 @@ const DRAWERS: {
   {
     name: 'Test a probe',
     url: '/hosts/c017/probes',
-    open: async (page) => page.getByRole('button', { name: 'Test a probe' }).click(),
+    open: async (page) => page.getByRole('button', { name: 'Test a probe…' }).click(),
     foot: ['Add it to a group…', 'Run'],
   },
   {
     name: 'Add a probe',
     url: '/hosts?tab=groups',
-    open: async (page) => page.getByRole('button', { name: 'Add a probe' }).click(),
+    open: async (page) => page.getByRole('button', { name: 'Add a probe…' }).click(),
     foot: ['Try it', 'Copy the lines'],
   },
 ];

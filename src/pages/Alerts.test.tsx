@@ -1446,7 +1446,7 @@ describe('a group of more than 10 alerts', () => {
   const header = (name: string) => document.querySelector<HTMLElement>(`[data-group="${name}"]`)!;
   const table = () => screen.getByRole('table', { name: 'NodeDown alerts' });
   const bodyRows = () => within(table()).getAllByRole('row').slice(1);
-  const rackButton = () => screen.queryByRole('button', { name: 'Silence rack r05 2 h' });
+  const rackButton = () => screen.queryByRole('button', { name: 'Silence rack r05 2 h…' });
 
   it('starts closed, the first one too, and says what is inside', () => {
     expect(R05).toHaveLength(32);
@@ -1523,7 +1523,7 @@ describe('a group of more than 10 alerts', () => {
     fireEvent.click(header('NodeDown'));
     const line = rackButton()!.closest('li')!;
     expect(line).toHaveTextContent(
-      /^Rack r05\s*c\[129-160\]\s*\(32, r05\)\s*Silence rack r05 2 h$/
+      /^Rack r05\s*c\[129-160\]\s*\(32, r05\)\s*Silence rack r05 2 h…$/
     );
     expect(
       within(table())
@@ -1767,7 +1767,7 @@ describe('the alerts by cause', () => {
     fireEvent.click(document.querySelector('[data-group="Rack r05 is down"]')!);
     const table = screen.getByRole('table', { name: 'Rack r05 is down alerts' });
     expect(within(table).getAllByText('NodeDown').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Silence rack r05 2 h' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Silence rack r05 2 h…' }));
     expect(screen.getByRole('radio', { name: 'Only NodeDown' })).toBeChecked();
   });
 
@@ -1776,7 +1776,7 @@ describe('the alerts by cause', () => {
     pick('By cause');
     const group = document.querySelector<HTMLElement>('[data-group="Rack r05 is down"]')!;
     if (group.getAttribute('aria-expanded') === 'false') fireEvent.click(group);
-    fireEvent.click(screen.getByRole('button', { name: 'Silence rack r05 2 h' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Silence rack r05 2 h…' }));
     expect(screen.getByRole('radio', { name: 'Only NodeBMCUnreachable' })).toBeChecked();
   });
 

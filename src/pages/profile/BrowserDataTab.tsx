@@ -1,5 +1,6 @@
 import { Button, FormRow, Modal, toast } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { CHOICE_KEYS } from '../../app/keptChoice';
 import { NOTIFIED_KEY } from '../../app/notify/memory';
@@ -55,7 +56,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
         label="Preferences"
         description="Times, notifications, keyboard, charts, what the Overview lists, where the news shows, appearance and node map style go back to their defaults. Saved filters and your photo stay."
       >
-        <Button variant="secondary" onClick={() => setAsking('reset')}>
+        <Button variant="secondary" icon={ACTION_ICONS.reset} onClick={() => setAsking('reset')}>
           Reset my preferences
         </Button>
       </FormRow>
@@ -63,7 +64,7 @@ export function BrowserDataTab({ onReset }: { onReset: () => void }) {
         label="Stored records"
         description="Forgets the alerts already notified and the views chosen for the maps and the lists. The site config stays."
       >
-        <Button variant="secondary" onClick={() => setAsking('clear')}>
+        <Button variant="secondary" icon={ACTION_ICONS.remove} onClick={() => setAsking('clear')}>
           Clear browser data
         </Button>
       </FormRow>

@@ -8,6 +8,7 @@ import {
   RelativeTime,
 } from '@sckyzo/cosmos-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusHeading, focusIsLost } from '../../app/focus';
 import { alertmanagerAlertUrl } from '../../app/links';
 import { useRole } from '../../app/role';
@@ -209,12 +210,17 @@ export function AlertDetail({
         canSilence && (
           <>
             {alert.host !== null && (
-              <Button variant="secondary" onClick={() => actions.silenceHost(alert.host!)}>
+              <Button
+                variant="secondary"
+                icon={ACTION_ICONS.silence}
+                onClick={() => actions.silenceHost(alert.host!)}
+              >
                 Silence host {SILENCE_HOURS} h
               </Button>
             )}
             <Button
               variant="primary"
+              icon={ACTION_ICONS.silence}
               disabled={alert.state === 'silenced'}
               onClick={() => actions.silence(alert)}
             >

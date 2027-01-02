@@ -1,4 +1,4 @@
-import { Button, Card, Toggle } from '@sckyzo/cosmos-react';
+import { Button, Card, Toggle, Tooltip } from '@sckyzo/cosmos-react';
 import {
   Check,
   ChevronDown,
@@ -112,14 +112,15 @@ export function Director({
       >
         {scenario !== null && (
           <>
-            <Button
-              variant="secondary"
-              icon={SkipBack}
-              disabled={step < 0}
-              onClick={() => director.previous()}
-              aria-label="Previous step: what was done by hand is lost"
-              title="Previous step: what was done by hand is lost"
-            />
+            <Tooltip content="Previous step: what was done by hand is lost">
+              <Button
+                variant="secondary"
+                icon={SkipBack}
+                disabled={step < 0}
+                onClick={() => director.previous()}
+                aria-label="Previous step: what was done by hand is lost"
+              />
+            </Tooltip>
             <Button
               ref={next}
               icon={SkipForward}
@@ -131,15 +132,17 @@ export function Director({
             </Button>
           </>
         )}
-        <Button
-          ref={expand}
-          variant="secondary"
-          icon={Clapperboard}
-          aria-label="Expand the Director"
-          onClick={() => onCollapse(false)}
-        >
-          {scenario === null ? 'Director' : undefined}
-        </Button>
+        <Tooltip content="Expand the Director">
+          <Button
+            ref={expand}
+            variant="secondary"
+            icon={Clapperboard}
+            aria-label="Expand the Director"
+            onClick={() => onCollapse(false)}
+          >
+            {scenario === null ? 'Director' : undefined}
+          </Button>
+        </Tooltip>
       </div>
     );
   }
@@ -158,14 +161,18 @@ export function Director({
             <Clapperboard className="size-4 shrink-0" aria-hidden />
             <h2 className="flex-1 text-base font-semibold">Director</h2>
             <span className="text-xs text-(--color-text-secondary)">Presenter only</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ChevronDown}
-              aria-label="Collapse the Director"
-              onClick={() => onCollapse(true)}
-            />
-            <Button variant="ghost" size="sm" icon={X} aria-label="Close" onClick={onClose} />
+            <Tooltip content="Collapse the Director">
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={ChevronDown}
+                aria-label="Collapse the Director"
+                onClick={() => onCollapse(true)}
+              />
+            </Tooltip>
+            <Tooltip content="Close">
+              <Button variant="ghost" size="sm" icon={X} aria-label="Close" onClick={onClose} />
+            </Tooltip>
           </div>
         </Card.Header>
         <Card.Body>

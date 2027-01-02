@@ -10,7 +10,7 @@ This is for an [operator](roles.md). On a live site, the form works, but BBUI ca
 
 ## Open the form
 
-In Hosts, open the Groups tab and click "Add a probe". A site without this tab has the button above the list of hosts.
+In Hosts, open the Groups tab and click "Add a probe…". A site without this tab has the button above the list of hosts.
 
 Then choose what you have:
 
@@ -68,11 +68,11 @@ To go back, remove the lines and apply the role again. A host that the probe sto
 
 ## Try a probe on one host
 
-In the demo, the Probes tab of a host has "Test a probe". It runs one probe once, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it. When it works as you want, "Add it to a group…" opens the form with the same probe. On a live site, the button is "Add a probe".
+In the demo, the Probes tab of a host has "Test a probe…". It runs one probe once, with the arguments you want, and shows what it answers. It opens on the probe that failed, if one did. The host keeps no trace of it. When it works as you want, "Add it to a group…" opens the form with the same probe. On a live site, the button is "Add a probe".
 
 [![One probe run once on c017: it fails, with the line of the kernel that it found](../images/shots/task-test-probe-light.png#only-light)](../images/shots/task-test-probe-light.png)
 [![One probe run once on c017: it fails, with the line of the kernel that it found](../images/shots/task-test-probe-dark.png#only-dark)](../images/shots/task-test-probe-dark.png)
 
 ## What a viewer sees
 
-A viewer has no Groups tab and no "Add a probe".
+A viewer has no Groups tab and no "Add a probe…".

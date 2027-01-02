@@ -9,7 +9,7 @@ const VIEWPORTS = [
 ];
 const MOUNT = '/scratch 10.20.5.1@o2ib:/scratch';
 
-const button = (page: Page) => page.getByRole('button', { name: 'Add a probe' });
+const button = (page: Page) => page.getByRole('button', { name: 'Add a probe…' });
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Add a probe' });
 const copyLines = (page: Page) => panel(page).getByRole('button', { name: 'Copy the lines' });
 const copyBlock = (page: Page) => panel(page).getByRole('button', { name: 'Copy the whole block' });

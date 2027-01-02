@@ -1,5 +1,6 @@
 import { Button, Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { ACTION_ICONS } from './actionIcons';
 import { focusIsLost } from '../app/focus';
 import { useRole } from '../app/role';
 import { useTimeZone } from '../app/time';
@@ -118,6 +119,7 @@ export function RemoveTextDialog({
           <Button
             ref={removeButton}
             type="submit"
+            icon={ACTION_ICONS.remove}
             intent="danger"
             aria-describedby={effectId}
             disabled={error !== null || sending}

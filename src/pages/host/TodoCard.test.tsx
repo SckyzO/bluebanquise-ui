@@ -185,7 +185,7 @@ describe('TodoCard', () => {
     const card = screen.getByRole('region', { name: 'Back to production' });
     expect(card).not.toHaveTextContent('Write down what was done first');
     expect(card).toHaveTextContent("BBUI's store has no fresh data: the steps cannot be checked.");
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toBeDisabled();
     // Writing does not wait for what was written.
     fireEvent.click(within(row(2)).getByRole('button', { name: /note/i }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('note', expect.anything());
@@ -230,7 +230,7 @@ describe('TodoCard', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '2');
     expect(bar).toHaveAttribute('aria-valuemax', '6');
     expect(bar).toHaveAttribute('aria-valuetext', '2 of 6');
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toBeInTheDocument();
   });
   it('c017: folds the two steps done in one line, and numbers the rows left 2, 3, 4 and 6', () => {
     const { onOpen } = show('c017');
@@ -495,7 +495,7 @@ describe('TodoCard', () => {
   });
   it('the blocked reason comes before Run in the DOM, and Run is described by it', () => {
     show('c017');
-    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    const run = screen.getByRole('button', { name: 'Run the remaining steps…' });
     const reason = screen.getByText('Write down what was done first (step 2).');
     expect(reason.tagName).toBe('P');
     expect(reason.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -504,7 +504,7 @@ describe('TodoCard', () => {
 
   it('Run is disabled with "Write down what was done first (step 2)."', () => {
     show('c017');
-    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    const run = screen.getByRole('button', { name: 'Run the remaining steps…' });
     expect(run).toBeDisabled();
     expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
   });
@@ -518,7 +518,7 @@ describe('TodoCard', () => {
       message: 'c017 is out of production',
     };
     show('c017', { ended });
-    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    const run = screen.getByRole('button', { name: 'Run the remaining steps…' });
     expect(run).toBeDisabled();
     expect(run).toHaveAccessibleDescription('Write down what was done first (step 2).');
     expect(screen.getByRole('status')).toHaveTextContent('c017 is out of production');
@@ -538,7 +538,7 @@ describe('TodoCard', () => {
       { id: 'resume', state: 'unknown', stale: { pack: 'slurm', since: null } },
     ];
     const first = show('c017', { steps: unknown });
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toBeDisabled();
     expect(
       screen.getByText('Slurm has no fresh data: the steps cannot be checked.')
     ).toBeInTheDocument();
@@ -553,7 +553,7 @@ describe('TodoCard', () => {
     };
     const steps: ProductionStep[] = [record, { id: 'probe', state: 'todo' }];
     show('c017', { steps, running: { kind: 'takeOut', step: 'drain' } });
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toBeDisabled();
     // The run's line takes the place of the reason, and holds Stop.
     expect(screen.queryByText('Taking out of production is still running.')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('takeOut runs');
@@ -616,7 +616,7 @@ describe('TodoCard', () => {
         />
       </InUtc>
     );
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(/^Stopped by you after Probe now\.$/);
     // Stopped: the text of a danger banner.
@@ -644,7 +644,7 @@ describe('TodoCard', () => {
         />
       </InUtc>
     );
-    const run = screen.getByRole('button', { name: 'Run the remaining steps' });
+    const run = screen.getByRole('button', { name: 'Run the remaining steps…' });
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-step-button]')];
     const isAfter = (button: HTMLElement) =>
       (button.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
@@ -667,7 +667,7 @@ describe('TodoCard', () => {
       { id: 'probe', state: 'todo' },
     ];
     const { onRun } = show('c017', { steps });
-    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run the remaining steps…' }));
     expect(onRun).toHaveBeenCalledOnce();
   });
 
@@ -732,7 +732,7 @@ describe('TodoCard', () => {
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
     ];
     const { onStop } = show('c017', { steps, running: { kind: 'back', step: 'probe' } });
-    expect(screen.queryByRole('button', { name: 'Run the remaining steps' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run the remaining steps…' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStop).toHaveBeenCalledOnce();
     // The card holds the run's one live region.
@@ -778,7 +778,7 @@ describe('TodoCard', () => {
     ];
     show('c017', { steps });
     expect(
-      screen.getByRole('button', { name: 'Run the remaining steps' })
+      screen.getByRole('button', { name: 'Run the remaining steps…' })
     ).toHaveAccessibleDescription('Supervision has no fresh data: the steps cannot be checked.');
   });
 
@@ -885,7 +885,7 @@ describe('TodoCard', () => {
       { id: 'endMaint', state: 'done' },
     ]);
     expect(returnFocus.current).toBe(
-      screen.getByRole('button', { name: 'Run the remaining steps' })
+      screen.getByRole('button', { name: 'Run the remaining steps…' })
     );
   });
 
@@ -987,7 +987,7 @@ describe('TodoCard', () => {
     const first = show('c017', { steps: todo, running: going });
     act(() => stop().focus());
     first.again(todo, null);
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toHaveFocus();
     first.again(todo, going);
     act(() => stop().focus());
     // Supervision went silent during the run: Run is disabled, the heading takes the focus.
@@ -996,7 +996,7 @@ describe('TodoCard', () => {
       { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
     ];
     first.again(unknown, null);
-    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run the remaining steps…' })).toBeDisabled();
     expect(screen.getByRole('heading', { name: 'Back to production' })).toHaveFocus();
     first.again(todo, going);
     act(() => stop().focus());

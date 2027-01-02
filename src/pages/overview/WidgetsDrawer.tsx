@@ -79,7 +79,7 @@ function Act({
     <IconButton
       data-action={action}
       aria-label={label}
-      title={label}
+      tooltip
       disabled={disabled}
       className="text-gray-600 disabled:pointer-events-none disabled:opacity-25 dark:text-gray-300"
       onClick={onClick}

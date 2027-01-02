@@ -28,7 +28,7 @@ A viewer sees how the cluster is doing, without the notes and the reasons people
 
 - **Overview** has the tiles, the list of what needs someone, without the notes and reasons, the map, the load and the power, but not "What happened". "Slurm queue" gives a viewer its totals alone, "Maintenances" gives no reason, and "My nodes" and "Nodes and racks" are not there.
 - **Operations** says what needs someone and who is on it, without the notes and reasons. The Journal is locked, and buttons such as "Assign to me" are disabled: "Operator role needed." "Mark as seen" works. Planned has the plans, their nodes and their times, without the reasons.
-- **Hosts** has the list and the racks. There are no boxes to select hosts, no Groups tab and no "Add a probe".
+- **Hosts** has the list and the racks. There are no boxes to select hosts, no Groups tab and no "Add a probe…".
 - **Alerts** has the alerts, the silences and the rules, without the buttons to silence. A silence says what it covers and until when, not who made it nor why. The same goes for a silence in Operations.
 
 Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a page that says it needs the operator level. A link to Settings opens Profile instead.

@@ -1,5 +1,6 @@
 import { Button, IconButton } from '@sckyzo/cosmos-react';
-import { ExternalLink, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { ACTION_ICONS } from './actionIcons';
 import { useOpenLink } from '../app/openLink';
 
 /** `data-*` attributes, passed on to the button: a list can mark its rows' actions with them. */
@@ -62,7 +63,7 @@ export function ExternalLinkButton({
       variant={variant ?? 'ghost'}
       size="sm"
       aria-label={ariaLabel}
-      icon={ExternalLink}
+      icon={ACTION_ICONS.openTool}
       iconPosition={variant === 'secondary' ? 'start' : 'end'}
       onClick={open}
     >

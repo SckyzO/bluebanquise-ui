@@ -10,7 +10,7 @@ const VIEWPORTS = [
 ];
 const MOUNT = '/scratch 10.20.5.1@o2ib:/scratch';
 
-const button = (page: Page) => page.getByRole('button', { name: 'Test a probe' });
+const button = (page: Page) => page.getByRole('button', { name: 'Test a probe…' });
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Test a probe on c017' });
 const addPanel = (page: Page) => page.getByRole('dialog', { name: 'Add a probe' });
 const results = (page: Page) => addPanel(page).getByRole('table', { name: 'Results' });
@@ -79,7 +79,7 @@ test('goes on to the panel that adds the probe', async ({ page }) => {
 
 test('a probe that fails in a trial leaves nothing on its host', async ({ page }) => {
   await page.goto('/hosts?tab=groups');
-  await page.getByRole('button', { name: 'Add a probe' }).click();
+  await page.getByRole('button', { name: 'Add a probe…' }).click();
   await tryMount(page);
   await expect(results(page).getByRole('row', { name: /c003 Critical/ })).toBeVisible();
   await addPanel(page).getByRole('button', { name: 'Close drawer' }).click();
@@ -117,7 +117,7 @@ test('is not on a host for a viewer, who has no host page', async ({ page }) => 
 for (const size of ['Small', 'Large'] as const) {
   test(`tries a probe on the ${size.toLowerCase()} cluster`, async ({ page }) => {
     await openAtSize(page, size, '/hosts?tab=groups');
-    await page.getByRole('button', { name: 'Add a probe' }).click();
+    await page.getByRole('button', { name: 'Add a probe…' }).click();
     await tryMountAnywhere(page);
   });
 }
@@ -163,7 +163,7 @@ for (const viewport of VIEWPORTS) {
         expect(await violations(page)).toEqual([]);
         await page.setViewportSize(viewport);
         await page.goto('/hosts?tab=groups');
-        await page.getByRole('button', { name: 'Add a probe' }).click();
+        await page.getByRole('button', { name: 'Add a probe…' }).click();
         await tryMount(page);
         expect(await violations(page)).toEqual([]);
         expect(await scrollWidths(page, viewport.width)).toEqual([]);

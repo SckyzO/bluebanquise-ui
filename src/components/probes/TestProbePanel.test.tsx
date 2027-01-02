@@ -61,7 +61,7 @@ async function renderPage(over: Over = {}, role: Role = 'operator') {
   return { ...made, rerender: (next: Role) => act(async () => view.rerender(made.page(next))) };
 }
 
-const open = (host = 'c017') => openProbePanel('Test a probe', `Test a probe on ${host}`);
+const open = (host = 'c017') => openProbePanel('Test a probe…', `Test a probe on ${host}`);
 async function openPanel(over: Over = {}) {
   const made = await renderPage(over);
   await open(over.host);
@@ -84,9 +84,9 @@ describe('the button of a host', () => {
   it('asks what Supervision can run, off until it answers', async () => {
     const { answer, resolve } = heldAnswer<{ test: boolean; scripts: [] }>();
     await renderPage({ queryProbeScripts: () => answer });
-    expect(button('Test a probe')).toBeDisabled();
+    expect(button('Test a probe…')).toBeDisabled();
     await act(async () => resolve({ test: true, scripts: [] }));
-    expect(button('Test a probe')).toBeEnabled();
+    expect(button('Test a probe…')).toBeEnabled();
   });
 
   it.each<[string, Over]>([
@@ -105,7 +105,7 @@ describe('the button of a host', () => {
   it('adds one, and asks nothing for it, where BBUI may not test', async () => {
     const real = createSimulatorSource();
     const { queryProbeScripts } = await renderPage({ can: { ...real.can, testProbe: false } });
-    expect(button('Add a probe')).toBeEnabled();
+    expect(button('Add a probe…')).toBeEnabled();
     expect(queryProbeScripts).not.toHaveBeenCalled();
   });
 
@@ -120,7 +120,7 @@ describe('the button of a host', () => {
     await rerender('viewer');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await rerender('operator');
-    expect(button('Test a probe')).toBeInTheDocument();
+    expect(button('Test a probe…')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
@@ -221,7 +221,7 @@ describe('the panel that tests a probe', () => {
     await click('Close drawer');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(signals.map((s) => s.aborted)).toEqual([true, true]);
-    expect(button('Test a probe')).toHaveFocus();
+    expect(button('Test a probe…')).toHaveFocus();
   });
 
   it('refuses the arguments that do not reach the host, and a probe that is not there', async () => {
@@ -273,7 +273,7 @@ describe('the panel that tests a probe', () => {
     expect(added.getByRole('textbox', { name: 'Arguments' })).toHaveValue('err');
     fireEvent.click(added.getByRole('button', { name: 'Close drawer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(button('Test a probe')).toHaveFocus();
+    expect(button('Test a probe…')).toHaveFocus();
     cleanup();
   });
 

@@ -10,18 +10,7 @@ import {
   StepMark,
   type Intent,
 } from '@sckyzo/cosmos-react';
-import {
-  Check,
-  CirclePause,
-  CirclePlay,
-  ListChecks,
-  Lock,
-  MessageSquare,
-  NotebookPen,
-  RefreshCw,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react';
+import { ListChecks, Lock, type LucideIcon } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -31,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
@@ -70,15 +60,15 @@ type StepButton = { label: string; icon: LucideIcon } & ({ dialog: HostDialog } 
 // Each button has the icon of its action in the header and the Actions menu. Step 1 has two: a
 // note or a logbook entry is a record.
 const BUTTONS: Record<StepId, StepButton[]> = {
-  drain: [{ label: menuLabel('drain'), icon: CirclePause, dialog: 'drain' }],
+  drain: [{ label: menuLabel('drain'), icon: ACTION_ICONS.drain, dialog: 'drain' }],
   record: [
-    { label: menuLabel('note'), icon: MessageSquare, dialog: 'note' },
-    { label: 'Logbook entry…', icon: NotebookPen, dialog: 'logbook' },
+    { label: menuLabel('note'), icon: ACTION_ICONS.note, dialog: 'note' },
+    { label: 'Logbook entry…', icon: ACTION_ICONS.logbook, dialog: 'logbook' },
   ],
-  probe: [{ label: menuLabel('probe'), icon: RefreshCw, probe: true }],
-  ack: [{ label: menuLabel('ack'), icon: Check, dialog: 'ack' }],
-  endMaint: [{ label: menuLabel('maintStop'), icon: Wrench, dialog: 'maintStop' }],
-  resume: [{ label: menuLabel('resume'), icon: CirclePlay, dialog: 'resume' }],
+  probe: [{ label: menuLabel('probe'), icon: ACTION_ICONS.probe, probe: true }],
+  ack: [{ label: menuLabel('ack'), icon: ACTION_ICONS.ack, dialog: 'ack' }],
+  endMaint: [{ label: menuLabel('maintStop'), icon: ACTION_ICONS.maintStop, dialog: 'maintStop' }],
+  resume: [{ label: menuLabel('resume'), icon: ACTION_ICONS.resume, dialog: 'resume' }],
 };
 
 // What a step's button does, to tell step 1's two apart.
@@ -355,12 +345,13 @@ export function TodoCard({
         <Button
           variant="soft"
           size="sm"
+          icon={ACTION_ICONS.runSteps}
           data-run
           disabled={blocked !== null}
           aria-describedby={blocked === null || view?.going === true ? undefined : reasonId}
           onClick={onRun}
         >
-          Run the remaining steps
+          Run the remaining steps…
         </Button>
       )}
       <RunLine view={view} onStop={onStop} afterStop={afterStop} />
@@ -422,10 +413,11 @@ export function TodoCard({
               action: canAct ? (
                 // Step 1's two buttons sit side by side and wrap.
                 <div className="flex flex-wrap gap-2">
-                  {BUTTONS[step.id].map((button) => (
+                  {BUTTONS[step.id].map((button, at, all) => (
                     <Button
                       key={actionOf(button)}
-                      variant={isNext ? 'primary' : 'secondary'}
+                      // One filled button a step, the last, as in a foot.
+                      variant={isNext && at === all.length - 1 ? 'primary' : 'secondary'}
                       intent={urgent ? 'danger' : undefined}
                       size="sm"
                       icon={button.icon}
@@ -456,7 +448,7 @@ export function TodoCard({
                 <Button
                   variant="ghost"
                   size="sm"
-                  icon={Wrench}
+                  icon={ACTION_ICONS.maintStart}
                   data-start-maint=""
                   ref={loss.ref('endMaint')}
                   onClick={() => onOpen('maintStart', startMaintFocus())}

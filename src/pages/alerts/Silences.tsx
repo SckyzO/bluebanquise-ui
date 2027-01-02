@@ -1,5 +1,5 @@
 import { Badge, Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
-import { VolumeX } from 'lucide-react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import type { Silence } from '../../data/model';
@@ -34,7 +34,7 @@ export function Silences({
       {kept.length === 0 ? (
         <EmptyState
           compact
-          icon={VolumeX}
+          icon={ACTION_ICONS.silence}
           title="No active silence"
           description={
             can.silences
@@ -68,6 +68,7 @@ export function Silences({
                 <Button
                   size="sm"
                   variant="ghost"
+                  icon={ACTION_ICONS.expireSilence}
                   aria-label={`Expire silence ${s.id}`}
                   onClick={() => onExpire(s)}
                 >

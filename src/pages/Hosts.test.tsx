@@ -388,7 +388,7 @@ describe('the tabs and the group filter', () => {
     expect(tab(/^Groups/)).toHaveAttribute('aria-selected', 'true');
     // The header stays, and counts no filtered host over a list of groups.
     expect(screen.getByRole('heading', { level: 1, name: 'Hosts' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save filter' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save filter…' })).toBeInTheDocument();
     expect(screen.getByText(/^488 hosts, \d+ need a look$/)).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'State' })).toBeNull();
     fireEvent.click(tab(/^Hosts/));
@@ -454,7 +454,7 @@ describe('the tabs and the group filter', () => {
 });
 
 describe('Add a probe', () => {
-  const button = () => screen.queryByRole('button', { name: 'Add a probe' });
+  const button = () => screen.queryByRole('button', { name: 'Add a probe…' });
   const tab = (name: RegExp) => screen.getByRole('tab', { name });
 
   /** The simulator, whose groups the test gives or refuses, one question after the other. */
@@ -917,16 +917,16 @@ describe('the Racks tab', () => {
 
   it('leaves "Add a probe" to the groups', async () => {
     await open('/hosts?tab=racks');
-    expect(screen.queryByRole('button', { name: 'Add a probe' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a probe…' })).toBeNull();
     fireEvent.click(tab(/^Groups/));
-    expect(screen.getByRole('button', { name: 'Add a probe' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a probe…' })).toBeInTheDocument();
   });
 
   it('leaves it to the hosts on a site that does not give its groups', async () => {
     await open('/hosts?tab=racks', { ...createSimulatorSource(), queryProbeGroups: noGroups });
-    expect(screen.queryByRole('button', { name: 'Add a probe' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a probe…' })).toBeNull();
     fireEvent.click(tab(/^Hosts/));
-    expect(screen.getByRole('button', { name: 'Add a probe' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a probe…' })).toBeInTheDocument();
   });
 
   it('draws no row again on a snapshot with the same hosts', async () => {

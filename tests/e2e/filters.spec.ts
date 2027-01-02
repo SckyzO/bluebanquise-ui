@@ -32,7 +32,7 @@ test('the Hosts search keeps the caret when typing in the middle', async ({ page
 
 test('a saved Alerts filter survives a reload and opens from the Saved menu', async ({ page }) => {
   await page.goto('/alerts?state=firing&q=disk');
-  await page.getByRole('button', { name: 'Save filter' }).click();
+  await page.getByRole('button', { name: 'Save filter…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Disk problems');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
@@ -91,7 +91,7 @@ test('the Save dialog opens on its name, and the focus comes back to Save filter
   page,
 }) => {
   await page.goto('/alerts?state=firing');
-  const save = page.getByRole('button', { name: 'Save filter' });
+  const save = page.getByRole('button', { name: 'Save filter…' });
   await save.click();
   const name = page.getByRole('dialog').getByLabel('Name');
   await expect(name).toBeFocused();
@@ -108,7 +108,7 @@ test('a saved filter opens from the Saved menu with the keyboard, in one step', 
   page,
 }) => {
   await page.goto('/alerts?state=firing');
-  await page.getByRole('button', { name: 'Save filter' }).click();
+  await page.getByRole('button', { name: 'Save filter…' }).click();
   await page.keyboard.press('Enter');
   await page.goto('/alerts');
   await page.getByRole('button', { name: /^Saved/ }).focus();

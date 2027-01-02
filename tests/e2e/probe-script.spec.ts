@@ -15,7 +15,7 @@ const command = (page: Page) =>
 async function openScript(page: Page) {
   const { keyboard } = page;
   await page.goto('/hosts?tab=groups');
-  await page.getByRole('button', { name: 'Add a probe' }).focus();
+  await page.getByRole('button', { name: 'Add a probe…' }).focus();
   await keyboard.press('Enter');
   await expect(panel(page)).toBeVisible();
   const kind = panel(page).getByRole('radio', { name: 'Probe of the pack' });

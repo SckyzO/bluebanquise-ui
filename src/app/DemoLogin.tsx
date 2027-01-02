@@ -1,5 +1,6 @@
 import { Avatar, Badge, Button, Card, Input } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ACTION_ICONS } from '../components/actionIcons';
 import { Logo } from './Logo';
 import type { Portraits } from './portraits';
 import type { Me } from './session';
@@ -93,7 +94,13 @@ export function DemoLogin({
               aria-invalid={isRefused}
               aria-describedby={isRefused ? WRONG_ID : undefined}
             />
-            <Button ref={submit} size="lg" type="submit" className="w-full">
+            <Button
+              ref={submit}
+              size="lg"
+              icon={ACTION_ICONS.logIn}
+              type="submit"
+              className="w-full"
+            >
               Log in
             </Button>
             {isRefused && (

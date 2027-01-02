@@ -10,7 +10,7 @@ const copyLines = (page: Page) => panel(page).getByRole('button', { name: 'Copy 
 async function tryOnGpus(page: Page) {
   await page.goto('hosts');
   const groups = page.getByRole('tab', { name: /^Groups/ });
-  const add = page.getByRole('button', { name: 'Add a probe' });
+  const add = page.getByRole('button', { name: 'Add a probe…' });
   await expect(groups.or(add).first()).toBeVisible();
   if (await groups.isVisible()) await groups.click();
   await add.click();

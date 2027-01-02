@@ -1,7 +1,6 @@
 // The silence dialog: the action dialog's frame, with what Alertmanager asks of a
 // silence, its scope, its matchers, how long it lasts and a comment; then the silence it made.
 import { Button, DatePicker, Modal, RadioGroup, TimePicker } from '@sckyzo/cosmos-react';
-import { TriangleAlert } from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -12,6 +11,8 @@ import {
   useState,
   type RefObject,
 } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { ACTION_ICONS } from '../actionIcons';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { useHasTool } from '../../app/site';
@@ -526,6 +527,7 @@ export function SilenceDialog({
             </Button>
             <Button
               ref={createButton}
+              icon={ACTION_ICONS.silence}
               // Until the link is answered too: a second click would make a second silence.
               disabled={!ready || sending}
               aria-describedby={refused === null ? undefined : refusedId}

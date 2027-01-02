@@ -2,6 +2,7 @@
 // want, and reads what it answers. Supervision keeps nothing of it.
 import { AlertBanner, Button, RelativeTime } from '@sckyzo/cosmos-react';
 import { useState, type RefObject } from 'react';
+import { ACTION_ICONS } from '../actionIcons';
 import type { ProbeScript } from '../../data/checks';
 import type { HostDetail } from '../../data/model';
 import { hostArgsError } from '../../data/probeLines';
@@ -177,10 +178,16 @@ export function TestProbePanel({
       returnFocus={returnFocus}
       actions={
         <>
-          <Button variant="secondary" disabled={!isReady} onClick={() => onAdd(probe, args)}>
+          <Button
+            variant="secondary"
+            icon={ACTION_ICONS.add}
+            disabled={!isReady}
+            onClick={() => onAdd(probe, args)}
+          >
             Add it to a group…
           </Button>
           <Button
+            icon={ACTION_ICONS.tryOut}
             disabled={!isReady}
             onClick={() => {
               setCopyFailed(false);

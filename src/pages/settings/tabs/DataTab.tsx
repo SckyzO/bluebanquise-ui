@@ -1,6 +1,6 @@
 import { Button, FormRow, Modal } from '@sckyzo/cosmos-react';
-import { RotateCcw } from 'lucide-react';
 import { useState, type Ref } from 'react';
+import { ACTION_ICONS } from '../../../components/actionIcons';
 import { DEFAULT_KPI_EXPRESSIONS, type KpiKey } from '../../../config';
 import { ConfigFileCard } from '../ConfigFileCard';
 import type { SettingsFields } from '../fields';
@@ -71,7 +71,7 @@ export function DataTab({
           label="Back to the deployed config"
           description="Clears every change saved in this browser"
         >
-          <Button icon={RotateCcw} variant="secondary" onClick={() => setAskBack(true)}>
+          <Button icon={ACTION_ICONS.reset} variant="secondary" onClick={() => setAskBack(true)}>
             Back to the deployed config
           </Button>
         </FormRow>

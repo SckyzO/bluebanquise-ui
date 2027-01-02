@@ -12,6 +12,7 @@ import {
 import { Lock } from 'lucide-react';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { useRole } from '../../app/role';
 import { useHasTool } from '../../app/site';
 import { formatDayTime, formatWhen, useTimeZone } from '../../app/time';
@@ -212,7 +213,7 @@ function JournalBody() {
         emptyTitle="Nothing in the journal for these filters."
         emptyAction={
           filtered ? (
-            <Button variant="secondary" onClick={clear}>
+            <Button variant="secondary" size="sm" icon={ACTION_ICONS.clearFilters} onClick={clear}>
               Clear filters
             </Button>
           ) : undefined

@@ -7,8 +7,9 @@ import {
   MarkStylePicker,
   OptionPicker,
 } from '@sckyzo/cosmos-react';
-import { RotateCcw, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { ACTION_ICONS } from '../../../components/actionIcons';
 import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../../components/mapLayers';
 import {
   editedCount,
@@ -159,7 +160,7 @@ export function NodeMapStyleEditor({
             id === value.preset && edited > 0 ? (
               <div className="flex flex-wrap items-center justify-center gap-x-2 text-sm text-(--color-text-muted)">
                 <span className="whitespace-nowrap">{`Edited: ${plural(edited)}`}</span>
-                <Button variant="ghost" size="sm" onClick={resetAll}>
+                <Button variant="ghost" size="sm" icon={ACTION_ICONS.reset} onClick={resetAll}>
                   Reset all
                 </Button>
               </div>
@@ -257,12 +258,13 @@ export function NodeMapStyleEditor({
                           {isEdited && (
                             <IconButton
                               aria-label={`Reset ${s.label} to the preset`}
+                              tooltip
                               onClick={() => {
                                 onChange(withLook(value, layer, s.id, preset));
                                 pickers.current.get(`${layer}.${s.id}`)?.focus();
                               }}
                             >
-                              <RotateCcw />
+                              <ACTION_ICONS.reset />
                             </IconButton>
                           )}
                         </div>
@@ -278,6 +280,7 @@ export function NodeMapStyleEditor({
                 <Button
                   variant="ghost"
                   size="sm"
+                  icon={ACTION_ICONS.reset}
                   onClick={() => {
                     onChange(resetLayer(value, layer));
                     layerControl.current?.focus();

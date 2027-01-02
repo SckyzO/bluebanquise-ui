@@ -1,6 +1,6 @@
-import { Menu } from '@sckyzo/cosmos-react';
-import { Ellipsis, Trash2 } from 'lucide-react';
+import { Menu, Tooltip } from '@sckyzo/cosmos-react';
 import { useCallback, useRef } from 'react';
+import { ACTION_ICONS } from './actionIcons';
 import { formatWhen, useTimeZone } from '../app/time';
 import { selectNow, useSnapshot } from '../data/source';
 import type { RemovableEntry } from './useRemoveText';
@@ -33,15 +33,21 @@ export function RemoveTextMenu({
   const what = entry.kind === 'note' ? 'note' : 'logbook entry';
   return (
     <Menu align="end">
-      <Menu.Trigger
-        ref={setTrigger}
-        aria-label={`More on the ${what} by ${entry.by}, ${formatWhen(entry.at, now, timeZone)}`}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-(--color-text-secondary) hover:bg-gray-100 aria-expanded:bg-gray-100 dark:hover:bg-white/10 dark:aria-expanded:bg-white/10"
-      >
-        <Ellipsis aria-hidden className="size-4" />
-      </Menu.Trigger>
+      <Tooltip content="More">
+        <Menu.Trigger
+          ref={setTrigger}
+          aria-label={`More on the ${what} by ${entry.by}, ${formatWhen(entry.at, now, timeZone)}`}
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-(--color-text-secondary) hover:bg-gray-100 aria-expanded:bg-gray-100 dark:hover:bg-white/10 dark:aria-expanded:bg-white/10"
+        >
+          <ACTION_ICONS.actions aria-hidden className="size-4" />
+        </Menu.Trigger>
+      </Tooltip>
       <Menu.Content width="w-44">
-        <Menu.Item intent="danger" icon={Trash2} onSelect={() => onRemove(trigger.current)}>
+        <Menu.Item
+          intent="danger"
+          icon={ACTION_ICONS.remove}
+          onSelect={() => onRemove(trigger.current)}
+        >
           Remove text…
         </Menu.Item>
       </Menu.Content>

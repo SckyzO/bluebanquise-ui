@@ -1,5 +1,5 @@
 import { Button, FormRow } from '@sckyzo/cosmos-react';
-import { Download } from 'lucide-react';
+import { ACTION_ICONS } from '../../components/actionIcons';
 import { configFile } from '../../app/configOverrides';
 import { useConfig } from '../../config';
 import { SettingsSection } from './SettingsSection';
@@ -38,7 +38,7 @@ export function ConfigFileCard({
         <div className="flex flex-col items-start gap-1 sm:items-end">
           {/* The file holds what is saved: with a draft open, it would not be what is on screen. */}
           <Button
-            icon={Download}
+            icon={ACTION_ICONS.download}
             variant="secondary"
             disabled={dirty}
             aria-describedby={dirty ? 'download-reason' : undefined}
