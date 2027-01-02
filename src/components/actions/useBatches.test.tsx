@@ -370,7 +370,8 @@ describe('useBatches', () => {
       const job = source.getSnapshot().actions.find((j) => j.id === drain.id);
       expect(job).toMatchObject({ action: 'drain', state: 'success' });
       expect(maintStart).toHaveBeenCalledExactlyOnceWith(next, 'fan swap', 'jdoe');
-      expect(now(takeOut.id)).toBeUndefined();
+      // What it holds under that id is the drain.
+      expect(now(takeOut.id)).toMatchObject({ key: 'drain', maintenance: null });
     });
 
     it('a new action after a reset goes in batches as any other', () => {
