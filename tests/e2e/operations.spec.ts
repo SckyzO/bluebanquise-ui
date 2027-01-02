@@ -802,6 +802,20 @@ test.describe('The issue panel', () => {
     await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(viewport);
   });
 
+  // Under 640 px, the nodes are cards.
+  for (const width of [700, 1366, 2560]) {
+    test(`at ${width} px, the panel shows every column of its nodes`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/operations?stage=detected&issue=c145');
+      const nodes = panel(page, /Services running/).getByRole('table', { name: 'Nodes' });
+      await expect(nodes.getByRole('columnheader', { name: 'Who' })).toBeInViewport({ ratio: 1 });
+      await expect(nodes.getByText('nobody')).toBeInViewport({ ratio: 1 });
+      // The cause is read whole, without a hover.
+      const cause = nodes.getByText(/^Services running \(services\) latched .* ago$/);
+      expect(await cause.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    });
+  }
+
   test('a click on c330 opens its panel; Drain… takes the node for you and the thread says so', async ({
     page,
   }) => {

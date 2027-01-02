@@ -43,16 +43,15 @@ function jobsPerHost(running: readonly SlurmJob[], hosts: readonly string[]): Ma
   return counts;
 }
 
-/** A node's cause: the words of its cell, and the whole of it in the cell's title. */
+/** A node's cause: its words under the node, and the whole of it in their title. */
 interface Cause {
   text: string;
   title: string;
 }
 
 /**
- * A node's own signal in words, short enough for one line: in maintenance, its first step back not
- * done, named by its id, as the number of steps can change; a latched check with how long ago; the
- * signal's label, an alert's name or a Slurm state and reason. An alert's summary, which names the
+ * A node's own signal in a few words: in maintenance, its first step back not done, named by its
+ * id, as the number of steps can change; a latched check with how long ago; the signal's label, an alert's name or a Slurm state and reason. An alert's summary, which names the
  * node again, is in the title. A viewer reads the public label, and the step and the time, which
  * are no free text.
  */
@@ -78,8 +77,8 @@ function causeOf(
 }
 
 /**
- * The nodes, each with its cause, its Slurm state, its running jobs, its power and who holds it,
- * every node checked but `unchecked`. A Back row's nodes have no cause.
+ * The nodes, each with its cause under it, its Slurm state, its running jobs, its power and who
+ * holds it, every node checked but `unchecked`. A Back row's nodes have no cause.
  * No column for a pack the site does not have, nor for the jobs before Slurm has given them.
  */
 export function IssueNodes({
@@ -113,36 +112,34 @@ export function IssueNodes({
     () => (running === null ? null : jobsPerHost(running, hosts)),
     [running, hosts]
   );
-  // One line per node, each column as wide as what it shows: "Not a Slurm node", "BMC error".
-  // Cause takes the rest, 12rem at least, which most causes fill whole; in the 45rem panel the table
-  // then scrolls sideways to Who, and Node stays in view. A Back row's nodes have no signal: no Cause.
+  // The cause is under the node, whole, on two lines when it needs them: in a column of its own, the
+  // table would be wider than the 45rem panel, and Who out of sight. Node takes what the others
+  // leave, each as wide as what it shows: "Not a Slurm node", "BMC error". A Back row's nodes have
+  // no signal: no cause.
   const columns = useMemo<ColumnDef<Host>[]>(
     () => [
       {
         key: 'node',
         label: 'Node',
-        width: nameWidth(hosts, 5),
+        minWidth: nameWidth(hosts, 5),
         pin: 'start',
-        render: (h) => <NodeSet hosts={[h.name]} />,
+        render: (h) => {
+          const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
+          return (
+            <>
+              <NodeSet hosts={[h.name]} />
+              {cause !== null && (
+                <span
+                  className="block text-xs wrap-anywhere text-(--color-text-secondary)"
+                  title={cause.title}
+                >
+                  {cause.text}
+                </span>
+              )}
+            </>
+          );
+        },
       },
-      ...(item === null
-        ? []
-        : [
-            {
-              key: 'cause',
-              label: 'Cause',
-              minWidth: '12rem',
-              render: (h: Host) => {
-                const cause = causeOf(h, item, steps, now, canRead);
-                if (cause === null) return <Nothing word="none" />;
-                return (
-                  <span className="block truncate" title={cause.title}>
-                    {cause.text}
-                  </span>
-                );
-              },
-            },
-          ]),
       ...(hasSlurm(snapshot)
         ? [
             {

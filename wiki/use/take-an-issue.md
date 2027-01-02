@@ -11,7 +11,7 @@ This works in the demo and on a live site, for an [operator](roles.md).
 ## Take it
 
 1. Open Operations. The issues that nobody is on come first.
-2. Click the row of the issue. Its panel opens on the right.
+2. Click the row of the issue. Its panel opens on the right, with the nodes of the issue: under each name, what is wrong with it, then its state in Slurm, its jobs, its power and who is on it.
 3. Click "Take it". Your name is now on the nodes, for everybody.
 
 [![The panel of an issue that nobody is on, with the "Take it" button](../images/shots/task-take-light.png#only-light)](../images/shots/task-take-light.png)
