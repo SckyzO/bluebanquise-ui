@@ -11,7 +11,7 @@ make build-image   # once
 make lab-packs
 ```
 
-It installs the real packs in containers, with three small nodes, and sends the same requests to them and to the lab. Each difference is either fixed in the lab or written down with its reason. A new one fails the run. It takes several minutes, and prints nothing while it asks.
+It installs the real packs in containers, with three small nodes, and sends the same requests to them and to the lab, for both repositories below. Each difference is either fixed in the lab or written down with its reason. A new one fails the run. It takes several minutes, and prints nothing while it asks.
 
 The packs come from two repositories, each at a pinned commit, and BBUI has to work with both:
 
@@ -72,7 +72,7 @@ make format
 
 ## Calling the packs by hand
 
-`make lab-packs-up` starts the real packs on http://127.0.0.1:18180/webui/cluster/, with [the accounts of the lab](lab.md#accounts). It prints the other addresses, and the commands that break a node, stop its BMC or start a job. `make lab-packs-down` stops them.
+`make lab-packs-up` starts the real packs, those of `bluebanquise` or of `PACKS_FROM=user_interface`, on http://127.0.0.1:18180/webui/cluster/, with [the accounts of the lab](lab.md#accounts). It prints the other addresses, and the commands that break a node, stop its BMC or start a job. `make lab-packs-down` stops them.
 
 Each fault is a file in `/faults/` of the packs' container. A host is `c001`, `c002` or `g001`, and most faults end when their file goes. Make the folder of the host first, with `mkdir -p /faults/c001`:
 
