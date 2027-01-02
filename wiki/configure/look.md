@@ -51,7 +51,7 @@ A state takes one or more of these keys. The preset gives those you leave out.
 
 Give two states of a layer different looks. If they are the same, the map draws them as written, and a banner names them: "nodeMapStyle draws Mixed and Allocated the same."
 
-Everyone can also pick a style of their own in Profile, Node map. It stays in their browser, and your changes to the site's style no longer reach them until they go back to "Site style".
+Everyone can also pick a style of their own in Profile, Node map, and keep it with "Save changes". It stays in their browser, and your changes to the site's style no longer reach them until they go back to "Site style".
 
 ## The map of the cluster
 

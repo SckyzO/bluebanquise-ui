@@ -17,8 +17,10 @@ export function useOwnStyleSession(
   setTab: (next: ProfileTab) => void
 ) {
   const page = useRef<HTMLDivElement>(null);
+  // Without the bar, whose own buttons are not what it must not cover.
+  const panels = useRef<HTMLDivElement>(null);
   const choices = useRef<HTMLDivElement>(null);
-  const { lastUsed, used } = useLastUsed(page);
+  const { lastUsed, used } = useLastUsed(panels);
   // A blocked Save opened the tab of the style: its choices are drawn once the tab is.
   const opening = useRef(false);
 
@@ -36,6 +38,7 @@ export function useOwnStyleSession(
 
   return {
     page,
+    panels,
     choices,
     lastUsed,
     used,

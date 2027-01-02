@@ -38,7 +38,7 @@ export function Profile() {
   const [tab, setTab] = useTabParam(PROFILE_TABS);
   // The draft lives here, above the tabs, so that a tab switch keeps it.
   const own = useOwnStyleDraft();
-  const { page, choices, lastUsed, used, reason, onSave, onDiscard } = useOwnStyleSession(
+  const { page, panels, choices, lastUsed, used, reason, onSave, onDiscard } = useOwnStyleSession(
     own,
     tab,
     setTab
@@ -46,7 +46,7 @@ export function Profile() {
   const wide = tab === 'node-map';
   return (
     <FormPage wide={wide}>
-      <div ref={page} onFocus={(e) => used(e.target)} onClick={(e) => used(e.target)}>
+      <div ref={page}>
         <PageHeader
           as="h1"
           title="Profile"
@@ -66,7 +66,12 @@ export function Profile() {
               </Tabs.Trigger>
             ))}
           </Tabs.List>
-          <div className="pt-6">
+          <div
+            ref={panels}
+            className="pt-6"
+            onFocus={(e) => used(e.target)}
+            onClick={(e) => used(e.target)}
+          >
             <Tabs.Panel value="account">
               <AccountTab />
             </Tabs.Panel>

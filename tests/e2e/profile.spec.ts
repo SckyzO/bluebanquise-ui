@@ -227,6 +227,32 @@ test('leaving Profile with an unsaved own style asks first, and a tab switch doe
   await expect(page).toHaveURL(/\/alerts/);
 });
 
+test('the save bar that changes its height leaves the page where it is, with the focus on its button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await page.goto('/profile?tab=node-map');
+  await expect(page.getByRole('radio', { name: /^Site style/ })).toBeChecked();
+  await page.keyboard.press('Shift+D');
+  const collapse = page.getByRole('button', { name: 'Collapse the Director' });
+  await expect(collapse).toBeVisible();
+  await chooseOwnStyle(page);
+  const title = page.getByRole('heading', { name: 'Profile', level: 1 });
+  const at = async () => (await title.boundingBox())!.y;
+  await unsaved(page).getByRole('button', { name: 'Discard' }).focus();
+  const before = await at();
+  const top = async () => (await unsaved(page).boundingBox())!.y;
+  const low = await top();
+  // The bar goes above the pill of the Director.
+  await collapse.click();
+  await expect.poll(top).toBeLessThan(low);
+  // Two frames: the bar has measured itself again.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
+  expect(await at()).toBe(before);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
