@@ -121,10 +121,11 @@ The plan is `waiting`: its drain or its start was more than 15 minutes late. The
 | `BBUI cannot read the node set of job …, which Slurm's pack still runs`                                  | Wait for the end of this job                                                                                                              |
 | `BBUI was frozen, or cut off from its database`                                                          | Look at the machine and at the database                                                                                                   |
 | `already in a running job`                                                                               | Slurm's pack was draining or resuming these nodes for somebody else. Wait for the end of that job                                         |
+| `other errors, in the pack's log`                                                                        | There were more than five reasons. Look at the log of the pack                                                                            |
 | Another sentence                                                                                         | Usually what the pack said when it refused the nodes                                                                                      |
 | Nothing after the time                                                                                   | BBUI does not know, for example because it restarted meanwhile. Look at the log                                                           |
 
-The nodes in brackets after a reason, as in `already in a running job (c003)`, are those it held. With no brackets, it held them all. A node that no reason names did not hold the plan, for example because it is not in Slurm or was out already, or BBUI does not know what held it.
+The nodes in brackets after a reason, as in `already in a running job (c003)`, are those it held. When there are too many names, it is a number, such as `(250 nodes)`. With no brackets, it held them all. A node that no reason names did not hold the plan, for example because it is not in Slurm or was out already, or BBUI does not know what held it.
 
 Then start the plan now or cancel it, [in Operations](../use/index.md#when-a-plan-did-not-start) or [with curl](../scripts/index.md#when-it-did-not-start). It keeps its nodes until then: no other plan can take them. At its end, BBUI cancels it.
 

@@ -2,7 +2,7 @@
 
 Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery"). Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: where the UI reads the mode (section 2), the relay's paths (section 6), and what is left to S3 ("Delivery"). Corrected on 2026-12-23 while planning S3: how a migration takes its lock and makes its copy (section 11), the `users` table (section 5), what `/me` and `/status` answer before S4 and S5 (section 6), and `hash-password` without a terminal (section 2). Corrected again on 2026-12-23 while planning S4: the audit lines and a viewer's rights (section 3), the claims' tables and the known hosts before S5 (section 5), the calls and their statuses (section 6), the name of the copies (section 11), and S4 in five pull requests, with plans and silence links in S5 ("Delivery").
 
-This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. It is designed now and coded in phase 2. Nothing here is built before its consumer exists.
+This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. S1 to S5 are built. S6 (#135), S7 (#136) and S8 (#137) are left. Nothing here is built before its consumer exists.
 
 It builds on two specs that already define part of the store's wire format, and does not change what they define except where section 15 says so:
 
@@ -689,7 +689,7 @@ The simulator implements each addition when its screen lands, so the contract su
 
 The order of phase 2 (maintainer):
 
-1. **S1 and S2 of this spec.** They need nothing from the rest of phase 2, and they are the only part to plan now.
+1. **S1 and S2 of this spec.** They need nothing from the rest of phase 2.
 2. **The lab,** with its own spec (see "Out of scope").
 3. **The sources,** with their own spec, built and tested against the lab. Live mode in the UI comes from them.
 4. **S3 to S8 of this spec,** built and tested against the lab. S3 can start after the first pull request of the sources, which brings the live mode and the logins.

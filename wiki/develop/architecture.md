@@ -82,7 +82,7 @@ BBUI chooses the view, a site can set where it starts, and each person can take 
 - **"Compute in production"** also turns red for a whole rack that is down. With 5 % alone, 493 nodes would have to fall.
 - **A slice** of 32 names takes the place of a rack where the inventory gives none. It is never called a rack.
 
-Dots, the view with a dot per node, is on trial. It draws on a canvas, which neither the keyboard nor a screen reader can read, so the counts by state and the buttons of the whole racks above it are in words. The counts of each island are in the picture alone: Racks and Bars give them to a screen reader. To remove it, take out `Dots.tsx`, `dotColors.ts` and their tests in `src/components/maps/`, then `dots` from `MapMode` in `modes.ts` and from `MAP_LAYOUTS` in `src/config.ts`: TypeScript names the other places in the code. It does not name the message of `maps.layout` in `src/config.ts`, the browser tests (`sizes.spec.ts`, `axe.spec.ts`) nor the wiki: search them for `dots`. A site that still asks for it then gets `auto`, and the banner names the key.
+Dots, the view with a dot per node, is on trial. It draws on a canvas, which neither the keyboard nor a screen reader can read, so the counts by state and the buttons of the whole racks above it are in words. The counts of each island are in the picture alone: Racks and Bars give them to a screen reader. To remove it, take out `Dots.tsx`, `dotColors.ts` and their tests in `src/components/maps/`, then `dots` from `MapMode` in `modes.ts` and from `MAP_LAYOUTS` in `src/config.ts`: TypeScript names the other places in the code. It does not name the message of `maps.layout` in `src/config.ts`, the browser tests (`sizes.spec.ts`, `axe.spec.ts`) nor the wiki: search them for `dots`, in capitals too. A site that still asks for it then gets `auto`, and the banner names the key.
 
 ## The widgets of the Overview
 
@@ -99,7 +99,7 @@ TypeScript names an entry that is missing, and the drawer offers a widget that i
 
 Four choices hold for every widget:
 
-- **The title, the banner of an outage, the tiles and "What needs someone" are not widgets.** Nobody can hide them or move them: without them, the page could look calm on a bad day.
+- **The title, the banner of an outage, the tiles and "What needs someone" are not widgets.** Nobody can hide them or move them: without them, the page could look calm on a bad day. "Display" can hide one tile alone, that of the CPUs and the GPUs.
 - **A choice lasts until the site changes its own value.** The lines are one choice, the map another, and so is each form. The browser keeps them (`src/app/keptChoice.ts`).
 - **A widget that is not offered now is not lost.** The reader has another role, or a pack went away. The drawer does not show it, and keeps it after the others when a line changes (`withOthers`). It comes back with what it needs.
 - **Arrows, and no drag and drop.** They work the same with a mouse, a finger and a keyboard, and a screen reader says the new place.

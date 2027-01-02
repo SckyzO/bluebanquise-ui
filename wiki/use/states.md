@@ -39,7 +39,7 @@ For Operation, a host that is off is fine. Supervision may still report it.
 
 ## Old data turns gray
 
-When the data of a pack is older than three of its refresh periods, its hosts become Unknown.
+When a pack answers with data older than three of its refresh periods, what it says is Unknown. The same goes for Supervision when it no longer answers. Without Operation or Slurm, [BBUI gives the state from the others](../install/live-site.md#how-often-bbui-reads). A host that was OK becomes Unknown. One that another pack has in Error or in Maintenance stays so.
 
 ## Drained is a maintenance, down is an error
 

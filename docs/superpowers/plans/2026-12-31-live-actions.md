@@ -8,7 +8,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-22-real-sources-design.md`, section 11, corrected by the pull request that brings this plan. Issue #264.
 
-The code starts once this plan is approved and the milestone "UI complete" is done. A0 changes the demo alone: it may start as soon as the pace is approved.
+Status (2027-01-02): A0 is merged (#551), and so are the fixes of #447 that A5 waited on. A1 is next.
 
 ## Eight pull requests
 
@@ -268,7 +268,7 @@ A test sits beside each file.
 
 ---
 
-## A0: a whole cluster in minutes, in the demo
+## A0: a whole cluster in minutes, in the demo (merged, #551)
 
 ### Task P1: the pace
 

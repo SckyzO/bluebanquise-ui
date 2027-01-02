@@ -15,20 +15,20 @@ BBUI is one container, on the management node or on a machine that reaches it. I
 
 ## The sources
 
-| Source                                              | Needed   | What is missing without it                                                                                   |
-| --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| The cluster's host list, `/webui/cluster/api/hosts` | yes      | The hosts, the map and every count of hosts. Nobody can write a note on a host                               |
-| Alertmanager                                        | yes      | The firing alerts and the silences                                                                           |
-| Prometheus                                          | yes      | Every chart, the CPU and GPU tiles, the pending alerts, the alert rules                                      |
-| The Supervision pack                                | optional | The probes of the hosts, and most of what says that a host is in error                                       |
-| The Operation pack                                  | optional | The power state and the console of the hosts                                                                 |
-| The Slurm pack                                      | optional | The Slurm page, the Slurm state of the nodes, and the Jobs section of a host                                 |
-| Loki                                                | optional | The Logs page, the logs of a host, and the actions of the packs in the activity and in the Journal of a host |
-| slurmrestd                                          | optional | The Slurm jobs, running and pending. The Slurm page stays                                                    |
+| Source                                              | Needed   | What is missing without it                                                                                                                             |
+| --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The cluster's host list, `/webui/cluster/api/hosts` | yes      | The hosts, the map and every count of hosts. Nobody can write a note on a host                                                                         |
+| Alertmanager                                        | yes      | The firing alerts and the silences                                                                                                                     |
+| Prometheus                                          | yes      | Every chart, the CPU and GPU tiles, the pending alerts, the alert rules                                                                                |
+| The Supervision pack                                | optional | The probes of the hosts, and most of what says that a host is in error                                                                                 |
+| The Operation pack                                  | optional | The power state and the console of the hosts                                                                                                           |
+| The Slurm pack                                      | optional | The Slurm page, the Slurm state of the nodes, and the Jobs section of a host                                                                           |
+| Loki                                                | optional | The Logs page, the logs of a host, the alerts and the actions of Supervision in "What happened", and the actions of the packs in the Journal of a host |
+| slurmrestd                                          | optional | The Slurm jobs, running and pending. The Slurm page stays                                                                                              |
 
 BBUI reads them. It acts on Slurm and Supervision in one case, the [planned maintenances](live-site.md#planned-maintenances). A pack that is not there says "Not installed on this site". When Alertmanager or Prometheus does not answer, a banner on every page says so.
 
-The oldest versions that BBUI is tested with are Prometheus 2.55.1, Alertmanager 0.28.1 and Loki 3.0.0. Older ones may work, but nobody has tried them.
+The oldest versions that I have tried BBUI with are Prometheus 2.55.1, Alertmanager 0.28.1 and Loki 3.0.0. Older ones may work, but I have not tried them.
 
 To see whether a pack answers, ask for its summary with one of the packs' accounts:
 
@@ -48,6 +48,8 @@ You must see `"pack":"supervision"`, with or without a space. Replace `supervisi
 | slurm_exporter                           | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPUs and the GPUs allocated, on the Overview and the Slurm page                                      |
 | slurm_exporter                           | `slurm_jobs_running`, `slurm_jobs_pending`                                     | The jobs of the last 24 hours, on the Overview with the [Mixed look](../use/index.md#the-display-button) |
 | Prometheus itself                        | `ALERTS`, `prometheus_build_info`                                              | The alerts of the last 24 hours, with the same look                                                      |
+| Prometheus itself                        | `up`, for the scrape job of each service                                       | [The last 24 hours of the services](../configure/tiles.md#the-history-of-the-services)                   |
+| The exporter that you choose             | What you write in `storageUsed`                                                | The [Storage widget](../configure/tiles.md#storage)                                                      |
 | dcgm-exporter, on the GPU nodes          | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                                                                       |
 
 A chart with no series stays empty, and the rest of BBUI works. For the CPUs and GPUs allocated, the jobs of the last 24 hours and the power of the cluster, you can [change the expressions](../configure/tiles.md).

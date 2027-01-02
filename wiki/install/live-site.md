@@ -34,6 +34,7 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 - The actions on the hosts: probe, maintenance, drain, resume and power.
 - Silences made from BBUI.
 - The list of what came back today.
+- The errors that Supervision finds, in "What happened". The page of a host has them.
 
 ## What depends on your site
 
@@ -48,21 +49,23 @@ Without that account, a site has no Planned tab and no "Plan a maintenance" butt
 
 ## How often BBUI reads
 
-| What                                                                    | Every                                                    |
-| ----------------------------------------------------------------------- | -------------------------------------------------------- |
-| Alertmanager, and who is on what                                        | 10 seconds                                               |
-| The alerts of Prometheus                                                | 15 seconds                                               |
-| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                               |
-| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host    |
-| The list of hosts, and which of them have GPUs                          | 10 minutes                                               |
-| The charts                                                              | 15 seconds, more for a long range: 1 minute for 6 hours  |
-| The charts of what the BMCs give: the power of a host, of the cluster   | 1 minute, more for a long range: 4 minutes for 24 hours  |
-| The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                 |
-| On a host's page: its probes and its events                             | 30 seconds                                               |
-| On a host's page: its console, while you look at it                     | 5 seconds                                                |
-| The new lines of the logs, while you look at them                       | 5 seconds                                                |
-| How many lines a host has of each level, in its Logs tab and Overview   | 30 seconds, or 5 minutes for more than a day             |
-| How many lines the cluster has of each level, up to 1 hour              | 30 seconds, until a count takes Loki more than 2 seconds |
+| What                                                                                    | Every                                                    |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Alertmanager, and who is on what                                                        | 10 seconds                                               |
+| The alerts of Prometheus                                                                | 15 seconds                                               |
+| The summary of each pack, the Slurm nodes, the jobs, the packs' actions                 | 30 seconds                                               |
+| The list of Supervision                                                                 | 2 minutes, or at once when its summary changes a host    |
+| The list of hosts, and which of them have GPUs                                          | 10 minutes                                               |
+| The charts                                                                              | 15 seconds, more for a long range: 1 minute for 6 hours  |
+| The charts of what the BMCs give: the power of a host, of the cluster                   | 1 minute, more for a long range: 4 minutes for 24 hours  |
+| The alert rules, while the Rules tab or a host's charts are open                        | 1 minute                                                 |
+| On a host's page: its probes and its events                                             | 30 seconds                                               |
+| On a host's page: its console, while you look at it                                     | 5 seconds                                                |
+| The new lines of the logs, while you look at them                                       | 5 seconds                                                |
+| On a host's page: the last lines of its logs, in its Overview                           | 30 seconds                                               |
+| In Operations, Hosts and "My nodes": who started a maintenance, and when a check failed | 5 minutes, or sooner when the host changes               |
+| How many lines a host has of each level, in its Logs tab and Overview                   | 30 seconds, or 5 minutes for more than a day             |
+| How many lines the cluster has of each level, up to 1 hour                              | 30 seconds, until a count takes Loki more than 2 seconds |
 
 A tab in the background reads Alertmanager alone, for the notifications.
 
@@ -74,15 +77,15 @@ When a source misses two reads in a row, or a pack gives old data, [a banner](..
 
 The state of the hosts then depends on the pack:
 
-- **Supervision is silent:** its hosts turn gray once its data is older than three of its refresh periods.
+- **Supervision is silent:** its hosts turn gray once its data is older than three of its refresh periods, unless another pack has them in Error or in Maintenance.
 - **Operation or Slurm is silent:** BBUI gives the state without that pack, and the map says so. A node that only Slurm had drained then looks fine. See [Not on the map](../run/troubleshooting.md#not-on-the-map-slurm-unavailable).
-- **A pack answers, with data older than three of its refresh periods:** its hosts turn gray.
+- **A pack answers, with data older than three of its refresh periods:** the same.
 
 ## Known limits
 
 - BBUI gives up a pack's answer after 35 seconds, and then leaves the pack alone for 2 minutes. When it is Supervision, its hosts can turn gray meanwhile.
 - With a pack that refreshes more often than every 15 seconds, hosts can turn gray between two reads.
-- With more than 100 hosts in maintenance, Operations says who started it, and why, for the first 100 by name.
+- With more than 100 hosts in maintenance, Operations says who started it, and why, for the first 100 by name. When fewer are, BBUI also looks up when the checks of the hosts in error failed, up to 100 hosts in all.
 - When a maintenance ends and another starts at once on the same host, Operations can show the old author and reason for 5 minutes.
 - The age of a failed check, or of a drain that Slurm gives no date for, can count from when BBUI first saw it, later than the failure. With [an account on the packs](packs.md#when-failures-began), BBUI looks by itself. Without one, it only sees what an open page of an operator shows. A viewer can read "unknown".
 - The Journal of Operations has nothing of a command run in a shell.
