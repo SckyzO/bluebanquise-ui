@@ -74,7 +74,7 @@ function SettingsPage({
   setTab: (next: SettingsTab) => void;
   configDraft: ReturnType<typeof useConfigDraft>;
 }) {
-  const { changed } = configDraft;
+  const { changed, changeCount } = configDraft;
   const changedTabs = SETTINGS_TABS.keys.filter((key) =>
     changed.some((f) => tabOfField(f) === key)
   );
@@ -108,9 +108,10 @@ function SettingsPage({
           <SettingsForm configDraft={configDraft} session={session} />
           {changed.length > 0 && (
             <SaveBar
-              changes={changed.length}
+              changes={changeCount}
               tabs={changedTabs.map((key) => SETTINGS_TAB_LABELS[key])}
               reason={session.reason}
+              lastUsed={session.lastUsed}
               onSave={session.onSave}
               onDiscard={session.onDiscard}
             />

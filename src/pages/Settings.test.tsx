@@ -349,6 +349,42 @@ describe('the Settings page', () => {
     expect(bar()).toHaveTextContent('3 changes not saved, on General, Data & deployment');
   });
 
+  it('the bar counts a switch of the node map preset as one change, and a state as another', () => {
+    show('admin', '/settings?tab=node-map');
+    fireEvent.click(screen.getByRole('radio', { name: /^Shapes only/ }));
+    expect(bar()).toHaveTextContent('1 change not saved, on Node map');
+    open('General');
+    type('Cluster name', 'orion');
+    expect(bar()).toHaveTextContent('2 changes not saved, on General, Node map');
+  });
+
+  it('Discard that disables the last control used puts the focus on the first card', () => {
+    localStorage.setItem(
+      'bbui.config',
+      JSON.stringify({ overview: { tilesLook: 'bars-compact', cpuGpuTile: true } })
+    );
+    show('admin', '/settings?tab=pages');
+    const tile = () => screen.getByRole('switch', { name: 'CPU and GPU tile' });
+    expect(tile()).toBeDisabled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Charts in the tiles' }), {
+      target: { value: 'bars' },
+    });
+    fireEvent.click(tile());
+    fireEvent.click(discardButton()!);
+    expect(tile()).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Overview' }));
+  });
+
+  // Safari does not focus a button that the mouse presses.
+  it('Save after a click that gave no focus puts it on the control clicked', () => {
+    show('admin', '/settings?tab=pages');
+    const choice = screen.getByRole('switch', { name: 'Red too when a whole rack is down' });
+    fireEvent.click(choice);
+    expect(document.activeElement).not.toBe(choice);
+    fireEvent.click(saveButton());
+    expect(document.activeElement).toBe(choice);
+  });
+
   it('the page keeps the height of the bar free where it scrolls, until the bar goes', () => {
     show('admin');
     const free = () => document.documentElement.style.scrollPaddingBottom;
@@ -383,20 +419,18 @@ describe('the Settings page', () => {
     expect(toast.success).toHaveBeenCalledWith('Configuration saved');
   });
 
-  it('Save and Discard move the focus to the first card heading of the open tab when no field was edited', () => {
-    show('admin', '/settings?tab=pages');
-    fireEvent.click(partitionsTable());
-    const save = saveButton();
-    save.focus();
-    fireEvent.click(save);
-    const first = screen.getByRole('heading', { name: 'Overview' });
-    expect(document.activeElement).toBe(first);
-    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }));
-    const discard = screen.getByRole('button', { name: 'Discard' });
-    discard.focus();
-    fireEvent.click(discard);
-    expect(document.activeElement).toBe(first);
-  });
+  it.each(['Save changes', 'Discard'])(
+    '%s moves the focus to the first card heading when the choice changed is on another tab',
+    (name) => {
+      show('admin', '/settings?tab=pages');
+      fireEvent.click(partitionsTable());
+      open('Operations');
+      const button = screen.getByRole('button', { name });
+      button.focus();
+      fireEvent.click(button);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Age colors' }));
+    }
+  );
 
   it('Discard keeps the focus on the field last edited', () => {
     show('admin', '/settings?tab=data');

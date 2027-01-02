@@ -566,6 +566,57 @@ for (const width of [1920, 390]) {
   });
 }
 
+for (const width of [1920, 1366, 390]) {
+  test(`the Director leaves Save and Discard in reach at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openSettings(page, 'pages');
+    await page.keyboard.press('Shift+D');
+    const card = page.getByRole('region', { name: 'Director' });
+    await expect(card).toBeVisible();
+    // On a phone the open card takes the whole width: there, its pill alone leaves the bar free.
+    if (width === 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
+    const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
+    await first.click();
+    // A trial click fails on a button that something covers.
+    for (const name of ['Discard', 'Save changes'])
+      await page.getByRole('button', { name }).click({ trial: true });
+    if (width !== 390) await card.getByRole('button', { name: 'Collapse the Director' }).click();
+    const pill = page.getByRole('group', { name: 'Director controls' });
+    const bar = page.getByRole('region', { name: 'Unsaved changes' });
+    for (const end of [false, true]) {
+      if (end)
+        await bar.evaluate((el) => {
+          for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+        });
+      await expect(async () => {
+        const [over, under] = await boxes(page, bar, pill);
+        expect(over.y + over.height).toBeLessThanOrEqual(under.y);
+      }).toPass();
+    }
+  });
+}
+
+test('the bar that takes one more line stays under the control just changed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSettings(page, 'data');
+  await page.getByRole('textbox', { name: 'Power' }).fill('up');
+  await page.getByRole('tab', { name: 'General' }).click();
+  await page.getByRole('textbox', { name: 'Cluster name' }).fill('orion');
+  await page.getByRole('tab', { name: 'Pages' }).click();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  const choice = page.getByRole('switch', { name: 'CPU and GPU tile' });
+  const [{ height: before }] = await boxes(page, bar);
+  // Just above the bar.
+  await choice.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await choice.click();
+  await expect(bar).toContainText('3 changes not saved, on General, Pages, Data & deployment');
+  await expect(async () => {
+    const [control, over] = await boxes(page, choice, bar);
+    expect(over.height).toBeGreaterThan(before);
+    expect(control.y + control.height).toBeLessThanOrEqual(over.y);
+  }).toPass();
+});
+
 test('leaving Settings with an unsaved style asks first', async ({ page }) => {
   const section = await openStyleSection(page);
   await pickLook(section, 'Mixed', 'Shape', 'Circle');

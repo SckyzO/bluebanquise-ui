@@ -25,10 +25,11 @@ export function useSaveSession(
   const [outcome, setOutcome] = useState<Outcome>(null);
   const form = useRef<HTMLFormElement>(null);
   // Save and Discard remove the bar, and the button that has the focus with it. It goes to
-  // the field last edited, when the open tab still shows it, else to the first card of the open tab.
+  // the field last edited, when the open tab still shows it, else to the control last used, else to
+  // the first card of the open tab.
   const lastEdited = useRef<string | null>(null);
-  // For a choice, which has no field of its own: the last control of the form that had the focus.
-  const lastFocused = useRef<HTMLElement | null>(null);
+  // For a choice, which has no field of its own: the last control of the form that was used.
+  const lastUsed = useRef<HTMLElement | null>(null);
   const firstHeading = useRef<HTMLHeadingElement>(null);
   // The tab a failed Save opened: its panel is drawn once the tab is, and the focus waits for it.
   const focusOn = useRef<SettingsTab | null>(null);
@@ -43,7 +44,9 @@ export function useSaveSession(
   const settleFocus = () => {
     const field =
       lastEdited.current === null ? null : document.getElementById(inputId(lastEdited.current));
-    const control = lastFocused.current?.isConnected ? lastFocused.current : null;
+    const used = lastUsed.current;
+    // A control that Discard disables, or takes away, cannot have the focus.
+    const control = used?.isConnected && !used.matches(':disabled') ? used : null;
     (field ?? control ?? firstHeading.current)?.focus();
   };
 
@@ -100,9 +103,15 @@ export function useSaveSession(
       focusOn.current = null;
       setOutcome(null);
     },
-    /** The focus moved in the form, or in a window of one of its controls, which does not count. */
-    focused: (target: HTMLElement) => {
-      if (form.current?.contains(target)) lastFocused.current = target;
+    lastUsed,
+    /**
+     * The focus went to a control of the form, or a click did: Safari gives a button no focus for
+     * it. What comes from a window of a control does not count.
+     */
+    used: (target: EventTarget) => {
+      if (!(target instanceof Element) || !form.current?.contains(target)) return;
+      const control = target.closest<HTMLElement>('button, input, select, textarea');
+      if (control !== null) lastUsed.current = control;
     },
     backToDeployed: () => {
       backToDeployed();

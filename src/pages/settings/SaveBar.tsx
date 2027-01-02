@@ -1,19 +1,21 @@
 import { Button } from '@sckyzo/cosmos-react';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 const REASON_ID = 'save-reason';
-/** What stays clear around the bar, in px: as much under it, where `bottom-4` holds it, as above. */
+/** What stays clear above the bar, in px: as much as under it. */
 const GAP = 16;
 
 /**
  * Save and Discard, in a bar that is there only while there is something to save. It stays at the
  * bottom of the screen, and under the last card once the page is at its end. It says how many
- * changes there are and where, or the reason Save does not save.
+ * changes there are and where, or the reason Save does not save. The Director of the demo floats in
+ * the corner of its buttons: they move to the left of its card, and the bar goes above its pill.
  */
 export function SaveBar({
   changes,
   tabs,
   reason,
+  lastUsed,
   onSave,
   onDiscard,
 }: {
@@ -21,6 +23,8 @@ export function SaveBar({
   /** The names of the tabs that hold the changes. */
   tabs: readonly string[];
   reason: string | null;
+  /** The control of the form last used: the bar never covers it. */
+  lastUsed: RefObject<HTMLElement | null>;
   onSave: () => void;
   onDiscard: () => void;
 }) {
@@ -33,49 +37,51 @@ export function SaveBar({
     const scrollers: HTMLElement[] = [];
     for (let s = el.parentElement; s !== null; s = s.parentElement) scrollers.push(s);
     const keepFree = () => {
-      for (const s of scrollers) s.style.scrollPaddingBottom = `${el.offsetHeight + 2 * GAP}px`;
+      for (const s of scrollers) s.style.scrollPaddingBottom = `${el.offsetHeight + GAP}px`;
+      // The bar comes, or grows, over the control whose change did it: that control moves above.
+      const control = lastUsed.current?.getBoundingClientRect();
+      const place = el.getBoundingClientRect();
+      if (control && control.bottom > place.top && control.top < place.bottom)
+        lastUsed.current!.scrollIntoView({ block: 'nearest' });
     };
     keepFree();
-    // The bar comes over the field whose change brought it: that field moves above.
-    const field = document.activeElement;
-    if (
-      field?.closest('form') &&
-      field.getBoundingClientRect().bottom > el.getBoundingClientRect().top
-    )
-      field.scrollIntoView({ block: 'nearest' });
-    // Its text takes one line or more.
+    // Its text takes one line or more, and the pill of the Director comes and goes under it.
     const size = new ResizeObserver(keepFree);
-    size.observe(el);
+    size.observe(el, { box: 'border-box' });
     return () => {
       size.disconnect();
       for (const s of scrollers) s.style.scrollPaddingBottom = '';
     };
-  }, []);
+  }, [lastUsed]);
 
   return (
     <div
       ref={bar}
-      role="region"
-      aria-label="Unsaved changes"
-      className="sticky bottom-4 z-20 mt-6 flex flex-wrap items-center gap-2 rounded-2xl border border-(--color-border) bg-white px-4 py-3 shadow-lg dark:bg-gray-900"
+      className="pointer-events-none sticky bottom-0 z-20 mt-6 -mb-4 pb-4 [body:has([role=group][data-director])_&]:pb-17"
     >
-      <span className="me-auto flex items-center gap-2 text-sm max-sm:w-full">
-        <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
-        <span id={REASON_ID}>
-          {reason ??
-            `${changes} ${changes === 1 ? 'change' : 'changes'} not saved, on ${tabs.join(', ')}`}
-        </span>
-      </span>
-      <Button variant="secondary" onClick={onDiscard}>
-        Discard
-      </Button>
-      <Button
-        className="max-sm:flex-1"
-        aria-describedby={reason === null ? undefined : REASON_ID}
-        onClick={onSave}
+      <div
+        role="region"
+        aria-label="Unsaved changes"
+        className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-(--color-border) bg-white px-4 py-3 shadow-lg dark:bg-gray-900"
       >
-        Save changes
-      </Button>
+        <span className="me-auto flex items-center gap-2 text-sm max-sm:w-full sm:[body:has(section[data-director])_&]:me-2">
+          <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
+          <span id={REASON_ID}>
+            {reason ??
+              `${changes} ${changes === 1 ? 'change' : 'changes'} not saved, on ${tabs.join(', ')}`}
+          </span>
+        </span>
+        <Button variant="secondary" onClick={onDiscard}>
+          Discard
+        </Button>
+        <Button
+          className="max-sm:flex-1"
+          aria-describedby={reason === null ? undefined : REASON_ID}
+          onClick={onSave}
+        >
+          Save changes
+        </Button>
+      </div>
     </div>
   );
 }

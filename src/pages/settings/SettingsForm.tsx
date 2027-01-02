@@ -24,7 +24,7 @@ export function SettingsForm({
   session: ReturnType<typeof useSaveSession>;
 }) {
   const { draft, style, set, leave, errors, dirty } = configDraft;
-  const { form, firstHeading, onSave, edited, focused, backToDeployed } = session;
+  const { form, firstHeading, onSave, edited, used, backToDeployed } = session;
 
   const edit = (field: string, value: string) => {
     edited(field);
@@ -77,7 +77,8 @@ export function SettingsForm({
       ref={form}
       className="flex flex-col gap-6"
       onKeyDown={onKeyDown}
-      onFocus={(e) => focused(e.target)}
+      onFocus={(e) => used(e.target)}
+      onClick={(e) => used(e.target)}
     >
       <Tabs.Panel value="general" className="flex flex-col gap-6">
         <GeneralTab fields={fields} headingRef={firstHeading} />
