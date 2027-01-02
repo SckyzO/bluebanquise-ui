@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { axeViolations } from './axe';
 import {
   boxes,
   expectNoSidewaysScroll,
@@ -498,6 +499,72 @@ test('with a dirty draft, the last row of the preview table is not covered', asy
     expect(covered).toBe(false);
   }).toPass();
 });
+
+for (const width of [1920, 390]) {
+  test.describe(`the save bar at ${width} px`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 1080 } });
+
+    const bar = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
+    const color = (page: Page) =>
+      page.getByRole('radiogroup', { name: 'Color of a host out of production' });
+
+    test('shows on the screen with a change at the bottom of Pages, and covers none of it', async ({
+      page,
+    }) => {
+      await openSettings(page, 'pages');
+      await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+      await color(page).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      await color(page).getByText('Always amber').click();
+      await expect(bar(page)).toBeInViewport({ ratio: 1 });
+      await expect(bar(page)).toContainText('1 change not saved, on Pages');
+      await expect(async () => {
+        const [choice, over] = await boxes(page, color(page), bar(page));
+        expect(choice.y + choice.height).toBeLessThanOrEqual(over.y);
+      }).toPass();
+
+      // At the end of the page, it is under the last card.
+      const card = page.getByRole('region', { name: 'Host page' });
+      await bar(page).evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+      });
+      await expect(async () => {
+        const [last, over] = await boxes(page, card, bar(page));
+        expect(last.y + last.height).toBeLessThanOrEqual(over.y);
+      }).toPass();
+      expect(await axeViolations(page)).toEqual([]);
+
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(bar(page)).toHaveCount(0);
+    });
+
+    test('never covers a control that Tab reaches', async ({ page }) => {
+      await openSettings(page, 'pages');
+      const first = page.getByRole('switch', { name: 'Red too when a whole rack is down' });
+      await first.click();
+      await expect(bar(page)).toBeVisible();
+      await first.focus();
+      let reached = 0;
+      for (; reached < 60; reached++) {
+        await page.keyboard.press('Tab');
+        const at = await page.evaluate(() => {
+          const el = document.activeElement!;
+          const over = document.querySelector('[role="region"][aria-label="Unsaved changes"]')!;
+          return {
+            inBar: over.contains(el),
+            name: el.getAttribute('aria-label') ?? el.textContent,
+            bottom: el.getBoundingClientRect().bottom,
+            top: over.getBoundingClientRect().top,
+          };
+        });
+        if (at.inBar) break;
+        expect(at.bottom, at.name ?? '').toBeLessThanOrEqual(at.top);
+      }
+      // The controls of five cards, then Discard.
+      expect(reached).toBeGreaterThan(10);
+      await expect(page.getByRole('button', { name: 'Discard' })).toBeFocused();
+    });
+  });
+}
 
 test('leaving Settings with an unsaved style asks first', async ({ page }) => {
   const section = await openStyleSection(page);

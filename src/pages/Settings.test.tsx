@@ -192,11 +192,10 @@ const type = (name: string, value: string) => fireEvent.change(field(name), { ta
 
 // A tab is named by its label, then "Unsaved changes" while it holds some.
 const tab = (label: string) => screen.getByRole('tab', { name: (name) => name.startsWith(label) });
-// The header's indicator, apart from the tabs that also say "Unsaved changes".
-const unsaved = () =>
-  screen.queryAllByText('Unsaved changes').filter((el) => el.closest('[role="tab"]') === null);
-// Save reads Save changes, then Saved after a save.
-const saveButton = () => screen.getByRole('button', { name: /^(Save changes|Saved)$/ });
+// What the bar says of the draft, while no field is in error.
+const unsaved = () => screen.queryAllByText(/^\d+ changes? not saved, on /);
+const bar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+const saveButton = () => screen.getByRole('button', { name: 'Save changes' });
 const discardButton = () => screen.queryByRole('button', { name: 'Discard' });
 const FIX = 'Fix the fields in red to save';
 const selected = (label: string) => tab(label).getAttribute('aria-selected') === 'true';
@@ -327,22 +326,37 @@ describe('the Settings page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
   });
 
-  it('Unsaved changes and Discard show in the header only while the draft differs', () => {
+  it('the bar shows only while the draft differs, and nothing else offers to save', () => {
     show('admin');
-    const header = screen.getByRole('heading', { level: 1, name: 'Settings' }).parentElement!
-      .parentElement!;
-    expect(unsaved()).toHaveLength(0);
-    expect(discardButton()).not.toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+    const save = () => screen.queryByRole('button', { name: /save/i });
+    expect(bar()).not.toBeInTheDocument();
+    expect(save()).not.toBeInTheDocument();
     type('Cluster name', 'orion');
-    expect(unsaved()).toHaveLength(1);
-    expect(header).toContainElement(unsaved()[0]);
-    expect(header).toContainElement(discardButton());
-    // No footer under the form.
-    expect(document.querySelector('form')).not.toContainElement(discardButton());
+    expect(bar()).toContainElement(save());
+    expect(bar()).toContainElement(discardButton());
     type('Cluster name', DEFAULT_CONFIG.clusterName);
-    expect(unsaved()).toHaveLength(0);
-    expect(discardButton()).not.toBeInTheDocument();
+    expect(bar()).not.toBeInTheDocument();
+    expect(save()).not.toBeInTheDocument();
+  });
+
+  it('the bar counts the changes and names their tabs, in the order of the tabs', () => {
+    show('admin', '/settings?tab=data');
+    type('Power', 'up');
+    expect(bar()).toHaveTextContent('1 change not saved, on Data & deployment');
+    open('General');
+    type('Cluster name', 'orion');
+    type('Grafana', 'http://g:3000');
+    expect(bar()).toHaveTextContent('3 changes not saved, on General, Data & deployment');
+  });
+
+  it('the page keeps the height of the bar free where it scrolls, until the bar goes', () => {
+    show('admin');
+    const free = () => document.documentElement.style.scrollPaddingBottom;
+    expect(free()).toBe('');
+    type('Cluster name', 'orion');
+    expect(free()).toMatch(/^\d+px$/);
+    fireEvent.click(discardButton()!);
+    expect(free()).toBe('');
   });
 
   it('an edit changes the draft, and Save applies it', () => {
@@ -495,17 +509,26 @@ describe('the Settings page', () => {
     expect(saveButton()).toHaveAccessibleDescription('Fix the fields in red on General to save');
   });
 
-  it('Save reads Saved after a save, and Save changes after the next edit', () => {
+  it.each(['Save changes', 'Discard'])('%s after a choice leaves the focus on it', (name) => {
+    show('admin', '/settings?tab=pages');
+    const choice = screen.getByRole('switch', { name: 'Red too when a whole rack is down' });
+    choice.focus();
+    fireEvent.click(choice);
+    screen.getByRole('button', { name }).focus();
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(bar()).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(choice);
+  });
+
+  it('the bar goes with a save, and comes back with the next edit', () => {
     show('admin');
-    expect(saveButton()).toHaveAccessibleName('Save changes');
     type('Cluster name', 'orion');
     fireEvent.click(saveButton());
-    expect(saveButton()).toHaveAccessibleName('Saved');
+    expect(bar()).not.toBeInTheDocument();
     type('Cluster name', 'orion2');
-    expect(saveButton()).toHaveAccessibleName('Save changes');
     fireEvent.click(saveButton());
     expect(screen.getByTestId('cluster')).toHaveTextContent('orion2');
-    expect(saveButton()).toHaveAccessibleName('Saved');
+    expect(bar()).not.toBeInTheDocument();
   });
 
   it('names the style as the reason Save does not save when only the style is in error', () => {

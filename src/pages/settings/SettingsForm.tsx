@@ -14,7 +14,7 @@ const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'submit']);
 
 /**
  * The panels of the Settings tabs, in one form over the page's one draft: Enter in a field saves,
- * as Save in the header does. Only the open panel is drawn.
+ * as Save in the bar does. Only the open panel is drawn.
  */
 export function SettingsForm({
   configDraft,
@@ -24,7 +24,7 @@ export function SettingsForm({
   session: ReturnType<typeof useSaveSession>;
 }) {
   const { draft, style, set, leave, errors, dirty } = configDraft;
-  const { form, firstHeading, onSave, edited, backToDeployed } = session;
+  const { form, firstHeading, onSave, edited, focused, backToDeployed } = session;
 
   const edit = (field: string, value: string) => {
     edited(field);
@@ -73,7 +73,12 @@ export function SettingsForm({
   };
 
   return (
-    <form ref={form} className="flex flex-col gap-6" onKeyDown={onKeyDown}>
+    <form
+      ref={form}
+      className="flex flex-col gap-6"
+      onKeyDown={onKeyDown}
+      onFocus={(e) => focused(e.target)}
+    >
       <Tabs.Panel value="general" className="flex flex-col gap-6">
         <GeneralTab fields={fields} headingRef={firstHeading} />
       </Tabs.Panel>
