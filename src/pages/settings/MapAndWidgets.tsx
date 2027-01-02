@@ -10,7 +10,7 @@ import type { SettingsFields } from './fields';
 import { formField, OVERVIEW_MAP, WIDGETS, widgetsFromDraft, widgetValues } from './useConfigDraft';
 
 /** What the Overview starts with. The drawer of "Add widget" edits it, over the draft of the page. */
-export function MapAndWidgets({ fields: { draft, pick } }: { fields: SettingsFields }) {
+export function MapAndWidgets({ fields: { draft, pick, onDrawer } }: { fields: SettingsFields }) {
   const applied = widgetValues(useConfig().overview);
   const [isOpen, setOpen] = useState(false);
   const opens = useRef<HTMLButtonElement>(null);
@@ -60,6 +60,7 @@ export function MapAndWidgets({ fields: { draft, pick } }: { fields: SettingsFie
             choices={choices}
             description="For everyone, once you save."
             reset="Back to the saved widgets"
+            onTitle={onDrawer}
             onClose={() => setOpen(false)}
             returnFocus={opens}
           />

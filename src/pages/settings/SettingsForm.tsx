@@ -24,7 +24,7 @@ export function SettingsForm({
   session: ReturnType<typeof useSaveSession>;
 }) {
   const { draft, style, set, leave, errors, dirty } = configDraft;
-  const { form, firstHeading, onSave, edited, used, backToDeployed } = session;
+  const { form, firstHeading, onSave, edited, used, onDrawer, backToDeployed } = session;
 
   const edit = (field: string, value: string) => {
     edited(field);
@@ -35,6 +35,7 @@ export function SettingsForm({
     errors,
     edit,
     leave,
+    onDrawer,
     pick: (field, value, focusField) => {
       edited(focusField ?? null);
       set(field, value);

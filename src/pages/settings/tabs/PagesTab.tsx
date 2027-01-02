@@ -110,7 +110,7 @@ export function PagesTab({
         id="overview"
         title="Overview"
         help="overview"
-        description="When the compute nodes that are down turn their tile red, and how the page starts for whoever has not changed it"
+        description="When the compute nodes that are down turn their tile red, and how the page starts"
         headingRef={headingRef}
       >
         <FormRow
@@ -245,7 +245,7 @@ export function PagesTab({
         id="alerts"
         title="Alerts"
         help="alerts"
-        description="How the Alerts page starts, for whoever has not changed it"
+        description="How the Alerts page starts"
       >
         <FormRow
           label={GROUP_BY_LABEL}

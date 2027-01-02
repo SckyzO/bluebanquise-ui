@@ -314,6 +314,49 @@ for (const width of [2560, 390]) {
   });
 }
 
+for (const width of [2560, 1920, 1366, 1024]) {
+  test(`the open drawer of the widgets leaves the save bar whole at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openSettings(page, 'pages');
+    const choose = page.getByRole('button', { name: 'Choose the map and the widgets' });
+    const drawer = page.getByRole('dialog', { name: 'Widgets' });
+    const bar = page.getByRole('region', { name: 'Unsaved changes' });
+    const isBeside = () =>
+      expect(async () => {
+        const [left, right] = await boxes(page, bar, drawer);
+        expect(left.x + left.width).toBeLessThan(right.x);
+        // A trial click fails on a button that something covers.
+        for (const name of ['Discard', 'Save changes'])
+          await bar.getByRole('button', { name }).click({ trial: true, timeout: 1000 });
+      }).toPass();
+    await choose.click();
+    await drawer.getByRole('button', { name: 'Add Storage', exact: true }).click();
+    await isBeside();
+    expect(await axeViolations(page)).toEqual([]);
+    const [tight] = await boxes(page, bar);
+    await page.keyboard.press('Shift+D');
+    await expect(page.getByRole('region', { name: 'Director' })).toBeVisible();
+    await isBeside();
+    await page.keyboard.press('Shift+D');
+
+    // With the drawer closed, it is as wide as the page again.
+    await drawer.getByRole('button', { name: 'Close drawer' }).click();
+    await expect(async () => {
+      const [whole] = await boxes(page, bar);
+      expect(whole.width).toBeGreaterThan(tight.width);
+    }).toPass();
+
+    // "Choose…" may be under the drawer: after Save, the focus is in the drawer.
+    await choose.click();
+    await isBeside();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Configuration saved')).toBeVisible();
+    await expect(drawer.getByRole('heading', { name: 'Widgets' })).toBeFocused();
+  });
+}
+
 test('leaving Settings with unsaved changes asks first, and a tab switch does not', async ({
   page,
 }) => {

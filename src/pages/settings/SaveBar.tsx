@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 const REASON_ID = 'save-reason';
 /** What stays clear above the bar, in px: as much as under it. */
 const GAP = 16;
+/** The least that holds its two buttons. Beside a drawer that leaves less, it keeps its width. */
+const LEAST = 264;
 
 // Below these widths of the window the page reaches the Director, by the width of the page.
 const ABOVE_PILL = {
@@ -21,7 +23,8 @@ const BESIDE_CARD = {
  * changes there are and where, or the reason Save does not save.
  *
  * The Director of the demo floats in the corner of its buttons, on a window where the page reaches
- * that corner: they move to the left of its card, and the bar goes above its pill.
+ * that corner: they move to the left of its card, and the bar goes above its pill. Beside an open
+ * drawer, the bar ends where the drawer starts.
  */
 export function SaveBar({
   wide,
@@ -29,6 +32,7 @@ export function SaveBar({
   tabs,
   reason,
   lastUsed,
+  drawer = null,
   onSave,
   onDiscard,
 }: {
@@ -40,6 +44,8 @@ export function SaveBar({
   reason: string | null;
   /** The control of the form last used: the bar never covers it. */
   lastUsed: RefObject<HTMLElement | null>;
+  /** The title of the drawer that is open over the page. */
+  drawer?: HTMLElement | null;
   onSave: () => void;
   onDiscard: () => void;
 }) {
@@ -68,6 +74,30 @@ export function SaveBar({
       for (const s of scrollers) s.style.scrollPaddingBottom = '';
     };
   }, [lastUsed]);
+
+  useLayoutEffect(() => {
+    const panel = drawer?.closest<HTMLElement>('[role="dialog"]');
+    if (!panel) return;
+    const el = bar.current!;
+    const card = el.firstElementChild as HTMLElement;
+    const makeRoom = () => {
+      const { left, right } = el.getBoundingClientRect();
+      // Where it starts once it has slid in.
+      const end = document.documentElement.clientWidth - panel.offsetWidth - GAP;
+      card.style.marginInlineEnd = end - left < LEAST ? '' : `${Math.max(0, right - end)}px`;
+    };
+    makeRoom();
+    // The window and the side bar change the one or the other.
+    const size = new ResizeObserver(makeRoom);
+    size.observe(el);
+    size.observe(panel);
+    window.addEventListener('resize', makeRoom);
+    return () => {
+      size.disconnect();
+      window.removeEventListener('resize', makeRoom);
+      card.style.marginInlineEnd = '';
+    };
+  }, [drawer]);
 
   return (
     <div

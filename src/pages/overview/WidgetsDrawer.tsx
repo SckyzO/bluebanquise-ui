@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Check, Lock, X } from 'lucide-react';
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -162,12 +163,15 @@ export function WidgetsPanel({
   choices: { map, widgets, forms, set, ofWidgets },
   description,
   reset,
+  onTitle,
   ...props
 }: DrawerProps & {
   choices: WidgetChoices;
   description: string;
   /** What is said once `choices` has forgotten what was chosen. */
   reset: string;
+  /** Its title while it is on the page, then null, for what makes room beside it. A stable function. */
+  onTitle?: (title: HTMLElement | null) => void;
 }) {
   // With one column, the page has one widget a row, and a line is nothing to see.
   const hasColumns = useTwoColumns();
@@ -175,6 +179,10 @@ export function WidgetsPanel({
   const body = useRef<HTMLDivElement>(null);
   const voice = useDrawerVoice();
   const { heading } = voice;
+  useLayoutEffect(() => {
+    onTitle?.(heading.current);
+    return () => onTitle?.(null);
+  }, [heading, onTitle]);
   /** What the button with the focus does, empty for one with no name. */
   const held = useRef<string | null>(null);
   const hold = (event: FocusEvent<HTMLElement>) => {

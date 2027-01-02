@@ -57,7 +57,7 @@ With `none`, for a site without Internet, a "?" still explains its section, with
 
 ## Pages
 
-How each page starts. Where a page has a switch of its own, each person can choose otherwise for themselves.
+How each page starts. Where a page has a switch of its own, each person can choose otherwise for themselves. That choice holds until the site changes the same setting: then everyone has the new one.
 
 ### Overview
 

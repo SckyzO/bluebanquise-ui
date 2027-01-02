@@ -31,6 +31,8 @@ export function useSaveSession(
   const lastEdited = useRef<string | null>(null);
   // For a choice, which has no field of its own: the last control of the form that was used.
   const { lastUsed, used } = useLastUsed(form);
+  // The title of the drawer that the tab has open. The drawer may cover the rest of the page.
+  const [drawer, onDrawer] = useState<HTMLElement | null>(null);
   const firstHeading = useRef<HTMLHeadingElement>(null);
   // The tab a failed Save opened: its panel is drawn once the tab is, and the focus waits for it.
   const focusOn = useRef<SettingsTab | null>(null);
@@ -48,7 +50,7 @@ export function useSaveSession(
     const last = lastUsed.current;
     // A control that Discard disables, or takes away, cannot have the focus.
     const control = last?.isConnected && !last.matches(':disabled') ? last : null;
-    (field ?? control ?? firstHeading.current)?.focus();
+    (drawer ?? field ?? control ?? firstHeading.current)?.focus();
   };
 
   const onSave = () => {
@@ -106,6 +108,8 @@ export function useSaveSession(
     },
     lastUsed,
     used,
+    drawer,
+    onDrawer,
     backToDeployed: () => {
       backToDeployed();
       setOutcome(null);

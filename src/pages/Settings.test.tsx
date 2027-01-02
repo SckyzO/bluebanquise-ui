@@ -1300,6 +1300,8 @@ describe('the map and the widgets that the Overview starts with', () => {
     const kept = Object.keys(localStorage).filter((key) => key !== 'bbui.config');
     expect(kept).toEqual(Object.keys(before).filter((key) => key !== 'bbui.config'));
     expect(reset()).toBeDisabled();
+    // Not on "Choose…", which the drawer may cover.
+    expect(document.activeElement).toBe(within(drawer()).getByRole('heading', { name: 'Widgets' }));
   });
 
   it('Discard takes the widget off again, in the open drawer too', () => {

@@ -105,7 +105,7 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## How the first row starts
 
-Four more keys of `overview` say how the Overview looks for whoever has not changed it. Each person can then choose otherwise with the "Display" button of the page: see [the "Display" button](../use/index.md#the-display-button).
+Four more keys of `overview` say how the Overview looks. Each person can then choose otherwise with the "Display" button of the page: see [the "Display" button](../use/index.md#the-display-button).
 
 | Key          | Default | Values                                                      | What it sets                                                                                                                        |
 | ------------ | ------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -133,7 +133,7 @@ In the demo, an admin can try other values in Settings, Pages.
 
 ## The map and the widgets
 
-The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there for whoever has not changed it with [the "Add widget" button](../use/index.md#the-add-widget-button):
+The first line of the Overview has "What needs someone", with the cluster map beside it. The lines under it hold widgets. Three keys of `overview` set what is there. Each person can then choose otherwise with [the "Add widget" button](../use/index.md#the-add-widget-button):
 
 | Key       | Default                                                             | What it sets                                                                                            |
 | --------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
