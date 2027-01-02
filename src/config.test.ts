@@ -4,6 +4,7 @@ import {
   DEFAULT_OPERATIONS,
   LIVE_DEFAULTS,
   TILES_LOOKS,
+  WIKI,
   loadConfig,
   validateConfig,
 } from './config';
@@ -71,6 +72,28 @@ describe('loadConfig', () => {
     respond(JSON.stringify({ links: { thanos: 'https://thanos.example' } }));
     expect((await loadConfig()).config.links.thanos).toBe('https://thanos.example');
   });
+
+  it.each([
+    [undefined, WIKI],
+    ['', WIKI],
+    ['none', null],
+    ['https://docs.example/bbui', 'https://docs.example/bbui/'],
+    ['https://docs.example/bbui/', 'https://docs.example/bbui/'],
+  ])('reads %j as the address of the wiki', (wikiUrl, expected) =>
+    expect(validateConfig({ wikiUrl }, LIVE_DEFAULTS)).toEqual({
+      config: { ...LIVE_DEFAULTS, wikiUrl: expected },
+      warning: null,
+    })
+  );
+
+  it.each(['docs.example', 'javascript:alert(1)', 'https://docs.example/?p=1', '/bbui#top', null])(
+    'refuses %j as the address of the wiki, and keeps the public one',
+    (wikiUrl) => {
+      const { config, warning } = validateConfig({ wikiUrl });
+      expect(config.wikiUrl).toBe(WIKI);
+      expect(warning).toContain('wikiUrl must be an http(s) URL with no ? nor #, or none');
+    }
+  );
 
   describe('slurm', () => {
     it('defaults to auto with 4 cards when the key is absent, with no warning', async () => {

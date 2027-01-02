@@ -267,6 +267,24 @@ describe('the Settings page', () => {
     }
   });
 
+  it('has a "?" on each section but Reset, which leads to the wiki', () => {
+    show();
+    for (const [, label, names] of TABS) {
+      open(label);
+      const helps = screen.getAllByRole('button', { name: /^Help, / });
+      expect(helps.map((b) => b.getAttribute('aria-label'))).toEqual(
+        names.filter((name) => name !== 'Reset').map((name) => `Help, ${name}`)
+      );
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Help, Metrics' }));
+    const help = screen.getByRole('dialog', { name: 'Help, Metrics' });
+    expect(help).toHaveTextContent('In config.json: kpis');
+    expect(within(help).getByRole('link', { name: /^Read more in the wiki/ })).toHaveAttribute(
+      'href',
+      'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#metrics'
+    );
+  });
+
   it('shows the demo banner on every tab', () => {
     show('admin');
     for (const [, label] of TABS) {

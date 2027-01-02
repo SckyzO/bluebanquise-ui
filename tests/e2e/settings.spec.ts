@@ -83,6 +83,28 @@ test('a slow click that leaves a new link still lands', async ({ page }) => {
   await expect(card.getByText('Enter a name')).toHaveCount(1);
 });
 
+for (const width of [1920, 390]) {
+  test(`the help of a section opens and closes from the keyboard at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openSettings(page, 'operations');
+    const button = page.getByRole('button', { name: 'Help, Age colors' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const help = page.getByRole('dialog', { name: 'Help, Age colors' });
+    await expect(help).toContainText('operations.noUpdateMin');
+    await expect(help.getByRole('link')).toHaveAttribute(
+      'href',
+      'https://sckyzo.github.io/bluebanquise-ui/configure/settings/#age-colors'
+    );
+    await expectNoSidewaysScroll(page.getByRole('region', { name: 'Age colors' }), help);
+    await page.keyboard.press('Escape');
+    await expect(help).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+}
+
 test('the banner of the demo has as much room above as below', async ({ page }) => {
   await openSettings(page, 'general');
   const banner = page

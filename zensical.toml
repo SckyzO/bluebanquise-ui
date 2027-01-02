@@ -46,6 +46,7 @@ nav = [
   ] },
   { "Configure" = [
     "configure/index.md",
+    "configure/settings.md",
     "configure/variables.md",
     "configure/names.md",
     "configure/alert-rules.md",

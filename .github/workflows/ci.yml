@@ -40,7 +40,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # Without a list, one empty line, which is not Markdown.
             files=$(git diff --name-only --no-renames HEAD^1 HEAD) || files=
-            if ! grep -qvE '\.md$' <<< "$files" && ! grep -qE '^lab/config/rules/prod/' <<< "$files"; then
+            if ! grep -qvE '\.md$' <<< "$files" && ! grep -qE '^(lab/config/rules/prod/|wiki/configure/settings\.md$)' <<< "$files"; then
               code=false
             fi
           fi

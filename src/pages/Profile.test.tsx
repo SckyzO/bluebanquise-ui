@@ -188,6 +188,14 @@ describe('the Profile page', () => {
     }
   });
 
+  it('has no "?" on its sections, which share the card of those of Settings', () => {
+    for (const tab of ['account', 'appearance', 'preferences', 'node-map', 'saved-filters']) {
+      const view = show('admin', `/profile?tab=${tab}`);
+      expect(screen.queryByRole('button', { name: /^Help, / }), tab).toBeNull();
+      view.unmount();
+    }
+  });
+
   it('falls back to Account for ?tab=nope', () => {
     show('admin', '/profile?tab=nope');
     expect(selected('Account')).toBe(true);
