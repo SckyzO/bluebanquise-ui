@@ -189,7 +189,7 @@ export function NodeMapStyleEditor({
       />
 
       <div className="@container">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @6xl:grid-cols-[minmax(0,1fr)_minmax(0,33rem)]">
           <div className="flex min-w-0 flex-col gap-3">
             {/* One polite region that stays mounted, so what appears in it is read: its banners
                 announce nothing themselves. */}
